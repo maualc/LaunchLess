@@ -110,6 +110,7 @@ public sealed class OfferGameLinkWindow : Window
         content.Children.Add(gamesList);
         root.Children.Add(content);
         Content = root;
+        DialogWindowAppearance.UseTitleBar(this);
     }
 
     public Game? SelectedGame { get; private set; }
@@ -224,6 +225,7 @@ public sealed class OfferWatchSettingsWindow : Window
         };
         root.Children.Add(scroll);
         Content = root;
+        DialogWindowAppearance.UseTitleBar(this);
     }
 
     public OfferMoney TargetPrice { get; private set; } = null!;

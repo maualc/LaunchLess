@@ -6,8 +6,22 @@ namespace LauncherLess.Desktop.Services;
 
 public static class GameArtworkResolver
 {
-    public static string? EpicCover(GameCopy copy) => copy.Store is "Epic" or "GOG" or "Amazon" ? Existing(copy.CoverCachePath) ?? copy.CoverUrl : null;
-    public static string? EpicBackground(GameCopy copy) => copy.Store == "Epic" ? Existing(copy.BackgroundCachePath) ?? copy.BackgroundUrl : null;
+    public static string? StoreCover(GameCopy copy) => copy.Store switch
+    {
+        "Epic" or "GOG" or "Amazon" => Existing(copy.CoverCachePath) ?? copy.CoverUrl,
+        "BattleNet" when !copy.IsRetired => Existing(copy.CoverCachePath) ?? copy.CoverUrl ?? AccountLibraries.BattleNetArtwork.Find(copy.ExternalId)?.Cover,
+        _ => null
+    };
+
+    public static string? StoreBackground(GameCopy copy) => copy.Store switch
+    {
+        "Epic" => Existing(copy.BackgroundCachePath) ?? copy.BackgroundUrl,
+        "BattleNet" when !copy.IsRetired => Existing(copy.BackgroundCachePath) ?? copy.BackgroundUrl ?? AccountLibraries.BattleNetArtwork.Find(copy.ExternalId)?.Background,
+        _ => null
+    };
+
+    public static string? BattleNetLogo(GameCopy copy) => copy is { Store: "BattleNet", IsRetired: false }
+        ? AccountLibraries.BattleNetArtwork.Find(copy.ExternalId)?.Logo : null;
     private static string? Existing(string? path) => path is not null && File.Exists(path) ? path : null;
     private static readonly Lazy<string?> SteamDirectory = new(FindSteamDirectory);
 

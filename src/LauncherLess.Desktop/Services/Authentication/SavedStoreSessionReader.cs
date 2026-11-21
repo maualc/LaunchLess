@@ -32,6 +32,52 @@ public sealed class SavedStoreSessionReader(Func<IntPtr> parentWindow, string? p
             return snapshot;
         }, ct);
 
+    /// <summary>
+    /// The access of the saved GOG sign-in (the one gog.com gives its own pages), for the friends of the account. It is kept in
+    /// memory only, until it expires.
+    /// </summary>
+    public async Task<Friends.GogWebAccess> ReadGogWebAccessAsync(string expectedAccount, CancellationToken ct, string alternateProfile = "default")
+    {
+        foreach (var profile in new[] { "library-sign-in", alternateProfile }.Distinct(StringComparer.Ordinal))
+        {
+            try
+            {
+                return await WithProfileAsync("GOG", profile, async core =>
+                {
+                    using var http = await StorefrontAccountService.CreateGogClientAsync(core);
+                    using var response = await http.GetAsync("https://menu.gog.com/v1/account/basic", ct);
+                    if (!response.IsSuccessStatusCode) throw new ProviderConnectionRequiredException("Vuelve a conectar GOG.");
+                    using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+                    var access = Friends.GogFriendSource.ParseWebAccess(document.RootElement)
+                        ?? throw new ProviderConnectionRequiredException("Vuelve a conectar GOG.");
+                    if (access.UserId != expectedAccount) throw new ProviderConnectionRequiredException("La sesión guardada de GOG pertenece a otra cuenta.");
+                    return access;
+                }, ct);
+            }
+            catch (Exception error) when (error is ProviderConnectionRequiredException
+                || SyncFailureClassifier.Classify(error) == SyncFailureCategory.Authentication) { }
+        }
+        throw new ProviderConnectionRequiredException("Vuelve a conectar GOG.");
+    }
+
+    /// <summary>The library of an EA, Ubisoft or Battle.net account, read with the sign-in saved by its connection.</summary>
+    public async Task<AccountLibrarySnapshot> ReadAccountLibraryAsync(string provider, string expectedAccount, CancellationToken ct)
+    {
+        var name = ConnectionProviderRegistry.Find(provider)?.Name ?? provider;
+        try
+        {
+            var snapshot = await WithProfileAsync(provider, "library-sign-in",
+                core => StoreAccountLibraryReader.ReadAsync(provider, core, interactive: false, ct), ct);
+            if (!string.Equals(snapshot.AccountId, expectedAccount, StringComparison.OrdinalIgnoreCase))
+                throw new ProviderConnectionRequiredException($"La sesión guardada de {name} pertenece a otra cuenta. Vuelve a conectar {name}.");
+            return snapshot;
+        }
+        catch (Exception error) when (StoreAccountLibraryReader.IsSignInRequired(error))
+        {
+            throw new ProviderConnectionRequiredException($"Vuelve a conectar {name} para actualizar la biblioteca.");
+        }
+    }
+
     public Task<SteamWebSessionValidation> RenewSteamAsync(SteamWebSessionCandidate expected, SteamWebApiClient api, CancellationToken ct) =>
         WithProfileAsync("Steam", expected.ProfileId, async core =>
         {

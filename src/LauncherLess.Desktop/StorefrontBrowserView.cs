@@ -30,6 +30,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private readonly Grid _viewport = new() { ClipToBounds = true };
     private readonly TextBox _address = new() { MinWidth = 200, Margin = new Thickness(8, 0, 8, 6), VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBlock _notice = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 4, 8, 8) };
+    private readonly ConsoleAddressBar _addressBar;
     private readonly ConsoleVirtualKeyboard _keyboard = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(10) };
     private readonly Canvas _pointerLayer = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly System.Windows.Shapes.Path _pointerShape = new() { Width = 22, Height = 27, Stretch = Stretch.Fill, Fill = Brushes.White, Stroke = Brushes.Black, StrokeThickness = 2, Data = Geometry.Parse("M2,1 L2,23 L8,17 L12,26 L16,24 L12,15 L21,15 Z") };
@@ -53,6 +54,8 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     public StorefrontBrowserView(StorefrontSessionManager sessions)
     {
         _sessions = sessions;
+        // Console mode turns it on: there the bar is selected first and pressed to type.
+        _addressBar = new ConsoleAddressBar(_address) { Active = false };
         SetResourceReference(BackgroundProperty, "CanvasBrush");
         RowDefinitions.Add(new() { Height = GridLength.Auto });
         RowDefinitions.Add(new()); RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -81,6 +84,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         SetRow(navigation, 0); Children.Add(navigation);
         AutomationProperties.SetName(_address, LocalizationService.Translate("Dirección de la tienda"));
         _address.KeyDown += (_, e) => { if (e.Key == Key.Enter) { NavigateAddress(); e.Handled = true; } };
+        _addressBar.EditingStarted += () => { if (_controller && !KeyboardVisible) ShowKeyboard(true); };
         _viewport.SizeChanged += (_, _) => UpdateKeyboardWidth();
         SetRow(_viewport, 1); Children.Add(_viewport);
         _pointerLayer.Children.Add(_pointerShape); SetRowSpan(_pointerLayer, 3); SetZIndex(_pointerLayer, 50); Children.Add(_pointerLayer);
@@ -105,7 +109,11 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
 
     private CoreWebView2? Core => _current?.ActiveCore;
 
-    public void SetControllerLabels(bool playStation, bool showBadges = true) { _keyboard.PlayStation = playStation; _keyboard.ShowBadges = showBadges; }
+    public void SetControllerLabels(bool playStation, bool showBadges = true, Brush? focusBrush = null)
+    {
+        _keyboard.PlayStation = playStation; _keyboard.ShowBadges = showBadges;
+        if (focusBrush is not null) _keyboard.SetFocusBrush(focusBrush);
+    }
     private Button MakeButton(string label, Action action)
     {
         var localizedLabel = LocalizationService.Translate(label);
@@ -171,6 +179,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         }
         foreach (var button in _navigationButtons.Keys) ConsoleComponents.StyleButton(button, controller);
         ConsoleComponents.StyleTextBox(_address, controller);
+        _addressBar.Active = controller;
         RefreshProviderSelection();
         if (controller)
         {
@@ -512,6 +521,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         if (!_toolbar) return; // Directional samples are consumed by the virtual pointer.
         if (action == ControllerAction.Up && Keyboard.FocusedElement is Button selected && _selectors.Children.Contains(selected)) { FocusNavigation?.Invoke(); return; }
         if (action == ControllerAction.Confirm && Keyboard.FocusedElement is Button button && button.IsEnabled) button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        else if (action == ControllerAction.Confirm && ReferenceEquals(Keyboard.FocusedElement, _address)) _addressBar.BeginEditing();
         else if (action is ControllerAction.Left or ControllerAction.Right or ControllerAction.Up or ControllerAction.Down)
             (Keyboard.FocusedElement as FrameworkElement)?.MoveFocus(new TraversalRequest(action switch { ControllerAction.Left => FocusNavigationDirection.Left, ControllerAction.Right => FocusNavigationDirection.Right, ControllerAction.Up => FocusNavigationDirection.Up, _ => FocusNavigationDirection.Down }));
     }
@@ -568,7 +578,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         if (_viewport.ActualWidth > 1) _keyboard.FitToViewport(_viewport.ActualWidth);
     }
 
-    private void HideKeyboard() { _keyboard.Visibility = Visibility.Collapsed; _addressTyping = false; }
+    private void HideKeyboard() { _keyboard.Visibility = Visibility.Collapsed; _addressTyping = false; _addressBar.EndEditing(); }
     private void SubmitKeyboardText()
     {
         if (_addressTyping) NavigateAddress();
@@ -609,7 +619,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private void OnKey(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape) { Back(); e.Handled = true; }
-        else if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control) { _address.Focus(); _address.SelectAll(); if (_controller) ShowKeyboard(true); e.Handled = true; }
+        else if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control) { _address.Focus(); if (_controller) _addressBar.BeginEditing(); else _address.SelectAll(); e.Handled = true; }
         else if (e.Key == Key.F5) { if (Core is { } core && _current?.Failed != true) core.Reload(); else Run(RecoverAsync); e.Handled = true; }
     }
     public void Dispose()

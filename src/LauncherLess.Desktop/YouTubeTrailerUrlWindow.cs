@@ -33,13 +33,6 @@ internal sealed class YouTubeTrailerUrlWindow : Window
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var header = DialogWindowAppearance.CreateHeader(Title, Close);
-        header.MouseLeftButtonDown += (_, e) =>
-        {
-            if (e.ButtonState == MouseButtonState.Pressed && e.OriginalSource is not Button) DragMove();
-        };
-        root.Children.Add(header);
 
         var description = new TextBlock
         {
@@ -47,7 +40,7 @@ internal sealed class YouTubeTrailerUrlWindow : Window
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 12)
         };
-        Grid.SetRow(description, 1);
+        Grid.SetRow(description, 0);
         root.Children.Add(description);
 
         _urlInput = new TextBox
@@ -59,7 +52,7 @@ internal sealed class YouTubeTrailerUrlWindow : Window
         };
         AutomationProperties.SetName(_urlInput, LocalizationService.TranslateKey("YouTubeTrailerUrl"));
         AutomationProperties.SetHelpText(_urlInput, LocalizationService.TranslateKey("YouTubeTrailerDialogDescription"));
-        Grid.SetRow(_urlInput, 2);
+        Grid.SetRow(_urlInput, 1);
         root.Children.Add(_urlInput);
 
         var footer = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
@@ -82,16 +75,17 @@ internal sealed class YouTubeTrailerUrlWindow : Window
         buttons.Children.Add(save);
         DockPanel.SetDock(buttons, Dock.Right);
         footer.Children.Add(buttons);
-        Grid.SetRow(footer, 3);
+        Grid.SetRow(footer, 2);
         root.Children.Add(footer);
 
         Content = root;
+        DialogWindowAppearance.UseTitleBar(this);
         DesktopAccessibilityService.ApplyToSecondaryWindow(this, owner);
         Loaded += (_, _) => { _urlInput.Focus(); _urlInput.SelectAll(); };
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) { e.Handled = true; Close(); }
-            else if (e.Key == Key.Enter) { e.Handled = true; Save(); }
+            else if (e.Key == Key.Enter && Keyboard.FocusedElement is not Button) { e.Handled = true; Save(); }
         };
     }
 

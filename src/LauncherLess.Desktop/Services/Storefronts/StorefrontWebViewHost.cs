@@ -214,15 +214,9 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
             var popup = view;
             var panel = new Grid(); panel.SetResourceReference(BackgroundProperty, "CanvasBrush");
             panel.RowDefinitions.Add(new() { Height = GridLength.Auto }); panel.RowDefinitions.Add(new());
-            var bar = new DockPanel { Margin = new Thickness(8) };
-            var close = new Button { Content = LocalizationService.Translate("Cerrar ventana"), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(12, 0, 0, 0) };
-            close.SetResourceReference(StyleProperty, "SecondaryButton");
-            AutomationProperties.SetName(close, LocalizationService.Translate("Cerrar ventana de acceso o pago"));
-            close.Click += (_, _) => ClosePopup(popup);
-            DockPanel.SetDock(close, Dock.Right); bar.Children.Add(close);
-            var address = new TextBox { IsReadOnly = true, VerticalContentAlignment = VerticalAlignment.Center, Text = e.Uri };
+            var address = new TextBox { IsReadOnly = true, VerticalContentAlignment = VerticalAlignment.Center, Text = e.Uri, Margin = new Thickness(8) };
             AutomationProperties.SetName(address, LocalizationService.Translate("Dirección de la ventana emergente"));
-            bar.Children.Add(address); panel.Children.Add(bar); Grid.SetRow(view, 1); panel.Children.Add(view);
+            panel.Children.Add(address); Grid.SetRow(view, 1); panel.Children.Add(view);
             // The WPF WebView2 control closes its containing Window on window.close().
             // A popup must therefore own a separate window, never the application shell.
             var popupWindow = new Window
@@ -231,7 +225,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
                 Content = panel, Width = 1000, Height = 760, MinWidth = 480, MinHeight = 360,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
             };
-            DialogWindowAppearance.Apply(popupWindow);
+            DialogWindowAppearance.UseTitleBar(popupWindow);
             popupWindow.Closed += (_, _) => Dispatcher.BeginInvoke(new Action(() => { if (!_disposed) ClosePopup(popup); }));
             _popups.Add((view, popupWindow)); popupWindow.Show();
             // Preserve window.opener and the original profile for federated sign-in.

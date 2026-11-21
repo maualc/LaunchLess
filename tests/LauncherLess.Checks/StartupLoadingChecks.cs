@@ -16,9 +16,13 @@ using LauncherLess.Desktop;
 
 using LauncherLess.Desktop.Infrastructure;
 
+using LauncherLess.Desktop.Models.Friends;
+
 using LauncherLess.Desktop.Presentation;
 
 using LauncherLess.Desktop.Services;
+
+using LauncherLess.Desktop.Services.Friends;
 
 using LauncherLess.Desktop.ViewModels;
 
@@ -291,15 +295,21 @@ internal static partial class Program
 
         var prepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        var friendSource = new StartupFriendSource();
         MainWindow? destination = null;
         picker.PrepareDestinationAsync = async (_, token) =>
         {
             prepared.TrySetResult(); await release.Task.WaitAsync(token);
             destination = new MainWindow(store.DatabasePath, store)
             { DeferStartupPresentation = true, Opacity = 0, IsEnabled = false, ShowActivated = false, ShowInTaskbar = false };
+            var vm = (MainViewModel)typeof(MainWindow).GetField("_viewModel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(destination)!;
+            vm.Friends.AddSource(friendSource);
             await App.PrepareStartupDestinationAsync(destination, token);
             Check(picker.IsVisible && destination.StartupReady.IsCompletedSuccessfully, "El selector modal espera a la aplicacion real");
             Check(destination.DesktopLoaded.IsCompleted, "El selector no entrega el escritorio hasta que ha cargado todo");
+            var friends = (ItemsControl)destination.FindName("DesktopFriendsCollapsedList");
+            Check(friends.Items.OfType<FriendEntry>().Any(friend => friend.Name == "Startup friend" && friend.IsOnline),
+                "El escritorio se presenta con los amigos y su estado ya visibles en el panel");
         };
 
         Task? selection = null;
@@ -316,7 +326,7 @@ internal static partial class Program
 
                 await Task.Delay(100);
 
-                var cards = ((StackPanel)typeof(StartupProfileWindow).GetField("_profiles", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(picker)!).Children.OfType<Button>().Where(button => button.Tag is LocalProfileInfo).ToArray();
+                var cards = ((List<Button>)typeof(StartupProfileWindow).GetField("_cards", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(picker)!).ToArray();
 
                 var method = typeof(StartupProfileWindow).GetMethod("SelectAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
@@ -338,24 +348,50 @@ internal static partial class Program
 
                 release.TrySetResult();
 
-                await selection;
+                await friendSource.Reading.Task.WaitAsync(TimeSpan.FromSeconds(12));
+                var desktopLoaded = destination!.DesktopLoaded;
+                await Task.WhenAny(desktopLoaded, Task.Delay(500));
+                Check(picker.IsVisible && !desktopLoaded.IsCompleted && !selection.IsCompleted,
+                    "El selector sigue cargando mientras espera la primera lectura de amigos");
+                friendSource.Release.TrySetResult();
+
+                await selection.WaitAsync(TimeSpan.FromSeconds(12));
+                Check(!picker.IsVisible, "El selector termina al recibir la lista inicial de amigos");
 
             }
 
-            catch (Exception error) { failure = error; picker.Close(); }
+            catch (Exception error) { failure = error; friendSource.Release.TrySetResult(); picker.Close(); }
 
         };
 
         var result = picker.ShowDialog();
-        Check(destination is { IsVisible: true, Opacity: 1 }, "La aplicacion permanece abierta tras cerrar el selector");
+        var destinationVisible = destination is { IsVisible: true, Opacity: 1 };
         destination?.AbortStartup();
 
         if (failure is not null) throw failure;
 
+        Check(destinationVisible, "La aplicacion permanece abierta tras cerrar el selector");
         Check(result == true, "El selector se cierra al preparar el destino");
 
         if (selection is not null) await selection;
 
+    }
+
+    private sealed class StartupFriendSource : IFriendSource
+    {
+        public string Provider => FriendProviders.Steam;
+        public bool Experimental => false;
+        public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<FriendSourceResult> ReadAsync(FriendReadMode mode, IReadOnlyCollection<StoredFriendAccount> known, CancellationToken ct)
+        {
+            Reading.TrySetResult();
+            await Release.Task.WaitAsync(ct);
+            const string friendId = "76561198000000101";
+            return new(Provider, "synthetic-owner", FriendListState.Complete,
+                [new(Provider, friendId, "Startup friend", null)], [new(Provider, friendId, FriendAvailability.Online)], true);
+        }
     }
 
 

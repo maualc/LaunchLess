@@ -13,7 +13,7 @@ public partial class DownloadSetupWindow : Window
 {
     private const int SystemCommandMessage = 0x0112;
     private const long MaximizeSystemCommand = 0xF030;
-    private static readonly LanguageOption[] DownloadLanguages =
+    internal static readonly LanguageOption[] DownloadLanguages =
     [
         new("en-US", "English"), new("es-ES", "Español"), new("pt-PT", "Português (Portugal)"),
         new("fr-FR", "Français"), new("ru-RU", "Русский"), new("de-DE", "Deutsch"),
@@ -367,7 +367,7 @@ public partial class DownloadSetupWindow : Window
 
     private void CloseWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
-    private static string FormatBytes(long bytes)
+    internal static string FormatBytes(long bytes)
     {
         string[] units = ["B", "KiB", "MiB", "GiB", "TiB"];
         var amount = (double)Math.Max(0, bytes);

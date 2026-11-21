@@ -58,6 +58,7 @@ public sealed class GameGroupManagerWindow : Window
         tabs.Items.Add(BuildSuggestionsTab()); tabs.Items.Add(BuildMergeTab()); tabs.Items.Add(BuildSplitTab());
         tabs.Items.Add(BuildCopyManagerTab()); tabs.Items.Add(BuildCollectionsTab());
         Content = root;
+        DialogWindowAppearance.UseTitleBar(this);
         Loaded += async (_, _) => await ReloadAsync();
         PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; Close(); } };
         _suggestions.SelectionChanged += (_, _) => UpdateSuggestionPreview();

@@ -43,6 +43,13 @@ public partial class MainWindow
                     await _viewModel.ImportAccountLibraryAsync(snapshot, ct, throwOnFailure: true, restoreRemoved: false);
                     count = snapshot.Games.Count;
                     break;
+                case "EA" or "Ubisoft" or "BattleNet":
+                    var libraryAccount = await _store.GetStorefrontAccountAsync(provider, ct)
+                        ?? throw new ProviderConnectionRequiredException($"Vuelve a conectar {provider} para actualizar la biblioteca.");
+                    var library = await reader.ReadAccountLibraryAsync(provider, libraryAccount.AccountId, ct);
+                    await _viewModel.ImportAccountLibraryAsync(library, ct, throwOnFailure: true, restoreRemoved: false);
+                    count = library.Games.Count;
+                    break;
                 default: throw new InvalidOperationException("La tienda no tiene un conector de biblioteca.");
             }
             await _viewModel.RefreshConnectionCardsAsync(ct);
@@ -51,10 +58,9 @@ public partial class MainWindow
             card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", count);
             return count;
         }
-        catch (Exception error) when (provider == "GOG" && SyncFailureClassifier.Classify(error) == SyncFailureCategory.Authentication)
+        catch (Exception error) when (provider is "GOG" or "EA" or "Ubisoft" or "BattleNet" && SyncFailureClassifier.Classify(error) == SyncFailureCategory.Authentication)
         {
-            _viewModel.MarkGogReconnectRequired();
-            await _store.SetPreferenceAsync("gog.libraryAuth.needsReconnect", "true", CancellationToken.None);
+            await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, CancellationToken.None);
             await _viewModel.RefreshConnectionCardsAsync(CancellationToken.None);
             throw;
         }

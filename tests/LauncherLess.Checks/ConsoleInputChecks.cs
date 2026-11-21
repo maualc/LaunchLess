@@ -200,6 +200,25 @@ internal static partial class Program
             await PressKey(System.Windows.Input.Key.Escape);
             Check(Modal() is null, "Esc cierra el menú rápido");
 
+            await PressKey(Key.F10);
+            var settings = HomeRailField<List<Button>>(window, "_quickMenuRailButtons").Single(button =>
+                System.Windows.Automation.AutomationProperties.GetName(button) == LocalizationService.TranslateKey("QuickSettings"));
+            settings.Focus();
+            await Press(ControllerAction.Confirm);
+            var menu = HomeRailField<Button>(window, "_quickMenuButton");
+            Check(Screen() == "Ajustes" && Keyboard.FocusedElement is Button { Tag: "category-accessibility" }, "El engranaje abre Ajustes en su primera categoría");
+            await Press(ControllerAction.Up);
+            Check(Keyboard.FocusedElement is Button { Tag: "settings-search" }, "Arriba desde la primera categoría llega al buscador de Ajustes");
+            await Press(ControllerAction.Up);
+            Check(menu.IsKeyboardFocused, "Arriba con mando desde Ajustes enfoca las tres barras");
+            await PressKey(Key.Down);
+            Check(Keyboard.FocusedElement is Button { Tag: "category-accessibility" }, "Abajo desde las tres barras devuelve el foco a Ajustes");
+            await PressKey(Key.Up);
+            await PressKey(Key.Up);
+            Check(menu.IsKeyboardFocused, "Arriba con teclado desde Ajustes también llega a las tres barras");
+            await Press(ControllerAction.Back);
+            Check(Screen() == "Inicio", "Volver desde Ajustes devuelve a Inicio");
+
             // the pad: Menu is the quick menu, X the options of the game, View the captures
             HomeCover().Focus(); await Task.Delay(200);
             await Press(ControllerAction.Menu);

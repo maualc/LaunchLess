@@ -21,6 +21,7 @@ public sealed class InstalledStoreScanner
             .Concat(gogGames)
             .Concat(new AccountLibraries.EaInstalledGameScanner().Scan(otherStoreInstallations))
             .Concat(new AccountLibraries.UbisoftInstalledGameScanner().Scan(otherStoreInstallations))
+            .Concat(new AccountLibraries.BattleNetInstalledGameScanner().Scan(otherStoreInstallations))
             .Concat(new AccountLibraries.InstalledLauncherScanner().Scan(otherStoreInstallations))
             .GroupBy(game => $"{game.Store}:{game.ExternalId}", StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())

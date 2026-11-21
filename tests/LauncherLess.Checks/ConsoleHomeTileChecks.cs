@@ -295,9 +295,10 @@ internal static partial class Program
               (4,'Tile Four','Windows','','2026-01-01'),(5,'Tile Five','Windows','','2026-01-01'),(6,'Tile Six','Windows','','2026-01-01');
             INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES
               (1,1,'Equipo','tile-one','{launcherSql}'),(2,2,'Equipo','tile-two','{launcherSql}'),(3,3,'Equipo','tile-three','{launcherSql}'),
-              (4,4,'Equipo','tile-four','{launcherSql}'),(5,5,'Equipo','tile-five','{launcherSql}'),(6,6,'Equipo','tile-six','{launcherSql}');
+              (4,4,'Equipo','tile-four','{launcherSql}'),(5,5,'Equipo','tile-five','{launcherSql}'),(6,6,'Equipo','tile-six','{launcherSql}'),
+              (100,6,'GOG','tile-six-gog','{launcherSql}');
             INSERT INTO Preferences(Key,Value) VALUES
-              ('controller.override.Equipo.tile-one','Full'),('controller.override.Equipo.tile-two','Full'),('controller.override.Equipo.tile-three','Full'),
+              ('controller.override.GOG.tile-six-gog','Full'),('controller.override.Equipo.tile-one','Full'),('controller.override.Equipo.tile-two','Full'),('controller.override.Equipo.tile-three','Full'),
               ('controller.override.Equipo.tile-four','Full'),('controller.override.Equipo.tile-five','Full'),('controller.override.Equipo.tile-six','Full');
             """);
         // twenty more games nobody has played, so a row of covers is longer than the window
@@ -392,6 +393,53 @@ internal static partial class Program
             var firstCoverLeft = covers[0].TransformToAncestor(viewport).Transform(new Point()).X;
             Check(firstCoverLeft > 0 && firstCoverLeft + covers[0].ActualWidth <= viewport.ViewportWidth + 1, "El primer juego seleccionado se ve entero en la fila");
             SaveTileShot(window, "1-home-first-game");
+            Check(!ControllerDescendants(window).OfType<Button>().Any(button => Equals(button.Tag, "console-home-platform")),
+                "Un juego de una sola plataforma no tiene botón de plataforma");
+
+            // A game on two platforms: the platform button sits between the main action and the options, and switches platform.
+            var twoPlatforms = covers.First(cover => Equals(cover.Tag, 6L));
+            twoPlatforms.Focus();
+            await Task.Delay(700);
+            window.UpdateLayout();
+            Button? Platform() => ControllerDescendants(window).OfType<Button>().FirstOrDefault(button => Equals(button.Tag, "console-home-platform"));
+            var actionRow = Platform()?.Parent as Panel;
+            Check(actionRow is not null && actionRow.Children.OfType<Button>().Select(button => button.Tag as string).Take(3).SequenceEqual(["console-play", "console-home-platform", "console-game-actions"]),
+                "Un juego en dos plataformas tiene el botón de plataforma entre la acción principal y las opciones");
+            Check(!ControllerDescendants(window).OfType<ComboBox>().Any(box => box.IsVisible), "Inicio ya no muestra el desplegable de plataformas");
+            var firstName = System.Windows.Automation.AutomationProperties.GetName(Platform()!);
+            Platform()!.Focus();
+            await Press(ControllerAction.Confirm, 700);
+            var secondName = System.Windows.Automation.AutomationProperties.GetName(Platform()!);
+            Check(firstName != secondName && System.Windows.Input.Keyboard.FocusedElement is Button { Tag: "console-home-platform" },
+                $"Pulsar el botón de plataforma cambia a la otra y mantiene el foco en él ({firstName} → {secondName})");
+            SaveTileShot(window, "1b-home-two-platforms");
+            await Press(ControllerAction.Confirm, 700);
+            Check(System.Windows.Automation.AutomationProperties.GetName(Platform()!) == firstName, "Pulsarlo otra vez vuelve a la primera plataforma");
+
+            // Installing from Console opens its own setup, laid out as the desktop window: sizes, drives, folder, options and actions.
+            var setupGame = HomeRailField<List<Game>>(window, "_games").First(game => game.Id == 1);
+            var epicCopy = setupGame.SourceCopies[0] with { Id = 9001, Store = "Epic", InstallState = "NotInstalled", WorkingDirectory = "" };
+            var setupTask = (Task<bool>)typeof(ControllerWindow).GetMethod("OpenConsoleDownloadSetupAsync", HomeTileFlags)!.Invoke(window, [setupGame, epicCopy, "Install"])!;
+            await Task.Delay(1500);
+            window.UpdateLayout();
+            var setup = HomeRailField<FrameworkElement?>(window, "_modal");
+            string[] SetupTags() => setup is null ? [] : ControllerDescendants(setup).OfType<Button>().Select(button => button.Tag as string ?? "").ToArray();
+            Check(setup?.Tag as string == "console-download-setup"
+                && SetupTags().Any(tag => tag.StartsWith("download-setup:drive:", StringComparison.Ordinal))
+                && new[] { "download-setup:refresh", "download-setup:folder", "download-setup:advanced", "download-setup:cancel", "download-setup:schedule", "download-setup:install" }.All(SetupTags().Contains),
+                $"Instalar desde Console abre su propia pantalla con unidades, carpeta, opciones avanzadas, cancelar, programar e instalar ({string.Join(", ", SetupTags())})");
+            Check(System.Windows.Input.Keyboard.FocusedElement is Button { Tag: string focusedSetup } && focusedSetup.StartsWith("download-setup:drive:", StringComparison.Ordinal),
+                "La pantalla de instalación empieza en la unidad de destino");
+            SaveTileShot(window, "1c-home-download-setup");
+            ControllerDescendants(setup!).OfType<Button>().First(button => Equals(button.Tag, "download-setup:advanced")).Focus();
+            await Press(ControllerAction.Confirm, 500);
+            SaveTileShot(window, "1d-home-download-setup-advanced");
+            ControllerDescendants(setup!).OfType<Button>().First(button => Equals(button.Tag, "download-setup:cancel")).Focus();
+            await Press(ControllerAction.Confirm, 600);
+            Check(setupTask.IsCompleted && !setupTask.Result && HomeRailField<FrameworkElement?>(window, "_modal") is null,
+                "Cancelar cierra la pantalla de instalación sin añadir la descarga");
+            covers[0].Focus();
+            await Task.Delay(700);
 
             // Left walks onto the panels: News, Surprise me, Activity, and stops at the first.
             await Press(ControllerAction.Left);
@@ -651,6 +699,40 @@ internal static partial class Program
             feedCards().First(card => Equals(card.Tag, "news-feed:" + suggested.Url)).Focus();
             await Press(ControllerAction.Confirm, 1500);
             Check(!vm.NewsFeedUrlsText.Contains(suggested.Url, StringComparison.OrdinalIgnoreCase), "Dejar de seguir una fuente la quita");
+            Check(feedCards().All(card => card.Content is Grid { Children.Count: 2 } layout && layout.Children[0] is Border { Width: 52, Height: 52 }),
+                "Cada fuente lleva su logo (o su inicial) a la izquierda de la tarjeta");
+            Check(!ControllerDescendants(window).OfType<Button>().Any(button => Equals(button.Tag, "news-feeds-back")), "La página de fuentes ya no tiene el botón de volver a Noticias");
+
+            // An address typed with the keys of the pad and the desk keyboard, shown above the keys while it is typed.
+            ControllerDescendants(window).OfType<Button>().First(button => Equals(button.Tag, "news-feed-type")).Focus();
+            await Press(ControllerAction.Confirm, 600);
+            var feedKeyboard = HomeRailField<FrameworkElement?>(window, "_modal") as ConsoleVirtualKeyboard;
+            var addressBox = HomeRailField<TextBox?>(window, "_newsAddressBox");
+            Check(feedKeyboard is not null && addressBox is not null && addressBox.IsVisible && addressBox.IsDescendantOf(feedKeyboard) && addressBox.Text == "https://",
+                "Pulsar el campo de dirección abre el teclado con la dirección visible sobre las teclas");
+            void TypeOnDesk(string text)
+            {
+                var target = System.Windows.Input.Keyboard.FocusedElement ?? window;
+                window.RaiseEvent(new System.Windows.Input.TextCompositionEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                    new System.Windows.Input.TextComposition(System.Windows.Input.InputManager.Current, target, text)) { RoutedEvent = System.Windows.Input.TextCompositionManager.PreviewTextInputEvent });
+            }
+            TypeOnDesk("games.example/custom-rs");
+            await Press(ControllerAction.Confirm, 300);   // the key in focus at the start: q
+            await Press(ControllerAction.Context, 300);   // erase
+            Check(addressBox!.Text == "https://games.example/custom-rs", $"El teclado del escritorio y el del mando escriben y borran en la dirección ({addressBox.Text})");
+            TypeOnDesk("s");
+            SaveTileShot(window, "6b-news-feed-keyboard");
+            await Press(ControllerAction.Menu, 1500);
+            const string customFeed = "https://games.example/custom-rss";
+            Check(HomeRailField<FrameworkElement?>(window, "_modal") is null && vm.NewsFeedUrlsText.Contains(customFeed, StringComparison.OrdinalIgnoreCase),
+                "Añadir desde el teclado sigue la dirección escrita");
+            var customCard = feedCards().FirstOrDefault(card => Equals(card.Tag, "news-feed:" + customFeed));
+            Check(customCard is not null && System.Windows.Automation.AutomationProperties.GetName(customCard).EndsWith(LocalizationService.TranslateKey("NewsFeedRemove"), StringComparison.Ordinal),
+                "Una fuente añadida a mano se puede eliminar");
+            customCard!.Focus();
+            await Press(ControllerAction.Confirm, 1500);
+            Check(!vm.NewsFeedUrlsText.Contains(customFeed, StringComparison.OrdinalIgnoreCase) && feedCards().All(card => !Equals(card.Tag, "news-feed:" + customFeed)),
+                "Eliminar una fuente añadida a mano la quita de la lista");
             await Press(ControllerAction.Back, 800);
             Check(NewsRowKeys().SequenceEqual(expectedRows), "Una web que ya no se sigue pierde su barra");
             await Press(ControllerAction.Back, 1200);

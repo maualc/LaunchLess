@@ -310,31 +310,31 @@ public sealed partial class ControllerWindow
                 var enriched = game with { MediaSteamAppId = steamSource.ExternalProductId };
                 _previewGame = enriched;
                 _homeMediaSteamIds[game.Id] = steamSource.ExternalProductId;
-                if (ResolveArtwork(enriched.LogoSource, 700) is { } logo && _homeInfo.Children.Count > 0)
+                // the Steam logo goes into the title slot of the game, at the size of any other title: the block keeps its height
+                // and what is under it (the buttons and the screenshots) stays where it is for every game
+                if (ResolveArtwork(enriched.LogoSource, 700) is { } logo && _homeInfo.Children.Count > 0 && _homeInfo.Children[0] is Grid titleSlot)
                 {
-                    var title = _homeInfo.Children[0];
-                    _homeInfo.Children.RemoveAt(0);
-                    var logoHost = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
-                    logoHost.Children.Add(title);
-                    var logoImage = new Image { Source = logo, Stretch = Stretch.Uniform,
-                        Height = Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130),
-                        MaxWidth = Width * .48, HorizontalAlignment = HorizontalAlignment.Left };
-                    logoHost.Children.Add(logoImage);
+                    var fallbackTitle = titleSlot.Children.OfType<TextBlock>().FirstOrDefault();
+                    var previousLogos = titleSlot.Children.OfType<Image>().ToArray();
+                    var logoImage = new Image { Stretch = Stretch.Uniform, Height = Math.Max(1, titleSlot.Height - 8),
+                        MaxWidth = titleSlot.MaxWidth, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
+                    titleSlot.Children.Add(logoImage);
+                    // (the logo shown until now stays until the new one is ready)
+                    void Show(bool animate)
+                    {
+                        foreach (var previous in previousLogos) titleSlot.Children.Remove(previous);
+                        logoImage.Source = PrepareHomeLogo(enriched.LogoSource!, logo);
+                        if (fallbackTitle is not null) fallbackTitle.Visibility = Visibility.Collapsed;
+                        if (animate) AnimateHomeGameLogo(logoImage);
+                    }
                     if (logo is System.Windows.Media.Imaging.BitmapImage { IsDownloading: true } downloading)
                         downloading.DownloadCompleted += (_, _) =>
                         {
                             if (_closed || _previewGame?.Id != game.Id) return;
                             if (logo is not System.Windows.Media.Imaging.BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
-                            logoImage.Source = PrepareHomeLogo(enriched.LogoSource!, logo);
-                            title.Visibility = Visibility.Collapsed;
-                            AnimateHomeGameLogo(logoImage);
+                            Show(animate: true);
                         };
-                    else if (logo.Width > 1)
-                    {
-                        logoImage.Source = PrepareHomeLogo(enriched.LogoSource!, logo);
-                        title.Visibility = Visibility.Collapsed;
-                    }
-                    _homeInfo.Children.Insert(0, logoHost);
+                    else if (logo.Width > 1) Show(animate: false);
                 }
             }
         }

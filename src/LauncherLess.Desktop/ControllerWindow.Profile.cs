@@ -256,7 +256,7 @@ public sealed partial class ControllerWindow
             await _store.SetPreferenceAsync(ProfileNameKey, clean);
             nameElement.Text = clean;
             initialsElement.Text = GetProfileInitials(clean);
-        })));
+        }), profileName: true));
         renameButton.Tag = ProfileRenameTag;
         renameButton.GotKeyboardFocus += (_, _) => _profileScopeReturnTag = ProfileRenameTag;
         StyleProfileAction(renameButton, horizontal);
@@ -873,7 +873,7 @@ public sealed partial class ControllerWindow
         }
     }
 
-    private static BitmapSource DecodeProfileImage(string path)
+    internal static BitmapSource DecodeProfileImage(string path)
     {
         var info = new FileInfo(path);
         if (!info.Exists || info.Length <= 0) throw new InvalidDataException("No se pudo leer la imagen seleccionada.");

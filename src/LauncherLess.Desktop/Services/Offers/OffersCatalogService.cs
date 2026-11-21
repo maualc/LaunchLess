@@ -253,17 +253,16 @@ public sealed class OffersCatalogService : IDisposable
         if (hadFailures) messages.Add(LocalizationService.Translate("Se conservaron los resultados anteriores; algunas fuentes necesitan otra actualización."));
         var hasPartial = sources.Any(source => source.Partial is not null
                 || source.Result is { IsComplete: false, NextCursor: not null });
-        var sourceFetchedAt = sources
-            .Select(source => new
-            {
-                Provider = source.Registration.Provider.Provider,
-                FetchedAt = new[] { source.Cached?.FetchedAtUtc, source.Partial?.FetchedAtUtc }
-                    .Where(value => value.HasValue).Select(value => value!.Value).DefaultIfEmpty().Max()
-            })
-            .Where(source => source.FetchedAt != default)
+        var sourceSummaries = sources.Select(source => new OfferSourceSnapshot(
+            source.Registration.Provider.Provider, source.Registration.Label, source.Registration.StoreId,
+            source.Partial?.Offers.Count ?? source.Cached?.Offers.Count,
+            new[] { source.Cached?.FetchedAtUtc, source.Partial?.FetchedAtUtc }.Max(),
+            source.Result?.State, source.Partial is not null, source.Result?.Message)).ToArray();
+        var sourceFetchedAt = sourceSummaries
+            .Where(source => source.FetchedAtUtc.HasValue)
             .GroupBy(source => source.Provider, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.Max(source => source.FetchedAt), StringComparer.OrdinalIgnoreCase);
-        return new OfferFeedSnapshot(offers, latest, stale, string.Join(" · ", messages), hasPartial, sourceFetchedAt);
+            .ToDictionary(group => group.Key, group => group.Max(source => source.FetchedAtUtc!.Value), StringComparer.OrdinalIgnoreCase);
+        return new OfferFeedSnapshot(offers, latest, stale, string.Join(" · ", messages), hasPartial, sourceFetchedAt, sourceSummaries);
     }
 
     private static string FormatSourceMessage(
@@ -356,12 +355,17 @@ public sealed class OffersCatalogService : IDisposable
         OfferPartialSnapshot? Partial, OfferProviderBatch? Result);
 }
 
+public sealed record OfferSourceSnapshot(
+    string Provider, string Label, string? StoreId, int? Count, DateTimeOffset? FetchedAtUtc,
+    OfferProviderState? State, bool IsPartial, string? Message);
+
 public sealed record OfferFeedSnapshot(
     IReadOnlyList<GameOffer> Offers,
     DateTimeOffset? LastUpdatedAtUtc,
     bool IsStale,
     string StatusMessage,
     bool IsPartial = false,
-    IReadOnlyDictionary<string, DateTimeOffset>? SourceFetchedAtUtc = null);
+    IReadOnlyDictionary<string, DateTimeOffset>? SourceFetchedAtUtc = null,
+    IReadOnlyList<OfferSourceSnapshot>? Sources = null);
 
 public sealed record OfferRefreshResult(OfferFeedSnapshot Feed, int SuccessfulProviders, bool HadFailures);

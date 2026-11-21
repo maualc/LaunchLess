@@ -19,8 +19,9 @@ internal static partial class Program
 {
     private const BindingFlags AvatarUiFlags = BindingFlags.Instance | BindingFlags.NonPublic;
 
-    // The avatar picker of the Console profile dialog: the Steam avatars of the library's games appear under the presets, choosing
-    // one downloads it and creating the profile keeps the GIF itself. Steam answers from fixtures.
+    // The avatar picker of the Console profile dialog: the animated avatar the Steam account wears comes right after "+", the Xbox gamer
+    // pictures and the Steam avatars of the library's games load under the presets by themselves, and creating the profile keeps the GIF
+    // itself. Steam and Xbox answer from fixtures.
     private static int RunConsoleProfileAvatarChecks()
     {
         Application? app = null;
@@ -59,8 +60,24 @@ internal static partial class Program
         return output.ToArray();
     }
 
+    private static byte[] SolidPng()
+    {
+        var pixels = new byte[32 * 32 * 3];
+        Array.Fill(pixels, (byte)90);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(32, 32, 96, 96, PixelFormats.Bgr24, null, pixels, 32 * 3)));
+        using var output = new MemoryStream();
+        encoder.Save(output);
+        return output.ToArray();
+    }
+
     private static async Task CheckConsoleProfileAvatarsAsync()
     {
+        Check(XboxGamerpicCatalog.Ids.Count == 415 && XboxGamerpicCatalog.Ids.Distinct().Count() == 415 && XboxGamerpicCatalog.Ids[0] == "00000-00000"
+            && XboxGamerpicCatalog.ImageUri("00006-00010", large: false)?.AbsoluteUri == "https://dlassets-ssl.xboxlive.com/public/content/ppl/gamerpics/00006-00010-md.png"
+            && XboxGamerpicCatalog.ImageUri("00006-00010", large: true)?.AbsoluteUri.EndsWith("/00006-00010-xl.png", StringComparison.Ordinal) == true
+            && XboxGamerpicCatalog.ImageUri("../x", large: true) is null && XboxGamerpicCatalog.ImageUri("6-10", large: false) is null,
+            "Las imágenes de jugador de Xbox se piden por su nombre al servidor público de Microsoft y se rechaza cualquier otro nombre");
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
         var launcher = Path.Combine(library.Root, "avatar-game.exe");
@@ -74,6 +91,7 @@ internal static partial class Program
 
         var gif = BuildGif(8, 8, new GifFrame(0, 0, 0, 8, 8, 5, 1), new GifFrame(1, 0, 0, 8, 8, 5, 1));
         var jpeg = SolidJpeg();
+        var png = SolidPng();
         var requests = new List<string>();
         using var steamHttp = new HttpClient(new FakeHandler((request, _) =>
         {
@@ -82,9 +100,11 @@ internal static partial class Program
             HttpResponseMessage Json(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text, System.Text.Encoding.UTF8, "application/json") };
             if (address.Contains("QueryRewardItems", StringComparison.Ordinal)) return Json(RewardItemsJson(1091500));
             if (address.Contains("GetProfileItemsEquipped", StringComparison.Ordinal))
-                return Json("{\"response\":{\"animated_avatar\":{\"communityitemid\":\"98765\",\"appid\":1091500,\"image_small\":\"" + AvatarHashB + ".gif\",\"item_title\":\"Mi avatar\"},\"avatar_frame\":{}}}");
+                return Json("{\"response\":{\"animated_avatar\":{\"communityitemid\":\"98765\",\"appid\":1091500,\"image_small\":\"" + AvatarHashB + ".gif\",\"image_large\":\"" + StillHash + ".jpg\",\"item_title\":\"Mi avatar\"},\"avatar_frame\":{}}}");
             if (address.EndsWith(".gif", StringComparison.Ordinal)) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(gif) };
             if (address.EndsWith(".jpg", StringComparison.Ordinal)) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(jpeg) };
+            if (address.StartsWith("https://dlassets-ssl.xboxlive.com/public/content/ppl/gamerpics/", StringComparison.Ordinal) && address.EndsWith(".png", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(png) };
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }));
         using var offlineHttp = new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)));
@@ -104,42 +124,143 @@ internal static partial class Program
                 [new GameCopy(1, 1, "Steam", "1091500", launcher, "", "", 3600, null)]);
             typeof(ControllerWindow).GetField("_games", AvatarUiFlags)!.SetValue(window, new List<Game> { steamGame });
             typeof(ControllerWindow).GetField("_steamAvatarCatalog", AvatarUiFlags)!.SetValue(window, new SteamCommunityItemCatalog(library.Root, steamHttp));
+            typeof(ControllerWindow).GetField("_xboxGamerpicCatalog", AvatarUiFlags)!.SetValue(window, new XboxGamerpicCatalog(library.Root, steamHttp));
 
             typeof(ControllerWindow).GetMethod("ShowQuickProfileCreationDialog", AvatarUiFlags)!.Invoke(window, [null]);
-            await WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<Button>().Any(button => Equals(button.Tag, "console-steam-avatars"))), TimeSpan.FromSeconds(10));
-            var steamButton = ControllerDescendants(window).OfType<Button>().First(button => Equals(button.Tag, "console-steam-avatars"));
             // the tiles sit in a ScrollViewer, whose template is only built by a layout pass
-            int Choices() { window.UpdateLayout(); return ControllerDescendants(window).OfType<Button>().Count(button => Equals(button.Tag, "console-avatar-choice")); }
-            var presets = Choices();
-            Check(presets >= 19 && requests.Count == 0, "El selector de avatares ofrece un botón para los avatares de Steam y no pide nada hasta que se pulsa");
-
-            steamButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            await WaitUntilAsync(() => Task.FromResult(Choices() > presets), TimeSpan.FromSeconds(15));
-            // the avatar the account wears first, then the two of the game (the third answer of the fixture lacks pictures)
-            Check(Choices() - presets == 3, "Aparecen el avatar animado de la cuenta y los avatares a la venta de los juegos de la biblioteca");
+            List<Button> Tiles() { window.UpdateLayout(); return ControllerDescendants(window).OfType<Button>().Where(button => Equals(button.Tag, "console-avatar-choice")).ToList(); }
+            Button? AccountTile() => Tiles().FirstOrDefault(button => System.Windows.Automation.AutomationProperties.GetAutomationId(button) == "console-steam-account-avatar");
+            await WaitUntilAsync(() => Task.FromResult(AccountTile() is { Content: System.Windows.Shapes.Ellipse { Fill: ImageBrush brush } }
+                && brush.HasAnimatedProperties), TimeSpan.FromSeconds(15));
+            var account = AccountTile()!;
+            var ownGrid = (System.Windows.Controls.Primitives.UniformGrid)account.Parent;
+            Check(ownGrid.Children.IndexOf(account) == 1,
+                "El avatar de la cuenta de Steam va justo después de la imagen propia y se mueve cuando la cuenta lleva uno animado");
+            bool IsXbox(Button tile) => System.Windows.Automation.AutomationProperties.GetName(tile).StartsWith("Xbox ", StringComparison.Ordinal);
+            await WaitUntilAsync(() => Task.FromResult(Tiles().Any(IsXbox)), TimeSpan.FromSeconds(15));
+            var presets = Tiles().FindIndex(IsXbox);
+            // with no button to press, the Xbox gamer pictures and then the two avatars of the game follow the presets
+            // (the third answer of the fixture lacks pictures; the one the account wears is not repeated)
+            await WaitUntilAsync(() => Task.FromResult(Tiles().Count == presets + XboxGamerpicCatalog.Ids.Count + 2), TimeSpan.FromSeconds(15));
+            var tiles = Tiles();
+            Check(tiles.Skip(presets).Take(XboxGamerpicCatalog.Ids.Count).All(IsXbox) && !tiles.Skip(presets + XboxGamerpicCatalog.Ids.Count).Any(IsXbox)
+                && tiles.All(tile => tile.Parent == ownGrid),
+                "Las imágenes de Xbox y después los avatares de Steam se cargan solos y siguen a los predeterminados en la misma cuadrícula");
+            Check(!ControllerDescendants(window).OfType<Button>().Any(button => Equals(button.Tag, "console-steam-avatars") || Equals(button.Tag, "console-xbox-gamerpics")),
+                "No quedan botones para cargar avatares");
             Check(requests.Any(address => address.Contains("GetProfileItemsEquipped", StringComparison.Ordinal) && address.Contains("76561198000000000", StringComparison.Ordinal))
                 && requests.Any(address => address.Contains("QueryRewardItems", StringComparison.Ordinal) && Uri.UnescapeDataString(address).Contains("[1091500]", StringComparison.Ordinal)),
-                "Se consulta la cuenta conectada y solo los juegos de Steam de la biblioteca");
-            await WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<Button>().Where(button => Equals(button.Tag, "console-avatar-choice")).Skip(presets)
-                .Count(tile => tile.Content is System.Windows.Shapes.Ellipse { Fill: ImageBrush }) == 3), TimeSpan.FromSeconds(15));
-            Check(true, "Las vistas previas de los avatares de Steam se descargan y se pintan en sus círculos");
+                "Se consultan la cuenta conectada y solo los juegos de Steam de la biblioteca");
+            var avatarScroll = ControllerDescendants(window).OfType<ScrollViewer>().First(viewer => viewer.Content is StackPanel panel && panel.Children.Contains(ownGrid));
+            Check(avatarScroll.ActualHeight >= 220, "La lista de avatares ocupa el alto de la columna");
 
-            var tiles = ControllerDescendants(window).OfType<Button>().Where(button => Equals(button.Tag, "console-avatar-choice")).Skip(presets).ToList();
-            tiles[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            await WaitUntilAsync(() => Task.FromResult(requests.Any(address => address.EndsWith(".gif", StringComparison.Ordinal))), TimeSpan.FromSeconds(15));
-            await Task.Delay(500);
+            // only the tiles in view are downloaded: the first Xbox ones now, the Steam ones at the bottom once scrolled to
+            await WaitUntilAsync(() => Task.FromResult(Tiles().Skip(presets).Take(6).All(tile => tile.Content is System.Windows.Shapes.Ellipse { Fill: ImageBrush })), TimeSpan.FromSeconds(15));
+            await Task.Delay(300);
+            var smallRequests = requests.Count(address => address.EndsWith("-md.png", StringComparison.Ordinal));
+            Check(smallRequests > 0 && smallRequests < 120 && Tiles()[^1].Content is System.Windows.Shapes.Ellipse { Fill: not ImageBrush },
+                "Solo se descargan las imágenes que quedan a la vista");
+            avatarScroll.ScrollToEnd();
+            await WaitUntilAsync(() => Task.FromResult(Tiles().TakeLast(2).All(tile => tile.Content is System.Windows.Shapes.Ellipse { Fill: ImageBrush })), TimeSpan.FromSeconds(15));
+            Check(true, "Las vistas previas de los avatares de Steam se descargan al llegar a ellas");
+            avatarScroll.ScrollToHome();
+
+            var firstXbox = Tiles()[presets];
+            firstXbox.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await WaitUntilAsync(() => Task.FromResult(requests.Any(address => address.EndsWith("/00000-00000-xl.png", StringComparison.Ordinal))), TimeSpan.FromSeconds(15));
+            await Task.Delay(300);
+            Check(firstXbox.Content is System.Windows.Shapes.Ellipse { StrokeThickness: 3 }, "Elegir una imagen de Xbox descarga la grande y la marca como elegida");
+
+            account.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await Task.Delay(300);
 
             var name = (TextBox)typeof(ControllerWindow).GetField("_quickProfileNameInput", AvatarUiFlags)!.GetValue(window)!;
             name.Text = "Fan de Steam";
             var create = (Button)typeof(ControllerWindow).GetField("_quickProfileCreateButton", AvatarUiFlags)!.GetValue(window)!;
             create.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            // Next leads to the look of the profile: backgrounds, palettes and a preview of Home; nothing is created yet
+            Button? Tagged(string tag) { window.UpdateLayout(); return ControllerDescendants(window).OfType<Button>().FirstOrDefault(button => Equals(button.Tag, tag)); }
+            await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-save") is not null), TimeSpan.FromSeconds(10));
+            Check((await library.Store.GetLocalProfilesAsync()).Count == 1
+                && Tagged("profile-look-background:wallpaper-kanagawa") is not null && Tagged("profile-look-background:wallpaper-black-amber") is not null
+                && Tagged("profile-look-more-backgrounds") is not null && Tagged("profile-look-palette:default") is not null
+                && Tagged("profile-look-palette:theme:last-horizon") is not null,
+                "Siguiente abre los fondos y las paletas sin crear todavía el perfil");
+            Check(Tagged("profile-look-background:theme-default") is null && Tagged("profile-look-background:wallpaper-obsidian") is null,
+                "Los fondos del tema y el resto de imágenes quedan para la pantalla de más fondos");
+            Check(Tagged("profile-look-background:local") is null && Tagged("profile-look-home-art") is null,
+                "El paso de apariencia no abre selectores de archivos ni tiene el interruptor del arte del juego");
+            var backButton = Tagged("profile-look-back")!;
+            var saveButton = Tagged("profile-look-save")!;
+            var backTop = backButton.TranslatePoint(new Point(0, 0), window).Y;
+            var saveTop = saveButton.TranslatePoint(new Point(0, 0), window).Y;
+            Check(Math.Abs(backTop - saveTop) < .5 && Math.Abs(backButton.ActualHeight - saveButton.ActualHeight) < .5
+                && Math.Abs(backButton.ActualWidth - saveButton.ActualWidth) < .5,
+                "Volver y Guardar quedan alineados y del mismo tamaño");
+            // what the background is while a game is selected: the game's art unless the person chooses the background
+            Border ChoiceFace(string tag) => (Border)Tagged(tag)!.Content;
+            Check(Tagged("profile-look-game-art") is not null && Tagged("profile-look-chosen-background") is not null
+                && ChoiceFace("profile-look-game-art").BorderThickness.Left == 3 && ChoiceFace("profile-look-chosen-background").BorderThickness.Left == 0,
+                "El paso de apariencia deja elegir el fondo al seleccionar un juego, con la imagen del juego por defecto");
+            Tagged("profile-look-chosen-background")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(ChoiceFace("profile-look-chosen-background").BorderThickness.Left == 3 && ChoiceFace("profile-look-game-art").BorderThickness.Left == 0,
+                "Elegir el fondo elegido lo marca");
+            Tagged("profile-look-game-art")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Tagged("profile-look-palette:theme:nord")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            void Shoot(string variable)
+            {
+                if (Environment.GetEnvironmentVariable(variable) is not { Length: > 0 } path || window.Content is not FrameworkElement shotRoot) return;
+                window.UpdateLayout();
+                var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)shotRoot.ActualWidth, (int)shotRoot.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                image.Render(shotRoot);
+                var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                using var file = File.Create(path);
+                png.Save(file);
+            }
+            // the plus opens every background: the theme's ones and the rest of the pictures, with Home large under them
+            Tagged("profile-look-more-backgrounds")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-use-background") is not null), TimeSpan.FromSeconds(10));
+            // (the screen puts the focus on the chosen background once it is laid out)
+            await Task.Delay(400);
+            Check(Tagged("profile-look-background:theme-dots") is not null && Tagged("profile-look-background:wallpaper-obsidian") is not null
+                && Tagged("profile-look-save") is null && Tagged("profile-look-background:wallpaper-kanagawa") is null
+                && Tagged("profile-look-background:blue-waves") is null && Tagged("profile-look-background:solid") is null,
+                "Más fondos muestra solo los fondos que no están en la apariencia del perfil");
+            TextBlock? Name(string tag) => Tagged(tag) is { } card ? ControllerDescendants(card).OfType<TextBlock>().FirstOrDefault(text => Equals(text.Tag, "profile-look-background-name")) : null;
+            Tagged("profile-look-background:wallpaper-obsidian")!.Focus();
+            await Task.Delay(500);
+            Check(Name("profile-look-background:wallpaper-obsidian") is { Opacity: > .9 } && Name("profile-look-background:theme-dots") is { Opacity: < .1 },
+                "En más fondos solo se ve el nombre del fondo enfocado");
+            Tagged("profile-look-background:theme-dots")!.Focus();
+            await Task.Delay(500);
+            Shoot("LL_PROFILE_LOOK_MORE_SHOT");
+            Tagged("profile-look-background:theme-dots")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-save") is not null), TimeSpan.FromSeconds(10));
+            Check(Tagged("profile-look-use-background") is null && Tagged("profile-look-background:theme-dots") is null,
+                "Elegir un fondo en más fondos vuelve a la apariencia del perfil");
+            await Task.Delay(700);
+            Check(ControllerDescendants(window).OfType<TextBlock>().Any(text => Equals(text.Tag, "profile-look-palette-name") && text.Text == "Nord")
+                && ControllerDescendants(window).OfType<StackPanel>().FirstOrDefault(panel => Equals(panel.Tag, "profile-look-palette-strip")) is { Children.Count: 10 } strip
+                && strip.Children.OfType<UIElement>().All(pill => pill.Opacity > .9),
+                "Bajo la vista previa aparecen el nombre y los colores de la paleta");
+            await Task.Delay(400);
+            Shoot("LL_PROFILE_LOOK_SHOT");
+            Tagged("profile-look-save")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             await WaitUntilAsync(async () => (await library.Store.GetLocalProfilesAsync()).Count == 2, TimeSpan.FromSeconds(20));
             await Task.Delay(500);
             var created = (await library.Store.GetLocalProfilesAsync()).Single(profile => profile.Name == "Fan de Steam");
-            Check(created.AvatarPath == $"profiles/{created.Id}/avatar.gif", "El perfil nuevo guarda el avatar de Steam elegido como GIF");
+            Check(created.AvatarPath == $"profiles/{created.Id}/avatar.gif", "El perfil nuevo guarda como GIF el avatar animado de la cuenta de Steam");
             var saved = Path.Combine(library.Root, "profiles", created.Id, "avatar.gif");
             Check(File.Exists(saved) && (await File.ReadAllBytesAsync(saved)).SequenceEqual(gif) && AnimatedGifDecoder.Decode(saved, 64) is { Count: 2 },
                 "El GIF guardado es el original descargado y sigue moviéndose");
+            Check(await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.appearance.surface") == "theme:nord"
+                && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.appearance.linked") == "false"
+                && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.appearance.iconColor") == "accent"
+                && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.focusColor") == "accent"
+                && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.background.homeMode") == "game"
+                && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.background.mode") == "game",
+                "El perfil nuevo guarda la paleta y el fondo elegidos en el paso de apariencia");
         }
         finally { window.Close(); }
     }

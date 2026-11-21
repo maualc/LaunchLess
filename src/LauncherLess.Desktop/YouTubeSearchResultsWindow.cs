@@ -26,9 +26,6 @@ internal sealed class YouTubeSearchResultsWindow : Window
         SetResourceReference(BackgroundProperty, "CanvasBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
         var root = new DockPanel { Margin = new Thickness(24) };
-        var header = DialogWindowAppearance.CreateHeader(Title, Close);
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
         var logo = YouTubeBranding.CreateLogoButton();
         DockPanel.SetDock(logo, Dock.Top);
         root.Children.Add(logo);
@@ -61,6 +58,7 @@ internal sealed class YouTubeSearchResultsWindow : Window
         select.IsEnabled = false;
         root.Children.Add(_results);
         Content = root;
+        DialogWindowAppearance.UseTitleBar(this);
         DesktopAccessibilityService.ApplyToSecondaryWindow(this, owner);
         var expiry = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
         expiry.Tick += (_, _) => Close();

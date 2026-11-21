@@ -1,5 +1,6 @@
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
+using System.Globalization;
 using System.Windows;
 
 namespace LauncherLess.Desktop.Services.Media;
@@ -44,7 +45,7 @@ public sealed class SteamTrailerPlaybackService : IDisposable
         await FindCachedTrailerAsync(gameId, steamAppId, cancellationToken) is not null;
 
     public async Task<bool> PlayAsync(Game game, GameCopy? copy, Window owner, MediaRequestTrigger trigger,
-        bool preview, CancellationToken cancellationToken = default)
+        bool preview, CancellationToken cancellationToken = default, Task? startPlayback = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(game);
@@ -67,7 +68,17 @@ public sealed class SteamTrailerPlaybackService : IDisposable
 
         try
         {
-            if (!confirmedSteamCopy)
+            string appIdText;
+            if (confirmedSteamCopy)
+                appIdText = appId.ToString(CultureInfo.InvariantCulture);
+            else if (game.CanUseSteamMediaFallback)
+            {
+                var productId = await _catalog.ResolveSteamTitleSourceAsync(game, copy, GameMediaKind.Trailer, trigger,
+                    _provider.FindExactAppIdByTitleAsync, request.Token);
+                if (productId is null) return false;
+                appIdText = productId;
+            }
+            else
             {
                 var search = await _jobs.EnqueueAsync($"{game.Title} · Steam", GameMediaKind.Trailer,
                     MediaNetworkOperation.CatalogQuery, trigger, MediaWorkClass.ProviderQuery,
@@ -76,24 +87,25 @@ public sealed class SteamTrailerPlaybackService : IDisposable
                 request.Token.ThrowIfCancellationRequested();
                 if (matchedAppId is null) return false;
                 appId = matchedAppId.Value;
+                appIdText = appId.ToString(CultureInfo.InvariantCulture);
             }
 
-            var appIdText = appId.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var cached = await FindCachedTrailerAsync(game.Id, appIdText, request.Token);
             if (cached is not null)
             {
                 var offlinePlaylist = await Task.Run(() =>
                     VideoPlaybackMediaResolver.CreatePlaylist(cached.Asset, [cached.Asset], out _, out _), request.Token);
                 if (offlinePlaylist.Count == 0) return false;
-                await _playback.PlayTrailerStreamAsync(offlinePlaylist, owner, preview, muted: preview, request.Token);
+                await _playback.PlayTrailerStreamAsync(offlinePlaylist, owner, preview, muted: preview, request.Token, startPlayback);
                 return true;
             }
 
             IReadOnlyList<MediaCandidate> candidates;
-            if (confirmedSteamCopy)
+            if (confirmedSteamCopy || game.CanUseSteamMediaFallback)
             {
-                var context = await _catalog.CaptureQueryAsync(game.Id, copy!.Id, "Steam", request.Token);
-                if (context.GameCopyId != copy.Id || context.ExternalProductId != appIdText)
+                var copyId = confirmedSteamCopy ? copy!.Id : (long?)null;
+                var context = await _catalog.CaptureQueryAsync(game.Id, copyId, "Steam", request.Token);
+                if (context.GameCopyId != copyId || context.ExternalProductId != appIdText)
                     return false;
                 candidates = await _catalog.FindCandidatesAsync(context, _provider, GameMediaKind.Trailer, trigger, request.Token);
             }
@@ -112,7 +124,7 @@ public sealed class SteamTrailerPlaybackService : IDisposable
                 MediaNetworkOperation.Streaming, trigger, MediaWorkClass.HeavyMedia,
                 async (_, token) =>
                 {
-                    await _playback.PlayTrailerStreamAsync(playlist, owner, preview, muted: preview, token);
+                    await _playback.PlayTrailerStreamAsync(playlist, owner, preview, muted: preview, token, startPlayback);
                     return true;
                 }, request.Token);
             await ticket.Completion;
@@ -190,10 +202,17 @@ public sealed class SteamTrailerPlaybackService : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(game);
-        if (!TryGetSteamAppId(copy, out var appId)) return null;
-        var appIdText = appId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var context = await _catalog.CaptureQueryAsync(game.Id, copy!.Id, "Steam", cancellationToken);
-        if (context.GameCopyId != copy.Id || context.ExternalProductId != appIdText) return null;
+        if (copy?.IsRetired == true) return null;
+        var confirmedSteamCopy = TryGetSteamAppId(copy, out var appId);
+        var copyId = confirmedSteamCopy ? copy!.Id : (long?)null;
+        var appIdText = confirmedSteamCopy ? appId.ToString(CultureInfo.InvariantCulture)
+            : copy?.Store != "Steam" && game.CanUseSteamMediaFallback
+                ? await _catalog.ResolveSteamTitleSourceAsync(game, copy, GameMediaKind.Trailer, MediaRequestTrigger.Manual,
+                    _provider.FindExactAppIdByTitleAsync, cancellationToken)
+                : null;
+        if (appIdText is null) return null;
+        var context = await _catalog.CaptureQueryAsync(game.Id, copyId, "Steam", cancellationToken);
+        if (context.GameCopyId != copyId || context.ExternalProductId != appIdText) return null;
 
         var existing = await FindCachedTrailerAsync(game.Id, appIdText, cancellationToken);
         if (existing is not null) return existing.Asset;

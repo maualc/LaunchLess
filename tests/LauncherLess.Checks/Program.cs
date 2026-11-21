@@ -33,6 +33,15 @@ internal static partial class Program
         if (args.Contains("--console-screenshots")) return RunControllerHomeFocusChecks(screenshotsOnly: true);
         if (args.Contains("--console-home-tiles")) return RunConsoleHomeTileChecks();
         if (args.Contains("--console-captures")) return RunConsoleCaptureChecks();
+        if (args.Contains("--profile-picker")) return RunProfilePickerChecks();
+        if (args.Contains("--news-settings-ui")) return RunDesktopSettingsChecks(CheckDesktopNewsFeedSettingsAsync, "desktop news settings");
+        if (args.Contains("--desktop-hover")) return RunDesktopHoverPreviewChecks();
+        if (args.Contains("--friends")) return RunFriendsChecks();
+        if (args.Contains("--friends-ui")) return RunFriendsUiChecks();
+        if (args.Contains("--friends-sign-in")) return RunFriendsUiChecks(signInOnly: true);
+        if (args.Contains("--steam-friend-chat")) return RunFriendsUiChecks(steamChatOnly: true);
+        if (args.Contains("--friends-console")) return RunFriendsConsoleChecks();
+        if (args.Contains("--friends-live")) return RunFriendsLiveChecks();
         if (args.Contains("--console-input")) return RunConsoleInputChecks();
         if (args.Contains("--console-capture-video")) return RunConsoleCaptureVideoChecks();
         if (args.Contains("--news-catalog")) { try { RunNewsCatalogChecks(); Console.WriteLine($"PASS: {_checks} comprobaciones del catálogo de noticias."); return 0; } catch (Exception error) { Console.Error.WriteLine(error); return 1; } }
@@ -57,6 +66,11 @@ internal static partial class Program
         if (args.Contains("--account-library"))
         {
             try { RunAccountLibraryChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} account library checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
+        if (args.Contains("--store-libraries"))
+        {
+            try { RunStoreLibraryChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} store library checks."); return 0; }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
         if (args.Contains("--message-boxes")) return RunMessageBoxChecks();
@@ -135,6 +149,7 @@ internal static partial class Program
         if (args.Contains("--audio")) return RunIsolatedCheckGroup("audio", RunAudioChecksAsync);
         if (args.Contains("--audio-ambient")) return RunAmbientPlaybackChecks();
         if (args.Contains("--ui-sounds")) return RunUiSoundChecks();
+        if (args.Contains("--console-home-wheel")) return RunConsoleHomeWheelChecks();
         if (args.Contains("--youtube-trailer")) return RunIsolatedCheckGroup("youtube-trailer", RunYouTubeTrailerChecksAsync);
         if (args.Contains("--game-saves")) return RunIsolatedCheckGroup("game-saves", RunGameSaveChecksAsync);
         if (args.Contains("--game-saves-ui")) return RunGameSaveUiChecks();

@@ -41,29 +41,30 @@ internal static partial class Program
                 window = new MainWindow(library.DatabasePath) { ShowInTaskbar = false, ShowActivated = true, WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0, Width = 1080, Height = 700, Topmost = true };
                 window.Show(); window.Activate();
                 var vm = (MainViewModel)window.DataContext;
-                for (var attempt = 0; (!vm.HasGames || vm.IsLoading) && attempt < 100; attempt++) await Task.Delay(100);
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                await window.Initialization.WaitAsync(TimeSpan.FromSeconds(20));
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 window.UpdateLayout();
                 Directory.CreateDirectory("artifacts/cover-actions-ui");
-                var gallery = (ItemsControl)window.FindName("LibraryGridItems");
+                var gallery = (ItemsControl)window.FindName("LibraryHomeItems");
                 var recent = (ScrollViewer)window.FindName("RecentGamesScroll");
+                Button FindDownloadButton(DependencyObject container) => Descendants(container).OfType<Button>()
+                    .FirstOrDefault(item => item.Name == "LibraryCoverDownloadButton" && item.DataContext is Game { Id: 1 }
+                        && (container != gallery || !Descendants(recent).Contains(item)))
+                    ?? throw new Exception($"Missing download control in {(container == gallery ? "library" : "recent")}: offset {window.LibraryHomeScroll.VerticalOffset}, recent count {vm.LibraryRecentlyPlayed.Count}, recent visible {recent.IsVisible}.");
                 foreach (var (width, height, language) in new[] { (1080, 700, "en-US"), (1440, 900, "es-ES") })
                 {
                   window.Width = width; window.Height = height; LocalizationService.SetLanguage(language);
                   await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
                   foreach (var (container, label) in new (DependencyObject, string)[] { (gallery, "all"), (recent, "recent") })
                   {
-                    Button button = Descendants(container).OfType<Button>().First(item => item.Name == "LibraryCoverDownloadButton" && item.DataContext is Game { Id: 1 });
+                    Keyboard.ClearFocus();
+                    if (container == gallery) window.LibraryHomeScroll.ScrollToEnd();
+                    else window.LibraryHomeScroll.ScrollToTop();
+                    await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+                    var button = FindDownloadButton(container);
                     FrameworkElement area = (FrameworkElement)button.Parent;
                     area.BringIntoView(); window.UpdateLayout();
-                    if (container == gallery)
-                    {
-                        ((ScrollViewer)window.FindName("LibraryHomeScroll")).ScrollToEnd();
-                        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-                        window.UpdateLayout();
-                        button = Descendants(gallery).OfType<Button>().First(item => item.Name == "LibraryCoverDownloadButton" && item.DataContext is Game { Id: 1 });
-                        area = (FrameworkElement)button.Parent;
-                    }
                     var selectionButton = ((Panel)area).Children.OfType<Button>().First(item => item.Name != "LibraryCoverDownloadButton");
                     Keyboard.Focus(selectionButton); await Task.Delay(100); window.UpdateLayout();
                     if (!button.IsVisible) throw new Exception($"The download button is not available when its card has keyboard focus in {label}.");
@@ -83,12 +84,24 @@ internal static partial class Program
                     window.UpdateLayout();
                     if (button.IsVisible) throw new Exception($"The download button is visible for an installed game in {label}.");
                     area.ClearValue(FrameworkElement.DataContextProperty);
+                    button = FindDownloadButton(container);
+                    area = (FrameworkElement)button.Parent;
+                    selectionButton = ((Panel)area).Children.OfType<Button>().First(item => item.Name != "LibraryCoverDownloadButton");
                     Keyboard.Focus(selectionButton); await Task.Delay(150); window.UpdateLayout();
-                    if (!button.IsVisible) throw new Exception($"The download button is not available on keyboard focus in {label}.");
+                    if (!button.IsVisible) throw new Exception($"The download button is not available on keyboard focus in {label} (focus: {area.IsKeyboardFocusWithin}, game: {area.DataContext}).");
                   }
                 }
+                window.LibraryHomeScroll.ScrollToEnd();
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                ApplicationCommands.Find.Execute(null, window);
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                if (window.LibraryHomeScroll.VerticalOffset != 0 || !((TextBox)window.FindName("LibrarySearchInput")).IsKeyboardFocused)
+                    throw new Exception("Finding a game must return to the library header and focus the search field.");
                 Keyboard.ClearFocus();
-                var activeButton = Descendants(gallery).OfType<Button>().First(item => item.Name == "LibraryCoverDownloadButton" && item.DataContext is Game { Id: 1 });
+                window.LibraryHomeScroll.ScrollToEnd();
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                window.UpdateLayout();
+                var activeButton = FindDownloadButton(gallery);
                 activeButton.BringIntoView();
                 var indicator = (LauncherLess.Desktop.Presentation.DownloadIndicator)activeButton.Content;
                 DownloadJob Fixture(string state) => new("indicator-fixture", 1, 1, "Epic", "fixture", "112 Operator", library.Root, library.Root, "en", state: state, progressPercent: 50, progressPhase: "Downloading");

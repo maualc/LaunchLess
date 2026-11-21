@@ -1,6 +1,7 @@
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Shell;
 
 namespace LauncherLess.Desktop.Services;
 
@@ -20,25 +21,25 @@ internal static class DialogWindowAppearance
         else DesktopAccessibilityService.ApplyToSecondaryWindow(window, window.Owner);
     }
 
-    internal static FrameworkElement BrowserSurface(UIElement browser, string title, Action close)
+    internal static void UseTitleBar(Window window)
     {
-        var grid = new Grid { Margin = new Thickness(12) };
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var header = CreateHeader(title, close);
-        grid.Children.Add(header); Grid.SetRow(browser, 1); grid.Children.Add(browser);
-        return grid;
-    }
-
-    internal static DockPanel CreateHeader(string title, Action close)
-    {
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-        var closeButton = new Button { Content = "×", Width = 38, Height = 32, ToolTip = LocalizationService.Translate("Cerrar ventana") };
-        closeButton.SetResourceReference(FrameworkElement.StyleProperty, "CloseWindowButton");
-        AutomationProperties.SetName(closeButton, LocalizationService.Translate("Cerrar ventana"));
-        closeButton.Click += (_, _) => close();
-        DockPanel.SetDock(closeButton, Dock.Right); header.Children.Add(closeButton);
-        header.Children.Add(new TextBlock { Text = title, FontSize = 23, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
-        return header;
+        window.WindowStyle = WindowStyle.None;
+        var resizeBorder = window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip ? 6 : 0;
+        WindowChrome.SetWindowChrome(window, new WindowChrome
+        {
+            CaptionHeight = 36 - resizeBorder,
+            ResizeBorderThickness = new Thickness(resizeBorder),
+            GlassFrameThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(0),
+            UseAeroCaptionButtons = false
+        });
+        window.SetResourceReference(Control.TemplateProperty, "DialogWindowTemplate");
+        window.CommandBindings.Add(new CommandBinding(SystemCommands.CloseWindowCommand, (_, _) => window.Close()));
+        window.Loaded += (_, _) =>
+        {
+            if (window.Template?.FindName("DialogCloseButton", window) is Button close)
+                close.ToolTip = LocalizationService.TranslateKey("CloseWindowLabel");
+        };
+        Apply(window);
     }
 }

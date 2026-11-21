@@ -27,8 +27,12 @@ public sealed partial class ControllerWindow
     {
         var property = horizontal ? OfferHorizontalOffsetProperty : OfferVerticalOffsetProperty;
         target = Math.Clamp(target, 0, horizontal ? viewer.ScrollableWidth : viewer.ScrollableHeight);
-        if (Math.Abs((double)viewer.GetAnimationBaseValue(property) - target) < .1) return;
         var current = horizontal ? viewer.HorizontalOffset : viewer.VerticalOffset;
+        // The stored target goes stale when the view is scrolled another way (a page rebuilt at the top, the wheel): skip
+        // only while the view is already there or still gliding towards that same target.
+        var stored = (double)viewer.GetAnimationBaseValue(property);
+        var gliding = Math.Abs((double)viewer.GetValue(property) - stored) >= .1;
+        if (Math.Abs(stored - target) < .1 && (gliding || Math.Abs(current - target) < .1)) return;
         viewer.BeginAnimation(property, null);
         viewer.SetValue(property, target);
         if (!MotionEnabled) return;

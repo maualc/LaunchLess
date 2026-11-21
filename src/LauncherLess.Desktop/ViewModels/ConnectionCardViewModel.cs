@@ -49,7 +49,7 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
     public string Name { get; }
     public string LogoAsset { get; }
     public StorefrontCapability Capabilities { get; }
-    public string BrandInitials => Provider switch { "Steam" => "S", "Epic" => "EPIC", "GOG" => "GOG", "EA" => "EA", "Ubisoft" => "U", "Rockstar" => "R*", _ => "AM" };
+    public string BrandInitials => Provider switch { "Steam" => "S", "Epic" => "EPIC", "GOG" => "GOG", "EA" => "EA", "Ubisoft" => "U", "Rockstar" => "R*", "BattleNet" => "B", _ => "AM" };
     public bool IsAvailable { get; }
     public bool HasAccountLibraryCapability => _accountLibraryAvailable;
     public bool CanOpenClient => _canOpenClient;

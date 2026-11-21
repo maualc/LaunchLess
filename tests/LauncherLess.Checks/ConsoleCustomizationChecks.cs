@@ -67,7 +67,8 @@ internal static partial class Program
     private static void CheckAppearanceThemes()
     {
         var themes = AppearanceThemeCatalog.All;
-        Check(themes.Count >= 7 && themes.Select(theme => theme.Id).Distinct(StringComparer.Ordinal).Count() == themes.Count
+        Check(themes.Count >= 18 && themes.All(theme => LauncherLess.Desktop.Presentation.ConsoleThemeBackdrop.IsThemeStyle(theme.Backdrop))
+            && themes.Select(theme => theme.Id).Distinct(StringComparer.Ordinal).Count() == themes.Count
             && themes.All(theme => theme.Surface.Length == 9 && theme.Key == "theme:" + theme.Id),
             "El catálogo de temas tiene identificadores únicos y las nueve superficies de cada uno");
         foreach (var theme in themes)
@@ -142,7 +143,7 @@ internal static partial class Program
 
     private static void CheckThemeBackdrops()
     {
-        var styles = new[] { "theme-gradient", "theme-dots", "theme-grid" };
+        var styles = new[] { "theme-gradient", "theme-dots", "theme-grid", "theme-lines", "theme-glow", "theme-default" };
         Check(styles.All(style => LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle(style) == style)
             && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle("theme-otro") == LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.DefaultStyle,
             "Los fondos generados por el tema se reconocen y un estilo desconocido vuelve al predeterminado");
@@ -154,6 +155,94 @@ internal static partial class Program
         Check(!nordGradient.SequenceEqual(nordDots) && !nordDots.SequenceEqual(nordGrid) && !nordGradient.SequenceEqual(nordGrid),
             "Degradado, puntos y retícula son fondos distintos");
         Check(!nordGradient.SequenceEqual(gruvboxGradient), "El fondo generado cambia con el tema");
+        var nordLines = RenderBackdrop("theme-lines", "theme:nord");
+        var nordGlow = RenderBackdrop("theme-glow", "theme:nord");
+        Check(!nordLines.SequenceEqual(nordGradient) && !nordGlow.SequenceEqual(nordGradient) && !nordLines.SequenceEqual(nordGlow),
+            "Diagonales y resplandor son fondos distintos del degradado");
+        Check(RenderBackdrop("theme-default", "theme:nord").SequenceEqual(nordGradient)
+            && RenderBackdrop("theme-default", "theme:gruvbox").SequenceEqual(RenderBackdrop("theme-grid", "theme:gruvbox")),
+            "El fondo del tema dibuja el que propone cada tema y cambia con él");
+        Check(LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("theme-default", null) == "black-stars"
+            && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("theme-default", "theme-default") == "black-stars"
+            && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("blue-waves", "theme-dots") == "blue-waves",
+            "Sin tema con nombre, el fondo del tema es el predeterminado");
+        Check(LauncherLess.Desktop.Presentation.ConsoleWallpapers.All.All(id =>
+                LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle("wallpaper-" + id) == "wallpaper-" + id)
+            && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle("wallpaper-otro") == LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.DefaultStyle
+            && LauncherLess.Desktop.Presentation.ConsoleWallpapers.Featured.Count == 6,
+            "Las imágenes incluidas son estilos de fondo y una desconocida vuelve al predeterminado");
+        CheckProfileLook();
+    }
+
+    private static void CheckProfileLook()
+    {
+        var empty = LauncherLess.Desktop.ProfileLook.FromPreferences(_ => null);
+        Check(empty.Theme == LauncherLess.Desktop.ProfileLook.DefaultTheme && empty.Kind == "ambient" && empty.GameArt && empty.Style == "black-stars"
+            && empty.ScreensMode == "game", "Un perfil sin ajustes empieza con la paleta y el fondo predeterminados");
+        Check(empty.ToPreferences(empty, newProfile: false).Count == 0, "Guardar sin cambios no escribe ajustes");
+        var stored = new Dictionary<string, string>
+        {
+            ["controller.appearance.linked"] = "false", ["controller.appearance.surface"] = "theme:nord",
+            ["controller.appearance.accent"] = "theme:nord", ["controller.background"] = "theme-dots",
+            ["controller.background.mode"] = "ambient", ["controller.background.homeMode"] = "local",
+            ["controller.background.localImage"] = @"C:ondo.png"
+        };
+        var nord = LauncherLess.Desktop.ProfileLook.FromPreferences(key => stored.GetValueOrDefault(key));
+        Check(nord.Theme == "theme:nord" && nord.Kind == "local" && !nord.GameArt && nord.LocalPath == @"C:ondo.png" && nord.Style == "theme-dots",
+            "La apariencia guardada de un perfil se lee como tema, fondo y arte de Inicio");
+        var custom = LauncherLess.Desktop.ProfileLook.FromPreferences(key => key switch
+        {
+            "controller.appearance.linked" => "false", "controller.appearance.surface" => "oled", "controller.appearance.accent" => "blue", _ => null
+        });
+        Check(custom.IsCustomTheme && custom.Palettes == ("oled", "blue") && custom.ToPreferences(custom, false).Count == 0,
+            "Una combinación propia de superficie y énfasis se conserva si no se elige otra paleta");
+        var changed = nord with { Theme = "theme:gruvbox", Kind = "solid", GameArt = true };
+        var values = changed.ToPreferences(nord, newProfile: false);
+        Check(values["controller.appearance.surface"] == "theme:gruvbox" && values["controller.appearance.accent"] == "theme:gruvbox"
+            && values["controller.appearance.linked"] == "false" && values["controller.background.mode"] == "game"
+            && values["controller.appearance.iconColor"] == "accent" && values["controller.focusColor"] == "accent"
+            && values["controller.background.homeMode"] == "game" && !values.ContainsKey("controller.background")
+            && !values.ContainsKey("controller.background.localImage"),
+            "Al editar solo se guardan la paleta y el fondo que cambian, y elegir la imagen del juego la pone en todas las pantallas");
+        var chosen = (nord with { GameArt = false }).ToPreferences(nord with { GameArt = true }, newProfile: false);
+        Check(chosen["controller.background.mode"] == "local" && chosen["controller.background.homeMode"] == "local",
+            "Elegir el fondo elegido para un juego seleccionado lo pone en Inicio y en el resto de pantallas");
+        // the profile of the report: the game's art on the screens, the background on Home. The art is the base, so it reads as
+        // chosen and saving puts it on Home too
+        var mixed = LauncherLess.Desktop.ProfileLook.FromPreferences(key => key switch
+        {
+            "controller.background.mode" => "game", "controller.background.homeMode" => "ambient", "controller.background" => "black-stars", _ => null
+        });
+        var resaved = mixed.ToPreferences(mixed, newProfile: false);
+        Check(mixed.GameArt && mixed.Mixed && resaved["controller.background.mode"] == "game" && resaved["controller.background.homeMode"] == "game",
+            "Un perfil con la imagen del juego solo en algunas pantallas la muestra elegida y al guardar la pone en todas");
+        // a profile with the chosen background everywhere: a new background alone replaces it everywhere and keeps the choice
+        var everywhere = LauncherLess.Desktop.ProfileLook.FromPreferences(key => key switch
+        {
+            "controller.background.mode" => "ambient", "controller.background.homeMode" => "ambient", _ => null
+        });
+        var restyled = (everywhere with { Kind = "solid" }).ToPreferences(everywhere, newProfile: false);
+        Check(!everywhere.GameArt && !everywhere.Mixed && restyled["controller.background.mode"] == "solid" && restyled["controller.background.homeMode"] == "solid",
+            "Cambiar solo el fondo lo cambia en todas las pantallas que lo muestran");
+        var fresh = LauncherLess.Desktop.ProfileLook.NewProfile.ToPreferences(LauncherLess.Desktop.ProfileLook.NewProfile, newProfile: true);
+        Check(!fresh.ContainsKey("controller.appearance.surface") && fresh["controller.background"] == "theme-default"
+            && fresh["controller.background.mode"] == "game" && fresh["controller.background.homeMode"] == "game",
+            "Un perfil nuevo guarda su fondo como base, mantiene el arte de los juegos y sigue la paleta predeterminada si no elige otra");
+        var resources = new System.Windows.ResourceDictionary();
+        AppearancePaletteService.Apply(resources, false, "theme:retro-82", "theme:retro-82");
+        Check((string)resources[LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ThemeStyleResourceKey] == "theme-grid",
+            "Cada tema publica el fondo que propone");
+        var steamRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "LauncherLessSteam-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(steamRoot, "config", "avatarcache"));
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(steamRoot, "config", "avatarcache", "76561198000000001.png"), [1]);
+            Check(SteamInstallationScanner.AccountAvatarCache("76561198000000001", steamRoot) is { } cached && cached.EndsWith("76561198000000001.png", StringComparison.Ordinal)
+                && SteamInstallationScanner.AccountAvatarCache("76561198000000002", steamRoot) is null
+                && SteamInstallationScanner.AccountAvatarCache(@"..\config", steamRoot) is null,
+                "El avatar de la cuenta de Steam se lee de la caché del cliente y solo con un SteamID válido");
+        }
+        finally { System.IO.Directory.Delete(steamRoot, recursive: true); }
     }
 
     private static Game CreateGame(long id, string title, string stableId) =>

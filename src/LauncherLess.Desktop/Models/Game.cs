@@ -30,32 +30,35 @@ public sealed record Game(
     public MetadataImagePresentation MetadataBackgroundPresentation { get; init; } = MetadataImagePresentation.Standard;
     public string? StableId { get; init; }
     public string? MediaSteamAppId { get; init; }
+    internal bool CanUseSteamMediaFallback => Copies.Any(copy => !copy.IsRetired && copy.Store is not ("Steam" or "Epic"));
     public string? LogoSource => MetadataLogoPath is { } metadataLogo && File.Exists(metadataLogo)
         ? metadataLogo
-        : GameArtworkResolver.SteamLibraryLogo(SteamAppId) ?? GameArtworkResolver.ForSteamApp(SteamAppId, "logo.png");
+        : GameArtworkResolver.SteamLibraryLogo(SteamAppId) ?? GameArtworkResolver.ForSteamApp(SteamAppId, "logo.png")
+            ?? SourceCopies.Select(GameArtworkResolver.BattleNetLogo).FirstOrDefault(path => path is not null);
 
     private string? SteamAppId => SourceCopies.FirstOrDefault(copy => copy.Store == "Steam")?.ExternalId ?? MediaSteamAppId;
 
     public string? IconSource => CoverPath ?? MetadataIconPath
         ?? SourceCopies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon))
-        ?? MetadataCoverPath ?? SourceCopies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path=>path is not null);
+        ?? MetadataCoverPath ?? SourceCopies.Select(GameArtworkResolver.StoreCover).FirstOrDefault(path => path is not null);
 
     public string? ArtworkSource => CoverPath ?? MetadataCoverPath
-        ?? SourceCopies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path => path is not null)
+        ?? SourceCopies.Select(GameArtworkResolver.StoreCover).FirstOrDefault(path => path is not null)
         ?? GameArtworkResolver.ForSteamApp(SteamAppId, "library_600x900.jpg");
 
     public bool IsEpicArtwork => CoverPath is null && MetadataCoverPath is null
-        && SourceCopies.FirstOrDefault(copy => GameArtworkResolver.EpicCover(copy) is not null)?.Store == "Epic";
+        && SourceCopies.FirstOrDefault(copy => GameArtworkResolver.StoreCover(copy) is not null)?.Store == "Epic";
 
     // An official promotional picture stored for the game (Console fills it in). It is the game's background when no dedicated
     // hero art exists: a game with a Steam identity keeps the hero Steam made for it.
     public string? PromotionalBackgroundPath { get; init; }
 
-    public bool BackgroundFollowsPromotionalPictures => SteamAppId is null;
+    public bool BackgroundFollowsPromotionalPictures => SteamAppId is null
+        && !SourceCopies.Any(copy => copy.Store == "BattleNet" && GameArtworkResolver.StoreBackground(copy) is not null);
 
     public IEnumerable<string> HeroArtworkCandidates => new string?[] { MetadataBackgroundPath }
         .Concat(BackgroundFollowsPromotionalPictures ? new string?[] { PromotionalBackgroundPath } : [])
-        .Concat(SourceCopies.Select(GameArtworkResolver.EpicBackground))
+        .Concat(SourceCopies.Select(GameArtworkResolver.StoreBackground))
         .Append(GameArtworkResolver.SteamLibraryHero(SteamAppId))
         .Append(GameArtworkResolver.ForSteamApp(SteamAppId, "library_hero.jpg"))
         .Where(path => !string.IsNullOrWhiteSpace(path))
@@ -147,6 +150,7 @@ public sealed record GameCopy(
         "EA" => "EA app",
         "Ubisoft" => "Ubisoft Connect",
         "Rockstar" => "Rockstar Games",
+        "BattleNet" => "Battle.net",
         "Emulador" => "Emulador",
         _ => store
     });
@@ -182,8 +186,9 @@ public sealed record GameCopy(
             "Missing" => "No aparece en la última biblioteca de la cuenta",
             _ => "Cuenta sin conexión · acceso sin verificar"
         },
-        "EA" => IsInstalled ? "Installed through EA app" : "Local EA installation not found",
-        "Ubisoft" => IsInstalled ? "Installed through Ubisoft Connect" : "Local Ubisoft installation not found",
+        "EA" => IsInstalled ? "Installed through EA app" : AccountLibraryStatus ?? "Local EA installation not found",
+        "Ubisoft" => IsInstalled ? "Installed through Ubisoft Connect" : AccountLibraryStatus ?? "Local Ubisoft installation not found",
+        "BattleNet" => IsInstalled ? "Instalado en este equipo" : AccountLibraryStatus ?? "No se encuentra la instalación local",
         "Rockstar" => IsInstalled ? "Local Rockstar installation found" : "Local Rockstar installation not found",
         "Epic" => IsInstalled ? "Instalado en Epic Games" : OwnershipStatus switch
         {
@@ -196,6 +201,16 @@ public sealed record GameCopy(
         "Emulador" => IsInstalled ? "Emulador y ROM disponibles" : "Falta el emulador o la ROM",
         _ => File.Exists(LaunchTarget) ? "Instalado" : "Ruta no disponible"
     });
+
+    // The state of a copy imported from an account library read through the store's web session (EA, Ubisoft, Battle.net).
+    private string? AccountLibraryStatus => OwnershipStatus switch
+    {
+        "CurrentAccount" => "Disponible en la biblioteca de cuenta",
+        "OtherAccount" => "Guardado de otra cuenta · verifica el acceso en el cliente",
+        "Missing" => "No aparece en la última biblioteca de la cuenta",
+        "Disconnected" => "Cuenta sin conexión · acceso sin verificar",
+        _ => null
+    };
 
     public string LaunchDescription => IsManagedInstallation ? "LauncherLess · " + (Store == "Epic" ? "Epic Games" : Store == "Amazon" ? "Amazon Games" : "GOG") : LocalizationService.Translate(Store switch
     {
@@ -212,6 +227,8 @@ public sealed record GameCopy(
         "Amazon" when InstallBackend == "Nile" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
         "Emulador" => File.Exists(LaunchTarget) && File.Exists(ExternalId),
         "Steam" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
+        // A Battle.net game starts through the client, which stays installed after the game is removed.
+        "BattleNet" => File.Exists(LaunchTarget) && Directory.Exists(WorkingDirectory),
         _ => File.Exists(LaunchTarget)
     });
 

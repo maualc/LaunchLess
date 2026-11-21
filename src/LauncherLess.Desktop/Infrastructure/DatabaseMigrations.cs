@@ -6,7 +6,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 30;
+    public const int CurrentVersion = 31;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1062,6 +1062,36 @@ public static class DatabaseMigrations
                 await using var notificationVersion = Command(connection, transaction);
                 notificationVersion.CommandText = "PRAGMA user_version=30;";
                 await notificationVersion.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 31)
+            {
+                // Friends of the connected platforms: a person of the unified list (nickname, favourite) and its platform accounts.
+                // The states (online, playing) are never stored, only the last time a friend was seen online.
+                await using var friends = Command(connection, transaction);
+                friends.CommandText = """
+                    CREATE TABLE IF NOT EXISTS FriendPeople(
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Nickname TEXT,
+                        IsFavorite INTEGER NOT NULL DEFAULT 0,
+                        CreatedAtUtc TEXT NOT NULL);
+                    CREATE TABLE IF NOT EXISTS FriendAccounts(
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        PersonId INTEGER NOT NULL REFERENCES FriendPeople(Id) ON DELETE CASCADE,
+                        Provider TEXT NOT NULL,
+                        OwnerAccountId TEXT NOT NULL,
+                        ExternalId TEXT NOT NULL,
+                        DisplayName TEXT NOT NULL,
+                        AvatarUrl TEXT,
+                        AvatarPath TEXT,
+                        ProfileUrl TEXT,
+                        FriendSinceUtc TEXT,
+                        LastOnlineUtc TEXT,
+                        LastListedAtUtc TEXT NOT NULL,
+                        UNIQUE(Provider, ExternalId));
+                    CREATE INDEX IF NOT EXISTS IX_FriendAccounts_Person ON FriendAccounts(PersonId);
+                    PRAGMA user_version=31;
+                    """;
+                await friends.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

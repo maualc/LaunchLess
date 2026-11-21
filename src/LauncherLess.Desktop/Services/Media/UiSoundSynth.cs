@@ -10,10 +10,10 @@ public enum UiSound
     Key,
     Success,
     Alert,
-    Boot,
     SignIn,
     Launch,
-    Ready
+    Ready,
+    Section
 }
 
 /// <summary>
@@ -35,10 +35,10 @@ public static class UiSoundSynth
         UiSound.Key => Key(),
         UiSound.Success => Success(),
         UiSound.Alert => Alert(),
-        UiSound.Boot => Boot(),
         UiSound.SignIn => SignIn(),
         UiSound.Launch => Launch(),
         UiSound.Ready => Ready(),
+        UiSound.Section => Section(),
         _ => []
     };
 
@@ -133,17 +133,7 @@ public static class UiSoundSynth
         return Normalize(FadeTail(Trim(Room(Smooth(sound, 0.45), 0.12, 0.25), total), 0.12), 0.45);
     }
 
-    // Console opening: the profile chime left to ring, its two tones echoing into each other for about two seconds.
-    private static float[] Boot()
-    {
-        const double total = 2.2;
-        var sound = Chime(total, 0.84, 0.6);
-        sound = Add(Echo(sound, (0.12, 0.18), (0.25, 0.12), (0.42, 0.07)),
-            Tone(10950, 10950, 0, 0.0, 0.02, 0.1, 0.2, 0.05, total));
-        return Normalize(FadeTail(Trim(Room(sound, 0.2, 0.6), total), 0.5), 0.5);
-    }
-
-    // Picking a profile: the opening of the boot chime with a short tail.
+    // Picking a profile: the family chord left to ring, its two tones echoing into each other, with a short tail.
     // Approved by ear: keep it unchanged (a check pins its exact output).
     private static float[] SignIn() => Normalize(FadeTail(SignInCore(), 0.3), 0.5);
 
@@ -175,7 +165,39 @@ public static class UiSoundSynth
         return Normalize(FadeTail(Room(sound, 0.12, 0.3), 0.2), 0.38);
     }
 
+    // Changing section: a soft airy swish like a page sliding past, then the family chord a fifth higher struck at once and short.
+    private static float[] Section()
+    {
+        const double total = 0.36;
+        var sound = Add(
+            Swish(0.0, 0.12, 0.5, total),
+            Tone(HighTone * 1.5, HighTone * 1.5, 0, 0.045, 0.004, 0.006, 0.055, 0.55, total),
+            Tone(LowTone * 1.5, LowTone * 1.5, 0, 0.045, 0.004, 0.008, 0.07, 0.6, total),
+            Tone(10400, 11150, 0.014, 0.045, 0.005, 0.004, 0.0028, 0.08, total));
+        return Normalize(FadeTail(Room(Smooth(sound, 0.55), 0.1, 0.18), 0.08), 0.4);
+    }
+
     // ---- building blocks ----
+
+    /// <summary>Soft, darkened noise that swells and fades: air moving past.</summary>
+    private static float[] Swish(double start, double length, double amp, double total)
+    {
+        var random = new Random(7);
+        var output = new float[(int)(SampleRate * total)];
+        var count = (int)(length * SampleRate);
+        var offset = (int)(start * SampleRate);
+        double low = 0, lower = 0;
+        for (var k = 0; k < count && offset + k < output.Length; k++)
+        {
+            var progress = (double)k / count;
+            // The filter opens while the swish passes, so it brightens slightly towards its middle.
+            var cutoff = 0.08 + 0.12 * Math.Sin(Math.PI * progress);
+            low += (random.NextDouble() * 2 - 1 - low) * cutoff;
+            lower += (low - lower) * cutoff;
+            output[offset + k] = (float)(amp * Math.Pow(Math.Sin(Math.PI * progress), 2) * (low - lower) * 4);
+        }
+        return output;
+    }
 
     /// <summary>A sine sliding from f0 to f1 over <paramref name="glide"/> s, a raised-cosine attack, a hold, then an exponential decay.</summary>
     private static float[] Tone(double f0, double f1, double glide, double start, double attack, double hold, double decay, double amp, double length)

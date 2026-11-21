@@ -40,28 +40,10 @@ public sealed class LocalProfilesWindow : Window
 
         var root = new Grid { Margin = new Thickness(24) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var header = new Grid { Margin = new Thickness(0, 0, 0, 12) };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var title = new TextBlock
-        {
-            Text = Title,
-            FontSize = 25,
-            FontWeight = FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        header.Children.Add(title);
-        var close = CreateButton("Cerrar", "SecondaryButton");
-        close.MinWidth = 72;
-        close.Click += (_, _) => Close();
-        Grid.SetColumn(close, 1);
-        header.Children.Add(close);
-        root.Children.Add(header);
 
         var description = new TextBlock
         {
@@ -70,7 +52,7 @@ public sealed class LocalProfilesWindow : Window
             Foreground = GetBrush("MutedBrush"),
             Margin = new Thickness(0, 0, 0, 12)
         };
-        Grid.SetRow(description, 1);
+        Grid.SetRow(description, 0);
         root.Children.Add(description);
 
         _profiles = new ListBox
@@ -83,7 +65,7 @@ public sealed class LocalProfilesWindow : Window
         _profiles.SelectionChanged += (_, _) => UpdateActions();
         SetControlResource(_profiles, "RaisedBrush", Control.BackgroundProperty);
         SetControlResource(_profiles, "LineBrush", Control.BorderBrushProperty);
-        Grid.SetRow(_profiles, 2);
+        Grid.SetRow(_profiles, 1);
         root.Children.Add(_profiles);
 
         var profileActions = new WrapPanel { Margin = new Thickness(0, 12, 0, 8) };
@@ -95,7 +77,7 @@ public sealed class LocalProfilesWindow : Window
         deleteProfile.Name = "DeleteProfileButton";
         deleteProfile.Click += async (_, _) => await DeleteSelectedAsync();
         profileActions.Children.Add(deleteProfile);
-        Grid.SetRow(profileActions, 3);
+        Grid.SetRow(profileActions, 2);
         root.Children.Add(profileActions);
 
         var createPanel = new Grid { Margin = new Thickness(0, 0, 0, 6) };
@@ -118,7 +100,7 @@ public sealed class LocalProfilesWindow : Window
         createProfile.Click += async (_, _) => await CreateProfileAsync();
         Grid.SetColumn(createProfile, 1);
         createPanel.Children.Add(createProfile);
-        Grid.SetRow(createPanel, 4);
+        Grid.SetRow(createPanel, 3);
         root.Children.Add(createPanel);
 
         var footer = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
@@ -138,11 +120,12 @@ public sealed class LocalProfilesWindow : Window
             MinHeight = 20
         };
         footer.Children.Add(_status);
-        Grid.SetRow(footer, 5);
+        Grid.SetRow(footer, 4);
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.Children.Add(footer);
 
         Content = root;
+        DialogWindowAppearance.UseTitleBar(this);
         DesktopAccessibilityService.ApplyToSecondaryWindow(this, owner);
         Loaded += async (_, _) =>
         {

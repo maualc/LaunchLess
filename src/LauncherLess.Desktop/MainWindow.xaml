@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:models="clr-namespace:LauncherLess.Desktop.Models"
+        xmlns:friends="clr-namespace:LauncherLess.Desktop.Models.Friends"
         xmlns:viewModels="clr-namespace:LauncherLess.Desktop.ViewModels"
         xmlns:converters="clr-namespace:LauncherLess.Desktop.Presentation"
         xmlns:layout="clr-namespace:LauncherLess.Desktop.Presentation"
@@ -29,6 +30,70 @@
     <converters:FileImageConverter x:Key="FileImage" />
     <converters:CollectionLabelConverter x:Key="CollectionLabel" />
     <converters:ConnectionLogoGeometryConverter x:Key="ConnectionLogoGeometry" />
+    <converters:FriendProviderLogoConverter x:Key="FriendProviderLogo" />
+    <converters:FriendAvailabilityBrushConverter x:Key="FriendAvailabilityBrush" />
+    <converters:FriendsConnectionActionConverter x:Key="FriendsConnectionAction" />
+    <Style x:Key="FriendsSectionHeader" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="Margin" Value="18,12,14,6" />
+    </Style>
+    <!-- A friend's picture in a circle, with the initials under it and a dot for the state; drawn at 40 px and scaled by a Viewbox. -->
+    <DataTemplate x:Key="FriendAvatar" DataType="{x:Type friends:FriendEntry}">
+      <Grid Width="40" Height="40">
+        <Grid.Style><Style TargetType="Grid"><Style.Triggers><DataTrigger Binding="{Binding IsOnline}" Value="False"><Setter Property="Opacity" Value=".62" /></DataTrigger></Style.Triggers></Style></Grid.Style>
+        <Ellipse Fill="{DynamicResource RaisedBrush}" Stroke="{DynamicResource LineBrush}" StrokeThickness="1" />
+        <TextBlock Text="{Binding Initials}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <Ellipse>
+          <Ellipse.Fill><ImageBrush ImageSource="{Binding AvatarPath, Converter={StaticResource FileImage}, ConverterParameter=128}" Stretch="UniformToFill" /></Ellipse.Fill>
+        </Ellipse>
+        <Ellipse Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-1,-1" StrokeThickness="2.5"
+                 Stroke="{DynamicResource SidebarBrush}" Fill="{Binding Availability, Converter={StaticResource FriendAvailabilityBrush}}"
+                 Visibility="{Binding IsOnline, Converter={StaticResource BooleanToVisibility}}" />
+      </Grid>
+    </DataTemplate>
+    <!-- A row of the expanded friends panel: picture, name (or nickname), platform marks and what the friend is doing. -->
+    <DataTemplate x:Key="FriendRow" DataType="{x:Type friends:FriendEntry}">
+      <Button Style="{StaticResource NavigationButton}" Padding="8,6" Margin="6,0,6,2" MinHeight="54" HorizontalContentAlignment="Stretch"
+              Click="DesktopFriendRow_Click" ContextMenuOpening="DesktopFriendRow_ContextMenuOpening" Tag="{Binding}"
+              AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding ActivityText}" ToolTip="{Binding ActivityText}">
+        <Button.ContextMenu><ContextMenu /></Button.ContextMenu>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="44" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <Viewbox Width="38" Height="38" VerticalAlignment="Center" HorizontalAlignment="Left">
+            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FriendAvatar}" />
+          </Viewbox>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0,0,0">
+            <DockPanel LastChildFill="True">
+              <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Providers}" Margin="6,0,0,0" VerticalAlignment="Center" Focusable="False">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Path Data="{Binding Converter={StaticResource FriendProviderLogo}}" Width="13" Height="13" Stretch="Uniform" Margin="4,0,0,0"
+                          Fill="{DynamicResource MutedBrush}" ToolTip="{Binding}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Path DockPanel.Dock="Right" Data="M12,2 L15,9 L22,9.5 L16.5,14 L18.5,21 L12,17 L5.5,21 L7.5,14 L2,9.5 L9,9 Z" Width="11" Height="11" Stretch="Uniform"
+                    Fill="{DynamicResource AccentBrush}" Margin="4,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsFavorite, Converter={StaticResource BooleanToVisibility}}" />
+              <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <TextBlock Text="{Binding ActivityText}" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                  <Style.Triggers><DataTrigger Binding="{Binding IsPlaying}" Value="True"><Setter Property="Foreground" Value="{x:Static converters:FriendAvailabilityBrushConverter.Playing}" /></DataTrigger></Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+            <TextBlock Text="{Binding OtherNames}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" Opacity=".8">
+              <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding OtherNames}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+            </TextBlock>
+          </StackPanel>
+        </Grid>
+      </Button>
+    </DataTemplate>
     <converters:SelectedGameConverter x:Key="SelectedGameMatch" />
     <Thickness x:Key="ConnectionCardMargin">7,0,7,14</Thickness>
     <LinearGradientBrush x:Key="HeroImageScrim" StartPoint="0,1" EndPoint="1,0">
@@ -59,6 +124,41 @@
     <Style x:Key="NavProfile" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="1"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="NavConnections" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="3"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="NavSettings" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="2"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="AudioToolbarButton" TargetType="Button" BasedOn="{StaticResource TopNavigation}">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsOpen, ElementName=AudioControlsPopup}" Value="True">
+          <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+          <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="AudioTransportButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+      <Setter Property="Width" Value="46" /><Setter Property="Height" Value="36" /><Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="AudioTransportIcon" TargetType="Path">
+      <Setter Property="Width" Value="16" /><Setter Property="Height" Value="16" /><Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+      <Setter Property="StrokeThickness" Value="1.6" /><Setter Property="StrokeLineJoin" Value="Round" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <Style x:Key="AudioMuteToggle" TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+      <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="3">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverBrush}" /></Trigger>
+              <Trigger Property="IsChecked" Value="True"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="NavOffers" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="4"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="NavStorefronts" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="5"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="NavDownloads" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="6"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
@@ -100,7 +200,7 @@
     <DataTemplate x:Key="CoverCard" DataType="{x:Type models:Game}">
       <Grid Width="{DynamicResource LibraryCoverWidth}" Margin="0,0,16,20">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <Grid Grid.Row="0" Height="{DynamicResource LibraryCoverHeight}" Background="Transparent">
+        <Grid Grid.Row="0" Height="{DynamicResource LibraryCoverHeight}" Background="Transparent" MouseEnter="GameCover_MouseEnter" MouseLeave="GameCover_MouseLeave">
           <Button Style="{StaticResource NavigationButton}" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
                   Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
             <Border Height="{DynamicResource LibraryCoverHeight}" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="2">
@@ -135,7 +235,7 @@
     <DataTemplate x:Key="LibraryGridCoverCard" DataType="{x:Type models:Game}">
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <Grid Grid.Row="0" Background="Transparent">
+        <Grid Grid.Row="0" Background="Transparent" MouseEnter="GameCover_MouseEnter" MouseLeave="GameCover_MouseLeave">
           <Button Style="{StaticResource NavigationButton}" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
                   Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
             <layout:CoverAspectBorder HeightToWidthRatio="1.5" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="2">
@@ -631,9 +731,13 @@
         </DockPanel>
         <DockPanel Grid.Row="1" LastChildFill="False">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,18,0">
-            <Button x:Name="AudioControlsButton" Content="♫" Style="{StaticResource NavSettings}" Click="AudioToggleControls_Click"
-                    Width="42" Height="42" Padding="8" Margin="0,0,6,0" ToolTip="{loc:Loc Key=AudioMenuTitle}"
-                    AutomationProperties.Name="{loc:Loc Key=AudioMenuTitle}" />
+            <Button x:Name="AudioControlsButton" Style="{StaticResource AudioToolbarButton}" Click="AudioToggleControls_Click"
+                    Width="42" Height="42" Padding="10" Margin="0,0,6,0" HorizontalContentAlignment="Center"
+                    ToolTip="{loc:Loc Key=AudioMenuTitle}" AutomationProperties.Name="{loc:Loc Key=AudioMenuTitle}">
+              <Path Data="M8,17 V5 L20,2 V14 M8,8 L20,5 M8,17 C8,19 4,21 2,20 C0,18 5,15 8,17 M20,14 C20,16 16,18 14,17 C12,15 17,12 20,14"
+                    Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            </Button>
             <Button x:Name="DesktopProfileButton" Style="{StaticResource NavProfile}" Command="{Binding NavigateCommand}" CommandParameter="1"
                     Width="42" Height="42" Padding="10" Margin="0,0,6,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                     ToolTip="{loc:Loc Key=T_03663ee1c485a0ce5e75}" AutomationProperties.Name="{loc:Loc Key=T_03663ee1c485a0ce5e75}">
@@ -648,34 +752,94 @@
         </DockPanel>
       </Grid>
     </Border>
-    <Popup x:Name="AudioControlsPopup" PlacementTarget="{Binding ElementName=AudioControlsButton}" Placement="Bottom"
-           StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+    <Popup x:Name="AudioControlsPopup" PlacementTarget="{Binding ElementName=AudioControlsButton}" Placement="Bottom" VerticalOffset="4"
+           StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" Opened="AudioControlsPopup_Opened">
       <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-              CornerRadius="9" Padding="16" Width="340">
+              CornerRadius="9" Padding="16" Width="320" KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="AudioControlsPopup_PreviewKeyDown">
         <StackPanel>
-          <TextBlock Text="{loc:Loc Key=AudioControlsTitle}" FontSize="17" FontWeight="SemiBold" />
-          <TextBlock Text="{Binding Audio.CurrentTrackLabel}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
-          <TextBlock Text="{Binding Audio.MusicStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,2,0,8" />
-          <TextBlock Text="{Binding YouTubeTrailers.Status}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <Button Content="{loc:Loc Key=YouTubeTrailerFinished}" Click="YouTubeTrailerFinish_Click" Style="{StaticResource SecondaryButton}"
-                  IsEnabled="{Binding YouTubeTrailers.IsExternalPlaybackActive}" Margin="0,0,0,8" />
-          <WrapPanel>
-            <Button Content="{loc:Loc Key=AudioPrevious}" Click="AudioPrevious_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" />
-            <Button Content="{Binding Audio.PlayPauseLabel}" Click="AudioPlayPause_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0" />
-            <Button Content="{loc:Loc Key=AudioNext}" Click="AudioNext_Click" Style="{StaticResource SecondaryButton}" />
-            <Button Content="{loc:Loc Key=AudioStop}" Click="AudioStop_Click" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" />
-          </WrapPanel>
-          <DockPanel Margin="0,10,0,0">
-            <CheckBox DockPanel.Dock="Right" Content="{loc:Loc Key=AudioMuted}" IsChecked="{Binding Audio.IsMuted, Mode=TwoWay}" VerticalAlignment="Center" />
-            <TextBlock Text="{loc:Loc Key=AudioVolume}" VerticalAlignment="Center" Margin="0,0,10,0" />
-            <Slider Minimum="0" Maximum="100" Value="{Binding Audio.MusicVolume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                    IsMoveToPointEnabled="True" VerticalAlignment="Center" AutomationProperties.Name="{loc:Loc Key=AudioVolume}" />
-          </DockPanel>
+          <TextBlock Text="{loc:Loc Key=AudioControlsTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+          <TextBlock Text="{Binding Audio.CurrentTrackLabel}" ToolTip="{Binding Audio.CurrentTrackLabel}" TextTrimming="CharacterEllipsis"
+                     FontSize="17" FontWeight="SemiBold" Margin="0,3,0,0" />
+          <TextBlock Text="{Binding Audio.MusicStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,14">
+            <Button x:Name="AudioPreviousButton" Click="AudioPrevious_Click" Style="{StaticResource AudioTransportButton}"
+                    ToolTip="{loc:Loc Key=AudioPrevious}" AutomationProperties.Name="{loc:Loc Key=AudioPrevious}">
+              <Path Style="{StaticResource AudioTransportIcon}" Data="M4,4 V16 M16,4 L6,10 L16,16 Z" />
+            </Button>
+            <Button x:Name="AudioPlayPauseButton" Click="AudioPlayPause_Click" Width="56" Height="36" Padding="0" Margin="6,0"
+                    HorizontalContentAlignment="Center" Style="{StaticResource PrimaryButton}"
+                    ToolTip="{Binding Audio.PlayPauseLabel}" AutomationProperties.Name="{Binding Audio.PlayPauseLabel}">
+              <Path>
+                <Path.Style>
+                  <Style TargetType="Path" BasedOn="{StaticResource AudioTransportIcon}">
+                    <Setter Property="Data" Value="M5,3 L16,10 L5,17 Z" />
+                    <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    <Style.Triggers><DataTrigger Binding="{Binding Audio.IsPlaying}" Value="True"><Setter Property="Data" Value="M5,3 H8 V17 H5 Z M12,3 H15 V17 H12 Z" /></DataTrigger></Style.Triggers>
+                  </Style>
+                </Path.Style>
+              </Path>
+            </Button>
+            <Button x:Name="AudioNextButton" Click="AudioNext_Click" Style="{StaticResource AudioTransportButton}"
+                    ToolTip="{loc:Loc Key=AudioNext}" AutomationProperties.Name="{loc:Loc Key=AudioNext}">
+              <Path Style="{StaticResource AudioTransportIcon}" Data="M16,4 V16 M4,4 L14,10 L4,16 Z" />
+            </Button>
+            <Button x:Name="AudioStopButton" Click="AudioStop_Click" Style="{StaticResource AudioTransportButton}" Margin="6,0,0,0"
+                    ToolTip="{loc:Loc Key=AudioStop}" AutomationProperties.Name="{loc:Loc Key=AudioStop}">
+              <Path Style="{StaticResource AudioTransportIcon}" Data="M4,4 H16 V16 H4 Z" />
+            </Button>
+          </StackPanel>
+          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,9,0,0">
+            <StackPanel>
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Audio.MusicVolume, StringFormat={}{0:0}%}" Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Text="{loc:Loc Key=AudioVolume}" />
+              </DockPanel>
+              <Grid Margin="0,5,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Slider x:Name="AudioMusicVolumeSlider" Style="{StaticResource AudioVolumeSlider}" Height="32" Minimum="0" Maximum="100" LargeChange="10" SmallChange="2"
+                        Value="{Binding Audio.MusicVolume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsMoveToPointEnabled="True"
+                        AutomationProperties.Name="{loc:Loc Key=AudioVolume}" />
+                <ToggleButton x:Name="AudioMuteButton" Grid.Column="1" Style="{StaticResource AudioMuteToggle}" Width="36" Height="32" Margin="10,0,0,0"
+                              IsChecked="{Binding Audio.IsMuted, Mode=TwoWay}" ToolTip="{loc:Loc Key=AudioMuteToggle}" AutomationProperties.Name="{loc:Loc Key=AudioMuted}">
+                  <Path Stroke="{Binding Foreground, ElementName=AudioMuteButton}">
+                    <Path.Style>
+                      <Style TargetType="Path" BasedOn="{StaticResource AudioTransportIcon}">
+                        <Setter Property="Data" Value="M2,8 H6 L11,4 V16 L6,12 H2 Z M14,7 C17,8 17,12 14,13 M16,4 C21,6 21,14 16,16" />
+                        <Style.Triggers><DataTrigger Binding="{Binding Audio.IsMuted}" Value="True"><Setter Property="Data" Value="M2,8 H6 L11,4 V16 L6,12 H2 Z M14,7 L20,13 M20,7 L14,13" /></DataTrigger></Style.Triggers>
+                      </Style>
+                    </Path.Style>
+                  </Path>
+                </ToggleButton>
+              </Grid>
+            </StackPanel>
+          </Border>
+          <Border x:Name="AudioExternalVideoPanel" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,12,0,0"
+                  Visibility="{Binding YouTubeTrailers.IsExternalPlaybackActive, Converter={StaticResource BooleanToVisibility}}">
+            <StackPanel>
+              <TextBlock Text="{Binding YouTubeTrailers.Status}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8" />
+              <Button Content="{loc:Loc Key=YouTubeTrailerFinished}" Click="YouTubeTrailerFinish_Click" Style="{StaticResource SecondaryButton}" />
+            </StackPanel>
+          </Border>
         </StackPanel>
       </Border>
     </Popup>
     <Grid Grid.Row="1">
-      <Grid.ColumnDefinitions><ColumnDefinition x:Name="DesktopSidebarColumn" Width="240" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="DesktopSidebarColumn" Width="240" /><ColumnDefinition Width="*" /><ColumnDefinition x:Name="DesktopFriendsColumn" Width="60" /></Grid.ColumnDefinitions>
+      <Thumb x:Name="DesktopSidebarResizeThumb" Grid.Column="0" Panel.ZIndex="5" Width="9" Margin="0,0,-5,0" HorizontalAlignment="Right" Cursor="SizeWE"
+             DragStarted="DesktopSidebarResize_DragStarted" DragDelta="DesktopSidebarResize_DragDelta" DragCompleted="DesktopSidebarResize_DragCompleted"
+             Focusable="False" ToolTip="{loc:Loc Key=DesktopSidebarResizeHint}" ToolTipService.InitialShowDelay="900">
+        <Thumb.Template>
+          <ControlTemplate TargetType="Thumb">
+            <Grid Background="Transparent">
+              <Rectangle x:Name="Grip" Width="2" HorizontalAlignment="Center" Fill="Transparent" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Fill" Value="{DynamicResource AccentBrush}" /></Trigger>
+              <Trigger Property="IsDragging" Value="True"><Setter TargetName="Grip" Property="Fill" Value="{DynamicResource AccentBrush}" /></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Thumb.Template>
+      </Thumb>
       <Border x:Name="DesktopSidebar" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0" Grid.Column="0">
         <Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
           <StackPanel Grid.Row="0" Margin="0,8,0,0">
@@ -766,7 +930,7 @@
                       </Style>
                     </Button.Style>
                     <Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="{DynamicResource DesktopSidebarArtworkColumnWidth}" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="{DynamicResource DesktopSidebarArtworkColumnWidth}" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                       <Border Width="{DynamicResource DesktopSidebarArtworkWidth}" Height="{DynamicResource DesktopSidebarArtworkHeight}" Background="{DynamicResource RaisedBrush}" CornerRadius="2" ClipToBounds="True" VerticalAlignment="Center">
                         <Grid>
                           <TextBlock Text="{Binding Initials}" Foreground="{DynamicResource AccentBrush}" FontSize="8"
@@ -774,11 +938,8 @@
                           <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=72}" Stretch="UniformToFill" />
                         </Grid>
                       </Border>
-                      <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" Margin="5,0,3,0"
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" Margin="5,0,6,0"
                                  FontSize="12" TextTrimming="CharacterEllipsis" />
-                      <Path Grid.Column="2" Width="12" Height="12" Stretch="Uniform" Fill="{x:Static converters:ControllerIcons.FavoriteBrush}"
-                            Data="{x:Static converters:ControllerIcons.FavoriteGeometry}"
-                            Visibility="{Binding IsFavorite, Converter={StaticResource BooleanToVisibility}}" />
                     </Grid>
                   </Button>
                 </DataTemplate>
@@ -870,14 +1031,255 @@
           </Grid>
         </Grid>
       </Border>
+    <!-- The friends of the connected platforms, at the right. It opens collapsed: a column of pictures with the state of each friend. -->
+    <!-- the edge sits mostly inside the panel, so it never covers the scroll bar of the page beside it -->
+    <Thumb x:Name="DesktopFriendsResizeThumb" Grid.Column="2" Panel.ZIndex="5" Width="9" Margin="-2,0,0,0" HorizontalAlignment="Left" Cursor="SizeWE"
+           DragStarted="DesktopFriendsResize_DragStarted" DragDelta="DesktopFriendsResize_DragDelta"
+           Focusable="False" ToolTip="{loc:Loc Key=FriendsPanelResizeHint}" ToolTipService.InitialShowDelay="900">
+      <Thumb.Template>
+        <ControlTemplate TargetType="Thumb">
+          <Grid Background="Transparent">
+            <Rectangle x:Name="Grip" Width="2" HorizontalAlignment="Left" Margin="1,0,0,0" Fill="Transparent" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Fill" Value="{DynamicResource AccentBrush}" /></Trigger>
+            <Trigger Property="IsDragging" Value="True"><Setter TargetName="Grip" Property="Fill" Value="{DynamicResource AccentBrush}" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Thumb.Template>
+    </Thumb>
+    <Border x:Name="DesktopFriendsPanel" Grid.Column="2" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0"
+            AutomationProperties.Name="{loc:Loc Key=FriendsTitle}">
+      <Grid>
+        <Grid x:Name="DesktopFriendsCollapsed">
+          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+          <Button x:Name="DesktopFriendsExpandButton" Style="{StaticResource NavigationButton}" Width="46" Height="46" Padding="0" Margin="0,8,0,6"
+                  HorizontalAlignment="Center" HorizontalContentAlignment="Center" Click="DesktopFriendsToggle_Click"
+                  ToolTip="{loc:Loc Key=FriendsExpand}" AutomationProperties.Name="{loc:Loc Key=FriendsExpand}">
+            <Grid Width="30" Height="30">
+              <Path Data="M9,11 A4,4 0 1 1 9,3 A4,4 0 1 1 9,11 Z M1,21 C1,16 4.5,13.5 9,13.5 C13.5,13.5 17,16 17,21 M16,3.3 A4,4 0 0 1 16,10.7 M19,13.8 C21.5,14.8 23,17.3 23,21"
+                    Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <Border MinWidth="16" Height="16" CornerRadius="8" Padding="4,0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-5,0"
+                      Background="{x:Static converters:FriendAvailabilityBrushConverter.Playing}"
+                      Visibility="{Binding Friends.OnlineCount, Converter={StaticResource InverseBooleanToVisibility}, ConverterParameter=invert}">
+                <TextBlock Text="{Binding Friends.OnlineCount}" FontSize="10" FontWeight="Bold" Foreground="Black" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+            </Grid>
+          </Button>
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="DesktopFriendsCollapsedList" ItemsSource="{Binding Friends.Friends}" Margin="0,0,0,8"
+                          AutomationProperties.Name="{loc:Loc Key=FriendsTitle}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type friends:FriendEntry}">
+                  <Button Style="{StaticResource NavigationButton}" Width="48" Height="48" Padding="0" Margin="0,1" HorizontalAlignment="Center"
+                          HorizontalContentAlignment="Center" Click="DesktopFriendRow_Click" ContextMenuOpening="DesktopFriendRow_ContextMenuOpening" Tag="{Binding}"
+                          AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding ActivityText}">
+                    <Button.ContextMenu><ContextMenu /></Button.ContextMenu>
+                    <Button.ToolTip>
+                      <StackPanel MaxWidth="260">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding ActivityText}" TextWrapping="Wrap" Opacity=".8" />
+                      </StackPanel>
+                    </Button.ToolTip>
+                    <Viewbox Width="36" Height="36"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FriendAvatar}" /></Viewbox>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+        <Grid x:Name="DesktopFriendsExpanded" Visibility="Collapsed">
+          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+          <DockPanel Grid.Row="0" Margin="16,12,8,8" LastChildFill="True">
+            <Button DockPanel.Dock="Right" Style="{StaticResource NavigationButton}" Width="30" Height="30" Padding="7" Click="DesktopFriendsToggle_Click"
+                    ToolTip="{loc:Loc Key=FriendsCollapse}" AutomationProperties.Name="{loc:Loc Key=FriendsCollapse}">
+              <Path Data="M9,4 L17,12 L9,20" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            </Button>
+            <Button DockPanel.Dock="Right" Style="{StaticResource NavigationButton}" Width="30" Height="30" Padding="7" Margin="0,0,2,0" Click="DesktopFriendsRefresh_Click"
+                    ToolTip="{loc:Loc Key=FriendsRefresh}" AutomationProperties.Name="{loc:Loc Key=FriendsRefresh}">
+              <Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" />
+            </Button>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{loc:Loc Key=FriendsTitle}" FontSize="17" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Friends.SummaryText}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </DockPanel>
+          <Grid Grid.Row="1" Margin="14,0,14,8" Height="32">
+            <TextBox x:Name="DesktopFriendsSearchInput" Height="32" Padding="9,0,30,0" TextChanged="DesktopFriendsSearch_TextChanged"
+                     AutomationProperties.Name="{loc:Loc Key=FriendsSearch}" />
+            <TextBlock x:Name="DesktopFriendsSearchPlaceholder" Text="{loc:Loc Key=FriendsSearch}" Margin="11,0,30,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" />
+          </Grid>
+          <ItemsControl Grid.Row="2" ItemsSource="{Binding Friends.Providers}" Margin="14,0,14,4" Focusable="False">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="{DynamicResource RaisedBrush}" CornerRadius="5" Padding="9,7" Margin="0,0,0,6"
+                        Visibility="{Binding HasProblem, Converter={StaticResource BooleanToVisibility}}">
+                  <DockPanel>
+                    <Path DockPanel.Dock="Left" Data="{Binding Provider, Converter={StaticResource FriendProviderLogo}}" Width="13" Height="13" Stretch="Uniform"
+                          Fill="{DynamicResource MutedBrush}" VerticalAlignment="Top" Margin="0,2,8,0" />
+                    <TextBlock Text="{Binding StateText}" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+                  </DockPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ScrollViewer Grid.Row="3" x:Name="DesktopFriendsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,0,0,12">
+              <StackPanel x:Name="DesktopFriendsEmpty" Margin="18,18,18,0" Visibility="{Binding Friends.HasFriends, Converter={StaticResource InverseBooleanToVisibility}}">
+                <TextBlock Text="{loc:Loc Key=FriendsEmptyTitle}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Loc Key=FriendsEmptyBody}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,12" />
+                <Button Content="{loc:Loc Key=FriendsOpenSettings}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Padding="12,6" Click="DesktopFriendsSettings_Click" />
+              </StackPanel>
+              <TextBlock x:Name="DesktopFriendsPlayingHeader" Style="{StaticResource FriendsSectionHeader}" Visibility="{Binding Friends.PlayingCount, Converter={StaticResource InverseBooleanToVisibility}, ConverterParameter=invert}">
+                <Run Text="{loc:Loc Key=FriendsSectionPlaying}" /><Run Text=" · " /><Run Text="{Binding Friends.PlayingCount, Mode=OneWay}" />
+              </TextBlock>
+              <ItemsControl ItemsSource="{Binding Friends.PlayingFriends}" ItemTemplate="{StaticResource FriendRow}" Focusable="False" />
+              <TextBlock Style="{StaticResource FriendsSectionHeader}" Visibility="{Binding Friends.OnlineFriends.Count, Converter={StaticResource InverseBooleanToVisibility}, ConverterParameter=invert}">
+                <Run Text="{loc:Loc Key=FriendsSectionOnline}" /><Run Text=" · " /><Run Text="{Binding Friends.OnlineFriends.Count, Mode=OneWay}" />
+              </TextBlock>
+              <ItemsControl ItemsSource="{Binding Friends.OnlineFriends}" ItemTemplate="{StaticResource FriendRow}" Focusable="False" />
+              <TextBlock Style="{StaticResource FriendsSectionHeader}" Visibility="{Binding Friends.OfflineFriends.Count, Converter={StaticResource InverseBooleanToVisibility}, ConverterParameter=invert}">
+                <Run Text="{loc:Loc Key=FriendsSectionOffline}" /><Run Text=" · " /><Run Text="{Binding Friends.OfflineFriends.Count, Mode=OneWay}" />
+              </TextBlock>
+              <ItemsControl ItemsSource="{Binding Friends.OfflineFriends}" ItemTemplate="{StaticResource FriendRow}" Focusable="False" />
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Grid>
+    </Border>
+    <!-- A friend's card, beside the panel: every platform account with its state, and what can be done with the friend. -->
+    <Popup x:Name="FriendDetailPopup" Grid.Column="2" StaysOpen="False" AllowsTransparency="True" Placement="Left" HorizontalOffset="-8"
+           PopupAnimation="Fade" Closed="FriendDetailPopup_Closed">
+      <Border Width="340" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8"
+              Padding="16,16,16,10" Margin="10">
+        <Border.Effect><DropShadowEffect BlurRadius="20" ShadowDepth="3" Opacity=".35" /></Border.Effect>
+        <StackPanel x:Name="FriendDetailContent">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Viewbox Width="64" Height="64" VerticalAlignment="Top"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FriendAvatar}" /></Viewbox>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+              <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding OtherNames}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis">
+                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding OtherNames}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+              </TextBlock>
+              <TextBlock Text="{Binding ActivityText}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                    <Style.Triggers><DataTrigger Binding="{Binding IsPlaying}" Value="True"><Setter Property="Foreground" Value="{x:Static converters:FriendAvailabilityBrushConverter.Playing}" /></DataTrigger></Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </StackPanel>
+          </Grid>
+          <Button x:Name="FriendDetailGameButton" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Padding="12,6" Margin="0,12,0,0"
+                  Click="FriendDetailOpenGame_Click" Visibility="{Binding HasLinkedGame, Converter={StaticResource BooleanToVisibility}}">
+            <TextBlock Text="{loc:Loc Key=FriendsOpenGameButton}" />
+          </Button>
+          <StackPanel x:Name="FriendDetailAchievements" Margin="0,10,0,0" Visibility="Collapsed">
+            <Button x:Name="FriendDetailCompareButton" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Padding="12,6" Click="FriendDetailCompare_Click" />
+            <TextBlock x:Name="FriendDetailCompareText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
+          </StackPanel>
+          <TextBlock Text="{loc:Loc Key=FriendsAccounts}" Style="{StaticResource FriendsSectionHeader}" Margin="0,14,0,2" />
+          <ItemsControl ItemsSource="{Binding Accounts}" Focusable="False">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type friends:FriendAccountEntry}">
+                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Path Data="{Binding Provider, Converter={StaticResource FriendProviderLogo}}" Width="18" Height="18" Stretch="Uniform" Fill="{DynamicResource TextBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                    <StackPanel Grid.Column="1" Margin="10,0,6,0">
+                      <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding ProviderName}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock FontSize="11" Foreground="{DynamicResource MutedBrush}" Visibility="{Binding Experimental, Converter={StaticResource BooleanToVisibility}}">
+                          <Run Text=" · " /><Run Text="{loc:Loc Key=FriendsExperimental}" />
+                        </TextBlock>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                        <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center">
+                          <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                              <Setter Property="Fill" Value="{Binding Availability, Converter={StaticResource FriendAvailabilityBrush}}" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Availability}" Value="Offline"><Setter Property="Fill" Value="{DynamicResource MutedBrush}" /><Setter Property="Opacity" Value=".5" /></DataTrigger>
+                                <DataTrigger Binding="{Binding Availability}" Value="Unknown"><Setter Property="Fill" Value="{DynamicResource MutedBrush}" /><Setter Property="Opacity" Value=".5" /></DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock Text="{Binding ActivityText}" FontSize="11.5" TextWrapping="Wrap" MaxWidth="200" Foreground="{DynamicResource MutedBrush}" />
+                      </StackPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                      <Button Style="{StaticResource NavigationButton}" Width="30" Height="30" Padding="7" Tag="{Binding}" Click="FriendDetailChat_Click"
+                              ToolTip="{loc:Loc Key=FriendsOpenChat}" AutomationProperties.Name="{loc:Loc Key=FriendsOpenChat}"
+                              Visibility="{Binding ChatUri, Converter={StaticResource NotNullToVisibility}}">
+                        <Path Data="M3,5 H21 V16 H9 L4,20 V16 H3 Z" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" />
+                      </Button>
+                      <Button Style="{StaticResource NavigationButton}" Width="30" Height="30" Padding="7" Tag="{Binding}" Click="FriendDetailProfile_Click"
+                              ToolTip="{loc:Loc Key=FriendsOpenProfileShort}" AutomationProperties.Name="{loc:Loc Key=FriendsOpenProfileShort}"
+                              Visibility="{Binding ProfileUri, Converter={StaticResource NotNullToVisibility}}">
+                        <Path Data="M14,3 H21 V10 M21,3 L11,13 M19,14 V21 H3 V5 H10" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" />
+                      </Button>
+                      <Button Style="{StaticResource NavigationButton}" Width="30" Height="30" Padding="7" Tag="{Binding}" Click="FriendDetailSeparate_Click"
+                              ToolTip="{loc:Loc Key=FriendsSeparateShort}" AutomationProperties.Name="{loc:Loc Key=FriendsSeparateShort}"
+                              Visibility="{Binding DataContext.HasSeveralAccounts, ElementName=FriendDetailContent, Converter={StaticResource BooleanToVisibility}}">
+                        <Path Data="M4,12 H20 M8,7 L3,12 L8,17 M16,7 L21,12 L16,17" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" />
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <WrapPanel Margin="0,12,0,0">
+            <Button x:Name="FriendDetailNicknameButton" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,0,8,6" Click="FriendDetailNickname_Click" />
+            <Button x:Name="FriendDetailFavoriteButton" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,0,8,6" Click="FriendDetailFavorite_Click" />
+            <Button x:Name="FriendDetailJoinButton" Content="{loc:Loc Key=FriendsJoinWith}" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,0,8,6" Click="FriendDetailJoin_Click" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+    </Popup>
     <TabControl x:Name="MainPages" Grid.Column="1" SelectedIndex="{Binding SelectedPageIndex}" SelectionChanged="MainPages_SelectionChanged">
       <TabControl.Template><ControlTemplate TargetType="TabControl"><ContentPresenter ContentSource="SelectedContent" /></ControlTemplate></TabControl.Template>
       <TabItem>
         <Grid>
           <Grid>
-            <ScrollViewer x:Name="LibraryHomeScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}">
-              <Grid x:Name="LibraryHomeContent" Margin="28,25,12,20">
-                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <ListBox x:Name="LibraryHomeItems"
+                     Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}"
+                     Background="Transparent" BorderThickness="0"
+                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                     AutomationProperties.Name="{loc:Loc Key=T_4c08a5d5feb22ce293c0}">
+              <ListBox.Template>
+                <ControlTemplate TargetType="ListBox">
+                  <ScrollViewer x:Name="LibraryHomeScroll" CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                ScrollChanged="LibraryHomeScroll_ScrollChanged">
+                    <ItemsPresenter />
+                  </ScrollViewer>
+                </ControlTemplate>
+              </ListBox.Template>
+              <ListBox.Resources>
+                <DataTemplate DataType="{x:Type viewModels:LibraryGridRow}">
+                  <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource LibraryGridCoverCard}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><layout:JustifiedCoverPanel MinimumItemWidth="{DynamicResource LibraryGridCoverWidth}" ItemSpacing="16" RowSpacing="20" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  </ItemsControl>
+                </DataTemplate>
+                <DataTemplate DataType="{x:Type models:Game}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LibraryListRow}" /></DataTemplate>
+              </ListBox.Resources>
+              <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                  <Setter Property="Focusable" Value="False" /><Setter Property="IsTabStop" Value="False" />
+                  <Setter Property="Template">
+                    <Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter Margin="28,0,12,0" /></ControlTemplate></Setter.Value>
+                  </Setter>
+                </Style>
+              </ListBox.ItemContainerStyle>
+              <ListBoxItem x:Name="LibraryHomeHeader" VirtualizingPanel.IsContainerVirtualizable="False">
+              <Grid Margin="0,25,0,0">
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <Grid Grid.Row="0" Margin="0,0,16,24">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                   <TextBlock Grid.Column="0" Text="{loc:Loc Key=T_0e59792926415d8aba0e}" FontSize="28" FontWeight="Light" VerticalAlignment="Center" Margin="0,0,18,0" />
@@ -913,35 +1315,12 @@
                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="{Binding SelectedFilterLabel}" FontSize="19" /><TextBlock Text="{Binding Games.Count, StringFormat= ' ({0})'}" Foreground="{DynamicResource MutedBrush}" FontSize="19" /></StackPanel>
                 </DockPanel>
                 <Grid Grid.Row="3" Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}">
-                  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                   <Grid x:Name="LibraryListHeader" Grid.Row="0" Margin="10,0,26,7" Visibility="{Binding IsLibraryListView, Converter={StaticResource BooleanToVisibility}}">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="52" /><ColumnDefinition Width="3*" /><ColumnDefinition Width="1.35*" /><ColumnDefinition Width="1.35*" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="1" Text="{loc:Loc Key=T_4c08a5d5feb22ce293c0}" Foreground="{DynamicResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
                     <TextBlock Grid.Column="2" Text="{loc:Loc Key=T_40ddd75194c58b7e8bc0}" Foreground="{DynamicResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
                     <TextBlock Grid.Column="3" Text="{loc:Loc Key=T_a5a787f1e8a01c74c600}" Foreground="{DynamicResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
                   </Grid>
-                  <ListBox x:Name="LibraryGridItems" Grid.Row="1" ItemsSource="{Binding GalleryRows}" SizeChanged="LibraryGridItems_SizeChanged"
-                           PreviewMouseWheel="LibraryItems_PreviewMouseWheel"
-                           Visibility="{Binding IsLibraryGridView, Converter={StaticResource BooleanToVisibility}}" Height="{Binding RelativeSource={RelativeSource AncestorType=ScrollViewer}, Path=ViewportHeight}"
-                           Background="Transparent" BorderThickness="0" Padding="0"
-                           ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
-                           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
-                           AutomationProperties.Name="{loc:Loc Key=T_4c08a5d5feb22ce293c0}">
-                    <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
-                    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Background" Value="Transparent" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Focusable" Value="False" /><Setter Property="IsTabStop" Value="False" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" /></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate><DataTemplate DataType="{x:Type viewModels:LibraryGridRow}"><ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource LibraryGridCoverCard}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><layout:JustifiedCoverPanel MinimumItemWidth="{DynamicResource LibraryGridCoverWidth}" ItemSpacing="16" RowSpacing="20" /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></DataTemplate></ListBox.ItemTemplate>
-                  </ListBox>
-                  <ListBox x:Name="LibraryListItems" Grid.Row="1" ItemsSource="{Binding Games}" Visibility="{Binding IsLibraryListView, Converter={StaticResource BooleanToVisibility}}"
-                           PreviewMouseWheel="LibraryItems_PreviewMouseWheel"
-                           Height="{Binding RelativeSource={RelativeSource AncestorType=ScrollViewer}, Path=ViewportHeight}"
-                           Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                           ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
-                           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
-                           AutomationProperties.Name="{loc:Loc Key=T_4c08a5d5feb22ce293c0}">
-                    <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
-                    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Background" Value="Transparent" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Focusable" Value="False" /><Setter Property="IsTabStop" Value="False" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" /></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate><DataTemplate><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LibraryListRow}" /></DataTemplate></ListBox.ItemTemplate>
-                  </ListBox>
                 </Grid>
                 <StackPanel Grid.Row="3" Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}">
                   <TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" />
@@ -977,7 +1356,8 @@
                   </Button>
                 </StackPanel>
                 </Grid>
-            </ScrollViewer>
+              </ListBoxItem>
+            </ListBox>
             <ScrollViewer x:Name="SelectedGameScroll" PreviewMouseWheel="SelectedGameScroll_PreviewMouseWheel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource InverseBooleanToVisibility}}">
               <StackPanel>
               <ContentControl x:Name="SelectedGameContent" Content="{Binding SelectedGame}" HorizontalContentAlignment="Stretch">
@@ -1002,6 +1382,22 @@
                                        Visibility="{Binding DataContext.HasSelectedGameLogo, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" />
                           </Grid>
                           <TextBlock Text="{Binding DataContext.SelectedGameSourcesLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#B3B3B3" Margin="0,7,0,0" />
+                          <!-- the friends playing this game right now -->
+                          <StackPanel x:Name="SelectedGameFriendsStrip" Orientation="Horizontal" Margin="0,10,0,0"
+                                      Visibility="{Binding DataContext.SelectedGameFriendsPlaying.Count, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}, ConverterParameter=invert}">
+                            <ItemsControl ItemsSource="{Binding DataContext.SelectedGameFriendsPlaying, RelativeSource={RelativeSource AncestorType=Window}}" Focusable="False" VerticalAlignment="Center">
+                              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type friends:FriendEntry}">
+                                  <Viewbox Width="28" Height="28" Margin="0,0,4,0" ToolTip="{Binding ActivityText}">
+                                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FriendAvatar}" />
+                                  </Viewbox>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding DataContext.SelectedGameFriendsLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                       Foreground="{x:Static converters:FriendAvailabilityBrushConverter.Playing}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,0,0" />
+                          </StackPanel>
                         </StackPanel>
                       </Grid>
                     </Border>
@@ -1441,6 +1837,7 @@
                   <ListBoxItem Tag="media" Content="{loc:Loc Key=MediaSettingsTitle}" />
                   <ListBoxItem Tag="audio" Content="{loc:Loc Key=AudioMusicSettingsTitle}" />
                   <ListBoxItem Tag="news" Content="{loc:Loc Key=NewsSettingsTitle}" />
+                  <ListBoxItem Tag="friends" Content="{loc:Loc Key=FriendsTitle}" />
                   <ListBoxItem Tag="storage" Content="{loc:Loc Key=T_1e508fcd84a7f99083e6}" />
                   <ListBoxItem Tag="console" Content="{loc:Loc Key=T_0f29e9feb7469fa64640}" />
                   <ListBoxItem Tag="accessibility" Content="{loc:Loc Key=T_d3368cbffe23c98da887}" />
@@ -1496,17 +1893,7 @@
                         <ComboBoxItem Content="{loc:Loc Key=T_d5b32e74afa864615dcc}" Tag="all" /><ComboBoxItem Content="{loc:Loc Key=T_1c60d1a6c722162cc604}" Tag="quick" />
                       </ComboBox>
                       <Separator Margin="0,16,0,8" />
-                      <TextBlock Text="{loc:Loc Key=T_77ba8fa7e6dd27529bdc}" FontWeight="SemiBold" Margin="0,4,0,5" />
-                      <ComboBox x:Name="AppearanceSurfaceCombo" Width="260" HorizontalAlignment="Left" SelectionChanged="AppearancePalette_SelectionChanged">
-                        <ComboBoxItem Content="{loc:Loc Key=T_f74bdc8e4d19435b0881}" Tag="charcoal" /><ComboBoxItem Content="{loc:Loc Key=T_6723390ac7c7cfce386f}" Tag="oled" />
-                        <ComboBoxItem Content="{loc:Loc Key=T_3301defbe55de973f1f5}" Tag="soft" /><ComboBoxItem Content="{loc:Loc Key=T_c782e1fe3ddb015efd42}" Tag="midnight" /><ComboBoxItem Content="{loc:Loc Key=T_638486dd5d04613e5b55}" Tag="warm" />
-                      </ComboBox>
-                      <TextBlock Text="{loc:Loc Key=T_c5a2a054d1ef714d5fc6}" FontWeight="SemiBold" Margin="0,13,0,5" />
-                      <ComboBox x:Name="AppearanceAccentCombo" Width="260" HorizontalAlignment="Left" SelectionChanged="AppearancePalette_SelectionChanged">
-                        <ComboBoxItem Content="{loc:Loc Key=T_e8650efbfda55fe8f665}" Tag="neutral" /><ComboBoxItem Content="{loc:Loc Key=T_b0bf526b23af19619a57}" Tag="blue" />
-                        <ComboBoxItem Content="{loc:Loc Key=T_264f2ba06e85cbafbaa4}" Tag="violet" /><ComboBoxItem Content="{loc:Loc Key=T_40598e1cb1d239fd0cbf}" Tag="green" />
-                        <ComboBoxItem Content="{loc:Loc Key=T_ff33900f1081e36b96d6}" Tag="amber" /><ComboBoxItem Content="{loc:Loc Key=T_7069e90c206b0e2d349c}" Tag="red" /><ComboBoxItem Content="{loc:Loc Key=T_9fe4e3079d1a58665505}" Tag="windows" />
-                      </ComboBox>
+                      <StackPanel x:Name="AppearancePalettePanel" Margin="0,4,0,0" />
                       <TextBlock Text="{loc:Loc Key=T_166fb1c0e41e69e07322}" FontWeight="SemiBold" Margin="0,13,0,3" />
                       <TextBlock Text="{loc:Loc Key=T_dc3f706188187c01fbb9}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,2,0,4" />
                       <ComboBox Width="260" HorizontalAlignment="Left" ItemsSource="{Binding HeroDimmingOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding HeroDimming}" />
@@ -1617,7 +2004,33 @@
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18">
                     <StackPanel>
                       <TextBlock Text="{loc:Loc Key=T_f8ebc0865f0a812cd94f}" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding OffersStatus}" ToolTip="{Binding OffersStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,4" />
+                      <TextBlock Text="{Binding OffersStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,10" />
+                      <ItemsControl x:Name="DesktopOfferSourceCards" ItemsSource="{Binding OfferSourceCards}" Focusable="False">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Border Width="184" MinHeight="106" Margin="0,0,8,8" Padding="11,9"
+                                    Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="7">
+                              <StackPanel>
+                                <DockPanel>
+                                  <Path DockPanel.Dock="Left" Data="{Binding Store, Converter={StaticResource FriendProviderLogo}}" Width="15" Height="15"
+                                        Stretch="Uniform" Fill="{DynamicResource MutedBrush}" Margin="0,0,7,0" VerticalAlignment="Center"
+                                        Visibility="{Binding Store, Converter={StaticResource NotNullToVisibility}}" />
+                                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                </DockPanel>
+                                <DockPanel Margin="0,4,0,0" Visibility="{Binding Count, Converter={StaticResource NotNullToVisibility}}">
+                                  <TextBlock DockPanel.Dock="Left" Text="{Binding Count}" FontWeight="SemiBold" FontSize="22" Margin="0,0,6,0" />
+                                  <TextBlock Text="{loc:Loc Key=OfferSourceSaved}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding Updated}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,2,0,0"
+                                           Visibility="{Binding Updated, Converter={StaticResource NotNullToVisibility}}" />
+                                <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0"
+                                           Visibility="{Binding Notice, Converter={StaticResource NotNullToVisibility}}" />
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
                       <CheckBox Content="{loc:Loc Key=T_fe3ee1137c19c746f31a}" IsChecked="{Binding OffersAutoRefreshEnabled}" Margin="0,7,0,0" />
                       <TextBlock Text="{loc:Loc Key=T_fb6bde710e1e3eb977a8}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,7,0,4" />
                       <TextBlock Text="{loc:Loc Key=T_8cbd3bc35b42100d86f8}" Margin="0,7,0,4" />
@@ -1838,19 +2251,116 @@
                     </StackPanel>
                   </Border>
                 </StackPanel>
-                <StackPanel Tag="news" Visibility="Collapsed">
+                <StackPanel x:Name="NewsFeedSettingsPanel" Tag="news" Visibility="Collapsed" IsVisibleChanged="NewsFeedSettingsPanel_IsVisibleChanged">
+                  <StackPanel.Resources>
+                    <DataTemplate x:Key="DesktopNewsFeedRow">
+                      <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,9">
+                        <DockPanel LastChildFill="True">
+                          <Button x:Name="FeedAction" DockPanel.Dock="Right" Tag="{Binding}" Content="{Binding Action}"
+                                  AutomationProperties.Name="{Binding ActionName}" Click="NewsFeedRowAction_Click"
+                                  Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="14,0,0,0" VerticalAlignment="Center" />
+                          <StackPanel VerticalAlignment="Center" ToolTip="{Binding Url}">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+                          </StackPanel>
+                        </DockPanel>
+                      </Border>
+                    </DataTemplate>
+                  </StackPanel.Resources>
                   <TextBlock Text="{loc:Loc Key=NewsSettingsTitle}" FontSize="26" FontWeight="SemiBold" />
                   <TextBlock Text="{loc:Loc Key=NewsSettingsDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
-                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18">
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
                     <StackPanel>
-                      <TextBlock Text="{loc:Loc Key=NewsFeedsLabel}" FontWeight="SemiBold" Margin="0,0,0,6" />
-                      <TextBlock Text="{loc:Loc Key=NewsFeedsHelp}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,9" />
-                      <TextBox Text="{Binding NewsFeedUrlsText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" Height="116" MaxLength="10240" AutomationProperties.Name="{loc:Loc Key=NewsFeedsLabel}" />
-                      <TextBlock Text="{Binding NewsStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,0" />
-                      <WrapPanel Margin="0,10,0,0">
-                        <Button Content="{loc:Loc Key=NewsSaveFeeds}" Click="SaveNewsFeeds_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
-                        <Button Content="{loc:Loc Key=NewsRefresh}" Click="RefreshNews_Click" Style="{StaticResource SecondaryButton}" IsEnabled="{Binding CanRefreshNews}" />
-                      </WrapPanel>
+                      <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Content="{loc:Loc Key=NewsRefresh}" Click="RefreshNews_Click"
+                                Style="{StaticResource SecondaryButton}" IsEnabled="{Binding CanRefreshNews}" Margin="14,0,0,0" />
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Text="{loc:Loc Key=DesktopNewsFollowing}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock x:Name="NewsFeedCount" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </StackPanel>
+                      </DockPanel>
+                      <TextBlock x:Name="NewsFeedsEmpty" Text="{loc:Loc Key=DesktopNewsEmpty}" Foreground="{DynamicResource MutedBrush}"
+                                 TextWrapping="Wrap" Margin="0,0,0,6"
+                                 Visibility="{Binding HasItems, ElementName=NewsFollowedFeeds, Converter={StaticResource InverseBooleanToVisibility}}" />
+                      <ItemsControl x:Name="NewsFollowedFeeds" ItemTemplate="{StaticResource DesktopNewsFeedRow}" />
+                      <TextBlock Text="{Binding NewsStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                                 AutomationProperties.LiveSetting="Polite" Margin="0,6,0,0"
+                                 Visibility="{Binding HasNewsFeeds, Converter={StaticResource BooleanToVisibility}}" />
+                    </StackPanel>
+                  </Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=NewsFeedsAdd}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Text="{loc:Loc Key=DesktopNewsAddHelp}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,10" />
+                      <Grid x:Name="NewsFeedEntry">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBox x:Name="NewsFeedAddressInput" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 MinHeight="36" MaxHeight="108" MaxLength="24576" AutomationProperties.Name="{loc:Loc Key=NewsFeedsLabel}"
+                                 TextChanged="NewsFeedAddressInput_TextChanged" PreviewKeyDown="NewsFeedAddressInput_PreviewKeyDown" />
+                        <Button x:Name="NewsFeedAddButton" Grid.Column="1" Content="{loc:Loc Key=NewsFeedKeyboardSubmit}"
+                                Click="AddNewsFeed_Click" Style="{StaticResource PrimaryButton}" IsEnabled="False" Margin="8,0,0,0" VerticalAlignment="Top" />
+                      </Grid>
+                      <TextBlock x:Name="NewsFeedEditStatus" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"
+                                 AutomationProperties.LiveSetting="Polite" Margin="0,8,0,0" Visibility="Collapsed" />
+                    </StackPanel>
+                  </Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18"
+                          Visibility="{Binding HasItems, ElementName=NewsSuggestedFeeds, Converter={StaticResource BooleanToVisibility}}">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=NewsFeedsSuggested}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,10" />
+                      <ItemsControl x:Name="NewsSuggestedFeeds" ItemTemplate="{StaticResource DesktopNewsFeedRow}" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+                <StackPanel Tag="friends" Visibility="Collapsed">
+                  <TextBlock Text="{loc:Loc Key=FriendsTitle}" FontSize="26" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=FriendsSettingsDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
+                  <ItemsControl x:Name="FriendsSettingsProviders" ItemsSource="{Binding Friends.Providers}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="16,14" Margin="0,0,0,10">
+                          <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <Path Data="{Binding Provider, Converter={StaticResource FriendProviderLogo}}" Width="26" Height="26" Stretch="Uniform" Fill="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
+                              <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" />
+                                <Border Background="{DynamicResource RaisedBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                        Visibility="{Binding Experimental, Converter={StaticResource BooleanToVisibility}}">
+                                  <TextBlock Text="{loc:Loc Key=FriendsExperimental}" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" />
+                                </Border>
+                              </StackPanel>
+                              <TextBlock Text="{Binding StateText}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                              <Button Content="{loc:Loc Key=FriendsConnectAccount}" Tag="{Binding Provider}" Click="FriendsProviderConnect_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,10,0">
+                                <Button.Visibility>
+                                  <MultiBinding Converter="{StaticResource FriendsConnectionAction}" ConverterParameter="connect"><Binding Path="Provider" /><Binding Path="State" /></MultiBinding>
+                                </Button.Visibility>
+                              </Button>
+                              <Button Content="{loc:Loc Key=FriendsDisconnectAccount}" Tag="{Binding Provider}" Click="FriendsProviderDisconnect_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0">
+                                <Button.Visibility>
+                                  <MultiBinding Converter="{StaticResource FriendsConnectionAction}" ConverterParameter="disconnect"><Binding Path="Provider" /><Binding Path="State" /></MultiBinding>
+                                </Button.Visibility>
+                              </Button>
+                              <Button Content="{loc:Loc Key=FriendsOpenConnections}" Click="FriendsOpenConnections_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0">
+                                <Button.Visibility>
+                                  <MultiBinding Converter="{StaticResource FriendsConnectionAction}" ConverterParameter="library"><Binding Path="Provider" /><Binding Path="State" /></MultiBinding>
+                                </Button.Visibility>
+                              </Button>
+                              <CheckBox Content="{loc:Loc Key=FriendsShowInList}" IsChecked="{Binding Enabled, Mode=OneWay}" Tag="{Binding Provider}" Click="FriendsProviderEnabled_Click" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,8,0,0">
+                    <StackPanel>
+                      <CheckBox x:Name="FriendsNotificationsToggle" Content="{loc:Loc Key=FriendsNotifyPlaying}" Checked="FriendsNotifications_Changed" Unchecked="FriendsNotifications_Changed" />
+                      <TextBlock Text="{loc:Loc Key=FriendsNotifyPlayingHelp}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="26,4,0,14" />
+                      <TextBlock Text="{loc:Loc Key=FriendsPrivacy}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                      <Button Content="{loc:Loc Key=FriendsForget}" Click="FriendsForget_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" />
                     </StackPanel>
                   </Border>
                 </StackPanel>

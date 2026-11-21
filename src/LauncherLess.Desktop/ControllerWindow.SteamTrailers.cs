@@ -7,7 +7,7 @@ using System.Windows.Controls.Primitives;
 
 namespace LauncherLess.Desktop;
 
-public sealed partial class ControllerWindow
+public sealed partial class ControllerWindow : ITrailerPreviewHost
 {
     private readonly DispatcherTimer _steamTrailerPreviewTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private CancellationTokenSource? _steamTrailerPreviewCancellation;
@@ -26,6 +26,9 @@ public sealed partial class ControllerWindow
         else
             _root.Children.Insert(_root.Children.IndexOf(_scrim), surface);
     }
+
+    void ITrailerPreviewHost.AttachTrailerBackground(UIElement surface) => AttachTrailerBackground(surface);
+    void ITrailerPreviewHost.DetachTrailerBackground(UIElement surface) => DetachTrailerBackground(surface);
 
     internal void DetachTrailerBackground(UIElement surface)
     {

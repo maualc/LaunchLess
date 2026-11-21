@@ -3,7 +3,7 @@ using LauncherLess.Desktop.Models;
 namespace LauncherLess.Desktop.Services;
 
 // What the panels at the left of Console's game rail (Activity, Surprise me, News) show, worked out from the library alone.
-public enum HomeTileKind { Activity, Surprise, News }
+public enum HomeTileKind { Activity, Surprise, News, Friends }
 
 public enum SurprisePool { Installed, NotPlayed, All }
 

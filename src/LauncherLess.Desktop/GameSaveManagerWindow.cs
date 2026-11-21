@@ -85,6 +85,7 @@ public sealed class GameSaveManagerWindow : Window
             _operationCancellation.Dispose();
         };
         Content = BuildContent();
+        DialogWindowAppearance.UseTitleBar(this);
         ApplyOwnerAppearance(this, owner);
         Loaded += async (_, _) => await ReloadAsync();
         PreviewKeyDown += (_, e) =>
@@ -106,30 +107,9 @@ public sealed class GameSaveManagerWindow : Window
         var root = new Grid { Margin = new Thickness(24) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-        var close = new Button { Content = "×", Width = 42, Height = 38, IsCancel = true };
-        close.SetResourceReference(StyleProperty, "CloseWindowButton");
-        close.Click += (_, _) => Close();
-        AutomationProperties.SetName(close, LocalizationService.TranslateKey("CloseWindowLabel"));
-        DockPanel.SetDock(close, Dock.Right);
-        header.Children.Add(close);
-        header.Children.Add(new TextBlock
-        {
-            Text = Title,
-            FontSize = 24,
-            FontWeight = FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
-        header.MouseLeftButtonDown += (_, e) =>
-        {
-            if (e.ButtonState == MouseButtonState.Pressed && e.OriginalSource is not Button) DragMove();
-        };
-        root.Children.Add(header);
 
         var explanation = new TextBlock
         {
@@ -137,18 +117,18 @@ public sealed class GameSaveManagerWindow : Window
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 12)
         };
-        Grid.SetRow(explanation, 1);
+        Grid.SetRow(explanation, 0);
         root.Children.Add(explanation);
 
         _recoveryNotice.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
-        Grid.SetRow(_recoveryNotice, 2);
+        Grid.SetRow(_recoveryNotice, 1);
         root.Children.Add(_recoveryNotice);
 
         var columns = new Grid();
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
-        Grid.SetRow(columns, 3);
+        Grid.SetRow(columns, 2);
         root.Children.Add(columns);
 
         var folderPanel = new StackPanel();
@@ -224,11 +204,7 @@ public sealed class GameSaveManagerWindow : Window
 
         var footer = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         footer.Children.Add(_status);
-        var closeFooter = CreateButton("CloseWindowLabel", () => { Close(); return Task.CompletedTask; });
-        closeFooter.HorizontalAlignment = HorizontalAlignment.Right;
-        closeFooter.MinWidth = 115;
-        footer.Children.Add(closeFooter);
-        Grid.SetRow(footer, 4);
+        Grid.SetRow(footer, 3);
         root.Children.Add(footer);
         return root;
     }
@@ -548,8 +524,7 @@ public sealed class GameSaveManagerWindow : Window
         var result = await Task.Run(() => _ludusavi.FindCandidatesAsync(_ludusaviGameName.Text, _operationCancellation.Token), _operationCancellation.Token);
         var content = string.Join(Environment.NewLine, new[] { result.StandardOutput, result.StandardError }.Where(text => !string.IsNullOrWhiteSpace(text)));
         var review = new GameSaveRestoreReviewWindow(this, LocalizationService.TranslateKey("GameSaveLudusaviCandidatesTitle"),
-            LocalizationService.FormatKey("GameSaveLudusaviExitCode", result.ExitCode), content,
-            LocalizationService.TranslateKey("CloseWindowLabel"));
+            LocalizationService.FormatKey("GameSaveLudusaviExitCode", result.ExitCode), content, confirmLabel: null);
         _ = review.ShowDialog();
     }
 
@@ -587,7 +562,7 @@ public sealed class GameSaveManagerWindow : Window
 
 internal sealed class GameSaveRestoreReviewWindow : Window
 {
-    internal GameSaveRestoreReviewWindow(Window owner, string title, string summary, string details, string confirmLabel,
+    internal GameSaveRestoreReviewWindow(Window owner, string title, string summary, string details, string? confirmLabel,
         bool confirmEnabled = true)
     {
         Owner = owner;
@@ -605,17 +580,10 @@ internal sealed class GameSaveRestoreReviewWindow : Window
 
         var root = new Grid { Margin = new Thickness(24) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var header = DialogWindowAppearance.CreateHeader(title, Close);
-        header.MouseLeftButtonDown += (_, e) =>
-        {
-            if (e.ButtonState == MouseButtonState.Pressed && e.OriginalSource is not Button) DragMove();
-        };
-        root.Children.Add(header);
         var summaryText = new TextBlock { Text = summary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
-        Grid.SetRow(summaryText, 1);
+        Grid.SetRow(summaryText, 0);
         root.Children.Add(summaryText);
         var detailsText = new TextBox
         {
@@ -631,22 +599,26 @@ internal sealed class GameSaveRestoreReviewWindow : Window
         detailsText.SetResourceReference(BackgroundProperty, "SurfaceBrush");
         detailsText.SetResourceReference(ForegroundProperty, "TextBrush");
         AutomationProperties.SetName(detailsText, LocalizationService.TranslateKey("GameSaveReviewDetailsLabel"));
-        Grid.SetRow(detailsText, 2);
+        Grid.SetRow(detailsText, 1);
         root.Children.Add(detailsText);
-        var footer = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-        var cancel = new Button { Content = LocalizationService.TranslateKey("CommonCancel"), MinWidth = 110, MinHeight = 40, Margin = new Thickness(6, 0, 0, 0), IsCancel = true };
-        cancel.SetResourceReference(StyleProperty, "SecondaryButton");
-        AutomationProperties.SetName(cancel, cancel.Content.ToString());
-        cancel.Click += (_, _) => DialogResult = false;
-        var confirm = new Button { Content = confirmLabel, MinWidth = 140, MinHeight = 40, Margin = new Thickness(6, 0, 0, 0), IsDefault = true, IsEnabled = confirmEnabled };
-        confirm.SetResourceReference(StyleProperty, "PrimaryButton");
-        AutomationProperties.SetName(confirm, confirmLabel);
-        confirm.Click += (_, _) => DialogResult = true;
-        footer.Children.Add(cancel);
-        footer.Children.Add(confirm);
-        Grid.SetRow(footer, 3);
-        root.Children.Add(footer);
+        if (confirmLabel is not null)
+        {
+            var footer = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+            var cancel = new Button { Content = LocalizationService.TranslateKey("CommonCancel"), MinWidth = 110, MinHeight = 40, Margin = new Thickness(6, 0, 0, 0), IsCancel = true };
+            cancel.SetResourceReference(StyleProperty, "SecondaryButton");
+            AutomationProperties.SetName(cancel, cancel.Content.ToString());
+            cancel.Click += (_, _) => DialogResult = false;
+            var confirm = new Button { Content = confirmLabel, MinWidth = 140, MinHeight = 40, Margin = new Thickness(6, 0, 0, 0), IsDefault = true, IsEnabled = confirmEnabled };
+            confirm.SetResourceReference(StyleProperty, "PrimaryButton");
+            AutomationProperties.SetName(confirm, confirmLabel);
+            confirm.Click += (_, _) => DialogResult = true;
+            footer.Children.Add(cancel);
+            footer.Children.Add(confirm);
+            Grid.SetRow(footer, 2);
+            root.Children.Add(footer);
+        }
         Content = root;
+        DialogWindowAppearance.UseTitleBar(this);
         GameSaveManagerWindow.ApplyOwnerAppearance(this, owner);
         Loaded += (_, _) => detailsText.Focus();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; DialogResult = false; } };

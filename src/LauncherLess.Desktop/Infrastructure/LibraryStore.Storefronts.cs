@@ -4,7 +4,7 @@ public sealed partial class LibraryStore
 {
     public async Task<StorefrontConnectionSnapshot> CaptureStorefrontConnectionAsync(string provider, CancellationToken ct)
     {
-        _ = Services.Storefronts.StorefrontDefinition.Get(provider);
+        if (Services.Storefronts.ConnectionProviderRegistry.Find(provider) is null) _ = Services.Storefronts.StorefrontDefinition.Get(provider);
         var snapshot = new StorefrontConnectionSnapshot(provider);
         await using var connection = await OpenAsync(ct);
         await using (var command = connection.CreateCommand())
@@ -55,6 +55,7 @@ public sealed partial class LibraryStore
     private static string[] ConnectionPreferenceKeys(string provider) => provider == "Steam"
         ? ["steam.webSession.protected.v1", "steam.libraryAuth.method", "steam.libraryAuth.needsReconnect", "steam.apiKey.protected", "steam.id", "achievement.profile.Steam"]
         : provider == "GOG" ? ["achievement.profile.GOG", "gog.libraryAuth.needsReconnect"]
+        : provider is "EA" or "Ubisoft" or "BattleNet" ? [AccountLibraryReconnectKey(provider)]
         : [$"achievement.profile.{provider}"];
 
     public async Task<(string AccountId, string Name)?> GetStorefrontAccountAsync(string provider, CancellationToken ct = default)
@@ -72,6 +73,20 @@ public sealed partial class LibraryStore
         await using var connection = await OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider='GOG'; DELETE FROM Preferences WHERE Key='gog.libraryAuth.needsReconnect';";
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    public static string AccountLibraryReconnectKey(string provider) => $"{provider.ToLowerInvariant()}.libraryAuth.needsReconnect";
+
+    /// <summary>Stops using the account of a web-session library (EA, Ubisoft, Battle.net). Its games stay in the library.</summary>
+    public async Task DisconnectAccountLibraryAsync(string provider, CancellationToken ct = default)
+    {
+        if (provider is not ("EA" or "Ubisoft" or "BattleNet")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider; DELETE FROM Preferences WHERE Key=$key;";
+        command.Parameters.AddWithValue("$provider", provider);
+        command.Parameters.AddWithValue("$key", AccountLibraryReconnectKey(provider));
         await command.ExecuteNonQueryAsync(ct);
     }
 

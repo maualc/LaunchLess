@@ -10,6 +10,7 @@ public partial class DeleteCategoryConfirmationWindow : Window
     public DeleteCategoryConfirmationWindow(string categoryName)
     {
         InitializeComponent();
+        DialogWindowAppearance.UseTitleBar(this);
         Title = LocalizationService.Translate("Delete category");
         ConfirmationMessage.Text = LocalizationService.Format(
             "Delete category “{0}”? Games will remain in your library.", categoryName);
@@ -23,13 +24,6 @@ public partial class DeleteCategoryConfirmationWindow : Window
         DialogResult = false;
         e.Handled = true;
     }
-
-    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.OriginalSource is not FrameworkElement { TemplatedParent: Button }) DragMove();
-    }
-
-    private void Close_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
     private void Confirm_Click(object sender, RoutedEventArgs e) => DialogResult = true;
 }

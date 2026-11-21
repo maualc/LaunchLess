@@ -8,6 +8,8 @@
   let dashPlayer = null;
   let firstFrameSent = false;
   let lastTimeSent = -1;
+  let preparing = false;
+  let playWhenReady = false;
 
   const validId = value => typeof value === "string" && /^[0-9a-f]{32}$/i.test(value);
   const post = message => {
@@ -50,6 +52,10 @@
     seekable: seekable()
   });
   const state = value => post({ type: "state", playbackId: current(), state: value });
+  const play = () => {
+    const id = current();
+    video.play().catch(() => { if (current() === id) state("paused"); });
+  };
   const reportTime = () => {
     if (!current() || !finite(video.currentTime) || !finite(video.duration)) return;
     if (Math.abs(video.currentTime - lastTimeSent) < 0.22) return;
@@ -78,7 +84,15 @@
   video.addEventListener("pause", () => { if (current() && !video.ended) state("paused"); });
   video.addEventListener("waiting", () => { if (current()) state("buffering"); });
   video.addEventListener("stalled", () => { if (current()) state("buffering"); });
-  video.addEventListener("canplay", () => { if (current() && video.paused) state("ready"); });
+  video.addEventListener("canplay", () => {
+    if (!current()) return;
+    if (playWhenReady) {
+      playWhenReady = false;
+      play();
+    } else if (video.paused) {
+      state("ready");
+    }
+  });
   video.addEventListener("timeupdate", reportTime);
   video.addEventListener("seeked", () => { post(snapshot()); reportTime(); });
   video.addEventListener("volumechange", () => post(snapshot()));
@@ -105,6 +119,9 @@
       const startedPlaybackId = activePlaybackId;
       firstFrameSent = false;
       lastTimeSent = -1;
+      preparing = command.autoplay === false;
+      playWhenReady = false;
+      video.preload = preparing ? "auto" : "metadata";
       video.muted = typeof command.muted === "boolean" ? command.muted : false;
       video.volume = Number.isFinite(command.volume) ? Math.min(1, Math.max(0, command.volume)) : 1;
       if (typeof command.streamUri === "string") {
@@ -121,7 +138,7 @@
               post({ type: "error", playbackId: startedPlaybackId, mediaErrorCode: 4 });
             }
           });
-          dashPlayer.initialize(video, command.streamUri, true);
+          dashPlayer.initialize(video, command.streamUri, !preparing);
         } catch {
           post({ type: "state", playbackId: startedPlaybackId, state: "failed" });
           post({ type: "error", playbackId: startedPlaybackId, mediaErrorCode: 4 });
@@ -130,9 +147,7 @@
         if (!validId(activePlaybackId)) return;
         video.src = "https://launcherless-media.local/media/" + encodeURIComponent(activePlaybackId);
         video.load();
-        video.play().catch(() => {
-          if (current() === startedPlaybackId) post({ type: "state", playbackId: startedPlaybackId, state: "paused" });
-        });
+        if (!preparing) play();
       }
       return;
     }
@@ -145,13 +160,18 @@
       video.load();
       activePlaybackId = null;
       firstFrameSent = false;
+      preparing = playWhenReady = false;
       post({ type: "cleared", playbackId: clearedId });
       return;
     }
     if (!validId(command.playbackId) || command.playbackId !== current()) return;
     switch (command.type) {
-      case "play": video.play().catch(() => state("paused")); break;
-      case "pause": video.pause(); break;
+      case "play":
+        if (preparing && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) playWhenReady = true;
+        else play();
+        preparing = false;
+        break;
+      case "pause": playWhenReady = false; video.pause(); break;
       case "seek":
         if (seekable() && finite(command.positionSeconds)) {
           const start = video.seekable.start(0);

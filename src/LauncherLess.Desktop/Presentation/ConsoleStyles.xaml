@@ -203,37 +203,6 @@
     </Setter>
   </Style>
 
-  <Style x:Key="ConsoleVolumeSlider" TargetType="Slider">
-    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="Height" Value="44" />
-    <Setter Property="Focusable" Value="True" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="Slider">
-          <Grid Background="Transparent">
-            <Border Height="6" CornerRadius="3" Background="{DynamicResource LineBrush}" VerticalAlignment="Center" />
-            <Track x:Name="PART_Track" VerticalAlignment="Center">
-              <Track.DecreaseRepeatButton>
-                <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
-                  <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Height="6" CornerRadius="3" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" /></ControlTemplate></RepeatButton.Template>
-                </RepeatButton>
-              </Track.DecreaseRepeatButton>
-              <Track.Thumb>
-                <Thumb Width="22" Height="22" Focusable="False">
-                  <Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="11" Background="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CanvasBrush}" BorderThickness="2" /></ControlTemplate></Thumb.Template>
-                </Thumb>
-              </Track.Thumb>
-              <Track.IncreaseRepeatButton>
-                <RepeatButton Command="Slider.IncreaseLarge" Focusable="False" Opacity="0" />
-              </Track.IncreaseRepeatButton>
-            </Track>
-          </Grid>
-          <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger></ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
-
   <Style x:Key="ConsoleComboBox" TargetType="ComboBox">
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />

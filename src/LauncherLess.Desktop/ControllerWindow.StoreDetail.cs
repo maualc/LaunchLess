@@ -407,7 +407,7 @@ public sealed partial class ControllerWindow
             AnimateOfferScroll(scroller, Math.Max(0, target), horizontal: true);
         }
         var top = band.Key == "actions" ? 0 : band.Anchor.TransformToAncestor(page).Transform(new Point()).Y - 16;
-        AnimateOfferScroll(_storeScroller, Math.Max(0, top), horizontal: false);
+        AnimateOfferScroll(_storeScroller, Math.Min(Math.Max(0, top), ContentEndScrollLimit(_storeScroller, page)), horizontal: false);
     }
 
     // ---- the actions ----

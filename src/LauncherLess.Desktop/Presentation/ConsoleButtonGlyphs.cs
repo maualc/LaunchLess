@@ -127,7 +127,7 @@ internal static class ConsoleButtonGlyphs
         return Pill(label, size, rounded: true);
     }
 
-    private static FrameworkElement Keycap(string label, double size) => Pill(label, size, rounded: false);
+    public static FrameworkElement Keycap(string label, double size = 24) => Pill(label, size, rounded: false);
 
     private static FrameworkElement Mouse(ConsoleControl control, string label, double size)
     {

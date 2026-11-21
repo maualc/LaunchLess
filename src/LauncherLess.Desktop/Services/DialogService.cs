@@ -62,12 +62,8 @@ internal sealed class AppTextPromptWindow : Window
         MaxWidth = area.Width; MaxHeight = area.Height;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
         var root = new Grid { Margin = new Thickness(24) };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var header = DialogWindowAppearance.CreateHeader(Title, Close);
-        header.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed && e.OriginalSource is not Button) DragMove(); };
-        root.Children.Add(header);
         var body = new StackPanel();
         var prompt = new TextBlock { Text = LocalizationService.Translate(message), TextWrapping = TextWrapping.Wrap, FontSize = 15, Margin = new Thickness(0, 0, 0, 10) };
         body.Children.Add(prompt);
@@ -75,9 +71,9 @@ internal sealed class AppTextPromptWindow : Window
         AutomationProperties.SetName(_input, prompt.Text);
         body.Children.Add(_input);
         var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Grid.SetRow(scroll, 1); root.Children.Add(scroll);
+        Grid.SetRow(scroll, 0); root.Children.Add(scroll);
         var footer = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-        Grid.SetRow(footer, 2); root.Children.Add(footer);
+        Grid.SetRow(footer, 1); root.Children.Add(footer);
         var cancel = new Button { Content = LocalizationService.Translate("Cancelar"), MinHeight = 38, MinWidth = 90, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(6, 3, 0, 3), IsCancel = true };
         cancel.SetResourceReference(StyleProperty, "SecondaryButton");
         cancel.Click += (_, _) => DialogResult = false;
@@ -86,8 +82,8 @@ internal sealed class AppTextPromptWindow : Window
         accept.Click += (_, _) => DialogResult = true;
         footer.Children.Add(cancel); footer.Children.Add(accept);
         Content = root;
+        DialogWindowAppearance.UseTitleBar(this);
         DesktopAccessibilityService.ApplyToSecondaryWindow(this, owner);
-        DialogWindowAppearance.Apply(this);
         Loaded += (_, _) => { _input.Focus(); _input.SelectAll(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
     }
@@ -110,19 +106,15 @@ internal sealed class AppDialogWindow : Window
         MaxWidth = area.Width; MaxHeight = area.Height;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
         var root = new Grid { Margin = new Thickness(24) };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var header = DialogWindowAppearance.CreateHeader(Title, Close);
-        header.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed && e.OriginalSource is not Button) DragMove(); };
-        root.Children.Add(header);
         var text = new TextBlock { Text = LocalizationService.Translate(message), TextWrapping = TextWrapping.Wrap, FontSize = 15, Margin = new Thickness(0, 0, 0, 12) };
         if (kind is AppDialogKind.Error or AppDialogKind.Warning) text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Polite);
         var scroll = new ScrollViewer { Content = text, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Grid.SetRow(scroll, 1); root.Children.Add(scroll);
+        Grid.SetRow(scroll, 0); root.Children.Add(scroll);
         var footer = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-        Grid.SetRow(footer, 2); root.Children.Add(footer);
+        Grid.SetRow(footer, 1); root.Children.Add(footer);
         var actions = buttons switch
         {
             AppDialogButtons.OK => new[] { ("Aceptar", AppDialogResult.OK) },
@@ -141,6 +133,7 @@ internal sealed class AppDialogWindow : Window
             if (result == Result) initial = button;
         }
         Content = root;
+        DialogWindowAppearance.UseTitleBar(this);
         DesktopAccessibilityService.ApplyToSecondaryWindow(this, owner);
         Loaded += (_, _) => initial?.Focus();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };

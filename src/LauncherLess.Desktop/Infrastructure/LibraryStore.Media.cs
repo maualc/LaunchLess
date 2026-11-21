@@ -294,6 +294,13 @@ public sealed partial class LibraryStore
             if (Convert.ToInt64(matches, CultureInfo.InvariantCulture) == 0 && !exactSteamTitleMatch)
                 throw new InvalidOperationException("El producto no corresponde a una copia Steam del juego.");
             provider = "Steam";
+            if (exactSteamTitleMatch && await ScalarAsync(connection, tx,
+                    "SELECT Revision FROM MediaSourceBindings WHERE GameId=$game AND Provider='Steam';",
+                    ct, ("$game", gameId)) is long existingRevision)
+            {
+                await tx.CommitAsync(ct);
+                return existingRevision;
+            }
         }
         await using var command = connection.CreateCommand();
         command.Transaction = tx;
@@ -463,6 +470,17 @@ public sealed partial class LibraryStore
     private static async Task<(string Product, long Revision)> ReadMediaSourceAsync(SqliteConnection connection, SqliteTransaction tx,
         long gameId, long? copyId, string provider, CancellationToken ct)
     {
+        if (provider == BattleNetScreenshotProvider.ProviderName)
+        {
+            var battleNetProduct = await ScalarAsync(connection, tx, """
+                SELECT ExternalId FROM GameCopies
+                WHERE GameId=$game AND Id=$copy AND Store='BattleNet' AND IsRetired=0;
+                """, ct, ("$game", gameId), ("$copy", (object?)copyId ?? DBNull.Value)) as string;
+            if (battleNetProduct is null)
+                throw new InvalidOperationException("No existe una copia de Battle.net confirmada para este juego.");
+            return (battleNetProduct, 0);
+        }
+
         await using var command = connection.CreateCommand();
         command.Transaction = tx;
         command.CommandText = provider == "IGDB"

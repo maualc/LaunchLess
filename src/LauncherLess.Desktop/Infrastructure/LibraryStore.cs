@@ -99,9 +99,10 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                              FROM ProfileCollections c JOIN ProfileGameCollections gc
                                ON gc.ProfileId=c.ProfileId AND gc.CollectionId=c.Id
                              WHERE gc.GameId = g.Id AND c.ProfileId=$profile), '')
-                   ,g.StableId
+                   ,g.StableId, mediaSteam.ExternalProductId
             FROM Games g
             LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
+            LEFT JOIN MediaSourceBindings mediaSteam ON mediaSteam.GameId=g.Id AND mediaSteam.Provider='Steam'
             WHERE ($filter = 'includingHidden' OR ($filter = 'hidden' AND COALESCE(personal.IsHidden,g.IsHidden) = 1) OR ($filter <> 'hidden' AND COALESCE(personal.IsHidden,g.IsHidden) = 0))
               AND (NOT EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id) OR EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id AND c.IsRetired=0))
               AND ($filter <> 'favorites' OR COALESCE(personal.IsFavorite,g.IsFavorite) = 1)
@@ -953,9 +954,11 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         var linked = 0;
         var updated = 0;
 
+        var accountMatches = await FindAccountCopiesForInstallationsAsync(connection, (SqliteTransaction)transaction,
+            importedGames, cancellationToken);
         foreach (var imported in importedGames)
         {
-            if (imported.Store is not ("Epic" or "GOG" or "EA" or "Ubisoft" or "Rockstar")
+            if (imported.Store is not ("Epic" or "GOG" or "EA" or "Ubisoft" or "Rockstar" or "BattleNet")
                 || string.IsNullOrWhiteSpace(imported.ExternalId)
                 || string.IsNullOrWhiteSpace(imported.Name)
                 || string.IsNullOrWhiteSpace(imported.LaunchTarget))
@@ -977,13 +980,27 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 if(await reader.ReadAsync(cancellationToken)) throw new InvalidOperationException("Hay varias copias de un identificador de tienda. El escaneo se conserva sin fusionarlas.");
             }
 
-            if (gameId is not null)
+            var existingExternalId = imported.ExternalId;
+            string? catalogItemId = imported.CatalogItemId;
+            if (gameId is null && accountMatches.TryGetValue((imported.Store, imported.ExternalId), out var match))
+            {
+                gameId = match.GameId;
+                existingExternalId = match.ExternalId;
+                catalogItemId = match.ExternalId;
+                linked++;
+            }
+            else if (gameId is not null)
             {
                 updated++;
+            }
+
+            if (gameId is not null)
+            {
                 await using var updateCopy = connection.CreateCommand();
                 updateCopy.Transaction = (SqliteTransaction)transaction;
                 updateCopy.CommandText = """
                     UPDATE GameCopies SET
+                        ExternalId=$localExternal,
                         LaunchTarget=CASE WHEN InstallBackend IS NULL THEN $launch ELSE LaunchTarget END,
                         Arguments=CASE WHEN InstallBackend IS NULL THEN $arguments ELSE Arguments END,
                         WorkingDirectory=CASE WHEN InstallBackend IS NULL THEN $working ELSE WorkingDirectory END,
@@ -999,10 +1016,11 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 updateCopy.Parameters.AddWithValue("$working", imported.WorkingDirectory);
                 updateCopy.Parameters.AddWithValue("$synced", UtcNow());
                 updateCopy.Parameters.AddWithValue("$store", imported.Store);
-                updateCopy.Parameters.AddWithValue("$external", imported.ExternalId);
+                updateCopy.Parameters.AddWithValue("$external", existingExternalId);
+                updateCopy.Parameters.AddWithValue("$localExternal", imported.ExternalId);
                 updateCopy.Parameters.AddWithValue("$game", gameId.Value);
                 updateCopy.Parameters.AddWithValue("$namespace",(object?)imported.ProviderNamespace??DBNull.Value);
-                updateCopy.Parameters.AddWithValue("$catalog",(object?)imported.CatalogItemId??DBNull.Value);
+                updateCopy.Parameters.AddWithValue("$catalog", (object?)catalogItemId ?? DBNull.Value);
                 updateCopy.Parameters.AddWithValue("$artifact", imported.Store=="Epic" && imported.ProviderNamespace is not null && imported.CatalogItemId is not null ? imported.ExternalId : DBNull.Value);
                 await updateCopy.ExecuteNonQueryAsync(cancellationToken);
                 continue;
@@ -1179,8 +1197,9 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                ) AS recent) AS LastPlayed,
                COALESCE((SELECT group_concat(c.Name, ', ') FROM ProfileCollections c
                          JOIN ProfileGameCollections gc ON gc.ProfileId=c.ProfileId AND gc.CollectionId = c.Id
-                         WHERE gc.GameId = g.Id AND c.ProfileId=$profile), ''), g.StableId
+                         WHERE gc.GameId = g.Id AND c.ProfileId=$profile), ''), g.StableId, mediaSteam.ExternalProductId
         FROM Games g LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
+        LEFT JOIN MediaSourceBindings mediaSteam ON mediaSteam.GameId=g.Id AND mediaSteam.Provider='Steam'
         """;
 
     private static Task<IReadOnlyList<ActivityBar>> GetActivityAsync(SqliteConnection connection, CancellationToken cancellationToken) =>
@@ -1200,7 +1219,11 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                     reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
                     reader.GetString(4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6),
                     reader.GetString(7), reader.GetInt64(8) == 1, reader.GetInt64(9) == 1,
-                    reader.GetInt64(10), lastPlayed, reader.GetString(12)) { StableId = reader.IsDBNull(13) ? null : reader.GetString(13) });
+                    reader.GetInt64(10), lastPlayed, reader.GetString(12))
+                {
+                    StableId = reader.IsDBNull(13) ? null : reader.GetString(13),
+                    MediaSteamAppId = reader.IsDBNull(14) ? null : reader.GetString(14)
+                });
             }
         }
 
@@ -1309,6 +1332,8 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 AvailableCopies = copiesByGame[game.Id].Where(copy => !copy.IsRetired).Select(copy => copy.Store == "Steam"
                     ? copy with { InstallState = steamInstalled.ContainsKey(copy.ExternalId) ? "Installed" : "NotInstalled", WorkingDirectory = steamInstalled.GetValueOrDefault(copy.ExternalId) ?? "" }
                     : copy).ToArray(),
+                MediaSteamAppId = copiesByGame[game.Id].Any(copy => !copy.IsRetired && copy.Store is not ("Steam" or "Epic"))
+                    ? game.MediaSteamAppId : null,
                 MetadataCoverPath = images.GetValueOrDefault(MetadataImageRole.Cover),
                 MetadataBackgroundPath = images.GetValueOrDefault(MetadataImageRole.Background),
                 MetadataIconPath = images.GetValueOrDefault(MetadataImageRole.Icon),

@@ -235,6 +235,7 @@ public sealed partial class ControllerWindow
         company.Margin = new Thickness(0, 0, 0, 4);
         meta.Children.Add(company);
         meta.Children.Add(GameSourcesLine(game));
+        if (FriendsPlayingLine(game) is { } friendsLine) meta.Children.Add(friendsLine);
         hero.Children.Add(meta);
 
         var actionsBand = new GameBand("actions", slot);
@@ -434,7 +435,7 @@ public sealed partial class ControllerWindow
         for (var index = 0; index < copies.Length; index++)
         {
             if (index > 0) line.Inlines.Add(new Run("  ·  "));
-            if (HomeStoreLogo(copies[index].Store) is { } logo)
+            if (HomeCopyLogo(copies[index], 21, Brushes.White) is { } logo)
                 line.Inlines.Add(new InlineUIContainer(logo) { BaselineAlignment = BaselineAlignment.Center });
             line.Inlines.Add(new Run(copies[index].DisplayLabel));
         }
@@ -561,7 +562,16 @@ public sealed partial class ControllerWindow
         }
         var first = band.Key == "actions";
         var top = first ? 0 : band.Anchor.TransformToAncestor(page).Transform(new Point()).Y - 16;
-        AnimateOfferScroll(_bodyScroll, Math.Max(0, top), horizontal: false);
+        AnimateOfferScroll(_bodyScroll, Math.Min(Math.Max(0, top), ContentEndScrollLimit(_bodyScroll, page)), horizontal: false);
+    }
+
+    // The furthest a page of bands may glide: until its last band sits at the foot of the view, never past it into the empty
+    // space below. A page that fits whole stays where it is.
+    private static double ContentEndScrollLimit(ScrollViewer scroller, FrameworkElement page)
+    {
+        if (scroller.Content is not Visual content || !page.IsDescendantOf(content)) return double.MaxValue;
+        var bottom = page.TransformToAncestor(content).Transform(new Point(0, page.ActualHeight)).Y;
+        return Math.Max(0, bottom + 16 - scroller.ViewportHeight);
     }
 
     // A row of cards that scrolls sideways as the focus moves along it. The wheel scrolls the page that holds it (the page of a game

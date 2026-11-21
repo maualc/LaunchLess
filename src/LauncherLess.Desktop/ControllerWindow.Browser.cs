@@ -27,6 +27,7 @@ public sealed partial class ControllerWindow
     private Button _browserNewTabButton = null!;
     private readonly StackPanel _browserControls = new() { Orientation = Orientation.Horizontal };
     private readonly TextBox _browserAddress = new() { FontSize = 15, MinHeight = 32, Padding = new Thickness(8, 3, 8, 3), VerticalContentAlignment = VerticalAlignment.Center };
+    private ConsoleAddressBar? _browserAddressBar;
     private readonly TextBlock _browserAddressPlaceholder = new() { Text = LocalizationService.Translate("Dirección web o búsqueda en Google"), FontSize = 14, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Opacity = .75 };
     private readonly ConsoleVirtualKeyboard _browserKeyboard = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(12, 8, 12, 4) };
     private readonly Border _browserStatusCard = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(28), CornerRadius = new CornerRadius(10), MaxWidth = 620 };
@@ -97,12 +98,14 @@ public sealed partial class ControllerWindow
             if (e.ChangedButton == MouseButton.Left) _browserAddress.SelectAll();
         };
         _browserAddress.TextChanged += (_, _) => UpdateBrowserAddressPlaceholder();
-        _browserAddress.GotKeyboardFocus += (_, _) =>
+        // Reaching the bar only selects it; pressing it (confirm, Enter or a click) starts typing and opens the keyboard.
+        _browserAddressBar = new ConsoleAddressBar(_browserAddress);
+        _browserAddressBar.EditingStarted += () =>
         {
             _browserToolbarMode = true; _browserAddressOwnsTyping = true;
-            UpdateBrowserAddressPlaceholder();
             if (_screen == "Navegador" && _browserKeyboard.Visibility != Visibility.Visible) ShowBrowserKeyboard(true);
         };
+        _browserAddress.GotKeyboardFocus += (_, _) => { _browserToolbarMode = true; UpdateBrowserAddressPlaceholder(); };
         _browserAddress.LostKeyboardFocus += (_, _) => { _browserAddressOwnsTyping = false; UpdateBrowserAddressPlaceholder(); };
         _browserKeyboard.TextEntered += SendBrowserText;
         _browserKeyboard.BackspaceRequested += () => SendBrowserKeyboardKey(0x08);
@@ -743,7 +746,12 @@ public sealed partial class ControllerWindow
         else FocusBrowserAddress();
     }
 
-    private void FocusBrowserAddress() { if (_browserAddress.IsVisible) { _browserAddress.Focus(); _browserAddress.SelectAll(); } }
+    private void FocusBrowserAddress(bool edit = false)
+    {
+        if (!_browserAddress.IsVisible) return;
+        _browserAddress.Focus();
+        if (edit) _browserAddressBar?.BeginEditing();
+    }
 
     private bool IsBrowserAddressPoint(Point point)
     {
@@ -979,13 +987,14 @@ public sealed partial class ControllerWindow
         if (action == ControllerAction.Confirm && _activeBrowserTab?.HasLoadError == true && _browserRetryButton is { IsEnabled: true })
         { _browserRetryButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); return; }
         if (action == ControllerAction.Context) { _browserToolbarMode = !_browserToolbarMode; if (_browserToolbarMode) FocusBrowserToolbar(); else _activeBrowserTab?.View.Focus(); return; }
-        if (action == ControllerAction.Search) { _browserToolbarMode = true; FocusBrowserAddress(); ShowBrowserKeyboard(true); return; }
+        if (action == ControllerAction.Search) { _browserToolbarMode = true; FocusBrowserAddress(edit: true); ShowBrowserKeyboard(true); return; }
         if (action == ControllerAction.Menu)
         { var selectedTab = _browserTabs.FirstOrDefault(tab => tab.Selector.IsKeyboardFocusWithin);
           if (_browserToolbarMode && selectedTab is not null) CloseBrowserTab(selectedTab); else BrowserMenu(); return; }
         if (_browserToolbarMode)
         {
             if (action == ControllerAction.Confirm && System.Windows.Input.Keyboard.FocusedElement is Button button && button.IsEnabled) button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            else if (action == ControllerAction.Confirm && ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, _browserAddress)) _browserAddressBar?.BeginEditing();
             else if (action is ControllerAction.Left or ControllerAction.Right or ControllerAction.Up or ControllerAction.Down)
             {
                 var direction = action switch { ControllerAction.Up => FocusNavigationDirection.Up, ControllerAction.Down => FocusNavigationDirection.Down, ControllerAction.Left => FocusNavigationDirection.Left, _ => FocusNavigationDirection.Right };
@@ -1036,6 +1045,7 @@ public sealed partial class ControllerWindow
 
     private void HideBrowserKeyboard()
     {
+        _browserAddressBar?.EndEditing();
         _browserKeyboard.Visibility = Visibility.Collapsed; UpdateBrowserStatus(); UpdateControllerHints(browser: _screen == "Navegador");
     }
 
@@ -1091,7 +1101,7 @@ public sealed partial class ControllerWindow
         if (e.Key == Key.F11) { Close(); e.Handled = true; return true; }
         if (e.Key == Key.F10 || e.Key == Key.System && e.SystemKey == Key.F10) { BrowserMenu(); e.Handled = true; return true; }
         if (System.Windows.Input.Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.L)
-        { _browserToolbarMode = true; FocusBrowserAddress(); e.Handled = true; return true; }
+        { _browserToolbarMode = true; FocusBrowserAddress(edit: true); e.Handled = true; return true; }
         if (System.Windows.Input.Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.T)
         { _ = CreateBrowserTabAsync(null, true); e.Handled = true; return true; }
         if (System.Windows.Input.Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.W)

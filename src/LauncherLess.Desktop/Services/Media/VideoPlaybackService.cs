@@ -92,7 +92,7 @@ public sealed class VideoPlaybackService : IDisposable
     }
 
     public async Task PlayTrailerStreamAsync(IReadOnlyList<VideoPlaybackItem> playlist, Window owner,
-        bool preview, bool muted, CancellationToken cancellationToken)
+        bool preview, bool muted, CancellationToken cancellationToken, Task? startPlayback = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(playlist);
@@ -115,7 +115,7 @@ public sealed class VideoPlaybackService : IDisposable
             _window = _trailerWindow = window;
             _trailerPreview = preview;
             SetTrailerPreviewVisible(false);
-            _embeddedPreview = preview && owner is ControllerWindow;
+            _embeddedPreview = preview && owner is ITrailerPreviewHost;
             var embedded = _embeddedPreview;
             if (embedded) TrailerPreviewLog.Write($"play: {playlist.Count} item(s), muted={muted}");
             window.FirstFrameDisplayed += (_, _) =>
@@ -130,11 +130,11 @@ public sealed class VideoPlaybackService : IDisposable
             if (_embeddedPreview)
             {
                 surface = window.DetachBackgroundSurface();
-                ((ControllerWindow)owner).AttachTrailerBackground(surface);
+                ((ITrailerPreviewHost)owner).AttachTrailerBackground(surface);
             }
             window.Closed += (_, _) =>
             {
-                if (surface is not null && owner is ControllerWindow console) console.DetachTrailerBackground(surface);
+                if (surface is not null && owner is ITrailerPreviewHost host) host.DetachTrailerBackground(surface);
                 if (embedded) TrailerPreviewLog.Write($"closed, surface still in Console: {surface is FrameworkElement { Parent: not null }}");
                 if (ReferenceEquals(_window, window)) _window = null;
                 if (ReferenceEquals(_trailerWindow, window))
@@ -147,7 +147,8 @@ public sealed class VideoPlaybackService : IDisposable
                 closed.TrySetResult(true);
             };
             if (!_embeddedPreview) window.Show();
-            _ = window.OpenAsync(playlist, 0, muted, preview ? .35 : 1);
+            _ = window.OpenAsync(playlist, 0, muted, preview ? .35 : 1,
+                autoplay: startPlayback is null || startPlayback.IsCompletedSuccessfully);
         }, DispatcherPriority.Normal, cancellationToken);
 
         using var registration = cancellationToken.Register(() =>
@@ -162,7 +163,18 @@ public sealed class VideoPlaybackService : IDisposable
                 if (ReferenceEquals(_trailerWindow, window)) window.Close();
             }));
         });
-        try { await closed.Task.WaitAsync(cancellationToken); }
+        try
+        {
+            if (startPlayback is not null && await Task.WhenAny(startPlayback, closed.Task).WaitAsync(cancellationToken) == startPlayback)
+            {
+                await startPlayback;
+                await dispatcher.InvokeAsync(() =>
+                {
+                    if (window is not null && ReferenceEquals(_trailerWindow, window)) window.StartPreparedPlayback();
+                }, DispatcherPriority.Normal, cancellationToken);
+            }
+            await closed.Task.WaitAsync(cancellationToken);
+        }
         finally
         {
             if (cancellationToken.IsCancellationRequested && window is not null && ReferenceEquals(_trailerWindow, window))

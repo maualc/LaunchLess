@@ -19,9 +19,9 @@ internal static partial class Program
             || source.Url.Contains("pcgamesn", StringComparison.OrdinalIgnoreCase)), "PCGamesN ya no está entre las fuentes");
 
         string[] Names(IEnumerable<NewsFeedSource> sources) => sources.Select(source => source.Name).ToArray();
-        Check(Names(english).Contains("IGN") && Names(english).Contains("Dexerto") && Names(english).Contains("Sheep Esports")
+        Check(Names(english).Contains("IGN") && Names(english).Contains("Dexerto") && Names(english).Contains("Rock Paper Shotgun") && !NewsFeedCatalog.DefaultUrls("en-US").Contains("https://www.rockpapershotgun.com/feed") && Names(english).Contains("Sheep Esports")
             && !Names(english).Contains("Movistar eSports") && !Names(english).Contains("HobbyConsolas") && !Names(english).Contains("Vandal") && !Names(english).Contains("IGN España"),
-            "En inglés están IGN, Sheep Esports y Dexerto, y no las fuentes en castellano");
+            "En inglés están IGN, Sheep Esports, Dexerto y Rock Paper Shotgun (sugerida, no seguida de fábrica), y no las fuentes en castellano");
         Check(Names(spanish).Contains("IGN España") && Names(spanish).Contains("HobbyConsolas") && Names(spanish).Contains("Vandal")
             && Names(spanish).Contains("Sheep Esports") && Names(spanish).Contains("Movistar eSports") && !Names(spanish).Contains("Dexerto") && !Names(spanish).Contains("PC Gamer"),
             "En castellano están IGN España, HobbyConsolas, Vandal, Sheep Esports y Movistar eSports, y no Dexerto");

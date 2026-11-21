@@ -10,9 +10,7 @@
     <ApplicationIcon>Assets/Brand/launcherless.ico</ApplicationIcon>
     <AssemblyName>LauncherLess</AssemblyName>
     <RootNamespace>LauncherLess.Desktop</RootNamespace>
-    <Version>0.13.0-beta2</Version>
-    <AssemblyVersion>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+\.\d+\.\d+').Value).0</AssemblyVersion>
-    <FileVersion>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+\.\d+\.\d+').Value).0</FileVersion>
+    <Version>0.14.1.2</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <Authors>LauncherLess</Authors>
     <Description>Tu biblioteca de juegos, en un solo lugar.</Description>
@@ -27,6 +25,7 @@
 
   <ItemGroup>
     <Resource Include="Assets/Avatars/*.png" />
+    <Resource Include="Assets/Wallpapers/*.jpg" />
     <Resource Include="Assets/Connections/*.svg" />
     <Resource Include="Assets/Connections/amazon-games.png" />
     <Resource Include="Assets/Brand/launcherless-logo.png" />

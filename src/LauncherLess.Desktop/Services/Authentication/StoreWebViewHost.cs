@@ -26,6 +26,11 @@ public sealed class StoreWebViewHost : Grid, IDisposable
             "STEAM" => "Steam",
             "GOG" => "GOG",
             "AMAZON" => "Amazon",
+            "XBOX" => "Xbox",
+            "PLAYSTATION" => "PlayStation",
+            "EA" => "EA",
+            "UBISOFT" => "Ubisoft",
+            "BATTLENET" => "BattleNet",
             _ => throw new ArgumentOutOfRangeException(nameof(provider), "Proveedor de acceso no compatible.")
         };
         if (string.IsNullOrWhiteSpace(profileId) || profileId.Length > 64
@@ -180,8 +185,8 @@ public sealed class StoreWebViewHost : Grid, IDisposable
                 Title = _provider,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
             };
-            window.Content = DialogWindowAppearance.BrowserSurface(popup, window.Title, window.Close);
-            DialogWindowAppearance.Apply(window);
+            window.Content = popup;
+            DialogWindowAppearance.UseTitleBar(window);
             window.Closed += (_, _) => Dispatcher.BeginInvoke(new Action(() => ClosePopup(popupView)));
             _popups.Add(popup, window); window.Show();
             await popup.EnsureCoreWebView2Async(_environment);
@@ -232,8 +237,8 @@ public sealed class StoreWebViewHost : Grid, IDisposable
                 Owner = Window.GetWindow(this), Width = 1000, Height = 760,
                 Title = destination.Host, WindowStartupLocation = WindowStartupLocation.CenterOwner
             };
-            window.Content = DialogWindowAppearance.BrowserSurface(popup, window.Title, window.Close);
-            DialogWindowAppearance.Apply(window);
+            window.Content = popup;
+            DialogWindowAppearance.UseTitleBar(window);
             window.Closed += (_, _) => Dispatcher.BeginInvoke(new Action(() => ClosePopup(popupView)));
             _popups.Add(popup, window);
             window.Show();

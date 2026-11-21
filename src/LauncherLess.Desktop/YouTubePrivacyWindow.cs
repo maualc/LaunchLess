@@ -22,8 +22,6 @@ internal sealed class YouTubePrivacyWindow : Window
         SetResourceReference(BackgroundProperty, "CanvasBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
         var root = new DockPanel { Margin = new Thickness(24) };
-        var header = DialogWindowAppearance.CreateHeader(Title, Close);
-        DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         var footer = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         var cancel = new Button { Content = LocalizationService.TranslateKey("CommonCancel"), MinWidth = 90, MinHeight = 38, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
         cancel.SetResourceReference(StyleProperty, "SecondaryButton"); cancel.Click += (_, _) => Close();
@@ -37,6 +35,7 @@ internal sealed class YouTubePrivacyWindow : Window
         content.Children.Add(Link("YouTubeGooglePrivacyLink", "https://policies.google.com/privacy"));
         root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Content = root;
+        DialogWindowAppearance.UseTitleBar(this);
         DesktopAccessibilityService.ApplyToSecondaryWindow(this, owner);
         Loaded += (_, _) => cancel.Focus();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };

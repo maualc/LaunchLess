@@ -55,21 +55,18 @@ public partial class MainWindow
                 if (dialog.ShowDialog() == true && dialog.AuthenticationResult is { } epic)
                     validation = new() { Provider = provider, AccountId = epic.Session.AccountId, DisplayName = epic.Session.DisplayName, Epic = epic };
             }
-            else if (provider == "GOG")
+            else if (Services.AccountLibraries.StoreAccountLibraryReader.Supports(provider))
             {
-                if (changeAccount)
-                {
-                    _viewModel.MarkGogReconnectRequired();
-                    await _store.SetPreferenceAsync("gog.libraryAuth.needsReconnect", "true", _exitCancellation.Token);
-                }
+                if (changeAccount) await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, _exitCancellation.Token);
                 var dialog = new StoreAccountWindow(provider, autoImport: true, forceSignIn: changeAccount) { Owner = this };
                 dialog.ProgressChanged += message => progress?.Invoke(message);
-                if (dialog.ShowDialog() == true && dialog.Result is { } gog)
-                    validation = new() { Provider = provider, AccountId = gog.AccountId, DisplayName = gog.DisplayName, Gog = gog };
+                if (dialog.ShowDialog() == true && dialog.Result is { } library)
+                    validation = provider == "GOG"
+                        ? new() { Provider = provider, AccountId = library.AccountId, DisplayName = library.DisplayName, Gog = library }
+                        : new() { Provider = provider, AccountId = library.AccountId, DisplayName = library.DisplayName, AccountLibrary = library };
                 else if (dialog.RequiresReauthentication)
                 {
-                    _viewModel.MarkGogReconnectRequired();
-                    await _store.SetPreferenceAsync("gog.libraryAuth.needsReconnect", "true", _exitCancellation.Token);
+                    await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, _exitCancellation.Token);
                     progress?.Invoke("ReauthenticationRequired");
                 }
             }
@@ -126,6 +123,11 @@ public partial class MainWindow
                 await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", total, attempt.Token);
             }
             else if (validation.Gog is { } gog) await _viewModel.ImportAccountLibraryAsync(gog, attempt.Token, throwOnFailure: true);
+            else if (validation.AccountLibrary is { } library)
+            {
+                await _viewModel.ImportAccountLibraryAsync(library, attempt.Token, throwOnFailure: true);
+                await _syncCoordinator.RecordManualLibrarySuccessAsync(library.Provider, library.Games.Count, attempt.Token);
+            }
         }
         catch
         {
@@ -144,6 +146,7 @@ public partial class MainWindow
         if (provider == "Steam") await _viewModel.DisconnectSteamAsync(_exitCancellation.Token);
         else if (provider == "Epic") await _viewModel.DisconnectEpicAsync();
         else if (provider == "Amazon") await _viewModel.DisconnectAmazonLibraryAsync(_exitCancellation.Token);
+        else if (provider is "EA" or "Ubisoft" or "BattleNet") await _viewModel.DisconnectAccountLibraryAsync(provider, _exitCancellation.Token);
         else
         {
             await _viewModel.DisconnectGogForStorefrontDisconnectAsync(_exitCancellation.Token);
@@ -160,6 +163,7 @@ public partial class MainWindow
             "EA" => Services.AccountLibraries.InstalledLauncherScanner.FindEaClient(),
             "Ubisoft" => Services.AccountLibraries.UbisoftInstalledGameScanner.FindClient(),
             "Rockstar" => Services.AccountLibraries.InstalledLauncherScanner.FindRockstarLauncher(),
+            "BattleNet" => Services.AccountLibraries.BattleNetInstalledGameScanner.FindClient(),
             _ => null
         };
         if (!string.IsNullOrWhiteSpace(launcher) && File.Exists(launcher))
@@ -177,6 +181,7 @@ public partial class MainWindow
             "EA" => "https://www.ea.com/ea-app",
             "Ubisoft" => "https://ubisoftconnect.com/",
             "Rockstar" => "https://www.rockstargames.com/launcher",
+            "BattleNet" => "https://download.battle.net/",
             _ => throw new ArgumentException("Cliente oficial no compatible.", nameof(provider))
         };
         Process.Start(new ProcessStartInfo(downloadPage) { UseShellExecute = true })?.Dispose();

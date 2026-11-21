@@ -59,17 +59,42 @@ public sealed partial class ControllerWindow
         }));
     }
 
-    private void PlayConsoleSound(UiSound sound) => _vm.Audio.PlayUiSound(sound);
+    // Back, cancel and close buttons sound like going back instead of confirming.
+    private static readonly HashSet<string> BackSoundLabels = new(StringComparer.Ordinal)
+    {
+        "Volver", "Back", "Atrás", "Cancel", "Cancelar", "Close", "Cerrar", "ConsoleMediaConfirmCancel"
+    };
+    // A button with its own press sound in place of confirm (back, cancel, a section of the navigation bar).
+    private static readonly DependencyProperty ClickSoundProperty =
+        DependencyProperty.RegisterAttached("ClickSound", typeof(UiSound?), typeof(ControllerWindow), new PropertyMetadata(null));
+    // A back button whose action is Back() would otherwise sound twice for one press.
+    private static readonly TimeSpan BackSoundRepeatWindow = TimeSpan.FromMilliseconds(150);
+    private long _lastBackSound;
+
+    private static void SetClickSound(DependencyObject button, UiSound sound) => button.SetValue(ClickSoundProperty, sound);
+
+    private void PlayConsoleSound(UiSound sound)
+    {
+        if (sound == UiSound.Back)
+        {
+            if (_lastBackSound != 0 && Stopwatch.GetElapsedTime(_lastBackSound) < BackSoundRepeatWindow) return;
+            _lastBackSound = Stopwatch.GetTimestamp();
+        }
+        _vm.Audio.PlayUiSound(sound);
+    }
 
     private void MarkDirectionalInput() => _lastDirectionalInput = Stopwatch.GetTimestamp();
 
-    // Every button, toggle and card press (mouse, keyboard or pad) confirms; a key of the on-screen keyboard taps instead.
+    // Every button, toggle and card press (mouse, keyboard or pad) confirms, except back, cancel and section buttons; a key of the on-screen keyboard taps instead,
+    // and choosing a profile has its own sound, so it does not confirm on top of it.
     private void ControllerAudioWindow_Click(object sender, RoutedEventArgs e)
     {
         for (var current = e.OriginalSource as DependencyObject; current is not null;
              current = current is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current))
         {
             if (current is ConsoleVirtualKeyboard) { PlayConsoleSound(UiSound.Key); return; }
+            if (current is FrameworkElement { Tag: string tag } && tag.StartsWith("quick-profile-card:", StringComparison.Ordinal)) return;
+            if (current.GetValue(ClickSoundProperty) is UiSound own) { PlayConsoleSound(own); return; }
         }
         PlayConsoleSound(UiSound.Confirm);
     }

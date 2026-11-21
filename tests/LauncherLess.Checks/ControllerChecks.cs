@@ -311,26 +311,22 @@ internal static partial class Program
                 typeof(ControllerWindow).GetMethod("SetControllerStoreFilter", flags)!.Invoke(window, [null]);
 
                 typeof(ControllerWindow).GetMethod("SearchControllerStore", flags)!.Invoke(window, null);
-                var inlineSearch = (System.Windows.Controls.TextBox)typeof(ControllerWindow).GetField("_inlineSearch", flags)!.GetValue(window)!;
-                inlineSearch.Text = "Navigation shelf";
-                typeof(ControllerWindow).GetMethod("AcceptInlineSearch", flags)!.Invoke(window, null);
-                await Task.Delay(40); window.UpdateLayout();
-                var searchedQuery = (ControllerStoreQuery)queryField.GetValue(window)!;
-                Check(searchedQuery.Category == ControllerStoreCategory.All && searchedQuery.Search == "Navigation shelf"
-                    && (bool)typeof(ControllerWindow).GetField("_storeShowFullListing", flags)!.GetValue(window)!
-                    && ControllerStoreCatalogService.Query(navigationSnapshot, searchedQuery).Count == shelfItems.Length,
-                    "Buscar desde la portada consulta todas las ofertas en un listado completo");
-                Check(ControllerDescendants(storeScroller).OfType<System.Windows.Controls.TextBlock>()
-                    .Count(text => text.Text == LocalizationService.Format("Resultados para «{0}»", "Navigation shelf")) == 1
-                    && !ControllerDescendants(storeScroller).OfType<System.Windows.Controls.TextBlock>()
-                        .Any(text => text.Text.StartsWith("Búsqueda:", StringComparison.Ordinal)),
-                    "La búsqueda tiene un único encabezado traducido y no repite el resumen de búsqueda");
-                typeof(ControllerWindow).GetMethod("BackControllerStore", flags)!.Invoke(window, null);
+                var offerSearch = typeof(ControllerWindow).GetField("_searchOverlay", flags)!.GetValue(window)!;
+                Check(offerSearch.GetType().Name == "ConsoleSearchOverlay" && typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window) == offerSearch,
+                    "Buscar en Ofertas abre su propio buscador sobre la pantalla");
+                offerSearch.GetType().GetMethod("Type")!.Invoke(offerSearch, ["Navigation shelf"]);
+                var offerHits = (System.Collections.ICollection)typeof(ControllerWindow).GetMethod("FindSearchOffers", flags)!.Invoke(window, ["Navigation shelf"])!;
+                Check(offerHits.Count == Math.Min(8, shelfItems.Length), $"El buscador de ofertas encuentra las ofertas mientras se escribe ({offerHits.Count})");
+                await Task.Delay(220); window.UpdateLayout();
+                typeof(ControllerWindow).GetMethod("Input", flags)!.Invoke(window, [ControllerAction.Menu]);
                 await Task.Delay(70); window.UpdateLayout();
                 var queryAfterSearch = (ControllerStoreQuery)queryField.GetValue(window)!;
-                Check(queryAfterSearch.Category == ControllerStoreCategory.Featured && string.IsNullOrEmpty(queryAfterSearch.Search)
-                    && !(bool)typeof(ControllerWindow).GetField("_storeShowFullListing", flags)!.GetValue(window)!,
-                    "Volver desde la búsqueda recupera la portada de ofertas anterior");
+                Check((ControllerStoreRoute)typeof(ControllerWindow).GetField("_storeRoute", flags)!.GetValue(window)! == ControllerStoreRoute.Detail
+                    && typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window) is null
+                    && queryAfterSearch.Category == ControllerStoreCategory.Featured && string.IsNullOrEmpty(queryAfterSearch.Search),
+                    "Abrir el primer resultado muestra la oferta sin alterar los filtros de la portada");
+                typeof(ControllerWindow).GetMethod("BackControllerStore", flags)!.Invoke(window, null);
+                await Task.Delay(70); window.UpdateLayout();
 
                 var listingItems = Enumerable.Range(0, 29).Select(index =>
                 {
@@ -905,38 +901,48 @@ internal static partial class Program
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, $"library-{size.Item1}.png")); encoder.Save(file);
         }
         typeof(ControllerWindow).GetMethod("Search", flags)!.Invoke(window, null); await Task.Delay(280);
-        var searchInput = (System.Windows.Controls.TextBox)typeof(ControllerWindow).GetField("_inlineSearch", flags)!.GetValue(window)!;
-        var searchKeyboard = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
-        var searchInputY = searchInput.TransformToAncestor(window).Transform(new Point()).Y;
-        var searchKeyboardY = searchKeyboard.TransformToAncestor(window).Transform(new Point()).Y;
-        Check(searchInput.IsVisible && searchInputY < 100 && searchKeyboardY > window.ActualHeight / 3,
-            $"Buscar despliega el campo en la cabecera y el teclado en la zona inferior ({searchInputY:0}/{searchKeyboardY:0} de {window.ActualHeight:0})");
+        var search = typeof(ControllerWindow).GetField("_searchOverlay", flags)!.GetValue(window)!;
+        var searchQuery = search.GetType().GetProperty("Query")!;
+        var searchBounds = ((FrameworkElement)search).TransformToAncestor(window).TransformBounds(new Rect(((FrameworkElement)search).RenderSize));
+        Check(search.GetType().Name == "ConsoleSearchOverlay" && searchBounds.Width >= window.ActualWidth - 1 && searchBounds.Height >= window.ActualHeight - 1,
+            $"Buscar cubre la pantalla con el buscador ({searchBounds.Width:0}x{searchBounds.Height:0} de {window.ActualWidth:0}x{window.ActualHeight:0})");
         controllerInput.Invoke(window, [ControllerAction.Confirm]);
-        Check(searchInput.Text == "1", "El mando escribe la primera tecla del teclado en el campo de la cabecera");
+        Check((string)searchQuery.GetValue(search)! == "q", "El mando escribe la tecla enfocada al abrir (q)");
+        controllerInput.Invoke(window, [ControllerAction.Context]);
+        controllerInput.Invoke(window, [ControllerAction.Up]);
+        controllerInput.Invoke(window, [ControllerAction.Confirm]);
+        Check((string)searchQuery.GetValue(search)! == "1", "X borra y arriba lleva a la fila de números");
         window.UpdateLayout();
         var searchImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); searchImage.Render(window);
         var searchEncoder = new PngBitmapEncoder(); searchEncoder.Frames.Add(BitmapFrame.Create(searchImage));
-        using (var file = File.Create(Path.Combine(output, "inline-search.png"))) searchEncoder.Save(file);
+        using (var file = File.Create(Path.Combine(output, "console-search.png"))) searchEncoder.Save(file);
         controllerInput.Invoke(window, [ControllerAction.Back]);
-        Check(!searchInput.IsVisible && typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window) is null,
-            "Volver cierra el teclado y restaura la navegación");
+        Check(typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window) is null
+            && typeof(ControllerWindow).GetField("_searchOverlay", flags)!.GetValue(window) is null,
+            "Volver cierra el buscador y restaura la navegación");
         var filterField = typeof(ControllerWindow).GetField("_filter", flags)!;
-        var fullLibraryCount = ((System.Collections.IList)typeof(ControllerWindow).GetField("_games", flags)!.GetValue(window)!).Count;
+        typeof(ControllerWindow).GetMethod("Search", flags)!.Invoke(window, null); await Task.Delay(300);
+        search = typeof(ControllerWindow).GetField("_searchOverlay", flags)!.GetValue(window)!;
+        search.GetType().GetMethod("Type")!.Invoke(search, [eligibleGame.Title]);
+        await Task.Delay(220);
+        controllerInput.Invoke(window, [ControllerAction.Menu]); await WaitTransitionAsync();
+        Check(((Game?)typeof(ControllerWindow).GetField("_detail", flags)!.GetValue(window))?.Id == eligibleGame.Id
+            && ((ControllerFilter)filterField.GetValue(window)!).Search == "",
+            "Abrir el primer resultado lleva a la página del juego sin filtrar la biblioteca");
+        typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, null);
+        go.Invoke(window, ["Ajustes"]); await WaitTransitionAsync();
         typeof(ControllerWindow).GetMethod("Search", flags)!.Invoke(window, null); await Task.Delay(50);
-        searchInput.Text = "no matching game fixture";
-        typeof(ControllerWindow).GetMethod("AcceptInlineSearch", flags)!.Invoke(window, null); await Task.Delay(300);
-        Check(((ControllerFilter)filterField.GetValue(window)!).Search == "no matching game fixture"
-            && ((System.Collections.IList)typeof(ControllerWindow).GetField("_games", flags)!.GetValue(window)!).Count == 0,
-            "Aceptar aplica la búsqueda a la biblioteca");
-        controllerInput.Invoke(window, [ControllerAction.Back]); await Task.Delay(300);
-        Check(((ControllerFilter)filterField.GetValue(window)!).Search == ""
-            && ((System.Collections.IList)typeof(ControllerWindow).GetField("_games", flags)!.GetValue(window)!).Count == fullLibraryCount,
-            "Volver desde los resultados restaura todos los juegos");
-        typeof(ControllerWindow).GetMethod("Search", flags)!.Invoke(window, null); await Task.Delay(50);
-        searchInput.Text = "no matching game fixture";
-        typeof(ControllerWindow).GetMethod("AcceptInlineSearch", flags)!.Invoke(window, null); await Task.Delay(300);
+        var settingHits = (System.Collections.IEnumerable)typeof(ControllerWindow).GetMethod("FindSearchSettings", flags)!.Invoke(window, [LocalizationService.Translate("Contraste alto")])!;
+        var firstSetting = settingHits.Cast<object>().FirstOrDefault();
+        Check(firstSetting is not null && (string)firstSetting.GetType().GetProperty("Title")!.GetValue(firstSetting)! == LocalizationService.Translate("Contraste alto"),
+            "El buscador de Ajustes encuentra un ajuste por su nombre");
+        if (firstSetting is not null) ((Action)firstSetting.GetType().GetProperty("Open")!.GetValue(firstSetting)!)();
+        await WaitTransitionAsync(); await Task.Delay(120);
+        Check((string)typeof(ControllerWindow).GetField("_settingsCategory", flags)!.GetValue(window)! == "accessibility"
+            && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement { Tag: "high-contrast" },
+            "Elegir un ajuste abre su página con el ajuste enfocado");
+        typeof(ControllerWindow).GetField("_settingsCategory", flags)!.SetValue(window, "");
         go.Invoke(window, ["Inicio"]); await WaitTransitionAsync();
-        Check(((ControllerFilter)filterField.GetValue(window)!).Search == "", "Cambiar de sección elimina el filtro de búsqueda");
         go.Invoke(window, ["Biblioteca"]); await WaitTransitionAsync();
         typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, eligibleGame);
         typeof(ControllerWindow).GetMethod("Render", flags, null, Type.EmptyTypes, null)!.Invoke(window, null);

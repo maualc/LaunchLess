@@ -20,6 +20,8 @@ public sealed class InverseBooleanToVisibilityConverter : IValueConverter
             long count => count == 0,
             _ => value is null
         };
+        // "invert" shows what is not empty: a count above zero, a true value
+        if (parameter is "invert") isEmpty = !isEmpty;
         return isEmpty ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -61,6 +63,7 @@ public sealed class CollectionLabelConverter : IValueConverter
         LauncherLess.Desktop.ViewModels.MainViewModel.UbisoftSourceFilter => "Ubisoft Connect",
         LauncherLess.Desktop.ViewModels.MainViewModel.RockstarSourceFilter => "Rockstar Games",
         LauncherLess.Desktop.ViewModels.MainViewModel.AmazonSourceFilter => "Amazon Games",
+        LauncherLess.Desktop.ViewModels.MainViewModel.BattleNetSourceFilter => "Battle.net",
         _ => value
     };
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
@@ -95,6 +98,71 @@ public sealed class ConnectionLogoGeometryConverter : IValueConverter
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>The mark of a friend's platform (Steam, Epic, GOG, Xbox, PlayStation) as a geometry.</summary>
+public sealed class FriendProviderLogoConverter : IValueConverter
+{
+    private static readonly ConnectionLogoGeometryConverter Geometries = new();
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is string provider && StoreLogos.AssetFor(provider) is { } asset
+            ? Geometries.Convert(asset, typeof(Geometry), parameter, culture)
+            : Binding.DoNothing;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>The colour of a friend's state: green playing, blue online, amber away, red busy; nothing otherwise.</summary>
+public sealed class FriendAvailabilityBrushConverter : IValueConverter
+{
+    public static readonly SolidColorBrush Playing = Frozen(0x5C, 0xC2, 0x5F), Online = Frozen(0x4F, 0xA3, 0xF7),
+        Away = Frozen(0xE0, 0xA4, 0x3A), Busy = Frozen(0xE2, 0x5C, 0x5C);
+
+    public static Brush For(Models.Friends.FriendAvailability availability) => availability switch
+    {
+        Models.Friends.FriendAvailability.Playing => Playing,
+        Models.Friends.FriendAvailability.Online => Online,
+        Models.Friends.FriendAvailability.Away => Away,
+        Models.Friends.FriendAvailability.Busy => Busy,
+        _ => Brushes.Transparent
+    };
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is Models.Friends.FriendAvailability availability ? For(availability) : Brushes.Transparent;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+
+    private static SolidColorBrush Frozen(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+}
+
+/// <summary>
+/// Which connection button a platform of the friends settings shows, from its name and state: "connect" and "disconnect" for
+/// the platforms whose sign-in lives in the friends settings (Xbox, PlayStation), "library" for those connected in Connections.
+/// </summary>
+public sealed class FriendsConnectionActionConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values.Length < 2 || values[0] is not string provider || values[1] is not Models.Friends.FriendListState state) return Visibility.Collapsed;
+        var own = provider is "Xbox" or "PlayStation";
+        var disconnected = state is Models.Friends.FriendListState.NotConnected or Models.Friends.FriendListState.NeedsReconnect;
+        var visible = parameter as string switch
+        {
+            "connect" => own && disconnected,
+            "disconnect" => own && state != Models.Friends.FriendListState.NotConnected,
+            "library" => !own && disconnected,
+            _ => false
+        };
+        return visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
 public sealed class FileImageConverter : IValueConverter

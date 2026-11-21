@@ -102,7 +102,7 @@ public sealed class YouTubeTrailerEmbedService : IDisposable
     }
 
     public async Task<bool> PlayAsync(MediaCandidate candidate, Border host, bool autoplay,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool muted = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(candidate);
@@ -141,7 +141,7 @@ public sealed class YouTubeTrailerEmbedService : IDisposable
             core.NavigationStarting += Core_NavigationStarting;
             core.NewWindowRequested += Core_NewWindowRequested;
 
-            var embedUri = new Uri($"https://www.youtube-nocookie.com/embed/{videoId}?autoplay={(autoplay ? 1 : 0)}&controls=1&playsinline=1&rel=0");
+            var embedUri = new Uri($"https://www.youtube-nocookie.com/embed/{videoId}?autoplay={(autoplay ? 1 : 0)}&mute={(muted ? 1 : 0)}&controls=1&playsinline=1&rel=0");
             var request = environment.CreateWebResourceRequest(embedUri.AbsoluteUri, "GET", null,
                 "Referer: " + ClientReferer + "\r\n");
             core.NavigateWithWebResourceRequest(request);

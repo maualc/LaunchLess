@@ -11,7 +11,10 @@ public static class StoreNavigationPolicy
             "accounts.google.com", "appleid.apple.com", "www.facebook.com", "login.live.com",
             "login.microsoftonline.com", "id.sonyentertainmentnetwork.com", "accounts.nintendo.com"
         },
-        ["GOG"] = new(StringComparer.OrdinalIgnoreCase) { "accounts.google.com", "www.facebook.com" }
+        ["GOG"] = new(StringComparer.OrdinalIgnoreCase) { "accounts.google.com", "www.facebook.com" },
+        ["EA"] = new(StringComparer.OrdinalIgnoreCase) { "accounts.google.com", "www.facebook.com", "appleid.apple.com" },
+        ["UBISOFT"] = new(StringComparer.OrdinalIgnoreCase) { "accounts.google.com", "www.facebook.com", "appleid.apple.com" },
+        ["BATTLENET"] = new(StringComparer.OrdinalIgnoreCase) { "accounts.google.com", "www.facebook.com", "appleid.apple.com" }
     };
 
     public static StoreNavigationDecision Classify(
@@ -39,6 +42,20 @@ public static class StoreNavigationPolicy
     public static bool IsProviderHost(string provider, string host)
     {
         if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(host)) return false;
+        // the sign-ins of the friends of Xbox (a Microsoft account) and PlayStation span several domains of their owners
+        string[]? roots = provider.ToUpperInvariant() switch
+        {
+            "XBOX" => ["live.com", "microsoft.com", "microsoftonline.com", "xbox.com", "msauth.net", "msftauth.net"],
+            "PLAYSTATION" => ["sony.com", "playstation.com", "sonyentertainmentnetwork.com"],
+            // the sign-ins of the account libraries of EA, Ubisoft and Battle.net
+            "EA" => ["ea.com"],
+            "UBISOFT" => ["ubisoft.com", "ubi.com"],
+            "BATTLENET" => ["battle.net", "blizzard.com"],
+            _ => null
+        };
+        if (roots is not null)
+            return roots.Any(candidate => host.Equals(candidate, StringComparison.OrdinalIgnoreCase)
+                || host.EndsWith('.' + candidate, StringComparison.OrdinalIgnoreCase));
         var root = provider.ToUpperInvariant() switch
         {
             "EPIC" => "epicgames.com",

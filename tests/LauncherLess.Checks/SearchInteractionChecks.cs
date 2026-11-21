@@ -165,7 +165,7 @@ internal static partial class Program
             await Task.Delay(300);
             phase = "window resize and wheel routing";
             window.Width = 1080; window.Height = 700;
-            var pageScroll = (ScrollViewer)window.FindName("LibraryHomeScroll");
+            var pageScroll = window.LibraryHomeScroll;
             var recentScroll = (ScrollViewer)window.FindName("RecentGamesScroll");
             pageScroll.ScrollToTop();
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);

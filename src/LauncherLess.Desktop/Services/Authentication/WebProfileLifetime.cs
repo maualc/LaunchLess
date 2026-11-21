@@ -29,6 +29,12 @@ public static class WebProfileLifetime
         // subdirectory, never the provider root or any sibling account profile.
         var path = StorefrontSessionManager.ProfilePath(provider, profile, profileRoot);
         if (profile == "default") path = Path.Combine(path, "Default");
+        return RetirePathAsync(path);
+    }
+
+    // Use the validated path already owned by the browser for standalone sign-in profiles.
+    internal static Task RetirePathAsync(string path)
+    {
         lock (Gate) Pending.Add(path);
         return CleanupAsync(path);
     }
@@ -43,7 +49,7 @@ public static class WebProfileLifetime
                 if (Leases.Any(item => item.Value > 0 && (item.Key.Equals(path, StringComparison.OrdinalIgnoreCase)
                     || item.Key.StartsWith(path + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                     || path.StartsWith(item.Key + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) || !Pending.Contains(path)) return;
-                // path can only originate in ProfilePath's bounded, validated provider/profile mapping.
+                // Callers supply a validated provider/profile path.
                 try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); Pending.Remove(path); return; }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }

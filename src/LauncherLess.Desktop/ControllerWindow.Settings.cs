@@ -37,34 +37,13 @@ public sealed partial class ControllerWindow
         if (string.IsNullOrEmpty(_settingsCategory))
         {
             page.Children.Add(SettingsTitle("Ajustes"));
-            AddCategory(page, "accessibility", "Accesibilidad", "Ajustes", "Texto, contraste, foco y movimiento.");
-            AddCategory(page, "display", "Pantalla", "Pantalla", "Elige en qué monitor se muestra Console.");
-            AddCategory(page, "personalization", "Personalización de Console", "Inicio", "Paleta, fondo, encuadre y orden de navegación.");
-            AddCategory(page, "home", "HomeTilesSettingsTitle", "Inicio", "HomeTilesSettingsDescription");
-            AddCategory(page, "controller", "Mando y navegación", "Mando", "Mando activo, símbolos y respuesta de navegación.");
-            AddCategory(page, "library", "Biblioteca", "Biblioteca", "Filtros y compatibilidad con mando.");
-            AddCategory(page, "media", "MediaCategoryConsoleTitle", "Ajustes", "MediaCategoryConsoleDescription");
-            AddCategory(page, "audio", "AudioMusicSettingsTitle", "AudioMusicSettingsTitle", "AudioMusicSettingsDescription");
-            AddCategory(page, "notifications", "NotificationsSettingsTitle", "Ajustes", "NotificationsSettingsDescription");
-            AddCategory(page, "general", "General", "Ajustes", "Idioma e inicio del modo consola.");
+            BuildSettingsRoot(page);
         }
         else
         {
             var categoryName = LocalizationService.Translate(SettingsCategoryNames[_settingsCategory]);
             page.Children.Add(SettingsTitle(categoryName, LocalizationService.Translate("Ajustes") + " / " + categoryName));
-            switch (_settingsCategory)
-            {
-                case "accessibility": BuildAccessibilitySettings(page); break;
-                case "display": BuildDisplaySettings(page); break;
-                case "personalization": BuildPersonalizationSettings(page); break;
-                case "home": BuildHomeTileSettings(page); break;
-                case "controller": BuildControllerSettings(page); break;
-                case "library": BuildLibrarySettings(page); break;
-                case "media": BuildMediaSettings(page); break;
-                case "audio": BuildAudioSettings(page); break;
-                case "notifications": BuildNotificationSettings(page); break;
-                case "general": BuildGeneralSettings(page); break;
-            }
+            BuildSettingsCategory(page, _settingsCategory);
         }
 
         _body.Children.Add(new Border
@@ -75,6 +54,37 @@ public sealed partial class ControllerWindow
             Child = page
         });
         RestoreSettingsPagePosition();
+    }
+
+    private void BuildSettingsRoot(Panel page)
+    {
+        AddCategory(page, "accessibility", "Accesibilidad", "Ajustes", "Texto, contraste, foco y movimiento.");
+        AddCategory(page, "display", "Pantalla", "Pantalla", "Elige en qué monitor se muestra Console.");
+        AddCategory(page, "personalization", "Personalización de Console", "Inicio", "Paleta, fondo, encuadre y orden de navegación.");
+        AddCategory(page, "home", "HomeTilesSettingsTitle", "Inicio", "HomeTilesSettingsDescription");
+        AddCategory(page, "controller", "Mando y navegación", "Mando", "Mando activo, símbolos y respuesta de navegación.");
+        AddCategory(page, "library", "Biblioteca", "Biblioteca", "Filtros y compatibilidad con mando.");
+        AddCategory(page, "media", "MediaCategoryConsoleTitle", "Ajustes", "MediaCategoryConsoleDescription");
+        AddCategory(page, "audio", "AudioMusicSettingsTitle", "AudioMusicSettingsTitle", "AudioMusicSettingsDescription");
+        AddCategory(page, "notifications", "NotificationsSettingsTitle", "Ajustes", "NotificationsSettingsDescription");
+        AddCategory(page, "general", "General", "Ajustes", "Idioma e inicio del modo consola.");
+    }
+
+    private void BuildSettingsCategory(Panel page, string category)
+    {
+        switch (category)
+        {
+            case "accessibility": BuildAccessibilitySettings(page); break;
+            case "display": BuildDisplaySettings(page); break;
+            case "personalization": BuildPersonalizationSettings(page); break;
+            case "home": BuildHomeTileSettings(page); break;
+            case "controller": BuildControllerSettings(page); break;
+            case "library": BuildLibrarySettings(page); break;
+            case "media": BuildMediaSettings(page); break;
+            case "audio": BuildAudioSettings(page); break;
+            case "notifications": BuildNotificationSettings(page); break;
+            case "general": BuildGeneralSettings(page); break;
+        }
     }
 
     private void BuildMediaSettings(Panel page)
@@ -405,7 +415,24 @@ public sealed partial class ControllerWindow
             block.Children.Add(path);
         }
         block.Children.Add(Text(title, 40));
-        return block;
+        // Settings keeps its search next to the title, in line with the rows,
+        // instead of in the top bar (hidden on this screen).
+        var search = IconButton("Buscar", OpenSettingsSearch);
+        search.Tag = "settings-search";
+        var searchLabel = LocalizationService.TranslateKey("ConsoleSearchSettingsTitle");
+        AutomationProperties.SetName(search, searchLabel);
+        ToolTipService.SetIsEnabled(search, true);
+        ToolTipService.SetToolTip(search, searchLabel);
+        search.Margin = new Thickness(16, 0, 0, 0);
+        search.HorizontalAlignment = HorizontalAlignment.Right;
+        search.VerticalAlignment = VerticalAlignment.Bottom;
+        var header = new Grid { Margin = block.Margin };
+        block.Margin = new Thickness(0);
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(search, 1);
+        header.Children.Add(block); header.Children.Add(search);
+        return header;
     }
 
     private void AddCategory(Panel page, string id, string title, string icon, string description)
@@ -489,6 +516,21 @@ public sealed partial class ControllerWindow
                 : System.IO.Path.GetFileName(current.LocalBackgroundPath), null,
             () => _ = Safe(ChooseLocalConsoleBackgroundAsync));
 
+        // one choice for every screen: the selected game's art, or the background chosen for the profile (the two below go screen by
+        // screen). The game's art is the base: it shows as chosen while any screen uses it.
+        var gameArt = current.BackgroundMode == "game" || current.HomeBackgroundMode == "game";
+        AddSettingsChoice(page, "game-background", "Fondo al seleccionar un juego",
+            "Muestra la imagen del juego seleccionado o el fondo que has elegido, en Inicio y en el resto de Console.",
+            LocalizationService.Translate(gameArt ? "Imagen del juego" : "Fondo seleccionado"),
+            "Pantalla", [("game", "Imagen del juego"), ("selected", "Fondo seleccionado")],
+            value => Task.FromResult(StageControllerAppearance(draft =>
+            {
+                var mode = value == "game" ? "game"
+                    : draft.HomeBackgroundMode != "game" ? draft.HomeBackgroundMode
+                    : draft.BackgroundMode != "game" ? draft.BackgroundMode : "ambient";
+                return draft with { BackgroundMode = mode, HomeBackgroundMode = mode };
+            })),
+            selectedId: gameArt ? "game" : "selected");
         AddSettingsChoice(page, "background-mode", "Fondo de Console",
             "Elige una imagen del juego, un fondo animado, un color sólido o tu imagen local.",
             LocalizationService.Translate(BackgroundModeLabel(current.BackgroundMode)),
@@ -511,8 +553,11 @@ public sealed partial class ControllerWindow
             "Pantalla", [
                 ("black-stars", "Negro estelar"), ("black-waves", "Ondas negras"),
                 ("blue-waves", "Ondas azules"), ("pink-waves", "Ondas rosas"), ("red-waves", "Ondas rojas"),
+                (ConsoleAmbientBackground.ThemeDefaultStyle, "Fondo del tema"),
                 (ConsoleThemeBackdrop.Gradient, "Degradado del tema"), (ConsoleThemeBackdrop.Dots, "Puntos del tema"),
-                (ConsoleThemeBackdrop.Grid, "Retícula del tema")],
+                (ConsoleThemeBackdrop.Grid, "Retícula del tema"), (ConsoleThemeBackdrop.Lines, "Diagonales del tema"),
+                (ConsoleThemeBackdrop.Glow, "Resplandor del tema"),
+                .. ConsoleWallpapers.All.Select(id => (ConsoleWallpapers.Style(id), ConsoleWallpapers.Name(ConsoleWallpapers.Style(id))))],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { BackgroundStyle = value })),
             selectedId: current.BackgroundStyle);
         AddSettingsChoice(page, "background-intensity", "Intensidad del fondo",
@@ -640,10 +685,13 @@ public sealed partial class ControllerWindow
 
     private static string BackgroundStyleLabel(string value) => value switch
     {
+        _ when ConsoleWallpapers.IsWallpaperStyle(value) => ConsoleWallpapers.Name(value),
         "blue-waves" => "Ondas azules", "pink-waves" => "Ondas rosas",
         "red-waves" => "Ondas rojas", "black-stars" => "Negro estelar",
         ConsoleThemeBackdrop.Gradient => "Degradado del tema", ConsoleThemeBackdrop.Dots => "Puntos del tema",
         ConsoleThemeBackdrop.Grid => "Retícula del tema",
+        ConsoleThemeBackdrop.Lines => "Diagonales del tema", ConsoleThemeBackdrop.Glow => "Resplandor del tema",
+        ConsoleAmbientBackground.ThemeDefaultStyle => "Fondo del tema",
         _ => "Ondas negras"
     };
 
@@ -686,7 +734,13 @@ public sealed partial class ControllerWindow
     private ControllerAppearanceDraft EnsureControllerAppearanceDraft()
     {
         if (_appearanceDraft is not null) return _appearanceDraft;
-        var original = new ControllerAppearancePreferences(
+        _appearanceOriginalLocalImage = _localBackgroundImage;
+        _appearanceDraft = new ControllerAppearanceDraft(CurrentControllerAppearance());
+        return _appearanceDraft;
+    }
+
+    private ControllerAppearancePreferences CurrentControllerAppearance() =>
+        new(
             _consolePaletteLinked, _consoleSurfacePalette, _consoleAccentPalette, _consoleIconColor,
             _ambientMode, _homeBackgroundMode, _ambientStyle, _ambientIntensity,
             _ambientVisual.ParticleDensity switch { 0 => "none", < .75 => "reduced", _ => "normal" },
@@ -695,10 +749,6 @@ public sealed partial class ControllerWindow
             ConsoleAccessibilitySettings.FocusStyleValue(_accessibilitySettings.FocusStyle),
             ConsoleAccessibilitySettings.FocusColorValue(_accessibilitySettings.FocusColor),
             ControllerNavigationOrder.Serialize(_navigationOrder));
-        _appearanceOriginalLocalImage = _localBackgroundImage;
-        _appearanceDraft = new ControllerAppearanceDraft(original);
-        return _appearanceDraft;
-    }
 
     private bool StageControllerAppearance(Func<ControllerAppearancePreferences, ControllerAppearancePreferences> update,
         ImageSource? localImage = null, bool replaceLocalImage = false)

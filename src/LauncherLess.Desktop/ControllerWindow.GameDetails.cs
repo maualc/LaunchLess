@@ -34,6 +34,9 @@ public sealed partial class ControllerWindow
     private Button? _homeMoreButton;
     private Button? _homeFavoriteButton;
     private Button? _homeAchievementButton;
+    private Button? _homePlatformButton;
+    // the platform chosen on Home for a game that is on more than one (by game, the id of its copy), while the app runs
+    private readonly Dictionary<long, long> _homeChosenCopies = new();
     private string[] _previewArtworkCandidates = [];
     private int _previewArtworkCandidateIndex = -1;
     private int _previewArtworkGeneration;
@@ -132,37 +135,15 @@ public sealed partial class ControllerWindow
         _homeInfo.Children.Add(titleSlot);
         _homeInfo.Children.Add(HomeSourceAndPlaytime(game));
 
-        var playCopy = ChoosePlayCopy(game);
-        var actions = new WrapPanel();
-        if (playCopy is not null)
-        {
-            var play = AsyncButton(InitialActionLabel(playCopy), () => RunPrimaryActionAsync(game, playCopy));
-            var playCapability = _gameInstall.GetActionCapability(playCopy);
-            play.IsEnabled = playCapability.Available;
-            play.ToolTip = LocalizationService.Translate(playCapability.Reason);
-            play.Tag = "console-play";
-            play.SetResourceReference(StyleProperty, "PrimaryButton");
-            play.SetResourceReference(ForegroundProperty, "AccentTextBrush");
-            play.MinWidth = 190;
-            play.MinHeight = 58;
-            if (!playCopy.IsInstalled && (playCopy.Store is "Steam" or "Epic"))
-                _ = RefreshHomeActionAsync(game, playCopy, play);
-            actions.Children.Add(play);
-            _homePrimaryActionButton = play;
-        }
-        _homeMoreButton = MoreActionsButton(game);
-        actions.Children.Add(_homeMoreButton);
-        _homeFavoriteButton = CreateHomeFavoriteButton(game);
-        actions.Children.Add(_homeFavoriteButton);
+        var (actions, summary) = CreateHomeActionsAndSummary(game);
         _homeInfo.Children.Add(actions);
-
-        var summary = CreateAchievementSummary(game, true);
-        _homeAchievementButton = summary.Children.OfType<Button>().FirstOrDefault();
-        if (Height < 900) summary.Margin = new Thickness(0);
         _homeInfo.Children.Add(summary);
         _homeMediaRefreshRequired = false;
         ScheduleHomeScreenshots(game);
-        _homeInfo.Margin = new Thickness(22, Math.Max(0, HomeInfoTopMargin - Math.Max(0, baseLogoHeight - 78) - (logoHeight - baseLogoHeight)), 0, 0);
+        // The block sits higher than it was drawn for, by the height the larger title adds once more: the buttons and the
+        // screenshots rise by that much and the title grows upwards into the space over it.
+        var raise = logoHeight + 8 - baseLogoHeight;
+        _homeInfo.Margin = new Thickness(22, Math.Max(0, HomeInfoTopMargin - Math.Max(0, baseLogoHeight - 78) - (logoHeight - baseLogoHeight) - raise), 0, 0);
         _homeInfo.MaxWidth = Math.Max(400, titleWidth);
         _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
         _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
@@ -184,6 +165,108 @@ public sealed partial class ControllerWindow
                 }
             }));
         }
+    }
+
+    // The buttons of the game in focus and its achievements. A game on more than one platform has a button with the logo of
+    // the platform in use between the main action and the options: pressing it moves to the next platform, and the main
+    // action and the achievements follow it.
+    private (WrapPanel Actions, StackPanel Summary) CreateHomeActionsAndSummary(Game game)
+    {
+        _homePrimaryActionButton = null;
+        _homePlatformButton = null;
+        var platforms = HomePlatformCopies(game);
+        var playCopy = (_homeChosenCopies.TryGetValue(game.Id, out var chosenId) ? platforms.FirstOrDefault(copy => copy.Id == chosenId) : null)
+            ?? ChoosePlayCopy(game);
+        var actions = new WrapPanel();
+        if (playCopy is not null)
+        {
+            var play = AsyncButton(InitialActionLabel(playCopy), () => RunPrimaryActionAsync(game, playCopy));
+            var playCapability = _gameInstall.GetActionCapability(playCopy);
+            play.IsEnabled = playCapability.Available;
+            play.ToolTip = LocalizationService.Translate(playCapability.Reason);
+            play.Tag = "console-play";
+            play.SetResourceReference(StyleProperty, "PrimaryButton");
+            play.SetResourceReference(ForegroundProperty, "AccentTextBrush");
+            play.MinWidth = 190;
+            play.MinHeight = 58;
+            if (!playCopy.IsInstalled && (playCopy.Store is "Steam" or "Epic"))
+                _ = RefreshHomeActionAsync(game, playCopy, play);
+            actions.Children.Add(play);
+            _homePrimaryActionButton = play;
+            if (platforms.Count > 1 && platforms.Any(copy => copy.Id == playCopy.Id))
+            {
+                _homePlatformButton = CreateHomePlatformButton(game, playCopy, platforms);
+                actions.Children.Add(_homePlatformButton);
+            }
+        }
+        _homeMoreButton = MoreActionsButton(game);
+        actions.Children.Add(_homeMoreButton);
+        _homeFavoriteButton = CreateHomeFavoriteButton(game);
+        actions.Children.Add(_homeFavoriteButton);
+
+        var summary = CreateAchievementSummary(game, true, forcedCopy: _homePlatformButton is not null ? playCopy : null);
+        _homeAchievementButton = summary.Children.OfType<Button>().FirstOrDefault();
+        if (Height < 900) summary.Margin = new Thickness(0);
+        return (actions, summary);
+    }
+
+    // One copy per platform (the one Play would choose there: installed first), in the order the game lists them.
+    private IReadOnlyList<GameCopy> HomePlatformCopies(Game game)
+    {
+        var copies = GetGameActionCopies(game);
+        var compatibleIds = game.Copies.Select(copy => copy.Id).ToHashSet();
+        return copies.GroupBy(copy => copy.Store, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.FirstOrDefault(copy => compatibleIds.Contains(copy.Id) && copy.IsInstalled)
+                ?? group.FirstOrDefault(copy => compatibleIds.Contains(copy.Id))
+                ?? group.First())
+            .ToArray();
+    }
+
+    private Button CreateHomePlatformButton(Game game, GameCopy current, IReadOnlyList<GameCopy> platforms)
+    {
+        var index = Math.Max(0, platforms.ToList().FindIndex(copy => copy.Id == current.Id));
+        var next = platforms[(index + 1) % platforms.Count];
+        var button = Button(current.DisplayLabel, () => SwitchHomePlatform(game, next));
+        button.Tag = "console-home-platform";
+        button.Width = 68;
+        button.MinHeight = 64;
+        button.Padding = new Thickness(0);
+        if (HomeCopyLogo(current, 28, Brushes.White) is { } logo)
+        {
+            logo.Margin = new Thickness(0);
+            logo.HorizontalAlignment = HorizontalAlignment.Center;
+            if (logo is Viewbox { Child: System.Windows.Shapes.Path path }) path.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "TextBrush");
+            button.Content = logo;
+        }
+        else button.Content = new TextBlock { Text = current.DisplayLabel, FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(6, 0, 6, 0) };
+        var label = LocalizationService.FormatKey("ConsolePlatformSwitch", current.DisplayLabel, next.DisplayLabel);
+        button.ToolTip = label;
+        AutomationProperties.SetName(button, label);
+        return button;
+    }
+
+    // The buttons and the achievements are built again for the platform chosen; the title, the background and the screenshots stay.
+    private void SwitchHomePlatform(Game game, GameCopy copy)
+    {
+        if (_closed || _screen != "Inicio" || _detail is not null || _previewGame?.Id != game.Id) return;
+        _homeChosenCopies[game.Id] = copy.Id;
+        if (copy.Store is "Steam" or "Epic")
+            _ = Safe(() => _store.SetPreferenceAsync(AchievementCopyPreference(game.Id), copy.Id.ToString(CultureInfo.InvariantCulture), _discoveryCancellation.Token));
+        // (the summary always follows the buttons)
+        if (_homeInfo.Children.OfType<WrapPanel>().FirstOrDefault() is not { } oldActions) return;
+        var position = _homeInfo.Children.IndexOf(oldActions);
+        var (actions, summary) = CreateHomeActionsAndSummary(game);
+        _homeInfo.Children.RemoveRange(position, Math.Min(2, _homeInfo.Children.Count - position));
+        _homeInfo.Children.Insert(position, actions);
+        _homeInfo.Children.Insert(position + 1, summary);
+        ConsoleFontScaling.Apply(_homeInfo, LibraryTextScale, _accessibilitySettings.BoldText);
+        var platform = _homePlatformButton;
+        _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_closed || platform is null || !ReferenceEquals(platform, _homePlatformButton) || !platform.IsVisible) return;
+            platform.Focus();
+            BringConsoleFocusIntoView(platform);
+        }));
     }
 
     private void AnimateHomeGameTitle(UIElement title)
@@ -310,7 +393,7 @@ public sealed partial class ControllerWindow
         for (var index = 0; index < copies.Length; index++)
         {
             if (index > 0) line.Inlines.Add(new Run(" · "));
-            if (HomeStoreLogo(copies[index].Store) is { } logo)
+            if (HomeCopyLogo(copies[index], 21, Brushes.White) is { } logo)
                 line.Inlines.Add(new InlineUIContainer(logo) { BaselineAlignment = BaselineAlignment.Center });
             line.Inlines.Add(new Run(copies[index].DisplayLabel));
         }
@@ -319,16 +402,29 @@ public sealed partial class ControllerWindow
         return line;
     }
 
-    private static UIElement? HomeStoreLogo(string store)
+    // The mark of where a copy comes from: LauncherLess for a copy it installed, Windows for a game added by hand to this
+    // computer, else the store's own.
+    private static readonly Geometry WindowsLogoGeometry = Geometry.Parse("M0,0 H11 V11 H0 Z M13,0 H24 V11 H13 Z M0,13 H11 V24 H0 Z M13,13 H24 V24 H13 Z");
+    private static ImageSource? _launcherLessLogo;
+
+    private static FrameworkElement? HomeCopyLogo(GameCopy copy, double size, Brush fill) =>
+        HomeCopyLogo(copy.Store, copy.IsManagedInstallation, size, fill);
+
+    private static FrameworkElement? HomeCopyLogo(string store, bool managed, double size, Brush fill)
     {
-        if (StoreLogos.AssetFor(store) is not { } asset) return null;
-        var value = HomeStoreLogoGeometryConverter.Convert(asset, typeof(Geometry), null!, CultureInfo.CurrentCulture);
-        if (value is not Geometry geometry) return null;
+        if (managed)
+        {
+            _launcherLessLogo ??= new BitmapImage(new Uri("pack://application:,,,/LauncherLess;component/Assets/Brand/launcherless-logo.png", UriKind.Absolute));
+            return new Image { Source = _launcherLessLogo, Width = size, Height = size, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        }
+        var geometry = store == "Equipo" ? WindowsLogoGeometry
+            : StoreLogos.AssetFor(store) is { } asset ? HomeStoreLogoGeometryConverter.Convert(asset, typeof(Geometry), null!, CultureInfo.CurrentCulture) as Geometry : null;
+        if (geometry is null) return null;
         return new Viewbox
         {
-            Width = 21, Height = 21, Margin = new Thickness(0, 0, 6, 0),
+            Width = size, Height = size, Margin = new Thickness(0, 0, 6, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            Child = new System.Windows.Shapes.Path { Data = geometry, Fill = Brushes.White, Stretch = Stretch.Uniform }
+            Child = new System.Windows.Shapes.Path { Data = geometry, Fill = fill, Stretch = Stretch.Uniform }
         };
     }
 
@@ -573,8 +669,8 @@ public sealed partial class ControllerWindow
         if (!capability.Available) throw new InvalidOperationException(capability.Reason);
         if (capability.ActionId == "install.managed")
         {
-            _vm.RequestDownload(game, copy, "Install");
-            _notice.Text = LocalizationService.Format("Se ha añadido {0} a la preparación de descarga.", game.Title);
+            // Console's own setup (drive, folder, options, schedule), not the window of the desktop
+            await OpenConsoleDownloadSetupAsync(game, copy);
             return;
         }
         if (capability.ActionId == "install.client")
@@ -600,12 +696,17 @@ public sealed partial class ControllerWindow
         await RunPrimaryActionAsync(game, copy);
     }
 
-    private StackPanel CreateAchievementSummary(Game game, bool fromHome, Action<bool>? onVisibilityResolved = null)
+    // forcedCopy: the platform chosen with the platform button of Home. The summary shows that copy's achievements (none when
+    // the platform does not have them) and no selector; Home never shows the selector.
+    private StackPanel CreateAchievementSummary(Game game, bool fromHome, Action<bool>? onVisibilityResolved = null, GameCopy? forcedCopy = null)
     {
         var summaryHeight = fromHome ? (Height < 900 ? 80 : 100) : 96;
         var panel = new StackPanel { Margin = new Thickness(0, 18, 0, 4), MaxWidth = fromHome ? 620 : double.PositiveInfinity, MinHeight = summaryHeight,
             HorizontalAlignment = fromHome ? HorizontalAlignment.Left : HorizontalAlignment.Stretch };
         var achievementCopies = game.SourceCopies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
+        if (forcedCopy is not null)
+            achievementCopies = achievementCopies.Where(copy => copy.Id == forcedCopy.Id).ToArray() is { Length: > 0 } forced ? forced
+                : achievementCopies.Where(copy => string.Equals(copy.Store, forcedCopy.Store, StringComparison.OrdinalIgnoreCase)).Take(1).ToArray();
         if (achievementCopies.Length == 0)
         {
             panel.Visibility = Visibility.Hidden;
@@ -615,7 +716,7 @@ public sealed partial class ControllerWindow
         var selector = new ComboBox
         {
             ItemsSource = achievementCopies, DisplayMemberPath = "DisplayLabel", FontSize = 19,
-            MinHeight = 48, Margin = new Thickness(0, 0, 0, 8), Visibility = achievementCopies.Length > 1 ? Visibility.Visible : Visibility.Collapsed
+            MinHeight = 48, Margin = new Thickness(0, 0, 0, 8), Visibility = achievementCopies.Length > 1 && !fromHome ? Visibility.Visible : Visibility.Collapsed
         };
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(selector, UsesModernConsolePresentation && !fromHome);
         panel.Children.Add(selector);

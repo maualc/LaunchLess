@@ -76,7 +76,6 @@ public sealed partial class ControllerWindow
     private string? _storeSearchReturnFocusKey, _storeSearchReturnShelfKey;
     private double _storeSearchReturnOffset;
     private bool _storeSearchReturnShowFullListing;
-    private ControllerStoreQuery? _storeInlineSearchOriginalQuery;
     private bool _storeBackdropFront;
     private long _storeGeneration, _storePreviewGeneration, _storeFocusRestoreGeneration;
     private bool _storeLoading, _storeRefreshing;
@@ -252,6 +251,8 @@ public sealed partial class ControllerWindow
         _storeLogos?.Dispose();
         _steamAvatarCatalog?.Dispose();
         _steamAvatarCatalog = null;
+        _xboxGamerpicCatalog?.Dispose();
+        _xboxGamerpicCatalog = null;
         _steamGameNews?.Dispose();
         _steamGameNews = null;
     }

@@ -3156,6 +3156,14 @@ Tags: {4} · {5}</value>
   <data name="T_f44cddb1bb0325b65ba9" xml:space="preserve"><value>Coming soon</value></data>
   <data name="T_591363429a1497b89ded" xml:space="preserve"><value>0 offers</value></data>
   <data name="T_13de13ad5384e67ab727" xml:space="preserve"><value>Last saved catalog: {0}.</value></data>
+  <data name="OfferSourceSaved" xml:space="preserve"><value>saved</value></data>
+  <data name="OfferSourceNeedsKey" xml:space="preserve"><value>Add an API key below</value></data>
+  <data name="OfferSourceRefreshFailed" xml:space="preserve"><value>Could not refresh</value></data>
+  <data name="OfferSourcePartial" xml:space="preserve"><value>Continues on next refresh</value></data>
+  <data name="OfferSourceNotUpdated" xml:space="preserve"><value>Not updated yet</value></data>
+  <data name="OfferSourceEpicDiscounts" xml:space="preserve"><value>Epic discounts</value></data>
+  <data name="OfferSourceEpicFree" xml:space="preserve"><value>Epic free games</value></data>
+  <data name="OfferSourceSteamComingSoon" xml:space="preserve"><value>Steam coming soon</value></data>
   <data name="T_1266163d9814275b64c7" xml:space="preserve"><value>Ends {0}</value></data>
   <data name="T_83e943e9becf4640c61a" xml:space="preserve"><value>Uninstall {0}?</value></data>
   <data name="T_4ecd53bd5cda3786d4f3" xml:space="preserve"><value>{0} complete</value></data>
@@ -3617,8 +3625,8 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_6f59ad8c61ccc5a010b7" xml:space="preserve"><value>Open client</value></data>
   <data name="T_9f8a9e29b61d1ac9bc7e" xml:space="preserve"><value>Opening official client…</value></data>
   <data name="T_e12c16ad520768421e61" xml:space="preserve"><value>Opened the official {0} client. Scan installed games from Library.</value></data>
-  <data name="T_7b7f6db26aeab8a17d61" xml:space="preserve"><value>Searching for installed games from Epic, GOG, EA, Ubisoft Connect, and Rockstar…</value></data>
-  <data name="T_ea37230ea9d4f1c85dc4" xml:space="preserve"><value>No Epic, GOG, EA, Ubisoft Connect, or Rockstar installations were found on this computer.</value></data>
+  <data name="T_996d39d2ff04c40a1fac" xml:space="preserve"><value>Searching for installed games from Epic, GOG, Battle.net, EA, Ubisoft Connect, and Rockstar…</value></data>
+  <data name="T_5e62bd0049e2efd64f74" xml:space="preserve"><value>No Epic, GOG, Battle.net, EA, Ubisoft Connect, or Rockstar installations were found on this computer.</value></data>
   <data name="T_3bfa2d7dda180fe3b7c4" xml:space="preserve"><value>EA app</value></data>
   <data name="T_a178fe41c36f74de2151" xml:space="preserve"><value>Installed through EA app</value></data>
   <data name="T_5fe723057b951f17d898" xml:space="preserve"><value>Local EA installation not found</value></data>
@@ -4407,7 +4415,15 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="OpenLinkedOfferGame" xml:space="preserve"><value>Open library details</value></data>
   <data name="LinkedOfferGameMissing" xml:space="preserve"><value>The linked game is no longer available in the library.</value></data>
   <data name="NewsSettingsTitle" xml:space="preserve"><value>News feeds</value></data>
-  <data name="NewsSettingsDescription" xml:space="preserve"><value>Follow up to twelve RSS or Atom feeds. Articles appear on Home and Player Profile; Console downloads their pictures only while image downloads are allowed.</value></data>
+  <data name="NewsSettingsDescription" xml:space="preserve"><value>Choose which sources appear in the news on Home and in Player Profile.</value></data>
+  <data name="DesktopNewsFollowing" xml:space="preserve"><value>Following</value></data>
+  <data name="DesktopNewsFeedCount" xml:space="preserve"><value>{0} of {1} feeds</value></data>
+  <data name="DesktopNewsEmpty" xml:space="preserve"><value>You aren’t following any feeds yet.</value></data>
+  <data name="DesktopNewsAddHelp" xml:space="preserve"><value>Paste an RSS or Atom feed URL. You can paste several URLs, one per line.</value></data>
+  <data name="DesktopNewsFollowNamed" xml:space="preserve"><value>Follow {0}</value></data>
+  <data name="DesktopNewsRemoveNamed" xml:space="preserve"><value>Remove {0}</value></data>
+  <data name="DesktopNewsAlreadyFollowing" xml:space="preserve"><value>You already follow these feeds.</value></data>
+  <data name="DesktopNewsSaveFailed" xml:space="preserve"><value>Feed changes could not be saved. Try again.</value></data>
   <data name="NewsFeedsLabel" xml:space="preserve"><value>Feed URLs</value></data>
   <data name="NewsFeedsHelp" xml:space="preserve"><value>Enter one HTTP or HTTPS URL per line. News is off until you add a feed.</value></data>
   <data name="NewsSaveFeeds" xml:space="preserve"><value>Save feeds</value></data>
@@ -4592,6 +4608,57 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="StartupProfileName" xml:space="preserve"><value>Profile name</value></data>
   <data name="StartupProfileInstruction" xml:space="preserve"><value>Choose a profile to continue.</value></data>
   <data name="StartupProfileChoose" xml:space="preserve"><value>Select profile {0}</value></data>
+  <data name="DesktopSidebarResizeHint" xml:space="preserve"><value>Drag to collapse or expand the sidebar</value></data>
+  <data name="GameHoverPreviewName" xml:space="preserve"><value>Preview of {0}</value></data>
+  <data name="GameHoverTrailer" xml:space="preserve"><value>Trailer</value></data>
+  <data name="GameHoverScreenshot" xml:space="preserve"><value>Screenshot {0} of {1}</value></data>
+  <data name="GameHoverLoading" xml:space="preserve"><value>Looking for the trailer and screenshots…</value></data>
+  <data name="GameHoverNoMedia" xml:space="preserve"><value>No trailer or screenshots for this game.</value></data>
+  <data name="GameHoverPrevious" xml:space="preserve"><value>Previous</value></data>
+  <data name="GameHoverNext" xml:space="preserve"><value>Next</value></data>
+  <data name="StartupProfileManage" xml:space="preserve"><value>Manage profiles</value></data>
+  <data name="StartupProfileManageHeading" xml:space="preserve"><value>Manage profiles</value></data>
+  <data name="StartupProfileManageInstruction" xml:space="preserve"><value>Choose a profile to edit it, or use the bin beside it to delete it.</value></data>
+  <data name="StartupProfileDone" xml:space="preserve"><value>Done</value></data>
+  <data name="StartupProfileEdit" xml:space="preserve"><value>Edit profile {0}</value></data>
+  <data name="StartupProfileDelete" xml:space="preserve"><value>Delete profile {0}</value></data>
+  <data name="ProfileEditorEditHeading" xml:space="preserve"><value>Edit profile</value></data>
+  <data name="ProfileEditorNewHeading" xml:space="preserve"><value>New profile</value></data>
+  <data name="ProfileEditorPicture" xml:space="preserve"><value>Picture</value></data>
+  <data name="ProfileEditorChoosePicture" xml:space="preserve"><value>Choose an image…</value></data>
+  <data name="ProfileEditorPalette" xml:space="preserve"><value>Colour palette</value></data>
+  <data name="ProfileEditorPaletteHint" xml:space="preserve"><value>The colours of desktop mode. You can change each colour and save your own palette in Settings › Appearance.</value></data>
+  <data name="ProfileEditorPaletteCurrent" xml:space="preserve"><value>Current</value></data>
+  <data name="ProfileEditorSave" xml:space="preserve"><value>Save</value></data>
+  <data name="ProfileEditorCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ProfileEditorBuiltInAvatar" xml:space="preserve"><value>Avatar {0}</value></data>
+  <data name="ProfileDeleteHeading" xml:space="preserve"><value>Delete {0}?</value></data>
+  <data name="ProfileDeleteDetails" xml:space="preserve"><value>Its library, store connections, subscriptions and all its settings will be deleted. Installed games stay on the PC.</value></data>
+  <data name="DesktopPaletteChosen" xml:space="preserve"><value>Chosen</value></data>
+  <data name="DesktopPaletteHeading" xml:space="preserve"><value>Colour palette</value></data>
+  <data name="DesktopPaletteHint" xml:space="preserve"><value>Choose a palette, or change any of its colours below and save it as your own.</value></data>
+  <data name="DesktopPaletteColors" xml:space="preserve"><value>Colours of the palette</value></data>
+  <data name="DesktopPaletteHexHint" xml:space="preserve"><value>A colour in #RRGGBB format</value></data>
+  <data name="DesktopPaletteRoleCanvas" xml:space="preserve"><value>Background</value></data>
+  <data name="DesktopPaletteRoleSidebar" xml:space="preserve"><value>Sidebar</value></data>
+  <data name="DesktopPaletteRoleSurface" xml:space="preserve"><value>Panels</value></data>
+  <data name="DesktopPaletteRoleRaised" xml:space="preserve"><value>Raised controls</value></data>
+  <data name="DesktopPaletteRoleLine" xml:space="preserve"><value>Borders and lines</value></data>
+  <data name="DesktopPaletteRoleText" xml:space="preserve"><value>Text</value></data>
+  <data name="DesktopPaletteRoleMuted" xml:space="preserve"><value>Secondary text</value></data>
+  <data name="DesktopPaletteRoleHover" xml:space="preserve"><value>Pointer over</value></data>
+  <data name="DesktopPaletteRoleSelected" xml:space="preserve"><value>Selection</value></data>
+  <data name="DesktopPaletteRoleAccent" xml:space="preserve"><value>Accent</value></data>
+  <data name="DesktopPaletteName" xml:space="preserve"><value>Name</value></data>
+  <data name="DesktopPaletteSaveChanges" xml:space="preserve"><value>Save changes</value></data>
+  <data name="DesktopPaletteSaveNew" xml:space="preserve"><value>Save as a new palette</value></data>
+  <data name="DesktopPaletteDiscard" xml:space="preserve"><value>Discard changes</value></data>
+  <data name="DesktopPaletteDelete" xml:space="preserve"><value>Delete palette</value></data>
+  <data name="DesktopPaletteUnsaved" xml:space="preserve"><value>The changes are only a preview until you save them.</value></data>
+  <data name="DesktopPaletteDefaultName" xml:space="preserve"><value>My palette</value></data>
+  <data name="DesktopPaletteLimit" xml:space="preserve"><value>You have reached the limit of 24 palettes of your own. Delete one to save another.</value></data>
+  <data name="DesktopPaletteSaved" xml:space="preserve"><value>The palette has been saved.</value></data>
+  <data name="DesktopPaletteDeleteConfirm" xml:space="preserve"><value>Delete the palette “{0}”? Profiles that use it go back to the default palette.</value></data>
   <data name="QuickProfile" xml:space="preserve"><value>Profile</value></data>
   <data name="QuickSettings" xml:space="preserve"><value>Settings</value></data>
   <data name="QuickDesktop" xml:space="preserve"><value>Desktop</value></data>
@@ -4614,6 +4681,13 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ControllerLibraryGameVisibilityTitle" xml:space="preserve"><value>Games to show</value></data>
   <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Choose whether Home and Library show all games or only games compatible with a controller.</value></data>
   <data name="ConsoleEditProfile" xml:space="preserve"><value>Edit profile · F2</value></data>
+  <data name="ConsoleEditProfileHeading" xml:space="preserve"><value>Edit profile</value></data>
+  <data name="ProfileLookGameBackground" xml:space="preserve"><value>When a game is selected</value></data>
+  <data name="ProfileLookGameArt" xml:space="preserve"><value>Game art</value></data>
+  <data name="ProfileLookChosenBackground" xml:space="preserve"><value>Chosen background</value></data>
+  <data name="T_88f271036961e1e7a6b3" xml:space="preserve"><value>Background when a game is selected</value></data>
+  <data name="T_5afe03c7f653516009f2" xml:space="preserve"><value>Shows the selected game’s art or the background you chose, on Home and across Console.</value></data>
+  <data name="T_f582757b3737bdf35a34" xml:space="preserve"><value>Chosen background</value></data>
   <data name="ConsoleDeleteProfile" xml:space="preserve"><value>Remove profile · Del</value></data>
   <data name="ConsoleDeleteProfileMessage" xml:space="preserve"><value>Remove this local profile? Its library, connections, subscriptions, and settings will be removed. Installed games will stay on this PC.</value></data>
   <data name="ConsoleChooseAvatar" xml:space="preserve"><value>Choose your avatar</value></data>
@@ -4757,7 +4831,15 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="NewsFeedStopped" xml:space="preserve"><value>You no longer follow {0}.</value></data>
   <data name="NewsFeedType" xml:space="preserve"><value>Type an address</value></data>
   <data name="NewsFeedsAdd" xml:space="preserve"><value>Add a feed</value></data>
-  <data name="NewsFeedsBack" xml:space="preserve"><value>Back to News</value></data>
+  <data name="NewsFeedRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="ConsolePlatformSwitch" xml:space="preserve"><value>{0} · switch to {1}</value></data>
+  <data name="ConsoleScheduleToday" xml:space="preserve"><value>Today</value></data>
+  <data name="ConsoleScheduleTomorrow" xml:space="preserve"><value>Tomorrow</value></data>
+  <data name="ConsoleScheduleDay" xml:space="preserve"><value>Day</value></data>
+  <data name="ConsoleScheduleHour" xml:space="preserve"><value>Hour</value></data>
+  <data name="ConsoleScheduleMinute" xml:space="preserve"><value>Minutes</value></data>
+  <data name="ConsoleDownloadScheduled" xml:space="preserve"><value>{0} will download at the scheduled time.</value></data>
+  <data name="NewsFeedRemoved" xml:space="preserve"><value>Removed {0}.</value></data>
   <data name="NewsFeedsMany" xml:space="preserve"><value>You follow {0} feeds. What you follow shows up in the News panel and its page.</value></data>
   <data name="NewsFeedsNone" xml:space="preserve"><value>You follow no feeds yet. Pick a suggestion or add the address of a site's RSS or Atom feed.</value></data>
   <data name="NewsFeedsOne" xml:space="preserve"><value>You follow 1 feed. What you follow shows up in the News panel and its page.</value></data>
@@ -4818,10 +4900,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="T_b8fcf328dee32ddfc53f" xml:space="preserve"><value>Theme gradient</value></data>
   <data name="T_420b2efd71903ad396c9" xml:space="preserve"><value>Theme dots</value></data>
   <data name="T_10bf7315131cabd14624" xml:space="preserve"><value>Theme grid</value></data>
-  <data name="ConsoleSteamAvatars" xml:space="preserve"><value>Avatars from your Steam games</value></data>
-  <data name="ConsoleSteamAvatarsLoading" xml:space="preserve"><value>Looking for avatars on Steam…</value></data>
   <data name="ConsoleSteamAvatarsDownloading" xml:space="preserve"><value>Downloading the avatar…</value></data>
-  <data name="ConsoleSteamAvatarsNone" xml:space="preserve"><value>Steam has no avatars on sale for the games of your library.</value></data>
   <data name="ConsoleSteamAvatarsOffline" xml:space="preserve"><value>Image downloads are turned off in the Media settings.</value></data>
   <data name="ConsoleSteamAvatarsFailed" xml:space="preserve"><value>That avatar could not be downloaded. Try another one.</value></data>
   <data name="SurpriseWheelName" xml:space="preserve"><value>Game wheel</value></data>
@@ -4858,6 +4937,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="CapturesLoading" xml:space="preserve"><value>Looking for your captures…</value></data>
   <data name="CapturesShowingLimit" xml:space="preserve"><value>Showing the newest {0} of {1}. Use the filters to narrow the list.</value></data>
   <data name="ConsoleKeyEnter" xml:space="preserve"><value>Enter</value></data>
+  <data name="ConsoleKeyDelete" xml:space="preserve"><value>Del</value></data>
   <data name="ConsoleKeyShiftF10" xml:space="preserve"><value>Shift+F10</value></data>
   <data name="ConsoleKeyPageUp" xml:space="preserve"><value>PgUp</value></data>
   <data name="ConsoleKeyPageDown" xml:space="preserve"><value>PgDn</value></data>
@@ -4866,4 +4946,216 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ConsoleHintMenu" xml:space="preserve"><value>Menu</value></data>
   <data name="ConsoleHintOptions" xml:space="preserve"><value>Options</value></data>
   <data name="ConsoleHintSearch" xml:space="preserve"><value>Search</value></data>
+  <data name="ConsoleSearchGamesTitle" xml:space="preserve"><value>Find a game</value></data>
+  <data name="ConsoleSearchGamesPlaceholder" xml:space="preserve"><value>Type a game's name</value></data>
+  <data name="ConsoleSearchGamesEmpty" xml:space="preserve"><value>Your games show here as you type.</value></data>
+  <data name="ConsoleSearchGamesNone" xml:space="preserve"><value>No game called that.</value></data>
+  <data name="ConsoleSearchRecentTitle" xml:space="preserve"><value>Recent searches</value></data>
+  <data name="ConsoleSearchSuggestedTitle" xml:space="preserve"><value>Suggested searches</value></data>
+  <data name="ConsoleSearchSuggestionsTitle" xml:space="preserve"><value>Suggestions</value></data>
+  <data name="ConsoleSearchAllTitle" xml:space="preserve"><value>Search</value></data>
+  <data name="ConsoleSearchAllPlaceholder" xml:space="preserve"><value>Search games, offers and settings</value></data>
+  <data name="ConsoleSearchAllNone" xml:space="preserve"><value>Nothing found with that name.</value></data>
+  <data name="ConsoleSearchForget" xml:space="preserve"><value>Remove search</value></data>
+  <data name="ConsoleSearchOffersTitle" xml:space="preserve"><value>Find an offer</value></data>
+  <data name="ConsoleSearchOffersPlaceholder" xml:space="preserve"><value>Type a game or a store</value></data>
+  <data name="ConsoleSearchOffersEmpty" xml:space="preserve"><value>Offers show here as you type.</value></data>
+  <data name="ConsoleSearchOffersNone" xml:space="preserve"><value>No offer matches that.</value></data>
+  <data name="ConsoleSearchSettingsTitle" xml:space="preserve"><value>Find a setting</value></data>
+  <data name="ConsoleSearchSettingsPlaceholder" xml:space="preserve"><value>Type a setting's name</value></data>
+  <data name="ConsoleSearchSettingsEmpty" xml:space="preserve"><value>Settings show here as you type.</value></data>
+  <data name="ConsoleSearchSettingsNone" xml:space="preserve"><value>No setting matches that.</value></data>
+  <data name="ConsoleSearchAchievementsTitle" xml:space="preserve"><value>Find achievements</value></data>
+  <data name="ConsoleSearchAchievementsPlaceholder" xml:space="preserve"><value>Type an achievement's name</value></data>
+  <data name="ConsoleSearchDownloadsTitle" xml:space="preserve"><value>Find games to download</value></data>
+  <data name="ConsoleSearchFilterNote" xml:space="preserve"><value>Press Search to show only what matches.</value></data>
+  <data name="ConsoleSearchKeySpace" xml:space="preserve"><value>Space</value></data>
+  <data name="ConsoleSearchKeyErase" xml:space="preserve"><value>Erase</value></data>
+  <data name="ConsoleSearchKeyOpen" xml:space="preserve"><value>Open</value></data>
+  <data name="ConsoleSearchKeyFilter" xml:space="preserve"><value>Search</value></data>
+  <data name="ConsoleSearchHintClose" xml:space="preserve"><value>Close</value></data>
+  <data name="ConsoleSearchHintOpenFirst" xml:space="preserve"><value>Open first</value></data>
+  <data name="ConsoleSearchHintSelect" xml:space="preserve"><value>Select</value></data>
+  <data name="ProfileLookTitle" xml:space="preserve"><value>Profile look</value></data>
+  <data name="ProfileLookNext" xml:space="preserve"><value>Next</value></data>
+  <data name="ProfileLookBack" xml:space="preserve"><value>Back</value></data>
+  <data name="ProfileLookBackgrounds" xml:space="preserve"><value>Background</value></data>
+  <data name="ProfileLookPalettes" xml:space="preserve"><value>Colour palette</value></data>
+  <data name="ProfileLookPreview" xml:space="preserve"><value>How Home will look</value></data>
+  <data name="ProfileLookPaletteDefault" xml:space="preserve"><value>Default</value></data>
+  <data name="ProfileLookPaletteCurrent" xml:space="preserve"><value>Current</value></data>
+  <data name="ProfileLookBackgroundTheme" xml:space="preserve"><value>Theme's own</value></data>
+  <data name="ProfileLookBackgroundGradient" xml:space="preserve"><value>Gradient</value></data>
+  <data name="ProfileLookBackgroundDots" xml:space="preserve"><value>Dots</value></data>
+  <data name="ProfileLookBackgroundGrid" xml:space="preserve"><value>Grid</value></data>
+  <data name="ProfileLookBackgroundLines" xml:space="preserve"><value>Diagonals</value></data>
+  <data name="ProfileLookBackgroundGlow" xml:space="preserve"><value>Glow</value></data>
+  <data name="ProfileLookBackgroundStars" xml:space="preserve"><value>Stars</value></data>
+  <data name="ProfileLookBackgroundBlackWaves" xml:space="preserve"><value>Black waves</value></data>
+  <data name="ProfileLookBackgroundBlueWaves" xml:space="preserve"><value>Blue waves</value></data>
+  <data name="ProfileLookBackgroundPinkWaves" xml:space="preserve"><value>Pink waves</value></data>
+  <data name="ProfileLookBackgroundRedWaves" xml:space="preserve"><value>Red waves</value></data>
+  <data name="ProfileLookBackgroundSolid" xml:space="preserve"><value>Solid colour</value></data>
+  <data name="ProfileLookBackgroundLocal" xml:space="preserve"><value>Your picture</value></data>
+  <data name="ProfileLookPreviewOptions" xml:space="preserve"><value>Options</value></data>
+  <data name="T_4b9dc140ce2a8e0bef24" xml:space="preserve"><value>Theme's background</value></data>
+  <data name="T_f3c33edc110ab83275c3" xml:space="preserve"><value>Theme diagonals</value></data>
+  <data name="T_985d973a3ba533ab443e" xml:space="preserve"><value>Theme glow</value></data>
+  <data name="ConsoleSteamAccountAvatar" xml:space="preserve"><value>Your Steam avatar</value></data>
+  <data name="ConsoleWallpaperKanagawa" xml:space="preserve"><value>Kanagawa</value></data>
+  <data name="ConsoleWallpaperPinkCamellia" xml:space="preserve"><value>Pink camellia</value></data>
+  <data name="ConsoleWallpaperGlacierFjord" xml:space="preserve"><value>Glacier fjord</value></data>
+  <data name="ConsoleWallpaperMistyForest" xml:space="preserve"><value>Forest in the mist</value></data>
+  <data name="ConsoleWallpaperGreyMountains" xml:space="preserve"><value>Grey mountains</value></data>
+  <data name="ConsoleWallpaperBlackAmber" xml:space="preserve"><value>Black and amber</value></data>
+  <data name="ConsoleWallpaperAlpineNight" xml:space="preserve"><value>Alpine night</value></data>
+  <data name="ConsoleWallpaperCobaltSurf" xml:space="preserve"><value>Cobalt surf</value></data>
+  <data name="ConsoleWallpaperPinkSea" xml:space="preserve"><value>Pink sea</value></data>
+  <data name="ConsoleWallpaperObsidian" xml:space="preserve"><value>Obsidian</value></data>
+  <data name="ConsoleWallpaperFloatingCeramics" xml:space="preserve"><value>Floating ceramics</value></data>
+  <data name="ConsoleWallpaperBasaltCliffs" xml:space="preserve"><value>Basalt cliffs</value></data>
+  <data name="ConsoleWallpaperSunsetDunes" xml:space="preserve"><value>Dunes at sunset</value></data>
+  <data name="ConsoleWallpaperCitrineQuartz" xml:space="preserve"><value>Citrine quartz</value></data>
+  <data name="ProfileLookMoreBackgrounds" xml:space="preserve"><value>More backgrounds</value></data>
+  <data name="ProfileLookUseBackground" xml:space="preserve"><value>Use this background</value></data>
+  <data name="ProfileLookMoreTile" xml:space="preserve"><value>More</value></data>
+  <data name="FriendsStateOneFriend" xml:space="preserve"><value>1 friend</value></data>
+  <data name="FriendsStateFriends" xml:space="preserve"><value>{0} friends</value></data>
+  <data name="FriendsStatePending" xml:space="preserve"><value>Reading friends…</value></data>
+  <data name="FriendsStateNotConnected" xml:space="preserve"><value>Not connected</value></data>
+  <data name="FriendsStateDisabled" xml:space="preserve"><value>Hidden from the list</value></data>
+  <data name="FriendsStateUnavailable" xml:space="preserve"><value>The friends could not be read right now. The saved list is kept.</value></data>
+  <data name="FriendsStateSteamReconnect" xml:space="preserve"><value>Steam needs to be connected again to read your friends.</value></data>
+  <data name="FriendsStateSteamPrivate" xml:space="preserve"><value>Your Steam friend list is private. Make it visible in your profile privacy or connect Steam with its web sign-in.</value></data>
+  <data name="FriendsStateEpicReconnect" xml:space="preserve"><value>Epic Games needs to be connected again to read your friends.</value></data>
+  <data name="FriendsStateNoPermission" xml:space="preserve"><value>This platform does not let this session read your friends.</value></data>
+  <data name="FriendsSummaryNone" xml:space="preserve"><value>No friends yet</value></data>
+  <data name="FriendsSummary" xml:space="preserve"><value>{0} online · {1} friends</value></data>
+  <data name="FriendsActivityPlaying" xml:space="preserve"><value>Playing {0}</value></data>
+  <data name="FriendsActivityOnline" xml:space="preserve"><value>Online</value></data>
+  <data name="FriendsActivityBusy" xml:space="preserve"><value>Busy</value></data>
+  <data name="FriendsActivityAway" xml:space="preserve"><value>Away</value></data>
+  <data name="FriendsActivityOffline" xml:space="preserve"><value>Offline</value></data>
+  <data name="FriendsActivityUnknown" xml:space="preserve"><value>Status not visible</value></data>
+  <data name="FriendsLastSeenNow" xml:space="preserve"><value>Online a moment ago</value></data>
+  <data name="FriendsLastSeenMinutes" xml:space="preserve"><value>Online {0} min ago</value></data>
+  <data name="FriendsLastSeenHours" xml:space="preserve"><value>Online {0} h ago</value></data>
+  <data name="FriendsLastSeenDays" xml:space="preserve"><value>Online {0} days ago</value></data>
+  <data name="FriendsLastSeenDate" xml:space="preserve"><value>Last online {0}</value></data>
+  <data name="FriendsTitle" xml:space="preserve"><value>Friends</value></data>
+  <data name="FriendsExpand" xml:space="preserve"><value>Show friends</value></data>
+  <data name="FriendsCollapse" xml:space="preserve"><value>Hide friends</value></data>
+  <data name="FriendsRefresh" xml:space="preserve"><value>Refresh friends</value></data>
+  <data name="FriendsSearch" xml:space="preserve"><value>Search friends</value></data>
+  <data name="FriendsStoreFilter" xml:space="preserve"><value>Filter friends by store</value></data>
+  <data name="FriendsAllStores" xml:space="preserve"><value>All stores</value></data>
+  <data name="FriendsStoreSelected" xml:space="preserve"><value>Selected</value></data>
+  <data name="FriendsSearchResults" xml:space="preserve"><value>Results for “{0}”</value></data>
+  <data name="FriendsNoMatches" xml:space="preserve"><value>No friends match your search or store filter.</value></data>
+  <data name="FriendsSectionPlaying" xml:space="preserve"><value>PLAYING</value></data>
+  <data name="FriendsSectionOnline" xml:space="preserve"><value>ONLINE</value></data>
+  <data name="FriendsSectionOffline" xml:space="preserve"><value>OFFLINE</value></data>
+  <data name="FriendsEmptyTitle" xml:space="preserve"><value>Your friends will show here</value></data>
+  <data name="FriendsEmptyBody" xml:space="preserve"><value>Connect Steam, Epic Games, GOG, Xbox or PlayStation to see your friends in one list, with what they are playing.</value></data>
+  <data name="FriendsOpenSettings" xml:space="preserve"><value>Connect platforms</value></data>
+  <data name="FriendsPanelResizeHint" xml:space="preserve"><value>Drag the edge to show or hide your friends</value></data>
+  <data name="FriendsAccounts" xml:space="preserve"><value>ACCOUNTS</value></data>
+  <data name="FriendsExperimental" xml:space="preserve"><value>experimental</value></data>
+  <data name="FriendsOpenGameButton" xml:space="preserve"><value>See the game</value></data>
+  <data name="FriendsOpenGame" xml:space="preserve"><value>See {0} in the library</value></data>
+  <data name="FriendsOpenChat" xml:space="preserve"><value>Open the chat</value></data>
+  <data name="FriendsOpenChatOn" xml:space="preserve"><value>Open the chat in {0}</value></data>
+  <data name="FriendsSteamChatTitle" xml:space="preserve"><value>Steam chat with {0}</value></data>
+  <data name="FriendsSteamChatLoading" xml:space="preserve"><value>Opening Steam Chat…</value></data>
+  <data name="FriendsSteamChatSignIn" xml:space="preserve"><value>Sign in to Steam from Settings → Connections with the account that imported this friend, then reopen the chat.</value></data>
+  <data name="FriendsSteamChatUnavailable" xml:space="preserve"><value>Steam Chat could not load. Close this window and try again.</value></data>
+  <data name="FriendsOpenProfileShort" xml:space="preserve"><value>Open the profile</value></data>
+  <data name="FriendsOpenProfile" xml:space="preserve"><value>Open the profile on {0}</value></data>
+  <data name="FriendsSeparateShort" xml:space="preserve"><value>Separate this account</value></data>
+  <data name="FriendsSeparate" xml:space="preserve"><value>Separate the {0} account</value></data>
+  <data name="FriendsSetNickname" xml:space="preserve"><value>Add a nickname…</value></data>
+  <data name="FriendsChangeNickname" xml:space="preserve"><value>Change the nickname…</value></data>
+  <data name="FriendsRemoveNickname" xml:space="preserve"><value>Remove the nickname</value></data>
+  <data name="FriendsNicknamePrompt" xml:space="preserve"><value>Nickname for {0}. It is only shown in LauncherLess; leave it empty to use the platform name.</value></data>
+  <data name="FriendsNicknameCaption" xml:space="preserve"><value>Nickname</value></data>
+  <data name="FriendsAddFavorite" xml:space="preserve"><value>Mark as favourite</value></data>
+  <data name="FriendsRemoveFavorite" xml:space="preserve"><value>Remove from favourites</value></data>
+  <data name="FriendsJoinWith" xml:space="preserve"><value>Join with…</value></data>
+  <data name="FriendsOpenFailed" xml:space="preserve"><value>The page could not be opened.</value></data>
+  <data name="FriendsChangeFailed" xml:space="preserve"><value>The change to the friend could not be saved.</value></data>
+  <data name="FriendsLastSeenOneDay" xml:space="preserve"><value>Online 1 day ago</value></data>
+  <data name="HomeTileFriendsTitle" xml:space="preserve"><value>Friends</value></data>
+  <data name="HomeTileSettingFriendsTitle" xml:space="preserve"><value>Friends</value></data>
+  <data name="HomeTileSettingFriendsDescription" xml:space="preserve"><value>Shows your friends from Steam, Epic Games, GOG, Xbox and PlayStation, with who is playing and what.</value></data>
+  <data name="FriendsHeadlineNone" xml:space="preserve"><value>Your friends</value></data>
+  <data name="FriendsAboutConnect" xml:space="preserve"><value>Connect Steam, Epic Games, GOG, Xbox or PlayStation on the desktop (Settings › Friends) to see your friends here, with what they are playing.</value></data>
+  <data name="FriendsHeadlineNobody" xml:space="preserve"><value>No friends online</value></data>
+  <data name="FriendsHeadlineOneOnline" xml:space="preserve"><value>1 friend online</value></data>
+  <data name="FriendsHeadlineOnline" xml:space="preserve"><value>{0} friends online</value></data>
+  <data name="FriendsHeadlineOnePlaying" xml:space="preserve"><value>1 friend playing</value></data>
+  <data name="FriendsHeadlinePlaying" xml:space="preserve"><value>{0} friends playing</value></data>
+  <data name="FriendsAboutPlays" xml:space="preserve"><value>{0} plays {1}</value></data>
+  <data name="FriendsAboutQuiet" xml:space="preserve"><value>Nobody is playing right now.</value></data>
+  <data name="FriendsAboutDown" xml:space="preserve"><value>Go down to see them, or open the page to see everyone.</value></data>
+  <data name="FriendsStatPlaying" xml:space="preserve"><value>Playing</value></data>
+  <data name="FriendsStatOnline" xml:space="preserve"><value>Online</value></data>
+  <data name="FriendsStatTotal" xml:space="preserve"><value>Friends</value></data>
+  <data name="FriendsConsoleJoinHint" xml:space="preserve"><value>To join a friend's accounts of several platforms into one, use the friends panel of the desktop.</value></data>
+  <data name="FriendsNicknameKeyboardTitle" xml:space="preserve"><value>Nickname for {0}</value></data>
+  <data name="FriendsNicknameKeyboardSubmit" xml:space="preserve"><value>Save</value></data>
+  <data name="FriendsStateGogReconnect" xml:space="preserve"><value>GOG needs to be connected again to read your friends.</value></data>
+  <data name="FriendsStateXboxReconnect" xml:space="preserve"><value>Sign in to Xbox again to read your friends.</value></data>
+  <data name="FriendsStatePlayStationReconnect" xml:space="preserve"><value>Sign in to PlayStation Network again to read your friends.</value></data>
+  <data name="FriendsStatePlayStationPrivate" xml:space="preserve"><value>PlayStation does not let this account's friends list be read. Check who can see your friends in its privacy settings.</value></data>
+  <data name="FriendsSettingsDescription" xml:space="preserve"><value>The friends of each platform in one list, with who is playing and what. LauncherLess only reads them: chat, invitations and requests stay in each platform's app. Platforms marked experimental use services their owners do not document and may stop working.</value></data>
+  <data name="FriendsConnectAccount" xml:space="preserve"><value>Sign in…</value></data>
+  <data name="FriendsDisconnectAccount" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="FriendsOpenConnections" xml:space="preserve"><value>Go to Connections</value></data>
+  <data name="FriendsShowInList" xml:space="preserve"><value>Show in the list</value></data>
+  <data name="FriendsNotifyPlaying" xml:space="preserve"><value>Tell me when a friend starts playing</value></data>
+  <data name="FriendsNotifyPlayingHelp" xml:space="preserve"><value>A notice inside LauncherLess, at most once every ten minutes per friend. Off by default.</value></data>
+  <data name="FriendsPrivacy" xml:space="preserve"><value>The list, nicknames and pictures stay in this profile on this PC. What friends are doing is never saved, only when they were last online.</value></data>
+  <data name="FriendsForget" xml:space="preserve"><value>Forget the saved friends</value></data>
+  <data name="FriendsForgetConfirm" xml:space="preserve"><value>Forget every saved friend of this profile, with their nicknames, joined accounts and pictures? The lists are read again from the connected platforms.</value></data>
+  <data name="FriendsDisconnectConfirm" xml:space="preserve"><value>Disconnect {0}? Its saved sign-in and its friends (with their nicknames) are removed from this profile.</value></data>
+  <data name="FriendsConnectFailed" xml:space="preserve"><value>{0} could not be connected. Try to sign in again.</value></data>
+  <data name="FriendsSignInTitle" xml:space="preserve"><value>Connect {0} for your friends</value></data>
+  <data name="FriendsSignInHint" xml:space="preserve"><value>Sign in to {0} on its official page. LauncherLess will only read your friends list.</value></data>
+  <data name="FriendsSignInCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="FriendsSignInBlocked" xml:space="preserve"><value>A page that is not part of the sign-in was blocked.</value></data>
+  <data name="FriendsSignInFailedToOpen" xml:space="preserve"><value>The sign-in page could not be opened. Check that WebView2 is installed and try again.</value></data>
+  <data name="FriendsSignInSaving" xml:space="preserve"><value>Signed in. Saving a protected session on this PC…</value></data>
+  <data name="FriendsNoticePlaying" xml:space="preserve"><value>{0} is playing</value></data>
+  <data name="FriendsPlayingThisOne" xml:space="preserve"><value>{0} is playing it now</value></data>
+  <data name="FriendsPlayingThisMany" xml:space="preserve"><value>{0} and {1} more friends are playing it now</value></data>
+  <data name="FriendsCompareAchievements" xml:space="preserve"><value>Compare achievements in {0}</value></data>
+  <data name="FriendsCompareReading" xml:space="preserve"><value>Reading the achievements…</value></data>
+  <data name="FriendsCompareHidden" xml:space="preserve"><value>Their Steam profile does not show the achievements of this game.</value></data>
+  <data name="FriendsCompareResult" xml:space="preserve"><value>{0}: {1} of {2} achievements · You: {3} of {4}</value></data>
+  <data name="FriendsCompareTheirs" xml:space="preserve"><value>{0}: {1} of {2} achievements. Synchronise your achievements to compare them.</value></data>
+  <data name="T_b276c19c96386fb1afa9" xml:space="preserve"><value>Connect {0}</value></data>
+  <data name="T_5e1d58a6cda7dc4d8f9d" xml:space="preserve"><value>Sign in on the official {0} page. The library imports automatically when your account is verified.</value></data>
+  <data name="T_0e6da776191fc67cf106" xml:space="preserve"><value>Use the official {0} sign-in; external pages do not open in this window.</value></data>
+  <data name="T_c8354dacb660f5460ce2" xml:space="preserve"><value>Reconnect to {0} to update this library.</value></data>
+  <data name="T_310a8f0bf5544e3fb678" xml:space="preserve"><value>Importing the {0} library… {1}%</value></data>
+  <data name="T_3caffc7e42fd702537e4" xml:space="preserve"><value>Local installation not found</value></data>
+  <data name="T_d98645396947bd016f77" xml:space="preserve"><value>Install in EA app</value></data>
+  <data name="T_1e9c70ee8b0d41fbb0a8" xml:space="preserve"><value>Install in Ubisoft Connect</value></data>
+  <data name="T_3c160cbcfab0cc0e5b1c" xml:space="preserve"><value>Open Ubisoft Connect</value></data>
+  <data name="T_f4dadcaebc028442ae39" xml:space="preserve"><value>Install in Battle.net</value></data>
+  <data name="T_6786c2075ee56861962e" xml:space="preserve"><value>Open Battle.net</value></data>
+  <data name="T_ff1afe7c49488da75ecb" xml:space="preserve"><value>Source: Battle.net</value></data>
+  <data name="T_e174f71a593e9bf93fec" xml:space="preserve"><value>Sign in to EA before importing.</value></data>
+  <data name="T_f74d72e4978a2c2485f6" xml:space="preserve"><value>Sign in to Ubisoft before importing.</value></data>
+  <data name="T_2dc724620476b9f206b2" xml:space="preserve"><value>Sign in to Battle.net before importing.</value></data>
+  <data name="T_49f68cfa53cabafca2ea" xml:space="preserve"><value>EA returned an incomplete library. Saved data is kept.</value></data>
+  <data name="T_3b0b8104a339ee981873" xml:space="preserve"><value>EA returned an error while reading the library. Saved data is kept.</value></data>
+  <data name="T_6f5541f3a5523f8996d3" xml:space="preserve"><value>EA did not return the account identity.</value></data>
+  <data name="T_ca5f54d7022d8f9e9df3" xml:space="preserve"><value>The EA session changed accounts while reading. Try again.</value></data>
+  <data name="T_5b7911b99018b16791ee" xml:space="preserve"><value>EA did not return valid access. Try again.</value></data>
+  <data name="T_afca909f50fbad05f2ef" xml:space="preserve"><value>Ubisoft returned an incomplete library. Saved data is kept.</value></data>
+  <data name="T_7dbf22da60aba3301817" xml:space="preserve"><value>The Ubisoft session belongs to another account. Reconnect Ubisoft.</value></data>
+  <data name="T_de53d4c3440a67762110" xml:space="preserve"><value>Ubisoft returned an error while reading the library. Saved data is kept.</value></data>
+  <data name="T_02ccffdcc464578a4c16" xml:space="preserve"><value>Battle.net returned an incomplete library. Saved data is kept.</value></data>
+  <data name="T_0de065f483afac2d8c1b" xml:space="preserve"><value>Battle.net did not return the account identity.</value></data>
 </root>

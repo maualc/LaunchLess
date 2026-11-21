@@ -151,6 +151,7 @@ public sealed partial class ControllerWindow : Window
         InitializeSteamTrailerPreview();
         _vm.MediaPolicy.Changed += MediaPolicy_Changed;
         _vm.MediaJobs.JobsChanged += MediaJobs_Changed;
+        AttachFriends();
         _gameInstall = new(downloads: vm.Downloads);
         ApplyConsolePalette();
         AppearancePaletteService.Changed += DesktopPaletteChanged;
@@ -185,9 +186,11 @@ public sealed partial class ControllerWindow : Window
         _quickMenuButton = IconButton("Menú", QuickMenu);
         _utilities.Children.Add(_quickMenuButton);
         _utilities.Children.Add(_clock);
-        var nav = new System.Windows.Controls.Primitives.UniformGrid
+        // The bar keeps its old overall width (88 px per section), but each
+        // section is as wide as its label and the spare room is split into
+        // equal gaps, so the space between neighbouring labels is constant.
+        var nav = new Grid
         {
-            Columns = NavigationSections.Length,
             Width = NavigationSections.Length * 88,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center
@@ -195,6 +198,7 @@ public sealed partial class ControllerWindow : Window
         foreach (var name in NavigationSections)
         {
             var button = IconButton(name, () => Go(name));
+            SetClickSound(button, Services.Media.UiSound.Section);
             var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             FrameworkElement icon = ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
             icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "ConsoleIconBrush");
@@ -202,13 +206,14 @@ public sealed partial class ControllerWindow : Window
             label.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Foreground)) { Source = button });
             content.Children.Add(icon); content.Children.Add(label);
             button.Content = content;
-            button.Width = 78; button.MinHeight = 70; button.Padding = new Thickness(3);
-            button.Margin = new Thickness(5, 0, 5, 8);
+            button.Width = double.NaN; button.MinWidth = 60; button.MinHeight = 70; button.Padding = new Thickness(8, 3, 8, 3);
+            button.Margin = new Thickness(0, 0, 0, 8);
             button.HorizontalAlignment = HorizontalAlignment.Center;
             button.HorizontalContentAlignment = HorizontalAlignment.Center;
             button.VerticalContentAlignment = VerticalAlignment.Center;
-            _navButtons[name] = button; nav.Children.Add(button);
+            _navButtons[name] = button;
         }
+        LayoutNavigationButtons(nav, NavigationSections.Select(name => _navButtons[name]));
         var navigationBar = new DockPanel { LastChildFill = false, VerticalAlignment = VerticalAlignment.Center };
         _headerNavigationBar = navigationBar;
         _leftNavigationShoulder = NavigationShoulderHint(ConsoleControl.Previous);
@@ -234,8 +239,6 @@ public sealed partial class ControllerWindow : Window
         header.Children.Add(_headerSeparator);
         _headerOverlayHost = header;
         InitializeInlineSearch();
-        Panel.SetZIndex(_searchExpansion, 10);
-        header.Children.Add(_searchExpansion);
         DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
         _bodyScroll.Content = FocusOutlineViewport(_body);
         _body.AddHandler(FrameworkElement.RequestBringIntoViewEvent,
@@ -308,7 +311,7 @@ public sealed partial class ControllerWindow : Window
         _input.Sampled += StorefrontSampled;
         InitializeIdleScreen();
         PreviewKeyDown += KeyInput;
-        SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes" or "Logros" or ActivityScreen or SurpriseScreen or NewsScreen))) Render(); };
+        SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes" or "Logros" or ActivityScreen or SurpriseScreen or NewsScreen or FriendsScreen))) Render(); };
         Activated += async (_, _) =>
         {
             if (_loadingScreen is not null || _consoleProfileEntryRequired) return;
@@ -448,7 +451,6 @@ public sealed partial class ControllerWindow : Window
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTopNavigationButton(button, modern);
         foreach (var button in _utilities.Children.OfType<Button>())
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(button, modern);
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(_inlineSearch, modern);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(_browserAddress, modern);
         foreach (var button in _browserControls.Children.OfType<Button>())
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleButton(button, modern);
@@ -532,6 +534,7 @@ public sealed partial class ControllerWindow : Window
         AutomationProperties.SetName(button, displayedLabel);
         button.Click += (_, _) => { try { action(); } catch (Exception error) { Fail(error); } };
         button.GotKeyboardFocus += (_, _) => { BringConsoleFocusIntoView(button); MoveConsoleFocus(button); };
+        if (BackSoundLabels.Contains(label)) SetClickSound(button, Services.Media.UiSound.Back);
         return button;
     }
     private Button AsyncButton(string label, Func<Task> action) => Button(label, () => _ = Safe(action));
@@ -712,13 +715,15 @@ public sealed partial class ControllerWindow : Window
         _trophyPagingFocus = 0; _achievementPage = false; _achievementFromHome = false; _achievementFromTrophyLibrary = false;
         if (screen != "Logros") { _focusedTrophyGame = null; _restoreTrophyFocus = false; }
         _downloadSelectorOpen = false;
+        // Offers chosen again from the page of an offer goes back to the offers, as Back does
+        if (sameScreen && screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail) _storeRoute = ControllerStoreRoute.Browse;
         _screen = screen; _detail = null; _page = _pendingViewPosition?.Page ?? 0;
         _lastSignature = "";
         if (screen == "Tiendas") { RenderWithDirection(transitionDirection); _storefrontView?.ActivatePresentation(); if (_storefrontView is not null) await Safe(() => _storefrontView.OpenAsync(_storefrontView.SelectedProvider)); return; }
         if (screen == "Navegador") { ApplyInputCursor(); RenderWithDirection(transitionDirection); ActivateControllerBrowser(); return; }
         RenderWithDirection(transitionDirection);
         if (screen == "Capturas") { await Safe(() => LoadPersonalCapturesAsync(scan: true)); return; }
-        if (screen is "Ajustes" or "Perfil" or "Logros" or "Descargas" or ActivityScreen or SurpriseScreen or NewsScreen) return;
+        if (screen is "Ajustes" or "Perfil" or "Logros" or "Descargas" or ActivityScreen or SurpriseScreen or NewsScreen or FriendsScreen) return;
         await Safe(ReloadAsync);
     }
     private async Task ReloadAsync()
@@ -729,7 +734,7 @@ public sealed partial class ControllerWindow : Window
         // the first visit finds the catalog already read while Console loaded, and has nothing to read again
         if (_screen == "Ofertas") { if (!TakePreparedControllerStore()) await LoadControllerStoreAsync(); return; }
         if (_refreshing) return;
-        if (_screen is "Ajustes" or "Perfil" or ActivityScreen or SurpriseScreen or NewsScreen) return;
+        if (_screen is "Ajustes" or "Perfil" or ActivityScreen or SurpriseScreen or NewsScreen or FriendsScreen) return;
         if (_screen == "Logros") { Render(); return; }
         _refreshing = true; var generation = ++_generation;
         try
@@ -985,7 +990,8 @@ public sealed partial class ControllerWindow : Window
         if (_screen != "Inicio" || _detail is not null) _homePreviewStale = true;
         _achievementSummaryCancellation?.Cancel();
         _libraryPager.HorizontalAlignment = HorizontalAlignment.Right;
-        _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
+        // the paged grid of the Library never scrolls, but the page of a game opened from it glides through its bands
+        _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" && _detail is null ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
         ApplyConsoleShellPresentation();
         _achievementListScroll.Content = null;
         _achievementSurface.Children.Clear();
@@ -996,6 +1002,7 @@ public sealed partial class ControllerWindow : Window
         UpdateHomeBottomFade();
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
         _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
+        _searchButton.Visibility = _screen == "Ajustes" ? Visibility.Collapsed : Visibility.Visible;
         _bodyScroll.Visibility = _achievementPage || _screen is "Ofertas" or "Navegador" or "Tiendas" ? Visibility.Collapsed : Visibility.Visible;
         _storeRoot.Visibility = _screen == "Ofertas" ? Visibility.Visible : Visibility.Collapsed;
         _storeBackgroundSurface.Visibility = _storeRoot.Visibility;
@@ -1045,6 +1052,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == ActivityScreen) { RenderActivityPage(); return; }
         if (_screen == SurpriseScreen) { RenderSurprisePage(); return; }
         if (_screen == NewsScreen) { RenderNewsPage(); return; }
+        if (_screen == FriendsScreen) { RenderFriendsPage(); return; }
         var games = home ? GetVisibleGames("Inicio") : _screen == "Biblioteca"
             ? _games.OrderByDescending(game => game.PlaytimeSeconds)
                 .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToList()
@@ -1211,6 +1219,8 @@ public sealed partial class ControllerWindow : Window
             _homeGamesScrollViewer = new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, RenderTransform = _homeStripShift };
             _homeGamesScrollViewer.ScrollChanged += (_, _) => QueueVisibleHomeCoverArtwork();
             _homeGamesScrollViewer.Loaded += (_, _) => QueueVisibleHomeCoverArtwork();
+            _homeGamesScrollViewer.PreviewMouseWheel += HomeRail_PreviewMouseWheel;
+            _homeWheelRemainder = 0;
             _body.Children.Add(_homeGamesScrollViewer);
         }
         else if (libraryLayout is not null) { Grid.SetRow(row, libraryCardsRow); libraryLayout.Children.Add(row); }
@@ -1448,21 +1458,28 @@ public sealed partial class ControllerWindow : Window
 
     private void Search()
     {
+        if (_screen == FriendsScreen && _detail is null) { OpenFriendsSearch(); return; }
         // (the search opens in the bar at the top, which these pages do not show)
         if (IsHomeTileScreen(_screen)) return;
-        if (_screen == "Descargas" && _downloadSelectorOpen)
-        {
-            Keyboard("Buscar juegos", _downloadSearch, value => { _downloadSearch = value; _downloadPage = 0; Render(); });
-            return;
-        }
-        if (_screen == "Ofertas") { SearchControllerStore(); return; }
-        OpenInlineSearch();
+        OpenInlineSearch(offers: _screen == "Ofertas");
     }
-    private void Keyboard(string title, string value, Action<string> accept, string extraCharacters = "", bool pushCurrentModal = false)
+    // (profileName: the keys of the search, as when a profile is made, for a name of up to 32 characters)
+    private void Keyboard(string title, string value, Action<string> accept, string extraCharacters = "", bool pushCurrentModal = false, bool profileName = false)
     {
         var panel = new StackPanel(); panel.Children.Add(Text(title, 32));
         var input = new TextBox { Text = value, FontSize = 26, MinHeight = 56 }; panel.Children.Add(input);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(input, UsesModernConsolePresentation);
+        if (profileName)
+        {
+            input.MaxLength = 32;
+            input.Margin = new Thickness(0, 0, 0, 16);
+            AddProfileNameKeyboard(panel, input);
+            var nameActions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+            nameActions.Children.Add(Button("Limpiar", () => input.Clear()));
+            nameActions.Children.Add(Button("Aceptar", () => { Dismiss(); accept(input.Text.Trim()); }));
+            panel.Children.Add(nameActions); ShowModal(panel, pushCurrentModal);
+            return;
+        }
         var keys = new UniformGrid { Columns = 10, Margin = new Thickness(0, 15, 0, 10) };
         var keyboardCharacters = LocalizationService.CurrentCode == "es-ES" ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ÁÉÍÓÚÑ" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
         foreach (var key in (keyboardCharacters + extraCharacters).Distinct()) { var ch = key; keys.Children.Add(Button(ch.ToString(), () => input.Text += ch)); }
@@ -1672,7 +1689,9 @@ public sealed partial class ControllerWindow : Window
         }));
         ShowModal(confirm);
     }
-    private void ShowModal(Panel content, bool pushCurrentModal = false)
+    // backRow: false for a dialog with buttons of its own to leave it; footer: those buttons, kept in view under what scrolls;
+    // width: a dialog narrower than the usual one, of that width
+    private void ShowModal(Panel content, bool pushCurrentModal = false, bool backRow = true, double? width = null, FrameworkElement? footer = null)
     {
         CancelConsoleAchievementPreparation();
         if (pushCurrentModal && _modal is not null)
@@ -1688,9 +1707,12 @@ public sealed partial class ControllerWindow : Window
             _returnFocus = System.Windows.Input.Keyboard.FocusedElement;
         }
         ApplyConsoleOverlayStyles(content);
-        var dock = new DockPanel(); var close = CreateConsoleBackRow(Dismiss); DockPanel.SetDock(close, Dock.Bottom); dock.Children.Add(close);
+        var dock = new DockPanel();
+        if (backRow) { var close = CreateConsoleBackRow(Dismiss); DockPanel.SetDock(close, Dock.Bottom); dock.Children.Add(close); }
+        if (footer is not null) { DockPanel.SetDock(footer, Dock.Bottom); dock.Children.Add(footer); }
         dock.Children.Add(new ScrollViewer { Content = FocusOutlineViewport(content), VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var border = new Border { Padding = new Thickness(32), Margin = new Thickness(Math.Max(20, Width * .12), 25, Math.Max(20, Width * .12), 25), Child = dock };
+        if (width is { } narrow) { border.Width = Math.Min(narrow, Math.Max(320, ActualWidth - 40)); border.HorizontalAlignment = HorizontalAlignment.Center; }
         border.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
         _modal = border; _root.Children.Add(border); _shell.IsEnabled = false;
         KeyboardNavigation.SetTabNavigation(border, KeyboardNavigationMode.Cycle);
@@ -1844,6 +1866,8 @@ public sealed partial class ControllerWindow : Window
         }
         if (_screen == "Tiendas" && _storefrontRoot.IsVisible) { FocusFirst(_storefrontRoot); return; }
         if (_screen == "Ofertas" && _storeRoot.IsVisible) { FocusFirst(_storeRoot); return; }
+        // (the first control of Settings is now its search button: go back to the remembered row)
+        if (_screen == "Ajustes" && _detail is null && !string.IsNullOrWhiteSpace(_settingsFocusId)) { FocusSettingsElement(_settingsFocusId); return; }
         if (_achievementPage && _achievementBackButton is { IsVisible: true } back) { back.Focus(); return; }
         if (_detailPrimaryButton is { IsVisible: true, IsEnabled: true }) { _detailPrimaryButton.Focus(); return; }
         if (FocusHomeRailSelection()) return;
@@ -1906,6 +1930,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == SurpriseScreen && _modal is null && e.Key is Key.Return or Key.Space && SkipSurpriseSpin())
         { e.Handled = true; return; }
         if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag } && HandleNewsFeedKeyboardKey(e)) return;
+        if (_modal is ConsoleVirtualKeyboard { Tag: FriendNicknameKeyboardTag } && HandleFriendNicknameKeyboardKey(e)) return;
         if (_modal is null && e.Key is Key.Return or Key.Space
             && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement shot && OpenScreenshotFromCard(shot))
         { e.Handled = true; return; }
@@ -1996,7 +2021,7 @@ public sealed partial class ControllerWindow : Window
         var physicalConfirm = action == ControllerAction.Confirm;
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
         if (_searchOpen && HandleInlineSearchAction(action)) return;
-        if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag } feedKeyboard
+        if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag or FriendNicknameKeyboardTag } feedKeyboard
             && feedKeyboard.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search))) return;
         if (_modal is null && _screen == "Navegador" && _browserKeyboard.Visibility == Visibility.Visible)
         { HandleControllerBrowserAction(action); return; }
@@ -2011,6 +2036,7 @@ public sealed partial class ControllerWindow : Window
         var screens = _navigationOrder.ToArray();
         var index = Array.IndexOf(screens, _screen);
         var transitionDirection = action == ControllerAction.Next ? 1 : -1;
+        PlayConsoleSound(Services.Media.UiSound.Section);
         GoInDirection(screens[(index + (transitionDirection > 0 ? 1 : screens.Length - 1)) % screens.Length], transitionDirection);
         return;
         }
@@ -2050,6 +2076,8 @@ public sealed partial class ControllerWindow : Window
             else if (_detail is { } detail) Context(detail);
             return; }
         var focused = currentFocus as FrameworkElement;
+        if (_modal is null && _screen == "Ajustes" && action == ControllerAction.Up
+            && focused is Button { Tag: "settings-search" } && FocusCurrentSection()) return;
         if (HandleGamePageInput(action, focused)) return;
         if (HandleQuickMenuDirectionalInput(action, focused)) return;
         if (HandleConsoleProfileSwitcherDirectionalInput(action, focused)) return;
@@ -2062,7 +2090,8 @@ public sealed partial class ControllerWindow : Window
         if (_modal is null && action == ControllerAction.Up && ReturnHomeAchievementFocusToPlay(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeActionFocusToGame(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeScreenshotFocusToActions(focused)) return;
-        if (_modal is null && (HandleHomeTileInput(focused, action) || HandleActivityInput(focused, action) || HandleNewsInput(focused, action))) return;
+        if (_modal is null && (HandleHomeTileInput(focused, action) || HandleActivityInput(focused, action) || HandleNewsInput(focused, action)
+            || HandleFriendsPageDirection(focused, action))) return;
         if (_modal is null && action == ControllerAction.Down && MoveHomeCoverFocusToActions(focused)) return;
         if (_modal is null && (action is ControllerAction.Left or ControllerAction.Right)
             && MoveHomeScreenshotFocus(focused, action == ControllerAction.Right)) return;
@@ -2143,9 +2172,12 @@ public sealed partial class ControllerWindow : Window
     private bool IsNavigationButton(IInputElement? element) => element is Button button && (_navButtons.Values.Contains(button) || _utilities.Children.Contains(button));
     private bool FocusCurrentSection()
     {
-        if (_modal is null && _achievementPage && _achievementBackButton is { IsVisible: true } back) return back.Focus();
-        if (_modal is not null || !_navButtons.TryGetValue(_screen, out var button) || !button.IsEnabled || !button.IsVisible) return false;
-        button.Focus(); BringConsoleFocusIntoView(button); return true;
+        if (_modal is not null) return false;
+        if (_achievementPage && _achievementBackButton is { IsVisible: true } back) return back.Focus();
+        var button = _screen == "Ajustes" ? _quickMenuButton : _navButtons.GetValueOrDefault(_screen);
+        if (button is not { IsEnabled: true, IsVisible: true } || !button.Focus()) return false;
+        BringConsoleFocusIntoView(button);
+        return true;
     }
     private void MoveNavigationFocus(ControllerAction action)
     {
@@ -2154,6 +2186,7 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Down)
         {
             if (_screen == "Navegador") { _browserToolbarMode = true; FocusBrowserToolbar(); }
+            else if (_screen == "Ajustes") FocusSettingsElement(_settingsFocusId);
             else if (_screen == "Inicio" && _detail is null && FocusHomeRailSelection()) { }
             else if (_screen == ActivityScreen && FocusActivityCard()) { }
             else FocusFirst(_screen == "Tiendas" ? _storefrontRoot : _screen == "Ofertas" ? _storeRoot : _body);
@@ -2162,6 +2195,34 @@ public sealed partial class ControllerWindow : Window
         var navigation = _navigationOrder.Select(name => _navButtons[name]).Concat(_utilities.Children.OfType<Button>()).Where(button => button.IsVisible && button.IsEnabled).ToArray();
         var index = Array.IndexOf(navigation, focused);
         if (index >= 0) navigation[(index + (action == ControllerAction.Left ? navigation.Length - 1 : 1)) % navigation.Length].Focus();
+    }
+
+    private int _homeWheelRemainder;
+
+    // The mouse wheel walks the Home rail one game per notch, like Left/Right: down or towards you moves on, up moves back.
+    // A finer wheel or touchpad adds up its small steps; the page under the rail does not scroll.
+    private void HomeRail_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        if (_screen != "Inicio" || _detail is not null || _modal is not null || _homeRailItems.Count == 0) return;
+        _homeWheelRemainder += e.Delta;
+        var steps = _homeWheelRemainder / System.Windows.Input.Mouse.MouseWheelDeltaForOneLine;
+        if (steps == 0) return;
+        _homeWheelRemainder -= steps * System.Windows.Input.Mouse.MouseWheelDeltaForOneLine;
+        var focused = System.Windows.Input.Keyboard.FocusedElement as Button;
+        var index = focused is null ? -1 : _homeRailItems.IndexOf(focused);
+        if (index < 0)
+        {
+            // the focus is elsewhere on Home: start from the game shown above, else from the first cover
+            var shown = _focusedGame is { } gameId ? _covers.FirstOrDefault(cover => cover.Tag is long id && id == gameId) : null;
+            index = shown is null ? _homeRailItems.IndexOf(_covers.FirstOrDefault()!) : _homeRailItems.IndexOf(shown);
+            if (index < 0) index = 0;
+            steps -= steps > 0 ? 1 : -1;
+        }
+        var target = Math.Clamp(index - steps, 0, _homeRailItems.Count - 1);
+        if (target == index && focused is not null && _homeRailItems.Contains(focused)) return;
+        MarkDirectionalInput();
+        if (_homeRailItems[target].Focus()) BringConsoleFocusIntoView(_homeRailItems[target]);
     }
 
     private bool MoveHomeCoverFocus(FrameworkElement? focused, bool forward)
@@ -2178,12 +2239,28 @@ public sealed partial class ControllerWindow : Window
 
     private void ApplyNavigationOrder(IReadOnlyList<string> order)
     {
-        if (_navigationItems is not Panel panel || _navButtons.Count == 0) return;
+        if (_navigationItems is not Grid panel || _navButtons.Count == 0) return;
         var normalized = ControllerNavigationOrder.Normalize(ControllerNavigationOrder.Serialize(order), NavigationSections);
         _navigationOrder = normalized;
-        panel.Children.Clear();
-        foreach (var section in normalized)
-            if (_navButtons.TryGetValue(section, out var button)) panel.Children.Add(button);
+        LayoutNavigationButtons(panel, normalized.Where(_navButtons.ContainsKey).Select(section => _navButtons[section]));
+    }
+
+    // Auto columns for the sections with star spacers between them (half
+    // spacers at both ends), so every gap between labels is the same.
+    private static void LayoutNavigationButtons(Grid panel, IEnumerable<Button> buttons)
+    {
+        panel.Children.Clear(); panel.ColumnDefinitions.Clear();
+        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(.5, GridUnitType.Star) });
+        var first = true;
+        foreach (var button in buttons)
+        {
+            if (!first) panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            first = false;
+            panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(button, panel.ColumnDefinitions.Count - 1);
+            panel.Children.Add(button);
+        }
+        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(.5, GridUnitType.Star) });
     }
     private bool PlayStationControllerLabels => _labels == "playstation" || _labels == "automatic" && _input.PlayStation;
     private static bool IsInside(DependencyObject element, DependencyObject ancestor)

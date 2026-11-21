@@ -1,8 +1,6 @@
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.AccountLibraries;
-using System.Net;
-using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using Button = System.Windows.Controls.Button;
@@ -29,12 +27,14 @@ public sealed class StoreAccountWindow : Window
 
     public StoreAccountWindow(string provider, bool autoImport = false, bool forceSignIn = false)
     {
-        if (provider != "GOG") throw new ArgumentException("Proveedor no compatible", nameof(provider));
+        if (!StoreAccountLibraryReader.Supports(provider)) throw new ArgumentException("Proveedor no compatible", nameof(provider));
         _provider = provider;
+        _loginUri = StoreAccountLibraryReader.LoginUri(provider);
+        var storeName = Services.Storefronts.ConnectionProviderRegistry.Find(provider)?.Name ?? provider;
         _autoImport = autoImport;
         _forceSignIn = forceSignIn;
         _browser = new StoreWebViewHost(provider, "library-sign-in");
-        Title = LocalizationService.Translate("Conectar GOG");
+        Title = provider == "GOG" ? LocalizationService.Translate("Conectar GOG") : LocalizationService.Format("Connect {0}", storeName);
         Width = 920; Height = 760; MinWidth = 640; MinHeight = 540; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
         var grid = new Grid { Margin = new Thickness(16) };
@@ -42,7 +42,9 @@ public sealed class StoreAccountWindow : Window
         var instructions = new StackPanel();
         instructions.Children.Add(new TextBlock
         {
-            Text = LocalizationService.Translate(_autoImport
+            Text = provider != "GOG" && _autoImport
+                ? LocalizationService.Format("Sign in on the official {0} page. The library imports automatically when your account is verified.", storeName)
+                : LocalizationService.Translate(_autoImport
                 ? "Sign in on the official GOG page. The library imports automatically when your account is verified."
                 : "Inicia sesión en el formulario oficial y pulsa Importar biblioteca."),
             FontSize = 17, TextWrapping = TextWrapping.Wrap
@@ -57,13 +59,20 @@ public sealed class StoreAccountWindow : Window
         actions.Children.Add(cancel); actions.Children.Add(_reset); actions.Children.Add(_import); Grid.SetRow(actions, 2); grid.Children.Add(actions);
         _import.SetResourceReference(StyleProperty, "PrimaryButton"); _reset.SetResourceReference(StyleProperty, "SecondaryButton");
         Content = grid;
+        DialogWindowAppearance.UseTitleBar(this);
         Loaded += InitializeAsync; _import.Click += ImportAsync; _reset.Click += ResetAsync;
         _browser.OfficialPageCompleted += _ => RetryAfterSignIn();
-        _browser.NavigationRejected += () => { if (!_closed) _status.Text = LocalizationService.Translate("Utiliza el formulario oficial de GOG; las páginas externas no se abren en esta ventana."); };
+        _browser.NavigationRejected += () =>
+        {
+            if (_closed) return;
+            _status.Text = provider == "GOG"
+                ? LocalizationService.Translate("Utiliza el formulario oficial de GOG; las páginas externas no se abren en esta ventana.")
+                : LocalizationService.Format("Use the official {0} sign-in; external pages do not open in this window.", storeName);
+        };
         Closed += (_, _) => { _closed = true; _cancellation.Cancel(); _browser.Dispose(); _cancellation.Dispose(); };
     }
 
-    private const string LoginUrl = "https://www.gog.com/account/";
+    private readonly Uri _loginUri;
 
     private void RetryAfterSignIn()
     {
@@ -76,7 +85,7 @@ public sealed class StoreAccountWindow : Window
     {
         try
         {
-            await _browser.InitializeAsync(new Uri(LoginUrl), cancellationToken: _cancellation.Token, clearSession: _forceSignIn);
+            await _browser.InitializeAsync(_loginUri, cancellationToken: _cancellation.Token, clearSession: _forceSignIn);
             if (_closed) return;
             _status.Text = LocalizationService.Translate("La sesión web se guarda en este equipo. LauncherLess no solicita tu contraseña fuera del formulario oficial.");
             _import.IsEnabled = true; _reset.IsEnabled = true;
@@ -105,20 +114,14 @@ public sealed class StoreAccountWindow : Window
         _status.Text = LocalizationService.Translate("Leyendo tu biblioteca. Los juegos guardados se conservan si la conexión falla…");
         try
         {
-            var cookies = new CookieContainer();
-                foreach (var cookie in await _browser.Browser.CoreWebView2.CookieManager.GetCookiesAsync("https://www.gog.com"))
-                    if (cookie.Domain.TrimStart('.').Equals("gog.com", StringComparison.OrdinalIgnoreCase) || cookie.Domain.EndsWith(".gog.com", StringComparison.OrdinalIgnoreCase))
-                        cookies.Add(new Cookie(cookie.Name, cookie.Value, cookie.Path, cookie.Domain) { Secure = cookie.IsSecure, HttpOnly = cookie.IsHttpOnly });
-            using var handler = new HttpClientHandler { CookieContainer = cookies, UseCookies = true, AllowAutoRedirect = false };
-            using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
-            var client = new AccountLibraryClient(http);
             var progress = new Progress<int>(percent =>
             {
                 if (_closed) return;
                 _status.Text = LocalizationService.Translate("Leyendo tu biblioteca. Los juegos guardados se conservan si la conexión falla…") + $" ({percent}%)";
                 ProgressChanged?.Invoke($"ImportProgress:{percent}");
             });
-            var result = await Task.Run(() => client.ReadGogAsync(_cancellation.Token, progress), _cancellation.Token);
+            var core = _browser.Browser.CoreWebView2;
+            var result = await StoreAccountLibraryReader.ReadAsync(_provider, core, interactive: true, _cancellation.Token, progress);
             if (_closed) return;
             _waitingForLogin = false;
             RequiresReauthentication = false;
@@ -142,7 +145,7 @@ public sealed class StoreAccountWindow : Window
         }
         catch (InvalidOperationException exception)
         {
-            RequiresReauthentication = exception.Message.StartsWith("Inicia sesión en GOG", StringComparison.Ordinal);
+            RequiresReauthentication = StoreAccountLibraryReader.IsSignInRequired(exception);
             _waitingForLogin = _autoImport && RequiresReauthentication;
             ProgressChanged?.Invoke("ImportRejected:" + (RequiresReauthentication ? "AuthenticationRequired" : "InvalidInventory") + "|" + exception.Message);
             if (!_closed) _status.Text = exception.Message + (_waitingForLogin ? " " + LocalizationService.Translate("Complete sign-in in this window; the library import will retry automatically.") : "");
@@ -164,7 +167,7 @@ public sealed class StoreAccountWindow : Window
         try
         {
             await _browser.Browser.CoreWebView2.Profile.ClearBrowsingDataAsync();
-            _browser.Browser.CoreWebView2.Navigate(LoginUrl);
+            _browser.Browser.CoreWebView2.Navigate(_loginUri.AbsoluteUri);
             _status.Text = LocalizationService.Translate("Sesión web eliminada. Inicia sesión con la cuenta que quieras importar.");
         }
         catch { _status.Text = LocalizationService.Translate("No se pudo limpiar la sesión web. Cierra y vuelve a abrir esta ventana."); }

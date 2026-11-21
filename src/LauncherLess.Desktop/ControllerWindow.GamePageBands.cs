@@ -470,6 +470,16 @@ public sealed partial class ControllerWindow
         button.VerticalContentAlignment = VerticalAlignment.Stretch;
         AutomationProperties.SetName(button, name);
 
+        button.Content = SimilarOfferArt(listing, width);
+        return button;
+    }
+
+    // The picture of an offer card: its wide art (or its cover while that is missing) with the title and the price along the foot.
+    private Grid SimilarOfferArt(OfferListing listing, double width)
+    {
+        var offer = listing.Offer;
+        var price = offer.CardPriceLabel;
+        var oldPrice = offer.OriginalPrice?.ToDisplayString();
         var card = new Grid { ClipToBounds = true };
         card.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
         var placeholder = StorePlaceholder(offer.Title, 34);
@@ -528,8 +538,7 @@ public sealed partial class ControllerWindow
         info.Children.Add(priceRow);
         foot.Child = info;
         card.Children.Add(foot);
-        button.Content = card;
-        return button;
+        return card;
     }
 
     private string? _storePendingOfferKey;

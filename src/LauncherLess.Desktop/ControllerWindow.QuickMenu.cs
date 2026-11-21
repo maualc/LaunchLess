@@ -417,7 +417,7 @@ public sealed partial class ControllerWindow
             Margin = new Thickness(0, 6, 0, 20),
             MinWidth = 280
         };
-        _quickAudioVolumeSlider.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleVolumeSlider");
+        _quickAudioVolumeSlider.SetResourceReference(FrameworkElement.StyleProperty, "AudioVolumeSlider");
         AutomationProperties.SetName(_quickAudioVolumeSlider, LocalizationService.TranslateKey("QuickSystemVolume"));
         UpdateQuickAudioVolumeLabel(currentVolume);
         _quickAudioVolumeSlider.ValueChanged += (_, e) =>
@@ -561,7 +561,11 @@ public sealed partial class ControllerWindow
                 var mode = await _store.GetLocalProfilePreferenceAsync(profile.Id, "controller.background.mode");
                 var path = await _store.GetLocalProfilePreferenceAsync(profile.Id, "controller.background.localImage");
                 var image = mode == "local" ? await LoadConsoleBackgroundImageAsync(path) : null;
+                // the backgrounds drawn from a colour theme take the profile's own palette
+                var (surface, accent) = (await ReadProfileLookAsync(profile)).Palettes;
                 if (_closed || generation != backgroundGeneration || !ReferenceEquals(_modal, overlay)) return;
+                AppearancePaletteService.Apply(starryBackground.Resources, false, surface, accent);
+                starryBackground.RefreshTheme();
                 starryBackground.StyleId = ConsoleAmbientBackground.NormalizeStyle(style);
                 profileBackground.Source = image;
                 profileBackground.Visibility = image is null ? Visibility.Collapsed : Visibility.Visible;
@@ -835,7 +839,7 @@ public sealed partial class ControllerWindow
         Grid.SetColumn(right, 1);
         layout.Children.Add(content);
         layout.Children.Add(right);
-        var title = QuickMenuText(LocalizationService.TranslateKey(editing is null ? "QuickAddProfileHeading" : "ConsoleEditProfile"), 30);
+        var title = QuickMenuText(LocalizationService.TranslateKey(editing is null ? "QuickAddProfileHeading" : "ConsoleEditProfileHeading"), 30);
         title.FontWeight = FontWeights.SemiBold;
         title.Margin = new Thickness(0, 0, 0, 18);
         content.Children.Add(title);
@@ -846,6 +850,13 @@ public sealed partial class ControllerWindow
         content.Children.Add(_quickProfileNameInput);
         AddProfileNameKeyboard(content, _quickProfileNameInput);
         var avatarSelection = AddConsoleAvatarPicker(right, editing);
+        // the avatar list grows until the right column is as tall as the name and keyboard column
+        if (right.Children.OfType<ScrollViewer>().FirstOrDefault() is { } avatarList)
+            content.SizeChanged += (_, _) =>
+            {
+                var around = right.ActualHeight - avatarList.ActualHeight;
+                if (content.ActualHeight > 0 && around >= 0) avatarList.Height = Math.Max(220, content.ActualHeight - around);
+            };
         var status = QuickMenuText("", 16);
         status.TextWrapping = TextWrapping.Wrap;
         status.Margin = new Thickness(0, 0, 0, 10);
@@ -853,10 +864,12 @@ public sealed partial class ControllerWindow
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 20, 0, 8) };
         var cancel = RawButton(LocalizationService.TranslateKey("QuickCancel"), CloseQuickProfileCreationDialog);
         cancel.MinHeight = 60; cancel.Height = 60; cancel.MinWidth = 180;
-        cancel.Margin = new Thickness(0, 0, 10, 0);
+        cancel.Margin = new Thickness(0);
         cancel.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDetailButton");
         actions.Children.Add(cancel);
-        _quickProfileCreateButton = RawButton(LocalizationService.TranslateKey(editing is null ? "QuickCreateProfile" : "ConsoleSaveProfile"), () => _ = Safe(async () =>
+        // Next: the look of the profile (background, palette and a preview of Home); the profile is saved from there
+        Button? next = null;
+        next = RawButton(LocalizationService.TranslateKey("ProfileLookNext"), () => _ = Safe(async () =>
         {
             var name = _quickProfileNameInput?.Text.Trim() ?? "";
             if (name.Length == 0)
@@ -865,30 +878,38 @@ public sealed partial class ControllerWindow
                 _quickProfileNameInput?.Focus();
                 return;
             }
-            if (_quickProfileCreateButton is null) return;
-            _quickProfileCreateButton.IsEnabled = false;
+            if (next is null || _profileLookBack is not null) return;
+            status.Text = "";
+            next.IsEnabled = false;
             try
             {
-                var profile = editing ?? await _store.CreateLocalProfileAsync(name);
-                try { await SaveConsoleProfileIdentityAsync(profile, name, avatarSelection()); }
-                catch
+                await ShowProfileLookStepAsync(panel, layout, next, editing, async (initial, look) =>
                 {
-                    if (editing is null) await _store.DeleteLocalProfileAsync(profile.Id);
-                    throw;
-                }
-                _consoleProfileReloadRequired = true;
-                _quickProfileCreationLayer = null;
-                PlayConsoleSound(Services.Media.UiSound.Success);
-                await OpenQuickProfileSelectorAsync();
+                    var profile = editing ?? await _store.CreateLocalProfileAsync(name);
+                    try
+                    {
+                        await SaveConsoleProfileIdentityAsync(profile, name, avatarSelection());
+                        await SaveProfileLookAsync(profile.Id, initial, look, newProfile: editing is null);
+                    }
+                    catch
+                    {
+                        if (editing is null) await _store.DeleteLocalProfileAsync(profile.Id);
+                        throw;
+                    }
+                    _profileLookBack = null;
+                    _consoleProfileReloadRequired = true;
+                    _quickProfileCreationLayer = null;
+                    PlayConsoleSound(Services.Media.UiSound.Success);
+                    await OpenQuickProfileSelectorAsync();
+                });
             }
-            catch (Exception error)
-            {
-                status.Text = LocalizationService.Translate(error.Message);
-                _quickProfileCreateButton.IsEnabled = true;
-            }
+            finally { next.IsEnabled = true; }
         }));
+        _quickProfileCreateButton = next;
         _quickProfileCreateButton.MinHeight = 60; _quickProfileCreateButton.Height = 60; _quickProfileCreateButton.MinWidth = 180;
         _quickProfileCreateButton.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDetailButton");
+        // the same line as Cancel (the console buttons carry a bottom margin of their own)
+        _quickProfileCreateButton.Margin = new Thickness(10, 0, 0, 0);
         actions.Children.Add(_quickProfileCreateButton);
         Grid.SetRow(actions, 1);
         Grid.SetColumnSpan(actions, 2);
@@ -909,6 +930,7 @@ public sealed partial class ControllerWindow
     private void CloseQuickProfileCreationDialog()
     {
         if (_quickProfileCreationLayer is null) return;
+        _profileLookBack = null;
         (_modal as Grid)?.Children.Remove(_quickProfileCreationLayer);
         if (_modal is Grid overlay)
             foreach (UIElement sibling in overlay.Children) sibling.IsEnabled = true;
@@ -982,6 +1004,8 @@ public sealed partial class ControllerWindow
     {
         if (_quickProfileCreationLayer is not null)
         {
+            // from the look page, B returns to the name and avatar page with everything kept
+            if (_profileLookBack is { } back) { back(); return; }
             CloseQuickProfileCreationDialog();
             return;
         }

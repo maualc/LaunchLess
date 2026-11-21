@@ -45,6 +45,7 @@ public sealed class AmazonAuthenticationWindow : Window
         cancel.Click += (_, _) => Close();
         Grid.SetRow(cancel, 2); layout.Children.Add(cancel);
         Content = layout;
+        DialogWindowAppearance.UseTitleBar(this);
         _browser.AuthorizationRedirected += OnAuthorized;
         _browser.NavigationRejected += () => { if (!_closed) _status.Text = LocalizationService.Translate("Amazon intentó abrir una página no admitida. Vuelve a intentarlo."); };
         Loaded += async (_, _) =>

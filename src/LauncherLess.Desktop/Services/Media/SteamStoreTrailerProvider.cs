@@ -28,10 +28,9 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!string.Equals(context.Provider, "Steam", StringComparison.Ordinal)
-            || context.GameCopyId is null
             || !uint.TryParse(context.ExternalProductId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId)
             || appId == 0)
-            throw new InvalidDataException("Steam trailers require the AppID from a confirmed Steam copy.");
+            throw new InvalidDataException("Steam trailers require a confirmed Steam AppID.");
 
         return await FindCandidatesForAppAsync(appId, cancellationToken);
     }

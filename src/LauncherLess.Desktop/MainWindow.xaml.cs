@@ -15,6 +15,7 @@ using System.Windows.Navigation;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
@@ -27,6 +28,15 @@ public partial class MainWindow : Window
     private const double MaxConnectionContentWidth = 1200;
     private const double TwoColumnConnectionBreakpoint = 1000;
     private readonly MainViewModel _viewModel;
+    private readonly CollectionContainer _libraryGameRows = new();
+    internal ScrollViewer LibraryHomeScroll
+    {
+        get
+        {
+            LibraryHomeItems.ApplyTemplate();
+            return (ScrollViewer)LibraryHomeItems.Template.FindName("LibraryHomeScroll", LibraryHomeItems);
+        }
+    }
     private readonly SteamWebApiClient _steamApi;
     private readonly LibraryStore _store;
     private readonly TaskbarJumpListService _taskbarJumpList;
@@ -98,12 +108,6 @@ public partial class MainWindow : Window
     internal MainWindow(string databasePath, LibraryStore initializedStore)
     {
         InitializeComponent();
-        foreach (var page in new UIElement[] { LibraryHomeScroll, SelectedGameScroll })
-            page.IsVisibleChanged += (_, args) =>
-            {
-                if (IsLoaded && args.NewValue is true)
-                    LauncherLess.Desktop.Presentation.PageTransitions.Reveal(page, true);
-            };
         SystemParameters.StaticPropertyChanged += SystemParameters_StaticPropertyChanged;
         InitializeDesktopWindowBounds();
         var store = _store = initializedStore;
@@ -132,10 +136,12 @@ public partial class MainWindow : Window
             new SteamComingSoonOffersProvider());
         _offerPriceWatch = new OfferPriceWatchService(store, _offersCache, _offersCredentials, new IsThereAnyDealOffersProvider());
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
+        InitializeFriends();
         InitializeGameLaunchPresentation();
         InitializeNotifications();
         _viewModel.MediaPolicy.Changed += MediaPolicy_Changed;
         _viewModel.MediaJobs.JobsChanged += MediaJobs_JobsChanged;
+        _viewModel.PropertyChanged += NewsFeedConfigurationChanged;
         _taskbarJumpList = new TaskbarJumpListService();
         _viewModel.DesktopQuickLaunchGames.CollectionChanged += DesktopQuickLaunchGames_CollectionChanged;
         RefreshTaskbarJumpList();
@@ -205,7 +211,12 @@ public partial class MainWindow : Window
         _viewModel.PropertyChanged += OffersViewModel_PropertyChanged;
         _viewModel.PropertyChanged += LibraryPresentation_PropertyChanged;
         DataContext = _viewModel;
+        // Keep the search controls alive while the game rows are recycled in the same viewport.
+        LibraryHomeItems.Items.Clear();
+        LibraryHomeItems.ItemsSource = new CompositeCollection { LibraryHomeHeader, _libraryGameRows };
+        UpdateLibraryGameRows();
         InitializeMediaGallery();
+        InitializeGameHoverPreview();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; } };
         InitializeLibraryPresentation();
         Loaded += Window_Loaded;
@@ -239,6 +250,8 @@ public partial class MainWindow : Window
                 _viewModel.DownloadScheduleRequested -= ViewModel_DownloadScheduleRequested;
                 _viewModel.PropertyChanged -= OffersViewModel_PropertyChanged;
                 _viewModel.PropertyChanged -= LibraryPresentation_PropertyChanged;
+                _viewModel.PropertyChanged -= NewsFeedConfigurationChanged;
+                DisposeGameHoverPreview();
                 DisposeMediaGallery();
                 _viewModel.MediaPolicy.Changed -= MediaPolicy_Changed;
                 _viewModel.MediaJobs.JobsChanged -= MediaJobs_JobsChanged;
@@ -306,6 +319,7 @@ public partial class MainWindow : Window
         await _viewModel.InitializeDownloadsAsync(ct);
         ct.ThrowIfCancellationRequested();
         await _storefrontSessions.InitializeAsync(ct);
+        await StartFriendsAsync(ct, waitForInitialRefresh: loadBeforePresenting);
         if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapMissingOfferSourcesAsync();
         await LoadSettingsControlsAsync();
         ct.ThrowIfCancellationRequested();
@@ -453,10 +467,7 @@ public partial class MainWindow : Window
         try
         {
             await AppearancePaletteService.LoadAsync(_store);
-            EnsureAppearanceThemeItems(AppearanceSurfaceCombo);
-            EnsureAppearanceThemeItems(AppearanceAccentCombo);
-            SelectComboItemByTag(AppearanceSurfaceCombo, AppearancePaletteService.SurfacePalette);
-            SelectComboItemByTag(AppearanceAccentCombo, AppearancePaletteService.AccentPalette);
+            RefreshAppearancePalettePanel();
             DesktopHighContrastToggle.IsChecked = AppearancePaletteService.HighContrast;
             _desktopTextScale = int.TryParse(await _store.GetPreferenceAsync("desktop.accessibility.textScale"), out var desktopScale) && desktopScale is 125 or 150 ? desktopScale : 100;
             _desktopBoldText = await ReadBooleanPreferenceAsync("desktop.accessibility.boldText", false);
@@ -602,6 +613,8 @@ public partial class MainWindow : Window
     private void MediaPolicy_Changed(MediaSettingsSnapshot settings) => Dispatcher.BeginInvoke(new Action(() =>
     {
         if (!IsLoaded) return;
+        if (_mediaGalleryService is not null && settings.Images.NetworkMode == MediaNetworkMode.OnSelection)
+            _steamArtworkTimer.Start();
         var wasLoading = _loadingSettings;
         _loadingSettings = true;
         try { ApplyMediaPolicyControls(settings); }
@@ -832,43 +845,6 @@ public partial class MainWindow : Window
         }
     }
 
-    // The named themes sit after the built-in palettes; picking one as the surface also takes its accent.
-    private static void EnsureAppearanceThemeItems(ComboBox combo)
-    {
-        foreach (var theme in AppearanceThemeCatalog.All)
-        {
-            if (combo.Items.OfType<ComboBoxItem>().Any(item => Equals(item.Tag, theme.Key))) continue;
-            combo.Items.Add(new ComboBoxItem { Content = theme.Name, Tag = theme.Key });
-        }
-    }
-
-    private async void AppearancePalette_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loadingSettings || sender is not ComboBox combo || combo.SelectedItem is not ComboBoxItem { Tag: string value }) return;
-        try
-        {
-            if (ReferenceEquals(combo, AppearanceSurfaceCombo))
-            {
-                await AppearancePaletteService.SetSurfaceAsync(_store, value);
-                if (AppearanceThemeCatalog.IsThemeKey(value))
-                {
-                    await AppearancePaletteService.SetAccentAsync(_store, value);
-                    _loadingSettings = true;
-                    try { SelectComboItemByTag(AppearanceAccentCombo, value); }
-                    finally { _loadingSettings = false; }
-                }
-            }
-            else await AppearancePaletteService.SetAccentAsync(_store, value);
-        }
-        catch (Exception error)
-        {
-            _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message));
-            await AppearancePaletteService.LoadAsync(_store);
-            SelectComboItemByTag(AppearanceSurfaceCombo, AppearancePaletteService.SurfacePalette);
-            SelectComboItemByTag(AppearanceAccentCombo, AppearancePaletteService.AccentPalette);
-        }
-    }
-
     private async void LibraryPresentationPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loadingSettings || LibraryPresentationPresetCombo.SelectedItem is not ComboBoxItem { Tag: string preset } || preset == "custom") return;
@@ -902,6 +878,7 @@ public partial class MainWindow : Window
 
     private void LibraryPresentation_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(MainViewModel.IsLibraryListView) or nameof(MainViewModel.ShowShelf)) UpdateLibraryGameRows();
         if (!_libraryPresentationSettingsReady || _loadingSettings || _applyingLibraryPresentation) return;
         if (e.PropertyName is not (nameof(MainViewModel.CoverSizePreference) or nameof(MainViewModel.DensityPreference) or nameof(MainViewModel.CoverImageFit)
             or nameof(MainViewModel.ShowCardTitles) or nameof(MainViewModel.ShowCardStores) or nameof(MainViewModel.ShowCardPlaytime)
@@ -1506,6 +1483,8 @@ public partial class MainWindow : Window
             if (await LeaveRemovedProfileAsync(console: false)) return;
             if (_store.Profiles is null && picker.ProfileChanged && !_exitCancellation.IsCancellationRequested)
                 await ReloadActiveProfileContextAsync();
+            else if (picker.OpenProfileEdited && _profileIconReady && !_exitCancellation.IsCancellationRequested)
+                await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
         }
         finally
         {
@@ -1548,14 +1527,8 @@ public partial class MainWindow : Window
     private void MainPages_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (!IsInitialized || _viewModel is null || _offerCarouselTimer is null) return;
-        if (!ReferenceEquals(e.OriginalSource, MainPages))
-        {
-            if (e.OriginalSource is TabControl tabs && tabs.SelectedContent is UIElement tabPage)
-                LauncherLess.Desktop.Presentation.PageTransitions.Reveal(tabPage, true);
-            return;
-        }
-        if ((MainPages.SelectedItem as TabItem)?.Content is UIElement page)
-            LauncherLess.Desktop.Presentation.PageTransitions.Reveal(page, true);
+        if (!ReferenceEquals(e.OriginalSource, MainPages)) return;
+        CloseGameHoverPreview();
         if (!StorefrontsTab.IsSelected && _storefrontView is not null)
             _storefrontView.ReleaseBrowserViews();
         if (OffersTab.IsSelected)
@@ -1806,6 +1779,7 @@ public partial class MainWindow : Window
         _viewModel.RefreshLocalizedPresentation();
         _storefrontView.RefreshLocalization();
         RefreshDesktopCapturesNavigationLocalization();
+        if (NewsFeedSettingsPanel.IsVisible) RefreshDesktopNewsFeeds();
         if (IsLoaded) RefreshMediaJobsPresentation();
         if (IsLoaded && SettingsCategoryList.SelectedItem is ListBoxItem { Tag: "media" })
             _ = RefreshMediaInventoryAsync();
@@ -1871,8 +1845,7 @@ public partial class MainWindow : Window
             LibraryRememberFiltersToggle.IsChecked = false; LibraryRememberSearchToggle.IsChecked = false;
             SelectComboItemByTag(LibraryPresentationPresetCombo, "actual");
             AppearancePaletteService.ApplyInMemory("charcoal", "neutral", false);
-            SelectComboItemByTag(AppearanceSurfaceCombo, "charcoal");
-            SelectComboItemByTag(AppearanceAccentCombo, "neutral");
+            RefreshAppearancePalettePanel();
             DesktopHighContrastToggle.IsChecked = false;
             _desktopTextScale = 100; _desktopBoldText = _desktopStrongFocus = false;
             SelectComboItemByTag(DesktopTextScaleCombo, "100");
@@ -2046,9 +2019,43 @@ public partial class MainWindow : Window
     {
         var collapsed = !_desktopSidebarCollapsed;
         SetDesktopSidebarCollapsed(collapsed);
+        await SaveDesktopSidebarCollapsedAsync(collapsed);
+    }
+
+    private async Task SaveDesktopSidebarCollapsedAsync(bool collapsed)
+    {
         try { await _store.SetPreferenceAsync("desktop.sidebarCollapsed", collapsed ? "true" : "false", _exitCancellation.Token); }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch { _viewModel.SetStatusMessage("No se pudo guardar el estado de la barra lateral."); }
+    }
+
+    // Dragging the edge of the sidebar switches it between its two widths, never in between: a short pull to the left collapses
+    // it, a short pull to the right expands it.
+    private const double DesktopSidebarCollapsedWidth = 64, DesktopSidebarExpandedWidth = 240, DesktopSidebarDragThreshold = 24;
+    private double _desktopSidebarDragStartX;
+    private bool _desktopSidebarDragStartCollapsed;
+
+    private void DesktopSidebarResize_DragStarted(object sender, System.Windows.Controls.Primitives.DragStartedEventArgs e)
+    {
+        CloseGameHoverPreview();
+        _desktopSidebarDragStartX = Mouse.GetPosition(this).X;
+        _desktopSidebarDragStartCollapsed = _desktopSidebarCollapsed;
+    }
+
+    private void DesktopSidebarResize_DragDelta(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e)
+    {
+        // measured on the window, not on the edge, which jumps when the sidebar switches; going back undoes it
+        var pull = Mouse.GetPosition(this).X - _desktopSidebarDragStartX;
+        var collapse = DesktopSidebarDragCollapses(_desktopSidebarDragStartCollapsed, pull);
+        if (collapse != _desktopSidebarCollapsed) SetDesktopSidebarCollapsed(collapse);
+    }
+
+    internal static bool DesktopSidebarDragCollapses(bool startCollapsed, double pull) =>
+        startCollapsed ? pull < DesktopSidebarDragThreshold : pull <= -DesktopSidebarDragThreshold;
+
+    private async void DesktopSidebarResize_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        if (_desktopSidebarCollapsed != _desktopSidebarDragStartCollapsed) await SaveDesktopSidebarCollapsedAsync(_desktopSidebarCollapsed);
     }
 
     private async Task LoadDesktopSidebarStateAsync(CancellationToken cancellationToken)
@@ -2060,7 +2067,7 @@ public partial class MainWindow : Window
     private void SetDesktopSidebarCollapsed(bool collapsed)
     {
         _desktopSidebarCollapsed = collapsed;
-        DesktopSidebarColumn.Width = new GridLength(collapsed ? 64 : 240);
+        DesktopSidebarColumn.Width = new GridLength(collapsed ? DesktopSidebarCollapsedWidth : DesktopSidebarExpandedWidth);
         DesktopSidebarToggleIcon.Data = System.Windows.Media.Geometry.Parse(collapsed ? "M9,4 L17,12 L9,20" : "M15,4 L7,12 L15,20");
         DesktopSidebarToggleLabel.Text = LocalizationService.Translate(collapsed ? "Expand navigation" : "Collapse navigation");
         System.Windows.Automation.AutomationProperties.SetName(DesktopSidebarToggleButton, DesktopSidebarToggleLabel.Text);
@@ -2140,6 +2147,8 @@ public partial class MainWindow : Window
         _viewModel.IsLibraryHome = true;
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
         {
+            LibraryHomeScroll.ScrollToTop();
+            LibraryHomeItems.UpdateLayout();
             LibrarySearchInput.Focus();
             LibrarySearchInput.SelectAll();
         }));
@@ -2155,29 +2164,21 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void LibraryItems_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    private void UpdateLibraryGameRows()
     {
-        if (e.Delta == 0 || sender is not DependencyObject list || FindDescendant<ScrollViewer>(list) is not { } inner) return;
-        if (e.Delta < 0 && LibraryHomeScroll.VerticalOffset + 0.5 < LibraryHomeScroll.ScrollableHeight)
-        {
-            LibraryHomeScroll.ScrollToVerticalOffset(Math.Min(LibraryHomeScroll.ScrollableHeight, LibraryHomeScroll.VerticalOffset - e.Delta));
-            e.Handled = true;
-        }
-        else if (e.Delta > 0 && inner.VerticalOffset <= 0.5 && LibraryHomeScroll.VerticalOffset > 0)
-        {
-            LibraryHomeScroll.ScrollToVerticalOffset(Math.Max(0, LibraryHomeScroll.VerticalOffset - e.Delta));
-            e.Handled = true;
-        }
+        _libraryGameRows.Collection = !_viewModel.ShowShelf ? null
+            : _viewModel.IsLibraryListView ? _viewModel.Games : _viewModel.GalleryRows;
     }
 
-    private void LibraryGridItems_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void LibraryHomeScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        UpdateLibraryGridColumns(e.NewSize.Width);
+        if (ReferenceEquals(sender, e.OriginalSource) && e.ViewportWidthChange != 0) UpdateLibraryGridColumns(e.ViewportWidth);
     }
 
     private void UpdateLibraryGridColumns(double width = 0)
     {
-        if (width <= 0) width = LibraryGridItems.ActualWidth;
+        if (width <= 0) width = LibraryHomeItems.Template.FindName("LibraryHomeScroll", LibraryHomeItems) is ScrollViewer scroll ? scroll.ViewportWidth : 0;
+        width -= 40; // Horizontal padding on each library row.
         if (width <= 0 || Application.Current.Resources["LibraryGridCoverWidth"] is not double minimumWidth) return;
         var columns = Math.Max(1, (int)Math.Floor((width + 16) / (minimumWidth + 16)));
         _viewModel.SetGalleryColumns(columns);
@@ -2406,23 +2407,23 @@ public partial class MainWindow : Window
                     card.HasOperationError = _viewModel.EpicLastOperationFailed;
                 }
             }
-            else if (provider == "GOG" && card.IsConnected)
+            else if (Services.AccountLibraries.StoreAccountLibraryReader.Supports(provider) && card.IsConnected)
             {
-                await using var attempt = _storeAuthenticationCoordinator.TryBegin("GOG", _exitCancellation.Token)
-                    ?? throw new InvalidOperationException("Ya hay una conexión de GOG en curso.");
+                await using var attempt = _storeAuthenticationCoordinator.TryBegin(provider, _exitCancellation.Token)
+                    ?? throw new InvalidOperationException("Ya hay una conexión de esta tienda en curso.");
                 await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(attempt.Token);
-                var dialog = new StoreAccountWindow("GOG", autoImport: true) { Owner = this };
+                var dialog = new StoreAccountWindow(provider, autoImport: true) { Owner = this };
                 dialog.ProgressChanged += message => UpdateConnectionProgress(card, message);
                 if (dialog.ShowDialog() == true && dialog.Result is { } snapshot)
                 {
                     await _viewModel.ImportAccountLibraryAsync(snapshot, attempt.Token, throwOnFailure: true);
+                    await _syncCoordinator.RecordManualLibrarySuccessAsync(provider, snapshot.Games.Count, attempt.Token);
                     card.OperationStatus = LocalizationService.Translate("Library synchronized.");
                 }
                 else if (dialog.RequiresReauthentication)
                 {
-                    _viewModel.MarkGogReconnectRequired();
-                    await _store.SetPreferenceAsync("gog.libraryAuth.needsReconnect", "true", _exitCancellation.Token);
-                    card.OperationStatus = LocalizationService.Translate("Reconnect to GOG to update this library.");
+                    await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, _exitCancellation.Token);
+                    card.OperationStatus = ReconnectMessage(card);
                     card.HasOperationError = true;
                 }
                 else card.OperationStatus = LocalizationService.Translate("Sync cancelled.");
@@ -2437,9 +2438,9 @@ public partial class MainWindow : Window
             else
             {
                 var connected = await ConnectProviderAsync(provider, progress: message => UpdateConnectionProgress(card, message));
-                if (!connected && provider == "GOG" && _viewModel.GogLibraryNeedsReconnect)
+                if (!connected && _viewModel.AccountLibraryNeedsReconnect(provider))
                 {
-                    card.OperationStatus = LocalizationService.Translate("Reconnect to GOG to update this library.");
+                    card.OperationStatus = ReconnectMessage(card);
                     card.HasOperationError = true;
                 }
                 else if (!card.HasOperationError)
@@ -2457,9 +2458,13 @@ public partial class MainWindow : Window
         finally { card.IsBusy = false; }
     }
 
+    private static string ReconnectMessage(ConnectionCardViewModel card) => card.Provider == "GOG"
+        ? LocalizationService.Translate("Reconnect to GOG to update this library.")
+        : LocalizationService.Format("Reconnect to {0} to update this library.", card.Name);
+
     private void UpdateConnectionProgress(ConnectionCardViewModel card, string status)
     {
-        if (card.Provider != "GOG")
+        if (!Services.AccountLibraries.StoreAccountLibraryReader.Supports(card.Provider))
         {
             card.OperationStatus = status;
             card.HasOperationError = false;
@@ -2467,12 +2472,14 @@ public partial class MainWindow : Window
         }
         if (status.StartsWith("ImportProgress:", StringComparison.Ordinal)
             && int.TryParse(status.AsSpan("ImportProgress:".Length), out var progress))
-            card.OperationStatus = LocalizationService.Format("Importing the GOG library… {0}%", Math.Clamp(progress, 0, 100));
+            card.OperationStatus = card.Provider == "GOG"
+                ? LocalizationService.Format("Importing the GOG library… {0}%", Math.Clamp(progress, 0, 100))
+                : LocalizationService.Format("Importing the {0} library… {1}%", card.Name, Math.Clamp(progress, 0, 100));
         else if (status.StartsWith("ImportRejected:AuthenticationRequired|", StringComparison.Ordinal)
             || status == "ReauthenticationRequired")
         {
-            _viewModel.MarkGogReconnectRequired();
-            card.OperationStatus = LocalizationService.Translate("Reconnect to GOG to update this library.");
+            if (card.Provider == "GOG") _viewModel.MarkGogReconnectRequired();
+            card.OperationStatus = ReconnectMessage(card);
             card.HasOperationError = true;
         }
         else if (status.StartsWith("ImportRejected:", StringComparison.Ordinal) || status.StartsWith("ImportFailed|", StringComparison.Ordinal))
@@ -2525,9 +2532,9 @@ public partial class MainWindow : Window
         {
             var changed = await ConnectProviderAsync(provider, changeAccount: true,
                 progress: message => UpdateConnectionProgress(card, message));
-            if (!changed && provider == "GOG" && _viewModel.GogLibraryNeedsReconnect)
+            if (!changed && _viewModel.AccountLibraryNeedsReconnect(provider))
             {
-                card.OperationStatus = LocalizationService.Translate("Reconnect to GOG to update this library.");
+                card.OperationStatus = ReconnectMessage(card);
                 card.HasOperationError = true;
             }
             else if (!card.HasOperationError)

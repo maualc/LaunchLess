@@ -286,6 +286,16 @@ public sealed partial class GameLaunchService(LibraryStore store)
         }
     }
 
+    // An EA, Ubisoft or Battle.net game known from the account only: its client opens it (and installs it when needed).
+    private static bool IsClientLibraryUri(GameCopy copy) =>
+        copy.Store is "EA" or "Ubisoft" or "BattleNet" && !File.Exists(copy.LaunchTarget)
+        && Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var uri) && uri.Scheme == Infrastructure.LibraryStore.LaunchScheme(copy.Store);
+
+    // A Battle.net game installed on this computer starts through the client, which hands it over to the game's process.
+    private static bool IsBattleNetClientLaunch(GameCopy copy) =>
+        copy.Store == "BattleNet" && copy.IsInstalled && copy.Arguments.StartsWith("--exec=", StringComparison.Ordinal)
+        && Path.GetFileName(copy.LaunchTarget).Equals("Battle.net.exe", StringComparison.OrdinalIgnoreCase);
+
     private async Task LaunchReservedAsync(Game game, GameCopy copy, CancellationToken cancellationToken,
         string reservationKey, LaunchReservation reservation)
     {
@@ -302,9 +312,9 @@ public sealed partial class GameLaunchService(LibraryStore store)
             QueueProtocolTimeout(reservationKey, reservation);
             return;
         }
-        if (copy.Store == "GOG" && !File.Exists(copy.LaunchTarget))
+        if (copy.Store == "GOG" && !File.Exists(copy.LaunchTarget) || IsClientLibraryUri(copy))
         {
-            var scheme = "goggalaxy";
+            var scheme = Infrastructure.LibraryStore.LaunchScheme(copy.Store)!;
             if (!Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var uri) || uri.Scheme != scheme)
                 throw new InvalidOperationException("La dirección de la tienda no es válida. Vuelve a sincronizar la cuenta.");
             using var protocol = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(scheme + @"\shell\open\command");
@@ -337,7 +347,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
                 throw;
             }
         }
-        if (copy.Store is "Steam" or "Epic")
+        if (copy.Store is "Steam" or "Epic" || IsBattleNetClientLaunch(copy))
         {
             if(copy.Store=="Epic")
             {
@@ -348,6 +358,12 @@ public sealed partial class GameLaunchService(LibraryStore store)
             Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
             var launcherProcess = StartProtocolProcess(copy.Store == "Steam"
                 ? SteamClientProbe.CreateLaunch(copy.LaunchTarget, ReadSteamClient().ExecutablePath)
+                : copy.Store == "BattleNet"
+                ? new ProcessStartInfo(copy.LaunchTarget, copy.Arguments)
+                {
+                    UseShellExecute = false,
+                    WorkingDirectory = Path.GetDirectoryName(copy.LaunchTarget) ?? Environment.CurrentDirectory
+                }
                 : new ProcessStartInfo
                 {
                     FileName = copy.Store == "Epic" && !copy.IsInstalled ? "com.epicgames.launcher://library" : copy.LaunchTarget,
