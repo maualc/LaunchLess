@@ -10,6 +10,7 @@ public partial class UninstallConfirmationWindow : Window
     public UninstallConfirmationWindow(string gameTitle, string copyLabel, string installLocation, string actionDescription)
     {
         InitializeComponent();
+        DialogWindowAppearance.UseTitleBar(this);
         Title = LocalizationService.Translate("Uninstall Game");
         GameTitleText.Text = LocalizationService.Format("Uninstall {0}?", gameTitle);
         CopyLabelText.Text = copyLabel;
@@ -25,13 +26,6 @@ public partial class UninstallConfirmationWindow : Window
         DialogResult = false;
         e.Handled = true;
     }
-
-    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.OriginalSource is not FrameworkElement { TemplatedParent: Button }) DragMove();
-    }
-
-    private void Close_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
     private void Confirm_Click(object sender, RoutedEventArgs e) => DialogResult = true;
 }

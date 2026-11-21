@@ -59,6 +59,7 @@ public sealed class StoreAccountWindow : Window
         actions.Children.Add(cancel); actions.Children.Add(_reset); actions.Children.Add(_import); Grid.SetRow(actions, 2); grid.Children.Add(actions);
         _import.SetResourceReference(StyleProperty, "PrimaryButton"); _reset.SetResourceReference(StyleProperty, "SecondaryButton");
         Content = grid;
+        DialogWindowAppearance.UseTitleBar(this);
         Loaded += InitializeAsync; _import.Click += ImportAsync; _reset.Click += ResetAsync;
         _browser.OfficialPageCompleted += _ => RetryAfterSignIn();
         _browser.NavigationRejected += () =>

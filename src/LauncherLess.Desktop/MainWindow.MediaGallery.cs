@@ -364,16 +364,12 @@ public partial class MainWindow
         };
         viewer.SetResourceReference(Window.BackgroundProperty, "CanvasBrush");
         viewer.SetResourceReference(Window.ForegroundProperty, "TextBrush");
-        DialogWindowAppearance.Apply(viewer);
 
         var layout = new Grid { Margin = new Thickness(28) };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
-        var close = CreateGalleryViewerButton("MediaGalleryClose");
-        close.Click += (_, _) => viewer.Close();
-        DockPanel.SetDock(close, Dock.Right); header.Children.Add(close);
         var counter = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
         header.Children.Add(counter);
         layout.Children.Add(header);
@@ -391,6 +387,7 @@ public partial class MainWindow
         Grid.SetColumn(next, 2); controls.Children.Add(next);
         Grid.SetRow(controls, 2); layout.Children.Add(controls);
         viewer.Content = layout;
+        DialogWindowAppearance.UseTitleBar(viewer);
 
         var navigation = new MediaGalleryNavigation(entries.Count, initialIndex);
         void ShowCurrent()
@@ -424,7 +421,11 @@ public partial class MainWindow
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => element.Focus()));
             else Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => SelectedGameScroll.Focus()));
         };
-        viewer.Loaded += (_, _) => { ShowCurrent(); close.Focus(); };
+        viewer.Loaded += (_, _) =>
+        {
+            ShowCurrent();
+            (viewer.Template.FindName("DialogCloseButton", viewer) as Button)?.Focus();
+        };
         viewer.ShowDialog();
     }
 

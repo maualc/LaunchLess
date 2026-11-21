@@ -19,15 +19,10 @@ public sealed class SavedFiltersWindow : Window
         MaxWidth = area.Width; MaxHeight = area.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.CanResizeWithGrip;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
-        var root = new Grid { Margin = new Thickness(24) };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var header = DialogWindowAppearance.CreateHeader(Title, Close);
-        header.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed && e.OriginalSource is not Button) DragMove(); };
-        root.Children.Add(header);
         var panel = new StackPanel();
-        var scroll = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Grid.SetRow(scroll, 1); root.Children.Add(scroll); Content = root;
+        Content = new ScrollViewer { Content = panel, Margin = new Thickness(24), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        DialogWindowAppearance.UseTitleBar(this);
         var service = new ControllerLibraryService(store);
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
         status.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");

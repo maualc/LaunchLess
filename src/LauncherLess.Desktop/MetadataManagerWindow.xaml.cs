@@ -46,6 +46,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     public MetadataManagerWindow(LibraryStore store, GameMetadataService service, long? initialGameId = null, bool singleGame = false)
     {
         InitializeComponent();
+        DialogWindowAppearance.UseTitleBar(this);
         var workArea = SystemParameters.WorkArea;
         MaxWidth = Math.Max(1, workArea.Width);
         MaxHeight = Math.Max(1, workArea.Height);
@@ -653,8 +654,6 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     {
         _preview = null; PreviewItems.Clear(); PreviewSummary = string.Empty; OnPropertyChanged(nameof(CanApplyPreview));
     }
-
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {

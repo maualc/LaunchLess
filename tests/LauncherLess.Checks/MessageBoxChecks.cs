@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
+using System.Windows.Shell;
 using System.Windows.Threading;
 
 internal static partial class Program
@@ -31,13 +32,21 @@ internal static partial class Program
             }
             var browser = new Border();
             var popup = new Window { Owner = owner, Title = "Synthetic browser", Width = 400, Height = 300, ShowInTaskbar = false };
-            popup.Content = DialogWindowAppearance.BrowserSurface(browser, popup.Title, popup.Close);
-            DialogWindowAppearance.Apply(popup);
+            popup.Content = browser;
+            DialogWindowAppearance.UseTitleBar(popup);
             popup.Show(); popup.UpdateLayout();
-            Check(ReferenceEquals(((Grid)popup.Content).Children[1], browser) && popup.Owner == owner,
+            Check(ReferenceEquals(popup.Content, browser) && popup.Owner == owner,
                 "The browser popup retains its original view inside an owned themed window");
-            Descendants(popup).OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            VerifyAndCloseFromTitleBar(popup);
             Check(!popup.IsVisible, "The browser popup close control closes only its own window");
+
+            var prompt = new AppTextPromptWindow(owner, "Nickname", "Edit nickname", "Example", 40);
+            prompt.ContentRendered += (_, _) => VerifyAndCloseFromTitleBar(prompt);
+            Check(prompt.ShowDialog() != true && owner.IsVisible, "Closing the nickname prompt cancels input and keeps its owner open");
+
+            var category = new LauncherLess.Desktop.DeleteCategoryConfirmationWindow("Synthetic") { Owner = owner };
+            category.ContentRendered += (_, _) => VerifyAndCloseFromTitleBar(category);
+            Check(category.ShowDialog() != true, "Closing a destructive confirmation from the title bar does not confirm it");
             Console.WriteLine($"PASS: {_checks} application dialog checks.");
             return 0;
         }
@@ -71,7 +80,7 @@ internal static partial class Program
                 Check(controls.All(button => ReferenceEquals(button.FocusVisualStyle, ((Button)owner.Content).FocusVisualStyle)), "Dialog controls inherit reinforced focus: " + string.Join(", ", controls.Where(button => !ReferenceEquals(button.FocusVisualStyle, ((Button)owner.Content).FocusVisualStyle)).Select(button => button.Content)));
                 var heading = Descendants(window).OfType<TextBlock>().Single(text => text.Text == "Synthetic dialog");
                 DesktopAccessibilityService.Apply(owner, 125, false, true);
-                Check(Math.Abs(heading.FontSize - 28.75) < .01, "A secondary window follows accessibility changes while it is open");
+                Check(Math.Abs(heading.FontSize - 17.5) < .01, "A secondary window follows accessibility changes while it is open");
                 DesktopAccessibilityService.Apply(owner, 150, true, true);
                 if (buttons == AppDialogButtons.ReplaceMergeCancel)
                     Check(controls.Single(button => button.IsDefault).Content?.ToString() == LocalizationService.Translate("Cancelar"),
@@ -91,6 +100,15 @@ internal static partial class Program
             Check(observed && result == expected, $"The themed dialog returns {expected} in {languageName()}");
             Check(previousFocus is not null && ReferenceEquals(Keyboard.FocusedElement, previousFocus),
                 "Closing an application dialog restores the previous keyboard focus");
+        }
+        void VerifyAndCloseFromTitleBar(Window window)
+        {
+            var close = (Button)window.Template.FindName("DialogCloseButton", window);
+            Check(WindowChrome.GetWindowChrome(window) is { GlassFrameThickness: { Top: 0 } }
+                && WindowChrome.GetIsHitTestVisibleInChrome(close)
+                && close.TranslatePoint(new Point(), window).Y < ((FrameworkElement)window.Content).TranslatePoint(new Point(), window).Y,
+                "The close button is clickable in the themed title bar above the content");
+            ((RoutedCommand)close.Command).Execute(null, close);
         }
         static string languageName() => LocalizationService.CurrentCode;
     }

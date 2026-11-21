@@ -24,6 +24,7 @@ public partial class EpicAuthenticationWindow : Window
     public EpicAuthenticationWindow(EpicApiClient api, CancellationToken cancellationToken = default, Guid? attemptId = null, bool manualCode = false, bool changeAccount = false)
     {
         InitializeComponent();
+        DialogWindowAppearance.UseTitleBar(this);
         _authentication = new EpicAuthenticationService(api);
         _attemptId = attemptId ?? Guid.NewGuid();
         _changeAccount = changeAccount;

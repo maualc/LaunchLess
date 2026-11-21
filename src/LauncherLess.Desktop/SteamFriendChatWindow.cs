@@ -45,8 +45,8 @@ internal sealed class SteamFriendChatWindow : Window
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
         AutomationProperties.SetName(_chat, Title);
         SetStatus("FriendsSteamChatLoading");
-        Content = DialogWindowAppearance.BrowserSurface(surface, Title, Close);
-        DialogWindowAppearance.Apply(this);
+        Content = surface;
+        DialogWindowAppearance.UseTitleBar(this);
 
         PreviewKeyDown += (_, e) =>
         {

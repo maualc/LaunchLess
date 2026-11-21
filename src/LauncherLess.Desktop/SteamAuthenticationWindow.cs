@@ -77,6 +77,7 @@ public sealed class SteamAuthenticationWindow : Window
         Grid.SetRow(bottom, 2);
         grid.Children.Add(bottom);
         Content = grid;
+        DialogWindowAppearance.UseTitleBar(this);
 
         _browser.NavigationRejected += () => { if (!_closed) _status.Text = LocalizationService.Translate("Se bloqueó una página ajena al acceso oficial de Steam."); };
         _browser.Browser.NavigationCompleted += Browser_NavigationCompleted;

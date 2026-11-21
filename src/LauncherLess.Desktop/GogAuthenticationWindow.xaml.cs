@@ -15,6 +15,7 @@ public partial class GogAuthenticationWindow : Window
     public GogAuthenticationWindow()
     {
         InitializeComponent();
+        DialogWindowAppearance.UseTitleBar(this);
         _browser = new StoreWebViewHost("GOG", _profileId);
         Title = LocalizationService.Translate("Conectar GOG para descargas");
         StatusText.Text = LocalizationService.Translate("Inicia sesión en GOG para autorizar las descargas integradas.");

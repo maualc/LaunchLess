@@ -23,13 +23,7 @@
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <DockPanel Margin="0,0,0,18">
-      <Button DockPanel.Dock="Right" Content="{loc:Loc Key=T_aeccae342e4bd0a70ded}" Style="{StaticResource SecondaryButton}" Click="Close_Click" VerticalAlignment="Center" />
-      <StackPanel>
-        <TextBlock Text="{loc:Loc Key=T_d139afff716743ab3340}" FontSize="27" FontWeight="SemiBold" />
-        <TextBlock Text="{loc:Loc Key=T_e95d12757b351b9a5b3a}" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" />
-      </StackPanel>
-    </DockPanel>
+    <TextBlock Text="{loc:Loc Key=T_e95d12757b351b9a5b3a}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,18" />
 
     <Grid Grid.Row="1" Margin="0,0,0,14">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>

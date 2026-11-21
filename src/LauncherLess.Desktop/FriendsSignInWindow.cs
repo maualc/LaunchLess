@@ -56,6 +56,7 @@ internal sealed class FriendsSignInWindow : Window
         Grid.SetRow(cancel, 2);
         grid.Children.Add(cancel);
         Content = grid;
+        DialogWindowAppearance.UseTitleBar(this);
 
         _browser.AuthorizationRedirected += AuthorizationRedirected;
         _browser.NavigationRejected += () => { if (!_closed) _status.Text = LocalizationService.TranslateKey("FriendsSignInBlocked"); };

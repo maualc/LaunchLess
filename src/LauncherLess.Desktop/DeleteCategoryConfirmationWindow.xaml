@@ -4,55 +4,35 @@
         xmlns:loc="clr-namespace:LauncherLess.Desktop.Presentation"
         xmlns:automation="clr-namespace:System.Windows.Automation;assembly=PresentationCore"
         Title="{loc:Loc Key=T_a91d00879a3d42dfcab3}" Width="490" MinWidth="420" MaxWidth="600" SizeToContent="Height"
-        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
+        WindowStyle="None" ResizeMode="NoResize"
         Foreground="{DynamicResource TextBrush}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         FontFamily="Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True"
         automation:AutomationProperties.Name="{loc:Loc Key=T_a91d00879a3d42dfcab3}"
         Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown">
-  <Window.Resources>
-    <DropShadowEffect x:Key="DialogShadowEffect" BlurRadius="22" ShadowDepth="6" Opacity="0.35" Color="#000000" />
-  </Window.Resources>
-  <Grid Margin="14">
-    <Border Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-            CornerRadius="8" Effect="{DynamicResource DialogShadowEffect}">
-      <Grid Margin="22">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <Grid x:Name="TitleBar" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-          <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="17"
-                     FontWeight="SemiBold" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Width="30" Height="30" Padding="0" Style="{StaticResource SearchClearButton}"
-                  Click="Close_Click" ToolTip="{loc:Loc Key=T_aeccae342e4bd0a70ded}"
-                  automation:AutomationProperties.Name="{loc:Loc Key=T_aeccae342e4bd0a70ded}">
-            <Path Data="M0,0 L10,10 M10,0 L0,10" Width="10" Height="10"
-                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" />
-          </Button>
-        </Grid>
+  <Grid Margin="22">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
 
-        <Grid Grid.Row="1" Margin="0,18,0,0">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="50" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <Border Width="38" Height="38" CornerRadius="19" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5"
-                  VerticalAlignment="Top" Margin="0,2,12,0">
-            <Path Data="M4,5 C4,2 6,1 8,1 C11,1 12,3 12,5 C12,7 8,8 8,11 M8,14 L8,14.1"
-                  Width="14" Height="16" Stretch="Uniform" Fill="Transparent" Stroke="{DynamicResource AccentBrush}"
-                  StrokeThickness="1.6" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Border>
-          <TextBlock x:Name="ConfirmationMessage" Grid.Column="1" Margin="2,0,0,0" FontSize="14"
-                     TextWrapping="Wrap" VerticalAlignment="Center" automation:AutomationProperties.LiveSetting="Polite" />
-        </Grid>
+    <Grid Grid.Row="0" Margin="0,18,0,0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="50" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+      <Border Width="38" Height="38" CornerRadius="19" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5"
+              VerticalAlignment="Top" Margin="0,2,12,0">
+        <Path Data="M4,5 C4,2 6,1 8,1 C11,1 12,3 12,5 C12,7 8,8 8,11 M8,14 L8,14.1"
+              Width="14" Height="16" Stretch="Uniform" Fill="Transparent" Stroke="{DynamicResource AccentBrush}"
+              StrokeThickness="1.6" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
+      <TextBlock x:Name="ConfirmationMessage" Grid.Column="1" Margin="2,0,0,0" FontSize="14"
+                 TextWrapping="Wrap" VerticalAlignment="Center" automation:AutomationProperties.LiveSetting="Polite" />
+    </Grid>
 
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
-          <Button x:Name="CancelButton" Content="{loc:Loc Key=T_19766ed6ccb2f4a32778}" IsCancel="True"
-                  MinWidth="96" MinHeight="38" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" />
-          <Button x:Name="ConfirmButton" Content="{loc:Loc Key=T_640d6761c178f2ad81e2}" Click="Confirm_Click"
-                  MinWidth="96" MinHeight="38" Style="{StaticResource PrimaryButton}"
-                  automation:AutomationProperties.Name="{loc:Loc Key=T_640d6761c178f2ad81e2}" />
-        </StackPanel>
-      </Grid>
-    </Border>
+    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+      <Button x:Name="CancelButton" Content="{loc:Loc Key=T_19766ed6ccb2f4a32778}" IsCancel="True"
+              MinWidth="96" MinHeight="38" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" />
+      <Button x:Name="ConfirmButton" Content="{loc:Loc Key=T_640d6761c178f2ad81e2}" Click="Confirm_Click"
+              MinWidth="96" MinHeight="38" Style="{StaticResource PrimaryButton}"
+              automation:AutomationProperties.Name="{loc:Loc Key=T_640d6761c178f2ad81e2}" />
+    </StackPanel>
   </Grid>
 </Window>

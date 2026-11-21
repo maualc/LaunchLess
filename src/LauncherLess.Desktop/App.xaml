@@ -171,6 +171,29 @@
       </Style.Triggers>
     </Style>
 
+    <ControlTemplate x:Key="DialogWindowTemplate" TargetType="Window">
+      <AdornerDecorator>
+        <Grid Background="{TemplateBinding Background}">
+          <Grid.RowDefinitions><RowDefinition Height="36" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+          <Border Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+            <DockPanel>
+              <Button x:Name="DialogCloseButton" DockPanel.Dock="Right" Width="46" Height="35" Style="{StaticResource CloseWindowButton}"
+                      Command="{x:Static SystemCommands.CloseWindowCommand}">
+                <Path Data="M0,0 L10,10 M10,0 L0,10" Width="10" Height="10"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" />
+              </Button>
+              <TextBlock Text="{TemplateBinding Title}" Margin="14,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock"><Setter Property="FontSize" Value="14" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </DockPanel>
+          </Border>
+          <ContentPresenter Grid.Row="1" />
+        </Grid>
+      </AdornerDecorator>
+    </ControlTemplate>
+
     <Style x:Key="KeyboardFocus" TargetType="Control">
       <Setter Property="Template">
         <Setter.Value>
