@@ -1,16 +1,103 @@
+using LauncherLess.Desktop;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.ViewModels;
 using Microsoft.Data.Sqlite;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
 using System.Xml;
 
 internal static partial class Program
 {
+    private static async Task CheckDesktopNewsFeedSettingsAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.Store.SetPreferencesAsync(new Dictionary<string, string>
+        {
+            ["sync.enabled"] = "false",
+            ["offers.autoRefresh"] = "false",
+            ["news.rss.feedUrls"] = "",
+            [LocalizationService.PreferenceKey] = "es-ES",
+            ["desktop.accessibility.textScale"] = "150"
+        });
+        using var http = new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("<rss version='2.0'><channel><title>News</title></channel></rss>")
+        }));
+        var window = new MainWindow(library.DatabasePath)
+        {
+            ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000, Width = 1080, Height = 700
+        };
+        var vm = (MainViewModel)window.DataContext;
+        var serviceField = typeof(MainViewModel).GetField("_newsFeedService", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        ((NewsFeedService)serviceField.GetValue(vm)!).Dispose();
+        serviceField.SetValue(vm, new NewsFeedService(http));
+        window.Show();
+        try
+        {
+            await window.Initialization.WaitAsync(TimeSpan.FromSeconds(20));
+            var pages = (TabControl)window.FindName("MainPages");
+            pages.SelectedItem = window.FindName("SettingsTab");
+            var categories = (ListBox)window.FindName("SettingsCategoryList");
+            categories.SelectedItem = categories.Items.OfType<ListBoxItem>().First(item => Equals(item.Tag, "news"));
+            var followed = (ItemsControl)window.FindName("NewsFollowedFeeds");
+            var suggested = (ItemsControl)window.FindName("NewsSuggestedFeeds");
+            var input = (TextBox)window.FindName("NewsFeedAddressInput");
+            var add = (Button)window.FindName("NewsFeedAddButton");
+            var status = (TextBlock)window.FindName("NewsFeedEditStatus");
+            var empty = (TextBlock)window.FindName("NewsFeedsEmpty");
+            await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+
+            Button RowAction(ItemsControl list, int index)
+            {
+                var row = (ContentPresenter)list.ItemContainerGenerator.ContainerFromIndex(index);
+                return (Button)row.ContentTemplate.FindName("FeedAction", row);
+            }
+            static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+            Check(empty.IsVisible && !vm.CanRefreshNews && suggested.Items.Count == NewsFeedCatalog.For("es-ES").Count,
+                "News settings show an empty state and localized suggestions");
+            var first = NewsFeedCatalog.For("es-ES")[0];
+            var follow = RowAction(suggested, 0);
+            Check(AutomationProperties.GetName(follow).Contains(first.Name, StringComparison.Ordinal),
+                "The keyboard action identifies the suggested source");
+            Click(follow);
+            await WaitForUiAsync(() => followed.Items.Count == 1 && input.IsEnabled, TimeSpan.FromSeconds(5));
+            Check(!empty.IsVisible && suggested.Items.Count == NewsFeedCatalog.For("es-ES").Count - 1
+                && await library.Store.GetPreferenceAsync("news.rss.feedUrls") == first.Url,
+                "Following a suggested source saves it and moves it into the followed list");
+
+            input.Text = "file:///invalid";
+            Click(add);
+            Check(status.IsVisible && status.Text == LocalizationService.TranslateKey("NewsFeedInvalid") && followed.Items.Count == 1,
+                "Invalid URLs show a validation message by the address field");
+
+            input.Text = "https://one.example/rss\r\nhttps://two.example/atom";
+            Click(add);
+            await WaitForUiAsync(() => followed.Items.Count == 3 && input.Text.Length == 0, TimeSpan.FromSeconds(5));
+            Check((await library.Store.GetPreferenceAsync("news.rss.feedUrls"))?.Contains("https://two.example/atom", StringComparison.Ordinal) == true,
+                "Several pasted feed URLs are saved together");
+            await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+            Click(RowAction(followed, 0));
+            await WaitForUiAsync(() => followed.Items.Count == 2 && input.IsEnabled, TimeSpan.FromSeconds(5));
+            Check(suggested.Items.Count == NewsFeedCatalog.For("es-ES").Count
+                && !(await library.Store.GetPreferenceAsync("news.rss.feedUrls"))!.Contains(first.Url, StringComparison.Ordinal),
+                "Removing an existing source saves the change and makes the suggestion available again");
+        }
+        finally { window.Close(); }
+    }
+
     private static async Task RunDiscoveryNewsChecksAsync()
     {
         RunNewsParserChecks();

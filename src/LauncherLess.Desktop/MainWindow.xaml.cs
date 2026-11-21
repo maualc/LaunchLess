@@ -141,6 +141,7 @@ public partial class MainWindow : Window
         InitializeNotifications();
         _viewModel.MediaPolicy.Changed += MediaPolicy_Changed;
         _viewModel.MediaJobs.JobsChanged += MediaJobs_JobsChanged;
+        _viewModel.PropertyChanged += NewsFeedConfigurationChanged;
         _taskbarJumpList = new TaskbarJumpListService();
         _viewModel.DesktopQuickLaunchGames.CollectionChanged += DesktopQuickLaunchGames_CollectionChanged;
         RefreshTaskbarJumpList();
@@ -249,6 +250,7 @@ public partial class MainWindow : Window
                 _viewModel.DownloadScheduleRequested -= ViewModel_DownloadScheduleRequested;
                 _viewModel.PropertyChanged -= OffersViewModel_PropertyChanged;
                 _viewModel.PropertyChanged -= LibraryPresentation_PropertyChanged;
+                _viewModel.PropertyChanged -= NewsFeedConfigurationChanged;
                 DisposeGameHoverPreview();
                 DisposeMediaGallery();
                 _viewModel.MediaPolicy.Changed -= MediaPolicy_Changed;
@@ -1777,6 +1779,7 @@ public partial class MainWindow : Window
         _viewModel.RefreshLocalizedPresentation();
         _storefrontView.RefreshLocalization();
         RefreshDesktopCapturesNavigationLocalization();
+        if (NewsFeedSettingsPanel.IsVisible) RefreshDesktopNewsFeeds();
         if (IsLoaded) RefreshMediaJobsPresentation();
         if (IsLoaded && SettingsCategoryList.SelectedItem is ListBoxItem { Tag: "media" })
             _ = RefreshMediaInventoryAsync();

@@ -4415,7 +4415,15 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="OpenLinkedOfferGame" xml:space="preserve"><value>Open library details</value></data>
   <data name="LinkedOfferGameMissing" xml:space="preserve"><value>The linked game is no longer available in the library.</value></data>
   <data name="NewsSettingsTitle" xml:space="preserve"><value>News feeds</value></data>
-  <data name="NewsSettingsDescription" xml:space="preserve"><value>Follow up to twelve RSS or Atom feeds. Articles appear on Home and Player Profile; Console downloads their pictures only while image downloads are allowed.</value></data>
+  <data name="NewsSettingsDescription" xml:space="preserve"><value>Choose which sources appear in the news on Home and in Player Profile.</value></data>
+  <data name="DesktopNewsFollowing" xml:space="preserve"><value>Following</value></data>
+  <data name="DesktopNewsFeedCount" xml:space="preserve"><value>{0} of {1} feeds</value></data>
+  <data name="DesktopNewsEmpty" xml:space="preserve"><value>You aren’t following any feeds yet.</value></data>
+  <data name="DesktopNewsAddHelp" xml:space="preserve"><value>Paste an RSS or Atom feed URL. You can paste several URLs, one per line.</value></data>
+  <data name="DesktopNewsFollowNamed" xml:space="preserve"><value>Follow {0}</value></data>
+  <data name="DesktopNewsRemoveNamed" xml:space="preserve"><value>Remove {0}</value></data>
+  <data name="DesktopNewsAlreadyFollowing" xml:space="preserve"><value>You already follow these feeds.</value></data>
+  <data name="DesktopNewsSaveFailed" xml:space="preserve"><value>Feed changes could not be saved. Try again.</value></data>
   <data name="NewsFeedsLabel" xml:space="preserve"><value>Feed URLs</value></data>
   <data name="NewsFeedsHelp" xml:space="preserve"><value>Enter one HTTP or HTTPS URL per line. News is off until you add a feed.</value></data>
   <data name="NewsSaveFeeds" xml:space="preserve"><value>Save feeds</value></data>

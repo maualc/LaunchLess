@@ -2251,19 +2251,64 @@
                     </StackPanel>
                   </Border>
                 </StackPanel>
-                <StackPanel Tag="news" Visibility="Collapsed">
+                <StackPanel x:Name="NewsFeedSettingsPanel" Tag="news" Visibility="Collapsed" IsVisibleChanged="NewsFeedSettingsPanel_IsVisibleChanged">
+                  <StackPanel.Resources>
+                    <DataTemplate x:Key="DesktopNewsFeedRow">
+                      <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,9">
+                        <DockPanel LastChildFill="True">
+                          <Button x:Name="FeedAction" DockPanel.Dock="Right" Tag="{Binding}" Content="{Binding Action}"
+                                  AutomationProperties.Name="{Binding ActionName}" Click="NewsFeedRowAction_Click"
+                                  Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="14,0,0,0" VerticalAlignment="Center" />
+                          <StackPanel VerticalAlignment="Center" ToolTip="{Binding Url}">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+                          </StackPanel>
+                        </DockPanel>
+                      </Border>
+                    </DataTemplate>
+                  </StackPanel.Resources>
                   <TextBlock Text="{loc:Loc Key=NewsSettingsTitle}" FontSize="26" FontWeight="SemiBold" />
                   <TextBlock Text="{loc:Loc Key=NewsSettingsDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
-                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18">
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
                     <StackPanel>
-                      <TextBlock Text="{loc:Loc Key=NewsFeedsLabel}" FontWeight="SemiBold" Margin="0,0,0,6" />
-                      <TextBlock Text="{loc:Loc Key=NewsFeedsHelp}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,9" />
-                      <TextBox Text="{Binding NewsFeedUrlsText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" Height="116" MaxLength="10240" AutomationProperties.Name="{loc:Loc Key=NewsFeedsLabel}" />
-                      <TextBlock Text="{Binding NewsStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,0" />
-                      <WrapPanel Margin="0,10,0,0">
-                        <Button Content="{loc:Loc Key=NewsSaveFeeds}" Click="SaveNewsFeeds_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
-                        <Button Content="{loc:Loc Key=NewsRefresh}" Click="RefreshNews_Click" Style="{StaticResource SecondaryButton}" IsEnabled="{Binding CanRefreshNews}" />
-                      </WrapPanel>
+                      <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Content="{loc:Loc Key=NewsRefresh}" Click="RefreshNews_Click"
+                                Style="{StaticResource SecondaryButton}" IsEnabled="{Binding CanRefreshNews}" Margin="14,0,0,0" />
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Text="{loc:Loc Key=DesktopNewsFollowing}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock x:Name="NewsFeedCount" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </StackPanel>
+                      </DockPanel>
+                      <TextBlock x:Name="NewsFeedsEmpty" Text="{loc:Loc Key=DesktopNewsEmpty}" Foreground="{DynamicResource MutedBrush}"
+                                 TextWrapping="Wrap" Margin="0,0,0,6"
+                                 Visibility="{Binding HasItems, ElementName=NewsFollowedFeeds, Converter={StaticResource InverseBooleanToVisibility}}" />
+                      <ItemsControl x:Name="NewsFollowedFeeds" ItemTemplate="{StaticResource DesktopNewsFeedRow}" />
+                      <TextBlock Text="{Binding NewsStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                                 AutomationProperties.LiveSetting="Polite" Margin="0,6,0,0"
+                                 Visibility="{Binding HasNewsFeeds, Converter={StaticResource BooleanToVisibility}}" />
+                    </StackPanel>
+                  </Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=NewsFeedsAdd}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Text="{loc:Loc Key=DesktopNewsAddHelp}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,10" />
+                      <Grid x:Name="NewsFeedEntry">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBox x:Name="NewsFeedAddressInput" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 MinHeight="36" MaxHeight="108" MaxLength="24576" AutomationProperties.Name="{loc:Loc Key=NewsFeedsLabel}"
+                                 TextChanged="NewsFeedAddressInput_TextChanged" PreviewKeyDown="NewsFeedAddressInput_PreviewKeyDown" />
+                        <Button x:Name="NewsFeedAddButton" Grid.Column="1" Content="{loc:Loc Key=NewsFeedKeyboardSubmit}"
+                                Click="AddNewsFeed_Click" Style="{StaticResource PrimaryButton}" IsEnabled="False" Margin="8,0,0,0" VerticalAlignment="Top" />
+                      </Grid>
+                      <TextBlock x:Name="NewsFeedEditStatus" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"
+                                 AutomationProperties.LiveSetting="Polite" Margin="0,8,0,0" Visibility="Collapsed" />
+                    </StackPanel>
+                  </Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18"
+                          Visibility="{Binding HasItems, ElementName=NewsSuggestedFeeds, Converter={StaticResource BooleanToVisibility}}">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=NewsFeedsSuggested}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,10" />
+                      <ItemsControl x:Name="NewsSuggestedFeeds" ItemTemplate="{StaticResource DesktopNewsFeedRow}" />
                     </StackPanel>
                   </Border>
                 </StackPanel>

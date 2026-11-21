@@ -1,14 +1,22 @@
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.ViewModels;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace LauncherLess.Desktop;
 
 public partial class MainWindow
 {
+    private sealed record DesktopNewsFeedRow(string Url, string Name, string Description, string Action, string ActionName, bool IsFollowed);
+
+    private IReadOnlyList<string> _desktopNewsFeeds = [];
+    private bool _savingDesktopNewsFeeds;
+
     private void SurpriseInstalled_Click(object sender, RoutedEventArgs e) => SurpriseFromCurrentLibrary(SurpriseGameScope.Installed);
     private void SurpriseNoLocalSession_Click(object sender, RoutedEventArgs e) => SurpriseFromCurrentLibrary(SurpriseGameScope.NoLocalSession);
     private void SurpriseLibrary_Click(object sender, RoutedEventArgs e) => SurpriseFromCurrentLibrary(SurpriseGameScope.Library);
@@ -36,11 +44,157 @@ public partial class MainWindow
             _viewModel.SelectLibraryGameCommand.Execute(_viewModel.FindLibraryGame(game.Id) ?? game);
     }
 
-    private async void SaveNewsFeeds_Click(object sender, RoutedEventArgs e)
+    private void NewsFeedSettingsPanel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        try { await _viewModel.SaveNewsConfigurationAsync(_exitCancellation.Token); }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
+        if (e.NewValue is true && IsLoaded) RefreshDesktopNewsFeeds();
+    }
+
+    private void NewsFeedConfigurationChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(MainViewModel.NewsFeedUrlsText)) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            _ = Dispatcher.BeginInvoke(new Action(() => NewsFeedConfigurationChanged(sender, e)));
+            return;
+        }
+        if (NewsFeedSettingsPanel.IsVisible) RefreshDesktopNewsFeeds();
+    }
+
+    private void RefreshDesktopNewsFeeds()
+    {
+        try { _desktopNewsFeeds = NewsFeedService.ParseFeedUrls(_viewModel.NewsFeedUrlsText); }
+        catch (InvalidOperationException error)
+        {
+            _desktopNewsFeeds = [];
+            if (NewsFeedAddressInput.Text.Length == 0) NewsFeedAddressInput.Text = _viewModel.NewsFeedUrlsText;
+            ShowDesktopNewsFeedStatus(error.Message);
+        }
+        var followed = _desktopNewsFeeds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        NewsFeedCount.Text = LocalizationService.FormatKey("DesktopNewsFeedCount", followed.Count, NewsFeedService.MaximumFeeds);
+        NewsFollowedFeeds.ItemsSource = _desktopNewsFeeds.Select(url => CreateDesktopNewsFeedRow(url, NewsFeedCatalog.Find(url), true)).ToArray();
+        NewsSuggestedFeeds.ItemsSource = NewsFeedCatalog.For(LocalizationService.CurrentCode)
+            .Where(source => !followed.Contains(source.Url))
+            .Select(source => CreateDesktopNewsFeedRow(source.Url, source, false)).ToArray();
+        UpdateDesktopNewsFeedControls();
+    }
+
+    private static DesktopNewsFeedRow CreateDesktopNewsFeedRow(string url, NewsFeedSource? source, bool followed)
+    {
+        var name = NewsFeedCatalog.DisplayName(url);
+        var description = followed ? url : LocalizationService.TranslateKey(source?.Group switch
+        {
+            NewsFeedGroup.Official => "NewsGroupOfficial",
+            NewsFeedGroup.Esports => "NewsGroupEsports",
+            _ => "NewsGroupMedia"
+        });
+        var action = LocalizationService.TranslateKey(followed ? "NewsFeedRemove" : "NewsFeedFollow");
+        var actionName = LocalizationService.FormatKey(followed ? "DesktopNewsRemoveNamed" : "DesktopNewsFollowNamed", name);
+        return new(url, name, description, action, actionName, followed);
+    }
+
+    private void UpdateDesktopNewsFeedControls()
+    {
+        var canAdd = !_savingDesktopNewsFeeds && _desktopNewsFeeds.Count < NewsFeedService.MaximumFeeds;
+        NewsFollowedFeeds.IsEnabled = !_savingDesktopNewsFeeds;
+        NewsSuggestedFeeds.IsEnabled = canAdd;
+        NewsFeedEntry.IsEnabled = canAdd;
+        NewsFeedAddButton.IsEnabled = !string.IsNullOrWhiteSpace(NewsFeedAddressInput.Text);
+    }
+
+    private void NewsFeedAddressInput_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        UpdateDesktopNewsFeedControls();
+        ShowDesktopNewsFeedStatus("");
+    }
+
+    private async void NewsFeedAddressInput_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
+        e.Handled = true;
+        await AddDesktopNewsFeedsAsync();
+    }
+
+    private async void AddNewsFeed_Click(object sender, RoutedEventArgs e) => await AddDesktopNewsFeedsAsync();
+
+    private async Task AddDesktopNewsFeedsAsync()
+    {
+        if (_savingDesktopNewsFeeds || string.IsNullOrWhiteSpace(NewsFeedAddressInput.Text)) return;
+        try
+        {
+            var additions = NewsFeedService.ParseFeedUrls(NewsFeedAddressInput.Text);
+            var updated = NewsFeedService.ParseFeedUrls(string.Join(Environment.NewLine, _desktopNewsFeeds.Concat(additions)));
+            if (updated.Count == _desktopNewsFeeds.Count)
+            {
+                ShowDesktopNewsFeedStatus(LocalizationService.TranslateKey("DesktopNewsAlreadyFollowing"));
+                NewsFeedAddressInput.Focus();
+                return;
+            }
+            if (!await SaveDesktopNewsFeedsAsync(updated)) return;
+            NewsFeedAddressInput.Clear();
+            RestoreDesktopNewsFeedFocus();
+        }
+        catch (InvalidOperationException error)
+        {
+            ShowDesktopNewsFeedStatus(error.Message);
+            NewsFeedAddressInput.Focus();
+        }
+    }
+
+    private async void NewsFeedRowAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (_savingDesktopNewsFeeds || sender is not Button { Tag: DesktopNewsFeedRow row }) return;
+        var list = row.IsFollowed ? NewsFollowedFeeds : NewsSuggestedFeeds;
+        var index = list.Items.IndexOf(row);
+        var updated = row.IsFollowed
+            ? _desktopNewsFeeds.Where(url => !StringComparer.OrdinalIgnoreCase.Equals(url, row.Url))
+            : _desktopNewsFeeds.Append(row.Url);
+        if (!await SaveDesktopNewsFeedsAsync(updated)) return;
+        RestoreDesktopNewsFeedFocus(list, index);
+    }
+
+    private void RestoreDesktopNewsFeedFocus(ItemsControl? list = null, int index = 0)
+    {
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (!NewsFeedSettingsPanel.IsVisible) return;
+            if (list is { HasItems: true, IsEnabled: true }
+                && list.ItemContainerGenerator.ContainerFromIndex(Math.Clamp(index, 0, list.Items.Count - 1)) is ContentPresenter item
+                && item.ContentTemplate.FindName("FeedAction", item) is Button button)
+                button.Focus();
+            else if (NewsFeedAddressInput.IsEnabled) NewsFeedAddressInput.Focus();
+            else NewsFollowedFeeds.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        }, DispatcherPriority.Loaded);
+    }
+
+    private async Task<bool> SaveDesktopNewsFeedsAsync(IEnumerable<string> urls)
+    {
+        _savingDesktopNewsFeeds = true;
+        UpdateDesktopNewsFeedControls();
+        ShowDesktopNewsFeedStatus("");
+        try
+        {
+            await _viewModel.SetNewsFeedsAsync(urls, _exitCancellation.Token);
+            return true;
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { return false; }
+        catch (Exception)
+        {
+            ShowDesktopNewsFeedStatus(LocalizationService.TranslateKey("DesktopNewsSaveFailed"));
+            if (NewsFeedSettingsPanel.IsVisible) NewsFeedEditStatus.BringIntoView();
+            return false;
+        }
+        finally
+        {
+            _savingDesktopNewsFeeds = false;
+            UpdateDesktopNewsFeedControls();
+        }
+    }
+
+    private void ShowDesktopNewsFeedStatus(string message)
+    {
+        NewsFeedEditStatus.Text = message;
+        NewsFeedEditStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async void RefreshNews_Click(object sender, RoutedEventArgs e)

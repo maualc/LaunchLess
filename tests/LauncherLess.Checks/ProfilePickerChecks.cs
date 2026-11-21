@@ -15,7 +15,10 @@ using Microsoft.Data.Sqlite;
 
 internal static partial class Program
 {
-    private static int RunProfilePickerChecks()
+    private static int RunProfilePickerChecks() =>
+        RunDesktopSettingsChecks(CheckProfilePickerAndPalettesAsync, "profile picker");
+
+    private static int RunDesktopSettingsChecks(Func<Task> runChecks, string name)
     {
         Application? app = null;
         try
@@ -29,7 +32,7 @@ internal static partial class Program
             AppearancePaletteService.Apply(app.Resources, false, "charcoal", "neutral");
             LocalizationService.SetLanguage("es-ES");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = CheckProfilePickerAndPalettesAsync();
+            var task = runChecks();
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -37,7 +40,7 @@ internal static partial class Program
                 Dispatcher.PushFrame(frame);
             }
             task.GetAwaiter().GetResult();
-            Console.WriteLine($"PASS: {_checks} profile picker checks.");
+            Console.WriteLine($"PASS: {_checks} {name} checks.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }

@@ -72,7 +72,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(CanRefreshNews));
         }
     }
-    public bool CanRefreshNews => !IsRefreshingNews;
+    public bool CanRefreshNews => HasNewsFeeds && !IsRefreshingNews;
     public string NewsFeedUrlsText
     {
         get => _newsFeedUrlsText;
@@ -82,6 +82,7 @@ public sealed partial class MainViewModel
             _newsFeedUrlsText = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasNewsFeeds));
+            OnPropertyChanged(nameof(CanRefreshNews));
         }
     }
     public string NewsStatus => LocalizationService.TranslateKey(_newsStatusKey);
@@ -119,18 +120,7 @@ public sealed partial class MainViewModel
         }
     }
 
-    public async Task SaveNewsConfigurationAsync(CancellationToken cancellationToken = default)
-    {
-        var feeds = NewsFeedService.ParseFeedUrls(NewsFeedUrlsText);
-        var normalized = string.Join(Environment.NewLine, feeds);
-        await _store.SetPreferenceAsync(NewsFeedsPreferenceKey, normalized, cancellationToken);
-        _newsFeedsAreDefault = false;
-        NewsFeedUrlsText = normalized;
-        SetNewsStatus(feeds.Count == 0 ? "NewsAddFeeds" : "NewsFeedsSaved");
-        await RefreshNewsAsync(cancellationToken);
-    }
-
-    // Console follows and unfollows feeds one at a time: the list is saved at once and the articles are read in the background.
+    // Save the followed feeds together and refresh their articles in the background.
     public async Task SetNewsFeedsAsync(IEnumerable<string> urls, CancellationToken cancellationToken = default)
     {
         await LoadNewsConfigurationAsync(cancellationToken);

@@ -4415,7 +4415,15 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="OpenLinkedOfferGame" xml:space="preserve"><value>Abrir ficha de biblioteca</value></data>
   <data name="LinkedOfferGameMissing" xml:space="preserve"><value>El juego vinculado ya no está disponible en la biblioteca.</value></data>
   <data name="NewsSettingsTitle" xml:space="preserve"><value>Fuentes de noticias</value></data>
-  <data name="NewsSettingsDescription" xml:space="preserve"><value>Sigue hasta doce fuentes RSS o Atom. Los artículos aparecen en Inicio y Perfil del jugador; el modo consola descarga sus imágenes solo mientras las descargas de imágenes estén permitidas.</value></data>
+  <data name="NewsSettingsDescription" xml:space="preserve"><value>Elige qué fuentes aparecen en las noticias de Inicio y del perfil del jugador.</value></data>
+  <data name="DesktopNewsFollowing" xml:space="preserve"><value>Fuentes que sigues</value></data>
+  <data name="DesktopNewsFeedCount" xml:space="preserve"><value>{0} de {1} fuentes</value></data>
+  <data name="DesktopNewsEmpty" xml:space="preserve"><value>Todavía no sigues ninguna fuente.</value></data>
+  <data name="DesktopNewsAddHelp" xml:space="preserve"><value>Pega la dirección de una fuente RSS o Atom. Puedes pegar varias direcciones, una por línea.</value></data>
+  <data name="DesktopNewsFollowNamed" xml:space="preserve"><value>Seguir a {0}</value></data>
+  <data name="DesktopNewsRemoveNamed" xml:space="preserve"><value>Quitar {0}</value></data>
+  <data name="DesktopNewsAlreadyFollowing" xml:space="preserve"><value>Ya sigues estas fuentes.</value></data>
+  <data name="DesktopNewsSaveFailed" xml:space="preserve"><value>No se pudieron guardar los cambios en las fuentes. Inténtalo de nuevo.</value></data>
   <data name="NewsFeedsLabel" xml:space="preserve"><value>Direcciones de las fuentes</value></data>
   <data name="NewsFeedsHelp" xml:space="preserve"><value>Escribe una dirección HTTP o HTTPS por línea. Las noticias permanecen desactivadas hasta que añadas una fuente.</value></data>
   <data name="NewsSaveFeeds" xml:space="preserve"><value>Guardar fuentes</value></data>
