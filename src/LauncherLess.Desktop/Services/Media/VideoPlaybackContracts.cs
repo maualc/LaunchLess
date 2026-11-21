@@ -33,7 +33,8 @@ public sealed record VideoPlaybackHostCommand(
     double? PositionSeconds = null,
     double? Volume = null,
     bool? Muted = null,
-    string? StreamUri = null);
+    string? StreamUri = null,
+    bool? Autoplay = null);
 
 public sealed record VideoPlaybackPageEvent(
     string Type,

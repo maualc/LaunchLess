@@ -40,6 +40,7 @@ public sealed partial class VideoPlayerWindow : Window
     private readonly PreviewEndDetector _previewEndDetector = new();
     private readonly Stopwatch _previewClock = Stopwatch.StartNew();
     private bool _previewEnding;
+    private bool _autoplay = true;
     private readonly TextBlock _title = new() { FontSize = 20, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _stateLabel = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
     private readonly TextBlock _position = new() { MinWidth = 58, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right, FontSize = 13 };
@@ -314,12 +315,13 @@ public sealed partial class VideoPlayerWindow : Window
     }
 
     public async Task OpenAsync(IReadOnlyList<VideoPlaybackItem> playlist, int selectedIndex, bool muted = false,
-        double initialVolume = 1)
+        double initialVolume = 1, bool autoplay = true)
     {
         if (_disposed || playlist.Count == 0 || selectedIndex < 0 || selectedIndex >= playlist.Count) return;
         _playlist = playlist;
         _index = selectedIndex;
         _current = _playlist[_index];
+        _autoplay = autoplay;
         _muted = muted;
         _volumeValue = double.IsFinite(initialVolume) ? Math.Clamp(initialVolume, 0, 1) : 1;
         _startupFailureDetail = null;
@@ -347,7 +349,7 @@ public sealed partial class VideoPlayerWindow : Window
             var current = _current;
             if (_disposed || current is null || current.PlaybackId != _states.PlaybackId) return;
             PostCommand(new VideoPlaybackHostCommand("load", current.PlaybackId, current.DisplayName,
-                Volume: _volumeValue, Muted: _muted, StreamUri: current.StreamUri?.AbsoluteUri));
+                Volume: _volumeValue, Muted: _muted, StreamUri: current.StreamUri?.AbsoluteUri, Autoplay: _autoplay));
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception error)
@@ -355,6 +357,13 @@ public sealed partial class VideoPlayerWindow : Window
             _startupFailureDetail = error.ToString();
             ShowFailure(T("The player could not start. Check that WebView2 Runtime is installed."));
         }
+    }
+
+    internal void StartPreparedPlayback()
+    {
+        if (_autoplay || _disposed) return;
+        _autoplay = true;
+        if (_current is { } item) PostCommand(new VideoPlaybackHostCommand("play", item.PlaybackId));
     }
 
     private async Task EnsurePageAsync(CancellationToken cancellationToken)

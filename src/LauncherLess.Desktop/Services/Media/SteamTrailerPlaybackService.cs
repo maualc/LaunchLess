@@ -44,7 +44,7 @@ public sealed class SteamTrailerPlaybackService : IDisposable
         await FindCachedTrailerAsync(gameId, steamAppId, cancellationToken) is not null;
 
     public async Task<bool> PlayAsync(Game game, GameCopy? copy, Window owner, MediaRequestTrigger trigger,
-        bool preview, CancellationToken cancellationToken = default)
+        bool preview, CancellationToken cancellationToken = default, Task? startPlayback = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(game);
@@ -85,7 +85,7 @@ public sealed class SteamTrailerPlaybackService : IDisposable
                 var offlinePlaylist = await Task.Run(() =>
                     VideoPlaybackMediaResolver.CreatePlaylist(cached.Asset, [cached.Asset], out _, out _), request.Token);
                 if (offlinePlaylist.Count == 0) return false;
-                await _playback.PlayTrailerStreamAsync(offlinePlaylist, owner, preview, muted: preview, request.Token);
+                await _playback.PlayTrailerStreamAsync(offlinePlaylist, owner, preview, muted: preview, request.Token, startPlayback);
                 return true;
             }
 
@@ -112,7 +112,7 @@ public sealed class SteamTrailerPlaybackService : IDisposable
                 MediaNetworkOperation.Streaming, trigger, MediaWorkClass.HeavyMedia,
                 async (_, token) =>
                 {
-                    await _playback.PlayTrailerStreamAsync(playlist, owner, preview, muted: preview, token);
+                    await _playback.PlayTrailerStreamAsync(playlist, owner, preview, muted: preview, token, startPlayback);
                     return true;
                 }, request.Token);
             await ticket.Completion;

@@ -21,6 +21,7 @@ namespace LauncherLess.Desktop;
 public partial class MainWindow : ITrailerPreviewHost
 {
     private const double HoverCardWidth = 448, HoverMediaHeight = 252, HoverGap = 12, HoverEdge = 8;
+    private readonly DispatcherTimer _hoverPrepareTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer _hoverOpenTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _hoverCloseTimer = new() { Interval = TimeSpan.FromMilliseconds(260) };
     private readonly List<(GameMediaEntry Entry, ImageSource Picture)> _hoverShots = [];
@@ -34,28 +35,29 @@ public partial class MainWindow : ITrailerPreviewHost
     private FrameworkElement? _hoverPendingTarget, _hoverTarget;
     private Game? _hoverPendingGame, _hoverGame;
     private CancellationTokenSource? _hoverCancellation;
+    private TaskCompletionSource? _hoverReveal;
     private UIElement? _hoverTrailerSurface;
     private bool _hoverHasTrailer, _hoverNavigated, _hoverYouTube, _hoverSubscribed;
     private int _hoverIndex;
 
     private void InitializeGameHoverPreview()
     {
+        _hoverPrepareTimer.Tick += HoverPrepareTimer_Tick;
         _hoverOpenTimer.Tick += HoverOpenTimer_Tick;
         _hoverCloseTimer.Tick += HoverCloseTimer_Tick;
         PreviewMouseWheel += (_, _) => CloseGameHoverPreview();
         PreviewMouseDown += (_, e) =>
         {
-            if (_hoverCard is null || _hoverCard.IsMouseOver) return;
+            if (_hoverCard?.IsMouseOver == true) return;
             CloseGameHoverPreview();
         };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _hoverCard is not null) { CloseGameHoverPreview(); e.Handled = true; } };
-        Deactivated += (_, _) => { _hoverOpenTimer.Stop(); CloseGameHoverPreview(); };
+        Deactivated += (_, _) => CloseGameHoverPreview();
     }
 
     private void DisposeGameHoverPreview()
     {
-        _hoverOpenTimer.Stop();
-        _hoverCloseTimer.Stop();
+        _hoverPrepareTimer.Tick -= HoverPrepareTimer_Tick;
         _hoverOpenTimer.Tick -= HoverOpenTimer_Tick;
         _hoverCloseTimer.Tick -= HoverCloseTimer_Tick;
         CloseGameHoverPreview();
@@ -64,29 +66,45 @@ public partial class MainWindow : ITrailerPreviewHost
     private void GameCover_MouseEnter(object sender, MouseEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: Game game } target) return;
-        if (_hoverCard is not null && ReferenceEquals(_hoverTarget, target)) { _hoverCloseTimer.Stop(); return; }
+        if (ReferenceEquals(_hoverPendingTarget, target) && _hoverPendingGame?.Id == game.Id) return;
+        CancelPendingGameHover();
+        if (_hoverCard is not null && ReferenceEquals(_hoverTarget, target) && _hoverGame?.Id == game.Id)
+        {
+            _hoverCloseTimer.Stop();
+            return;
+        }
         _hoverPendingTarget = target;
         _hoverPendingGame = game;
-        _hoverOpenTimer.Stop();
+        _hoverPrepareTimer.Start();
         _hoverOpenTimer.Start();
     }
 
     private void GameCover_MouseLeave(object sender, MouseEventArgs e)
     {
-        if (ReferenceEquals(_hoverPendingTarget, sender))
-        {
-            _hoverOpenTimer.Stop();
-            _hoverPendingTarget = null;
-            _hoverPendingGame = null;
-        }
+        if (ReferenceEquals(_hoverPendingTarget, sender)) CancelPendingGameHover();
         if (_hoverCard is not null && ReferenceEquals(_hoverTarget, sender)) _hoverCloseTimer.Start();
+    }
+
+    private bool CanOpenPendingGameHover() =>
+        _hoverPendingTarget is { IsVisible: true, IsMouseOver: true, DataContext: Game game }
+        && _hoverPendingGame?.Id == game.Id && IsActive && !_exitCancellation.IsCancellationRequested;
+
+    private void HoverPrepareTimer_Tick(object? sender, EventArgs e)
+    {
+        _hoverPrepareTimer.Stop();
+        if (CanOpenPendingGameHover())
+            PrepareGameHoverPreview(_hoverPendingTarget!, _hoverPendingGame!);
+        else
+            CancelPendingGameHover();
     }
 
     private void HoverOpenTimer_Tick(object? sender, EventArgs e)
     {
         _hoverOpenTimer.Stop();
-        if (_hoverPendingTarget is not { IsVisible: true, IsMouseOver: true } target || _hoverPendingGame is not { } game
-            || !IsActive || _exitCancellation.IsCancellationRequested) return;
+        _hoverPrepareTimer.Stop();
+        if (!CanOpenPendingGameHover()) { CancelPendingGameHover(); return; }
+        var target = _hoverPendingTarget!;
+        var game = _hoverPendingGame!;
         _hoverPendingTarget = null;
         _hoverPendingGame = null;
         OpenGameHoverPreview(target, game);
@@ -96,12 +114,23 @@ public partial class MainWindow : ITrailerPreviewHost
     {
         _hoverCloseTimer.Stop();
         if (_hoverCard is null || _hoverCard.IsMouseOver || _hoverTarget?.IsMouseOver == true) return;
-        CloseGameHoverPreview();
+        CloseGameHoverCard();
     }
 
     private void OpenGameHoverPreview(FrameworkElement target, Game game)
     {
-        CloseGameHoverPreview();
+        if (!ReferenceEquals(_hoverTarget, target) || _hoverGame?.Id != game.Id)
+            PrepareGameHoverPreview(target, game);
+        if (_hoverCard is not { } card) return;
+        PlaceGameHoverCard(card, target);
+        card.IsHitTestVisible = true;
+        card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)));
+        _hoverReveal?.TrySetResult();
+    }
+
+    private void PrepareGameHoverPreview(FrameworkElement target, Game game)
+    {
+        CloseGameHoverCard();
         if (Content is not Grid root) return;
         if (_hoverLayer is null)
         {
@@ -117,13 +146,14 @@ public partial class MainWindow : ITrailerPreviewHost
         _hoverHasTrailer = _hoverNavigated = _hoverYouTube = false;
         _hoverIndex = 0;
         var card = _hoverCard = BuildGameHoverCard(game);
+        card.Opacity = 0;
+        card.IsHitTestVisible = false;
         _hoverLayer.Children.Add(card);
         PlaceGameHoverCard(card, target);
-        card.Opacity = 0;
-        card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)));
         ShowGameHoverItem();
 
         var cancellation = _hoverCancellation = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
+        var reveal = _hoverReveal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         if (_steamTrailerPlaybackService is { } playback && !_hoverSubscribed)
         {
             playback.PreviewVisibilityChanged += HoverTrailerVisibilityChanged;
@@ -132,12 +162,28 @@ public partial class MainWindow : ITrailerPreviewHost
         var copy = game.SourceCopies.FirstOrDefault(item => item.Store == "Steam" && !item.IsRetired)
             ?? game.SourceCopies.FirstOrDefault(item => !item.IsRetired);
         _ = LoadGameHoverScreenshotsAsync(game, copy, cancellation.Token);
-        _ = PlayGameHoverTrailerAsync(game, copy, cancellation.Token);
+        _ = PlayGameHoverTrailerAsync(game, copy, reveal.Task, cancellation.Token);
+    }
+
+    private void CancelPendingGameHover()
+    {
+        _hoverPrepareTimer.Stop();
+        _hoverOpenTimer.Stop();
+        _hoverPendingTarget = null;
+        _hoverPendingGame = null;
+        if (_hoverReveal?.Task.IsCompleted == false) CloseGameHoverCard();
     }
 
     private void CloseGameHoverPreview()
     {
+        CancelPendingGameHover();
+        CloseGameHoverCard();
+    }
+
+    private void CloseGameHoverCard()
+    {
         _hoverCloseTimer.Stop();
+        _hoverReveal = null;
         var cancellation = _hoverCancellation;
         _hoverCancellation = null;
         try { cancellation?.Cancel(); } catch (ObjectDisposedException) { }
@@ -188,7 +234,7 @@ public partial class MainWindow : ITrailerPreviewHost
         ShowGameHoverItem();
     }
 
-    private async Task PlayGameHoverTrailerAsync(Game game, GameCopy? copy, CancellationToken token)
+    private async Task PlayGameHoverTrailerAsync(Game game, GameCopy? copy, Task reveal, CancellationToken token)
     {
         var playback = _steamTrailerPlaybackService;
         if (playback is null) return;
@@ -200,18 +246,18 @@ public partial class MainWindow : ITrailerPreviewHost
             if (!canStream && (copy?.Store != "Steam" || !uint.TryParse(copy.ExternalId, out var steamAppId)
                 || !await playback.HasCachedTrailerAsync(game.Id, steamAppId.ToString(), token))) return;
             if (token.IsCancellationRequested) return;
-            var played = await playback.PlayAsync(game, copy, this, MediaRequestTrigger.Selection, preview: true, token);
-            if (!played && !token.IsCancellationRequested) await PlayGameHoverYouTubeTrailerAsync(game, copy, token);
+            var played = await playback.PlayAsync(game, copy, this, MediaRequestTrigger.Selection, preview: true, token, startPlayback: reveal);
+            if (!played && !token.IsCancellationRequested) await PlayGameHoverYouTubeTrailerAsync(game, copy, reveal, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (MediaPolicyDeniedException) { }
         catch (Exception)
         {
-            if (!token.IsCancellationRequested) await PlayGameHoverYouTubeTrailerAsync(game, copy, token);
+            if (!token.IsCancellationRequested) await PlayGameHoverYouTubeTrailerAsync(game, copy, reveal, token);
         }
     }
 
-    private async Task PlayGameHoverYouTubeTrailerAsync(Game game, GameCopy? copy, CancellationToken token)
+    private async Task PlayGameHoverYouTubeTrailerAsync(Game game, GameCopy? copy, Task reveal, CancellationToken token)
     {
         try
         {
@@ -222,7 +268,9 @@ public partial class MainWindow : ITrailerPreviewHost
             var candidates = await gallery.GetIgdbTrailerCandidatesAsync(game.Id, copy?.Id, MediaRequestTrigger.Selection, token);
             if (token.IsCancellationRequested || candidates.Count == 0) return;
             var selected = await embed.FindEmbeddableCandidateAsync(candidates, token);
-            if (token.IsCancellationRequested || selected is null || _hoverCard is null) return;
+            if (selected is null) return;
+            await reveal.WaitAsync(token);
+            if (token.IsCancellationRequested || _hoverCard is null) return;
             _hoverYouTube = true;
             if (await embed.PlayAsync(selected, _hoverTrailerHost, autoplay: true, token, muted: true) && !token.IsCancellationRequested)
                 SetGameHoverTrailer(true);

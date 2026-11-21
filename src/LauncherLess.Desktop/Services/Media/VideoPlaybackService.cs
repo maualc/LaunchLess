@@ -92,7 +92,7 @@ public sealed class VideoPlaybackService : IDisposable
     }
 
     public async Task PlayTrailerStreamAsync(IReadOnlyList<VideoPlaybackItem> playlist, Window owner,
-        bool preview, bool muted, CancellationToken cancellationToken)
+        bool preview, bool muted, CancellationToken cancellationToken, Task? startPlayback = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(playlist);
@@ -147,7 +147,8 @@ public sealed class VideoPlaybackService : IDisposable
                 closed.TrySetResult(true);
             };
             if (!_embeddedPreview) window.Show();
-            _ = window.OpenAsync(playlist, 0, muted, preview ? .35 : 1);
+            _ = window.OpenAsync(playlist, 0, muted, preview ? .35 : 1,
+                autoplay: startPlayback is null || startPlayback.IsCompletedSuccessfully);
         }, DispatcherPriority.Normal, cancellationToken);
 
         using var registration = cancellationToken.Register(() =>
@@ -162,7 +163,18 @@ public sealed class VideoPlaybackService : IDisposable
                 if (ReferenceEquals(_trailerWindow, window)) window.Close();
             }));
         });
-        try { await closed.Task.WaitAsync(cancellationToken); }
+        try
+        {
+            if (startPlayback is not null && await Task.WhenAny(startPlayback, closed.Task).WaitAsync(cancellationToken) == startPlayback)
+            {
+                await startPlayback;
+                await dispatcher.InvokeAsync(() =>
+                {
+                    if (window is not null && ReferenceEquals(_trailerWindow, window)) window.StartPreparedPlayback();
+                }, DispatcherPriority.Normal, cancellationToken);
+            }
+            await closed.Task.WaitAsync(cancellationToken);
+        }
         finally
         {
             if (cancellationToken.IsCancellationRequested && window is not null && ReferenceEquals(_trailerWindow, window))

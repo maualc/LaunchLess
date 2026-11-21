@@ -97,10 +97,33 @@ internal static partial class Program
             // ---- the preview beside a cover ----
             var cover = Descendants(window).OfType<Grid>().First(grid => grid.DataContext is Game && grid.IsVisible && grid.ActualHeight > 150);
             var game = (Game)cover.DataContext;
+            var prepareTimer = Field<DispatcherTimer>("_hoverPrepareTimer");
+            var openTimer = Field<DispatcherTimer>("_hoverOpenTimer");
+            Check(prepareTimer.Interval == TimeSpan.FromMilliseconds(500) && openTimer.Interval == TimeSpan.FromSeconds(2),
+                "La vista previa se prepara a los 500 ms y se muestra a los 2 segundos");
+            var prepare = typeof(MainWindow).GetMethod("PrepareGameHoverPreview", flags)!;
+            prepare.Invoke(window, [cover, game]);
+            var firstRequest = Field<CancellationTokenSource>("_hoverCancellation").Token;
+            typeof(MainWindow).GetMethod("CancelPendingGameHover", flags)!.Invoke(window, []);
+            Check(firstRequest.IsCancellationRequested && Field<Border?>("_hoverCard") is null && !openTimer.IsEnabled && !prepareTimer.IsEnabled,
+                "Cancelar el paso del ratón descarta la preparación y ambos temporizadores");
+
+            prepare.Invoke(window, [cover, game]);
+            var preparedCard = Field<Border>("_hoverCard");
+            var reveal = Field<TaskCompletionSource>("_hoverReveal").Task;
+            Check(preparedCard.Opacity == 0 && !preparedCard.IsHitTestVisible && !reveal.IsCompleted,
+                "El tráiler y las capturas se preparan con la vista previa oculta");
+            var playback = Field<object>("_videoPlaybackService");
+            var trailerWindow = playback.GetType().GetField("_trailerWindow", flags)!;
+            VideoPlayerWindow? Player() => (VideoPlayerWindow?)trailerWindow.GetValue(playback);
+            await WaitUntilAsync(() => Task.FromResult(Player() is { MediaRequestCount: >= 3 }), TimeSpan.FromSeconds(24));
+            Check(Player() is { PositionSeconds: < .1 } && preparedCard.Opacity == 0,
+                "Steam solicita el manifiesto y segmentos mientras el tráiler permanece al inicio y oculto");
             typeof(MainWindow).GetMethod("OpenGameHoverPreview", flags)!.Invoke(window, [cover, game]);
             await Task.Delay(400);
             var card = Field<Border?>("_hoverCard");
-            Check(card is { IsVisible: true }, "La vista previa se abre junto a la carátula");
+            Check(ReferenceEquals(card, preparedCard) && card is { IsVisible: true, IsHitTestVisible: true, Opacity: 1 } && reveal.IsCompletedSuccessfully,
+                "La vista previa se abre junto a la carátula y reproduce el tráiler preparado");
             var cardBounds = card!.TransformToAncestor(window).TransformBounds(new Rect(card.RenderSize));
             var coverBounds = cover.TransformToAncestor(window).TransformBounds(new Rect(cover.RenderSize));
             Check(cardBounds.Left >= coverBounds.Right || cardBounds.Right <= coverBounds.Left, "La vista previa no tapa la carátula");
