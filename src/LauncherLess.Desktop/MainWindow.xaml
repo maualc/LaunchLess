@@ -1247,9 +1247,39 @@
       <TabItem>
         <Grid>
           <Grid>
-            <ScrollViewer x:Name="LibraryHomeScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}">
-              <Grid x:Name="LibraryHomeContent" Margin="28,25,12,20">
-                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <ListBox x:Name="LibraryHomeItems"
+                     Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}"
+                     Background="Transparent" BorderThickness="0"
+                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                     AutomationProperties.Name="{loc:Loc Key=T_4c08a5d5feb22ce293c0}">
+              <ListBox.Template>
+                <ControlTemplate TargetType="ListBox">
+                  <ScrollViewer x:Name="LibraryHomeScroll" CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                ScrollChanged="LibraryHomeScroll_ScrollChanged">
+                    <ItemsPresenter />
+                  </ScrollViewer>
+                </ControlTemplate>
+              </ListBox.Template>
+              <ListBox.Resources>
+                <DataTemplate DataType="{x:Type viewModels:LibraryGridRow}">
+                  <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource LibraryGridCoverCard}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><layout:JustifiedCoverPanel MinimumItemWidth="{DynamicResource LibraryGridCoverWidth}" ItemSpacing="16" RowSpacing="20" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  </ItemsControl>
+                </DataTemplate>
+                <DataTemplate DataType="{x:Type models:Game}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LibraryListRow}" /></DataTemplate>
+              </ListBox.Resources>
+              <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                  <Setter Property="Focusable" Value="False" /><Setter Property="IsTabStop" Value="False" />
+                  <Setter Property="Template">
+                    <Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter Margin="28,0,12,0" /></ControlTemplate></Setter.Value>
+                  </Setter>
+                </Style>
+              </ListBox.ItemContainerStyle>
+              <ListBoxItem x:Name="LibraryHomeHeader" VirtualizingPanel.IsContainerVirtualizable="False">
+              <Grid Margin="0,25,0,0">
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <Grid Grid.Row="0" Margin="0,0,16,24">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                   <TextBlock Grid.Column="0" Text="{loc:Loc Key=T_0e59792926415d8aba0e}" FontSize="28" FontWeight="Light" VerticalAlignment="Center" Margin="0,0,18,0" />
@@ -1285,35 +1315,12 @@
                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="{Binding SelectedFilterLabel}" FontSize="19" /><TextBlock Text="{Binding Games.Count, StringFormat= ' ({0})'}" Foreground="{DynamicResource MutedBrush}" FontSize="19" /></StackPanel>
                 </DockPanel>
                 <Grid Grid.Row="3" Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}">
-                  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                   <Grid x:Name="LibraryListHeader" Grid.Row="0" Margin="10,0,26,7" Visibility="{Binding IsLibraryListView, Converter={StaticResource BooleanToVisibility}}">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="52" /><ColumnDefinition Width="3*" /><ColumnDefinition Width="1.35*" /><ColumnDefinition Width="1.35*" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="1" Text="{loc:Loc Key=T_4c08a5d5feb22ce293c0}" Foreground="{DynamicResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
                     <TextBlock Grid.Column="2" Text="{loc:Loc Key=T_40ddd75194c58b7e8bc0}" Foreground="{DynamicResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
                     <TextBlock Grid.Column="3" Text="{loc:Loc Key=T_a5a787f1e8a01c74c600}" Foreground="{DynamicResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
                   </Grid>
-                  <ListBox x:Name="LibraryGridItems" Grid.Row="1" ItemsSource="{Binding GalleryRows}" SizeChanged="LibraryGridItems_SizeChanged"
-                           PreviewMouseWheel="LibraryItems_PreviewMouseWheel"
-                           Visibility="{Binding IsLibraryGridView, Converter={StaticResource BooleanToVisibility}}" Height="{Binding RelativeSource={RelativeSource AncestorType=ScrollViewer}, Path=ViewportHeight}"
-                           Background="Transparent" BorderThickness="0" Padding="0"
-                           ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
-                           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
-                           AutomationProperties.Name="{loc:Loc Key=T_4c08a5d5feb22ce293c0}">
-                    <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
-                    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Background" Value="Transparent" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Focusable" Value="False" /><Setter Property="IsTabStop" Value="False" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" /></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate><DataTemplate DataType="{x:Type viewModels:LibraryGridRow}"><ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource LibraryGridCoverCard}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><layout:JustifiedCoverPanel MinimumItemWidth="{DynamicResource LibraryGridCoverWidth}" ItemSpacing="16" RowSpacing="20" /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></DataTemplate></ListBox.ItemTemplate>
-                  </ListBox>
-                  <ListBox x:Name="LibraryListItems" Grid.Row="1" ItemsSource="{Binding Games}" Visibility="{Binding IsLibraryListView, Converter={StaticResource BooleanToVisibility}}"
-                           PreviewMouseWheel="LibraryItems_PreviewMouseWheel"
-                           Height="{Binding RelativeSource={RelativeSource AncestorType=ScrollViewer}, Path=ViewportHeight}"
-                           Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                           ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
-                           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
-                           AutomationProperties.Name="{loc:Loc Key=T_4c08a5d5feb22ce293c0}">
-                    <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
-                    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Background" Value="Transparent" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Focusable" Value="False" /><Setter Property="IsTabStop" Value="False" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" /></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate><DataTemplate><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LibraryListRow}" /></DataTemplate></ListBox.ItemTemplate>
-                  </ListBox>
                 </Grid>
                 <StackPanel Grid.Row="3" Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}">
                   <TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" />
@@ -1349,7 +1356,8 @@
                   </Button>
                 </StackPanel>
                 </Grid>
-            </ScrollViewer>
+              </ListBoxItem>
+            </ListBox>
             <ScrollViewer x:Name="SelectedGameScroll" PreviewMouseWheel="SelectedGameScroll_PreviewMouseWheel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource InverseBooleanToVisibility}}">
               <StackPanel>
               <ContentControl x:Name="SelectedGameContent" Content="{Binding SelectedGame}" HorizontalContentAlignment="Stretch">

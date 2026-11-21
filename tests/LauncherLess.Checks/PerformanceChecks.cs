@@ -95,13 +95,18 @@ internal static partial class Program
 
                 await WaitForPerformanceConditionAsync(() => viewModel.GalleryColumns > 1,
                     TimeSpan.FromSeconds(5), "desktop grid column count");
-                var gallery = (ItemsControl)window.FindName("LibraryGridItems");
+                var gallery = (ItemsControl)window.FindName("LibraryHomeItems");
                 var galleryScroll = FindDescendant<ScrollViewer>(gallery)
                     ?? throw new InvalidOperationException("No se encontró el desplazamiento virtualizado de la galería.");
                 if (viewModel.GalleryRows.Sum(row => row.Games.Count) != gameCount)
                     throw new InvalidOperationException("Las filas de galería no contienen todos los juegos sintéticos.");
                 if (galleryScroll.ScrollableHeight <= 0)
                     throw new InvalidOperationException("La galería sintética no generó un recorrido desplazable.");
+                Check(ReferenceEquals(galleryScroll, window.LibraryHomeScroll)
+                    && Descendants(gallery).OfType<ScrollViewer>().Count(scroll => scroll.IsVisible
+                        && scroll.VerticalScrollBarVisibility is ScrollBarVisibility.Auto or ScrollBarVisibility.Visible
+                        && scroll.ComputedVerticalScrollBarVisibility == Visibility.Visible) == 1,
+                    "La cuadrícula tiene una única barra vertical para el encabezado y todas las filas");
 
                 var initialGalleryRows = viewModel.GalleryRows.Count;
                 var initialGridContainers = CountGeneratedContainers(gallery);
@@ -114,9 +119,9 @@ internal static partial class Program
                 viewModel.IsLibraryListView = true;
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 window.UpdateLayout();
-                var list = (ItemsControl)window.FindName("LibraryListItems");
-                var listScroll = FindDescendant<ScrollViewer>(list)
-                    ?? throw new InvalidOperationException("No se encontró el desplazamiento virtualizado de la lista.");
+                var list = gallery;
+                var listScroll = window.LibraryHomeScroll;
+                Check(ReferenceEquals(galleryScroll, listScroll), "La lista usa la misma barra de desplazamiento que la cuadrícula");
                 if (listScroll.ScrollableHeight <= 0)
                     throw new InvalidOperationException("La lista sintética no generó un recorrido desplazable.");
                 var initialListContainers = CountGeneratedContainers(list);

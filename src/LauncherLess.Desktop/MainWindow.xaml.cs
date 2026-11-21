@@ -15,6 +15,7 @@ using System.Windows.Navigation;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
@@ -27,6 +28,15 @@ public partial class MainWindow : Window
     private const double MaxConnectionContentWidth = 1200;
     private const double TwoColumnConnectionBreakpoint = 1000;
     private readonly MainViewModel _viewModel;
+    private readonly CollectionContainer _libraryGameRows = new();
+    internal ScrollViewer LibraryHomeScroll
+    {
+        get
+        {
+            LibraryHomeItems.ApplyTemplate();
+            return (ScrollViewer)LibraryHomeItems.Template.FindName("LibraryHomeScroll", LibraryHomeItems);
+        }
+    }
     private readonly SteamWebApiClient _steamApi;
     private readonly LibraryStore _store;
     private readonly TaskbarJumpListService _taskbarJumpList;
@@ -200,6 +210,10 @@ public partial class MainWindow : Window
         _viewModel.PropertyChanged += OffersViewModel_PropertyChanged;
         _viewModel.PropertyChanged += LibraryPresentation_PropertyChanged;
         DataContext = _viewModel;
+        // Keep the search controls alive while the game rows are recycled in the same viewport.
+        LibraryHomeItems.Items.Clear();
+        LibraryHomeItems.ItemsSource = new CompositeCollection { LibraryHomeHeader, _libraryGameRows };
+        UpdateLibraryGameRows();
         InitializeMediaGallery();
         InitializeGameHoverPreview();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; } };
@@ -860,6 +874,7 @@ public partial class MainWindow : Window
 
     private void LibraryPresentation_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(MainViewModel.IsLibraryListView) or nameof(MainViewModel.ShowShelf)) UpdateLibraryGameRows();
         if (!_libraryPresentationSettingsReady || _loadingSettings || _applyingLibraryPresentation) return;
         if (e.PropertyName is not (nameof(MainViewModel.CoverSizePreference) or nameof(MainViewModel.DensityPreference) or nameof(MainViewModel.CoverImageFit)
             or nameof(MainViewModel.ShowCardTitles) or nameof(MainViewModel.ShowCardStores) or nameof(MainViewModel.ShowCardPlaytime)
@@ -2127,6 +2142,8 @@ public partial class MainWindow : Window
         _viewModel.IsLibraryHome = true;
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
         {
+            LibraryHomeScroll.ScrollToTop();
+            LibraryHomeItems.UpdateLayout();
             LibrarySearchInput.Focus();
             LibrarySearchInput.SelectAll();
         }));
@@ -2142,29 +2159,21 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void LibraryItems_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    private void UpdateLibraryGameRows()
     {
-        if (e.Delta == 0 || sender is not DependencyObject list || FindDescendant<ScrollViewer>(list) is not { } inner) return;
-        if (e.Delta < 0 && LibraryHomeScroll.VerticalOffset + 0.5 < LibraryHomeScroll.ScrollableHeight)
-        {
-            LibraryHomeScroll.ScrollToVerticalOffset(Math.Min(LibraryHomeScroll.ScrollableHeight, LibraryHomeScroll.VerticalOffset - e.Delta));
-            e.Handled = true;
-        }
-        else if (e.Delta > 0 && inner.VerticalOffset <= 0.5 && LibraryHomeScroll.VerticalOffset > 0)
-        {
-            LibraryHomeScroll.ScrollToVerticalOffset(Math.Max(0, LibraryHomeScroll.VerticalOffset - e.Delta));
-            e.Handled = true;
-        }
+        _libraryGameRows.Collection = !_viewModel.ShowShelf ? null
+            : _viewModel.IsLibraryListView ? _viewModel.Games : _viewModel.GalleryRows;
     }
 
-    private void LibraryGridItems_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void LibraryHomeScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        UpdateLibraryGridColumns(e.NewSize.Width);
+        if (ReferenceEquals(sender, e.OriginalSource) && e.ViewportWidthChange != 0) UpdateLibraryGridColumns(e.ViewportWidth);
     }
 
     private void UpdateLibraryGridColumns(double width = 0)
     {
-        if (width <= 0) width = LibraryGridItems.ActualWidth;
+        if (width <= 0) width = LibraryHomeItems.Template.FindName("LibraryHomeScroll", LibraryHomeItems) is ScrollViewer scroll ? scroll.ViewportWidth : 0;
+        width -= 40; // Horizontal padding on each library row.
         if (width <= 0 || Application.Current.Resources["LibraryGridCoverWidth"] is not double minimumWidth) return;
         var columns = Math.Max(1, (int)Math.Floor((width + 16) / (minimumWidth + 16)));
         _viewModel.SetGalleryColumns(columns);

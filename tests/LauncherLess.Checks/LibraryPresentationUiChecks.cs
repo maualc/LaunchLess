@@ -333,7 +333,7 @@ internal static partial class Program
         SavePresentationImage(editor,"artifacts/library-presentation/media-provenance.png",1d);
         foreach (var scale in new[] { 1d,1.25,1.5 })
         {
-            vm.NavigateCommand.Execute(0); ((ScrollViewer)window.FindName("LibraryHomeScroll")).ScrollToTop();
+            vm.NavigateCommand.Execute(0); window.LibraryHomeScroll.ScrollToTop();
             await window.Dispatcher.InvokeAsync(() => { },DispatcherPriority.ApplicationIdle); window.UpdateLayout();
             SavePresentationImage((FrameworkElement)window.Content,$"artifacts/library-presentation/dark-library-{scale:0.00}.png",scale);
             for (var page = 1; page <= 2; page++)
@@ -353,7 +353,7 @@ internal static partial class Program
             window.WindowState = WindowState.Normal;
             window.Width = size.Item1; window.Height = size.Item2;
             vm.NavigateCommand.Execute(0);
-            ((ScrollViewer)window.FindName("LibraryHomeScroll")).ScrollToTop();
+            window.LibraryHomeScroll.ScrollToTop();
             sidebarToggleForRender.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, sidebarToggleForRender));
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             window.UpdateLayout();
