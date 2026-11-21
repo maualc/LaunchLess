@@ -8,8 +8,10 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using LauncherLess.Desktop;
+using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models.Friends;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Friends;
 using LauncherLess.Desktop.ViewModels;
 using Microsoft.Data.Sqlite;
@@ -19,7 +21,7 @@ internal static partial class Program
     // The friends panel of the desktop with synthetic friends of every platform: collapsed at the start, expanded, searched, and a
     // friend's card. Uses a temporary library and the avatars bundled with the app as the friends' pictures; no network.
     // PNGs go to work/friends/.
-    private static int RunFriendsUiChecks()
+    private static int RunFriendsUiChecks(bool signInOnly = false)
     {
         Application? app = null;
         try
@@ -33,7 +35,7 @@ internal static partial class Program
             AppearancePaletteService.Apply(app.Resources, false, "charcoal", "neutral");
             LocalizationService.SetLanguage("es-ES");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = CheckFriendsUiAsync();
+            var task = signInOnly ? CheckFriendsSignInAsync() : CheckFriendsUiAsync();
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -46,6 +48,40 @@ internal static partial class Program
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         finally { app?.Shutdown(); }
+    }
+
+    private static async Task CheckFriendsSignInAsync()
+    {
+        using var library = new TemporaryLibrary();
+        var originalRoot = AppDataPaths.ProfileDataRoot;
+        AppDataPaths.ProfileDataRoot = library.Root;
+        try
+        {
+            var redirect = typeof(FriendsSignInWindow).GetMethod("AuthorizationRedirected", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var callback = new Uri("https://example.invalid/return");
+            foreach (var provider in new[] { FriendProviders.Xbox, FriendProviders.PlayStation })
+            {
+                foreach (var authorized in new[] { false, true })
+                {
+                    // An invalid initial page keeps this window test independent of the provider and WebView2 runtime.
+                    var window = new FriendsSignInWindow(provider, new Uri("https://example.invalid/"), _ => false) { ShowInTaskbar = false };
+                    var browser = ((Grid)window.Content).Children.OfType<StoreWebViewHost>().Single();
+                    Directory.CreateDirectory(browser.ProfilePath);
+                    window.ContentRendered += (_, _) =>
+                    {
+                        if (authorized) redirect.Invoke(window, [callback]);
+                        else window.Close();
+                    };
+                    var action = authorized ? "Confirmar" : "Cancelar";
+                    Check(window.ShowDialog() == authorized && window.AuthorizationCallback == (authorized ? callback : null),
+                        $"{action} el acceso de {provider} devuelve el resultado del diálogo");
+
+                    for (var attempt = 0; attempt < 50 && Directory.Exists(browser.ProfilePath); attempt++) await Task.Delay(100);
+                    Check(!Directory.Exists(browser.ProfilePath), $"{action} el acceso de {provider} borra su perfil web temporal");
+                }
+            }
+        }
+        finally { AppDataPaths.ProfileDataRoot = originalRoot; }
     }
 
     private sealed record SyntheticFriend(string Provider, string Id, string Name, string Avatar, FriendAvailability State, string? Game = null, string? GameId = null,

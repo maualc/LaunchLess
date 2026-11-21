@@ -14,12 +14,11 @@ namespace LauncherLess.Desktop;
 /// </summary>
 internal sealed class FriendsSignInWindow : Window
 {
-    private readonly string _profileId = "friends-sign-in-" + Guid.NewGuid().ToString("N");
-    private readonly string _provider;
     private readonly Uri _loginUri;
     private readonly Func<Uri, bool> _isCallback;
     private readonly StoreWebViewHost _browser;
     private readonly TextBlock _status;
+    private Task? _browserInitialization;
     private bool _closed;
 
     public string? AuthorizationCode { get; private set; }
@@ -28,7 +27,6 @@ internal sealed class FriendsSignInWindow : Window
 
     public FriendsSignInWindow(string provider, Uri loginUri, Func<Uri, bool> isCallback)
     {
-        _provider = provider;
         _loginUri = loginUri;
         _isCallback = isCallback;
         var name = Services.Friends.FriendProviders.DisplayName(provider);
@@ -46,7 +44,7 @@ internal sealed class FriendsSignInWindow : Window
         _status = new TextBlock { Text = LocalizationService.FormatKey("FriendsSignInHint", name), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 2, 12) };
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
         grid.Children.Add(_status);
-        _browser = new StoreWebViewHost(provider, _profileId);
+        _browser = new StoreWebViewHost(provider, "friends-sign-in-" + Guid.NewGuid().ToString("N"));
         Grid.SetRow(_browser, 1);
         grid.Children.Add(_browser);
         var cancel = new Button
@@ -62,22 +60,36 @@ internal sealed class FriendsSignInWindow : Window
         _browser.AuthorizationRedirected += AuthorizationRedirected;
         _browser.NavigationRejected += () => { if (!_closed) _status.Text = LocalizationService.TranslateKey("FriendsSignInBlocked"); };
         if (provider == Services.Friends.FriendProviders.PlayStation) _browser.OfficialPageCompleted += core => _ = ReadSessionCookieAsync(core);
-        Loaded += InitializeBrowser;
-        Closed += (_, _) => { _closed = true; _browser.Dispose(); WebProfileLifetime.Retire(_provider, _profileId); };
+        Loaded += (_, _) => _browserInitialization ??= InitializeBrowserAsync();
+        Closed += async (_, _) =>
+        {
+            _closed = true;
+            _browser.Dispose();
+            // WebView2 may still be creating the temporary profile when the window closes.
+            if (_browserInitialization is not null) await _browserInitialization;
+            await WebProfileLifetime.RetirePathAsync(_browser.ProfilePath);
+        };
     }
 
-    private async void InitializeBrowser(object sender, RoutedEventArgs e)
+    private async Task InitializeBrowserAsync()
     {
         try { await _browser.InitializeAsync(_loginUri, _isCallback, null, CancellationToken.None, clearSession: true); }
-        catch (Exception) when (!_closed) { _status.Text = LocalizationService.TranslateKey("FriendsSignInFailedToOpen"); }
+        catch (Exception)
+        {
+            if (!_closed) _status.Text = LocalizationService.TranslateKey("FriendsSignInFailedToOpen");
+        }
     }
 
     private void AuthorizationRedirected(Uri uri)
     {
-        if (_closed || DialogResult is not null) return;
-        AuthorizationCallback = uri;
-        _status.Text = LocalizationService.TranslateKey("FriendsSignInSaving");
-        DialogResult = true;
+        // Let the navigation callback return before closing the dialog and disposing WebView2.
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (_closed || DialogResult is not null) return;
+            AuthorizationCallback = uri;
+            _status.Text = LocalizationService.TranslateKey("FriendsSignInSaving");
+            DialogResult = true;
+        });
     }
 
     // Once signed in, sony.com keeps its session in a cookie; with it the sign-in can finish even when the page does not hand

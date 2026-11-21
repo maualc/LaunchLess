@@ -37,6 +37,7 @@ internal static partial class Program
         if (args.Contains("--desktop-hover")) return RunDesktopHoverPreviewChecks();
         if (args.Contains("--friends")) return RunFriendsChecks();
         if (args.Contains("--friends-ui")) return RunFriendsUiChecks();
+        if (args.Contains("--friends-sign-in")) return RunFriendsUiChecks(signInOnly: true);
         if (args.Contains("--friends-console")) return RunFriendsConsoleChecks();
         if (args.Contains("--friends-live")) return RunFriendsLiveChecks();
         if (args.Contains("--console-input")) return RunConsoleInputChecks();
