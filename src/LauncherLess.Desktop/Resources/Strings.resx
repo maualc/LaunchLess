@@ -5049,6 +5049,10 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsOpenGame" xml:space="preserve"><value>See {0} in the library</value></data>
   <data name="FriendsOpenChat" xml:space="preserve"><value>Open the chat</value></data>
   <data name="FriendsOpenChatOn" xml:space="preserve"><value>Open the chat in {0}</value></data>
+  <data name="FriendsSteamChatTitle" xml:space="preserve"><value>Steam chat with {0}</value></data>
+  <data name="FriendsSteamChatLoading" xml:space="preserve"><value>Opening Steam Chat…</value></data>
+  <data name="FriendsSteamChatSignIn" xml:space="preserve"><value>Sign in to Steam from Settings → Connections with the account that imported this friend, then reopen the chat.</value></data>
+  <data name="FriendsSteamChatUnavailable" xml:space="preserve"><value>Steam Chat could not load. Close this window and try again.</value></data>
   <data name="FriendsOpenProfileShort" xml:space="preserve"><value>Open the profile</value></data>
   <data name="FriendsOpenProfile" xml:space="preserve"><value>Open the profile on {0}</value></data>
   <data name="FriendsSeparateShort" xml:space="preserve"><value>Separate this account</value></data>

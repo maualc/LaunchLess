@@ -1,5 +1,7 @@
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Friends;
+using LauncherLess.Desktop.Models.Friends;
 using System.Net.Http;
 
 namespace LauncherLess.Desktop.ViewModels;
@@ -10,6 +12,18 @@ public sealed partial class MainViewModel
     private static readonly HttpClient FriendsHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     public FriendsService Friends { get; private set; } = null!;
+
+    internal async Task<SteamWebSessionCandidate?> GetSteamFriendChatSessionAsync(FriendAccountEntry friend, CancellationToken ct)
+    {
+        var session = await _steamWebSessions.GetAsync(ct);
+        if (session is null || friend.Provider != FriendProviders.Steam || friend.ExternalId == session.AccountId)
+            return null;
+
+        var people = await _store.GetFriendPeopleAsync(ct);
+        return people.SelectMany(person => person.Accounts).Any(account => account.Id == friend.AccountId
+            && account.Provider == FriendProviders.Steam && account.ExternalId == friend.ExternalId
+            && account.OwnerAccountId == session.AccountId) ? session : null;
+    }
 
     /// <summary>The friends playing the selected game right now, for its page.</summary>
     public System.Collections.ObjectModel.ObservableCollection<Models.Friends.FriendEntry> SelectedGameFriendsPlaying { get; } = [];

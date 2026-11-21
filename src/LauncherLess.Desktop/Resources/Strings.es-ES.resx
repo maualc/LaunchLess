@@ -5049,6 +5049,10 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="FriendsOpenGame" xml:space="preserve"><value>Ver {0} en la biblioteca</value></data>
   <data name="FriendsOpenChat" xml:space="preserve"><value>Abrir el chat</value></data>
   <data name="FriendsOpenChatOn" xml:space="preserve"><value>Abrir el chat en {0}</value></data>
+  <data name="FriendsSteamChatTitle" xml:space="preserve"><value>Chat de Steam con {0}</value></data>
+  <data name="FriendsSteamChatLoading" xml:space="preserve"><value>Abriendo el chat de Steam…</value></data>
+  <data name="FriendsSteamChatSignIn" xml:space="preserve"><value>Inicia sesión en Steam desde Ajustes → Conexiones con la cuenta que importó a este amigo y vuelve a abrir el chat.</value></data>
+  <data name="FriendsSteamChatUnavailable" xml:space="preserve"><value>No se pudo cargar el chat de Steam. Cierra esta ventana e inténtalo de nuevo.</value></data>
   <data name="FriendsOpenProfileShort" xml:space="preserve"><value>Abrir el perfil</value></data>
   <data name="FriendsOpenProfile" xml:space="preserve"><value>Abrir el perfil en {0}</value></data>
   <data name="FriendsSeparateShort" xml:space="preserve"><value>Separar esta cuenta</value></data>

@@ -13,15 +13,18 @@ using LauncherLess.Desktop.Models.Friends;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Friends;
+using LauncherLess.Desktop.Services.Storefronts;
 using LauncherLess.Desktop.ViewModels;
 using Microsoft.Data.Sqlite;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
 
 internal static partial class Program
 {
     // The friends panel of the desktop with synthetic friends of every platform: collapsed at the start, expanded, searched, and a
     // friend's card. Uses a temporary library and the avatars bundled with the app as the friends' pictures; no network.
     // PNGs go to work/friends/.
-    private static int RunFriendsUiChecks(bool signInOnly = false)
+    private static int RunFriendsUiChecks(bool signInOnly = false, bool steamChatOnly = false)
     {
         Application? app = null;
         try
@@ -35,7 +38,7 @@ internal static partial class Program
             AppearancePaletteService.Apply(app.Resources, false, "charcoal", "neutral");
             LocalizationService.SetLanguage("es-ES");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = signInOnly ? CheckFriendsSignInAsync() : CheckFriendsUiAsync();
+            var task = steamChatOnly ? CheckSteamFriendChatAsync() : signInOnly ? CheckFriendsSignInAsync() : CheckFriendsUiAsync();
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -48,6 +51,99 @@ internal static partial class Program
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         finally { app?.Shutdown(); }
+    }
+
+    private static async Task CheckSteamFriendChatAsync()
+    {
+        using var library = new TemporaryLibrary();
+        using var steam = new SteamWebApiClient();
+        await library.Store.InitializeAsync();
+        var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store), new SteamIntegrationService(library.Store, steam),
+            new SteamCredentialStore(library.Store), library.DatabasePath);
+        const string ownerId = "76561198000000001";
+        const string friendId = "76561198000000002";
+        const string profile = "synthetic-chat";
+        const string provider = FriendProviders.Steam;
+        var originalRoot = AppDataPaths.ProfileDataRoot;
+        var owner = new Window { ShowInTaskbar = false, Width = 400, Height = 300 };
+        try
+        {
+            AppDataPaths.ProfileDataRoot = library.Root;
+            await library.Store.ApplyFriendListAsync(provider, ownerId, [new(provider, friendId, "Amigo de prueba")]);
+            var stored = (await library.Store.GetFriendPeopleAsync()).Single().Accounts.Single();
+            var friend = new FriendAccountEntry(stored.Id, provider, provider, stored.DisplayName, friendId, null, FriendAvailability.Online,
+                "", null, null, null, FriendProviders.ChatUri(provider, friendId), false);
+            Check(await vm.GetSteamFriendChatSessionAsync(friend, default) is null, "El chat requiere una sesión web");
+            var sessions = new SteamWebSessionStore(library.Store);
+            await sessions.SaveAsync(new SteamWebSessionValidation(new("76561198000000003", "", "synthetic-web-token-123456", profile), []));
+            Check(await vm.GetSteamFriendChatSessionAsync(friend, default) is null, "Una sesión de otra cuenta no abre este chat");
+            await sessions.SaveAsync(new SteamWebSessionValidation(new(ownerId, "", "synthetic-web-token-123456", profile), []));
+            Directory.CreateDirectory(StorefrontSessionManager.ProfilePath(provider, profile));
+            owner.Show();
+            var window = new SteamFriendChatWindow(owner, vm, friend);
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var opener = (WebView2)typeof(SteamFriendChatWindow).GetField("_opener", flags)!.GetValue(window)!;
+            var chat = (WebView2)typeof(SteamFriendChatWindow).GetField("_chat", flags)!.GetValue(window)!;
+            opener.CoreWebView2InitializationCompleted += (_, e) =>
+            {
+                if (!e.IsSuccess) return;
+                var cookies = opener.CoreWebView2.CookieManager;
+                var cookie = cookies.CreateCookie("steamLoginSecure", ownerId + "%7C%7Csynthetic", "steamcommunity.com", "/");
+                cookie.IsSecure = true;
+                cookies.AddOrUpdateCookie(cookie);
+                MockPage(opener.CoreWebView2, """
+                    <script>
+                    function OpenFriendChatInWebChat(steamid, accountid) {
+                        const popup = window.open('', 'SteamWebChat');
+                        window.addEventListener('message', e => {
+                            if (e.source === popup && e.data === 'FriendsUIReady')
+                                popup.postMessage({steamid, accountid}, location.origin);
+                        });
+                        popup.location.href = '/chat/';
+                    }
+                    </script>
+                    """);
+            };
+            chat.CoreWebView2InitializationCompleted += (_, e) =>
+            {
+                if (e.IsSuccess) MockPage(chat.CoreWebView2, """
+                    <output id="contact"></output>
+                    <script>
+                    window.addEventListener('message', e => {
+                        document.getElementById('contact').textContent = e.data.steamid + ':' + e.data.accountid;
+                    });
+                    window.opener.postMessage('FriendsUIReady', location.origin);
+                    </script>
+                    """);
+            };
+            try
+            {
+                window.Show();
+                var recipient = "";
+                for (var attempt = 0; attempt < 100 && recipient != $"\"{friendId}:39734274\""; attempt++)
+                {
+                    await Task.Delay(100);
+                    if (chat.IsVisible && chat.CoreWebView2 is { } core)
+                        recipient = await core.ExecuteScriptAsync("document.querySelector('#contact')?.textContent");
+                }
+                Check(recipient == $"\"{friendId}:39734274\"", "Steam Web Chat recibe el contacto correcto a través de FriendsUIReady");
+            }
+            finally { window.Close(); }
+        }
+        finally
+        {
+            owner.Close();
+            await WebProfileLifetime.RetireAsync(provider, profile);
+            AppDataPaths.ProfileDataRoot = originalRoot;
+        }
+
+        static void MockPage(CoreWebView2 browser, string html)
+        {
+            browser.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
+            browser.WebResourceRequested += (_, e) =>
+                e.Response = browser.Environment.CreateWebResourceResponse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(html)),
+                    200, "OK", "Content-Type: text/html; charset=utf-8");
+        }
     }
 
     private static async Task CheckFriendsSignInAsync()

@@ -297,7 +297,20 @@ public partial class MainWindow
 
     private void FriendDetailChat_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: FriendAccountEntry { ChatUri: { } chat } }) OpenFriendAddress(chat);
+        if (sender is FrameworkElement { Tag: FriendAccountEntry account }) OpenFriendChat(account);
+    }
+
+    private void OpenFriendChat(FriendAccountEntry account)
+    {
+        if (account.ChatUri is not { } chat) return;
+        if (account.Provider != FriendProviders.Steam)
+        {
+            OpenFriendAddress(chat);
+            return;
+        }
+
+        FriendDetailPopup.IsOpen = false;
+        new SteamFriendChatWindow(this, _viewModel, account).ShowDialog();
     }
 
     private void FriendDetailProfile_Click(object sender, RoutedEventArgs e)
@@ -388,10 +401,10 @@ public partial class MainWindow
         menu.Items.Add(new Separator());
         foreach (var account in friend.Accounts)
         {
-            if (account.ChatUri is { } chat)
+            if (account.ChatUri is not null)
             {
                 var item = new MenuItem { Header = LocalizationService.FormatKey("FriendsOpenChatOn", account.ProviderName) };
-                item.Click += (_, _) => OpenFriendAddress(chat);
+                item.Click += (_, _) => OpenFriendChat(account);
                 menu.Items.Add(item);
             }
             if (account.ProfileUri is { } profile)
