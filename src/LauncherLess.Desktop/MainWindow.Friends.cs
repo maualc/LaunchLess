@@ -43,13 +43,13 @@ public partial class MainWindow
         SetDesktopFriendsExpanded(false);
     }
 
-    private async Task StartFriendsAsync(CancellationToken ct)
+    private async Task StartFriendsAsync(CancellationToken ct, bool waitForInitialRefresh)
     {
         _friendsNotify = await _store.GetPreferenceAsync(FriendsNotificationPreference, ct) == "true";
         _loadingFriendsSettings = true;
         FriendsNotificationsToggle.IsChecked = _friendsNotify;
         _loadingFriendsSettings = false;
-        await _viewModel.Friends.StartAsync(ct);
+        await _viewModel.Friends.StartAsync(ct, waitForInitialRefresh);
         UpdateFriendsActivity();
     }
 

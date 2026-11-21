@@ -303,7 +303,7 @@ public partial class MainWindow : Window
         await _viewModel.InitializeDownloadsAsync(ct);
         ct.ThrowIfCancellationRequested();
         await _storefrontSessions.InitializeAsync(ct);
-        await StartFriendsAsync(ct);
+        await StartFriendsAsync(ct, waitForInitialRefresh: loadBeforePresenting);
         if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapMissingOfferSourcesAsync();
         await LoadSettingsControlsAsync();
         ct.ThrowIfCancellationRequested();

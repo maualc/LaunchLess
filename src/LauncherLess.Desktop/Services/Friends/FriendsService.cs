@@ -128,8 +128,8 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
 
     public IFriendSource? Source(string provider) => _sources.GetValueOrDefault(provider);
 
-    /// <summary>Shows what the library keeps right away, then reads the platforms.</summary>
-    public async Task StartAsync(CancellationToken ct = default)
+    /// <summary>Loads the saved friends and optionally waits for the first platform refresh before presentation.</summary>
+    public async Task StartAsync(CancellationToken ct = default, bool waitForInitialRefresh = false)
     {
         if (_started) return;
         _started = true;
@@ -139,7 +139,11 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
         _links = await _store.GetFriendGameLinksAsync(ct);
         Rebuild();
         _timer.Start();
-        if (_active) _ = RefreshSafelyAsync(FriendReadMode.Full);
+        if (_active || waitForInitialRefresh)
+        {
+            var refresh = RefreshSafelyAsync(FriendReadMode.Full);
+            if (waitForInitialRefresh) await refresh.WaitAsync(ct);
+        }
     }
 
     /// <summary>True while a window shows the friends: only then are the platforms asked.</summary>
