@@ -226,11 +226,11 @@ public sealed partial class ControllerWindow
 
     private void OpenHomeTile(HomeTileKind kind)
     {
+        if (kind == HomeTileKind.Friends) { OpenFriendsPage(null); return; }
         CancelSteamTrailerPreview(stopAnyTrailer: true);
         _focusedHomeTile = kind;
         if (kind == HomeTileKind.Surprise) PrepareSurprisePage(null);
         if (kind == HomeTileKind.News) PrepareNewsPage();
-        if (kind == HomeTileKind.Friends) _homePageFocusTag = null;
         Go(HomeTileScreen(kind));
     }
 

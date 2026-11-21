@@ -233,7 +233,7 @@ public sealed partial class ControllerWindow
         {
             left.Add(new(ConsoleControl.Context, LocalizationService.TranslateKey("ConsoleSearchKeyErase")));
             right.Add(new(ConsoleControl.Search, LocalizationService.TranslateKey(forget ? "ConsoleSearchForget" : "ConsoleSearchKeySpace")));
-            right.Add(new(ConsoleControl.Menu, LocalizationService.TranslateKey(_achievementPage || _downloadSelectorOpen ? "ConsoleSearchKeyFilter" : "ConsoleSearchHintOpenFirst")));
+            right.Add(new(ConsoleControl.Menu, LocalizationService.TranslateKey(_achievementPage || _downloadSelectorOpen || _screen == FriendsScreen ? "ConsoleSearchKeyFilter" : "ConsoleSearchHintOpenFirst")));
         }
         right.Add(new(ConsoleControl.Confirm, LocalizationService.TranslateKey("ConsoleSearchHintSelect")));
         var rightElements = right.Select(CreateHintElement).OfType<FrameworkElement>().ToList();

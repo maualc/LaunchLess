@@ -1458,6 +1458,7 @@ public sealed partial class ControllerWindow : Window
 
     private void Search()
     {
+        if (_screen == FriendsScreen && _detail is null) { OpenFriendsSearch(); return; }
         // (the search opens in the bar at the top, which these pages do not show)
         if (IsHomeTileScreen(_screen)) return;
         OpenInlineSearch(offers: _screen == "Ofertas");
@@ -2087,7 +2088,8 @@ public sealed partial class ControllerWindow : Window
         if (_modal is null && action == ControllerAction.Up && ReturnHomeAchievementFocusToPlay(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeActionFocusToGame(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeScreenshotFocusToActions(focused)) return;
-        if (_modal is null && (HandleHomeTileInput(focused, action) || HandleActivityInput(focused, action) || HandleNewsInput(focused, action))) return;
+        if (_modal is null && (HandleHomeTileInput(focused, action) || HandleActivityInput(focused, action) || HandleNewsInput(focused, action)
+            || HandleFriendsPageDirection(focused, action))) return;
         if (_modal is null && action == ControllerAction.Down && MoveHomeCoverFocusToActions(focused)) return;
         if (_modal is null && (action is ControllerAction.Left or ControllerAction.Right)
             && MoveHomeScreenshotFocus(focused, action == ControllerAction.Right)) return;

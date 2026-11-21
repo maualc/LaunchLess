@@ -124,6 +124,12 @@ internal static partial class Program
             Check(System.Windows.Input.Keyboard.FocusedElement is Button { Tag: string focusTag } && focusTag.StartsWith("friend:"), "La página empieza en el primer amigo");
             SaveFriendsShot(window, "console-3-page");
 
+            await Press(ControllerAction.Up);
+            Check(System.Windows.Input.Keyboard.FocusedElement is Button { Tag: "friends-search" }, "Arriba desde la primera fila lleva a la búsqueda");
+            await Press(ControllerAction.Right);
+            Check(System.Windows.Input.Keyboard.FocusedElement is Button { Tag: "friends-filter" }, "Desde la lupa se llega al filtro con la cruceta");
+            await Press(ControllerAction.Down);
+            Check(pageCards[0].IsKeyboardFocused, "Abajo desde el filtro vuelve al primer amigo");
             await Press(ControllerAction.Confirm, 700);
             var modal = HomeRailField<FrameworkElement?>(window, "_modal");
             Check(modal is not null && ControllerDescendants(modal).OfType<Button>().Any(button => Equals(button.Tag, "friend-nickname")),
@@ -136,6 +142,43 @@ internal static partial class Program
             Check(HomeRailField<FrameworkElement?>(window, "_modal") is ConsoleVirtualKeyboard, "El apodo se escribe con el teclado en pantalla");
             SaveFriendsShot(window, "console-5-nickname");
             await Press(ControllerAction.Back, 500);
+
+            var luciaEpic = friends.Friends.Single(friend => friend.PrimaryName == "LuciaMtz");
+            await friends.MergeAsync(lucia.PersonId, luciaEpic.PersonId);
+            await Task.Delay(200);
+            Button FindButton(string tag) => ControllerDescendants(window).OfType<Button>().Single(button => Equals(button.Tag, tag));
+            string[] VisibleFriends() => ControllerDescendants(window).OfType<Button>()
+                .Select(button => button.Tag as string).OfType<string>().Where(tag => tag.StartsWith("friend:", StringComparison.Ordinal)).ToArray();
+            var search = FindButton("friends-search");
+            Check(search.Content is System.Windows.Shapes.Path && FindButton("friends-filter").Content is System.Windows.Shapes.Path,
+                "La búsqueda y el filtro de amigos se muestran como iconos");
+            search.Focus();
+            await Press(ControllerAction.Confirm);
+            var overlay = HomeRailField<FrameworkElement?>(window, "_modal") as ConsoleSearchOverlay;
+            Check(overlay is not null, "La lupa abre el buscador de Console");
+            overlay!.Type("luciamtz");
+            await Press(ControllerAction.Menu);
+            Check(VisibleFriends().SequenceEqual([$"friend:{lucia.PersonId}"]) && FindButton("friends-search").IsKeyboardFocused,
+                "La búsqueda reconoce el nombre de una cuenta enlazada y devuelve el foco a la lupa");
+
+            async Task SelectStore(string store)
+            {
+                FindButton("friends-filter").Focus();
+                await Press(ControllerAction.Confirm);
+                var option = FindButton("friends-store:" + store);
+                if (store != "all")
+                    Check(ControllerDescendants(option).OfType<Viewbox>().Any(), "El filtro muestra la marca de la tienda");
+                option.Focus();
+                await Press(ControllerAction.Confirm);
+                Check(FindButton("friends-filter").IsKeyboardFocused, "Seleccionar una tienda devuelve el foco al filtro");
+            }
+            await SelectStore("Epic");
+            Check(VisibleFriends().SequenceEqual([$"friend:{lucia.PersonId}"]), "El filtro incluye a la persona por su cuenta de Epic");
+            await SelectStore("Xbox");
+            Check(VisibleFriends().Length == 0 && ControllerDescendants(window).OfType<TextBlock>().Any(text =>
+                text.Text == LocalizationService.TranslateKey("FriendsNoMatches")), "La búsqueda se combina con la tienda y avisa si no hay resultados");
+            await SelectStore("all");
+            Check(VisibleFriends().SequenceEqual([$"friend:{lucia.PersonId}"]), "Todas las tiendas conserva la búsqueda activa");
 
             // the page of a game shows the friends playing it now
             var counterStrike = HomeRailField<List<LauncherLess.Desktop.Models.Game>>(window, "_games").First(game => game.Id == 1);

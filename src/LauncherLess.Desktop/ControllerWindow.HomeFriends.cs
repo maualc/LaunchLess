@@ -22,10 +22,17 @@ namespace LauncherLess.Desktop;
 public sealed partial class ControllerWindow
 {
     private const string FriendsScreen = "Amigos";
+    private const string FriendsSearchTag = "friends-search";
+    private const string FriendsFilterTag = "friends-filter";
+    private const string FriendsRefreshTag = "friends-refresh";
     private const string FriendNicknameKeyboardTag = "friend-nickname-keyboard";
     private const int FriendsPanelCards = 8;
     private TextBlock? _friendsTileBadge;
     private string _friendsPageSignature = "";
+    private string _friendsSearch = "";
+    private string? _friendsProvider;
+    private Button? _friendsSearchButton;
+    private readonly List<Button> _friendsFirstRow = [];
     private FriendEntry? _friendNicknameTarget;
     private string _friendNickname = "";
     private TextBox? _friendNicknameBox;
@@ -47,11 +54,7 @@ public sealed partial class ControllerWindow
         UpdateFriendsTileBadge();
         if (_screen == "Inicio" && _detail is null && _homeTilePanelKind == HomeTileKind.Friends) RefreshHomeTilePanel();
         if (_screen == FriendsScreen && _detail is null && _modal is null && FriendsPageSignature() != _friendsPageSignature)
-        {
-            if (System.Windows.Input.Keyboard.FocusedElement is FrameworkElement { Tag: string tag } && tag.StartsWith("friend:", StringComparison.Ordinal))
-                _homePageFocusTag = tag;
             Render();
-        }
     }
 
     // ---- the tile and the panel under the rail ----
@@ -210,6 +213,8 @@ public sealed partial class ControllerWindow
     {
         CancelSteamTrailerPreview(stopAnyTrailer: true);
         _focusedHomeTile = HomeTileKind.Friends;
+        _friendsSearch = "";
+        _friendsProvider = null;
         _homePageFocusTag = friend is null ? null : FriendTag(friend);
         Go(FriendsScreen);
     }
@@ -217,8 +222,58 @@ public sealed partial class ControllerWindow
     private static string FriendTag(FriendEntry friend) => "friend:" + friend.PersonId.ToString(CultureInfo.InvariantCulture);
 
     private string FriendsPageSignature() => Friends is not { } friends ? "" : string.Join("|", friends.Friends.Select(friend =>
-        $"{friend.PersonId}:{friend.Name}:{friend.Availability}:{friend.ActivityText}:{friend.AvatarPath}:{friend.IsFavorite}:{string.Join(',', friend.Providers)}"))
+        $"{friend.PersonId}:{friend.Name}:{friend.OtherNames}:{friend.Availability}:{friend.ActivityText}:{friend.AvatarPath}:{friend.IsFavorite}:{string.Join(',', friend.Providers)}"))
         + "#" + string.Join(",", friends.Providers.Where(status => status.HasProblem).Select(status => status.Provider + status.StateText));
+
+    private void OpenFriendsSearch() => OpenConsoleSearch(FilterSearchOptions("FriendsSearch", "FriendsSearch", _friendsSearch, query =>
+    {
+        _friendsSearch = query.Trim();
+        _homePageFocusTag = FriendsSearchTag;
+        Render();
+    }));
+
+    private void ShowFriendsStoreFilter(FrameworkElement? anchor)
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(RawText(LocalizationService.TranslateKey("FriendsStoreFilter"), 28));
+        Button? selectedOption = null;
+
+        void AddOption(string? provider, string label, FrameworkElement icon)
+        {
+            var selected = provider == _friendsProvider;
+            var option = RawButton(label, () =>
+            {
+                Dismiss();
+                if (selected) return;
+                _friendsProvider = provider;
+                _homePageFocusTag = FriendsFilterTag;
+                Render();
+            });
+            ConsoleComponents.StyleActionRow(option, UsesModernConsolePresentation);
+            option.Tag = "friends-store:" + (provider ?? "all");
+            option.MinHeight = 52;
+            option.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            var caption = RawText(label, 20);
+            caption.Margin = new Thickness(0);
+            option.Content = ConsoleComponents.CreateRowContent(icon, caption, selected ? ControllerIcons.Create("Siguiendo", 18) : null);
+            AutomationProperties.SetName(option, label);
+            if (selected)
+            {
+                selectedOption = option;
+                AutomationProperties.SetItemStatus(option, LocalizationService.TranslateKey("FriendsStoreSelected"));
+            }
+            panel.Children.Add(option);
+        }
+
+        AddOption(null, LocalizationService.TranslateKey("FriendsAllStores"), ControllerIcons.Create("Tiendas"));
+        var providers = Friends?.Friends.SelectMany(friend => friend.Providers).ToHashSet(StringComparer.Ordinal);
+        foreach (var provider in FriendProviders.All)
+        {
+            if (provider == _friendsProvider || providers?.Contains(provider) == true)
+                AddOption(provider, FriendProviders.DisplayName(provider), StoreLogos.Create(provider, 24, Brushes.White) ?? ControllerIcons.Create("Tiendas"));
+        }
+        ShowSelectorPopup(panel, anchor, selectedOption);
+    }
 
     private void RenderFriendsPage()
     {
@@ -234,12 +289,31 @@ public sealed partial class ControllerWindow
         var titles = new StackPanel();
         titles.Children.Add(new TextBlock { Text = LocalizationService.TranslateKey("FriendsTitle"), FontSize = 40, FontWeight = FontWeights.SemiBold });
         titles.Children.Add(new TextBlock { Text = friends?.SummaryText ?? "", FontSize = 19, Opacity = .8, Margin = new Thickness(0, 2, 0, 0) });
+        var activeFilters = new[] { _friendsSearch.Length > 0 ? LocalizationService.FormatKey("FriendsSearchResults", _friendsSearch) : null,
+            _friendsProvider is { } provider ? FriendProviders.DisplayName(provider) : null };
+        if (activeFilters.Any(label => label is not null))
+            titles.Children.Add(new TextBlock { Text = string.Join(" · ", activeFilters.OfType<string>()), FontSize = 17,
+                Opacity = .8, Margin = new Thickness(0, 6, 12, 0), TextTrimming = TextTrimming.CharacterEllipsis });
         header.Children.Add(titles);
-        var refresh = RawButton(LocalizationService.TranslateKey("FriendsRefresh"), () => { if (Friends is { } list) _ = list.RefreshAsync(); });
-        refresh.Tag = "friends-refresh";
-        refresh.VerticalAlignment = VerticalAlignment.Top;
-        Grid.SetColumn(refresh, 1);
-        header.Children.Add(refresh);
+
+        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+        Button AddControl(string icon, string labelKey, string tag, Action action)
+        {
+            var button = IconButton(icon, action);
+            var label = LocalizationService.TranslateKey(labelKey);
+            AutomationProperties.SetName(button, label);
+            button.ToolTip = label;
+            button.Tag = tag;
+            button.GotKeyboardFocus += (_, _) => _homePageFocusTag = tag;
+            toolbar.Children.Add(button);
+            return button;
+        }
+        var search = _friendsSearchButton = AddControl("Buscar", "FriendsSearch", FriendsSearchTag, OpenFriendsSearch);
+        var filter = AddControl("Filtros", "FriendsStoreFilter", FriendsFilterTag,
+            () => ShowFriendsStoreFilter(System.Windows.Input.Keyboard.FocusedElement as FrameworkElement));
+        var refresh = AddControl("Actualizar", "FriendsRefresh", FriendsRefreshTag, () => { if (Friends is { } list) _ = list.RefreshAsync(); });
+        Grid.SetColumn(toolbar, 1);
+        header.Children.Add(toolbar);
         column.Children.Add(header);
 
         foreach (var status in friends?.Providers.Where(status => status.HasProblem) ?? [])
@@ -251,6 +325,7 @@ public sealed partial class ControllerWindow
         }
 
         var cards = new List<Button>();
+        _friendsFirstRow.Clear();
         if (friends is null || friends.TotalCount == 0)
         {
             column.Children.Add(new TextBlock { Text = LocalizationService.TranslateKey("FriendsEmptyTitle"), FontSize = 28, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 30, 0, 8) });
@@ -260,23 +335,29 @@ public sealed partial class ControllerWindow
         {
             var columns = Math.Clamp((int)((pageWidth - 72) / 470), 2, 4);
             var cardWidth = (pageWidth - 72 - columns * 16) / columns;
-            foreach (var (key, list) in new[] { ("FriendsSectionPlaying", friends.PlayingFriends), ("FriendsSectionOnline", friends.OnlineFriends), ("FriendsSectionOffline", friends.OfflineFriends) })
+            foreach (var (key, group) in new[] { ("FriendsSectionPlaying", friends.PlayingFriends), ("FriendsSectionOnline", friends.OnlineFriends), ("FriendsSectionOffline", friends.OfflineFriends) })
             {
-                if (list.Count == 0) continue;
+                var list = group.Where(friend => friend.Matches(_friendsSearch)
+                    && (_friendsProvider is null || friend.Providers.Contains(_friendsProvider))).ToArray();
+                if (list.Length == 0) continue;
                 column.Children.Add(new TextBlock
                 {
-                    Text = LocalizationService.TranslateKey(key) + " · " + list.Count.ToString(CultureInfo.CurrentCulture),
+                    Text = LocalizationService.TranslateKey(key) + " · " + list.Length.ToString(CultureInfo.CurrentCulture),
                     FontSize = 17, FontWeight = FontWeights.SemiBold, Opacity = .7, Margin = new Thickness(4, 18, 0, 10)
                 });
                 var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
+                var firstSection = cards.Count == 0;
                 foreach (var friend in list)
                 {
                     var card = CreateFriendPageCard(friend, cardWidth);
                     wrap.Children.Add(card);
                     cards.Add(card);
+                    if (firstSection && _friendsFirstRow.Count < columns) _friendsFirstRow.Add(card);
                 }
                 column.Children.Add(wrap);
             }
+            if (cards.Count == 0)
+                column.Children.Add(new TextBlock { Text = LocalizationService.TranslateKey("FriendsNoMatches"), FontSize = 23, Margin = new Thickness(0, 30, 0, 8) });
         }
         _body.Children.Add(column);
         ConsoleFontScaling.Apply(column, LibraryTextScale, _accessibilitySettings.BoldText);
@@ -284,11 +365,31 @@ public sealed partial class ControllerWindow
         var focusTag = _homePageFocusTag;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
-            if (_closed || _screen != FriendsScreen || _modal is not null) return;
-            var target = cards.FirstOrDefault(card => Equals(card.Tag, focusTag)) ?? cards.FirstOrDefault() ?? (FrameworkElement)refresh;
+            if (_closed || _screen != FriendsScreen || _modal is not null || !_body.Children.Contains(column)) return;
+            var target = focusTag switch
+            {
+                FriendsSearchTag => search,
+                FriendsFilterTag => filter,
+                FriendsRefreshTag => refresh,
+                _ => cards.FirstOrDefault(card => Equals(card.Tag, focusTag)) ?? cards.FirstOrDefault() ?? search
+            };
             target.Focus();
             BringConsoleFocusIntoView(target);
         }));
+    }
+
+    private bool HandleFriendsPageDirection(FrameworkElement? focused, ControllerAction action)
+    {
+        if (_screen != FriendsScreen || _detail is not null || focused is not Button button) return false;
+        var target = action switch
+        {
+            ControllerAction.Up when _friendsFirstRow.Contains(button) => _friendsSearchButton,
+            ControllerAction.Down when button.Tag is FriendsSearchTag or FriendsFilterTag or FriendsRefreshTag => _friendsFirstRow.FirstOrDefault(),
+            _ => null
+        };
+        if (target is null || !target.Focus()) return false;
+        BringConsoleFocusIntoView(target);
+        return true;
     }
 
     private Button CreateFriendPageCard(FriendEntry friend, double width)

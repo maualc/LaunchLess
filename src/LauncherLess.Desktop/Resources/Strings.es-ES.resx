@@ -5031,6 +5031,11 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="FriendsCollapse" xml:space="preserve"><value>Ocultar amigos</value></data>
   <data name="FriendsRefresh" xml:space="preserve"><value>Actualizar amigos</value></data>
   <data name="FriendsSearch" xml:space="preserve"><value>Buscar amigos</value></data>
+  <data name="FriendsStoreFilter" xml:space="preserve"><value>Filtrar amigos por tienda</value></data>
+  <data name="FriendsAllStores" xml:space="preserve"><value>Todas las tiendas</value></data>
+  <data name="FriendsStoreSelected" xml:space="preserve"><value>Seleccionada</value></data>
+  <data name="FriendsSearchResults" xml:space="preserve"><value>Resultados para «{0}»</value></data>
+  <data name="FriendsNoMatches" xml:space="preserve"><value>No hay amigos que coincidan con la búsqueda o el filtro de tienda.</value></data>
   <data name="FriendsSectionPlaying" xml:space="preserve"><value>JUGANDO</value></data>
   <data name="FriendsSectionOnline" xml:space="preserve"><value>EN LÍNEA</value></data>
   <data name="FriendsSectionOffline" xml:space="preserve"><value>DESCONECTADOS</value></data>

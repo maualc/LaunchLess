@@ -5031,6 +5031,11 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsCollapse" xml:space="preserve"><value>Hide friends</value></data>
   <data name="FriendsRefresh" xml:space="preserve"><value>Refresh friends</value></data>
   <data name="FriendsSearch" xml:space="preserve"><value>Search friends</value></data>
+  <data name="FriendsStoreFilter" xml:space="preserve"><value>Filter friends by store</value></data>
+  <data name="FriendsAllStores" xml:space="preserve"><value>All stores</value></data>
+  <data name="FriendsStoreSelected" xml:space="preserve"><value>Selected</value></data>
+  <data name="FriendsSearchResults" xml:space="preserve"><value>Results for “{0}”</value></data>
+  <data name="FriendsNoMatches" xml:space="preserve"><value>No friends match your search or store filter.</value></data>
   <data name="FriendsSectionPlaying" xml:space="preserve"><value>PLAYING</value></data>
   <data name="FriendsSectionOnline" xml:space="preserve"><value>ONLINE</value></data>
   <data name="FriendsSectionOffline" xml:space="preserve"><value>OFFLINE</value></data>
