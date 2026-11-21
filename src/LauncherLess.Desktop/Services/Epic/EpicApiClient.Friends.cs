@@ -6,7 +6,7 @@ namespace LauncherLess.Desktop.Services.Epic;
 
 public sealed record EpicFriendAccount(string AccountId, string DisplayName, string? AvatarUrl, DateTimeOffset? FriendSinceUtc);
 
-public sealed record EpicFriendPresence(string AccountId, string Status, string? GameTitle, string? GameId, string? Activity);
+public sealed record EpicFriendPresence(string AccountId, string Status, string? GameTitle, string? GameId, string? Activity, bool IsPlaying = false);
 
 // The friends of the Epic account. These services have no public documentation: they are the ones the Epic Games Launcher uses
 // and answer the launcher's session, which LauncherLess already holds for the library.
@@ -91,38 +91,74 @@ public sealed partial class EpicApiClient
     {
         var presences = new List<EpicFriendPresence>();
         var circles = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray().ToArray() : [root];
+        var foundFriendsCircle = false;
         foreach (var circle in circles)
         {
             if (circle.ValueKind != JsonValueKind.Object || !circle.TryGetProperty("presences", out var list) || list.ValueKind != JsonValueKind.Array) continue;
+            if (Text(circle, "circle") is { Length: > 0 } name && name != "friends") continue;
+            foundFriendsCircle = true;
             foreach (var presence in list.EnumerateArray())
             {
                 var id = Text(presence, "accountId");
                 if (!IsAccountId(id)) continue;
                 var status = Text(presence, "status");
-                string? title = null, gameId = null, activity = ActivityOf(presence);
+                (string? Title, string? Id, string? Activity, int Rank) game = default;
                 if (presence.TryGetProperty("perNs", out var namespaces) && namespaces.ValueKind == JsonValueKind.Array)
                     foreach (var space in namespaces.EnumerateArray())
                     {
-                        if (status.Length == 0) status = Text(space, "status");
-                        activity ??= ActivityOf(space);
-                        if (space.TryGetProperty("conns", out var connections) && connections.ValueKind == JsonValueKind.Array)
-                            foreach (var connection in connections.EnumerateArray())
-                                if (connection.ValueKind == JsonValueKind.Object && connection.TryGetProperty("runningApp", out var app)
-                                    && Text(app, "displayName") is { Length: > 0 } running)
-                                    title ??= running;
-                        var product = Text(space, "productId");
-                        var ns = Text(space, "ns");
-                        if (gameId is null && (product.Length > 0 || ns is { Length: > 0 } and not "_"))
-                        {
-                            gameId = Text(space, "appId") is { Length: > 0 } app2 ? app2 : product.Length > 0 ? product : ns;
-                            title ??= ProductTitle(product.Length > 0 ? product : ns);
-                        }
+                        var spaceStatus = Text(space, "status");
+                        if (IsOffline(spaceStatus)) continue;
+                        if (status.Length == 0) status = spaceStatus;
+                        var candidate = ReadGamePresence(space);
+                        if (candidate.Rank > game.Rank) game = candidate;
                     }
-                presences.Add(new EpicFriendPresence(id, status, title, gameId, activity));
+                if (game.Rank > 0 && status.Length == 0) status = "online";
+                presences.Add(new EpicFriendPresence(id, status, game.Title, game.Id, game.Activity ?? ActivityOf(presence), game.Rank > 0));
             }
         }
+        if (!foundFriendsCircle && circles.Length > 0)
+            throw new EpicApiException(EpicFailure.Protocol, "Epic devolvió una lista de presencia incompatible.");
         return presences;
     }
+
+    private static (string? Title, string? Id, string? Activity, int Rank) ReadGamePresence(JsonElement space)
+    {
+        var activity = ActivityOf(space);
+        if (space.ValueKind != JsonValueKind.Object) return default;
+        string? runningId = null;
+        if (space.TryGetProperty("conns", out var connections) && connections.ValueKind == JsonValueKind.Array)
+            foreach (var connection in connections.EnumerateArray())
+            {
+                if (connection.ValueKind != JsonValueKind.Object) continue;
+                connection.TryGetProperty("runningApp", out var app);
+                connection.TryGetProperty("props", out var properties);
+                var name = NullIfEmpty(Text(app, "displayName")) ?? NullIfEmpty(Text(properties, "running_app_name"));
+                var title = ReadGameTitle(name ?? "");
+                var id = NullIfEmpty(Text(app, "id")) ?? NullIfEmpty(Text(properties, "running_app_id"));
+                if (title is not null) return (title, id, activity, 3);
+                if (name is null) runningId ??= id;
+            }
+
+        space.TryGetProperty("props", out var props);
+        var product = Text(space, "productId");
+        var ns = Text(space, "ns");
+        var gameTitle = ReadGameTitle(Text(props, "EOS_ProductName")) ?? ReadGameTitle(Text(props, "X_NonEOS_ProductName"))
+            ?? ProductTitle(product) ?? ProductTitle(ns);
+        var playing = Text(props, "bIsPlaying");
+        if (gameTitle is null && !playing.Equals("true", StringComparison.OrdinalIgnoreCase))
+            return runningId is null ? default : (null, runningId, activity, 1);
+        var gameId = IsAccountId(ns) ? ns : NullIfEmpty(Text(space, "appId")) ?? NullIfEmpty(product)
+            ?? (ns == "_" ? null : NullIfEmpty(ns));
+        return (gameTitle, gameId, activity, gameTitle is null ? 1 : 2);
+    }
+
+    private static bool IsOffline(string status) => status.Trim().ToLowerInvariant() is "offline" or "unavailable";
+
+    private static string? ReadGameTitle(string name) => name.Trim().ToLowerInvariant() switch
+    {
+        "" or "epic games" or "epic games launcher" or "epicgameslauncher" or "launcher" => null,
+        _ => name.Trim()
+    };
 
     internal static IReadOnlyDictionary<string, DateTimeOffset> ParseLastOnline(JsonElement root)
     {
@@ -150,7 +186,7 @@ public sealed partial class EpicApiClient
     private static string? ProductTitle(string product) => product.ToLowerInvariant() switch
     {
         "" => null,
-        "fortnite" => "Fortnite",
+        "fortnite" or "prod-fn" => "Fortnite",
         "rocketleague" or "sugar" => "Rocket League",
         "fallguys" or "fall-guys" => "Fall Guys",
         _ => null

@@ -57,7 +57,7 @@ public sealed class EpicFriendSource(EpicApiClient api, EpicSessionManager sessi
         var presence = new List<FriendPresence>();
         IReadOnlyDictionary<string, DateTimeOffset> lastOnline = new Dictionary<string, DateTimeOffset>();
         try { lastOnline = await api.GetFriendLastOnlineAsync(session, ct); }
-        catch (EpicApiException error) when (error.Failure is not EpicFailure.Authentication) { }
+        catch (EpicApiException) { } // Last-online history is optional when presence is available.
         var states = new Dictionary<string, EpicFriendPresence>(StringComparer.OrdinalIgnoreCase);
         var statesRead = false;
         try
@@ -70,7 +70,7 @@ public sealed class EpicFriendSource(EpicApiClient api, EpicSessionManager sessi
         {
             lastOnline.TryGetValue(id, out var seen);
             DateTimeOffset? seenAt = seen == default ? null : seen;
-            if (states.TryGetValue(id, out var state)) presence.Add(ToPresence(state, seenAt));
+            if (states.TryGetValue(id, out var state)) presence.Add(ToPresence(state, seenAt) with { ExternalId = id });
             // a friend missing from the states that were read is not connected
             else presence.Add(new FriendPresence(Provider, id, statesRead ? FriendAvailability.Offline : FriendAvailability.Unknown, LastOnlineUtc: seenAt));
         }
@@ -79,15 +79,17 @@ public sealed class EpicFriendSource(EpicApiClient api, EpicSessionManager sessi
 
     internal static FriendPresence ToPresence(EpicFriendPresence state, DateTimeOffset? lastOnline)
     {
-        var status = state.Status.ToLowerInvariant();
+        var status = state.Status.Trim().ToLowerInvariant();
         var availability = status switch
         {
-            "" or "offline" or "unavailable" => FriendAvailability.Offline,
+            "" => FriendAvailability.Unknown,
+            "offline" or "unavailable" => FriendAvailability.Offline,
             _ when status.Contains("away") || status is "xa" => FriendAvailability.Away,
             _ when status.Contains("dnd") || status.Contains("busy") || status.Contains("disturb") => FriendAvailability.Busy,
             _ => FriendAvailability.Online
         };
-        if (availability >= FriendAvailability.Online && state.GameTitle is not null) availability = FriendAvailability.Playing;
+        if (availability >= FriendAvailability.Away && state.IsPlaying)
+            availability = FriendAvailability.Playing;
         return new FriendPresence(FriendProviders.Epic, state.AccountId, availability, state.GameTitle, state.GameId,
             availability == FriendAvailability.Playing ? state.Activity : null,
             availability >= FriendAvailability.Away ? DateTimeOffset.UtcNow : lastOnline);

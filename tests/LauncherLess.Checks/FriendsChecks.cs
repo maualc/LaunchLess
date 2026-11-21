@@ -1,4 +1,6 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Text.Json;
 using LauncherLess.Desktop.Models.Friends;
 using LauncherLess.Desktop.Services;
@@ -32,6 +34,7 @@ internal static partial class Program
         await CheckFriendStoreAsync();
         CheckSteamFriendParsing();
         CheckEpicFriendParsing();
+        await CheckEpicFriendPresenceRequestsAsync();
         CheckExperimentalFriendParsing();
         CheckFriendAvatarFiles();
         await CheckFriendsServiceAsync();
@@ -182,9 +185,69 @@ internal static partial class Program
         using (var away = JsonDocument.Parse(Ids("""[{"circle":"friends","presences":[{"accountId":"{E}","status":"away","perNs":[]}]}]""")))
             Check(EpicFriendSource.ToPresence(EpicApiClient.ParsePresence(away.RootElement).Single(), null).Availability == FriendAvailability.Away,
                 "Ausente en Epic se muestra ausente");
+        using (var playingAway = JsonDocument.Parse(Ids("""
+            [{"circle":"friends","presences":[{"accountId":"{E}","status":"xa","perNs":[
+              {"ns":"_","status":"online","activity":{"value":"In the launcher"}},
+              {"ns":"11111111111111111111111111111111","productId":"prod-fn","appId":"fixture-app","status":"xa",
+               "props":{"EOS_ProductName":"Fortnite"},"activity":{"value":"Battle Royale"}}
+            ]}]}]
+            """)))
+        {
+            var friend = EpicFriendSource.ToPresence(EpicApiClient.ParsePresence(playingAway.RootElement).Single(), null);
+            Check(friend is { Availability: FriendAvailability.Playing, GameTitle: "Fortnite", GameId: "11111111111111111111111111111111", Detail: "Battle Royale" },
+                "Epic conserva el juego de la sesión activa aunque el estado general sea ausente");
+        }
+        using (var playingLauncher = JsonDocument.Parse(Ids("""
+            [{"circle":"friends","presences":[{"accountId":"{E}","status":"online","perNs":[
+              {"ns":"Fortnite","status":"offline"},
+              {"ns":"_","status":"online","props":{"bIsPlaying":"false"},"conns":[
+                {"runningApp":{"displayName":"Epic Games Launcher","id":"launcher"}},
+                {"props":{"running_app_name":"Hades II","running_app_id":"hades-fixture"}}
+              ]}
+            ]}]}]
+            """)))
+        {
+            var friend = EpicFriendSource.ToPresence(EpicApiClient.ParsePresence(playingLauncher.RootElement).Single(), null);
+            Check(friend is { Availability: FriendAvailability.Playing, GameTitle: "Hades II", GameId: "hades-fixture" },
+                "Epic identifica la aplicación en ejecución en las propiedades del launcher e ignora una sesión desconectada");
+        }
+        using (var idleLauncher = JsonDocument.Parse(Ids("""
+            [{"circle":"friends","presences":[{"accountId":"{E}","status":"online","perNs":[
+              {"ns":"_","appId":"launcher","props":{"EOS_ProductName":"Epic Games Launcher","bIsPlaying":"false"}}
+            ]}]}]
+            """)))
+            Check(EpicFriendSource.ToPresence(EpicApiClient.ParsePresence(idleLauncher.RootElement).Single(), null) is
+                { Availability: FriendAvailability.Online, GameTitle: null }, "Epic abierto sin un juego se muestra en línea");
         using var seen = JsonDocument.Parse(Ids("""{"{E}":[{"namespace":"_","last_online":"2026-11-01T10:00:00.000Z"},{"namespace":"Fortnite","last_online":"2026-11-02T10:00:00.000Z"}]}"""));
         Check(EpicApiClient.ParseLastOnline(seen.RootElement)[EpicFriend] == new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero),
             "La última conexión de Epic es la más reciente de sus espacios");
+    }
+
+    private static async Task CheckEpicFriendPresenceRequestsAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        var vault = new EpicSessionStore(library.Store);
+        using var http = new HttpClient(new FakeHandler((request, _) => request.RequestUri?.AbsolutePath switch
+        {
+            var path when path?.EndsWith("/summary", StringComparison.Ordinal) == true =>
+                Json(Ids("""{"friends":[{"accountId":"{E}"}]}""")),
+            "/account/api/public/account" => Json(Ids("""[{"id":"{E}","displayName":"Fixture Epic"}]""")),
+            var path when path?.EndsWith("/last-online", StringComparison.Ordinal) == true => new HttpResponseMessage(HttpStatusCode.Unauthorized),
+            var path when path?.EndsWith("/presence", StringComparison.Ordinal) == true => Json(Ids("""
+                [{"circle":"friends","presences":[{"accountId":"0123456789ABCDEF0123456789ABCDEF","status":"online","perNs":[
+                  {"ns":"fixture","productId":"fixture","props":{"EOS_ProductName":"Hades II"}}
+                ]}]}]
+                """)),
+            _ => throw new InvalidOperationException("Unexpected Epic request.")
+        }));
+        using var api = new EpicApiClient(http);
+        using var sessions = new EpicSessionManager(api, vault);
+        await sessions.SaveAsync(TestSession());
+        var result = await new EpicFriendSource(api, sessions).ReadAsync(FriendReadMode.Full, [], CancellationToken.None);
+        Check(result.State == FriendListState.Complete && result.Friends.Single().DisplayName == "Fixture Epic"
+            && result.Presence.Single() is { ExternalId: EpicFriend, Availability: FriendAvailability.Playing, GameTitle: "Hades II" },
+            "Un rechazo del historial de conexiones no impide importar ni mostrar la presencia actual de Epic");
     }
 
     private static void CheckExperimentalFriendParsing()
