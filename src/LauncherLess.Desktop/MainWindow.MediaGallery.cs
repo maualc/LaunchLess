@@ -2,9 +2,12 @@ using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Media;
 using LauncherLess.Desktop.Services.Metadata;
+using Microsoft.Data.Sqlite;
 using Microsoft.Win32;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -19,6 +22,9 @@ public partial class MainWindow
 {
     private MediaGalleryService? _mediaGalleryService;
     private readonly DispatcherTimer _mediaGalleryDebounce = new() { Interval = TimeSpan.FromMilliseconds(450) };
+    private readonly DispatcherTimer _steamArtworkTimer = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private readonly HashSet<(long Id, string? StableId, string Title)> _searchedSteamArtwork = [];
+    private bool _loadingSteamArtwork;
     private readonly MediaGallerySelectionGate _mediaGallerySelectionGate = new();
     private IReadOnlyList<GameMediaEntry> _desktopGalleryEntries = Array.Empty<GameMediaEntry>();
 
@@ -27,16 +33,22 @@ public partial class MainWindow
         _mediaGalleryService = new MediaGalleryService(_store, _viewModel.MediaPolicy, _viewModel.MediaJobs,
             new SteamStoreScreenshotProvider(), new IgdbMetadataProvider(new IgdbCredentialStore(_store)));
         _viewModel.PropertyChanged += MediaGalleryViewModel_PropertyChanged;
+        _viewModel.DesktopSidebarGames.CollectionChanged += SteamArtworkLibraryChanged;
+        _steamArtworkTimer.Tick += SteamArtworkTimer_Tick;
         _mediaGalleryDebounce.Tick += MediaGalleryDebounce_Tick;
         CurrentMediaGalleryStrip?.Children.Clear();
         SetMediaGalleryStatus(MediaGalleryLoadState.Empty, 0);
         if (_viewModel.SelectedGame is not null) ScheduleMediaGalleryLoad();
+        _steamArtworkTimer.Start();
         InitializePersonalCaptures();
     }
 
     private void DisposeMediaGallery()
     {
         _viewModel.PropertyChanged -= MediaGalleryViewModel_PropertyChanged;
+        _viewModel.DesktopSidebarGames.CollectionChanged -= SteamArtworkLibraryChanged;
+        _steamArtworkTimer.Stop();
+        _steamArtworkTimer.Tick -= SteamArtworkTimer_Tick;
         _mediaGalleryDebounce.Stop();
         _mediaGalleryDebounce.Tick -= MediaGalleryDebounce_Tick;
         _mediaGallerySelectionGate.Dispose();
@@ -58,19 +70,22 @@ public partial class MainWindow
 
     private void UpdateMediaGalleryTrailerButton()
     {
-        var enabled = _steamTrailerPlaybackService is not null
-            && _viewModel.SelectedGame is not null
-            && string.Equals(_viewModel.SelectedGameCopy?.Store, "Steam", StringComparison.Ordinal);
+        var enabled = CanUseDesktopSteamTrailer();
         if (CurrentMediaGalleryTrailerButton is { } playButton) playButton.IsEnabled = enabled;
         if (CurrentMediaGalleryTrailerCacheButton is { } cacheButton) cacheButton.IsEnabled = enabled;
     }
+
+    private bool CanUseDesktopSteamTrailer() =>
+        _steamTrailerPlaybackService is not null && _viewModel.SelectedGame is { } game
+        && _viewModel.SelectedGameCopy is not { IsRetired: true }
+        && (_viewModel.SelectedGameCopy?.Store == "Steam" || game.CanUseSteamMediaFallback);
 
     private async void SteamTrailerPlay_Click(object sender, RoutedEventArgs e)
     {
         var game = _viewModel.SelectedGame;
         var copy = _viewModel.SelectedGameCopy;
         var service = _steamTrailerPlaybackService;
-        if (game is null || copy is null || service is null || copy.Store != "Steam") return;
+        if (game is null || service is null || !CanUseDesktopSteamTrailer()) return;
         if (sender is Button button) button.IsEnabled = false;
         try
         {
@@ -99,7 +114,7 @@ public partial class MainWindow
         var game = _viewModel.SelectedGame;
         var copy = _viewModel.SelectedGameCopy;
         var service = _steamTrailerPlaybackService;
-        if (game is null || copy is null || service is null || copy.Store != "Steam") return;
+        if (game is null || service is null || !CanUseDesktopSteamTrailer()) return;
         if (sender is Button button) button.IsEnabled = false;
         try
         {
@@ -178,10 +193,10 @@ public partial class MainWindow
             if (!IsCurrentGallerySelection(game.Id, cancellationToken)) return;
             if (settings.Images.NetworkMode != MediaNetworkMode.OnSelection) return;
 
-            var online = await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, cancellationToken);
+            var online = await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, cancellationToken, preferSteam: true);
             if (!IsCurrentGallerySelection(game.Id, cancellationToken)) return;
             await RenderDesktopGalleryAsync(game.Id, online, cancellationToken);
-            await RefreshBattleNetSteamArtworkAsync(game, cancellationToken);
+            await RefreshSelectedSteamArtworkAsync(game, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception)
@@ -280,10 +295,10 @@ public partial class MainWindow
         var cancellation = BeginMediaGalleryRequest(game.Id);
         try
         {
-            var result = await service.LoadAsync(game, _viewModel.SelectedGameCopy, MediaRequestTrigger.Manual, cancellation);
+            var result = await service.LoadAsync(game, _viewModel.SelectedGameCopy, MediaRequestTrigger.Manual, cancellation, preferSteam: true);
             if (!IsCurrentGallerySelection(game.Id, cancellation)) return;
             await RenderDesktopGalleryAsync(game.Id, result, cancellation);
-            await RefreshBattleNetSteamArtworkAsync(game, cancellation);
+            await RefreshSelectedSteamArtworkAsync(game, cancellation);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception)
@@ -299,14 +314,61 @@ public partial class MainWindow
         }
     }
 
-    private async Task RefreshBattleNetSteamArtworkAsync(Game game, CancellationToken cancellationToken)
+    private async Task RefreshSelectedSteamArtworkAsync(Game game, CancellationToken cancellationToken)
     {
-        if (game.MediaSteamAppId is not null || game.HasSteamCopy
-            || !game.Copies.Any(copy => copy.Store == "BattleNet")
+        if (game.MediaSteamAppId is not null || game.HasSteamCopy || !game.CanUseSteamMediaFallback
             || !IsCurrentGallerySelection(game.Id, cancellationToken)) return;
         var sources = await _store.GetMediaSourcesAsync(game.Id, cancellationToken);
         if (sources.Any(source => source.Provider == "Steam") && IsCurrentGallerySelection(game.Id, cancellationToken))
             await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
+    }
+
+    private void SteamArtworkLibraryChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
+        _steamArtworkTimer.Start();
+
+    private async void SteamArtworkTimer_Tick(object? sender, EventArgs e)
+    {
+        _steamArtworkTimer.Stop();
+        if (_loadingSteamArtwork || _exitCancellation.IsCancellationRequested || _mediaGalleryService is not { } gallery) return;
+        const int batchSize = 8;
+        var games = _viewModel.DesktopSidebarGames.Where(game => game.CanUseSteamMediaFallback && game.MediaSteamAppId is null
+            && !_searchedSteamArtwork.Contains((game.Id, game.StableId, game.Title)) && game.ArtworkSource is null)
+            .Take(batchSize).ToArray();
+        if (games.Length == 0) return;
+
+        var token = _exitCancellation.Token;
+        var matched = false;
+        _loadingSteamArtwork = true;
+        try
+        {
+            var continueSearch = true;
+            foreach (var game in games)
+            {
+                try
+                {
+                    var copy = game.Copies.FirstOrDefault(copy => !copy.IsRetired && !string.IsNullOrWhiteSpace(copy.SourceTitle));
+                    matched |= await gallery.ResolveSteamArtworkAsync(game, copy, token) is not null;
+                }
+                catch (Exception error) when (error is MediaPolicyDeniedException
+                    || error is OperationCanceledException and not { InnerException: TimeoutException })
+                {
+                    continueSearch = false;
+                    break;
+                }
+                catch (Exception error) when (error is HttpRequestException or IOException or InvalidDataException
+                    or InvalidOperationException or SqliteException or OperationCanceledException) { }
+                _searchedSteamArtwork.Add((game.Id, game.StableId, game.Title));
+            }
+            if (matched && !token.IsCancellationRequested)
+                await _viewModel.RefreshAsync(token, preserveGallery: true);
+            if (continueSearch && !token.IsCancellationRequested)
+                _steamArtworkTimer.Start();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            _loadingSteamArtwork = false;
+        }
     }
 
     private async void MediaGalleryAddFiles_Click(object sender, RoutedEventArgs e)

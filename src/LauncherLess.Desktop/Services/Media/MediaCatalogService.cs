@@ -1,4 +1,6 @@
 using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Models;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 
 namespace LauncherLess.Desktop.Services.Media;
@@ -29,6 +31,40 @@ public sealed class MediaCatalogService
 
     public Task<MediaQueryContext> CaptureQueryAsync(long gameId, long? copyId, string provider, CancellationToken cancellationToken = default) =>
         Task.Run(() => store.CaptureMediaQueryAsync(gameId, copyId, provider, cancellationToken), cancellationToken);
+
+    internal async Task<string?> ResolveSteamTitleSourceAsync(Game game, GameCopy? copy, GameMediaKind kind,
+        MediaRequestTrigger trigger, Func<string, CancellationToken, Task<uint?>> findAppId, CancellationToken cancellationToken)
+    {
+        var sources = await GetSourcesAsync(game.Id, cancellationToken);
+        if (sources.FirstOrDefault(source => source.Provider == "Steam") is { } source)
+            return source.ExternalProductId;
+
+        var sourceTitle = copy is { IsRetired: false } ? copy.SourceTitle : null;
+        async Task<uint?> FindAsync(CancellationToken token)
+        {
+            if (!string.IsNullOrWhiteSpace(sourceTitle) && !string.Equals(sourceTitle, game.Title, StringComparison.OrdinalIgnoreCase)
+                && await findAppId(sourceTitle, token) is { } sourceId)
+                return sourceId;
+            return string.IsNullOrWhiteSpace(game.Title) ? null : await findAppId(game.Title, token);
+        }
+
+        await policy.EnsureAllowedAsync(kind, MediaNetworkOperation.CatalogQuery, trigger, cancellationToken);
+        uint? appId;
+        if (jobs is null)
+            appId = await FindAsync(cancellationToken);
+        else
+        {
+            var ticket = await jobs.EnqueueAsync(game.Title, kind, MediaNetworkOperation.CatalogQuery, trigger,
+                MediaWorkClass.ProviderQuery, (_, token) => FindAsync(token), cancellationToken);
+            appId = await ticket.Completion;
+        }
+        if (appId is null) return null;
+
+        var productId = appId.Value.ToString(CultureInfo.InvariantCulture);
+        await Task.Run(() => store.SetMediaSourceAsync(game.Id, "Steam", productId, cancellationToken, exactSteamTitleMatch: true),
+            cancellationToken);
+        return (await CaptureQueryAsync(game.Id, null, "Steam", cancellationToken)).ExternalProductId;
+    }
 
     public Task<IReadOnlyList<MediaCandidate>> FindCandidatesAsync(
         MediaQueryContext context, IGameMediaProvider provider, CancellationToken cancellationToken = default) =>

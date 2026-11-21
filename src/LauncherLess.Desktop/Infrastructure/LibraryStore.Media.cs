@@ -294,6 +294,13 @@ public sealed partial class LibraryStore
             if (Convert.ToInt64(matches, CultureInfo.InvariantCulture) == 0 && !exactSteamTitleMatch)
                 throw new InvalidOperationException("El producto no corresponde a una copia Steam del juego.");
             provider = "Steam";
+            if (exactSteamTitleMatch && await ScalarAsync(connection, tx,
+                    "SELECT Revision FROM MediaSourceBindings WHERE GameId=$game AND Provider='Steam';",
+                    ct, ("$game", gameId)) is long existingRevision)
+            {
+                await tx.CommitAsync(ct);
+                return existingRevision;
+            }
         }
         await using var command = connection.CreateCommand();
         command.Transaction = tx;

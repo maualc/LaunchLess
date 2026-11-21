@@ -22,7 +22,60 @@ internal static partial class Program
         await CheckBattleNetAccountClientAsync();
         await CheckStoreLibraryImportAsync();
         await CheckBattleNetArtworkAsync();
+        await CheckImportedSteamMediaAsync();
         CheckBattleNetLogo();
+    }
+
+    private static async Task CheckImportedSteamMediaAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.Store.ApplyAccountLibraryAsync(new("Ubisoft", "test-account", "Test", [
+            new("uplay:123", "Imported PC Game", "uplay://launch/123/0")
+        ]));
+        var game = (await library.Store.GetGamesAsync("", "all", "Todas las colecciones")).Single();
+        var copy = game.Copies.Single();
+        var image = Path.Combine(library.Root, "imported-capture.png");
+        await WritePngAsync(image);
+        var bytes = await File.ReadAllBytesAsync(image);
+        var titleSearches = 0;
+        var policy = new MediaPolicyService(library.Store);
+        await using var jobs = new MediaWorkQueue(policy);
+        using var steamHttp = new HttpClient(new FakeHandler((_, _) => Json("""
+            {"123":{"success":true,"data":{
+                "screenshots":[{"id":0,"path_full":"https://shared.akamai.steamstatic.com/game.png"}],
+                "movies":[{"id":1,"dash_h264":"https://video.akamai.steamstatic.com/store_trailers/123/456/0123456789abcdef0123456789abcdef01234567/789/dash_h264.mpd"}]
+            }}}
+            """)));
+        using var trailers = new SteamStoreTrailerProvider(steamHttp);
+        using var gallery = new MediaGalleryService(library.Store, policy, jobs,
+            new SteamStoreScreenshotProvider(steamHttp), new IgdbMetadataProvider(new IgdbCredentialStore(library.Store)),
+            null, (title, _) =>
+            {
+                titleSearches++;
+                return Task.FromResult<uint?>(title == game.Title ? 123u : null);
+            },
+            () => new FakeHandler((request, _) => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                RequestMessage = request,
+                Content = new ByteArrayContent(bytes) { Headers = { ContentType = new MediaTypeHeaderValue("image/png") } }
+            }));
+        await gallery.AddLocalFilesAsync(game.Id, [image]);
+        Check(game.ArtworkSource is null && await gallery.ResolveSteamArtworkAsync(game, copy, default) == "123",
+            "Artwork lookup finds a Steam match for an imported Ubisoft game without a cover");
+
+        var loaded = await gallery.LoadAsync(game, copy, MediaRequestTrigger.Selection, preferSteam: true);
+        var reloaded = (await library.Store.GetGamesAsync("", "all", "Todas las colecciones")).Single();
+        Check(loaded.Entries.Any(entry => entry.Link.Provider == "Steam" && entry.Link.GameCopyId is null)
+            && loaded.Entries.Any(entry => entry.Link.Provider == "Manual")
+            && reloaded.ArtworkSource?.Contains("/123/", StringComparison.Ordinal) == true
+            && reloaded.Copies.Single().Store == "Ubisoft" && titleSearches == 1,
+            "Desktop loads Steam screenshots alongside existing files and reuses the match for the cover");
+
+        var catalog = new MediaCatalogService(library.Store, policy, jobs);
+        var context = await catalog.CaptureQueryAsync(game.Id, null, "Steam");
+        var candidates = await catalog.FindCandidatesAsync(context, trailers, GameMediaKind.Trailer, MediaRequestTrigger.Manual);
+        Check(candidates.Single().ExternalProductId == "123", "Steam trailers use the imported game's catalog association");
     }
 
     private static async Task CheckBattleNetArtworkAsync()

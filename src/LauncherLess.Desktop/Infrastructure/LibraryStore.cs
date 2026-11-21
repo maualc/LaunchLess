@@ -1332,7 +1332,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 AvailableCopies = copiesByGame[game.Id].Where(copy => !copy.IsRetired).Select(copy => copy.Store == "Steam"
                     ? copy with { InstallState = steamInstalled.ContainsKey(copy.ExternalId) ? "Installed" : "NotInstalled", WorkingDirectory = steamInstalled.GetValueOrDefault(copy.ExternalId) ?? "" }
                     : copy).ToArray(),
-                MediaSteamAppId = copiesByGame[game.Id].Any(copy => copy is { Store: "BattleNet", IsRetired: false })
+                MediaSteamAppId = copiesByGame[game.Id].Any(copy => !copy.IsRetired && copy.Store is not ("Steam" or "Epic"))
                     ? game.MediaSteamAppId : null,
                 MetadataCoverPath = images.GetValueOrDefault(MetadataImageRole.Cover),
                 MetadataBackgroundPath = images.GetValueOrDefault(MetadataImageRole.Background),

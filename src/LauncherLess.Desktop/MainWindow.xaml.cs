@@ -611,6 +611,8 @@ public partial class MainWindow : Window
     private void MediaPolicy_Changed(MediaSettingsSnapshot settings) => Dispatcher.BeginInvoke(new Action(() =>
     {
         if (!IsLoaded) return;
+        if (_mediaGalleryService is not null && settings.Images.NetworkMode == MediaNetworkMode.OnSelection)
+            _steamArtworkTimer.Start();
         var wasLoading = _loadingSettings;
         _loadingSettings = true;
         try { ApplyMediaPolicyControls(settings); }

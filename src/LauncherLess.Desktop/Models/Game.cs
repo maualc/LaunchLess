@@ -30,6 +30,7 @@ public sealed record Game(
     public MetadataImagePresentation MetadataBackgroundPresentation { get; init; } = MetadataImagePresentation.Standard;
     public string? StableId { get; init; }
     public string? MediaSteamAppId { get; init; }
+    internal bool CanUseSteamMediaFallback => Copies.Any(copy => !copy.IsRetired && copy.Store is not ("Steam" or "Epic"));
     public string? LogoSource => MetadataLogoPath is { } metadataLogo && File.Exists(metadataLogo)
         ? metadataLogo
         : GameArtworkResolver.SteamLibraryLogo(SteamAppId) ?? GameArtworkResolver.ForSteamApp(SteamAppId, "logo.png")

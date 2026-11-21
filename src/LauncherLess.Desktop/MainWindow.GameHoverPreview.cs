@@ -243,8 +243,8 @@ public partial class MainWindow : ITrailerPreviewHost
             var settings = await _viewModel.MediaPolicy.LoadAsync(token);
             if (token.IsCancellationRequested) return;
             var canStream = settings.Trailers.NetworkMode == MediaNetworkMode.OnSelection && settings.Trailers.AllowStreaming;
-            if (!canStream && (copy?.Store != "Steam" || !uint.TryParse(copy.ExternalId, out var steamAppId)
-                || !await playback.HasCachedTrailerAsync(game.Id, steamAppId.ToString(), token))) return;
+            var appId = copy?.Store == "Steam" ? copy.ExternalId : game.MediaSteamAppId;
+            if (!canStream && (appId is null || !await playback.HasCachedTrailerAsync(game.Id, appId, token))) return;
             if (token.IsCancellationRequested) return;
             var played = await playback.PlayAsync(game, copy, this, MediaRequestTrigger.Selection, preview: true, token, startPlayback: reveal);
             if (!played && !token.IsCancellationRequested) await PlayGameHoverYouTubeTrailerAsync(game, copy, reveal, token);
@@ -312,7 +312,8 @@ public partial class MainWindow : ITrailerPreviewHost
             if (token.IsCancellationRequested) return;
             var settings = await _viewModel.MediaPolicy.LoadAsync(token);
             if (!token.IsCancellationRequested && settings.Images.NetworkMode == MediaNetworkMode.OnSelection && settings.Images.AllowPersistentDownloads)
-                await RenderAsync(await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, RenderAsync, includeEpicStore: true));
+                await RenderAsync(await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, RenderAsync,
+                    includeEpicStore: true, preferSteam: true));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
         catch (MediaPolicyDeniedException) { }
