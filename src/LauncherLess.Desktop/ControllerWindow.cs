@@ -2076,6 +2076,8 @@ public sealed partial class ControllerWindow : Window
             else if (_detail is { } detail) Context(detail);
             return; }
         var focused = currentFocus as FrameworkElement;
+        if (_modal is null && _screen == "Ajustes" && action == ControllerAction.Up
+            && focused is Button { Tag: "settings-search" } && FocusCurrentSection()) return;
         if (HandleGamePageInput(action, focused)) return;
         if (HandleQuickMenuDirectionalInput(action, focused)) return;
         if (HandleConsoleProfileSwitcherDirectionalInput(action, focused)) return;
@@ -2170,9 +2172,12 @@ public sealed partial class ControllerWindow : Window
     private bool IsNavigationButton(IInputElement? element) => element is Button button && (_navButtons.Values.Contains(button) || _utilities.Children.Contains(button));
     private bool FocusCurrentSection()
     {
-        if (_modal is null && _achievementPage && _achievementBackButton is { IsVisible: true } back) return back.Focus();
-        if (_modal is not null || !_navButtons.TryGetValue(_screen, out var button) || !button.IsEnabled || !button.IsVisible) return false;
-        button.Focus(); BringConsoleFocusIntoView(button); return true;
+        if (_modal is not null) return false;
+        if (_achievementPage && _achievementBackButton is { IsVisible: true } back) return back.Focus();
+        var button = _screen == "Ajustes" ? _quickMenuButton : _navButtons.GetValueOrDefault(_screen);
+        if (button is not { IsEnabled: true, IsVisible: true } || !button.Focus()) return false;
+        BringConsoleFocusIntoView(button);
+        return true;
     }
     private void MoveNavigationFocus(ControllerAction action)
     {
@@ -2181,6 +2186,7 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Down)
         {
             if (_screen == "Navegador") { _browserToolbarMode = true; FocusBrowserToolbar(); }
+            else if (_screen == "Ajustes") FocusSettingsElement(_settingsFocusId);
             else if (_screen == "Inicio" && _detail is null && FocusHomeRailSelection()) { }
             else if (_screen == ActivityScreen && FocusActivityCard()) { }
             else FocusFirst(_screen == "Tiendas" ? _storefrontRoot : _screen == "Ofertas" ? _storeRoot : _body);
