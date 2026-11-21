@@ -31,7 +31,7 @@ public sealed partial class MainViewModel
     private string _selectedOfferKind = "all";
     private string _selectedOfferStore = "all";
     private string _offerSearchText = string.Empty;
-    private string _offersStatus = "Las promociones y descuentos aparecerán aquí.";
+    private string? _offersStatus;
     private bool _isOfferListView;
     private int _offerPageSize = 50;
     private int _offerPage = 1;
@@ -140,6 +140,34 @@ public sealed partial class MainViewModel
     public IReadOnlyDictionary<string, DateTimeOffset> ControllerOfferSourceFetchedAtUtc =>
         _lastOfferFeed?.SourceFetchedAtUtc ?? new Dictionary<string, DateTimeOffset>();
 
+    public IReadOnlyList<OfferSourceCard> OfferSourceCards => (_lastOfferFeed?.Sources ?? [])
+        .Select(source => new OfferSourceCard(
+            source.Provider switch
+            {
+                "GamerPower" => "GamerPower",
+                "IsThereAnyDeal" => "IsThereAnyDeal",
+                "EpicStore" => LocalizationService.TranslateKey("OfferSourceEpicDiscounts"),
+                "EpicPromotions" => LocalizationService.TranslateKey("OfferSourceEpicFree"),
+                "SteamComingSoon" => LocalizationService.TranslateKey("OfferSourceSteamComingSoon"),
+                _ => source.Label
+            },
+            source.StoreId switch { "steam" => "Steam", "epic" => "Epic", "gog" => "GOG", "xbox" => "Xbox", "playstation" => "PlayStation", _ => null },
+            source.Count?.ToString("N0", CultureInfo.CurrentCulture),
+            source.FetchedAtUtc?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture),
+            GetOfferSourceNotice(source))).ToArray();
+
+    public sealed record OfferSourceCard(string Title, string? Store, string? Count, string? Updated, string? Notice);
+
+    private string? GetOfferSourceNotice(OfferSourceSnapshot source)
+    {
+        if (source.Provider == "IsThereAnyDeal" ? !IsThereAnyDealApiKeyConfigured : source.State == OfferProviderState.RequiresConfiguration)
+            return LocalizationService.TranslateKey("OfferSourceNeedsKey");
+        if (source.State == OfferProviderState.Failed)
+            return source.Message is { Length: > 0 } message ? LocalizationService.Translate(message) : LocalizationService.TranslateKey("OfferSourceRefreshFailed");
+        if (source.IsPartial) return LocalizationService.TranslateKey("OfferSourcePartial");
+        return source.Count is null ? LocalizationService.TranslateKey("OfferSourceNotUpdated") : null;
+    }
+
     public bool IsRefreshingOffers
     {
         get => _isRefreshingOffers;
@@ -155,17 +183,19 @@ public sealed partial class MainViewModel
     public bool IsThereAnyDealApiKeyConfigured
     {
         get => _itadKeyConfigured;
-        private set { if (_itadKeyConfigured == value) return; _itadKeyConfigured = value; OnPropertyChanged(); }
+        private set { if (_itadKeyConfigured == value) return; _itadKeyConfigured = value; OnPropertyChanged(); OnPropertyChanged(nameof(OfferSourceCards)); }
     }
 
     public string OffersStatus
     {
-        get => LocalizationService.Translate(_offersStatus);
+        get => _offersStatus is { } status ? LocalizationService.Translate(status)
+            : _lastOfferFeed is { } feed ? FormatOffersStatus(feed) : LocalizationService.Translate("Las promociones y descuentos aparecerán aquí.");
         private set { if (_offersStatus == value) return; _offersStatus = value; OnPropertyChanged(); }
     }
 
     private void RefreshOfferLocalization()
     {
+        OnPropertyChanged(nameof(OfferSourceCards));
         foreach (var country in OfferCountries) country.RefreshLocalization();
         RefreshOptionLabels(OfferKindFilters,
         [
@@ -410,7 +440,9 @@ public sealed partial class MainViewModel
         var listings = feed.Offers.Where(IsSupportedOfferDestination).Select(CreateOfferListing).ToArray();
         OfferListings.ReplaceWith(listings);
         OnPropertyChanged(nameof(OfferEmptyState));
-        OffersStatus = FormatOffersStatus(feed);
+        _offersStatus = null;
+        OnPropertyChanged(nameof(OffersStatus));
+        OnPropertyChanged(nameof(OfferSourceCards));
         RefreshOfferFilters(refreshEditorial: true);
         PublishControllerOfferCatalog();
     }
@@ -752,7 +784,9 @@ public sealed partial class MainViewModel
             ? LocalizationService.Format("Último catálogo guardado: {0}.", time.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)) + " "
             : LocalizationService.Translate("Aún no hay resultados guardados.") + " ";
         var progress = feed.IsPartial ? " " + LocalizationService.Translate("Hay catálogos pendientes; se reanudarán en la próxima actualización.") : string.Empty;
-        return updated + LocalizationService.Translate(feed.StatusMessage) + progress;
+        var status = feed.Sources is null ? LocalizationService.Translate(feed.StatusMessage)
+            : feed.IsStale ? LocalizationService.Translate("Los resultados guardados pueden haber cambiado.") : string.Empty;
+        return (updated + status + progress).Trim();
     }
 
     private static string OfferTrackingKey(string provider, string product, string country) => $"{provider}:{product}:{country}";

@@ -3156,6 +3156,14 @@ Etiquetas: {4} · {5}</value>
   <data name="T_f44cddb1bb0325b65ba9" xml:space="preserve"><value>Próximamente</value></data>
   <data name="T_591363429a1497b89ded" xml:space="preserve"><value>0 ofertas</value></data>
   <data name="T_13de13ad5384e67ab727" xml:space="preserve"><value>Último catálogo guardado: {0}.</value></data>
+  <data name="OfferSourceSaved" xml:space="preserve"><value>guardadas</value></data>
+  <data name="OfferSourceNeedsKey" xml:space="preserve"><value>Añade una clave API abajo</value></data>
+  <data name="OfferSourceRefreshFailed" xml:space="preserve"><value>No se pudo actualizar</value></data>
+  <data name="OfferSourcePartial" xml:space="preserve"><value>Continúa en la próxima actualización</value></data>
+  <data name="OfferSourceNotUpdated" xml:space="preserve"><value>Todavía sin actualizar</value></data>
+  <data name="OfferSourceEpicDiscounts" xml:space="preserve"><value>Epic · Descuentos</value></data>
+  <data name="OfferSourceEpicFree" xml:space="preserve"><value>Epic · Juegos gratis</value></data>
+  <data name="OfferSourceSteamComingSoon" xml:space="preserve"><value>Steam · Próximamente</value></data>
   <data name="T_1266163d9814275b64c7" xml:space="preserve"><value>Termina {0}</value></data>
   <data name="T_83e943e9becf4640c61a" xml:space="preserve"><value>Desinstalar {0}?</value></data>
   <data name="T_4ecd53bd5cda3786d4f3" xml:space="preserve"><value>{0} completado</value></data>

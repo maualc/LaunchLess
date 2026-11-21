@@ -67,6 +67,23 @@ internal static partial class Program
         if (!localizationOnly && !mediaSettingsOnly) await CheckDesktopMusicControlsAsync(window, vm);
         vm.SelectedPageIndex = 2;
         var settingsPages = (System.Windows.Controls.StackPanel)window.FindName("SettingsCategoryPages");
+        if (!localizationOnly && !mediaSettingsOnly)
+        {
+            var fetchedAt = DateTimeOffset.UtcNow;
+            vm.ApplyOffersFeed(new LauncherLess.Desktop.Services.Offers.OfferFeedSnapshot([], fetchedAt, false, "Fixture source status", Sources:
+            [new("SteamStore", "Steam", "steam", 1200, fetchedAt, null, false, null),
+             new("IsThereAnyDeal", "Descuentos", null, null, null, null, false, null)]));
+            foreach (FrameworkElement page in settingsPages.Children)
+                page.Visibility = Equals(page.Tag, "offers") ? Visibility.Visible : Visibility.Collapsed;
+            var cards = (ItemsControl)window.FindName("DesktopOfferSourceCards");
+            cards.BringIntoView();
+            window.UpdateLayout();
+            var values = Descendants(cards).OfType<TextBlock>().Where(text => text.IsVisible).Select(text => text.Text).ToArray();
+            Check(cards.IsVisible && cards.Items.Count == 2 && values.Contains("Steam") && values.Contains(1200.ToString("N0"))
+                && values.Contains(LocalizationService.TranslateKey("OfferSourceNeedsKey"))
+                && !vm.OffersStatus.Contains("Fixture source status", StringComparison.Ordinal),
+                "Fuentes de ofertas muestra tarjetas de recuento y estado en lugar del resumen concatenado");
+        }
         foreach (FrameworkElement page in settingsPages.Children)
             page.Visibility = Equals(page.Tag, "media") ? Visibility.Visible : Visibility.Collapsed;
         var mediaFolder = (System.Windows.Controls.TextBox)window.FindName("MediaFolderInput");

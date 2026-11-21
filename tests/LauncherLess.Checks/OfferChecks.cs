@@ -175,11 +175,20 @@ internal static partial class Program
                 "El catálogo carga automáticamente las fuentes ausentes sin exigir la clave de ITAD");
             Check(initialFeed.Feed.SourceFetchedAtUtc?.ContainsKey("GamerPower") == true,
                 "El feed expone fechas de caché por fuente para descartar carruseles obsoletos");
+            var sources = initialFeed.Feed.Sources!;
+            Check(sources.Single(source => source.Provider == "GamerPower") is { Count: 1, FetchedAtUtc: not null }
+                && sources.Single(source => source.Provider == "SteamStore") is { Count: 0, FetchedAtUtc: not null }
+                && sources.Single(source => source.Provider == "IsThereAnyDeal").State == OfferProviderState.RequiresConfiguration
+                && sources.All(source => source.Provider != "GmgCatalog"),
+                "Las tarjetas distinguen catálogo vacío, fecha, configuración pendiente y tiendas excluidas");
             Check(!await catalog.HasMissingStoreSourceCacheAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble"])),
                 "El bootstrap deja de repetirse cuando cada tienda ya tiene una caché completa");
             var failedRefresh = await catalog.RefreshAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble"]));
             Check(failedRefresh.HadFailures && failedRefresh.Feed.Offers.Single().Title == "Free Sample",
                 "Un proveedor caído conserva en el catálogo la última lista completa");
+            Check(failedRefresh.Feed.Sources!.Single(source => source.Provider == "GamerPower")
+                is { State: OfferProviderState.Failed, Count: 1, FetchedAtUtc: not null },
+                "La tarjeta conserva el recuento y la fecha guardados cuando falla la actualización");
             Check(failedRefresh.Feed.StatusMessage.Contains(LocalizationService.Translate("Se conservaron los resultados anteriores; algunas fuentes necesitan otra actualización."), StringComparison.Ordinal),
                 "La vista de catálogo explica que sigue mostrando resultados guardados");
             catalog.Dispose();
@@ -192,7 +201,9 @@ internal static partial class Program
             {
                 var stores = new HashSet<string>(["steam", "epic", "gog", "humble"]);
                 // the first read leaves GOG half read and Steam coming soon failed (so it has no catalog yet)
-                await resumingCatalog.RefreshAsync("ES", stores, forceRefresh: true);
+                var partialFeed = await resumingCatalog.RefreshAsync("ES", stores, forceRefresh: true);
+                Check(partialFeed.Feed.Sources!.Single(source => source.Provider == "GogCatalog") is { IsPartial: true, FetchedAtUtc: not null },
+                    "La fuente con una descarga parcial informa que hay resultados guardados y trabajo pendiente");
                 Check(soonProvider.Calls == 1 && await resumingCatalog.HasPendingCatalogsAsync("ES", stores), "El primer intento deja GOG a medias y Steam próximamente sin catálogo");
                 await resumingCatalog.RefreshAsync("ES", stores);
                 Check(soonProvider.Calls == 2, "Una fuente que nunca se leyó se carga aunque otra tienda tenga su catálogo a medias");

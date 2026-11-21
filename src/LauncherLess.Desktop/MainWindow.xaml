@@ -1996,7 +1996,33 @@
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18">
                     <StackPanel>
                       <TextBlock Text="{loc:Loc Key=T_f8ebc0865f0a812cd94f}" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding OffersStatus}" ToolTip="{Binding OffersStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,4" />
+                      <TextBlock Text="{Binding OffersStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,10" />
+                      <ItemsControl x:Name="DesktopOfferSourceCards" ItemsSource="{Binding OfferSourceCards}" Focusable="False">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Border Width="184" MinHeight="106" Margin="0,0,8,8" Padding="11,9"
+                                    Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="7">
+                              <StackPanel>
+                                <DockPanel>
+                                  <Path DockPanel.Dock="Left" Data="{Binding Store, Converter={StaticResource FriendProviderLogo}}" Width="15" Height="15"
+                                        Stretch="Uniform" Fill="{DynamicResource MutedBrush}" Margin="0,0,7,0" VerticalAlignment="Center"
+                                        Visibility="{Binding Store, Converter={StaticResource NotNullToVisibility}}" />
+                                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                </DockPanel>
+                                <DockPanel Margin="0,4,0,0" Visibility="{Binding Count, Converter={StaticResource NotNullToVisibility}}">
+                                  <TextBlock DockPanel.Dock="Left" Text="{Binding Count}" FontWeight="SemiBold" FontSize="22" Margin="0,0,6,0" />
+                                  <TextBlock Text="{loc:Loc Key=OfferSourceSaved}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding Updated}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,2,0,0"
+                                           Visibility="{Binding Updated, Converter={StaticResource NotNullToVisibility}}" />
+                                <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0"
+                                           Visibility="{Binding Notice, Converter={StaticResource NotNullToVisibility}}" />
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
                       <CheckBox Content="{loc:Loc Key=T_fe3ee1137c19c746f31a}" IsChecked="{Binding OffersAutoRefreshEnabled}" Margin="0,7,0,0" />
                       <TextBlock Text="{loc:Loc Key=T_fb6bde710e1e3eb977a8}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,7,0,4" />
                       <TextBlock Text="{loc:Loc Key=T_8cbd3bc35b42100d86f8}" Margin="0,7,0,4" />
