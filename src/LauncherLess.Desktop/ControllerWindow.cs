@@ -1944,6 +1944,12 @@ public sealed partial class ControllerWindow : Window
             return;
         }
         if (HandleScreenshotViewerKey(e)) return;
+        if (key == Key.M && System.Windows.Input.Keyboard.Modifiers == ModifierKeys.None && CanToggleHomeTrailerAudio)
+        {
+            if (!e.IsRepeat) ToggleHomeTrailerAudio();
+            e.Handled = true;
+            return;
+        }
         if (_screen == SurpriseScreen && _modal is null && e.Key is Key.Return or Key.Space && SkipSurpriseSpin())
         { e.Handled = true; return; }
         if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag } && HandleNewsFeedKeyboardKey(e)) return;
@@ -2033,6 +2039,11 @@ public sealed partial class ControllerWindow : Window
         }
         if (_modal?.Tag is ScreenshotViewerTag) { HandleScreenshotViewerInput(action); return; }
         if (_gameSaveWindow is { IsVisible: true }) { HandleGameSaveWindowInput(action); return; }
+        if (action == ControllerAction.RightStickClick && CanToggleHomeTrailerAudio)
+        {
+            ToggleHomeTrailerAudio();
+            return;
+        }
         if (_videoPlayback?.HandleControllerAction(action) == true) return;
         if (_entryOverlay is not null || _consoleProfileSigningIn) return;
         // while the Surprise me wheel turns, Accept makes it settle on its winner

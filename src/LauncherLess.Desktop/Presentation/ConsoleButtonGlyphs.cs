@@ -11,7 +11,7 @@ namespace LauncherLess.Desktop.Presentation;
 internal enum ConsoleControl
 {
     Confirm, Back, Context, Search, Previous, Next, Menu, View,
-    LeftTrigger, RightTrigger, LeftStickClick, RightStickClick, RightStick
+    LeftTrigger, RightTrigger, LeftStickClick, RightStickClick, RightStick, TrailerAudio
 }
 
 internal sealed record ConsoleHint(ConsoleControl Control, string Label);
@@ -37,7 +37,7 @@ internal static class ConsoleButtonGlyphs
         ConsoleControl.LeftTrigger => ControllerAction.LeftTrigger,
         ConsoleControl.RightTrigger => ControllerAction.RightTrigger,
         ConsoleControl.LeftStickClick => ControllerAction.LeftStickClick,
-        ConsoleControl.RightStickClick => ControllerAction.RightStickClick,
+        ConsoleControl.RightStickClick or ConsoleControl.TrailerAudio => ControllerAction.RightStickClick,
         _ => null
     };
 
@@ -54,7 +54,7 @@ internal static class ConsoleButtonGlyphs
     {
         ConsoleControl.Confirm => "A", ConsoleControl.Back => "B", ConsoleControl.Context => "X", ConsoleControl.Search => "Y",
         ConsoleControl.Previous => "LB", ConsoleControl.Next => "RB", ConsoleControl.LeftTrigger => "LT", ConsoleControl.RightTrigger => "RT",
-        ConsoleControl.LeftStickClick => "LS", ConsoleControl.RightStickClick => "RS", ConsoleControl.RightStick => "RS",
+        ConsoleControl.LeftStickClick => "LS", ConsoleControl.RightStickClick or ConsoleControl.TrailerAudio or ConsoleControl.RightStick => "RS",
         ConsoleControl.Menu => "Menu", ConsoleControl.View => "View", _ => null
     };
 
@@ -62,7 +62,7 @@ internal static class ConsoleButtonGlyphs
     {
         ConsoleControl.Confirm => "✕", ConsoleControl.Back => "○", ConsoleControl.Context => "□", ConsoleControl.Search => "△",
         ConsoleControl.Previous => "L1", ConsoleControl.Next => "R1", ConsoleControl.LeftTrigger => "L2", ConsoleControl.RightTrigger => "R2",
-        ConsoleControl.LeftStickClick => "L3", ConsoleControl.RightStickClick => "R3", ConsoleControl.RightStick => "RS",
+        ConsoleControl.LeftStickClick => "L3", ConsoleControl.RightStickClick or ConsoleControl.TrailerAudio => "R3", ConsoleControl.RightStick => "RS",
         ConsoleControl.Menu => "Options", ConsoleControl.View => "Create", _ => null
     };
 
@@ -77,6 +77,7 @@ internal static class ConsoleButtonGlyphs
         ConsoleControl.Menu => "F10",
         ConsoleControl.LeftTrigger => "Ctrl+Shift+Tab",
         ConsoleControl.RightTrigger => "Ctrl+Tab",
+        ConsoleControl.TrailerAudio => "M",
         _ => null
     };
 

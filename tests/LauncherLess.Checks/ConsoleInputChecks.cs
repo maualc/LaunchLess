@@ -156,6 +156,17 @@ internal static partial class Program
             }
             Button HomeCover() => HomeRailField<List<Button>>(window, "_covers").First(cover => cover.IsEnabled && cover.IsVisible);
             Check(Screen() == "Inicio", "Console abre en Inicio");
+            var trailerVisibility = typeof(ControllerWindow).GetMethod("HomeTrailerPreviewVisibilityChanged", InputFlags)!;
+            var trailerFocus = HomeCover();
+            trailerFocus.Focus();
+            trailerVisibility.Invoke(window, [true]);
+            await Press(ControllerAction.RightStickClick);
+            Check(HomeRailField<bool>(window, "_homeTrailerAudioEnabled") && trailerFocus.IsKeyboardFocused,
+                "Pulsar el stick derecho activa el sonido del tráiler sin mover el foco");
+            await PressKey(Key.M);
+            Check(!HomeRailField<bool>(window, "_homeTrailerAudioEnabled") && trailerFocus.IsKeyboardFocused,
+                "M silencia el tráiler sin mover el foco");
+            trailerVisibility.Invoke(window, [false]);
 
             // the hints name the buttons of the pad: PlayStation symbols, then Xbox letters, never a mix
             tracker.ObserveGamepad();
