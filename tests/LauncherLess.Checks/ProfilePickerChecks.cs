@@ -201,12 +201,18 @@ internal static partial class Program
             for (var wait = 0; wait < 40 && (screens.IsVisible || Field<List<Button>>("_cards").Count != 3); wait++) await Task.Delay(100);
             Check((await profiles.GetProfilesAsync()).All(profile => profile.Name != "Dani") && Field<List<Button>>("_cards").Count == 3,
                 "Confirmar elimina el perfil");
+            var status = Field<TextBlock>("_status");
+            Check(!string.IsNullOrEmpty(status.Text), "Deleting a profile shows a confirmation");
+            for (var wait = 0; wait < 60 && status.Text.Length > 0; wait++) await Task.Delay(100);
+            Check(status.Text.Length == 0, "The deletion confirmation clears automatically");
 
             Field<Button>("_done").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             await Task.Delay(500);
             Check(manage.IsVisible && add.ActualWidth <= 49 && Field<List<Button>>("_cards").Count == 3,
                 "Listo vuelve a los dos botones");
             CapturePicker(picker, "5-done");
+            await Call("AnimateSelectionAsync", second.Id);
+            Check(!Field<Border>("_profilePanel").IsVisible, "The entire profile list is hidden while opening a profile");
             picker.Close();
             SqliteConnection.ClearAllPools();
         }

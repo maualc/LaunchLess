@@ -23,7 +23,7 @@ internal sealed partial class StartupProfileWindow
 
     private void ShowScreen(UIElement content)
     {
-        _status.Text = "";
+        ClearStatus();
         _screens.Children.Clear();
         _screens.Children.Add(content);
         _body.Visibility = Visibility.Collapsed;

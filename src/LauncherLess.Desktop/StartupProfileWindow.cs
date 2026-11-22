@@ -34,9 +34,11 @@ internal sealed partial class StartupProfileWindow : Window
     private readonly List<(Button Card, FrameworkElement Pencil, Button? Bin)> _manageParts = [];
     private readonly CheckBox _ask = new() { HorizontalAlignment = HorizontalAlignment.Center, FontSize = 14 };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private readonly ConsoleAmbientBackground _ambient = new() { StyleId = ConsoleAmbientBackground.DefaultStyle, ParticleDensity = 1 };
     private readonly Grid _screens = new();
     private Grid _body = null!;
+    private Border _profilePanel = null!;
     private StackPanel _welcome = null!;
     private TextBlock _heading = null!, _instruction = null!;
     private Button _done = null!;
@@ -122,7 +124,7 @@ internal sealed partial class StartupProfileWindow : Window
         var body = _body = new Grid { Margin = new Thickness(26, 22, 26, 16) };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var profilePanel = new Border { Padding = new Thickness(16, 14, 16, 14) };
+        var profilePanel = _profilePanel = new Border { Padding = new Thickness(16, 14, 16, 14) };
         var list = new StackPanel();
         list.Children.Add(_profiles);
         list.Children.Add(CreateActions());
@@ -183,7 +185,8 @@ internal sealed partial class StartupProfileWindow : Window
             DialogWindowAppearance.Apply(this);
             await LoadAsync();
         };
-        Closed += (_, _) => { _lifetime.Cancel(); _ambient.Dispose(); };
+        _statusTimer.Tick += (_, _) => ClearStatus();
+        Closed += (_, _) => { _statusTimer.Stop(); _lifetime.Cancel(); _ambient.Dispose(); };
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Escape) return;
@@ -429,7 +432,10 @@ internal sealed partial class StartupProfileWindow : Window
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             await LoadAsync();
+            if (_lifetime.IsCancellationRequested) return;
             _status.Text = LocalizationService.Translate("El perfil se ha eliminado.");
+            _statusTimer.Stop();
+            _statusTimer.Start();
         }
         catch (Exception error) { ShowError(error); }
     }
@@ -484,6 +490,7 @@ internal sealed partial class StartupProfileWindow : Window
     {
         if (_busy) return;
         _busy = true;
+        ClearStatus();
         var activeId = "";
         var switchedDirectly = false;
         try
@@ -559,8 +566,7 @@ internal sealed partial class StartupProfileWindow : Window
                 translate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(target.Y - point.Y, TimeSpan.FromMilliseconds(motion ? 180 : 0)));
             }
         }
-        _profiles.Visibility = Visibility.Hidden;
-        _actions.Visibility = Visibility.Hidden;
+        _profilePanel.Visibility = Visibility.Hidden;
         _welcome.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(motion ? 180 : 0)));
         _ask.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(motion ? 180 : 0)));
         if (motion) await Task.Delay(180, _lifetime.Token);
@@ -656,8 +662,9 @@ internal sealed partial class StartupProfileWindow : Window
         if (_selectionLayer is not null) _body.Children.Remove(_selectionLayer);
         _selectionLayer = null;
         Topmost = false;
-        _profiles.Visibility = Visibility.Visible; _profiles.IsEnabled = true;
-        _actions.Visibility = Visibility.Visible; _actions.IsEnabled = true;
+        _profilePanel.Visibility = Visibility.Visible;
+        _profiles.IsEnabled = true;
+        _actions.IsEnabled = true;
         _ask.IsEnabled = true;
         _welcome.BeginAnimation(OpacityProperty, null); _ask.BeginAnimation(OpacityProperty, null);
     }
@@ -669,5 +676,15 @@ internal sealed partial class StartupProfileWindow : Window
         catch (Exception error) { ShowError(error); }
     }
 
-    private void ShowError(Exception error) => _status.Text = LocalizationService.Translate(error.Message);
+    private void ClearStatus()
+    {
+        _statusTimer.Stop();
+        _status.Text = "";
+    }
+
+    private void ShowError(Exception error)
+    {
+        _statusTimer.Stop();
+        _status.Text = LocalizationService.Translate(error.Message);
+    }
 }
