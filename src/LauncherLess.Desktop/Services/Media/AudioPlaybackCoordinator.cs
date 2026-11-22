@@ -15,7 +15,7 @@ namespace LauncherLess.Desktop.Services.Media;
 public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposable
 {
     public const int MaximumMusicTracks = 250;
-    public const double DefaultMusicVolume = 40;
+    public const double DefaultMusicVolume = 50;
     private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".aac", ".flac", ".m4a", ".mid", ".midi", ".mp3", ".wav", ".wma" };
     private const string TracksPreference = "audio.music.tracks";
@@ -45,7 +45,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     private double _introFactor = 1;
     private DispatcherTimer? _introTimer;
     private readonly System.Diagnostics.Stopwatch _introClock = new();
-    public const double DefaultUiSoundVolume = 50;
+    public const double DefaultUiSoundVolume = 40;
     private double _uiSoundVolume = DefaultUiSoundVolume;
     private bool _isMuted;
     private bool _isPlaying;
@@ -145,7 +145,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         get => _uiSoundVolume;
         set
         {
-            var normalized = NormalizeVolume(value);
+            var normalized = double.IsFinite(value) ? NormalizeVolume(value) : DefaultUiSoundVolume;
             if (Math.Abs(_uiSoundVolume - normalized) < .01) return;
             _uiSoundVolume = normalized;
             OnPropertyChanged();
@@ -1153,7 +1153,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     private static bool PathsEqual(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
     private static double ParseVolume(string? value, double fallback) =>
-        double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+        double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed) && double.IsFinite(parsed)
             ? NormalizeVolume(parsed) : fallback;
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));

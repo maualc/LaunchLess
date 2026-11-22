@@ -197,6 +197,36 @@ internal static partial class Program
             HomeCover().Focus(); await Task.Delay(200);
             await PressKey(System.Windows.Input.Key.F10);
             Check(Modal() is "console-quick-menu", $"F10 abre el menú rápido ({Modal()})");
+            HomeRailField<Button>(window, "_quickMenuSoundButton").Focus();
+            await Press(ControllerAction.Left);
+            var volume = HomeRailField<Slider>(window, "_quickAudioVolumeSlider");
+            var output = HomeRailField<ComboBox>(window, "_quickAudioOutputSelector");
+            var updating = typeof(ControllerWindow).GetField("_quickAudioUpdating", InputFlags)!;
+            updating.SetValue(window, true);
+            try
+            {
+                volume.Value = 50;
+                output.ItemsSource = new[] { new WindowsAudioOutput("fixture", "Fixture output") };
+                output.SelectedIndex = 0;
+                output.IsEnabled = true;
+                volume.Focus();
+                await Press(ControllerAction.Left);
+                Check(output.IsKeyboardFocused && volume.Value == 50, "Izquierda con mando llega a la salida sin cambiar el volumen");
+                await PressKey(Key.Right);
+                Check(volume.IsKeyboardFocused && volume.Value == 50, "Derecha con teclado vuelve al volumen sin ajustarlo");
+                await PressKey(Key.Return);
+                await PressKey(Key.Left);
+                Check(volume.IsKeyboardFocused && volume.Value == 48, "Intro activa el deslizador y permite ajustar el volumen con las flechas");
+                await Press(ControllerAction.Back);
+                await PressKey(Key.Left);
+                Check(output.IsKeyboardFocused && volume.Value == 48, "Volver sale del ajuste y las flechas vuelven a navegar");
+                await Press(ControllerAction.Confirm);
+                Check(output.IsDropDownOpen, "El mando abre el selector de salidas");
+                await Press(ControllerAction.Back);
+                Check(!output.IsDropDownOpen && output.IsKeyboardFocused, "Volver cierra solo la lista de salidas");
+            }
+            finally { updating.SetValue(window, false); }
+            await PressKey(System.Windows.Input.Key.Escape);
             await PressKey(System.Windows.Input.Key.Escape);
             Check(Modal() is null, "Esc cierra el menú rápido");
 
@@ -207,6 +237,11 @@ internal static partial class Program
             await Press(ControllerAction.Confirm);
             var menu = HomeRailField<Button>(window, "_quickMenuButton");
             Check(Screen() == "Ajustes" && Keyboard.FocusedElement is Button { Tag: "category-accessibility" }, "El engranaje abre Ajustes en su primera categoría");
+            var categoryIcons = ControllerDescendants(window).OfType<Button>()
+                .Where(button => button.Tag is string tag && tag.StartsWith("category-", StringComparison.Ordinal))
+                .Select(button => ControllerDescendants(button).OfType<System.Windows.Shapes.Path>().First().Data.ToString()).ToArray();
+            Check(categoryIcons.Length == 10 && categoryIcons.Distinct().Count() == categoryIcons.Length,
+                "Cada categoría de Ajustes tiene un icono distinto");
             await Press(ControllerAction.Up);
             Check(Keyboard.FocusedElement is Button { Tag: "settings-search" }, "Arriba desde la primera categoría llega al buscador de Ajustes");
             await Press(ControllerAction.Up);
@@ -216,6 +251,22 @@ internal static partial class Program
             await PressKey(Key.Up);
             await PressKey(Key.Up);
             Check(menu.IsKeyboardFocused, "Arriba con teclado desde Ajustes también llega a las tres barras");
+            var audioCategory = ControllerDescendants(window).OfType<Button>().Single(button => Equals(button.Tag, "category-audio"));
+            audioCategory.Focus();
+            await Press(ControllerAction.Confirm);
+            var volumeSliders = ControllerDescendants(window).OfType<Slider>().Where(slider =>
+                slider.Tag is "audio-music-volume" or "audio-ui-volume").ToArray();
+            Check(volumeSliders.Length == 2 && volumeSliders.All(slider => slider.Style == window.FindResource("AudioVolumeSlider")),
+                "Los dos volúmenes usan las barras del tema de LauncherLess");
+            var music = volumeSliders.Single(slider => Equals(slider.Tag, "audio-music-volume"));
+            vm.Audio.MusicVolume = 50;
+            music.Focus();
+            await Press(ControllerAction.Right);
+            await PressKey(Key.Right);
+            Check(music.Value == 54 && vm.Audio.MusicVolume == 54, "El mando y el teclado actualizan el volumen de música");
+            await PressKey(Key.Down);
+            Check(Keyboard.FocusedElement is CheckBox { Tag: "audio-muted" }, "Abajo sale del volumen y navega al siguiente ajuste");
+            await Press(ControllerAction.Back);
             await Press(ControllerAction.Back);
             Check(Screen() == "Inicio", "Volver desde Ajustes devuelve a Inicio");
 

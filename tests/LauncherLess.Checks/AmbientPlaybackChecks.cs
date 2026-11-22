@@ -61,13 +61,13 @@ internal static partial class Program
             "La pista ambiental avanza de verdad");
         Check(await AmbientWaitAsync(() => player.NaturalDuration.HasTimeSpan, TimeSpan.FromSeconds(5)),
             "La duración de la pista ambiental es conocida");
-        Check(audio.MusicVolume == 40 && Math.Abs(player.Volume - .5) < .01,
-            "La música ambiental empieza al 50 % con el volumen por defecto de 40 %");
+        Check(audio.MusicVolume == 50 && Math.Abs(player.Volume - .625) < .01,
+            "La música ambiental empieza al 62,5 % con el volumen por defecto de 50 %");
         audio.SettleAmbientVolume();
         await Task.Delay(1500);
-        Check(player.Volume < .5 && player.Volume > .4, "Al entrar en el perfil el volumen baja de forma progresiva");
-        Check(await AmbientWaitAsync(() => Math.Abs(player.Volume - .4) < .005, TimeSpan.FromSeconds(6)),
-            "El volumen termina en el 40 % elegido");
+        Check(player.Volume < .625 && player.Volume > .5, "Al entrar en el perfil el volumen baja de forma progresiva");
+        Check(await AmbientWaitAsync(() => Math.Abs(player.Volume - .5) < .005, TimeSpan.FromSeconds(6)),
+            "El volumen termina en el 50 % predeterminado");
 
         // jump to 14 s before the end: the next copy is prepared, then fades in over the last 8 s
         var length = AmbientMusicCatalog.LoopLength(calm.Path, player.NaturalDuration.TimeSpan);

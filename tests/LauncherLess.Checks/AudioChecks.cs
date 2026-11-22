@@ -35,10 +35,10 @@ internal static partial class Program
             "La lista local acepta formatos de audio admitidos y rechaza ejecutables");
         Check(AudioPlaybackCoordinator.NormalizeVolume(-10) == 0
             && AudioPlaybackCoordinator.NormalizeVolume(130) == 100
-            && AudioPlaybackCoordinator.NormalizeVolume(double.NaN) == 40,
+            && AudioPlaybackCoordinator.NormalizeVolume(double.NaN) == 50,
             "Los controles de volumen permanecen dentro del rango válido");
-        Check(AudioPlaybackCoordinator.DefaultMusicVolume == 40,
-            "El volumen de la música es 40 % por defecto");
+        Check(AudioPlaybackCoordinator.DefaultMusicVolume == 50,
+            "El volumen de la música es 50 % por defecto");
         Check(Math.Abs(AmbientIntro.Level(40, AmbientIntro.Factor) - 50) < 1e-9 && AmbientIntro.Level(100, AmbientIntro.Factor) == 100
             && AmbientIntro.Level(0, AmbientIntro.Factor) == 0 && AmbientIntro.Level(40, 1) == 40,
             "Al entrar la música ambiental sube de 40 a 50 %, sin pasar de 100 ni sonar si está a 0");

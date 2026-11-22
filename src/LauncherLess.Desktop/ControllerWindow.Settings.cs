@@ -58,15 +58,15 @@ public sealed partial class ControllerWindow
 
     private void BuildSettingsRoot(Panel page)
     {
-        AddCategory(page, "accessibility", "Accesibilidad", "Ajustes", "Texto, contraste, foco y movimiento.");
+        AddCategory(page, "accessibility", "Accesibilidad", "Accesibilidad", "Texto, contraste, foco y movimiento.");
         AddCategory(page, "display", "Pantalla", "Pantalla", "Elige en qué monitor se muestra Console.");
-        AddCategory(page, "personalization", "Personalización de Console", "Inicio", "Paleta, fondo, encuadre y orden de navegación.");
-        AddCategory(page, "home", "HomeTilesSettingsTitle", "Inicio", "HomeTilesSettingsDescription");
+        AddCategory(page, "personalization", "Personalización de Console", "Palette", "Paleta, fondo, encuadre y orden de navegación.");
+        AddCategory(page, "home", "HomeTilesSettingsTitle", "Panels", "HomeTilesSettingsDescription");
         AddCategory(page, "controller", "Mando y navegación", "Mando", "Mando activo, símbolos y respuesta de navegación.");
         AddCategory(page, "library", "Biblioteca", "Biblioteca", "Filtros y compatibilidad con mando.");
-        AddCategory(page, "media", "MediaCategoryConsoleTitle", "Ajustes", "MediaCategoryConsoleDescription");
-        AddCategory(page, "audio", "AudioMusicSettingsTitle", "AudioMusicSettingsTitle", "AudioMusicSettingsDescription");
-        AddCategory(page, "notifications", "NotificationsSettingsTitle", "Ajustes", "NotificationsSettingsDescription");
+        AddCategory(page, "media", "MediaCategoryConsoleTitle", "Film", "MediaCategoryConsoleDescription");
+        AddCategory(page, "audio", "AudioMusicSettingsTitle", "Music", "AudioMusicSettingsDescription");
+        AddCategory(page, "notifications", "NotificationsSettingsTitle", "Bell", "NotificationsSettingsDescription");
         AddCategory(page, "general", "General", "Ajustes", "Idioma e inicio del modo consola.");
     }
 
@@ -91,17 +91,17 @@ public sealed partial class ControllerWindow
     {
         var categories = new[]
         {
-            (MediaContentCategory.Images, "MediaImagesTitle"),
-            (MediaContentCategory.Trailers, "MediaTrailersTitle"),
-            (MediaContentCategory.Music, "MediaMusicTitle")
+            (MediaContentCategory.Images, "MediaImagesTitle", "Capturas"),
+            (MediaContentCategory.Trailers, "MediaTrailersTitle", "Film"),
+            (MediaContentCategory.Music, "MediaMusicTitle", "Music")
         };
-        foreach (var (category, title) in categories)
+        foreach (var (category, title, icon) in categories)
         {
             var current = _mediaPolicySettings.Get(category);
             var categoryTitle = LocalizationService.Translate(title);
             AddSettingsChoice(page, "media-mode-" + category, categoryTitle,
                 "ConsoleMediaNetworkQueriesDescription", LocalizationService.Translate(MediaModeResourceKey(current.NetworkMode)),
-                "Ajustes", [
+                icon, [
                     ("off", "MediaModeOff"), ("manual", "MediaModeManual"), ("selection", "MediaModeOnSelection")
                 ], async value =>
                 {
@@ -124,7 +124,7 @@ public sealed partial class ControllerWindow
                     if (enabled && category is MediaContentCategory.Trailers or MediaContentCategory.Music
                         && !await ConfirmConsoleMediaNetworkChangeAsync(category, current)) return false;
                     return await SaveMediaCategoryAsync(category, current with { AllowStreaming = enabled });
-                }, "Ajustes");
+                }, "Streaming");
             AddSettingsToggle(page, "media-persistent-" + category, "ConsoleMediaPersistent",
                 "ConsoleMediaPersistentDescription", current.AllowPersistentDownloads, "", settings => settings,
                 async enabled =>
@@ -132,7 +132,7 @@ public sealed partial class ControllerWindow
                     if (enabled && category is MediaContentCategory.Trailers or MediaContentCategory.Music
                         && !await ConfirmConsoleMediaNetworkChangeAsync(category, current)) return false;
                     return await SaveMediaCategoryAsync(category, current with { AllowPersistentDownloads = enabled });
-                }, "Ajustes");
+                }, "Descargas");
         }
 
         AddSettingsToggle(page, "media-pause-heavy", "MediaPauseHeavyDuringGame",
@@ -145,7 +145,7 @@ public sealed partial class ControllerWindow
                     return true;
                 }
                 catch (Exception error) { Fail(error); return false; }
-            }, "Ajustes");
+            }, "Pause");
 
         var usage = _mediaStorageUsage;
         var storageDescription = usage is null
@@ -153,9 +153,9 @@ public sealed partial class ControllerWindow
             : LocalizationService.FormatKey("MediaStorageUsageSummary", usage.ActiveRoot,
                 FormatMediaBytes(usage.ActiveRootUsedBytes), FormatMediaBytes(usage.ActiveRootLimitBytes),
                 FormatMediaBytes(usage.ActiveRootAvailableBytes), FormatMediaBytes(usage.AllKnownRootsUsedBytes));
-        AddSettingsRow(page, "media-storage-usage", "ConsoleMediaStorage", storageDescription, "Ajustes", null, null,
+        AddSettingsRow(page, "media-storage-usage", "ConsoleMediaStorage", storageDescription, "Drive", null, null,
             () => { _ = Safe(RefreshMediaStorageUsageAsync); }, focusable: true);
-        AddSettingsRow(page, "media-storage-folder", "MediaFolderTitle", "ConsoleMediaOpenDesktop", "Ajustes", null, null,
+        AddSettingsRow(page, "media-storage-folder", "MediaFolderTitle", "ConsoleMediaOpenDesktop", "Folder", null, null,
             () => _desktop(2));
 
         foreach (var (kind, title) in new[]
@@ -164,12 +164,12 @@ public sealed partial class ControllerWindow
             (GameMediaKind.Trailer, "MediaCleanTrailers"),
             (GameMediaKind.Music, "MediaCleanMusic")
         })
-            AddSettingsRow(page, "media-clean-" + kind, "ConsoleMediaCleanup", title, "Ajustes", null, null,
+            AddSettingsRow(page, "media-clean-" + kind, "ConsoleMediaCleanup", title, "Limpiar", null, null,
                 () => _ = Safe(() => ConfirmAndClearMediaAsync(kind)));
 
         var jobs = _vm.MediaJobs.GetJobs();
         AddSettingsRow(page, "media-jobs-heading", "ConsoleMediaJobs",
-            jobs.Count == 0 ? "MediaJobsEmpty" : "MediaJobsConsoleDescription", "Ajustes", null, null, () => { }, focusable: false);
+            jobs.Count == 0 ? "MediaJobsEmpty" : "MediaJobsConsoleDescription", "Checklist", null, null, () => { }, focusable: false);
         foreach (var job in jobs)
         {
             var transfer = job.TotalBytes is > 0
@@ -178,7 +178,7 @@ public sealed partial class ControllerWindow
             var details = string.Join(Environment.NewLine, new[] { job.StatusLabel, transfer, job.DisplayStage, job.DisplayErrorMessage }
                 .Where(value => !string.IsNullOrWhiteSpace(value)));
             var actionTitle = job.CanCancel ? "MediaJobCancel" : job.CanRetry ? "MediaJobRetry" : job.Title;
-            AddSettingsRow(page, "media-job-" + job.Id, job.Title, details, "Ajustes", actionTitle, null,
+            AddSettingsRow(page, "media-job-" + job.Id, job.Title, details, "Transfer", actionTitle, null,
                 () => _ = Safe(async () =>
                 {
                     if (job.CanCancel) await _vm.MediaJobs.CancelAsync(job.Id);
@@ -194,30 +194,22 @@ public sealed partial class ControllerWindow
             {
                 _vm.Audio.PauseOnFocusLoss = enabled;
                 return true;
-            }, "Audio");
-        AddSettingsChoice(page, "audio-music-volume", "AudioVolume", "AudioVolume",
-            _vm.Audio.MusicVolume.ToString("0", System.Globalization.CultureInfo.CurrentCulture) + "%", "Audio",
-            AudioVolumeOptions(), value =>
-            {
-                if (!double.TryParse(value, System.Globalization.NumberStyles.Float,
-                        System.Globalization.CultureInfo.InvariantCulture, out var volume)) return Task.FromResult(false);
-                _vm.Audio.MusicVolume = volume;
-                return Task.FromResult(true);
-            }, selectedId: _vm.Audio.MusicVolume.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+            }, "Pause");
+        AddAudioVolumeSlider(page, "audio-music-volume", "AudioVolume", "Sound", nameof(AudioPlaybackCoordinator.MusicVolume));
         AddSettingsToggle(page, "audio-muted", "AudioMuted", "AudioMuted",
             _vm.Audio.IsMuted, "", settings => settings, async muted =>
             {
                 _vm.Audio.IsMuted = muted;
                 return true;
-            }, "Audio");
+            }, "Muted");
         AddSettingsToggle(page, "audio-ambient-enabled", "AudioAmbientEnabled", "AudioAmbientDescription",
             _vm.Audio.AmbientMusicEnabled, "", settings => settings, async enabled =>
             {
                 _vm.Audio.AmbientMusicEnabled = enabled;
                 return true;
-            }, "Audio");
+            }, "Headphones");
         AddSettingsChoice(page, "audio-ambient-track", "AudioAmbientTrack", "AudioAmbientTrack",
-            _vm.Audio.SelectedAmbientOption.Title, "Audio",
+            _vm.Audio.SelectedAmbientOption.Title, "Music",
             _vm.Audio.AmbientMusicOptions.Select(option => (option.Id, option.Title)).ToArray(), value =>
             {
                 _vm.Audio.SelectedAmbientOption = AmbientMusicCatalog.Resolve(value);
@@ -228,24 +220,16 @@ public sealed partial class ControllerWindow
             {
                 _vm.Audio.UiSoundsEnabled = enabled;
                 return true;
-            }, "Audio");
-        AddSettingsChoice(page, "audio-ui-volume", "AudioUiSoundVolume", "AudioUiSoundVolume",
-            _vm.Audio.UiSoundVolume.ToString("0", System.Globalization.CultureInfo.CurrentCulture) + "%", "Audio",
-            AudioVolumeOptions(), value =>
-            {
-                if (!double.TryParse(value, System.Globalization.NumberStyles.Float,
-                        System.Globalization.CultureInfo.InvariantCulture, out var volume)) return Task.FromResult(false);
-                _vm.Audio.UiSoundVolume = volume;
-                return Task.FromResult(true);
-            }, selectedId: _vm.Audio.UiSoundVolume.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
-        AddSettingsRow(page, "audio-add-files", "AudioAddMusicFiles", "AudioMusicSettingsDescription", "Audio", null, null,
+            }, "Bell");
+        AddAudioVolumeSlider(page, "audio-ui-volume", "AudioUiSoundVolume", "Equalizer", nameof(AudioPlaybackCoordinator.UiSoundVolume));
+        AddSettingsRow(page, "audio-add-files", "AudioAddMusicFiles", "AudioMusicSettingsDescription", "FolderPlus", null, null,
             OpenConsoleMusicFiles);
         var trackOptions = _vm.Audio.MusicTracks.Select(track => (track.Path, track.AvailabilityLabel)).ToArray();
         if (trackOptions.Length > 0)
         {
             var selectedTrack = _vm.Audio.SelectedTrack ?? _vm.Audio.MusicTracks[0];
             AddSettingsChoice(page, "audio-select-track", "AudioSelectMusicTrack", "AudioSelectMusicTrack",
-                selectedTrack.AvailabilityLabel, "Audio", trackOptions, value =>
+                selectedTrack.AvailabilityLabel, "Playlist", trackOptions, value =>
                 {
                     var track = _vm.Audio.MusicTracks.FirstOrDefault(item => string.Equals(item.Path, value, StringComparison.OrdinalIgnoreCase));
                     if (track is null) return Task.FromResult(false);
@@ -253,17 +237,47 @@ public sealed partial class ControllerWindow
                     _vm.Audio.PlayByUser();
                     return Task.FromResult(true);
                 }, selectedId: selectedTrack.Path);
-            AddSettingsRow(page, "audio-remove-track", "AudioRemoveMusicTrack", "AudioRemoveMusicTrack", "Audio", null, null,
+            AddSettingsRow(page, "audio-remove-track", "AudioRemoveMusicTrack", "AudioRemoveMusicTrack", "Limpiar", null, null,
                 () => _ = Safe(async () => await _vm.Audio.RemoveMusicTrackAsync(_vm.Audio.SelectedTrack)));
         }
         else
         {
-            AddSettingsRow(page, "audio-no-tracks", "AudioNoTracks", "AudioMusicSettingsDescription", "Audio", null, null, () => { }, focusable: false);
+            AddSettingsRow(page, "audio-no-tracks", "AudioNoTracks", "AudioMusicSettingsDescription", "Informacion", null, null, () => { }, focusable: false);
         }
     }
 
-    private static IReadOnlyList<(string Id, string Label)> AudioVolumeOptions() =>
-        new[] { "0", "10", "20", "30", "40", "50", "60", "70", "80", "90", "100" }.Select(value => (value, value + "%")).ToArray();
+    private void AddAudioVolumeSlider(Panel page, string id, string title, string iconName, string property)
+    {
+        var slider = new Slider
+        {
+            Tag = id, Width = 220, Minimum = 0, Maximum = 100, SmallChange = 2, LargeChange = 10,
+            IsMoveToPointEnabled = true
+        };
+        slider.SetResourceReference(StyleProperty, "AudioVolumeSlider");
+        slider.SetBinding(Slider.ValueProperty, new Binding(property)
+        {
+            Source = _vm.Audio, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
+        });
+        AutomationProperties.SetName(slider, LocalizationService.TranslateKey(title));
+        slider.GotKeyboardFocus += (_, _) => { _settingsFocusId = id; MoveConsoleFocus(slider); };
+
+        var percentage = new TextBlock { FontSize = 21, MinWidth = 62, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        percentage.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        percentage.SetBinding(TextBlock.TextProperty, new Binding(nameof(Slider.Value)) { Source = slider, StringFormat = "{0:0}%" });
+        var control = new StackPanel { Orientation = Orientation.Horizontal };
+        control.Children.Add(slider);
+        control.Children.Add(percentage);
+
+        var icon = ControllerIcons.Create(iconName, 27);
+        icon.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+        var row = ConsoleComponents.CreateRowContent(icon, Text(title, 26), control);
+        row.MinHeight = 72;
+        row.Margin = new Thickness(16, 0, 16, 0);
+        page.Children.Add(row);
+        var divider = new Border { Height = 1, Margin = new Thickness(48, 0, 0, 0) };
+        divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+        page.Children.Add(divider);
+    }
 
     private void OpenConsoleMusicFiles()
     {
@@ -444,7 +458,7 @@ public sealed partial class ControllerWindow
     private void BuildAccessibilitySettings(Panel page)
     {
         AddSettingsChoice(page, "text-scale", "Tamaño del texto", "Ajusta el tamaño del texto de los menús y sus descripciones.",
-            TextScaleLabel(_accessibilitySettings.TextScale), "Accesibilidad", [
+            TextScaleLabel(_accessibilitySettings.TextScale), "TextSize", [
             ("75", "75 %"), ("100", "100 %"), ("125", "125 %"), ("150", "150 %")], async value =>
             {
                 var scale = ConsoleAccessibilitySettings.ParseTextScale(value);
@@ -452,15 +466,15 @@ public sealed partial class ControllerWindow
                     settings => settings with { TextScale = scale });
             }, selectedId: _accessibilitySettings.TextScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
         AddSettingsToggle(page, "bold-text", "Texto en negrita", "Usa trazos más gruesos en las etiquetas y los valores.",
-            _accessibilitySettings.BoldText, ConsoleAccessibilitySettings.BoldTextKey, settings => settings with { BoldText = !settings.BoldText }, icon: "Accesibilidad");
+            _accessibilitySettings.BoldText, ConsoleAccessibilitySettings.BoldTextKey, settings => settings with { BoldText = !settings.BoldText }, icon: "Bold");
         AddSettingsToggle(page, "high-contrast", "Contraste alto", "Usa superficies opacas y resalta claramente texto, selección y foco.",
-            _accessibilitySettings.HighContrast, ConsoleAccessibilitySettings.HighContrastKey, settings => settings with { HighContrast = !settings.HighContrast }, icon: "Accesibilidad");
+            _accessibilitySettings.HighContrast, ConsoleAccessibilitySettings.HighContrastKey, settings => settings with { HighContrast = !settings.HighContrast }, icon: "Contrast");
         if (_accessibilitySettings.FocusStyle == ConsoleFocusStyle.Frame)
             AddSettingsToggle(page, "strong-focus", "Foco reforzado", "Aumenta el grosor del marco que señala el control activo.",
-                _accessibilitySettings.StrongFocus, ConsoleAccessibilitySettings.StrongFocusKey, settings => settings with { StrongFocus = !settings.StrongFocus }, icon: "Accesibilidad");
+                _accessibilitySettings.StrongFocus, ConsoleAccessibilitySettings.StrongFocusKey, settings => settings with { StrongFocus = !settings.StrongFocus }, icon: "Focus");
         AddSettingsToggle(page, "cover-zoom", "Ampliar carátulas al enfocarlas", "Destaca la carátula seleccionada en Inicio.",
             _accessibilitySettings.FocusCoverZoom, ConsoleAccessibilitySettings.FocusCoverZoomKey,
-            settings => settings with { FocusCoverZoom = !settings.FocusCoverZoom }, icon: "Accesibilidad");
+            settings => settings with { FocusCoverZoom = !settings.FocusCoverZoom }, icon: "ZoomIn");
     }
 
     private void BuildDisplaySettings(Panel page)
@@ -498,10 +512,10 @@ public sealed partial class ControllerWindow
     {
         var current = EnsureControllerAppearanceDraft().Current;
         AddSettingsRow(page, "personalization-save", "Guardar personalización",
-            "Guarda en este perfil todos los cambios de apariencia que estás previsualizando.", "Ajustes", null, null,
+            "Guarda en este perfil todos los cambios de apariencia que estás previsualizando.", "Save", null, null,
             () => _ = Safe(SaveControllerAppearanceDraftAsync));
         AddSettingsRow(page, "personalization-cancel", "Cancelar vista previa",
-            "Restaura todos los valores que tenía este perfil al abrir la personalización.", "Ajustes", null, null,
+            "Restaura todos los valores que tenía este perfil al abrir la personalización.", "Volver", null, null,
             () =>
             {
                 DiscardControllerAppearanceDraft();
@@ -511,7 +525,7 @@ public sealed partial class ControllerWindow
             });
         AddSettingsRow(page, "personalization-image", "Fondo local",
             "Usa una imagen de este equipo. LauncherLess lee el archivo sin modificarlo.",
-            "Pantalla", string.IsNullOrWhiteSpace(current.LocalBackgroundPath)
+            "Folder", string.IsNullOrWhiteSpace(current.LocalBackgroundPath)
                 ? "Sin imagen"
                 : System.IO.Path.GetFileName(current.LocalBackgroundPath), null,
             () => _ = Safe(ChooseLocalConsoleBackgroundAsync));
@@ -522,7 +536,7 @@ public sealed partial class ControllerWindow
         AddSettingsChoice(page, "game-background", "Fondo al seleccionar un juego",
             "Muestra la imagen del juego seleccionado o el fondo que has elegido, en Inicio y en el resto de Console.",
             LocalizationService.Translate(gameArt ? "Imagen del juego" : "Fondo seleccionado"),
-            "Pantalla", [("game", "Imagen del juego"), ("selected", "Fondo seleccionado")],
+            "Capturas", [("game", "Imagen del juego"), ("selected", "Fondo seleccionado")],
             value => Task.FromResult(StageControllerAppearance(draft =>
             {
                 var mode = value == "game" ? "game"
@@ -542,7 +556,7 @@ public sealed partial class ControllerWindow
         AddSettingsChoice(page, "home-background-mode", "Fondo de Inicio",
             "Elige qué fondo aparece en la pantalla de Inicio.",
             LocalizationService.Translate(BackgroundModeLabel(current.HomeBackgroundMode)),
-            "Inicio", [
+            "Panels", [
                 ("game", "Imagen del juego"), ("ambient", "Fondo ambiental"),
                 ("solid", "Color sólido"), ("local", "Imagen local")],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { HomeBackgroundMode = value })),
@@ -550,7 +564,7 @@ public sealed partial class ControllerWindow
         AddSettingsChoice(page, "background-style", "Fondo ambiental",
             "Selecciona el diseño animado que se usa cuando no hay una imagen del juego o local.",
             LocalizationService.Translate(BackgroundStyleLabel(current.BackgroundStyle)),
-            "Pantalla", [
+            "Waves", [
                 ("black-stars", "Negro estelar"), ("black-waves", "Ondas negras"),
                 ("blue-waves", "Ondas azules"), ("pink-waves", "Ondas rosas"), ("red-waves", "Ondas rojas"),
                 (ConsoleAmbientBackground.ThemeDefaultStyle, "Fondo del tema"),
@@ -563,26 +577,26 @@ public sealed partial class ControllerWindow
         AddSettingsChoice(page, "background-intensity", "Intensidad del fondo",
             "Ajusta cuánto destaca el fondo ambiental detrás de la interfaz.",
             LocalizationService.Translate(current.BackgroundIntensity switch { "subtle" => "Discreta", "intense" => "Intensa", _ => "Normal" }),
-            "Pantalla", [("subtle", "Discreta"), ("normal", "Normal"), ("intense", "Intensa")],
+            "Brightness", [("subtle", "Discreta"), ("normal", "Normal"), ("intense", "Intensa")],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { BackgroundIntensity = value })),
             selectedId: current.BackgroundIntensity);
         AddSettingsChoice(page, "background-particles", "Partículas del fondo",
             "Reduce o elimina las partículas decorativas.",
             LocalizationService.Translate(current.BackgroundParticles switch { "none" => "Ninguna", "reduced" => "Reducidas", _ => "Normales" }),
-            "Pantalla", [("none", "Ninguna"), ("reduced", "Reducidas"), ("normal", "Normales")],
+            "Sparkles", [("none", "Ninguna"), ("reduced", "Reducidas"), ("normal", "Normales")],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { BackgroundParticles = value })),
             selectedId: current.BackgroundParticles);
         AddSettingsChoice(page, "background-shading", "Sombreado del fondo",
             "Oscurece la imagen para que los títulos, las indicaciones y las acciones sigan siendo legibles.",
             LocalizationService.Translate(current.BackgroundShading switch { "none" => "Ninguno", "soft" => "Suave", "strong" => "Intenso", _ => "Normal" }),
-            "Pantalla", [("none", "Ninguno"), ("soft", "Suave"), ("normal", "Normal"), ("strong", "Intenso")],
+            "Contrast", [("none", "Ninguno"), ("soft", "Suave"), ("normal", "Normal"), ("strong", "Intenso")],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { BackgroundShading = value })),
             selectedId: current.BackgroundShading);
 
         AddSettingsChoice(page, "background-zoom", "Encuadre · ampliación",
             "Amplía la imagen local manteniendo su proporción.",
             LocalizationService.Translate(current.LocalBackgroundZoom switch { "1.1" => "110 %", "1.25" => "125 %", "1.5" => "150 %", _ => "100 %" }),
-            "Pantalla", [("1", "100 %"), ("1.1", "110 %"), ("1.25", "125 %"), ("1.5", "150 %")],
+            "ZoomIn", [("1", "100 %"), ("1.1", "110 %"), ("1.25", "125 %"), ("1.5", "150 %")],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { LocalBackgroundZoom = value })),
             selectedId: current.LocalBackgroundZoom);
         var framing = new WrapPanel { Margin = new Thickness(0, 0, 0, 18) };
@@ -600,7 +614,7 @@ public sealed partial class ControllerWindow
                 LinkPalette = value,
                 Surface = value ? AppearancePaletteService.SurfacePalette : draft.Surface,
                 Accent = value ? AppearancePaletteService.AccentPalette : draft.Accent
-            })), icon: "Pantalla");
+            })), icon: "Link");
         var activeTheme = AppearancePaletteService.ActiveTheme(current.Surface, current.Accent);
         var themeValues = new List<(string Id, string Label)> { ("default", "Predeterminado") };
         themeValues.AddRange(AppearanceThemeCatalog.All.Select(theme => (theme.Key, theme.Name)));
@@ -609,7 +623,7 @@ public sealed partial class ControllerWindow
         AddSettingsChoice(page, "console-theme", "Tema de color",
             "Aplica a la vez una paleta completa de superficies y su color de énfasis. Después puedes ajustar cada parte por separado.",
             activeTheme?.Name ?? LocalizationService.Translate(customTheme ? "Personalizado" : "Predeterminado"),
-            "Pantalla", themeValues,
+            "Palette", themeValues,
             value => Task.FromResult(value == "custom" || StageControllerAppearance(draft => draft with
             {
                 LinkPalette = false,
@@ -620,7 +634,7 @@ public sealed partial class ControllerWindow
         AddSettingsChoice(page, "console-surface", "Superficies de Console",
             "Elige la paleta usada en menús, tarjetas y paneles.",
             LocalizationService.Translate(SurfacePaletteLabel(current.Surface)),
-            "Pantalla", [
+            "Layers", [
                 ("charcoal", "Carbón"), ("oled", "Negro"), ("soft", "Gris oscuro"),
                 ("midnight", "Azul noche"), ("warm", "Carbón cálido"), .. AppearanceThemeCatalog.All.Select(theme => (theme.Key, theme.Name))],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { LinkPalette = false, Surface = AppearancePaletteService.NormalizeSurface(value) })),
@@ -628,7 +642,7 @@ public sealed partial class ControllerWindow
         AddSettingsChoice(page, "console-accent", "Color de énfasis",
             "Elige el color que señala la selección, el foco y las acciones.",
             LocalizationService.Translate(AccentPaletteLabel(current.Accent)),
-            "Pantalla", [
+            "Droplet", [
                 ("neutral", "Gris"), ("blue", "Azul"), ("violet", "Violeta"),
                 ("green", "Verde"), ("amber", "Ámbar"), ("red", "Rojo"), ("windows", "Color de Windows"),
                 .. AppearanceThemeCatalog.All.Select(theme => (theme.Key, theme.Name))],
@@ -637,7 +651,7 @@ public sealed partial class ControllerWindow
         AddSettingsChoice(page, "console-icon-color", "Color de los iconos",
             "Elige el color de los iconos de navegación y acciones.",
             LocalizationService.Translate(IconColorLabel(current.IconColor)),
-            "Pantalla", [
+            "Shapes", [
                 ("white", "Blanco"), ("gray", "Gris"), ("accent", "Color de énfasis"),
                 ("blue", "Azul"), ("violet", "Violeta"), ("green", "Verde"),
                 ("amber", "Ámbar"), ("red", "Rojo"), ("windows", "Color de Windows")],
@@ -646,13 +660,13 @@ public sealed partial class ControllerWindow
         AddSettingsChoice(page, "focus-style", "Estilo de foco",
             "Elige entre un marco visible y un fondo de color para el control seleccionado.",
             LocalizationService.Translate(current.FocusStyle == "background" ? "Fondo" : "Marco"),
-            "Accesibilidad", [("frame", "Marco"), ("background", "Fondo")],
+            "Focus", [("frame", "Marco"), ("background", "Fondo")],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { FocusStyle = value })),
             selectedId: current.FocusStyle);
         AddSettingsChoice(page, "focus-color", "Color del indicador de foco",
             "Elige el color del indicador de selección.",
             LocalizationService.Translate(current.FocusColor switch { "gray" => "Gris", "accent" => "Color de énfasis", _ => "Blanco" }),
-            "Accesibilidad", [("white", "Blanco"), ("gray", "Gris"), ("accent", "Color de énfasis")],
+            "ColorFocus", [("white", "Blanco"), ("gray", "Gris"), ("accent", "Color de énfasis")],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { FocusColor = value })),
             selectedId: current.FocusColor);
         AddSettingsToggle(page, "animate-background", "Animar fondo",
@@ -660,20 +674,20 @@ public sealed partial class ControllerWindow
             current.AnimateBackground, ConsoleAccessibilitySettings.AnimateBackgroundKey,
             settings => settings with { AnimateBackground = !settings.AnimateBackground },
             value => Task.FromResult(StageControllerAppearance(draft => draft with { AnimateBackground = value })),
-            icon: "Pantalla");
+            icon: "Motion");
         AddSettingsToggle(page, "reduced-motion", "Movimiento reducido",
             "Desactiva las transiciones y el movimiento del fondo. También respeta los ajustes de Windows.",
             current.ReducedMotion, "controller.reducedMotion", settings => settings,
             value => Task.FromResult(StageControllerAppearance(draft => draft with { ReducedMotion = value })),
-            icon: "Accesibilidad");
+            icon: "Pause");
         AddSettingsToggle(page, "entry-animation", "Animación al entrar en Console",
             "Muestra la animación del mando al entrar desde el escritorio.",
             current.EntryAnimation, ConsoleAccessibilitySettings.EntryAnimationKey,
             settings => settings with { EntryAnimation = !settings.EntryAnimation },
             value => Task.FromResult(StageControllerAppearance(draft => draft with { EntryAnimation = value })),
-            icon: "Pantalla");
+            icon: "Enter");
         AddSettingsRow(page, "navigation-order", "Orden de navegación",
-            "Reorganiza las pantallas de Console para este perfil.", "Mando", null, null,
+            "Reorganiza las pantallas de Console para este perfil.", "Sort", null, null,
             OpenNavigationOrderEditor);
     }
 
@@ -1114,10 +1128,10 @@ public sealed partial class ControllerWindow
     private void BuildControllerSettings(Panel page)
     {
         AddSettingsRow(page, "active-controller", "Mando activo", _input.Name, "Mando", _input.Name, null, () => { }, focusable: false);
-        AddSettingsRow(page, "change-controller", "Cambiar mando activo", "Pulsa un botón en el mando que quieres utilizar.", "Mando", null, null,
+        AddSettingsRow(page, "change-controller", "Cambiar mando activo", "Pulsa un botón en el mando que quieres utilizar.", "Switch Profile", null, null,
             () => { _input.ReleaseDevice(); _notice.Text = LocalizationService.Translate("Suelta los botones y pulsa uno en el mando que quieras usar."); Render(); FocusSettingsElement("active-controller"); });
         AddSettingsChoice(page, "button-labels", "Símbolos de botones", "Elige los símbolos que se muestran en las indicaciones.",
-            LocalizationService.Translate(_labels switch { "xbox" => "Xbox", "playstation" => "PlayStation", _ => "Automático" }), "Mando", [
+            LocalizationService.Translate(_labels switch { "xbox" => "Xbox", "playstation" => "PlayStation", _ => "Automático" }), "Shapes", [
                 ("automatic", "Automático"), ("xbox", "Xbox"), ("playstation", "PlayStation")], async value =>
             {
                 if (!await SaveControllerPreferenceAsync("controller.labels", value, settings => settings)) return false;
@@ -1126,7 +1140,7 @@ public sealed partial class ControllerWindow
                 return true;
             }, selectedId: _labels);
         AddSettingsChoice(page, "navigation-repeat", "Repetición de navegación", "Controla la rapidez al mantener una dirección pulsada.",
-            RepeatLabel(_accessibilitySettings.NavigationRepeat), "Mando", [
+            RepeatLabel(_accessibilitySettings.NavigationRepeat), "Repeat", [
                 ("none", "Sin repetición"), ("slow", "Lenta"), ("normal", "Normal"), ("fast", "Rápida")], async value =>
             {
                 var repeat = ConsoleAccessibilitySettings.ParseRepeat(value);
@@ -1145,7 +1159,7 @@ public sealed partial class ControllerWindow
                 _returnShortcutEnabled = enabled;
                 _input.BackgroundReturnEnabled = enabled;
                 return true;
-            }, icon: "Mando");
+            }, icon: "Enter");
     }
 
     private void ControllerDeviceChanged()
@@ -1170,7 +1184,7 @@ public sealed partial class ControllerWindow
             LocalizationService.TranslateKey("ControllerLibraryGameVisibilityTitle"),
             LocalizationService.TranslateKey("ControllerLibraryGameVisibilityDescription"),
             LocalizationService.Translate(_libraryCompatibleOnly ? "Compatible con mando" : "Todos los juegos"),
-            "Biblioteca", [("all", "Todos los juegos"), ("compatible", "Compatible con mando")], async value =>
+            "Mostrar", [("all", "Todos los juegos"), ("compatible", "Compatible con mando")], async value =>
             {
                 var compatibleOnly = value == "compatible";
                 if (_libraryCompatibleOnly == compatibleOnly) return true;
@@ -1199,7 +1213,7 @@ public sealed partial class ControllerWindow
         AddSettingsChoice(page, "activity-resume-days", LocalizationService.TranslateKey("ActivityResumeThresholdTitle"),
             LocalizationService.TranslateKey("ActivityResumeThresholdTitle"),
             _vm.ActivityResumeAfterDaysOptions.First(option => option.Id == _vm.ActivityResumeAfterDaysId).Label,
-            "Biblioteca", _vm.ActivityResumeAfterDaysOptions.Select(option => (option.Id, option.Label)).ToArray(), value =>
+            "Recientes", _vm.ActivityResumeAfterDaysOptions.Select(option => (option.Id, option.Label)).ToArray(), value =>
             {
                 if (int.TryParse(value, out var days) && _vm.ActivityResumeAfterDaysOptions.Any(option => option.Id == value))
                 {
@@ -1214,7 +1228,7 @@ public sealed partial class ControllerWindow
                 if (!await SaveControllerPreferenceAsync("controller.partial", value ? "true" : "false", settings => settings)) return false;
                 _partial = value;
                 return true;
-            }, icon: "Biblioteca");
+            }, icon: "Mando");
         AddSettingsRow(page, "reset-filters", "Restablecer filtros guardados", "Elimina los filtros personalizados y vuelve a mostrar la biblioteca completa.", "Filtros", null, null,
             ConfirmResetSavedFilters);
     }
@@ -1227,18 +1241,18 @@ public sealed partial class ControllerWindow
                 await _store.SetPreferenceAsync("controller.startup", value ? "true" : "false");
                 _startInConsole = value;
                 return true;
-            }, icon: "Ajustes");
+            }, icon: "Power");
         AddSettingsToggle(page, "launch-audio-readiness", "LaunchAudioReadinessTitle", "LaunchAudioReadinessDescription",
             _launchAudioReadiness, GameLaunchService.AudioReadinessPreference, settings => settings, async value =>
             {
                 await _store.SetPreferenceAsync(GameLaunchService.AudioReadinessPreference, value ? "true" : "false");
                 _launchAudioReadiness = value;
                 return true;
-            }, icon: "Jugar");
+            }, icon: "Sound");
         AddIdleScreenSetting(page);
         AddSettingsChoice(page, "language", "Idioma de la aplicación", "Cambia el idioma de LauncherLess.",
             LocalizationService.Languages.FirstOrDefault(option => option.Code == LocalizationService.CurrentCode)?.NativeName ?? "English",
-            "Ajustes", LocalizationService.Languages.Select(option => (option.Code, option.NativeName)).ToArray(), async value =>
+            "Navegador", LocalizationService.Languages.Select(option => (option.Code, option.NativeName)).ToArray(), async value =>
             {
                 if (string.Equals(value, LocalizationService.CurrentCode, StringComparison.OrdinalIgnoreCase)) return true;
                 var previous = LocalizationService.CurrentCode;
@@ -1246,7 +1260,7 @@ public sealed partial class ControllerWindow
                 try { await _store.SetPreferenceAsync(LocalizationService.PreferenceKey, LocalizationService.CurrentCode); return true; }
                 catch { LocalizationService.SetLanguage(previous); throw; }
             }, selectedId: LocalizationService.CurrentCode);
-        AddSettingsRow(page, "desktop-settings", "Ajustes avanzados en escritorio", "Abre los ajustes completos de LauncherLess.", "Ajustes", null, null, () => _desktop(2));
+        AddSettingsRow(page, "desktop-settings", "Ajustes avanzados en escritorio", "Abre los ajustes completos de LauncherLess.", "Desktop", null, null, () => _desktop(2));
     }
 
     private void AddSettingsToggle(Panel page, string id, string title, string description, bool current,

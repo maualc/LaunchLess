@@ -34,10 +34,12 @@ public sealed partial class ControllerWindow
     private TextBox? _quickProfileNameInput;
     private ComboBox? _quickAudioOutputSelector;
     private Slider? _quickAudioVolumeSlider;
+    private Border? _quickAudioVolumeFrame;
     private TextBlock? _quickAudioVolumeText;
     private TextBlock? _quickAudioStatus;
     private QuickMenuPanel? _quickMenuPanel;
     private bool _quickAudioUpdating;
+    private bool _quickAudioVolumeEditing;
 
     private void QuickMenu()
     {
@@ -356,6 +358,7 @@ public sealed partial class ControllerWindow
 
     private void CloseQuickMenuPanel()
     {
+        SetQuickAudioVolumeEditing(false);
         if (_quickMenuPopup is not null) _quickMenuOverlay?.Children.Remove(_quickMenuPopup);
         _quickMenuPopup = null;
         _quickMenuPanel = null;
@@ -414,7 +417,6 @@ public sealed partial class ControllerWindow
             LargeChange = 10,
             TickFrequency = 5,
             IsSnapToTickEnabled = false,
-            Margin = new Thickness(0, 6, 0, 20),
             MinWidth = 280
         };
         _quickAudioVolumeSlider.SetResourceReference(FrameworkElement.StyleProperty, "AudioVolumeSlider");
@@ -427,7 +429,13 @@ public sealed partial class ControllerWindow
             try { _systemAudio.SetMasterVolume((float)(e.NewValue / 100)); SetQuickAudioStatus(null); }
             catch (Exception error) { SetQuickAudioStatus(error.Message); }
         };
-        content.Children.Add(_quickAudioVolumeSlider);
+        _quickAudioVolumeSlider.LostKeyboardFocus += (_, _) => SetQuickAudioVolumeEditing(false);
+        _quickAudioVolumeFrame = new Border
+        {
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
+            Margin = new Thickness(0, 6, 0, 20), Child = _quickAudioVolumeSlider
+        };
+        content.Children.Add(_quickAudioVolumeFrame);
 
         content.Children.Add(QuickMenuText(LocalizationService.TranslateKey("QuickAudioOutput"), 18));
         _quickAudioOutputSelector = new ComboBox
@@ -1018,6 +1026,16 @@ public sealed partial class ControllerWindow
         }
         if (_modal?.Tag is string quickTag && quickTag == "console-quick-menu")
         {
+            if (_quickMenuPanel == QuickMenuPanel.Sound && _quickAudioOutputSelector is { IsDropDownOpen: true } selector)
+            {
+                selector.IsDropDownOpen = false;
+                return;
+            }
+            if (_quickAudioVolumeEditing)
+            {
+                SetQuickAudioVolumeEditing(false);
+                return;
+            }
             if (_quickMenuPanel is not null)
             {
                 var focus = _quickMenuPanel == QuickMenuPanel.Power ? _quickMenuPowerButton : _quickMenuSoundButton;
@@ -1028,9 +1046,38 @@ public sealed partial class ControllerWindow
         }
     }
 
+    private void SetQuickAudioVolumeEditing(bool editing)
+    {
+        _quickAudioVolumeEditing = editing;
+        if (_quickAudioVolumeFrame is not { } frame) return;
+        if (editing) frame.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+        else frame.ClearValue(Border.BorderBrushProperty);
+    }
+
     private bool HandleQuickMenuDirectionalInput(ControllerAction action, FrameworkElement? focused)
     {
         if (_modal?.Tag is not string tag || tag != "console-quick-menu") return false;
+        if (_quickMenuPanel == QuickMenuPanel.Sound && _quickAudioVolumeSlider is { } volume)
+        {
+            if (ReferenceEquals(focused, volume) && action == ControllerAction.Confirm)
+            {
+                SetQuickAudioVolumeEditing(!_quickAudioVolumeEditing);
+                return true;
+            }
+            if (action is ControllerAction.Left or ControllerAction.Right)
+            {
+                if (ReferenceEquals(focused, volume) && !_quickAudioVolumeEditing)
+                {
+                    if (_quickAudioOutputSelector is { IsEnabled: true } output) output.Focus();
+                    return true;
+                }
+                if (ReferenceEquals(focused, _quickAudioOutputSelector) && _quickAudioOutputSelector is { IsDropDownOpen: false })
+                {
+                    volume.Focus();
+                    return true;
+                }
+            }
+        }
         if (ReferenceEquals(focused, _quickAudioOutputSelector) && _quickAudioOutputSelector is { IsDropDownOpen: true } selector
             && action is ControllerAction.Up or ControllerAction.Down)
         {

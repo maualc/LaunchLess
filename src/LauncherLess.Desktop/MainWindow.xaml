@@ -733,7 +733,7 @@
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,18,0">
             <Button x:Name="AudioControlsButton" Style="{StaticResource AudioToolbarButton}" Click="AudioToggleControls_Click"
                     Width="42" Height="42" Padding="10" Margin="0,0,6,0" HorizontalContentAlignment="Center"
-                    ToolTip="{loc:Loc Key=AudioMenuTitle}" AutomationProperties.Name="{loc:Loc Key=AudioMenuTitle}">
+                    AutomationProperties.Name="{loc:Loc Key=AudioMenuTitle}">
               <Path Data="M8,17 V5 L20,2 V14 M8,8 L20,5 M8,17 C8,19 4,21 2,20 C0,18 5,15 8,17 M20,14 C20,16 16,18 14,17 C12,15 17,12 20,14"
                     Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                     StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
@@ -755,20 +755,17 @@
     <Popup x:Name="AudioControlsPopup" PlacementTarget="{Binding ElementName=AudioControlsButton}" Placement="Bottom" VerticalOffset="4"
            StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" Opened="AudioControlsPopup_Opened">
       <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-              CornerRadius="9" Padding="16" Width="320" KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="AudioControlsPopup_PreviewKeyDown">
+              CornerRadius="9" Padding="14" Width="260" KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="AudioControlsPopup_PreviewKeyDown">
         <StackPanel>
-          <TextBlock Text="{loc:Loc Key=AudioControlsTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
-          <TextBlock Text="{Binding Audio.CurrentTrackLabel}" ToolTip="{Binding Audio.CurrentTrackLabel}" TextTrimming="CharacterEllipsis"
-                     FontSize="17" FontWeight="SemiBold" Margin="0,3,0,0" />
-          <TextBlock Text="{Binding Audio.MusicStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0" />
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,14">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,12">
             <Button x:Name="AudioPreviousButton" Click="AudioPrevious_Click" Style="{StaticResource AudioTransportButton}"
-                    ToolTip="{loc:Loc Key=AudioPrevious}" AutomationProperties.Name="{loc:Loc Key=AudioPrevious}">
+                    AutomationProperties.Name="{loc:Loc Key=AudioPrevious}">
               <Path Style="{StaticResource AudioTransportIcon}" Data="M4,4 V16 M16,4 L6,10 L16,16 Z" />
             </Button>
             <Button x:Name="AudioPlayPauseButton" Click="AudioPlayPause_Click" Width="56" Height="36" Padding="0" Margin="6,0"
                     HorizontalContentAlignment="Center" Style="{StaticResource PrimaryButton}"
-                    ToolTip="{Binding Audio.PlayPauseLabel}" AutomationProperties.Name="{Binding Audio.PlayPauseLabel}">
+                    AutomationProperties.Name="{Binding Audio.PlayPauseLabel}" AutomationProperties.HelpText="{Binding Audio.CurrentTrackLabel}"
+                    AutomationProperties.ItemStatus="{Binding Audio.MusicStatus}">
               <Path>
                 <Path.Style>
                   <Style TargetType="Path" BasedOn="{StaticResource AudioTransportIcon}">
@@ -780,45 +777,39 @@
               </Path>
             </Button>
             <Button x:Name="AudioNextButton" Click="AudioNext_Click" Style="{StaticResource AudioTransportButton}"
-                    ToolTip="{loc:Loc Key=AudioNext}" AutomationProperties.Name="{loc:Loc Key=AudioNext}">
+                    AutomationProperties.Name="{loc:Loc Key=AudioNext}">
               <Path Style="{StaticResource AudioTransportIcon}" Data="M16,4 V16 M4,4 L14,10 L4,16 Z" />
             </Button>
             <Button x:Name="AudioStopButton" Click="AudioStop_Click" Style="{StaticResource AudioTransportButton}" Margin="6,0,0,0"
-                    ToolTip="{loc:Loc Key=AudioStop}" AutomationProperties.Name="{loc:Loc Key=AudioStop}">
+                    AutomationProperties.Name="{loc:Loc Key=AudioStop}">
               <Path Style="{StaticResource AudioTransportIcon}" Data="M4,4 H16 V16 H4 Z" />
             </Button>
           </StackPanel>
           <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,9,0,0">
-            <StackPanel>
-              <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding Audio.MusicVolume, StringFormat={}{0:0}%}" Foreground="{DynamicResource MutedBrush}" />
-                <TextBlock Text="{loc:Loc Key=AudioVolume}" />
-              </DockPanel>
-              <Grid Margin="0,5,0,0">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <Slider x:Name="AudioMusicVolumeSlider" Style="{StaticResource AudioVolumeSlider}" Height="32" Minimum="0" Maximum="100" LargeChange="10" SmallChange="2"
-                        Value="{Binding Audio.MusicVolume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsMoveToPointEnabled="True"
-                        AutomationProperties.Name="{loc:Loc Key=AudioVolume}" />
-                <ToggleButton x:Name="AudioMuteButton" Grid.Column="1" Style="{StaticResource AudioMuteToggle}" Width="36" Height="32" Margin="10,0,0,0"
-                              IsChecked="{Binding Audio.IsMuted, Mode=TwoWay}" ToolTip="{loc:Loc Key=AudioMuteToggle}" AutomationProperties.Name="{loc:Loc Key=AudioMuted}">
-                  <Path Stroke="{Binding Foreground, ElementName=AudioMuteButton}">
-                    <Path.Style>
-                      <Style TargetType="Path" BasedOn="{StaticResource AudioTransportIcon}">
-                        <Setter Property="Data" Value="M2,8 H6 L11,4 V16 L6,12 H2 Z M14,7 C17,8 17,12 14,13 M16,4 C21,6 21,14 16,16" />
-                        <Style.Triggers><DataTrigger Binding="{Binding Audio.IsMuted}" Value="True"><Setter Property="Data" Value="M2,8 H6 L11,4 V16 L6,12 H2 Z M14,7 L20,13 M20,7 L14,13" /></DataTrigger></Style.Triggers>
-                      </Style>
-                    </Path.Style>
-                  </Path>
-                </ToggleButton>
-              </Grid>
-            </StackPanel>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+              <Slider x:Name="AudioMusicVolumeSlider" Style="{StaticResource AudioVolumeSlider}" Height="32" Minimum="0" Maximum="100" LargeChange="10" SmallChange="2"
+                      Value="{Binding Audio.MusicVolume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsMoveToPointEnabled="True"
+                      AutomationProperties.Name="{loc:Loc Key=AudioVolume}" />
+              <ToggleButton x:Name="AudioMuteButton" Grid.Column="1" Style="{StaticResource AudioMuteToggle}" Width="36" Height="32" Margin="10,0,0,0"
+                            IsChecked="{Binding Audio.IsMuted, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=AudioMuted}">
+                <Path Stroke="{Binding Foreground, ElementName=AudioMuteButton}">
+                  <Path.Style>
+                    <Style TargetType="Path" BasedOn="{StaticResource AudioTransportIcon}">
+                      <Setter Property="Data" Value="M2,8 H6 L11,4 V16 L6,12 H2 Z M14,7 C17,8 17,12 14,13 M16,4 C21,6 21,14 16,16" />
+                      <Style.Triggers><DataTrigger Binding="{Binding Audio.IsMuted}" Value="True"><Setter Property="Data" Value="M2,8 H6 L11,4 V16 L6,12 H2 Z M14,7 L20,13 M20,7 L14,13" /></DataTrigger></Style.Triggers>
+                    </Style>
+                  </Path.Style>
+                </Path>
+              </ToggleButton>
+            </Grid>
           </Border>
           <Border x:Name="AudioExternalVideoPanel" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,12,0,0"
                   Visibility="{Binding YouTubeTrailers.IsExternalPlaybackActive, Converter={StaticResource BooleanToVisibility}}">
-            <StackPanel>
-              <TextBlock Text="{Binding YouTubeTrailers.Status}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8" />
-              <Button Content="{loc:Loc Key=YouTubeTrailerFinished}" Click="YouTubeTrailerFinish_Click" Style="{StaticResource SecondaryButton}" />
-            </StackPanel>
+            <Button Click="YouTubeTrailerFinish_Click" Style="{StaticResource AudioTransportButton}" HorizontalAlignment="Center"
+                    AutomationProperties.Name="{loc:Loc Key=YouTubeTrailerFinished}" AutomationProperties.HelpText="{Binding YouTubeTrailers.Status}">
+              <Path Style="{StaticResource AudioTransportIcon}" Data="M2,4 H22 V20 H2 Z M7,12 L10,15 L17,8" />
+            </Button>
           </Border>
         </StackPanel>
       </Border>
@@ -2262,9 +2253,10 @@
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
                     <StackPanel>
                       <TextBlock Text="{loc:Loc Key=AudioVolume}" FontWeight="SemiBold" />
-                      <Slider Minimum="0" Maximum="100" Value="{Binding Audio.MusicVolume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                              IsMoveToPointEnabled="True" Margin="0,8,0,0" AutomationProperties.Name="{loc:Loc Key=AudioVolume}" />
-                      <CheckBox Content="{loc:Loc Key=AudioMuted}" IsChecked="{Binding Audio.IsMuted, Mode=TwoWay}" Margin="0,8,0,0" />
+                      <Slider Style="{StaticResource AudioVolumeSlider}" Height="32" Minimum="0" Maximum="100" SmallChange="2" LargeChange="10"
+                              Value="{Binding Audio.MusicVolume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                              IsMoveToPointEnabled="True" AutomationProperties.Name="{loc:Loc Key=AudioVolume}" />
+                      <CheckBox Content="{loc:Loc Key=AudioMuted}" IsChecked="{Binding Audio.IsMuted, Mode=TwoWay}" />
                     </StackPanel>
                   </Border>
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18">
@@ -2273,7 +2265,8 @@
                       <TextBlock Text="{loc:Loc Key=AudioUiSoundsDescription}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,6" />
                       <CheckBox Content="{loc:Loc Key=AudioUiSoundsEnabled}" IsChecked="{Binding Audio.UiSoundsEnabled, Mode=TwoWay}" />
                       <TextBlock Text="{loc:Loc Key=AudioUiSoundVolume}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
-                      <Slider Minimum="0" Maximum="100" Value="{Binding Audio.UiSoundVolume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                      <Slider Style="{StaticResource AudioVolumeSlider}" Height="32" Minimum="0" Maximum="100" SmallChange="2" LargeChange="10"
+                              Value="{Binding Audio.UiSoundVolume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                               IsMoveToPointEnabled="True" AutomationProperties.Name="{loc:Loc Key=AudioUiSoundVolume}" />
                     </StackPanel>
                   </Border>
