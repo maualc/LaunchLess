@@ -15,6 +15,9 @@ public sealed class EpicApiOptions
     // Public launcher compatibility profile, not a user credential. Protocol reference:
     // PlayniteExtensions 886468f, EpicAccountClient.cs (independent implementation).
     public string ClientAuthorization { get; init; } = "MzRhMDJjZjhmNDQxNGUyOWIxNTkyMTg3NmRhMzZmOWE6ZGFhZmJjY2M3Mzc3NDUwMzlkZmZlNTNkOTRmYzc2Y2Y=";
+    // Public Epic Games Store desktop profile (`egs-desktop-windows`), which retains presence:_:{accountId} READ.
+    public string PresenceClientId { get; init; } = "c85f4c6238b04d3399bc0080e83b83fc";
+    public string PresenceClientAuthorization { get; init; } = "Yzg1ZjRjNjIzOGIwNGQzMzk5YmMwMDgwZTgzYjgzZmM6MTM3MTc1N2QtMjNlZS00Njc2LTkwY2MtZjY5NDhlOThiN2Vk";
     public Uri AccountService { get; init; } = new("https://account-public-service-prod03.ol.epicgames.com/");
     public Uri LibraryService { get; init; } = new("https://library-service.live.use1a.on.epicgames.com/");
     public Uri CatalogService { get; init; } = new("https://catalog-public-service-prod06.ol.epicgames.com/");
@@ -60,17 +63,17 @@ public sealed partial class EpicApiClient : IDisposable
     public Task<EpicSession> RenewSessionAsync(string refreshToken, CancellationToken cancellationToken = default) =>
         RequestSessionAsync(new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["refresh_token"] = refreshToken, ["token_type"] = "eg1" }, cancellationToken);
 
-    private async Task<EpicSession> RequestSessionAsync(Dictionary<string, string> form, CancellationToken ct)
+    private async Task<EpicSession> RequestSessionAsync(Dictionary<string, string> form, CancellationToken ct, string? clientAuthorization = null, bool requireRefreshToken = true)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_options.AccountService, "account/api/oauth/token"));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", _options.ClientAuthorization);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", clientAuthorization ?? _options.ClientAuthorization);
         request.Content = new FormUrlEncodedContent(form);
         using var json = await SendJsonAsync(request, ct);
         var root = json.RootElement;
         var id = Text(root, "account_id");
         var access = Text(root, "access_token");
         var refresh = Text(root, "refresh_token");
-        if (id.Length == 0 || access.Length == 0 || refresh.Length == 0)
+        if (id.Length == 0 || access.Length == 0 || (requireRefreshToken && refresh.Length == 0))
             throw new EpicApiException(EpicFailure.Protocol, "Epic no devolvió una sesión completa. Vuelve a conectar la cuenta.");
         var expires = ReadDate(root, "expires_at");
         if (expires is null && root.TryGetProperty("expires_in", out var seconds) && seconds.ValueKind == JsonValueKind.Number && seconds.TryGetInt64(out var lifetime) && lifetime is > 0 and < 31536000)
@@ -244,5 +247,5 @@ public sealed partial class EpicApiClient : IDisposable
 
     internal static string Text(JsonElement value, string name) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String ? field.GetString() ?? "" : "";
     internal static DateTimeOffset? ReadDate(JsonElement value, string name) => DateTimeOffset.TryParse(Text(value, name), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var date) ? date : null;
-    public void Dispose() { if (_ownsHttp) _http.Dispose(); }
+    public void Dispose() { _presenceGate.Dispose(); if (_ownsHttp) _http.Dispose(); }
 }
