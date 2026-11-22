@@ -29,7 +29,7 @@ public sealed class PersonalCapturesView : UserControl
     private readonly ComboBox _gameFilter = new() { MinWidth = 200, Margin = new Thickness(0, 0, 10, 0) };
     private readonly ComboBox _dateFilter = new() { MinWidth = 145, Margin = new Thickness(0, 0, 10, 0) };
     private readonly ComboBox _association = new() { MinWidth = 230, Margin = new Thickness(0, 0, 8, 0) };
-    private readonly ListView _list = new() { ItemsSource = null, BorderThickness = new Thickness(0) };
+    private readonly ListBox _list = new();
     private readonly StackPanel _folderPanel = new() { Orientation = Orientation.Horizontal };
     private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _pageLabel = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 12, 0) };
@@ -134,10 +134,10 @@ public sealed class PersonalCapturesView : UserControl
 
         _list.ItemTemplate = CreateCaptureTemplate();
         _list.SelectionMode = SelectionMode.Single;
-        _list.SetValue(VirtualizingPanel.IsVirtualizingProperty, true);
-        _list.SetValue(VirtualizingPanel.VirtualizationModeProperty, VirtualizationMode.Recycling);
-        _list.SetValue(ScrollViewer.CanContentScrollProperty, true);
-        _list.SetValue(VirtualizingPanel.ScrollUnitProperty, ScrollUnit.Item);
+        _list.SetResourceReference(ItemsControl.ItemContainerStyleProperty, "CaptureTile");
+        _list.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(WrapPanel)));
+        ScrollViewer.SetCanContentScroll(_list, false);
+        ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled);
         Grid.SetRow(_list, 4); root.Children.Add(_list);
 
         var footer = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 10, 0, 0) };
@@ -151,39 +151,34 @@ public sealed class PersonalCapturesView : UserControl
 
     private static DataTemplate CreateCaptureTemplate()
     {
-        var root = new FrameworkElementFactory(typeof(Border));
-        root.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
-        root.SetValue(Border.BorderThicknessProperty, new Thickness(0, 0, 0, 1));
-        root.SetValue(Border.PaddingProperty, new Thickness(8));
-        var grid = new FrameworkElementFactory(typeof(DockPanel));
-        grid.SetValue(FrameworkElement.HeightProperty, 104d);
-        grid.SetValue(DockPanel.LastChildFillProperty, true);
+        var tile = new FrameworkElementFactory(typeof(StackPanel));
+        tile.SetValue(FrameworkElement.WidthProperty, 208d);
+        tile.SetBinding(FrameworkElement.ToolTipProperty, new Binding(nameof(CaptureRow.Path)));
         var thumbnailBorder = new FrameworkElementFactory(typeof(Border));
         thumbnailBorder.SetValue(Border.BackgroundProperty, new DynamicResourceExtension("RaisedBrush"));
         thumbnailBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
-        thumbnailBorder.SetValue(FrameworkElement.WidthProperty, 130d); thumbnailBorder.SetValue(FrameworkElement.HeightProperty, 84d);
-        thumbnailBorder.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
-        thumbnailBorder.SetValue(DockPanel.DockProperty, Dock.Left);
+        thumbnailBorder.SetValue(FrameworkElement.HeightProperty, 117d);
+        thumbnailBorder.SetValue(UIElement.ClipToBoundsProperty, true);
         var image = new FrameworkElementFactory(typeof(Image));
         image.SetValue(Image.StretchProperty, Stretch.UniformToFill);
-        image.SetValue(FrameworkElement.MarginProperty, new Thickness(4));
         image.SetBinding(Image.SourceProperty, new Binding(nameof(CaptureRow.Thumbnail)));
         thumbnailBorder.AppendChild(image);
-        grid.AppendChild(thumbnailBorder);
+        tile.AppendChild(thumbnailBorder);
         var info = new FrameworkElementFactory(typeof(StackPanel));
-        info.SetValue(FrameworkElement.MarginProperty, new Thickness(12, 5, 0, 0));
+        info.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 7, 4, 5));
         var title = new FrameworkElementFactory(typeof(TextBlock)); title.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
         title.SetValue(TextBlock.FontSizeProperty, 15d); title.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
         title.SetBinding(TextBlock.TextProperty, new Binding(nameof(CaptureRow.Title)));
         var metadata = new FrameworkElementFactory(typeof(TextBlock)); metadata.SetValue(TextBlock.MarginProperty, new Thickness(0, 5, 0, 0));
-        metadata.SetValue(TextBlock.ForegroundProperty, new DynamicResourceExtension("MutedBrush")); metadata.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+        metadata.SetValue(TextBlock.ForegroundProperty, new DynamicResourceExtension("MutedBrush"));
+        metadata.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
         metadata.SetBinding(TextBlock.TextProperty, new Binding(nameof(CaptureRow.Description)));
         var path = new FrameworkElementFactory(typeof(TextBlock)); path.SetValue(TextBlock.MarginProperty, new Thickness(0, 4, 0, 0));
         path.SetValue(TextBlock.ForegroundProperty, new DynamicResourceExtension("MutedBrush")); path.SetValue(TextBlock.FontSizeProperty, 11d);
         path.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis); path.SetBinding(TextBlock.TextProperty, new Binding(nameof(CaptureRow.Path)));
         info.AppendChild(title); info.AppendChild(metadata); info.AppendChild(path);
-        grid.AppendChild(info); root.AppendChild(grid);
-        return new DataTemplate(typeof(CaptureRow)) { VisualTree = root };
+        tile.AppendChild(info);
+        return new DataTemplate(typeof(CaptureRow)) { VisualTree = tile };
     }
 
     private async void View_Loaded(object sender, RoutedEventArgs e)
