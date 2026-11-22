@@ -42,9 +42,15 @@ public sealed record Game(
         ?? SourceCopies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon))
         ?? MetadataCoverPath ?? SourceCopies.Select(GameArtworkResolver.StoreCover).FirstOrDefault(path => path is not null);
 
-    public string? ArtworkSource => CoverPath ?? MetadataCoverPath
-        ?? SourceCopies.Select(GameArtworkResolver.StoreCover).FirstOrDefault(path => path is not null)
-        ?? GameArtworkResolver.ForSteamApp(SteamAppId, "library_600x900.jpg");
+    public IEnumerable<string> ArtworkCandidates => new string?[] { CoverPath, MetadataCoverPath }
+        .Concat(SourceCopies.Select(GameArtworkResolver.StoreCover))
+        .Append(GameArtworkResolver.ForSteamApp(SteamAppId, "library_600x900.jpg"))
+        .Append(GameArtworkResolver.ForSteamApp(SteamAppId, "header.jpg"))
+        .Where(path => !string.IsNullOrWhiteSpace(path))
+        .Distinct(StringComparer.Ordinal)
+        .Select(path => path!);
+
+    public string? ArtworkSource => ArtworkCandidates.FirstOrDefault();
 
     public bool IsEpicArtwork => CoverPath is null && MetadataCoverPath is null
         && SourceCopies.FirstOrDefault(copy => GameArtworkResolver.StoreCover(copy) is not null)?.Store == "Epic";

@@ -33,6 +33,7 @@ public partial class MainWindow
         _mediaGalleryService = new MediaGalleryService(_store, _viewModel.MediaPolicy, _viewModel.MediaJobs,
             new SteamStoreScreenshotProvider(), new IgdbMetadataProvider(new IgdbCredentialStore(_store)));
         _viewModel.PropertyChanged += MediaGalleryViewModel_PropertyChanged;
+        _viewModel.Games.CollectionChanged += SteamArtworkLibraryChanged;
         _viewModel.DesktopSidebarGames.CollectionChanged += SteamArtworkLibraryChanged;
         _steamArtworkTimer.Tick += SteamArtworkTimer_Tick;
         _mediaGalleryDebounce.Tick += MediaGalleryDebounce_Tick;
@@ -46,6 +47,7 @@ public partial class MainWindow
     private void DisposeMediaGallery()
     {
         _viewModel.PropertyChanged -= MediaGalleryViewModel_PropertyChanged;
+        _viewModel.Games.CollectionChanged -= SteamArtworkLibraryChanged;
         _viewModel.DesktopSidebarGames.CollectionChanged -= SteamArtworkLibraryChanged;
         _steamArtworkTimer.Stop();
         _steamArtworkTimer.Tick -= SteamArtworkTimer_Tick;
@@ -326,13 +328,20 @@ public partial class MainWindow
     private void SteamArtworkLibraryChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
         _steamArtworkTimer.Start();
 
+    private static bool NeedsBackgroundArtworkLookup(Game game) =>
+        game.ArtworkSource is null
+        && ((game.CanUseSteamMediaFallback && game.MediaSteamAppId is null)
+            || game.Copies.Any(copy => copy is { Store: "GOG", IsRetired: false } && GameArtworkResolver.StoreCover(copy) is null));
+
     private async void SteamArtworkTimer_Tick(object? sender, EventArgs e)
     {
         _steamArtworkTimer.Stop();
         if (_loadingSteamArtwork || _exitCancellation.IsCancellationRequested || _mediaGalleryService is not { } gallery) return;
         const int batchSize = 8;
-        var games = _viewModel.DesktopSidebarGames.Where(game => game.CanUseSteamMediaFallback && game.MediaSteamAppId is null
-            && !_searchedSteamArtwork.Contains((game.Id, game.StableId, game.Title)) && game.ArtworkSource is null)
+        var games = _viewModel.Games.Concat(_viewModel.DesktopSidebarGames)
+            .DistinctBy(game => game.Id)
+            .Where(game => NeedsBackgroundArtworkLookup(game)
+                && !_searchedSteamArtwork.Contains((game.Id, game.StableId, game.Title)))
             .Take(batchSize).ToArray();
         if (games.Length == 0) return;
 
@@ -346,8 +355,16 @@ public partial class MainWindow
             {
                 try
                 {
-                    var copy = game.Copies.FirstOrDefault(copy => !copy.IsRetired && !string.IsNullOrWhiteSpace(copy.SourceTitle));
-                    matched |= await gallery.ResolveSteamArtworkAsync(game, copy, token) is not null;
+                    var found = false;
+                    if (game.CanUseSteamMediaFallback && game.MediaSteamAppId is null)
+                    {
+                        var copy = game.Copies.FirstOrDefault(copy => !copy.IsRetired && !string.IsNullOrWhiteSpace(copy.SourceTitle));
+                        found = await gallery.ResolveSteamArtworkAsync(game, copy, token) is not null;
+                    }
+                    if (!found && game.Copies.FirstOrDefault(copy => copy is { Store: "GOG", IsRetired: false }
+                        && GameArtworkResolver.StoreCover(copy) is null) is { } gogCopy)
+                        found = await gallery.ResolveGogArtworkAsync(gogCopy, token) is not null;
+                    matched |= found;
                 }
                 catch (Exception error) when (error is MediaPolicyDeniedException
                     || error is OperationCanceledException and not { InnerException: TimeoutException })
@@ -360,7 +377,10 @@ public partial class MainWindow
                 _searchedSteamArtwork.Add((game.Id, game.StableId, game.Title));
             }
             if (matched && !token.IsCancellationRequested)
-                await _viewModel.RefreshAsync(token, preserveGallery: true);
+            {
+                if (_hoverCard is not null) _hoverRefreshArtworkOnClose = true;
+                else await _viewModel.RefreshAsync(token, preserveGallery: true);
+            }
             if (continueSearch && !token.IsCancellationRequested)
                 _steamArtworkTimer.Start();
         }

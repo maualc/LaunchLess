@@ -128,12 +128,14 @@ internal static partial class Program
             var url = request.RequestUri!;
             if (url.Host == "menu.gog.com") return Json("""{"isLoggedIn":true,"userId":"42","username":"Test"}""");
             if (url.AbsolutePath.Contains("/stats")) return Json("""{"pages":1,"_embedded":{"items":[{"game":{"id":1},"stats":{"42":{"playtime":60,"lastSession":"2026-10-28T10:00:00Z"},"99":{"playtime":99999}}}]}}""");
-            return url.Query.Contains("page=1") ? Json("""{"totalPages":2,"products":[{"id":1,"title":"Shared game","image":"//images.gog.com/cover.jpg"}]}""") : Json("""{"totalPages":2,"products":[{"id":2,"title":"Other game"}]}""");
+            return url.Query.Contains("page=1")
+                ? Json("""{"totalPages":2,"products":[{"id":1,"title":"Shared game","image":"//images.gog.com/cover.jpg"}]}""")
+                : Json("""{"totalPages":2,"products":[{"id":2,"title":"Other game","image":"//images-1.gog-statics.com/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}""");
         });
         using var gogHttp = new HttpClient(gogHandler);
         var gog = await new AccountLibraryClient(gogHttp).ReadGogAsync(default);
         Check(gog.Games.Count == 2 && gog.Games[0].PlaytimeSeconds == 3600 && gog.Games[1].PlaytimeSeconds is null, "GOG pagina toda la biblioteca y convierte minutos de la cuenta correcta");
-        Check(gog.Games[0].CoverUrl == "https://images.gog.com/cover.jpg", "GOG conserva portadas HTTPS");
+        Check(gog.Games[0].CoverUrl == "https://images.gog.com/cover.jpg" && gog.Games[1].CoverUrl is null, "GOG conserva portadas HTTPS válidas y descarta enlaces sin extensión");
         using var deniedHttp = new HttpClient(new FakeHandler((_, _) => Json("""{"isLoggedIn":false}""")));
         await RejectAccountAsync(() => new AccountLibraryClient(deniedHttp).ReadGogAsync(default));
         using var partialHttp = new HttpClient(new FakeHandler((request, _) => request.RequestUri!.Host == "menu.gog.com"

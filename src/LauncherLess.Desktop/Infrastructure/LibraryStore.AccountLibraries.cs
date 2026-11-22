@@ -251,6 +251,26 @@ public sealed partial class LibraryStore
         _ => null
     };
 
+    internal async Task<bool> SaveStoreArtworkUrlsAsync(long gameCopyId, string store, string externalId,
+        string? coverUrl, string? backgroundUrl, CancellationToken ct = default)
+    {
+        if (coverUrl is not null && (!Uri.TryCreate(coverUrl, UriKind.Absolute, out var cover) || cover.Scheme != Uri.UriSchemeHttps))
+            throw new InvalidOperationException("La portada de la tienda no es una dirección HTTPS válida.");
+        if (backgroundUrl is not null && (!Uri.TryCreate(backgroundUrl, UriKind.Absolute, out var background) || background.Scheme != Uri.UriSchemeHttps))
+            throw new InvalidOperationException("El fondo de la tienda no es una dirección HTTPS válida.");
+        if (coverUrl is null && backgroundUrl is null) return false;
+        await using var connection = await OpenAsync(ct);
+        await using var command = EpicCommand(connection, null, """
+            UPDATE GameCopies
+            SET CoverUrl = CASE WHEN $cover IS NOT NULL THEN $cover ELSE CoverUrl END,
+                BackgroundUrl = CASE WHEN $background IS NOT NULL THEN $background ELSE BackgroundUrl END
+            WHERE Id = $copy AND Store = $store AND ExternalId = $external;
+            """,
+            ("$cover", coverUrl), ("$background", backgroundUrl),
+            ("$copy", gameCopyId), ("$store", store), ("$external", externalId));
+        return await command.ExecuteNonQueryAsync(ct) > 0;
+    }
+
     // Trademark signs are dropped first: compatibility normalization would turn "™" into the letters "TM".
     internal static string AccountTitleKey(string title) =>
         new(StripMarks(title).Normalize(System.Text.NormalizationForm.FormKC).Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());

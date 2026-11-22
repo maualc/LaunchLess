@@ -8,7 +8,8 @@ public static class GameArtworkResolver
 {
     public static string? StoreCover(GameCopy copy) => copy.Store switch
     {
-        "Epic" or "GOG" or "Amazon" => Existing(copy.CoverCachePath) ?? copy.CoverUrl,
+        "Epic" or "Amazon" => Existing(copy.CoverCachePath) ?? copy.CoverUrl,
+        "GOG" => Existing(copy.CoverCachePath) ?? ValidGogAsset(copy.CoverUrl),
         "BattleNet" when !copy.IsRetired => Existing(copy.CoverCachePath) ?? copy.CoverUrl ?? AccountLibraries.BattleNetArtwork.Find(copy.ExternalId)?.Cover,
         _ => null
     };
@@ -16,12 +17,24 @@ public static class GameArtworkResolver
     public static string? StoreBackground(GameCopy copy) => copy.Store switch
     {
         "Epic" => Existing(copy.BackgroundCachePath) ?? copy.BackgroundUrl,
+        "GOG" => Existing(copy.BackgroundCachePath) ?? ValidGogAsset(copy.BackgroundUrl),
         "BattleNet" when !copy.IsRetired => Existing(copy.BackgroundCachePath) ?? copy.BackgroundUrl ?? AccountLibraries.BattleNetArtwork.Find(copy.ExternalId)?.Background,
         _ => null
     };
 
     public static string? BattleNetLogo(GameCopy copy) => copy is { Store: "BattleNet", IsRetired: false }
         ? AccountLibraries.BattleNetArtwork.Find(copy.ExternalId)?.Logo : null;
+
+    internal static bool IsExtensionlessGogAssetUrl(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && uri.Scheme == Uri.UriSchemeHttps
+        && (uri.IdnHost.Equals("gog-statics.com", StringComparison.OrdinalIgnoreCase)
+            || uri.IdnHost.EndsWith(".gog-statics.com", StringComparison.OrdinalIgnoreCase))
+        && string.IsNullOrEmpty(Path.GetExtension(uri.AbsolutePath));
+
+    private static string? ValidGogAsset(string? url) =>
+        string.IsNullOrWhiteSpace(url) || IsExtensionlessGogAssetUrl(url) ? null : url;
+
     private static string? Existing(string? path) => path is not null && File.Exists(path) ? path : null;
     private static readonly Lazy<string?> SteamDirectory = new(FindSteamDirectory);
 

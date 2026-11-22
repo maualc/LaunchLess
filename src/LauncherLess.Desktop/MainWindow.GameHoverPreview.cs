@@ -37,7 +37,7 @@ public partial class MainWindow : ITrailerPreviewHost
     private CancellationTokenSource? _hoverCancellation;
     private TaskCompletionSource? _hoverReveal;
     private UIElement? _hoverTrailerSurface;
-    private bool _hoverHasTrailer, _hoverNavigated, _hoverYouTube, _hoverSubscribed;
+    private bool _hoverHasTrailer, _hoverNavigated, _hoverYouTube, _hoverSubscribed, _hoverRefreshArtworkOnClose;
     private int _hoverIndex;
 
     private void InitializeGameHoverPreview()
@@ -191,7 +191,13 @@ public partial class MainWindow : ITrailerPreviewHost
         if (_hoverSubscribed && _steamTrailerPlaybackService is { } playback)
             playback.PreviewVisibilityChanged -= HoverTrailerVisibilityChanged;
         _hoverSubscribed = false;
-        if (_hoverCard is null) return;
+        var refreshArtwork = _hoverRefreshArtworkOnClose;
+        _hoverRefreshArtworkOnClose = false;
+        if (_hoverCard is null)
+        {
+            if (refreshArtwork) _ = RefreshHoverResolvedArtworkAsync();
+            return;
+        }
         _steamTrailerPlaybackService?.StopTrailerStream(previewOnly: true);
         if (_hoverYouTube) _youtubeTrailerEmbedService?.Stop();
         _hoverLayer?.Children.Remove(_hoverCard);
@@ -201,6 +207,31 @@ public partial class MainWindow : ITrailerPreviewHost
         _hoverTrailerSurface = null;
         _hoverShots.Clear();
         _hoverHasTrailer = _hoverYouTube = false;
+        if (refreshArtwork) _ = RefreshHoverResolvedArtworkAsync();
+    }
+
+    private async Task NotifyHoverSteamArtworkResolvedAsync(Game game)
+    {
+        if (game.MediaSteamAppId is not null || game.HasSteamCopy || !game.CanUseSteamMediaFallback
+            || _exitCancellation.IsCancellationRequested)
+            return;
+        try
+        {
+            var sources = await _store.GetMediaSourcesAsync(game.Id, _exitCancellation.Token);
+            if (!sources.Any(source => source.Provider == "Steam") || _exitCancellation.IsCancellationRequested) return;
+            if (_hoverCard is not null) _hoverRefreshArtworkOnClose = true;
+            else await RefreshHoverResolvedArtworkAsync();
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception) { }
+    }
+
+    private async Task RefreshHoverResolvedArtworkAsync()
+    {
+        if (_exitCancellation.IsCancellationRequested) return;
+        try { await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true); }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception) { }
     }
 
     void ITrailerPreviewHost.AttachTrailerBackground(UIElement surface)
@@ -247,12 +278,14 @@ public partial class MainWindow : ITrailerPreviewHost
             if (!canStream && (appId is null || !await playback.HasCachedTrailerAsync(game.Id, appId, token))) return;
             if (token.IsCancellationRequested) return;
             var played = await playback.PlayAsync(game, copy, this, MediaRequestTrigger.Selection, preview: true, token, startPlayback: reveal);
+            await NotifyHoverSteamArtworkResolvedAsync(game);
             if (!played && !token.IsCancellationRequested) await PlayGameHoverYouTubeTrailerAsync(game, copy, reveal, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (MediaPolicyDeniedException) { }
         catch (Exception)
         {
+            await NotifyHoverSteamArtworkResolvedAsync(game);
             if (!token.IsCancellationRequested) await PlayGameHoverYouTubeTrailerAsync(game, copy, reveal, token);
         }
     }
@@ -312,8 +345,11 @@ public partial class MainWindow : ITrailerPreviewHost
             if (token.IsCancellationRequested) return;
             var settings = await _viewModel.MediaPolicy.LoadAsync(token);
             if (!token.IsCancellationRequested && settings.Images.NetworkMode == MediaNetworkMode.OnSelection && settings.Images.AllowPersistentDownloads)
+            {
                 await RenderAsync(await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, RenderAsync,
                     includeEpicStore: true, preferSteam: true));
+                await NotifyHoverSteamArtworkResolvedAsync(game);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
         catch (MediaPolicyDeniedException) { }

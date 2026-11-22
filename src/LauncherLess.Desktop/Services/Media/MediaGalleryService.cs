@@ -1,4 +1,4 @@
-﻿using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services.AccountLibraries;
 using LauncherLess.Desktop.Services.Metadata;
@@ -86,7 +86,9 @@ public sealed class MediaGalleryService : IDisposable
     private readonly BattleNetScreenshotProvider _battleNet = new();
     private readonly IGameMediaProvider _igdbVideos;
     private readonly SteamStoreAppSearchService _steamSearch = new();
+    private readonly GogArtworkClient _gogArtwork = new();
     private readonly Func<string, CancellationToken, Task<uint?>>? _steamTitleSearch;
+    private readonly Func<string, CancellationToken, Task<GogProductArtwork?>>? _gogArtworkLookup;
     private readonly Func<HttpMessageHandler>? _downloadHandler;
     private readonly Lazy<GameTitleLogos> _titleLogos;
 
@@ -97,7 +99,8 @@ public sealed class MediaGalleryService : IDisposable
     // Checks replace the Steam title search and the image transfers, which otherwise reach the network on their own.
     internal MediaGalleryService(LibraryStore store, MediaPolicyService policy, MediaWorkQueue jobs,
         SteamStoreScreenshotProvider steam, IgdbMetadataProvider igdb, EpicStoreScreenshotProvider? epic,
-        Func<string, CancellationToken, Task<uint?>>? steamTitleSearch, Func<HttpMessageHandler>? downloadHandler)
+        Func<string, CancellationToken, Task<uint?>>? steamTitleSearch, Func<HttpMessageHandler>? downloadHandler,
+        Func<string, CancellationToken, Task<GogProductArtwork?>>? gogArtworkLookup = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
@@ -107,6 +110,7 @@ public sealed class MediaGalleryService : IDisposable
         // Only created when a caller asks for Epic's store images (Console), never for the desktop gallery.
         _epic = epic is null ? new Lazy<EpicStoreScreenshotProvider>(() => new EpicStoreScreenshotProvider()) : new Lazy<EpicStoreScreenshotProvider>(epic);
         _steamTitleSearch = steamTitleSearch;
+        _gogArtworkLookup = gogArtworkLookup;
         _downloadHandler = downloadHandler;
         _catalog = new MediaCatalogService(store, policy, jobs);
         _igdbVideos = new IgdbGameVideoProvider(_igdb);
@@ -124,6 +128,24 @@ public sealed class MediaGalleryService : IDisposable
     internal Task<string?> ResolveSteamArtworkAsync(Game game, GameCopy? copy, CancellationToken cancellationToken) =>
         _catalog.ResolveSteamTitleSourceAsync(game, copy, GameMediaKind.PromotionalScreenshot,
             MediaRequestTrigger.Selection, FindSteamAppIdByTitleAsync, cancellationToken);
+
+    internal async Task<string?> ResolveGogArtworkAsync(GameCopy copy, CancellationToken cancellationToken)
+    {
+        if (copy is not { Store: "GOG", IsRetired: false } || GameArtworkResolver.StoreCover(copy) is not null)
+            return null;
+        await _policy.EnsureAllowedAsync(GameMediaKind.PromotionalScreenshot,
+            MediaNetworkOperation.CatalogQuery, MediaRequestTrigger.Selection, cancellationToken);
+        Task<GogProductArtwork?> FetchAsync(CancellationToken token) =>
+            _gogArtworkLookup?.Invoke(copy.ExternalId, token) ?? _gogArtwork.FetchArtworkAsync(copy.ExternalId, token);
+        var ticket = await _jobs.EnqueueAsync($"GOG · {copy.SourceTitle}", GameMediaKind.PromotionalScreenshot,
+            MediaNetworkOperation.CatalogQuery, MediaRequestTrigger.Selection, MediaWorkClass.ProviderQuery,
+            (_, token) => FetchAsync(token), cancellationToken);
+        var artwork = await ticket.Completion;
+        if (artwork is null || (artwork.CoverUrl is null && artwork.BackgroundUrl is null)) return null;
+        await _store.SaveStoreArtworkUrlsAsync(copy.Id, "GOG", copy.ExternalId,
+            artwork.CoverUrl, artwork.BackgroundUrl, cancellationToken);
+        return artwork.CoverUrl;
+    }
 
     // The sources whose official images belong in the Console home strip; manual and personal files do not.
     public static bool IsPromotionalProvider(string provider) =>
@@ -390,6 +412,7 @@ public sealed class MediaGalleryService : IDisposable
     {
         _steam.Dispose();
         _steamSearch.Dispose();
+        _gogArtwork.Dispose();
         _igdb.Dispose();
         if (_epic.IsValueCreated) _epic.Value.Dispose();
         if (_titleLogos.IsValueCreated) _titleLogos.Value.Dispose();
