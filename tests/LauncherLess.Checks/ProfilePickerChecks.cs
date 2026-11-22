@@ -70,6 +70,37 @@ internal static partial class Program
         {
             await window.Initialization.WaitAsync(TimeSpan.FromSeconds(20));
             await Task.Delay(800);
+            var title = (TextBlock)window.FindName("LibraryHomeTitle");
+            var toolbar = (Grid)window.FindName("LibrarySearchToolbar");
+            var leftPanel = (ColumnDefinition)window.FindName("DesktopSidebarColumn");
+            var rightPanel = (ColumnDefinition)window.FindName("DesktopFriendsColumn");
+            var leftWidth = leftPanel.Width;
+            var rightWidth = rightPanel.Width;
+            leftPanel.Width = new GridLength(240);
+            rightPanel.Width = new GridLength(300);
+            window.UpdateLayout();
+            Check(Grid.GetRow(toolbar) == 1 && Grid.GetColumnSpan(toolbar) == 2
+                && toolbar.Children.OfType<Control>().All(control => control.ActualWidth > 0 && Grid.GetRow(control) == 0),
+                "With both side panels expanded, all library controls share a row underneath the heading");
+            window.Width = 1680;
+            window.UpdateLayout();
+            Check(Grid.GetRow(toolbar) == 0 && Grid.GetColumn(toolbar) == 1,
+                "With room for the heading and toolbar, both share the top row");
+            window.Width = 1280;
+            leftPanel.Width = leftWidth;
+            rightPanel.Width = rightWidth;
+            var filter = (TextBlock)window.FindName("LibraryHomeFilterTitle");
+            var count = (TextBlock)((StackPanel)filter.Parent).Children[1];
+            foreach (var palette in DesktopPaletteCatalog.Presets())
+            {
+                AppearancePaletteService.Apply(Application.Current.Resources, false, palette.Surface, palette.Accent);
+                window.UpdateLayout();
+                var text = (SolidColorBrush)window.FindResource("TextBrush");
+                var muted = (SolidColorBrush)window.FindResource("MutedBrush");
+                Check(title.IsVisible && filter.IsVisible && title.Foreground == text && filter.Foreground == text && count.Foreground == muted,
+                    $"Library headings and count follow the desktop palette {palette.Key}");
+            }
+            AppearancePaletteService.Apply(Application.Current.Resources, false, "charcoal", "neutral");
             CapturePicker(window, "6-desktop-sidebar");
             var pages = (TabControl)window.FindName("MainPages");
             pages.SelectedItem = window.FindName("SettingsTab");

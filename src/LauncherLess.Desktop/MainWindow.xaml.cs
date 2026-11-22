@@ -2173,6 +2173,17 @@ public partial class MainWindow : Window
             : _viewModel.IsLibraryListView ? _viewModel.Games : _viewModel.GalleryRows;
     }
 
+    private void LibraryHeader_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged) return;
+        var compact = e.NewSize.Width < 940;
+        Grid.SetColumnSpan(LibraryHomeTitle, compact ? 2 : 1);
+        LibraryHomeTitle.Margin = compact ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 18, 0);
+        Grid.SetRow(LibrarySearchToolbar, compact ? 1 : 0);
+        Grid.SetColumn(LibrarySearchToolbar, compact ? 0 : 1);
+        Grid.SetColumnSpan(LibrarySearchToolbar, compact ? 2 : 1);
+    }
+
     private void LibraryHomeScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         if (ReferenceEquals(sender, e.OriginalSource) && e.ViewportWidthChange != 0) UpdateLibraryGridColumns(e.ViewportWidth);
