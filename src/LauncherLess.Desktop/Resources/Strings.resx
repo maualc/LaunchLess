@@ -5055,6 +5055,8 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsSectionPlaying" xml:space="preserve"><value>PLAYING</value></data>
   <data name="FriendsSectionOnline" xml:space="preserve"><value>ONLINE</value></data>
   <data name="FriendsSectionOffline" xml:space="preserve"><value>OFFLINE</value></data>
+  <data name="FriendsSectionExpand" xml:space="preserve"><value>Expand this category</value></data>
+  <data name="FriendsSectionCollapse" xml:space="preserve"><value>Collapse this category</value></data>
   <data name="FriendsEmptyTitle" xml:space="preserve"><value>Your friends will show here</value></data>
   <data name="FriendsEmptyBody" xml:space="preserve"><value>Connect Steam, Epic Games, GOG, Xbox or PlayStation to see your friends in one list, with what they are playing.</value></data>
   <data name="FriendsOpenSettings" xml:space="preserve"><value>Connect platforms</value></data>

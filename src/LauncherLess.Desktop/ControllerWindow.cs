@@ -182,7 +182,24 @@ public sealed partial class ControllerWindow : Window
         var header = new Grid { Margin = new Thickness(0, 0, 0, 14) };
         var headerLayout = new DockPanel();
         _searchButton = IconButton("Buscar", Search); _utilities.Children.Add(_searchButton);
-        _utilities.Children.Add(IconButton("Actualizar", () => _ = Safe(async () => { if (_screen == "Ofertas") await RefreshControllerStoreAsync(); else { await _vm.RefreshAsync(); await ReloadAsync(); } })));
+        Button refreshButton = null!;
+        refreshButton = IconButton("Actualizar", () => _ = Safe(async () =>
+        {
+            var icon = (FrameworkElement)refreshButton.Content;
+            if (LoadingRotation.GetIsActive(icon)) return;
+            LoadingRotation.SetIsActive(icon, true);
+            try
+            {
+                if (_screen == "Ofertas") await RefreshControllerStoreAsync();
+                else
+                {
+                    await _vm.RefreshAsync();
+                    await ReloadAsync();
+                }
+            }
+            finally { LoadingRotation.SetIsActive(icon, false); }
+        }));
+        _utilities.Children.Add(refreshButton);
         _quickMenuButton = IconButton("Menú", QuickMenu);
         _utilities.Children.Add(_quickMenuButton);
         _utilities.Children.Add(_clock);

@@ -25,6 +25,7 @@ public sealed partial class ControllerWindow
     private readonly Grid _browserPages = new();
     private readonly StackPanel _browserTabStrip = new() { Orientation = Orientation.Horizontal };
     private Button _browserNewTabButton = null!;
+    private Button _browserReloadButton = null!;
     private readonly StackPanel _browserControls = new() { Orientation = Orientation.Horizontal };
     private readonly TextBox _browserAddress = new() { FontSize = 15, MinHeight = 32, Padding = new Thickness(8, 3, 8, 3), VerticalContentAlignment = VerticalAlignment.Center };
     private ConsoleAddressBar? _browserAddressBar;
@@ -88,7 +89,8 @@ public sealed partial class ControllerWindow
         var toolbar = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 4, 0, 8) };
         _browserControls.Children.Add(BrowserToolbarButton("Atrás", () => BrowserBack()));
         _browserControls.Children.Add(BrowserToolbarButton("Adelante", () => BrowserForward()));
-        _browserControls.Children.Add(BrowserToolbarButton("Recargar", () => BrowserReload()));
+        _browserReloadButton = BrowserToolbarButton("Recargar", BrowserReload);
+        _browserControls.Children.Add(_browserReloadButton);
         DockPanel.SetDock(_browserControls, Dock.Left); toolbar.Children.Add(_browserControls);
         _browserAddress.SetResourceReference(BackgroundProperty, "RaisedBrush"); _browserAddress.SetResourceReference(ForegroundProperty, "TextBrush");
         AutomationProperties.SetName(_browserAddress, LocalizationService.Translate("Dirección o búsqueda web"));
@@ -765,6 +767,8 @@ public sealed partial class ControllerWindow
 
     private void UpdateBrowserStatus()
     {
+        LoadingRotation.SetIsActive((FrameworkElement)_browserReloadButton.Content,
+            !_browserStartupFailed && _activeBrowserTab?.IsLoading == true);
         if (_browserStartupFailed)
         {
             _browserRetryButton!.Visibility = Visibility.Visible; _browserStatusCard.Visibility = Visibility.Visible; return;

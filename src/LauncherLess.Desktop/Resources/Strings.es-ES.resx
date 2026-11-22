@@ -5055,6 +5055,8 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="FriendsSectionPlaying" xml:space="preserve"><value>JUGANDO</value></data>
   <data name="FriendsSectionOnline" xml:space="preserve"><value>EN LÍNEA</value></data>
   <data name="FriendsSectionOffline" xml:space="preserve"><value>DESCONECTADOS</value></data>
+  <data name="FriendsSectionExpand" xml:space="preserve"><value>Desplegar esta categoría</value></data>
+  <data name="FriendsSectionCollapse" xml:space="preserve"><value>Plegar esta categoría</value></data>
   <data name="FriendsEmptyTitle" xml:space="preserve"><value>Aquí aparecerán tus amigos</value></data>
   <data name="FriendsEmptyBody" xml:space="preserve"><value>Conecta Steam, Epic Games, GOG, Xbox o PlayStation para ver a tus amigos en una sola lista, con lo que están jugando.</value></data>
   <data name="FriendsOpenSettings" xml:space="preserve"><value>Conectar plataformas</value></data>

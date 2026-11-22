@@ -1,5 +1,6 @@
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Connectivity;
@@ -1232,6 +1233,7 @@ public partial class MainWindow : Window
         var refresh = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
         _storageRefreshCancellation = refresh;
         StorageScanProgress.Visibility = Visibility.Visible;
+        LoadingRotation.SetIsActive(StorageRefreshIcon, true);
         StorageStatusText.Text = LocalizationService.Translate("Calculating installed game sizes…");
         StorageStatusText.Visibility = Visibility.Visible;
 
@@ -1263,6 +1265,7 @@ public partial class MainWindow : Window
             {
                 _storageRefreshCancellation = null;
                 StorageScanProgress.Visibility = Visibility.Collapsed;
+                LoadingRotation.SetIsActive(StorageRefreshIcon, false);
                 if (string.IsNullOrEmpty(StorageStatusText.Text)) StorageStatusText.Visibility = Visibility.Collapsed;
             }
             refresh.Dispose();

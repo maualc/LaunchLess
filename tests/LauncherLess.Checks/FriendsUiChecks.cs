@@ -1,6 +1,8 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Markup;
@@ -257,6 +259,17 @@ internal static partial class Program
                 "El panel de amigos empieza contraído a la derecha");
             Check(collapsedList.Items.Count == SyntheticFriends.Length && friends.PlayingCount == 4 && friends.OnlineCount == 7,
                 "Contraído muestra a todos los amigos, los que juegan primero");
+            var panel = (FrameworkElement)window.FindName("DesktopFriendsPanel");
+            var expand = (Button)window.FindName("DesktopFriendsExpandButton");
+            var collapse = (Button)window.FindName("DesktopFriendsCollapseButton");
+            double BottomGap(Button button) => panel.ActualHeight - button.TranslatePoint(new Point(0, button.ActualHeight), panel).Y;
+            Check(BottomGap(expand) is >= 0 and <= 12, "El botón de desplegar está al pie del panel");
+            expand.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            window.UpdateLayout();
+            Check(collapse.IsVisible && BottomGap(collapse) is >= 0 and <= 12, "El botón de plegar está al pie del panel abierto");
+            collapse.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            window.UpdateLayout();
+            Check(expand.IsVisible && column.ActualWidth == 60, "Los botones del pie abren y cierran el panel");
             Check(Descendants(window).OfType<System.Windows.Shapes.Ellipse>().Count(e => e.Fill is ImageBrush { ImageSource: not null }) >= SyntheticFriends.Length,
                 "Cada amigo tiene su foto de perfil");
             CaptureFriends(window, null, "friends-1-collapsed");
@@ -286,6 +299,18 @@ internal static partial class Program
             Check(rows.Length == SyntheticFriends.Length, "Cada amigo tiene su fila en el panel abierto");
             Check(Descendants(window).OfType<System.Windows.Shapes.Path>().Count(path => path.IsVisible && path.Width == 13 && path.Data is not null) >= SyntheticFriends.Length,
                 "Las filas llevan el logotipo de su plataforma");
+
+            var offline = (Expander)window.FindName("DesktopFriendsOfflineSection");
+            var online = (Expander)window.FindName("DesktopFriendsOnlineSection");
+            var offlineRows = (ItemsControl)offline.Content;
+            var toggle = (IExpandCollapseProvider)new ExpanderAutomationPeer(offline).GetPattern(PatternInterface.ExpandCollapse)!;
+            toggle.Collapse();
+            window.UpdateLayout();
+            Check(offline.IsVisible && !offlineRows.IsVisible && online.IsExpanded,
+                "Plegar desconectados mantiene su encabezado y deja abiertas las demás categorías");
+            toggle.Expand();
+            window.UpdateLayout();
+            Check(offlineRows.IsVisible, "Volver a desplegar muestra las filas de desconectados");
 
             // a nickname and joining the same person's Steam and Epic accounts
             await friends.SetNicknameAsync(lucia.PersonId, "Lucía");

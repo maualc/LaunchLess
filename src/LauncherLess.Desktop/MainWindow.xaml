@@ -1052,22 +1052,8 @@
             AutomationProperties.Name="{loc:Loc Key=FriendsTitle}">
       <Grid>
         <Grid x:Name="DesktopFriendsCollapsed">
-          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-          <Button x:Name="DesktopFriendsExpandButton" Style="{StaticResource NavigationButton}" Width="46" Height="46" Padding="0" Margin="0,8,0,6"
-                  HorizontalAlignment="Center" HorizontalContentAlignment="Center" Click="DesktopFriendsToggle_Click"
-                  ToolTip="{loc:Loc Key=FriendsExpand}" AutomationProperties.Name="{loc:Loc Key=FriendsExpand}">
-            <Grid Width="30" Height="30">
-              <Path Data="M9,11 A4,4 0 1 1 9,3 A4,4 0 1 1 9,11 Z M1,21 C1,16 4.5,13.5 9,13.5 C13.5,13.5 17,16 17,21 M16,3.3 A4,4 0 0 1 16,10.7 M19,13.8 C21.5,14.8 23,17.3 23,21"
-                    Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-              <Border MinWidth="16" Height="16" CornerRadius="8" Padding="4,0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-5,0"
-                      Background="{x:Static converters:FriendAvailabilityBrushConverter.Playing}"
-                      Visibility="{Binding Friends.OnlineCount, Converter={StaticResource InverseBooleanToVisibility}, ConverterParameter=invert}">
-                <TextBlock Text="{Binding Friends.OnlineCount}" FontSize="10" FontWeight="Bold" Foreground="Black" HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
-            </Grid>
-          </Button>
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+          <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+          <ScrollViewer Margin="0,8,0,0" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl x:Name="DesktopFriendsCollapsedList" ItemsSource="{Binding Friends.Friends}" Margin="0,0,0,8"
                           AutomationProperties.Name="{loc:Loc Key=FriendsTitle}">
               <ItemsControl.ItemTemplate>
@@ -1088,17 +1074,30 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </ScrollViewer>
+          <StackPanel Grid.Row="1">
+            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="10,0,10,8" />
+            <Button x:Name="DesktopFriendsExpandButton" Style="{StaticResource DesktopSectionButton}" Width="46" Padding="0" Margin="0,0,0,10"
+                    HorizontalAlignment="Center" HorizontalContentAlignment="Center" Click="DesktopFriendsToggle_Click"
+                    ToolTip="{loc:Loc Key=FriendsExpand}" AutomationProperties.Name="{loc:Loc Key=FriendsExpand}">
+              <Grid Width="30" Height="30">
+                <Path Data="M9,11 A4,4 0 1 1 9,3 A4,4 0 1 1 9,11 Z M1,21 C1,16 4.5,13.5 9,13.5 C13.5,13.5 17,16 17,21 M16,3.3 A4,4 0 0 1 16,10.7 M19,13.8 C21.5,14.8 23,17.3 23,21"
+                      Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                <Border MinWidth="16" Height="16" CornerRadius="8" Padding="4,0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-5,0"
+                        Background="{x:Static converters:FriendAvailabilityBrushConverter.Playing}"
+                        Visibility="{Binding Friends.OnlineCount, Converter={StaticResource InverseBooleanToVisibility}, ConverterParameter=invert}">
+                  <TextBlock Text="{Binding Friends.OnlineCount}" FontSize="10" FontWeight="Bold" Foreground="Black" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+              </Grid>
+            </Button>
+          </StackPanel>
         </Grid>
         <Grid x:Name="DesktopFriendsExpanded" Visibility="Collapsed">
-          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
           <DockPanel Grid.Row="0" Margin="16,12,8,8" LastChildFill="True">
-            <Button DockPanel.Dock="Right" Style="{StaticResource NavigationButton}" Width="30" Height="30" Padding="7" Click="DesktopFriendsToggle_Click"
-                    ToolTip="{loc:Loc Key=FriendsCollapse}" AutomationProperties.Name="{loc:Loc Key=FriendsCollapse}">
-              <Path Data="M9,4 L17,12 L9,20" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-            </Button>
             <Button DockPanel.Dock="Right" Style="{StaticResource NavigationButton}" Width="30" Height="30" Padding="7" Margin="0,0,2,0" Click="DesktopFriendsRefresh_Click"
                     ToolTip="{loc:Loc Key=FriendsRefresh}" AutomationProperties.Name="{loc:Loc Key=FriendsRefresh}">
-              <Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" />
+              <Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" layout:LoadingRotation.IsActive="{Binding Friends.IsRefreshing}" />
             </Button>
             <StackPanel VerticalAlignment="Center">
               <TextBlock Text="{loc:Loc Key=FriendsTitle}" FontSize="17" FontWeight="SemiBold" />
@@ -1131,20 +1130,46 @@
                 <TextBlock Text="{loc:Loc Key=FriendsEmptyBody}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,12" />
                 <Button Content="{loc:Loc Key=FriendsOpenSettings}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Padding="12,6" Click="DesktopFriendsSettings_Click" />
               </StackPanel>
-              <TextBlock x:Name="DesktopFriendsPlayingHeader" Style="{StaticResource FriendsSectionHeader}" Visibility="{Binding Friends.PlayingCount, Converter={StaticResource InverseBooleanToVisibility}, ConverterParameter=invert}">
-                <Run Text="{loc:Loc Key=FriendsSectionPlaying}" /><Run Text=" · " /><Run Text="{Binding Friends.PlayingCount, Mode=OneWay}" />
-              </TextBlock>
-              <ItemsControl ItemsSource="{Binding Friends.PlayingFriends}" ItemTemplate="{StaticResource FriendRow}" Focusable="False" />
-              <TextBlock Style="{StaticResource FriendsSectionHeader}" Visibility="{Binding Friends.OnlineFriends.Count, Converter={StaticResource InverseBooleanToVisibility}, ConverterParameter=invert}">
-                <Run Text="{loc:Loc Key=FriendsSectionOnline}" /><Run Text=" · " /><Run Text="{Binding Friends.OnlineFriends.Count, Mode=OneWay}" />
-              </TextBlock>
-              <ItemsControl ItemsSource="{Binding Friends.OnlineFriends}" ItemTemplate="{StaticResource FriendRow}" Focusable="False" />
-              <TextBlock Style="{StaticResource FriendsSectionHeader}" Visibility="{Binding Friends.OfflineFriends.Count, Converter={StaticResource InverseBooleanToVisibility}, ConverterParameter=invert}">
-                <Run Text="{loc:Loc Key=FriendsSectionOffline}" /><Run Text=" · " /><Run Text="{Binding Friends.OfflineFriends.Count, Mode=OneWay}" />
-              </TextBlock>
-              <ItemsControl ItemsSource="{Binding Friends.OfflineFriends}" ItemTemplate="{StaticResource FriendRow}" Focusable="False" />
+              <Expander x:Name="DesktopFriendsPlayingSection" IsExpanded="True" AutomationProperties.Name="{loc:Loc Key=FriendsSectionPlaying}"
+                        Visibility="{Binding HasItems, ElementName=DesktopFriendsPlayingList, Converter={StaticResource BooleanToVisibility}}">
+                <Expander.Header>
+                  <TextBlock Style="{StaticResource FriendsSectionHeader}" Margin="0,0,8,0">
+                    <Run Text="{loc:Loc Key=FriendsSectionPlaying}" /><Run Text=" · " /><Run Text="{Binding Items.Count, ElementName=DesktopFriendsPlayingList, Mode=OneWay}" />
+                  </TextBlock>
+                </Expander.Header>
+                <ItemsControl x:Name="DesktopFriendsPlayingList" ItemsSource="{Binding Friends.PlayingFriends}" ItemTemplate="{StaticResource FriendRow}" Focusable="False" />
+              </Expander>
+              <Expander x:Name="DesktopFriendsOnlineSection" IsExpanded="True" AutomationProperties.Name="{loc:Loc Key=FriendsSectionOnline}"
+                        Visibility="{Binding HasItems, ElementName=DesktopFriendsOnlineList, Converter={StaticResource BooleanToVisibility}}">
+                <Expander.Header>
+                  <TextBlock Style="{StaticResource FriendsSectionHeader}" Margin="0,0,8,0">
+                    <Run Text="{loc:Loc Key=FriendsSectionOnline}" /><Run Text=" · " /><Run Text="{Binding Items.Count, ElementName=DesktopFriendsOnlineList, Mode=OneWay}" />
+                  </TextBlock>
+                </Expander.Header>
+                <ItemsControl x:Name="DesktopFriendsOnlineList" ItemsSource="{Binding Friends.OnlineFriends}" ItemTemplate="{StaticResource FriendRow}" Focusable="False" />
+              </Expander>
+              <Expander x:Name="DesktopFriendsOfflineSection" IsExpanded="True" AutomationProperties.Name="{loc:Loc Key=FriendsSectionOffline}"
+                        Visibility="{Binding HasItems, ElementName=DesktopFriendsOfflineList, Converter={StaticResource BooleanToVisibility}}">
+                <Expander.Header>
+                  <TextBlock Style="{StaticResource FriendsSectionHeader}" Margin="0,0,8,0">
+                    <Run Text="{loc:Loc Key=FriendsSectionOffline}" /><Run Text=" · " /><Run Text="{Binding Items.Count, ElementName=DesktopFriendsOfflineList, Mode=OneWay}" />
+                  </TextBlock>
+                </Expander.Header>
+                <ItemsControl x:Name="DesktopFriendsOfflineList" ItemsSource="{Binding Friends.OfflineFriends}" ItemTemplate="{StaticResource FriendRow}" Focusable="False" />
+              </Expander>
             </StackPanel>
           </ScrollViewer>
+          <StackPanel Grid.Row="4" Margin="0,0,0,10">
+            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="10,0,10,8" />
+            <Button x:Name="DesktopFriendsCollapseButton" Style="{StaticResource DesktopSectionButton}" Click="DesktopFriendsToggle_Click"
+                    AutomationProperties.Name="{loc:Loc Key=FriendsCollapse}">
+              <DockPanel LastChildFill="True">
+                <Path DockPanel.Dock="Left" Data="M9,4 L17,12 L9,20" Width="17" Height="17" Stretch="Uniform" Margin="0,0,9,0"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                <TextBlock Text="{loc:Loc Key=FriendsCollapse}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+            </Button>
+          </StackPanel>
         </Grid>
       </Grid>
     </Border>
@@ -2403,7 +2428,7 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                           <TextBlock Text="{Binding SpaceLabel}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
                           <Button Click="RefreshStorage_Click" Style="{StaticResource SecondaryButton}" Width="36" Height="36" Padding="6" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip="{loc:Loc Key=T_a6dbef7e004c6a277cd9}" AutomationProperties.Name="{loc:Loc Key=T_a6dbef7e004c6a277cd9}">
-                            <Path Data="M20,11 A8,8 0 1 0 21,15 M20,4 L20,11 L13,11" Fill="Transparent" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" Width="18" Height="18" Stretch="Uniform" />
+                            <Path x:Name="StorageRefreshIcon" Data="M20,11 A8,8 0 1 0 21,15 M20,4 L20,11 L13,11" Fill="Transparent" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" Width="18" Height="18" Stretch="Uniform" />
                           </Button>
                         </StackPanel>
                       </Grid>
@@ -2785,7 +2810,7 @@
               </Grid>
               <ComboBox x:Name="OffersKindFilter" Grid.Column="4" Width="120" VerticalAlignment="Center" Style="{StaticResource OffersFilterComboBox}" ItemsSource="{Binding OfferKindFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedOfferKind}" AutomationProperties.Name="{loc:Loc Key=T_879e9bd4de581e721359}" ToolTip="{loc:Loc Key=T_879e9bd4de581e721359}" Margin="8,0,8,0" />
               <Button Grid.Column="5" Command="{Binding RefreshOffersCommand}" Style="{StaticResource OffersFilterButton}" Width="38" Height="36" Padding="8" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0" ToolTip="{loc:Loc Key=T_a4a10e36eb0bce7f8837}" AutomationProperties.Name="{loc:Loc Key=T_a4a10e36eb0bce7f8837}">
-                <Path Data="M14,5.5 A6,6 0 1 0 14.3,9 M14,5.5 L14,1 M14,5.5 L10,5.5" Width="17" Height="17" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" />
+                <Path layout:LoadingRotation.IsActive="{Binding IsRefreshingOffers}" Data="M14,5.5 A6,6 0 1 0 14.3,9 M14,5.5 L14,1 M14,5.5 L10,5.5" Width="17" Height="17" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" />
               </Button>
             </Grid>
             <ScrollViewer x:Name="OffersContentScroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" SizeChanged="OffersContentScroller_SizeChanged" ScrollChanged="OffersContentScroller_ScrollChanged" AutomationProperties.Name="{loc:Loc Key=T_2f68991cae2e84b6f4d6}">
