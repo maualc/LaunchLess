@@ -121,6 +121,22 @@ internal static partial class Program
             await profiles.SetActiveProfileAsync(first.Id);
             var store = await profiles.OpenStoreAsync(first.Id);
             await store.SetPreferenceAsync("controller.reducedMotion", "true");
+            var gamerpic = XboxGamerpicCatalog.Ids[0];
+            var secondRoot = Path.GetDirectoryName(profiles.DatabasePathFor(second.Id))!;
+            var cachedGamerpics = Path.Combine(secondRoot, "Cache", "XboxGamerpics", "xl");
+            Directory.CreateDirectory(cachedGamerpics);
+            File.Copy("src/LauncherLess.Desktop/Assets/Avatars/pixel-art-orbit.png", Path.Combine(cachedGamerpics, gamerpic + ".png"));
+            async Task<Button[]> XboxOptionsAsync(Border editor)
+            {
+                for (var attempt = 0; attempt < 40; attempt++)
+                {
+                    var options = Descendants(editor).OfType<Button>()
+                        .Where(button => button.ToolTip is string label && label.StartsWith("Xbox ", StringComparison.Ordinal)).ToArray();
+                    if (options.Length > 0) return options;
+                    await Task.Delay(50);
+                }
+                return [];
+            }
 
             var picker = new StartupProfileWindow(store) { ShowActivated = false, Left = -4000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual };
             var flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -157,6 +173,9 @@ internal static partial class Program
             var screens = Field<Grid>("_screens");
             Check(screens.IsVisible, "El lápiz abre el editor del perfil");
             var editor = (Border)screens.Children[0];
+            var xboxOptions = await XboxOptionsAsync(editor);
+            Check(xboxOptions.Length == XboxGamerpicCatalog.Ids.Count, "Editing a desktop profile offers the full Xbox catalog");
+            xboxOptions.First(button => Equals(button.ToolTip, "Xbox " + gamerpic)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             var nameBox = Descendants(editor).OfType<TextBox>().First();
             Check(nameBox.Text == "Beto", "El editor muestra el nombre del perfil");
             var tiles = Descendants(editor).OfType<DesktopPaletteTile>().ToArray();
@@ -173,6 +192,8 @@ internal static partial class Program
             for (var wait = 0; wait < 40 && screens.IsVisible; wait++) await Task.Delay(100);
             Check(!screens.IsVisible, "Guardar vuelve a la lista");
             Check((await profiles.GetProfileAsync(second.Id))?.Name == "Beto B", "El nombre del otro perfil se guarda");
+            Check((await profiles.GetProfileAsync(second.Id))?.AvatarPath == LocalProfileAvatarStorage.RelativePathFor(second.Id),
+                "The Xbox gamerpic is saved to the profile being edited");
             Check(await profiles.ReadProfilePreferenceAsync(second.Id, AppearancePaletteService.SurfaceKey) == "theme:nord"
                 && await profiles.ReadProfilePreferenceAsync(second.Id, AppearancePaletteService.AccentKey) == "theme:nord",
                 "La paleta se guarda en el otro perfil");
@@ -183,6 +204,8 @@ internal static partial class Program
             add.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             await Task.Delay(300);
             editor = (Border)screens.Children[0];
+            Check((await XboxOptionsAsync(editor)).Length == XboxGamerpicCatalog.Ids.Count,
+                "Creating a desktop profile offers the full Xbox catalog");
             nameBox = Descendants(editor).OfType<TextBox>().First();
             Check(nameBox.Text == "", "El editor de un perfil nuevo empieza vacío");
             nameBox.Text = "Dani";

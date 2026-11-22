@@ -9,6 +9,7 @@ using System.Windows.Shapes;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Media;
 
 namespace LauncherLess.Desktop;
 
@@ -68,6 +69,8 @@ internal sealed partial class StartupProfileWindow
         var editing = profile;
         BitmapSource? picture = null;
         string? animatedPicture = null;
+        var avatarRequest = 0;
+        var avatarLoading = false;
 
         var panel = new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Padding = new Thickness(22, 18, 22, 18), MaxWidth = 1000 };
         panel.Resources = new ResourceDictionary();
@@ -123,9 +126,11 @@ internal sealed partial class StartupProfileWindow
             chosenAvatar = button;
             if (button is not null) { ApplySingleBorderStyle(button, "AccentBrush"); button.BorderThickness = new Thickness(2); }
         }
-        void ShowPicture(ImageSource source) => avatarFrame.Child = new Ellipse
+        void ShowPicture(ImageSource source, string? gif = null) => avatarFrame.Child = new Ellipse
         {
-            Width = EditorAvatarSize, Height = EditorAvatarSize, Fill = new ImageBrush(source) { Stretch = Stretch.UniformToFill }
+            Width = EditorAvatarSize, Height = EditorAvatarSize,
+            Fill = (gif is null ? null : AnimatedAvatar.CreateBrush(gif, 128, animate: true))
+                ?? new ImageBrush(source) { Stretch = Stretch.UniformToFill }
         };
 
         var choose = Button(LocalizationService.TranslateKey("ProfileEditorChoosePicture"), "SecondaryButton");
@@ -135,6 +140,7 @@ internal sealed partial class StartupProfileWindow
         pictureStatus.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         choose.Click += (_, _) =>
         {
+            if (_busy) return;
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Filter = $"{LocalizationService.Translate("Imágenes")}|*.png;*.jpg;*.jpeg;*.bmp;*.gif", CheckFileExists = true
@@ -144,7 +150,9 @@ internal sealed partial class StartupProfileWindow
             {
                 picture = ControllerWindow.DecodeProfileImage(dialog.FileName);
                 animatedPicture = ControllerWindow.AnimatedAvatarFile(dialog.FileName);
-                ShowPicture(picture);
+                avatarRequest++;
+                avatarLoading = false;
+                ShowPicture(picture, animatedPicture);
                 MarkAvatar(null);
                 pictureStatus.Text = System.IO.Path.GetFileName(dialog.FileName);
             }
@@ -162,16 +170,13 @@ internal sealed partial class StartupProfileWindow
             var bitmap = new BitmapImage(new Uri($"pack://application:,,,/LauncherLess;component/Assets/Avatars/{style}-{seed}.png"));
             bitmap.Freeze();
             var label = string.Format(LocalizationService.TranslateKey("ProfileEditorBuiltInAvatar"), ++avatarNumber);
-            var option = new Button
-            {
-                Padding = new Thickness(2), Margin = new Thickness(2), Background = Brushes.Transparent, BorderThickness = new Thickness(1),
-                Content = new Ellipse { Width = BuiltInAvatarSize, Height = BuiltInAvatarSize, Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill } },
-                ToolTip = label
-            };
-            ApplySingleBorderStyle(option, "LineBrush");
-            AutomationProperties.SetName(option, label);
+            var option = CreateAvatarOption(label, out var face);
+            face.Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
             option.Click += (_, _) =>
             {
+                if (_busy) return;
+                avatarRequest++;
+                avatarLoading = false;
                 picture = bitmap;
                 animatedPicture = null;
                 ShowPicture(bitmap);
@@ -182,6 +187,164 @@ internal sealed partial class StartupProfileWindow
         }
         left.Children.Add(builtIns);
         columns.Children.Add(left);
+
+        var avatarLifetime = new CancellationTokenSource();
+        var avatarToken = avatarLifetime.Token;
+        XboxGamerpicCatalog? xboxCatalog = null;
+        SteamCommunityItemCatalog? steamCatalog = null;
+        void CloseAvatarSources(object sender, RoutedEventArgs args)
+        {
+            panel.Unloaded -= CloseAvatarSources;
+            avatarLifetime.Cancel();
+            xboxCatalog?.Dispose();
+            steamCatalog?.Dispose();
+            avatarLifetime.Dispose();
+        }
+        panel.Unloaded += CloseAvatarSources;
+
+        var thumbnails = new List<(Ellipse Face, Func<Task<string?>> Download)>();
+        var thumbnailLayoutPending = false;
+        void LoadAvatarThumbnails()
+        {
+            if (avatarToken.IsCancellationRequested || scroll.ViewportHeight <= 0) return;
+            thumbnailLayoutPending = false;
+            for (var index = thumbnails.Count - 1; index >= 0; index--)
+            {
+                var (face, download) = thumbnails[index];
+                if (!face.IsArrangeValid)
+                {
+                    thumbnailLayoutPending = true;
+                    continue;
+                }
+                var top = face.TranslatePoint(new Point(), scroll).Y;
+                if (top + face.ActualHeight < 0 || top >= scroll.ViewportHeight) continue;
+                thumbnails.RemoveAt(index);
+                _ = LoadThumbnailAsync(face, download);
+            }
+        }
+
+        async Task LoadThumbnailAsync(Ellipse face, Func<Task<string?>> download)
+        {
+            try
+            {
+                var file = await download();
+                if (!avatarToken.IsCancellationRequested && file is not null &&
+                    AnimatedAvatar.CreateBrush(file, 128, animate: false) is { } brush)
+                    face.Fill = brush;
+            }
+            catch (OperationCanceledException) when (avatarToken.IsCancellationRequested) { }
+        }
+
+        void AddOnlineAvatar(string label, Func<Task<string?>>? thumbnail,
+            Func<Task<(string? Still, string? Gif)>> download, Brush? preview = null, bool account = false)
+        {
+            var option = CreateAvatarOption(label, out var face);
+            if (preview is not null) face.Fill = preview;
+            if (account) builtIns.Children.Insert(0, option);
+            else builtIns.Children.Add(option);
+            if (thumbnail is not null)
+            {
+                thumbnails.Add((face, thumbnail));
+                thumbnailLayoutPending = true;
+            }
+            option.Click += async (_, _) =>
+            {
+                if (_busy) return;
+                var request = ++avatarRequest;
+                avatarLoading = true;
+                pictureStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsDownloading");
+                try
+                {
+                    var (still, gif) = await download();
+                    if (avatarToken.IsCancellationRequested || request != avatarRequest) return;
+                    var bitmap = DecodeAvatarOption(still) ?? DecodeAvatarOption(gif);
+                    if (bitmap is null)
+                    {
+                        pictureStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsFailed");
+                        return;
+                    }
+                    picture = bitmap;
+                    animatedPicture = gif is null ? null : ControllerWindow.AnimatedAvatarFile(gif);
+                    ShowPicture(bitmap, animatedPicture);
+                    MarkAvatar(option);
+                    pictureStatus.Text = label;
+                }
+                catch (OperationCanceledException) when (avatarToken.IsCancellationRequested) { }
+                finally { if (request == avatarRequest) avatarLoading = false; }
+            };
+        }
+
+        async Task LoadAvatarSourcesAsync()
+        {
+            var source = _store;
+            if (profile is not null && _store.Profiles is { } directory)
+            {
+                var database = directory.DatabasePathFor(profile.Id);
+                if (!File.Exists(database)) return;
+                source = new LibraryStore(database, directory);
+            }
+
+            var steamId = await source.GetPreferenceAsync("steam.id", avatarToken);
+            var cached = await Task.Run(() => SteamInstallationScanner.AccountAvatarCache(steamId), avatarToken);
+            avatarToken.ThrowIfCancellationRequested();
+            var local = DecodeAvatarOption(cached);
+            var accountLabel = LocalizationService.TranslateKey("ConsoleSteamAccountAvatar");
+            var images = (await new MediaPolicyService(source).LoadAsync(avatarToken)).Images;
+            avatarToken.ThrowIfCancellationRequested();
+            var allowDownloads = images.NetworkMode != MediaNetworkMode.Off && images.AllowPersistentDownloads;
+            if (local is not null)
+                AddOnlineAvatar(accountLabel, null, () => Task.FromResult<(string?, string?)>((cached, null)),
+                    new ImageBrush(local) { Stretch = Stretch.UniformToFill }, account: true);
+            if (!allowDownloads)
+            {
+                if (avatarRequest == 0 && pictureStatus.Text.Length == 0)
+                    pictureStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsOffline");
+                return;
+            }
+
+            var directoryPath = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(source.DatabasePath))!;
+            var xbox = xboxCatalog = new XboxGamerpicCatalog(directoryPath);
+            var steam = steamCatalog = new SteamCommunityItemCatalog(directoryPath);
+            foreach (var id in XboxGamerpicCatalog.Ids)
+                AddOnlineAvatar("Xbox " + id, () => xbox.DownloadAsync(id, false, avatarToken), async () =>
+                    (await xbox.DownloadAsync(id, true, avatarToken) ?? await xbox.DownloadAsync(id, false, avatarToken), null));
+
+            async Task<(string? Still, string? Gif)> DownloadSteamAsync(SteamAvatarItem item)
+            {
+                var still = await steam.DownloadAsync(item, animated: false, avatarToken);
+                var gif = item.Animated && item.SmallImage is { } small && small.EndsWith(".gif", StringComparison.Ordinal)
+                    ? await steam.DownloadAsync(item, animated: true, avatarToken) : null;
+                return (still, gif);
+            }
+
+            async Task LoadSteamAccountAsync()
+            {
+                if (string.IsNullOrEmpty(steamId)) return;
+                if (await steam.GetEquippedAsync(steamId, LocalizationService.SteamLanguage, avatarToken) is { AnimatedAvatar: { } item }
+                    && !avatarToken.IsCancellationRequested)
+                    AddOnlineAvatar($"{accountLabel} · {item.Title}", () => steam.DownloadAsync(item, false, avatarToken),
+                        () => DownloadSteamAsync(item), account: true);
+            }
+
+            async Task LoadSteamLibraryAsync()
+            {
+                var games = await source.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, avatarToken);
+                var apps = games.Where(game => !game.IsHidden).OrderByDescending(game => game.PlaytimeSeconds)
+                    .SelectMany(game => game.SourceCopies.Where(copy => copy.Store == "Steam" && uint.TryParse(copy.ExternalId, out _))
+                        .Select(copy => uint.Parse(copy.ExternalId)))
+                    .Distinct().Take(120).ToArray();
+                if (apps.Length == 0) return;
+                var items = await steam.GetItemsAsync(apps, LocalizationService.SteamLanguage, avatarToken);
+                avatarToken.ThrowIfCancellationRequested();
+                foreach (var item in items.DistinctBy(item => (item.AppId, item.DefinitionId)).Take(60))
+                    AddOnlineAvatar(item.Title, () => steam.DownloadAsync(item, false, avatarToken), () => DownloadSteamAsync(item));
+            }
+
+            await Task.WhenAll(LoadSteamAccountAsync(), LoadSteamLibraryAsync());
+        }
+
+        builtIns.LayoutUpdated += (_, _) => { if (thumbnailLayoutPending) LoadAvatarThumbnails(); };
+        scroll.ScrollChanged += (_, _) => LoadAvatarThumbnails();
 
         // ---- right: name and palette ----
         var right = new StackPanel();
@@ -243,7 +406,7 @@ internal sealed partial class StartupProfileWindow
 
         async Task SaveAsync()
         {
-            if (_busy) return;
+            if (_busy || avatarLoading) return;
             var text = name.Text.Trim();
             if (text.Length is < 1 or > 32)
             {
@@ -301,6 +464,41 @@ internal sealed partial class StartupProfileWindow
         ShowScreen(panel);
         name.Focus();
         name.SelectAll();
+        _ = InitializeAvatarSourcesAsync();
+
+        async Task InitializeAvatarSourcesAsync()
+        {
+            try { await LoadAvatarSourcesAsync(); }
+            catch (OperationCanceledException) when (avatarToken.IsCancellationRequested) { }
+            catch (Exception error)
+            {
+                System.Diagnostics.Debug.WriteLine(error);
+                if (!avatarToken.IsCancellationRequested && avatarRequest == 0 && pictureStatus.Text.Length == 0)
+                    pictureStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsFailed");
+            }
+        }
+    }
+
+    private Button CreateAvatarOption(string label, out Ellipse face)
+    {
+        face = new Ellipse { Width = BuiltInAvatarSize, Height = BuiltInAvatarSize };
+        face.SetResourceReference(Shape.FillProperty, "RaisedBrush");
+        var option = new Button
+        {
+            Padding = new Thickness(2), Margin = new Thickness(2), Background = Brushes.Transparent,
+            BorderThickness = new Thickness(1), Content = face, ToolTip = label
+        };
+        ApplySingleBorderStyle(option, "LineBrush");
+        AutomationProperties.SetName(option, label);
+        return option;
+    }
+
+    private static BitmapSource? DecodeAvatarOption(string? file)
+    {
+        if (file is null) return null;
+        try { return ControllerWindow.DecodeProfileImage(file); }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
+            or NotSupportedException or InvalidOperationException or FileFormatException) { return null; }
     }
 
     private void ShowDeleteConfirmation(LocalProfileInfo profile)
