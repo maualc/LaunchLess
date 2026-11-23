@@ -23,6 +23,7 @@ internal static partial class Program
         await CheckStoreLibraryImportAsync();
         await CheckBattleNetArtworkAsync();
         await CheckImportedSteamMediaAsync();
+        await CheckGogArtworkFallbackAsync();
         CheckBattleNetLogo();
     }
 
@@ -76,6 +77,93 @@ internal static partial class Program
         var context = await catalog.CaptureQueryAsync(game.Id, null, "Steam");
         var candidates = await catalog.FindCandidatesAsync(context, trailers, GameMediaKind.Trailer, MediaRequestTrigger.Manual);
         Check(candidates.Single().ExternalProductId == "123", "Steam trailers use the imported game's catalog association");
+    }
+
+    private static async Task CheckGogArtworkFallbackAsync()
+    {
+        const string brokenGogUrl = "https://images-2.gog-statics.com/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        const string boxArtUrl = "https://images.gog-statics.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg";
+        const string backgroundUrl = "https://images.gog-statics.com/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg";
+
+        static HttpResponseMessage GogJson(HttpRequestMessage request, string body)
+        {
+            var response = Json(body);
+            response.RequestMessage = request;
+            return response;
+        }
+
+        using (var validHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            Check(request.RequestUri!.AbsoluteUri == "https://api.gog.com/v2/games/1440163901",
+                "GogArtworkClient consulta el catálogo público de GOG por id numérico");
+            return GogJson(request, $$"""{"_links":{"boxArtImage":{"href":"{{boxArtUrl}}"},"backgroundImage":{"href":"{{backgroundUrl}}"} } }""");
+        })))
+        {
+            var artwork = await new GogArtworkClient(validHttp).FetchArtworkAsync("1440163901");
+            Check(artwork is { CoverUrl: boxArtUrl, BackgroundUrl: backgroundUrl },
+                "GogArtworkClient lee boxArtImage y backgroundImage válidos de gog-statics.com");
+        }
+
+        using (var untrustedHttp = new HttpClient(new FakeHandler((request, _) =>
+            GogJson(request, $$"""{"_links":{"boxArtImage":{"href":"https://attacker.example/cover.jpg"},"backgroundImage":{"href":"{{brokenGogUrl}}"} } }"""))))
+        {
+            var artwork = await new GogArtworkClient(untrustedHttp).FetchArtworkAsync("1440163901");
+            Check(artwork is null, "GogArtworkClient descarta dominios ajenos y enlaces sin extensión");
+        }
+
+        using (var redirectHttp = new HttpClient(new FakeHandler((request, _) => new HttpResponseMessage(HttpStatusCode.Found) { RequestMessage = request })))
+        {
+            try
+            {
+                await new GogArtworkClient(redirectHttp).FetchArtworkAsync("1440163901");
+                Check(false, "GogArtworkClient no debe aceptar redirecciones");
+            }
+            catch (InvalidDataException)
+            {
+                Check(true, "GogArtworkClient rechaza redirecciones inesperadas");
+            }
+        }
+
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.Store.ApplyAccountLibraryAsync(new("GOG", "42", "GOG account", [
+            new("1001", "Steam Matched GOG Game", "goggalaxy://openGameView/1001"),
+            new("1002", "GOG Exclusive Classic", "goggalaxy://openGameView/1002")
+        ]));
+        // Simulate legacy rows persisted before extensionless GOG URLs were filtered out.
+        await library.SqlAsync($"UPDATE GameCopies SET CoverUrl='{brokenGogUrl}' WHERE Store='GOG';");
+
+        var initialGames = await library.Store.GetGamesAsync("", "all", "Todas las colecciones");
+        var matchedGame = initialGames.Single(g => g.Title == "Steam Matched GOG Game");
+        var exclusiveGame = initialGames.Single(g => g.Title == "GOG Exclusive Classic");
+        Check(matchedGame.ArtworkSource is null && exclusiveGame.ArtworkSource is null,
+            "Las URLs antiguas de GOG sin extensión se ignoran y no bloquean la resolución de carátulas");
+
+        var policy = new MediaPolicyService(library.Store);
+        await using var jobs = new MediaWorkQueue(policy);
+        using var steamHttp = new HttpClient(new FakeHandler((_, _) => Json("{}")));
+        using var gallery = new MediaGalleryService(library.Store, policy, jobs,
+            new SteamStoreScreenshotProvider(steamHttp), new IgdbMetadataProvider(new IgdbCredentialStore(library.Store)),
+            null,
+            (title, _) => Task.FromResult<uint?>(title == matchedGame.Title ? 214510u : null),
+            null,
+            (externalId, _) => Task.FromResult<GogProductArtwork?>(externalId == "1002"
+                ? new GogProductArtwork(boxArtUrl, backgroundUrl) : null));
+
+        Check(await gallery.ResolveSteamArtworkAsync(matchedGame, matchedGame.Copies.Single(), default) == "214510",
+            "Un juego de GOG con CoverUrl roto resuelve su carátula en Steam");
+        Check(await gallery.ResolveSteamArtworkAsync(exclusiveGame, exclusiveGame.Copies.Single(), default) is null
+            && await gallery.ResolveGogArtworkAsync(exclusiveGame.Copies.Single(), default) == boxArtUrl,
+            "Cuando Steam no tiene coincidencia, GOG obtiene y guarda boxArtImage desde su catálogo");
+
+        var reloaded = await library.Store.GetGamesAsync("", "all", "Todas las colecciones");
+        var reloadedMatched = reloaded.Single(g => g.Id == matchedGame.Id);
+        var reloadedExclusive = reloaded.Single(g => g.Id == exclusiveGame.Id);
+        Check(reloadedMatched.ArtworkSource == GameArtworkResolver.ForSteamApp("214510", "library_600x900.jpg")
+            && reloadedMatched.ArtworkCandidates.Contains(GameArtworkResolver.ForSteamApp("214510", "header.jpg")!),
+            "Un juego de GOG enlazado a Steam prioriza library_600x900.jpg y ofrece header.jpg como respaldo");
+        Check(reloadedExclusive.ArtworkSource == boxArtUrl && reloadedExclusive.HeroArtworkSource == backgroundUrl,
+            "Un juego de GOG sin coincidencia en Steam muestra su boxArtImage y fondo oficiales");
     }
 
     private static async Task CheckBattleNetArtworkAsync()

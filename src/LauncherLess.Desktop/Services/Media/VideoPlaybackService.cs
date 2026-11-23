@@ -24,7 +24,7 @@ public sealed class VideoPlaybackService : IDisposable
     public event Action<bool>? TrailerPreviewVisibilityChanged;
 
     // configure: lets the owner set up the window (where it goes, what it says) before it is shown.
-    public async Task PlayAsync(MediaAsset selected, IReadOnlyList<MediaAsset> collection, Window owner, Action<VideoPlayerWindow>? configure = null)
+    public async Task PlayAsync(MediaAsset selected, IReadOnlyList<MediaAsset> collection, Window owner, Action<VideoPlayerWindow>? configure = null, bool? cinemaMode = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(selected);
@@ -39,7 +39,7 @@ public sealed class VideoPlaybackService : IDisposable
         var audioSuspension = _audio?.SuspendForVideo();
         CloseCurrentWindow();
         _window?.Close();
-        var window = new VideoPlayerWindow(owner is ControllerWindow);
+        var window = new VideoPlayerWindow(owner is ControllerWindow, previewMode: false, cinemaMode: cinemaMode);
         if (owner is ControllerWindow consoleOwner) consoleOwner.ApplyPopupAppearance(window);
         _window = window;
         window.Owner = owner;

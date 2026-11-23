@@ -152,6 +152,8 @@ public sealed partial class ControllerWindow
         if (ContextHintAvailable()) hints.Add(new(ConsoleControl.Context, LocalizationService.TranslateKey("ConsoleHintOptions")));
         if (!IsHomeTileScreen(_screen)) hints.Add(new(ConsoleControl.Search, LocalizationService.TranslateKey("ConsoleHintSearch")));
         hints.Add(new(ConsoleControl.Menu, LocalizationService.TranslateKey("ConsoleHintMenu")));
+        if (CanToggleHomeTrailerAudio)
+            hints.Add(new(ConsoleControl.TrailerAudio, LocalizationService.Translate(_homeTrailerAudioEnabled ? "Mute" : "Unmute")));
         if (ScrollHintControl() is { } scroll) hints.Add(new(scroll, LocalizationService.Translate("Desplazarse")));
         return hints;
     }

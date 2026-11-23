@@ -3973,10 +3973,10 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_ded8ff41a40065bab142" xml:space="preserve"><value>Amazon Games</value></data>
   <data name="T_d177cdc09a4ea3f377e5" xml:space="preserve"><value>Not installed</value></data>
   <data name="T_32633ce2ef083f2acb6b" xml:space="preserve"><value>Filter games</value></data>
-  <data name="T_1208ec01f223c616b981" xml:space="preserve"><value>Previous page</value></data>
+  <data name="T_1208ec01f223c616b981" xml:space="preserve"><value>Página anterior</value></data>
   <data name="T_cfc027acf02df68531e6" xml:space="preserve"><value>Search games</value></data>
   <data name="T_f8b32f4e92bd84ce1fcd" xml:space="preserve"><value>Installed</value></data>
-  <data name="T_c08ac736a5e29c291b68" xml:space="preserve"><value>Next page</value></data>
+  <data name="T_c08ac736a5e29c291b68" xml:space="preserve"><value>Página siguiente</value></data>
   <data name="T_cf2bf152b629652bcc03" xml:space="preserve"><value>Todos los juegos</value></data>
   <data name="T_000611ac402ac3e58fe2" xml:space="preserve"><value>Color de los iconos</value></data>
   <data name="T_f93a05963dea0e06d979" xml:space="preserve"><value>Elige el color de los iconos de navegación y acciones.</value></data>
@@ -4680,7 +4680,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="QuickProfileNameRequired" xml:space="preserve"><value>Escribe un nombre para el perfil.</value></data>
   <data name="ControllerLibraryGameVisibilityTitle" xml:space="preserve"><value>Juegos mostrados</value></data>
   <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Elige si Inicio y Biblioteca muestran todos los juegos o solo los compatibles con mando.</value></data>
-  <data name="ConsoleEditProfile" xml:space="preserve"><value>Editar perfil · F2</value></data>
+  <data name="ConsoleEditProfile" xml:space="preserve"><value>Editar perfil</value></data>
   <data name="ConsoleEditProfileHeading" xml:space="preserve"><value>Editar perfil</value></data>
   <data name="ProfileLookGameBackground" xml:space="preserve"><value>Al seleccionar un juego</value></data>
   <data name="ProfileLookGameArt" xml:space="preserve"><value>Imagen del juego</value></data>
@@ -5055,6 +5055,8 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="FriendsSectionPlaying" xml:space="preserve"><value>JUGANDO</value></data>
   <data name="FriendsSectionOnline" xml:space="preserve"><value>EN LÍNEA</value></data>
   <data name="FriendsSectionOffline" xml:space="preserve"><value>DESCONECTADOS</value></data>
+  <data name="FriendsSectionExpand" xml:space="preserve"><value>Desplegar esta categoría</value></data>
+  <data name="FriendsSectionCollapse" xml:space="preserve"><value>Plegar esta categoría</value></data>
   <data name="FriendsEmptyTitle" xml:space="preserve"><value>Aquí aparecerán tus amigos</value></data>
   <data name="FriendsEmptyBody" xml:space="preserve"><value>Conecta Steam, Epic Games, GOG, Xbox o PlayStation para ver a tus amigos en una sola lista, con lo que están jugando.</value></data>
   <data name="FriendsOpenSettings" xml:space="preserve"><value>Conectar plataformas</value></data>
@@ -5158,4 +5160,29 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="T_de53d4c3440a67762110" xml:space="preserve"><value>Ubisoft devolvió un error al leer la biblioteca. Los datos guardados se conservan.</value></data>
   <data name="T_02ccffdcc464578a4c16" xml:space="preserve"><value>Battle.net devolvió una biblioteca incompleta. Los datos guardados se conservan.</value></data>
   <data name="T_0de065f483afac2d8c1b" xml:space="preserve"><value>Battle.net no devolvió la identidad de la cuenta.</value></data>
+  <data name="CapturesViewImage" xml:space="preserve"><value>Ver imagen</value></data>
+  <data name="CapturesManageFolders" xml:space="preserve"><value>Gestionar</value></data>
+  <data name="CapturesHideFolders" xml:space="preserve"><value>Ocultar</value></data>
+  <data name="CapturesClearFilters" xml:space="preserve"><value>Limpiar filtros</value></data>
+  <data name="CapturesFolderSteam" xml:space="preserve"><value>Capturas de Steam</value></data>
+  <data name="CapturesFolderSteamAccount" xml:space="preserve"><value>Capturas de Steam ({0})</value></data>
+  <data name="CapturesLinkSearchPlaceholder" xml:space="preserve"><value>Buscar en tu biblioteca…</value></data>
+  <data name="CapturesLinkConfirm" xml:space="preserve"><value>Vincular juego</value></data>
+  <data name="CapturesLinkCancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="CapturesFolderOpen" xml:space="preserve"><value>Abrir en el Explorador</value></data>
+  <data name="CapturesClipBadge" xml:space="preserve"><value>CLIP</value></data>
+  <data name="CapturesStatusScanning" xml:space="preserve"><value>Escaneando</value></data>
+  <data name="CapturesCloseViewer" xml:space="preserve"><value>Cerrar visor</value></data>
+  <data name="CapturesPreviousItem" xml:space="preserve"><value>Captura anterior</value></data>
+  <data name="CapturesNextItem" xml:space="preserve"><value>Siguiente captura</value></data>
+  <data name="CapturesImageUnavailable" xml:space="preserve"><value>No se pudo cargar esta captura.</value></data>
+  <data name="T_509b4a1a06fb1190096f" xml:space="preserve"><value>Transición del selector de foco</value></data>
+  <data name="T_ecd1f27b499d47f3086d" xml:space="preserve"><value>Desliza el selector de foco entre elementos. Desactívalo para que aparezca directamente en el elemento seleccionado.</value></data>
+  <data name="CapturesChangeGameLink" xml:space="preserve"><value>Cambiar el juego vinculado…</value></data>
+  <data name="CapturesRemoveConfirm" xml:space="preserve"><value>¿Quitar esta entrada y su vínculo con el juego del catálogo? El archivo seguirá en el disco y puede reaparecer en el próximo análisis de la carpeta.</value></data>
+  <data name="CapturesExcludeConfirm" xml:space="preserve"><value>¿Excluir este archivo del catálogo y de futuros análisis? El archivo seguirá en el disco.</value></data>
+  <data name="FriendsHideFromList" xml:space="preserve"><value>Quitar de mi lista…</value></data>
+  <data name="FriendsHideAction" xml:space="preserve"><value>Quitar de mi lista</value></data>
+  <data name="FriendsHideConfirm" xml:space="preserve"><value>¿Quitar a {0} de tu lista de amigos de LauncherLess? La amistad se mantiene en las plataformas conectadas. Puedes recuperar la entrada en Ajustes → Amigos.</value></data>
+  <data name="FriendsRestoreHidden" xml:space="preserve"><value>Restaurar amigos quitados</value></data>
 </root>

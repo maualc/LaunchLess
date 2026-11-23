@@ -35,10 +35,10 @@ internal static partial class Program
             "La lista local acepta formatos de audio admitidos y rechaza ejecutables");
         Check(AudioPlaybackCoordinator.NormalizeVolume(-10) == 0
             && AudioPlaybackCoordinator.NormalizeVolume(130) == 100
-            && AudioPlaybackCoordinator.NormalizeVolume(double.NaN) == 40,
+            && AudioPlaybackCoordinator.NormalizeVolume(double.NaN) == 50,
             "Los controles de volumen permanecen dentro del rango válido");
-        Check(AudioPlaybackCoordinator.DefaultMusicVolume == 40,
-            "El volumen de la música es 40 % por defecto");
+        Check(AudioPlaybackCoordinator.DefaultMusicVolume == 50,
+            "El volumen de la música es 50 % por defecto");
         Check(Math.Abs(AmbientIntro.Level(40, AmbientIntro.Factor) - 50) < 1e-9 && AmbientIntro.Level(100, AmbientIntro.Factor) == 100
             && AmbientIntro.Level(0, AmbientIntro.Factor) == 0 && AmbientIntro.Level(40, 1) == 40,
             "Al entrar la música ambiental sube de 40 a 50 %, sin pasar de 100 ni sonar si está a 0");
@@ -100,5 +100,17 @@ internal static partial class Program
                 return Math.Abs(incoming * incoming + outgoing * outgoing - 1) < 1e-9;
             }) && AmbientLoop.Gains(double.NaN) == (0, 1) && AmbientLoop.Gains(7) == AmbientLoop.Gains(1),
             "La potencia total del fundido es constante y tolera valores fuera de rango");
+
+        Check(ApplicationAudioFocus.Evaluate(true, 100, 42, 42, foregroundVisible: true, foregroundMinimized: false),
+            "El audio considera la app en foco solo con ventana activa, visible, sin minimizar y en primer plano");
+        Check(!ApplicationAudioFocus.Evaluate(false, 100, 42, 42, foregroundVisible: true, foregroundMinimized: false),
+            "Sin ventana WPF visible, activa y sin minimizar el audio no está en foco");
+        Check(!ApplicationAudioFocus.Evaluate(true, 100, 99, 42, foregroundVisible: true, foregroundMinimized: false),
+            "Si otra aplicación está en primer plano el audio no está en foco");
+        Check(!ApplicationAudioFocus.Evaluate(true, 0, 42, 42, foregroundVisible: true, foregroundMinimized: false),
+            "Sin ventana en primer plano el audio no está en foco");
+        Check(!ApplicationAudioFocus.Evaluate(true, 100, 42, 42, foregroundVisible: true, foregroundMinimized: true)
+            && !ApplicationAudioFocus.Evaluate(true, 100, 42, 42, foregroundVisible: false, foregroundMinimized: false),
+            "Una ventana minimizada u oculta en Win32 no cuenta como foco para la música");
     }
 }

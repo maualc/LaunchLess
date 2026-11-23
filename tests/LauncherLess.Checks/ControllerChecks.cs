@@ -280,11 +280,34 @@ internal static partial class Program
                 FocusCardIn(longRow, RowCards(longRow)[^1]);
             }
             Check(RowCards(longRow).Count > 16, "El carrusel permite alcanzar todas las ofertas de la categoría");
+            static (double Scale, double Offset) CardTransformTarget(System.Windows.Controls.Button card)
+            {
+                if (card.RenderTransform is not TransformGroup group || group.Children.Count < 2) return (1, 0);
+                var scale = (ScaleTransform)group.Children[0];
+                var shift = (TranslateTransform)group.Children[1];
+                return ((double)scale.GetAnimationBaseValue(ScaleTransform.ScaleXProperty),
+                    (double)shift.GetAnimationBaseValue(TranslateTransform.XProperty));
+            }
             RowCards(rows[0])[0].Focus();
+            Check(CardTransformTarget(RowCards(rows[0])[0]).Scale > 1.05 && Panel.GetZIndex(RowCards(rows[0])[0]) == 5,
+                "La tarjeta enfocada de la primera categoría se amplía");
             navigateStore.Invoke(window, [ControllerAction.Down]);
             Check(RowCards(rows[1])[0].IsKeyboardFocused, "Abajo navega directamente al siguiente carrusel");
+            Check(Math.Abs(CardTransformTarget(RowCards(rows[0])[0]).Scale - 1) < .001
+                && Panel.GetZIndex(RowCards(rows[0])[0]) == 0
+                && RowCards(rows[0]).All(card => Math.Abs(CardTransformTarget(card).Offset) < .01)
+                && CardTransformTarget(RowCards(rows[1])[0]).Scale > 1.05,
+                "Cambiar de categoría devuelve al tamaño normal la tarjeta anterior y solo amplía la categoría activa");
             navigateStore.Invoke(window, [ControllerAction.Up]);
             Check(RowCards(rows[0])[0].IsKeyboardFocused, "Arriba vuelve directamente al carrusel anterior");
+            Check(Math.Abs(CardTransformTarget(RowCards(rows[1])[0]).Scale - 1) < .001
+                && Panel.GetZIndex(RowCards(rows[1])[0]) == 0
+                && CardTransformTarget(RowCards(rows[0])[0]).Scale > 1.05,
+                "Volver a la categoría anterior devuelve al tamaño normal la tarjeta que dejó el foco");
+            navigateStore.Invoke(window, [ControllerAction.Up]);
+            Check(Math.Abs(CardTransformTarget(RowCards(rows[0])[0]).Scale - 1) < .001
+                && RowCards(rows[0]).All(card => Math.Abs(CardTransformTarget(card).Offset) < .01),
+                "Subir del carrusel a las pestañas devuelve al tamaño normal la tarjeta enfocada");
             var lastCard = RowCards(rows[^1])[0]; lastCard.Focus();
             navigateStore.Invoke(window, [ControllerAction.Down]);
             Check(lastCard.IsKeyboardFocused, "Abajo en la última fila conserva el foco sin botones Ver todas");
@@ -1856,8 +1879,109 @@ internal static partial class Program
                     CheckFocusOutlineFitsScrollViewport(selectedOption, window, "opción de selector");
                     typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
 
-                    stage = "open quick menu";
+                    stage = "verify focus transition option";
+                    Check((await ConsoleAccessibilitySettings.LoadAsync(library.Store)).FocusTransition,
+                        "La transición del selector de foco viene activada por defecto");
                     var render = typeof(ControllerWindow).GetMethod("Render", flags, null, Type.EmptyTypes, null)!;
+                    typeof(ControllerWindow).GetField("_screen", flags)!.SetValue(window, "Ajustes");
+                    typeof(ControllerWindow).GetField("_settingsCategory", flags)!.SetValue(window, "personalization");
+                    render.Invoke(window, null);
+                    window.UpdateLayout();
+                    var focusTransitionToggle = (System.Windows.Controls.CheckBox)FindTagged("focus-transition");
+                    Check(focusTransitionToggle.IsChecked == true,
+                        "La opción de transición del selector de foco aparece activada en Personalización");
+                    focusTransitionToggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    await WaitUntilAsync(() => Task.FromResult(
+                        !((ConsoleAccessibilitySettings)typeof(ControllerWindow).GetField("_accessibilitySettings", flags)!.GetValue(window)!).FocusTransition),
+                        TimeSpan.FromSeconds(5));
+                    Check((await ConsoleAccessibilitySettings.LoadAsync(library.Store)).FocusTransition,
+                        "Desactivar la transición se previsualiza en borrador antes de guardar");
+                    var savePersonalization = (System.Windows.Controls.Button)FindTagged("personalization-save");
+                    savePersonalization.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    await WaitUntilAsync(async () => await library.Store.GetPreferenceAsync(ConsoleAccessibilitySettings.FocusTransitionKey) == "false",
+                        TimeSpan.FromSeconds(10));
+                    await WaitUntilAsync(() => Task.FromResult(
+                        Equals((System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)?.Tag, "personalization-save")),
+                        TimeSpan.FromSeconds(5));
+                    window.UpdateLayout();
+                    Check(!(await ConsoleAccessibilitySettings.LoadAsync(library.Store)).FocusTransition,
+                        "Guardar Personalización persiste la opción de transición del selector de foco");
+
+                    var focusFrame = (System.Windows.Controls.Border)typeof(ControllerWindow).GetField("_consoleFocus", flags)!.GetValue(window)!;
+                    var focusScale = (ScaleTransform)typeof(ControllerWindow).GetField("_consoleFocusScale", flags)!.GetValue(window)!;
+                    var focusSettingsField = typeof(ControllerWindow).GetField("_accessibilitySettings", flags)!;
+                    var reducedMotionField = typeof(ControllerWindow).GetField("_reducedMotion", flags)!;
+                    var updateFocusMethod = typeof(ControllerWindow).GetMethod("UpdateConsoleFocus", flags)!;
+                    var navButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
+                    var firstNav = navButtons["Inicio"];
+                    var secondNav = navButtons["Biblioteca"];
+                    var motionAvailable = SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+
+                    reducedMotionField.SetValue(window, false);
+                    focusSettingsField.SetValue(window, ((ConsoleAccessibilitySettings)focusSettingsField.GetValue(window)!) with { FocusTransition = true });
+                    firstNav.Focus();
+                    window.UpdateLayout();
+                    updateFocusMethod.Invoke(window, [true]);
+                    Check(focusFrame.Visibility == Visibility.Visible,
+                        "El selector es visible sobre el primer elemento antes de probar la transición");
+                    await Task.Delay(220);
+                    secondNav.Focus();
+                    window.UpdateLayout();
+                    updateFocusMethod.Invoke(window, [true]);
+                    if (motionAvailable)
+                    {
+                        await Task.Delay(30);
+                        var leftSource = DependencyPropertyHelper.GetValueSource(focusFrame, System.Windows.Controls.Canvas.LeftProperty);
+                        var opacitySource = DependencyPropertyHelper.GetValueSource(focusFrame, UIElement.OpacityProperty);
+                        Check(focusFrame.Visibility == Visibility.Visible && leftSource.IsAnimated && !opacitySource.IsAnimated,
+                            $"Con la transición activada el selector desliza su posición sin animación de aparición (leftAnim={leftSource.IsAnimated}, opacityAnim={opacitySource.IsAnimated}, vis={focusFrame.Visibility})");
+                    }
+
+                    await Task.Delay(220);
+                    focusSettingsField.SetValue(window, ((ConsoleAccessibilitySettings)focusSettingsField.GetValue(window)!) with { FocusTransition = false });
+                    firstNav.Focus();
+                    window.UpdateLayout();
+                    updateFocusMethod.Invoke(window, [true]);
+                    var directRect = (Rect)typeof(ControllerWindow).GetField("_focusRect", flags)!.GetValue(window)!;
+                    if (motionAvailable) await Task.Delay(30);
+                    var directLeft = DependencyPropertyHelper.GetValueSource(focusFrame, System.Windows.Controls.Canvas.LeftProperty);
+                    var directTop = DependencyPropertyHelper.GetValueSource(focusFrame, System.Windows.Controls.Canvas.TopProperty);
+                    var directWidth = DependencyPropertyHelper.GetValueSource(focusFrame, FrameworkElement.WidthProperty);
+                    var directHeight = DependencyPropertyHelper.GetValueSource(focusFrame, FrameworkElement.HeightProperty);
+                    Check(focusFrame.Visibility == Visibility.Visible
+                            && !directLeft.IsAnimated && !directTop.IsAnimated && !directWidth.IsAnimated && !directHeight.IsAnimated
+                            && Math.Abs(System.Windows.Controls.Canvas.GetLeft(focusFrame) - directRect.Left) < .5
+                            && Math.Abs(System.Windows.Controls.Canvas.GetTop(focusFrame) - directRect.Top) < .5,
+                        "Con la transición desactivada el selector aparece directamente en el destino sin deslizar posición ni tamaño");
+                    if (motionAvailable)
+                    {
+                        var directOpacity = DependencyPropertyHelper.GetValueSource(focusFrame, UIElement.OpacityProperty);
+                        var directScaleX = DependencyPropertyHelper.GetValueSource(focusScale, ScaleTransform.ScaleXProperty);
+                        var directScaleY = DependencyPropertyHelper.GetValueSource(focusScale, ScaleTransform.ScaleYProperty);
+                        Check(directOpacity.IsAnimated && directScaleX.IsAnimated && directScaleY.IsAnimated,
+                            "Al aparecer directamente con movimiento activo aplica una transición limpia de opacidad y escala");
+                        await Task.Delay(170);
+                        updateFocusMethod.Invoke(window, [false]);
+                        await Task.Delay(30);
+                        Check(!DependencyPropertyHelper.GetValueSource(focusFrame, UIElement.OpacityProperty).IsAnimated
+                                && !DependencyPropertyHelper.GetValueSource(focusScale, ScaleTransform.ScaleXProperty).IsAnimated
+                                && Math.Abs(focusFrame.Opacity - 1) < .001 && Math.Abs(focusScale.ScaleX - 1) < .001 && Math.Abs(focusScale.ScaleY - 1) < .001,
+                            "Tras asentarse, actualizar el mismo control no re-dispara la aparición");
+                    }
+
+                    reducedMotionField.SetValue(window, true);
+                    secondNav.Focus();
+                    window.UpdateLayout();
+                    updateFocusMethod.Invoke(window, [true]);
+                    await Task.Delay(30);
+                    Check(focusFrame.Visibility == Visibility.Visible
+                            && !focusFrame.HasAnimatedProperties
+                            && !focusScale.HasAnimatedProperties
+                            && Math.Abs(focusFrame.Opacity - 1) < .001
+                            && Math.Abs(focusScale.ScaleX - 1) < .001 && Math.Abs(focusScale.ScaleY - 1) < .001,
+                        "Con movimiento reducido y transición desactivada el selector aparece al instante sin animaciones");
+
+                    stage = "open quick menu";
                     var focusRoot = (FrameworkElement)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
                     var output = Path.Combine(Path.GetTempPath(), "LauncherLess-controller-focus-outline-" + Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(output);

@@ -347,8 +347,11 @@
                      AllowsTransparency="True" Focusable="False" StaysOpen="False">
                 <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
                         BorderThickness="1" CornerRadius="3" Padding="4" SnapsToDevicePixels="True">
-                  <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"
-                              KeyboardNavigation.TabNavigation="Cycle" />
+                  <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                Focusable="False">
+                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"
+                                KeyboardNavigation.TabNavigation="Cycle" />
+                  </ScrollViewer>
                 </Border>
               </Popup>
             </Grid>
@@ -374,6 +377,11 @@
       <Style.Triggers>
         <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></Trigger>
       </Style.Triggers>
+    </Style>
+    <Style x:Key="CompactContextMenuItem" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+      <Setter Property="Padding" Value="1,0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="MinHeight" Value="22" />
     </Style>
     <Style x:Key="SidebarGameContextMenuItem" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
       <Setter Property="Padding" Value="4,0" />
@@ -545,6 +553,31 @@
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter TargetName="ItemSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="CaptureTile" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+      <Setter Property="Margin" Value="0,0,12,12" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Tile" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="1" CornerRadius="8" Padding="6">
+              <ContentPresenter />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource HoverBrush}" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource SelectedBrush}" />
+                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>

@@ -32,7 +32,8 @@ public sealed partial class ControllerWindow
     private string _friendsSearch = "";
     private string? _friendsProvider;
     private Button? _friendsSearchButton;
-    private readonly List<Button> _friendsFirstRow = [];
+    private readonly HashSet<string> _collapsedFriendsSections = new(StringComparer.Ordinal);
+    private readonly List<(Button Header, List<Button> FirstRow)> _friendsSections = [];
     private FriendEntry? _friendNicknameTarget;
     private string _friendNickname = "";
     private TextBox? _friendNicknameBox;
@@ -312,6 +313,9 @@ public sealed partial class ControllerWindow
         var filter = AddControl("Filtros", "FriendsStoreFilter", FriendsFilterTag,
             () => ShowFriendsStoreFilter(System.Windows.Input.Keyboard.FocusedElement as FrameworkElement));
         var refresh = AddControl("Actualizar", "FriendsRefresh", FriendsRefreshTag, () => { if (Friends is { } list) _ = list.RefreshAsync(); });
+        if (friends is not null && refresh.Content is FrameworkElement refreshIcon)
+            refreshIcon.SetBinding(LoadingRotation.IsActiveProperty,
+                new System.Windows.Data.Binding(nameof(FriendsService.IsRefreshing)) { Source = friends });
         Grid.SetColumn(toolbar, 1);
         header.Children.Add(toolbar);
         column.Children.Add(header);
@@ -325,7 +329,7 @@ public sealed partial class ControllerWindow
         }
 
         var cards = new List<Button>();
-        _friendsFirstRow.Clear();
+        _friendsSections.Clear();
         if (friends is null || friends.TotalCount == 0)
         {
             column.Children.Add(new TextBlock { Text = LocalizationService.TranslateKey("FriendsEmptyTitle"), FontSize = 28, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 30, 0, 8) });
@@ -340,23 +344,41 @@ public sealed partial class ControllerWindow
                 var list = group.Where(friend => friend.Matches(_friendsSearch)
                     && (_friendsProvider is null || friend.Providers.Contains(_friendsProvider))).ToArray();
                 if (list.Length == 0) continue;
-                column.Children.Add(new TextBlock
+                var collapsed = _collapsedFriendsSections.Contains(key);
+                var label = LocalizationService.TranslateKey(key) + " · " + list.Length.ToString(CultureInfo.CurrentCulture);
+                var tag = "friends-section:" + key;
+                var section = RawButton(label, () =>
                 {
-                    Text = LocalizationService.TranslateKey(key) + " · " + list.Length.ToString(CultureInfo.CurrentCulture),
-                    FontSize = 17, FontWeight = FontWeights.SemiBold, Opacity = .7, Margin = new Thickness(4, 18, 0, 10)
+                    if (!_collapsedFriendsSections.Remove(key)) _collapsedFriendsSections.Add(key);
+                    _homePageFocusTag = tag;
+                    Render();
                 });
+                section.Tag = tag;
+                section.Content = (collapsed ? "▸" : "▾") + "  " + label;
+                section.FontSize = 17;
+                section.FontWeight = FontWeights.SemiBold;
+                section.MinHeight = 42;
+                section.Padding = new Thickness(12, 6, 12, 6);
+                section.Margin = new Thickness(0, 10, 16, 10);
+                section.HorizontalContentAlignment = HorizontalAlignment.Left;
+                section.GotKeyboardFocus += (_, _) => _homePageFocusTag = tag;
+                AutomationProperties.SetHelpText(section, LocalizationService.TranslateKey(collapsed ? "FriendsSectionExpand" : "FriendsSectionCollapse"));
+                column.Children.Add(section);
+
+                var firstRow = new List<Button>();
+                _friendsSections.Add((section, firstRow));
+                if (collapsed) continue;
                 var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
-                var firstSection = cards.Count == 0;
                 foreach (var friend in list)
                 {
                     var card = CreateFriendPageCard(friend, cardWidth);
                     wrap.Children.Add(card);
                     cards.Add(card);
-                    if (firstSection && _friendsFirstRow.Count < columns) _friendsFirstRow.Add(card);
+                    if (firstRow.Count < columns) firstRow.Add(card);
                 }
                 column.Children.Add(wrap);
             }
-            if (cards.Count == 0)
+            if (_friendsSections.Count == 0)
                 column.Children.Add(new TextBlock { Text = LocalizationService.TranslateKey("FriendsNoMatches"), FontSize = 23, Margin = new Thickness(0, 30, 0, 8) });
         }
         _body.Children.Add(column);
@@ -371,7 +393,9 @@ public sealed partial class ControllerWindow
                 FriendsSearchTag => search,
                 FriendsFilterTag => filter,
                 FriendsRefreshTag => refresh,
-                _ => cards.FirstOrDefault(card => Equals(card.Tag, focusTag)) ?? cards.FirstOrDefault() ?? search
+                _ => _friendsSections.Select(section => section.Header).FirstOrDefault(section => Equals(section.Tag, focusTag))
+                    ?? cards.FirstOrDefault(card => Equals(card.Tag, focusTag)) ?? cards.FirstOrDefault()
+                    ?? _friendsSections.FirstOrDefault().Header ?? search
             };
             target.Focus();
             BringConsoleFocusIntoView(target);
@@ -381,10 +405,14 @@ public sealed partial class ControllerWindow
     private bool HandleFriendsPageDirection(FrameworkElement? focused, ControllerAction action)
     {
         if (_screen != FriendsScreen || _detail is not null || focused is not Button button) return false;
+        var sectionIndex = _friendsSections.FindIndex(section => section.Header == button);
         var target = action switch
         {
-            ControllerAction.Up when _friendsFirstRow.Contains(button) => _friendsSearchButton,
-            ControllerAction.Down when button.Tag is FriendsSearchTag or FriendsFilterTag or FriendsRefreshTag => _friendsFirstRow.FirstOrDefault(),
+            ControllerAction.Up when sectionIndex == 0 => _friendsSearchButton,
+            ControllerAction.Up => _friendsSections.FirstOrDefault(section => section.FirstRow.Contains(button)).Header,
+            ControllerAction.Down when sectionIndex >= 0 => _friendsSections[sectionIndex].FirstRow.FirstOrDefault()
+                ?? _friendsSections.Skip(sectionIndex + 1).FirstOrDefault().Header,
+            ControllerAction.Down when button.Tag is FriendsSearchTag or FriendsFilterTag or FriendsRefreshTag => _friendsSections.FirstOrDefault().Header,
             _ => null
         };
         if (target is null || !target.Focus()) return false;

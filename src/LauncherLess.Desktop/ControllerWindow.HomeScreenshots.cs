@@ -127,17 +127,23 @@ public sealed partial class ControllerWindow
         if (OfferDetailActive) NoteStoreTrailerVisible(visible);
         _homeTrailerPreviewVisible = visible && _screen == "Inicio" && _detail is null;
         if (!visible) _homeTrailerAudioEnabled = false;
+        UpdateControllerHints(HintsForBrowser);
         if (_homeTrailerAudioButton is not { } button) return;
         button.Visibility = _homeTrailerPreviewVisible ? Visibility.Visible : Visibility.Collapsed;
         UpdateHomeTrailerAudioButton();
     }
 
+    private bool CanToggleHomeTrailerAudio => _homeTrailerPreviewVisible && _screen == "Inicio" && _detail is null
+        && _modal is null && !_searchOpen && _loadingScreen is null && _launchOverlay is null
+        && _entryOverlay is null && !_consoleProfileSigningIn;
+
     private void ToggleHomeTrailerAudio()
     {
-        if (!_homeTrailerPreviewVisible) return;
+        if (!CanToggleHomeTrailerAudio) return;
         _homeTrailerAudioEnabled = !_homeTrailerAudioEnabled;
         _steamTrailerPlayback?.SetPreviewAudioEnabled(_homeTrailerAudioEnabled);
         UpdateHomeTrailerAudioButton();
+        UpdateControllerHints(HintsForBrowser);
     }
 
     private void UpdateHomeTrailerAudioButton()

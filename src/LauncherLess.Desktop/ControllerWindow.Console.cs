@@ -40,8 +40,12 @@ public sealed partial class ControllerWindow
     }
 
     private readonly Border _consoleFocus = new() { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(6), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private readonly ScaleTransform _consoleFocusScale = new(1, 1);
     private readonly Canvas _focusLayer = new() { IsHitTestVisible = false, ClipToBounds = true };
     private FrameworkElement? _focusTarget;
+    private FrameworkElement? _lastFocusRenderedTarget;
+    private bool _consoleFocusAppearActive;
+    private int _consoleFocusAppearGeneration;
     private Button? _retainedHomeCoverFocus;
     private FrameworkElement? _focusSizeSnapTarget;
     private Rect _focusRect;
@@ -94,6 +98,8 @@ public sealed partial class ControllerWindow
     private void InitializeConsolePresentation()
     {
         _consoleFocus.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+        _consoleFocus.RenderTransformOrigin = new Point(.5, .5);
+        _consoleFocus.RenderTransform = _consoleFocusScale;
         Panel.SetZIndex(_focusLayer, 100);
         _focusLayer.Children.Add(_consoleFocus); _root.Children.Add(_focusLayer);
         _root.AddHandler(System.Windows.Input.Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) =>
@@ -110,7 +116,7 @@ public sealed partial class ControllerWindow
                 }
                 target = VisualTreeHelper.GetParent(target);
             }
-            _focusTarget = null; _retainedHomeCoverFocus = null; _consoleFocus.Visibility = Visibility.Collapsed;
+            _focusTarget = null; _retainedHomeCoverFocus = null; HideConsoleFocus();
         }), true);
         _root.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => ScheduleConsoleFocusUpdate()), true);
         _root.LayoutUpdated += (_, _) => ScheduleConsoleFocusUpdate();
@@ -312,6 +318,7 @@ public sealed partial class ControllerWindow
 
     private void ApplyConsoleFocusAppearance()
     {
+        if (_accessibilitySettings.FocusTransition || !MotionEnabled) ResetConsoleFocusAppearEffect();
         var color = CurrentConsoleFocusBrush.Color;
 
         if (_accessibilitySettings.FocusStyle == ConsoleFocusStyle.Background)
@@ -325,6 +332,62 @@ public sealed partial class ControllerWindow
         _consoleFocus.Background = Brushes.Transparent;
         _consoleFocus.BorderBrush = CurrentConsoleFocusBrush;
         _consoleFocus.BorderThickness = _accessibilitySettings.StrongFocus ? new Thickness(4) : new Thickness(2);
+    }
+
+    private void HideConsoleFocus()
+    {
+        _consoleFocus.Visibility = Visibility.Collapsed;
+        _lastFocusRenderedTarget = null;
+        ResetConsoleFocusAppearEffect();
+    }
+
+    private void ResetConsoleFocusAppearEffect()
+    {
+        _consoleFocusAppearGeneration++;
+        if (!_consoleFocusAppearActive) return;
+        _consoleFocusAppearActive = false;
+        _consoleFocus.BeginAnimation(OpacityProperty, null);
+        _consoleFocus.Opacity = 1;
+        _consoleFocusScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        _consoleFocusScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        _consoleFocusScale.ScaleX = 1;
+        _consoleFocusScale.ScaleY = 1;
+    }
+
+    private void PlayConsoleFocusAppearEffect(Rect rect)
+    {
+        var generation = ++_consoleFocusAppearGeneration;
+        var duration = TimeSpan.FromMilliseconds(110);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        _consoleFocusAppearActive = true;
+        _consoleFocus.BeginAnimation(OpacityProperty, null);
+        _consoleFocus.Opacity = 1;
+        var opacityAnimation = new DoubleAnimation(.2, 1, duration)
+        {
+            EasingFunction = ease,
+            FillBehavior = FillBehavior.Stop
+        };
+        opacityAnimation.Completed += (_, _) =>
+        {
+            if (generation == _consoleFocusAppearGeneration) ResetConsoleFocusAppearEffect();
+        };
+        _consoleFocus.BeginAnimation(OpacityProperty, opacityAnimation);
+        var startScaleX = rect.Width > 0 ? Math.Clamp((rect.Width - 10) / rect.Width, .95, .992) : .965;
+        var startScaleY = rect.Height > 0 ? Math.Clamp((rect.Height - 10) / rect.Height, .95, .992) : .965;
+        _consoleFocusScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        _consoleFocusScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        _consoleFocusScale.ScaleX = 1;
+        _consoleFocusScale.ScaleY = 1;
+        _consoleFocusScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(startScaleX, 1, duration)
+        {
+            EasingFunction = ease,
+            FillBehavior = FillBehavior.Stop
+        });
+        _consoleFocusScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(startScaleY, 1, duration)
+        {
+            EasingFunction = ease,
+            FillBehavior = FillBehavior.Stop
+        });
     }
 
     private Rect GetConsoleFocusBounds(FrameworkElement target)
@@ -341,7 +404,7 @@ public sealed partial class ControllerWindow
     private void UpdateConsoleFocus(bool animateTransition = true)
     {
         if (_consoleProfileSigningIn || _modal?.Tag is "console-quick-menu" or "rare-trophy-detail" or ScreenshotViewerTag)
-        { _consoleFocus.Visibility = Visibility.Collapsed; return; }
+        { HideConsoleFocus(); return; }
         var target = _focusTarget is { IsKeyboardFocusWithin: true, IsVisible: true } focused
             ? focused
             : _retainedHomeCoverFocus is { IsVisible: true, IsEnabled: true } retained && retained.IsDescendantOf(_root)
@@ -349,14 +412,14 @@ public sealed partial class ControllerWindow
                 : null;
         if (target is null || !target.IsDescendantOf(_root)
             || target.IsDescendantOf(_contentHost) && _contentHost.Opacity < .99)
-        { _consoleFocus.Visibility = Visibility.Collapsed; return; }
+        { HideConsoleFocus(); return; }
         if (target is ListBox or ScrollViewer or ScrollContentPresenter || target is ConsoleSearchOverlay)
-        { _consoleFocus.Visibility = Visibility.Collapsed; return; }
+        { HideConsoleFocus(); return; }
         // the slanted background cards of the profile look draw their own outline along their shape
         if (target.Tag is string lookTag && (lookTag.StartsWith("profile-look-background:", StringComparison.Ordinal) || lookTag == "profile-look-more-backgrounds"))
-        { _consoleFocus.Visibility = Visibility.Collapsed; return; }
+        { HideConsoleFocus(); return; }
         if (target.RenderSize.Width <= 0 || target.RenderSize.Height <= 0)
-        { _consoleFocus.Visibility = Visibility.Collapsed; return; }
+        { HideConsoleFocus(); return; }
         var snapFocusSize = IsSelectorPopupFocus(target) || ReferenceEquals(target, _focusSizeSnapTarget);
         if (ReferenceEquals(target, _focusSizeSnapTarget)) _focusSizeSnapTarget = null;
         var rect = GetConsoleFocusBounds(target);
@@ -369,7 +432,7 @@ public sealed partial class ControllerWindow
             : UsesModernConsoleFocusPresentation && !IsNavigationButton(target) ? new CornerRadius(0) : new CornerRadius(6);
         var visibleRect = GetVisibleFocusOutlineBounds(target, rect);
         if (visibleRect.IsEmpty)
-        { _consoleFocus.Visibility = Visibility.Collapsed; return; }
+        { HideConsoleFocus(); return; }
         // Clip is a layout-affecting property. Replacing its geometry on every
         // LayoutUpdated creates another layout even when the focus never moved.
         var clipRect = visibleRect == rect ? Rect.Empty
@@ -381,14 +444,26 @@ public sealed partial class ControllerWindow
             clip?.Freeze();
             _consoleFocus.Clip = clip;
         }
+        var wasVisible = _consoleFocus.Visibility == Visibility.Visible;
+        var targetChanged = !ReferenceEquals(target, _lastFocusRenderedTarget);
         var followHomeCover = _homeCoverFocusFollowActive && _screen == "Inicio"
             && _accessibilitySettings.FocusCoverZoom && target is Button cover && _homeRailItems.Contains(cover);
-        if (rect.Width <= 0 || rect.Height <= 0
-            || rect == _focusRect && _consoleFocus.Visibility == Visibility.Visible && !followHomeCover) return;
-        var animate = animateTransition && MotionEnabled && _consoleFocus.Visibility == Visibility.Visible && !followHomeCover;
-        _focusRect = rect; _consoleFocus.Visibility = Visibility.Visible;
+        if (rect.Width <= 0 || rect.Height <= 0) return;
+        if (rect == _focusRect && wasVisible && !followHomeCover)
+        {
+            _lastFocusRenderedTarget = target;
+            if (_accessibilitySettings.FocusTransition || !MotionEnabled) ResetConsoleFocusAppearEffect();
+            return;
+        }
+        var animate = animateTransition && MotionEnabled && _accessibilitySettings.FocusTransition && wasVisible && !followHomeCover;
+        var appear = animateTransition && MotionEnabled && !_accessibilitySettings.FocusTransition && (targetChanged || !wasVisible);
+        _focusRect = rect;
+        _lastFocusRenderedTarget = target;
+        _consoleFocus.Visibility = Visibility.Visible;
         Move(Canvas.LeftProperty, rect.Left); Move(Canvas.TopProperty, rect.Top);
         Move(WidthProperty, rect.Width, !snapFocusSize); Move(HeightProperty, rect.Height, !snapFocusSize);
+        if (appear) PlayConsoleFocusAppearEffect(rect);
+        else if (_accessibilitySettings.FocusTransition || !MotionEnabled) ResetConsoleFocusAppearEffect();
         void Move(DependencyProperty property, double value, bool animateSize = true)
         {
             var current = (double)_consoleFocus.GetValue(property);

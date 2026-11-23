@@ -191,7 +191,7 @@ public sealed partial class ControllerWindow
     {
         static string Label(int minutes) => minutes == 0
             ? "IdleScreenNever" : LocalizationService.FormatKey("IdleScreenMinutes", minutes);
-        AddSettingsChoice(page, "idle-screen", "IdleScreenTitle", "IdleScreenDescription", Label(_idleMonitor.Minutes), "Pantalla",
+        AddSettingsChoice(page, "idle-screen", "IdleScreenTitle", "IdleScreenDescription", Label(_idleMonitor.Minutes), "Sleep",
             ConsoleIdleMonitor.MinuteChoices.Select(minutes => (minutes.ToString(CultureInfo.InvariantCulture), Label(minutes))).ToArray(),
             async value =>
             {

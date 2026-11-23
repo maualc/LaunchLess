@@ -6,7 +6,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 31;
+    public const int CurrentVersion = 32;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1090,6 +1090,15 @@ public static class DatabaseMigrations
                         UNIQUE(Provider, ExternalId));
                     CREATE INDEX IF NOT EXISTS IX_FriendAccounts_Person ON FriendAccounts(PersonId);
                     PRAGMA user_version=31;
+                    """;
+                await friends.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 32)
+            {
+                await using var friends = Command(connection, transaction);
+                friends.CommandText = """
+                    ALTER TABLE FriendPeople ADD COLUMN IsHidden INTEGER NOT NULL DEFAULT 0;
+                    PRAGMA user_version=32;
                     """;
                 await friends.ExecuteNonQueryAsync(ct);
             }

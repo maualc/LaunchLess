@@ -1,6 +1,8 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Markup;
@@ -129,12 +131,142 @@ internal static partial class Program
                 Check(recipient == $"\"{friendId}:39734274\"", "Steam Web Chat recibe el contacto correcto a través de FriendsUIReady");
             }
             finally { window.Close(); }
+
+            var now = DateTimeOffset.UtcNow;
+            var expiredToken = MakeSyntheticSteamJwt(ownerId, now.AddHours(-2));
+            var freshToken = MakeSyntheticSteamJwt(ownerId, now.AddHours(12));
+            Check(SteamFriendChatWindow.IsSteamJwtExpired(expiredToken, now), "Un JWT de steamLoginSecure caducado se detecta como vencido");
+            Check(!SteamFriendChatWindow.IsSteamJwtExpired(freshToken, now), "Un JWT de steamLoginSecure vigente no se marca como vencido");
+            Check(!SteamFriendChatWindow.IsSteamJwtExpired(ownerId + "%7C%7Csynthetic", now), "Una cookie sin formato JWT no se descarta por caducidad");
+
+            // Expired steamLoginSecure + valid steamRefresh_steam silently refreshes via login.steampowered.com/jwt/refresh -> /login/settoken.
+            const string refreshProfile = "synthetic-chat-refresh";
+            await sessions.SaveAsync(new SteamWebSessionValidation(new(ownerId, "", "synthetic-web-token-123456", refreshProfile), []));
+            Directory.CreateDirectory(StorefrontSessionManager.ProfilePath(provider, refreshProfile));
+            try
+            {
+                var refreshedWindow = new SteamFriendChatWindow(owner, vm, friend);
+                var refreshOpener = (WebView2)typeof(SteamFriendChatWindow).GetField("_opener", flags)!.GetValue(refreshedWindow)!;
+                var refreshChat = (WebView2)typeof(SteamFriendChatWindow).GetField("_chat", flags)!.GetValue(refreshedWindow)!;
+                var sawRefresh = false;
+                var sawSetToken = false;
+                refreshOpener.CoreWebView2InitializationCompleted += (_, e) =>
+                {
+                    if (!e.IsSuccess) return;
+                    var core = refreshOpener.CoreWebView2;
+                    var expiredCookie = core.CookieManager.CreateCookie("steamLoginSecure", expiredToken, "steamcommunity.com", "/");
+                    expiredCookie.IsSecure = true;
+                    core.CookieManager.AddOrUpdateCookie(expiredCookie);
+                    var refreshCookie = core.CookieManager.CreateCookie("steamRefresh_steam", freshToken, "login.steampowered.com", "/");
+                    refreshCookie.IsSecure = true;
+                    core.CookieManager.AddOrUpdateCookie(refreshCookie);
+                    core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
+                    core.WebResourceRequested += (_, req) =>
+                    {
+                        var uri = new Uri(req.Request.Uri);
+                        if (uri.Host == "login.steampowered.com" && uri.AbsolutePath == "/jwt/refresh")
+                        {
+                            sawRefresh = true;
+                            req.Response = core.Environment.CreateWebResourceResponse(Stream.Null, 302, "Found",
+                                "Location: https://steamcommunity.com/login/settoken?nonce=synthetic");
+                            return;
+                        }
+                        if (uri.Host == "steamcommunity.com" && uri.AbsolutePath == "/login/settoken")
+                        {
+                            sawSetToken = true;
+                            var updated = core.CookieManager.CreateCookie("steamLoginSecure", freshToken, "steamcommunity.com", "/");
+                            updated.IsSecure = true;
+                            core.CookieManager.AddOrUpdateCookie(updated);
+                            req.Response = core.Environment.CreateWebResourceResponse(Stream.Null, 302, "Found",
+                                "Location: https://steamcommunity.com/updates/chatupdate");
+                            return;
+                        }
+                        req.Response = core.Environment.CreateWebResourceResponse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("""
+                            <script>
+                            function OpenFriendChatInWebChat(steamid, accountid) {
+                                const popup = window.open('', 'SteamWebChat');
+                                window.addEventListener('message', e => {
+                                    if (e.source === popup && e.data === 'FriendsUIReady')
+                                        popup.postMessage({steamid, accountid}, location.origin);
+                                });
+                                popup.location.href = '/chat/';
+                            }
+                            </script>
+                            """)), 200, "OK", "Content-Type: text/html; charset=utf-8");
+                    };
+                };
+                refreshChat.CoreWebView2InitializationCompleted += (_, e) =>
+                {
+                    if (e.IsSuccess) MockPage(refreshChat.CoreWebView2, """
+                        <output id="contact"></output>
+                        <script>
+                        window.addEventListener('message', e => {
+                            document.getElementById('contact').textContent = e.data.steamid + ':' + e.data.accountid;
+                        });
+                        window.opener.postMessage('FriendsUIReady', location.origin);
+                        </script>
+                        """);
+                };
+                try
+                {
+                    refreshedWindow.Show();
+                    var recipient = "";
+                    for (var attempt = 0; attempt < 100 && recipient != $"\"{friendId}:39734274\""; attempt++)
+                    {
+                        await Task.Delay(100);
+                        if (refreshChat.IsVisible && refreshChat.CoreWebView2 is { } core)
+                            recipient = await core.ExecuteScriptAsync("document.querySelector('#contact')?.textContent");
+                    }
+                    Check(sawRefresh && sawSetToken && recipient == $"\"{friendId}:39734274\"",
+                        "Steam Web Chat renueva silenciosamente un steamLoginSecure caducado mediante login.steampowered.com/jwt/refresh");
+                }
+                finally { refreshedWindow.Close(); }
+            }
+            finally { await WebProfileLifetime.RetireAsync(provider, refreshProfile); }
+
+            // A refresh cookie belonging to a different Steam account must not be used.
+            const string wrongRefreshProfile = "synthetic-chat-wrong-refresh";
+            await sessions.SaveAsync(new SteamWebSessionValidation(new(ownerId, "", "synthetic-web-token-123456", wrongRefreshProfile), []));
+            Directory.CreateDirectory(StorefrontSessionManager.ProfilePath(provider, wrongRefreshProfile));
+            try
+            {
+                var rejectedWindow = new SteamFriendChatWindow(owner, vm, friend);
+                var rejectedOpener = (WebView2)typeof(SteamFriendChatWindow).GetField("_opener", flags)!.GetValue(rejectedWindow)!;
+                var rejectedStatus = (TextBlock)typeof(SteamFriendChatWindow).GetField("_status", flags)!.GetValue(rejectedWindow)!;
+                rejectedOpener.CoreWebView2InitializationCompleted += (_, e) =>
+                {
+                    if (!e.IsSuccess) return;
+                    var core = rejectedOpener.CoreWebView2;
+                    var otherRefresh = core.CookieManager.CreateCookie("steamRefresh_steam", MakeSyntheticSteamJwt("76561198000000003", now.AddHours(12)), "login.steampowered.com", "/");
+                    otherRefresh.IsSecure = true;
+                    core.CookieManager.AddOrUpdateCookie(otherRefresh);
+                };
+                try
+                {
+                    rejectedWindow.Show();
+                    var expectedText = LocalizationService.TranslateKey("FriendsSteamChatSignIn");
+                    for (var attempt = 0; attempt < 100 && rejectedStatus.Text != expectedText; attempt++)
+                        await Task.Delay(100);
+                    Check(rejectedStatus.Text == expectedText, "Un steamRefresh_steam de otra cuenta no se usa para renovar el chat");
+                }
+                finally { rejectedWindow.Close(); }
+            }
+            finally { await WebProfileLifetime.RetireAsync(provider, wrongRefreshProfile); }
         }
         finally
         {
             owner.Close();
             await WebProfileLifetime.RetireAsync(provider, profile);
             AppDataPaths.ProfileDataRoot = originalRoot;
+        }
+
+        static string MakeSyntheticSteamJwt(string steamId, DateTimeOffset expiresAt)
+        {
+            static string Base64Url(string text) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text))
+                .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            var header = Base64Url("{\"typ\":\"JWT\",\"alg\":\"EdDSA\"}");
+            var payload = Base64Url($"{{\"sub\":\"{steamId}\",\"exp\":{expiresAt.ToUnixTimeSeconds()}}}");
+            return $"{steamId}%7C%7C{header}.{payload}.sig";
         }
 
         static void MockPage(CoreWebView2 browser, string html)
@@ -188,7 +320,7 @@ internal static partial class Program
     [
         new("Steam", "76561198000000101", "Lucía_M", "lorelei-luna", FriendAvailability.Playing, "Counter-Strike 2", "730"),
         new("Steam", "76561198000000102", "marcoplays", "notionists-atlas", FriendAvailability.Online),
-        new("Steam", "76561198000000103", "Nora", "pixel-art-nova", FriendAvailability.Away),
+        new("Steam", "76561198000000103", "Ana", "pixel-art-nova", FriendAvailability.Away),
         new("Steam", "76561198000000104", "Tomás R.", "lorelei-orbit", FriendAvailability.Offline, HoursAgo: 5),
         new("Epic", "0123456789abcdef0123456789ab0001", "IkerGG", "notionists-comet", FriendAvailability.Playing, "Fortnite", "fortnite", "Battle Royale"),
         new("Epic", "0123456789abcdef0123456789ab0002", "LuciaMtz", "lorelei-luna", FriendAvailability.Offline, HoursAgo: 30),
@@ -257,6 +389,20 @@ internal static partial class Program
                 "El panel de amigos empieza contraído a la derecha");
             Check(collapsedList.Items.Count == SyntheticFriends.Length && friends.PlayingCount == 4 && friends.OnlineCount == 7,
                 "Contraído muestra a todos los amigos, los que juegan primero");
+            var panel = (FrameworkElement)window.FindName("DesktopFriendsPanel");
+            Check(collapsedList.Items.Cast<FriendEntry>().SequenceEqual(
+                    friends.PlayingFriends.Concat(friends.OnlineFriends).Concat(friends.OfflineFriends)),
+                "La lista contraída coloca los estados en el mismo orden que las categorías del panel abierto");
+            var expand = (Button)window.FindName("DesktopFriendsExpandButton");
+            var collapse = (Button)window.FindName("DesktopFriendsCollapseButton");
+            double BottomGap(Button button) => panel.ActualHeight - button.TranslatePoint(new Point(0, button.ActualHeight), panel).Y;
+            Check(BottomGap(expand) is >= 0 and <= 12, "El botón de desplegar está al pie del panel");
+            expand.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            window.UpdateLayout();
+            Check(collapse.IsVisible && BottomGap(collapse) is >= 0 and <= 12, "El botón de plegar está al pie del panel abierto");
+            collapse.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            window.UpdateLayout();
+            Check(expand.IsVisible && column.ActualWidth == 60, "Los botones del pie abren y cierran el panel");
             Check(Descendants(window).OfType<System.Windows.Shapes.Ellipse>().Count(e => e.Fill is ImageBrush { ImageSource: not null }) >= SyntheticFriends.Length,
                 "Cada amigo tiene su foto de perfil");
             CaptureFriends(window, null, "friends-1-collapsed");
@@ -286,6 +432,18 @@ internal static partial class Program
             Check(rows.Length == SyntheticFriends.Length, "Cada amigo tiene su fila en el panel abierto");
             Check(Descendants(window).OfType<System.Windows.Shapes.Path>().Count(path => path.IsVisible && path.Width == 13 && path.Data is not null) >= SyntheticFriends.Length,
                 "Las filas llevan el logotipo de su plataforma");
+
+            var offline = (Expander)window.FindName("DesktopFriendsOfflineSection");
+            var online = (Expander)window.FindName("DesktopFriendsOnlineSection");
+            var offlineRows = (ItemsControl)offline.Content;
+            var toggle = (IExpandCollapseProvider)new ExpanderAutomationPeer(offline).GetPattern(PatternInterface.ExpandCollapse)!;
+            toggle.Collapse();
+            window.UpdateLayout();
+            Check(offline.IsVisible && !offlineRows.IsVisible && online.IsExpanded,
+                "Plegar desconectados mantiene su encabezado y deja abiertas las demás categorías");
+            toggle.Expand();
+            window.UpdateLayout();
+            Check(offlineRows.IsVisible, "Volver a desplegar muestra las filas de desconectados");
 
             // a nickname and joining the same person's Steam and Epic accounts
             await friends.SetNicknameAsync(lucia.PersonId, "Lucía");

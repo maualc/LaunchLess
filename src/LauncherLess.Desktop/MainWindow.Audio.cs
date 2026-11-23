@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using LauncherLess.Desktop.Services.Media;
@@ -12,13 +13,19 @@ namespace LauncherLess.Desktop;
 public partial class MainWindow
 {
     private bool _audioIntegrationInitialized;
+    private HwndSource? _audioHwndSource;
 
     private void InitializeAudioIntegration()
     {
         if (_audioIntegrationInitialized) return;
         _audioIntegrationInitialized = true;
+        _viewModel.Audio.SetApplicationFocusProbe(ApplicationAudioFocus.IsApplicationFocused);
         Activated += AudioWindow_Activated;
         Deactivated += AudioWindow_Deactivated;
+        StateChanged += AudioWindow_StateChanged;
+        IsVisibleChanged += AudioWindow_IsVisibleChanged;
+        SourceInitialized += AudioWindow_SourceInitialized;
+        AttachAudioHwndHook();
         PreviewKeyDown += AudioWindow_PreviewKeyDown;
         ScheduleAudioFocusRefresh();
     }
@@ -29,12 +36,60 @@ public partial class MainWindow
         _audioIntegrationInitialized = false;
         Activated -= AudioWindow_Activated;
         Deactivated -= AudioWindow_Deactivated;
+        StateChanged -= AudioWindow_StateChanged;
+        IsVisibleChanged -= AudioWindow_IsVisibleChanged;
+        SourceInitialized -= AudioWindow_SourceInitialized;
+        if (_audioHwndSource is not null)
+        {
+            _audioHwndSource.RemoveHook(AudioWindow_WndProc);
+            _audioHwndSource = null;
+        }
         PreviewKeyDown -= AudioWindow_PreviewKeyDown;
+        _viewModel.Audio.SetApplicationFocusProbe(null);
         _viewModel.Audio.SetApplicationFocused(false);
     }
 
+    private void AttachAudioHwndHook()
+    {
+        if (_audioHwndSource is not null) return;
+        if (PresentationSource.FromVisual(this) is not HwndSource source) return;
+        _audioHwndSource = source;
+        source.AddHook(AudioWindow_WndProc);
+    }
+
+    private void AudioWindow_SourceInitialized(object? sender, EventArgs e) => AttachAudioHwndHook();
+
+    private IntPtr AudioWindow_WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == ApplicationAudioFocus.WmActivateApp && _audioIntegrationInitialized)
+        {
+            if (wParam == IntPtr.Zero) _viewModel.Audio.SetApplicationFocused(false);
+            ScheduleAudioFocusRefresh();
+        }
+        return IntPtr.Zero;
+    }
+
     private void AudioWindow_Activated(object? sender, EventArgs e) => ScheduleAudioFocusRefresh();
-    private void AudioWindow_Deactivated(object? sender, EventArgs e) => ScheduleAudioFocusRefresh();
+
+    private void AudioWindow_Deactivated(object? sender, EventArgs e)
+    {
+        if (!ApplicationAudioFocus.IsProcessForeground()) _viewModel.Audio.SetApplicationFocused(false);
+        ScheduleAudioFocusRefresh();
+    }
+
+    private void AudioWindow_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Minimized && !ApplicationAudioFocus.IsApplicationFocused())
+            _viewModel.Audio.SetApplicationFocused(false);
+        ScheduleAudioFocusRefresh();
+    }
+
+    private void AudioWindow_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!IsVisible && !ApplicationAudioFocus.IsApplicationFocused())
+            _viewModel.Audio.SetApplicationFocused(false);
+        ScheduleAudioFocusRefresh();
+    }
 
     private void ScheduleAudioFocusRefresh()
     {
@@ -42,8 +97,7 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
         {
             if (!_audioIntegrationInitialized) return;
-            var focused = Application.Current?.Windows.OfType<Window>().Any(window => window.IsVisible && window.IsActive) == true;
-            _viewModel.Audio.SetApplicationFocused(focused);
+            _viewModel.Audio.SetApplicationFocused(ApplicationAudioFocus.IsApplicationFocused());
         }));
     }
 

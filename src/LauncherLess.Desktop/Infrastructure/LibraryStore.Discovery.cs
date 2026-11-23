@@ -55,8 +55,9 @@ public sealed partial class LibraryStore
                        AND s.State IN ('Running','Finished','Interrupted') AND s.DurationSeconds>0) AS LastPlayed,
                    COALESCE((SELECT group_concat(c.Name,', ') FROM ProfileCollections c
                        JOIN ProfileGameCollections gc ON gc.ProfileId=c.ProfileId AND gc.CollectionId=c.Id
-                       WHERE gc.GameId=g.Id AND c.ProfileId=$profile),''),g.StableId
+                       WHERE gc.GameId=g.Id AND c.ProfileId=$profile),''),g.StableId,mediaSteam.ExternalProductId
             FROM Games g LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
+            LEFT JOIN MediaSourceBindings mediaSteam ON mediaSteam.GameId=g.Id AND mediaSteam.Provider='Steam'
             WHERE COALESCE(personal.IsHidden,g.IsHidden)=0
               AND (NOT EXISTS(SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id)
                    OR EXISTS(SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id AND c.IsRetired=0))

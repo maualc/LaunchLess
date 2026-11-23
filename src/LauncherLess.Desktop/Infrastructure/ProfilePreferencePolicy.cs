@@ -28,7 +28,7 @@ internal static class ProfilePreferencePolicy
 
         return key is "controller.animateBackground" or "controller.boldText" or "controller.entryAnimation"
             or "controller.focusColor" or "controller.focusCoverZoom" or "controller.focusStyle"
-            or "controller.highContrast" or "controller.lastPreset"
+            or "controller.focusTransition" or "controller.highContrast" or "controller.lastPreset"
             or "controller.library.compatibleOnly" or "controller.library.gridSize"
             or "controller.navigationRepeat" or "controller.partial" or "controller.reducedMotion"
             or "controller.strongFocus" or "controller.textScale" or "controller.offersFeaturedRotation.v1";

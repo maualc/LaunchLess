@@ -146,10 +146,10 @@ public sealed partial class VideoPlayerWindow : Window
         Left = bounds.Left; Top = bounds.Top; Width = bounds.Width; Height = bounds.Height;
     }
 
-    public VideoPlayerWindow(bool consoleMode, bool previewMode = false)
+    public VideoPlayerWindow(bool consoleMode, bool previewMode = false, bool? cinemaMode = null)
     {
         _consoleMode = consoleMode;
-        _cinema = consoleMode && !previewMode;
+        _cinema = (cinemaMode ?? consoleMode) && !previewMode;
         Title = T("Video player");
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -160,11 +160,11 @@ public sealed partial class VideoPlayerWindow : Window
         Background = Brushes.Black;
         ShowActivated = !previewMode;
         SetResourceReference(BackgroundProperty, "CanvasBrush");
-        if (consoleMode && !previewMode)
+        if (_cinema)
         {
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
-            WindowState = WindowState.Maximized;
+            if (consoleMode) WindowState = WindowState.Maximized;
         }
 
         Content = BuildLayout();
@@ -806,7 +806,9 @@ public sealed partial class VideoPlayerWindow : Window
     {
         if (!_isFullscreen)
         {
-            _savedBounds = RestoreBounds;
+            _savedBounds = WindowState == WindowState.Normal
+                ? new Rect(Left, Top, ActualWidth > 0 ? ActualWidth : Width, ActualHeight > 0 ? ActualHeight : Height)
+                : RestoreBounds;
             _savedWindowStyle = WindowStyle;
             _savedWindowState = WindowState;
             _savedResizeMode = ResizeMode;
@@ -821,10 +823,11 @@ public sealed partial class VideoPlayerWindow : Window
             WindowStyle = _savedWindowStyle;
             ResizeMode = _savedResizeMode;
             WindowState = _savedWindowState;
-            if (_savedWindowState == WindowState.Normal)
+            if (_savedWindowState == WindowState.Normal && !_savedBounds.IsEmpty)
             { Left = _savedBounds.Left; Top = _savedBounds.Top; Width = _savedBounds.Width; Height = _savedBounds.Height; }
             _isFullscreen = false;
         }
+        UpdateCinemaFrame();
         RefreshLocalizedLabels();
     }
 
@@ -977,6 +980,17 @@ public sealed partial class VideoPlayerWindow : Window
         _external.Content = T("Open in another player");
         AutomationProperties.SetName(_external, T("Open in another player"));
         AutomationProperties.SetName(_close, T("Close player"));
+        if (_cinema)
+        {
+            _close.ToolTip = T("Close player");
+            _playPause.ToolTip = T(_states.State is VideoPlaybackState.Playing or VideoPlaybackState.Buffering ? "Pause" : "Play");
+            _previous.ToolTip = T("Previous clip");
+            _next.ToolTip = T("Next clip");
+            _seekBack.ToolTip = T("Skip back 10 seconds");
+            _seekForward.ToolTip = T("Skip forward 10 seconds");
+            _mute.ToolTip = T(_muted ? "Unmute" : "Mute");
+            _fullscreen.ToolTip = T(_isFullscreen ? "Exit full screen" : "Full screen");
+        }
         if (!_cinema)
         {
             _close.Content = T("Close player");

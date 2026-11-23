@@ -15,14 +15,15 @@ namespace LauncherLess.Desktop.Services.Media;
 public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposable
 {
     public const int MaximumMusicTracks = 250;
-    public const double DefaultMusicVolume = 40;
+    public const double DefaultMusicVolume = 50;
     private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".aac", ".flac", ".m4a", ".mid", ".midi", ".mp3", ".wav", ".wma" };
     private const string TracksPreference = "audio.music.tracks";
     private const string GameTracksPreference = "audio.music.gameTracks";
     private const string MusicVolumePreference = "audio.music.volume";
     private const string MusicMutedPreference = "audio.music.muted";
-    private const string PauseOnFocusPreference = "audio.music.pauseOnFocusLoss";
+    private const string DesktopPauseOnFocusPreference = "audio.music.desktop.pauseOnFocusLoss";
+    private const string ConsolePauseOnFocusPreference = "audio.music.pauseOnFocusLoss";
     private const string UiSoundsEnabledPreference = "audio.ui.enabled";
     private const string UiSoundsVolumePreference = "audio.ui.volume";
     private const string AmbientEnabledPreference = "audio.ambient.enabled";
@@ -45,11 +46,12 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     private double _introFactor = 1;
     private DispatcherTimer? _introTimer;
     private readonly System.Diagnostics.Stopwatch _introClock = new();
-    public const double DefaultUiSoundVolume = 50;
+    public const double DefaultUiSoundVolume = 40;
     private double _uiSoundVolume = DefaultUiSoundVolume;
     private bool _isMuted;
     private bool _isPlaying;
-    private bool _pauseOnFocusLoss = true;
+    private bool _desktopPauseOnFocusLoss;
+    private bool _consolePauseOnFocusLoss = true;
     private bool _applicationFocused = true;
     private bool _uiSoundsEnabled = true;
     private bool _playWhenOpened;
@@ -77,11 +79,19 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     private TimeSpan _loopFadeLength;
     private double _loopProgress;
     private readonly System.Diagnostics.Stopwatch _loopFadeClock = new();
+    private Func<bool>? _applicationFocusProbe;
+    private DispatcherTimer? _focusWatchTimer;
 
     public AudioPlaybackCoordinator(LibraryStore store, Dispatcher? dispatcher = null)
     {
         _store = store;
         _dispatcher = dispatcher ?? Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+    }
+
+    internal void SetApplicationFocusProbe(Func<bool>? probe)
+    {
+        _applicationFocusProbe = probe;
+        UpdateFocusWatchTimer();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -108,6 +118,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         {
             if (_isPlaying == value) return;
             _isPlaying = value;
+            UpdateFocusWatchTimer();
             OnPropertyChanged();
             OnPropertyChanged(nameof(PlayPauseLabel));
             OnPropertyChanged(nameof(MusicStatus));
@@ -145,25 +156,50 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         get => _uiSoundVolume;
         set
         {
-            var normalized = NormalizeVolume(value);
+            var normalized = double.IsFinite(value) ? NormalizeVolume(value) : DefaultUiSoundVolume;
             if (Math.Abs(_uiSoundVolume - normalized) < .01) return;
             _uiSoundVolume = normalized;
             OnPropertyChanged();
             ScheduleVolumeSave(UiSoundsVolumePreference, normalized.ToString("0", System.Globalization.CultureInfo.InvariantCulture), uiSound: true);
         }
     }
-    public bool PauseOnFocusLoss
+    public bool DesktopPauseOnFocusLoss
     {
-        get => _pauseOnFocusLoss;
+        get => _desktopPauseOnFocusLoss;
         set
         {
-            if (_pauseOnFocusLoss == value) return;
-            _pauseOnFocusLoss = value;
+            if (_desktopPauseOnFocusLoss == value) return;
+            _desktopPauseOnFocusLoss = value;
             OnPropertyChanged();
-            _ = SavePreferenceAsync(PauseOnFocusPreference, value ? "true" : "false");
-            if (value && !_applicationFocused) BeginInterruption(AudioInterruptionReason.FocusLoss, stop: false);
-            else if (!value) EndInterruption(AudioInterruptionReason.FocusLoss);
+            _ = SavePreferenceAsync(DesktopPauseOnFocusPreference, value ? "true" : "false");
+            if (!_consoleActive) UpdateFocusInterruption();
         }
+    }
+
+    public bool ConsolePauseOnFocusLoss
+    {
+        get => _consolePauseOnFocusLoss;
+        set
+        {
+            if (_consolePauseOnFocusLoss == value) return;
+            _consolePauseOnFocusLoss = value;
+            OnPropertyChanged();
+            _ = SavePreferenceAsync(ConsolePauseOnFocusPreference, value ? "true" : "false");
+            if (_consoleActive) UpdateFocusInterruption();
+        }
+    }
+
+    private bool PauseOnFocusLoss => _consoleActive ? ConsolePauseOnFocusLoss : DesktopPauseOnFocusLoss;
+
+    private void UpdateFocusInterruption()
+    {
+        if (_disposed) return;
+        if (_applicationFocusProbe is { } probe) _applicationFocused = probe();
+        if (PauseOnFocusLoss && !_applicationFocused)
+            BeginInterruption(AudioInterruptionReason.FocusLoss, stop: false);
+        else
+            EndInterruption(AudioInterruptionReason.FocusLoss);
+        UpdateFocusWatchTimer();
     }
     public bool UiSoundsEnabled
     {
@@ -226,7 +262,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         var profileId = await _store.GetActiveLocalProfileIdAsync(cancellationToken);
         var preferences = await _store.GetProfilePreferencesAsync(profileId,
             [TracksPreference, GameTracksPreference, MusicVolumePreference, MusicMutedPreference,
-                PauseOnFocusPreference, UiSoundsEnabledPreference, UiSoundsVolumePreference,
+                DesktopPauseOnFocusPreference, ConsolePauseOnFocusPreference, UiSoundsEnabledPreference, UiSoundsVolumePreference,
                 AmbientEnabledPreference, AmbientTrackPreference], cancellationToken);
         string? Read(string key) => preferences.TryGetValue(key, out var value) ? value : null;
         if (loadGeneration != Volatile.Read(ref _profileLoadGeneration)) return;
@@ -259,19 +295,22 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             MusicVolume = ParseVolume(Read(MusicVolumePreference), DefaultMusicVolume);
             UiSoundVolume = ParseVolume(Read(UiSoundsVolumePreference), DefaultUiSoundVolume);
             _isMuted = string.Equals(Read(MusicMutedPreference), "true", StringComparison.OrdinalIgnoreCase);
-            _pauseOnFocusLoss = !string.Equals(Read(PauseOnFocusPreference), "false", StringComparison.OrdinalIgnoreCase);
+            _desktopPauseOnFocusLoss = string.Equals(Read(DesktopPauseOnFocusPreference), "true", StringComparison.OrdinalIgnoreCase);
+            _consolePauseOnFocusLoss = !string.Equals(Read(ConsolePauseOnFocusPreference), "false", StringComparison.OrdinalIgnoreCase);
             _uiSoundsEnabled = !string.Equals(Read(UiSoundsEnabledPreference), "false", StringComparison.OrdinalIgnoreCase);
             _ambientEnabled = !string.Equals(Read(AmbientEnabledPreference), "false", StringComparison.OrdinalIgnoreCase);
             _ambientOption = AmbientMusicCatalog.Resolve(Read(AmbientTrackPreference));
             OnPropertyChanged(nameof(AmbientMusicEnabled));
             OnPropertyChanged(nameof(SelectedAmbientOption));
             OnPropertyChanged(nameof(IsMuted));
-            OnPropertyChanged(nameof(PauseOnFocusLoss));
+            OnPropertyChanged(nameof(DesktopPauseOnFocusLoss));
+            OnPropertyChanged(nameof(ConsolePauseOnFocusLoss));
             OnPropertyChanged(nameof(UiSoundsEnabled));
             OnPropertyChanged(nameof(HasMusicTracks));
             OnPropertyChanged(nameof(SelectedGameMusicLabel));
             OnPropertyChanged(nameof(HasSelectedGameTrack));
             SelectedTrack = MusicTracks.FirstOrDefault();
+            UpdateFocusInterruption();
             if (profileChanged && keepPlaying) PlaySelectedGameOrPlaylist(continuePlaying: true);
             TryAutoStartAmbient();
         }, DispatcherPriority.DataBind, cancellationToken);
@@ -335,7 +374,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     {
         _userSilencedMusic = false;
         _stateMachine.CancelAutomaticResume();
-        if (_stateMachine.IsInterrupted)
+        if (IsFocusBlocked() || _stateMachine.IsInterrupted)
         {
             SetStatus("AudioPausedUntilReturn");
             return;
@@ -381,13 +420,25 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
 
     public void SetApplicationFocused(bool focused)
     {
-        if (_applicationFocused == focused) return;
-        _applicationFocused = focused;
-        if (PauseOnFocusLoss)
+        if (!_dispatcher.CheckAccess())
         {
-            if (focused) EndInterruption(AudioInterruptionReason.FocusLoss);
-            else BeginInterruption(AudioInterruptionReason.FocusLoss, stop: false);
+            if (!_dispatcher.HasShutdownStarted) _dispatcher.BeginInvoke(new Action(() => SetApplicationFocused(focused)));
+            return;
         }
+        if (_disposed) return;
+        if (focused && PauseOnFocusLoss && _applicationFocusProbe is { } probe && !probe()) focused = false;
+        if (!focused)
+        {
+            var wasFocused = _applicationFocused;
+            _applicationFocused = false;
+            if (PauseOnFocusLoss && (wasFocused || !_stateMachine.IsInterrupted || IsPlaying || _player is not null || _playWhenOpened))
+                BeginInterruption(AudioInterruptionReason.FocusLoss, stop: false);
+            return;
+        }
+        var changed = !_applicationFocused;
+        _applicationFocused = true;
+        if (PauseOnFocusLoss && (changed || _stateMachine.IsInterrupted))
+            EndInterruption(AudioInterruptionReason.FocusLoss);
     }
 
     public void SelectGame(long? gameId)
@@ -462,6 +513,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             return;
         }
         _consoleActive = true;
+        UpdateFocusInterruption();
         _ = PrepareUiSoundsAsync();
     }
 
@@ -477,7 +529,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             return;
         }
         if (_disposed || !_consoleActive || !UiSoundsEnabled || UiSoundVolume <= 0) return;
-        if (sound is not (UiSound.Launch or UiSound.Ready) && !_applicationFocused) return;
+        if (sound is not (UiSound.Launch or UiSound.Ready) && (!_applicationFocused || (_applicationFocusProbe is { } probe && !probe()))) return;
         var now = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_uiLastPlayed.TryGetValue(sound, out var last)
             && System.Diagnostics.Stopwatch.GetElapsedTime(last, now) < UiSoundTiming.MinimumGap(sound)) return;
@@ -532,6 +584,8 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         {
             ClosePlayer();
             _loopTimer = null;
+            _focusWatchTimer?.Stop();
+            _focusWatchTimer = null;
             StopIntroFade();
             foreach (var player in _uiPlayers.Values)
             {
@@ -546,6 +600,47 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         try { _uiVolumeSave?.Cancel(); } catch (ObjectDisposedException) { }
     }
 
+    private bool IsFocusBlocked()
+    {
+        if (!PauseOnFocusLoss) return false;
+        if (_applicationFocusProbe is { } probe && !probe())
+        {
+            SetApplicationFocused(false);
+            return true;
+        }
+        if (!_applicationFocused)
+        {
+            if (!_stateMachine.IsInterrupted || IsPlaying || _player is not null || _playWhenOpened)
+                BeginInterruption(AudioInterruptionReason.FocusLoss, stop: false);
+            return true;
+        }
+        return false;
+    }
+
+    private void UpdateFocusWatchTimer()
+    {
+        if (_disposed || !_dispatcher.CheckAccess()) return;
+        var shouldWatch = IsPlaying && PauseOnFocusLoss && _applicationFocusProbe is not null;
+        if (!shouldWatch)
+        {
+            _focusWatchTimer?.Stop();
+            return;
+        }
+        if (_focusWatchTimer is null)
+        {
+            _focusWatchTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) =>
+            {
+                if (_disposed || !IsPlaying || !PauseOnFocusLoss || _applicationFocusProbe is null)
+                {
+                    _focusWatchTimer?.Stop();
+                    return;
+                }
+                IsFocusBlocked();
+            }, _dispatcher);
+        }
+        else if (!_focusWatchTimer.IsEnabled) _focusWatchTimer.Start();
+    }
+
     private void BeginInterruption(AudioInterruptionReason reason, bool stop)
     {
         if (!_dispatcher.CheckAccess()) { _dispatcher.Invoke(() => BeginInterruption(reason, stop)); return; }
@@ -553,16 +648,17 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         if (!_stateMachine.IsInterrupted)
         {
             _resumeTrackPath = CurrentTrack?.Path;
-            _resumePosition = CurrentPosition;
+            var currentPosition = CurrentPosition;
+            _resumePosition = currentPosition > TimeSpan.Zero ? currentPosition : _pendingPosition;
         }
         _stateMachine.Begin(reason, IsPlaying);
         _playWhenOpened = false;
         CancelLoop();
-        if (stop)
+        StopIntroFade();
+        if (stop || reason == AudioInterruptionReason.FocusLoss)
         {
-            _suppressPlayerEvents = true;
-            try { _player?.Stop(); } catch (InvalidOperationException) { }
-            _suppressPlayerEvents = false;
+            Interlocked.Increment(ref _playbackGeneration);
+            ClosePlayer();
         }
         else
         {
@@ -576,12 +672,15 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     {
         if (!_dispatcher.CheckAccess()) { _dispatcher.BeginInvoke(new Action(() => EndInterruption(reason))); return; }
         if (_disposed) return;
+        if (reason != AudioInterruptionReason.FocusLoss && PauseOnFocusLoss && _applicationFocusProbe is { } probe && !probe())
+            SetApplicationFocused(false);
         var shouldResume = _stateMachine.End(reason);
         if (!shouldResume)
         {
             TryAutoStartAmbient();
             return;
         }
+        if (IsFocusBlocked()) return;
         var resumePath = _resumeTrackPath;
         var track = resumePath is null ? null
             : MusicTracks.FirstOrDefault(item => PathsEqual(item.Path, resumePath))
@@ -607,7 +706,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
 
     private void PlaySelectedGameOrPlaylist(bool continuePlaying = false)
     {
-        if (_stateMachine.IsInterrupted) return;
+        if (_stateMachine.IsInterrupted || (continuePlaying && IsFocusBlocked())) return;
         var queue = GetActiveQueue();
         var previousTrack = CurrentTrack;
         var previousPosition = CurrentPosition;
@@ -649,7 +748,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             if (!_dispatcher.HasShutdownStarted) _dispatcher.BeginInvoke(new Action(TryAutoStartAmbient));
             return;
         }
-        if (!_hasLoadedProfile || _stateMachine.IsInterrupted) return;
+        if (!_hasLoadedProfile || _stateMachine.IsInterrupted || IsFocusBlocked()) return;
         _ambientAutoStartPending = false;
         if (IsPlaying || _userSilencedMusic || !_ambientEnabled) return;
         if (GetActiveQueue() is not [{ IsAmbient: true } ambient]) return;
@@ -673,6 +772,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         }
         SettleAmbientVolume(immediate: true);
         StopAmbientPlayback();
+        UpdateFocusInterruption();
     }
 
     /// <summary>Lowers the louder start-up level of the ambient music to the user's volume.</summary>
@@ -811,7 +911,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
 
     private void BeginCrossfade(TimeSpan fade)
     {
-        if (_loopNext is not { } incoming || _player is null) return;
+        if (_loopNext is not { } incoming || _player is null || IsFocusBlocked()) return;
         _loopOutgoing = _player;
         _player = incoming;
         _loopNext = null;
@@ -893,7 +993,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
 
     private void OpenTrack(LocalMusicTrack track, TimeSpan position, bool play)
     {
-        if (_stateMachine.IsInterrupted) return;
+        if (_stateMachine.IsInterrupted || (play && IsFocusBlocked())) return;
         if (!track.IsAvailable)
         {
             IsPlaying = false;
@@ -950,7 +1050,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         try
         {
             if (_pendingPosition > TimeSpan.Zero) _player.Position = _pendingPosition;
-            if (_playWhenOpened && !_stateMachine.IsInterrupted)
+            if (_playWhenOpened && !_stateMachine.IsInterrupted && !IsFocusBlocked())
             {
                 _player.Volume = EffectiveVolume;
                 _player.Play();
@@ -1153,7 +1253,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     private static bool PathsEqual(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
     private static double ParseVolume(string? value, double fallback) =>
-        double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+        double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed) && double.IsFinite(parsed)
             ? NormalizeVolume(parsed) : fallback;
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));

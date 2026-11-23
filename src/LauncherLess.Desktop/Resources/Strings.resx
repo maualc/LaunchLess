@@ -4680,7 +4680,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="QuickProfileNameRequired" xml:space="preserve"><value>Enter a profile name.</value></data>
   <data name="ControllerLibraryGameVisibilityTitle" xml:space="preserve"><value>Games to show</value></data>
   <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Choose whether Home and Library show all games or only games compatible with a controller.</value></data>
-  <data name="ConsoleEditProfile" xml:space="preserve"><value>Edit profile · F2</value></data>
+  <data name="ConsoleEditProfile" xml:space="preserve"><value>Edit profile</value></data>
   <data name="ConsoleEditProfileHeading" xml:space="preserve"><value>Edit profile</value></data>
   <data name="ProfileLookGameBackground" xml:space="preserve"><value>When a game is selected</value></data>
   <data name="ProfileLookGameArt" xml:space="preserve"><value>Game art</value></data>
@@ -5055,6 +5055,8 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsSectionPlaying" xml:space="preserve"><value>PLAYING</value></data>
   <data name="FriendsSectionOnline" xml:space="preserve"><value>ONLINE</value></data>
   <data name="FriendsSectionOffline" xml:space="preserve"><value>OFFLINE</value></data>
+  <data name="FriendsSectionExpand" xml:space="preserve"><value>Expand this category</value></data>
+  <data name="FriendsSectionCollapse" xml:space="preserve"><value>Collapse this category</value></data>
   <data name="FriendsEmptyTitle" xml:space="preserve"><value>Your friends will show here</value></data>
   <data name="FriendsEmptyBody" xml:space="preserve"><value>Connect Steam, Epic Games, GOG, Xbox or PlayStation to see your friends in one list, with what they are playing.</value></data>
   <data name="FriendsOpenSettings" xml:space="preserve"><value>Connect platforms</value></data>
@@ -5158,4 +5160,29 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="T_de53d4c3440a67762110" xml:space="preserve"><value>Ubisoft returned an error while reading the library. Saved data is kept.</value></data>
   <data name="T_02ccffdcc464578a4c16" xml:space="preserve"><value>Battle.net returned an incomplete library. Saved data is kept.</value></data>
   <data name="T_0de065f483afac2d8c1b" xml:space="preserve"><value>Battle.net did not return the account identity.</value></data>
+  <data name="CapturesViewImage" xml:space="preserve"><value>View screenshot</value></data>
+  <data name="CapturesManageFolders" xml:space="preserve"><value>Manage</value></data>
+  <data name="CapturesHideFolders" xml:space="preserve"><value>Hide</value></data>
+  <data name="CapturesClearFilters" xml:space="preserve"><value>Clear filters</value></data>
+  <data name="CapturesFolderSteam" xml:space="preserve"><value>Steam screenshots</value></data>
+  <data name="CapturesFolderSteamAccount" xml:space="preserve"><value>Steam screenshots ({0})</value></data>
+  <data name="CapturesLinkSearchPlaceholder" xml:space="preserve"><value>Search your library…</value></data>
+  <data name="CapturesLinkConfirm" xml:space="preserve"><value>Link game</value></data>
+  <data name="CapturesLinkCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="CapturesFolderOpen" xml:space="preserve"><value>Open in Explorer</value></data>
+  <data name="CapturesClipBadge" xml:space="preserve"><value>CLIP</value></data>
+  <data name="CapturesStatusScanning" xml:space="preserve"><value>Scanning</value></data>
+  <data name="CapturesCloseViewer" xml:space="preserve"><value>Close viewer</value></data>
+  <data name="CapturesPreviousItem" xml:space="preserve"><value>Previous capture</value></data>
+  <data name="CapturesNextItem" xml:space="preserve"><value>Next capture</value></data>
+  <data name="CapturesImageUnavailable" xml:space="preserve"><value>This screenshot could not be loaded.</value></data>
+  <data name="T_509b4a1a06fb1190096f" xml:space="preserve"><value>Focus selector transition</value></data>
+  <data name="T_ecd1f27b499d47f3086d" xml:space="preserve"><value>Glide the focus selector between items. Turn it off so it appears directly on the selected item.</value></data>
+  <data name="CapturesChangeGameLink" xml:space="preserve"><value>Change linked game…</value></data>
+  <data name="CapturesRemoveConfirm" xml:space="preserve"><value>Remove this entry and its game link from the catalog? The file stays on disk and can reappear the next time its folder is scanned.</value></data>
+  <data name="CapturesExcludeConfirm" xml:space="preserve"><value>Exclude this file from the catalog and future scans? The file stays on disk.</value></data>
+  <data name="FriendsHideFromList" xml:space="preserve"><value>Remove from my list…</value></data>
+  <data name="FriendsHideAction" xml:space="preserve"><value>Remove from my list</value></data>
+  <data name="FriendsHideConfirm" xml:space="preserve"><value>Remove {0} from your LauncherLess friends list? Your friendships on the connected platforms stay active. You can restore the entry in Settings → Friends.</value></data>
+  <data name="FriendsRestoreHidden" xml:space="preserve"><value>Restore removed friends</value></data>
 </root>

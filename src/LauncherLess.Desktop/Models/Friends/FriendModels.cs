@@ -60,7 +60,7 @@ public sealed record StoredFriendAccount(
     DateTimeOffset? LastOnlineUtc);
 
 /// <summary>A person of the unified list: one or more platform accounts, the nickname given here and whether it is a favourite.</summary>
-public sealed record StoredFriendPerson(long Id, string? Nickname, bool IsFavorite, IReadOnlyList<StoredFriendAccount> Accounts);
+public sealed record StoredFriendPerson(long Id, string? Nickname, bool IsFavorite, IReadOnlyList<StoredFriendAccount> Accounts, bool IsHidden = false);
 
 /// <summary>A game copy of the library that a friend's game can point to.</summary>
 public sealed record FriendGameLink(long GameId, string Store, string ExternalId, string? ProviderNamespace, string Title);

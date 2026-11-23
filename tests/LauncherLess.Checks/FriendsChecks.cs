@@ -2,6 +2,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using LauncherLess.Desktop.Models.Epic;
 using LauncherLess.Desktop.Models.Friends;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Epic;
@@ -218,6 +219,16 @@ internal static partial class Program
             """)))
             Check(EpicFriendSource.ToPresence(EpicApiClient.ParsePresence(idleLauncher.RootElement).Single(), null) is
                 { Availability: FriendAvailability.Online, GameTitle: null }, "Epic abierto sin un juego se muestra en línea");
+        using (var emptyFriends = JsonDocument.Parse("""[{"circle":"friends"}]"""))
+            Check(EpicApiClient.ParsePresence(emptyFriends.RootElement).Count == 0,
+                "Un círculo de amigos de Epic sin campo presences se lee como vacío");
+        using (var perNsOnline = JsonDocument.Parse(Ids("""
+            [{"circle":"friends","presences":[{"accountId":"{E}","status":"offline","perNs":[
+              {"ns":"_","status":"online","props":{"bIsPlaying":"false"}}
+            ]}]}]
+            """)))
+            Check(EpicFriendSource.ToPresence(EpicApiClient.ParsePresence(perNsOnline.RootElement).Single(), null).Availability == FriendAvailability.Online,
+                "Un espacio activo en Epic prevalece sobre un estado superior desconectado");
         using var seen = JsonDocument.Parse(Ids("""{"{E}":[{"namespace":"_","last_online":"2026-11-01T10:00:00.000Z"},{"namespace":"Fortnite","last_online":"2026-11-02T10:00:00.000Z"}]}"""));
         Check(EpicApiClient.ParseLastOnline(seen.RootElement)[EpicFriend] == new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero),
             "La última conexión de Epic es la más reciente de sus espacios");
@@ -228,7 +239,7 @@ internal static partial class Program
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
         var vault = new EpicSessionStore(library.Store);
-        using var http = new HttpClient(new FakeHandler((request, _) => request.RequestUri?.AbsolutePath switch
+        using (var http = new HttpClient(new FakeHandler((request, _) => request.RequestUri?.AbsolutePath switch
         {
             var path when path?.EndsWith("/summary", StringComparison.Ordinal) == true =>
                 Json(Ids("""{"friends":[{"accountId":"{E}"}]}""")),
@@ -240,14 +251,112 @@ internal static partial class Program
                 ]}]}]
                 """)),
             _ => throw new InvalidOperationException("Unexpected Epic request.")
+        })))
+        {
+            using var api = new EpicApiClient(http);
+            using var sessions = new EpicSessionManager(api, vault);
+            await sessions.SaveAsync(TestSession());
+            var result = await new EpicFriendSource(api, sessions).ReadAsync(FriendReadMode.Full, [], CancellationToken.None);
+            Check(result.State == FriendListState.Complete && result.Friends.Single().DisplayName == "Fixture Epic"
+                && result.Presence.Single() is { ExternalId: EpicFriend, Availability: FriendAvailability.Playing, GameTitle: "Hades II" },
+                "Un rechazo del historial de conexiones no impide importar ni mostrar la presencia actual de Epic");
+        }
+
+        // When the launcher client receives 403 on presence, exchange for the desktop store client, cache it, and refresh on 401.
+        var options = new EpicApiOptions();
+        var exchangeCount = 0;
+        var tokenCount = 0;
+        var activePresenceToken = "";
+        var revokeFirstPresenceToken = false;
+        using var exchangeHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            var path = request.RequestUri?.AbsolutePath ?? "";
+            var auth = request.Headers.Authorization;
+            if (path.EndsWith("/summary", StringComparison.Ordinal))
+                return Json(Ids("""{"friends":[{"accountId":"{E}"}]}"""));
+            if (path == "/account/api/public/account")
+                return Json(Ids("""[{"id":"{E}","displayName":"Fixture Epic"}]"""));
+            if (path.EndsWith("/last-online", StringComparison.Ordinal))
+                return Json(Ids("""{"{E}":[{"namespace":"_","last_online":"2026-11-22T10:00:00.000Z"}]}"""));
+            if (path == "/account/api/oauth/exchange")
+            {
+                Check(auth is { Scheme: "Bearer", Parameter: "access-test" }
+                    && request.RequestUri!.Query.Contains("consumingClientId=" + options.PresenceClientId, StringComparison.Ordinal),
+                    "El intercambio de presencia usa la sesión principal y solicita el cliente de presencia");
+                exchangeCount++;
+                return Json($$"""{"code":"exch-{{exchangeCount}}","expiresInSeconds":300}""");
+            }
+            if (path == "/account/api/oauth/token")
+            {
+                var body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                Check(auth?.Scheme == "Basic" && auth.Parameter == options.PresenceClientAuthorization
+                    && body.Contains("grant_type=exchange_code", StringComparison.Ordinal)
+                    && body.Contains($"exchange_code=exch-{exchangeCount}", StringComparison.Ordinal),
+                    "El canje de presencia autentica con el cliente de escritorio y el código obtenido");
+                tokenCount++;
+                activePresenceToken = $"presence-token-{tokenCount}";
+                return Json($$"""{"account_id":"account-test","displayName":"Cuenta de prueba","access_token":"{{activePresenceToken}}","expires_in":7200}""");
+            }
+            if (path.EndsWith("/presence", StringComparison.Ordinal))
+            {
+                if (auth?.Parameter == "access-test") return new HttpResponseMessage(HttpStatusCode.Forbidden);
+                if (revokeFirstPresenceToken && auth?.Parameter == "presence-token-1")
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                if (auth?.Parameter == activePresenceToken)
+                    return Json(Ids("""
+                        [{"circle":"friends","presences":[{"accountId":"{E}","status":"online","perNs":[
+                          {"ns":"fixture","productId":"fixture","status":"online","props":{"EOS_ProductName":"Hades II"}}
+                        ]}]}]
+                        """));
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            }
+            throw new InvalidOperationException("Unexpected Epic request: " + path);
         }));
-        using var api = new EpicApiClient(http);
-        using var sessions = new EpicSessionManager(api, vault);
-        await sessions.SaveAsync(TestSession());
-        var result = await new EpicFriendSource(api, sessions).ReadAsync(FriendReadMode.Full, [], CancellationToken.None);
-        Check(result.State == FriendListState.Complete && result.Friends.Single().DisplayName == "Fixture Epic"
-            && result.Presence.Single() is { ExternalId: EpicFriend, Availability: FriendAvailability.Playing, GameTitle: "Hades II" },
-            "Un rechazo del historial de conexiones no impide importar ni mostrar la presencia actual de Epic");
+        using var exchangeApi = new EpicApiClient(exchangeHttp, options);
+        using var exchangeSessions = new EpicSessionManager(exchangeApi, vault);
+        await exchangeSessions.SaveAsync(TestSession());
+        var source = new EpicFriendSource(exchangeApi, exchangeSessions);
+
+        var first = await source.ReadAsync(FriendReadMode.Full, [], CancellationToken.None);
+        Check(first.State == FriendListState.Complete && exchangeCount == 1 && tokenCount == 1
+            && first.Presence.Single() is { ExternalId: EpicFriend, Availability: FriendAvailability.Playing, GameTitle: "Hades II" },
+            "Ante un 403 en presencia, Epic intercambia la sesión y lee el estado de los amigos");
+
+        var second = await source.ReadAsync(FriendReadMode.Presence,
+            [new StoredFriendAccount(1, 1, FriendProviders.Epic, "account-test", EpicFriend, "Fixture Epic", null, null, null, null, null)],
+            CancellationToken.None);
+        Check(second.State == FriendListState.Complete && exchangeCount == 1 && tokenCount == 1
+            && second.Presence.Single() is { ExternalId: EpicFriend, Availability: FriendAvailability.Playing, GameTitle: "Hades II" },
+            "La sesión de presencia de Epic se reutiliza en memoria sin repetir el intercambio");
+
+        revokeFirstPresenceToken = true;
+        var third = await source.ReadAsync(FriendReadMode.Presence,
+            [new StoredFriendAccount(1, 1, FriendProviders.Epic, "account-test", EpicFriend, "Fixture Epic", null, null, null, null, null)],
+            CancellationToken.None);
+        Check(third.State == FriendListState.Complete && exchangeCount == 2 && tokenCount == 2
+            && third.Presence.Single() is { ExternalId: EpicFriend, Availability: FriendAvailability.Playing, GameTitle: "Hades II" },
+            "Si caduca el token de presencia de Epic se renueva con un nuevo intercambio sin romper la sesión principal");
+
+        // Switching to another account does not reuse the cached presence token of the previous account.
+        var otherAccountPresenceAuth = "";
+        using var switchHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            var path = request.RequestUri?.AbsolutePath ?? "";
+            if (path.EndsWith("/presence", StringComparison.Ordinal))
+            {
+                otherAccountPresenceAuth = request.Headers.Authorization?.Parameter ?? "";
+                if (path.Contains("account-a", StringComparison.Ordinal) && otherAccountPresenceAuth == "access-a")
+                    return new HttpResponseMessage(HttpStatusCode.Forbidden);
+                return Json("""[{"circle":"friends","presences":[]}]""");
+            }
+            if (path == "/account/api/oauth/exchange") return Json("""{"code":"exch-a","expiresInSeconds":300}""");
+            if (path == "/account/api/oauth/token") return Json("""{"account_id":"account-a","displayName":"A","access_token":"presence-a","expires_in":7200}""");
+            throw new InvalidOperationException("Unexpected Epic request: " + path);
+        }));
+        using var switchApi = new EpicApiClient(switchHttp, options);
+        await switchApi.GetFriendPresenceAsync(new EpicSession { AccountId = "account-a", DisplayName = "A", AccessToken = "access-a", RefreshToken = "r", ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1) });
+        await switchApi.GetFriendPresenceAsync(new EpicSession { AccountId = "account-b", DisplayName = "B", AccessToken = "access-b", RefreshToken = "r", ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1) });
+        Check(otherAccountPresenceAuth == "access-b", "Cambiar de cuenta de Epic no reutiliza el token de presencia de la anterior");
     }
 
     private static void CheckExperimentalFriendParsing()
@@ -406,6 +515,17 @@ internal static partial class Program
         await service.MergeAsync(ana.PersonId, dani.PersonId);
         Check(service.TotalCount == 3 && ana.Accounts.Count == 2 && ana.Providers.SequenceEqual(["Steam", "Epic"]),
             "Unir a dos amigos deja una persona con las marcas de las dos plataformas");
+
+        await service.HideAsync(ana.PersonId);
+        Check(service.HasHiddenFriends && service.TotalCount == 2 && service.Find(ana.PersonId) is null,
+            "Quitar un amigo lo oculta con todas sus cuentas");
+        await service.RefreshAsync();
+        Check(service.TotalCount == 2 && (await library.Store.GetFriendPeopleAsync()).Single(person => person.Id == ana.PersonId).IsHidden,
+            "Una lectura nueva de las plataformas conserva el amigo oculto");
+        await service.RestoreHiddenAsync();
+        ana = service.Find(ana.PersonId)!;
+        Check(!service.HasHiddenFriends && service.TotalCount == 3 && ana.Name == "Anita" && ana.Accounts.Count == 2,
+            "Restaurar amigos recupera los apodos y cuentas vinculadas");
 
         steamUp = false;
         await service.RefreshAsync();

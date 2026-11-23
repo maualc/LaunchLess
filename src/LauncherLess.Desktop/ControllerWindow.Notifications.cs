@@ -122,10 +122,10 @@ public sealed partial class ControllerWindow
         const string SharedDescription = "NotificationChoiceDescription";
         AddSettingsToggle(page, "notify-session-summary", "NotificationSessionSummaryTitle", "NotificationSessionSummaryDescription",
             _notifySessionSummary, NotificationPreferences.SessionSummary, settings => settings,
-            value => SaveNotificationPreferenceAsync(NotificationPreferences.SessionSummary, value, on => _notifySessionSummary = on), icon: "Ajustes");
+            value => SaveNotificationPreferenceAsync(NotificationPreferences.SessionSummary, value, on => _notifySessionSummary = on), icon: "Checklist");
         AddSettingsToggle(page, "notify-sound", "NotificationSoundTitle", "NotificationSoundDescription",
             _notifySound, NotificationPreferences.Sound, settings => settings,
-            value => SaveNotificationPreferenceAsync(NotificationPreferences.Sound, value, on => _notifySound = on), icon: "Audio");
+            value => SaveNotificationPreferenceAsync(NotificationPreferences.Sound, value, on => _notifySound = on), icon: "Sound");
         AddSettingsToggle(page, "notify-reconnect", "Avisar cuando haya que volver a conectar una cuenta", SharedDescription,
             _notifyReconnect, NotificationPreferences.Reconnect, settings => settings,
             value => SaveNotificationPreferenceAsync(NotificationPreferences.Reconnect, value, on => _notifyReconnect = on), icon: "Conexiones");
@@ -137,6 +137,6 @@ public sealed partial class ControllerWindow
             value => SaveNotificationPreferenceAsync(NotificationPreferences.DownloadCompleted, value, on => _notifyDownloadsCompleted = on), icon: "Descargas");
         AddSettingsToggle(page, "notify-downloads-failed", "Avisar si falla una descarga", SharedDescription,
             _notifyDownloadsFailed, NotificationPreferences.DownloadFailed, settings => settings,
-            value => SaveNotificationPreferenceAsync(NotificationPreferences.DownloadFailed, value, on => _notifyDownloadsFailed = on), icon: "Descargas");
+            value => SaveNotificationPreferenceAsync(NotificationPreferences.DownloadFailed, value, on => _notifyDownloadsFailed = on), icon: "Warning");
     }
 }

@@ -68,8 +68,8 @@ internal static partial class Program
         await library.Store.InitializeAsync();
         using var audio = new AudioPlaybackCoordinator(library.Store);
         await audio.LoadAsync();
-        Check(audio.UiSoundsEnabled && audio.UiSoundVolume == AudioPlaybackCoordinator.DefaultUiSoundVolume && audio.UiSoundVolume == 50,
-            "Los sonidos de Console están activados por defecto al 50 %");
+        Check(audio.UiSoundsEnabled && audio.UiSoundVolume == AudioPlaybackCoordinator.DefaultUiSoundVolume && audio.UiSoundVolume == 40,
+            "Los sonidos de Console están activados por defecto al 40 %");
         var players = AmbientField<Dictionary<UiSound, MediaPlayer>>(audio, "_uiPlayers");
         audio.PlayUiSound(UiSound.Confirm);
         await Task.Delay(400);
@@ -81,7 +81,7 @@ internal static partial class Program
         var confirm = players[UiSound.Confirm];
         audio.PlayUiSound(UiSound.Confirm);
         Check(await AmbientWaitAsync(() => confirm.Position > TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(3))
-                && Math.Abs(confirm.Volume - .5 * UiSoundTiming.Gain(UiSound.Confirm)) < .01,
+                && Math.Abs(confirm.Volume - .4 * UiSoundTiming.Gain(UiSound.Confirm)) < .01,
             "Confirmar suena de verdad al volumen de interfaz");
         var played = AmbientField<Dictionary<UiSound, long>>(audio, "_uiLastPlayed");
         audio.SetApplicationFocused(false);

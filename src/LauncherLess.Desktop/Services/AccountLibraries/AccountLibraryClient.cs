@@ -86,7 +86,12 @@ public sealed class AccountLibraryClient(HttpClient http)
     internal static string Text(JsonElement root, string property) => root.ValueKind == JsonValueKind.Object && root.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
     internal static string Id(JsonElement root, string property) => root.ValueKind == JsonValueKind.Object && root.TryGetProperty(property, out var value) ? value.ValueKind == JsonValueKind.Number ? value.GetRawText() : value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "" : "";
     private static DateTimeOffset? Date(JsonElement root, string property) => DateTimeOffset.TryParse(Text(root, property), out var date) ? date : null;
-    private static string? Image(string value) { if (value.StartsWith("//")) value = "https:" + value; return Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == "https" ? value : null; }
+    private static string? Image(string value)
+    {
+        if (value.StartsWith("//")) value = "https:" + value;
+        return Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == "https"
+            && !GameArtworkResolver.IsExtensionlessGogAssetUrl(value) ? value : null;
+    }
 }
 
 public sealed class AccountLibraryException(string message, string code) : InvalidOperationException(message)

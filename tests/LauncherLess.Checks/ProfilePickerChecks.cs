@@ -70,6 +70,37 @@ internal static partial class Program
         {
             await window.Initialization.WaitAsync(TimeSpan.FromSeconds(20));
             await Task.Delay(800);
+            var title = (TextBlock)window.FindName("LibraryHomeTitle");
+            var toolbar = (Grid)window.FindName("LibrarySearchToolbar");
+            var leftPanel = (ColumnDefinition)window.FindName("DesktopSidebarColumn");
+            var rightPanel = (ColumnDefinition)window.FindName("DesktopFriendsColumn");
+            var leftWidth = leftPanel.Width;
+            var rightWidth = rightPanel.Width;
+            leftPanel.Width = new GridLength(240);
+            rightPanel.Width = new GridLength(300);
+            window.UpdateLayout();
+            Check(Grid.GetRow(toolbar) == 1 && Grid.GetColumnSpan(toolbar) == 2
+                && toolbar.Children.OfType<Control>().All(control => control.ActualWidth > 0 && Grid.GetRow(control) == 0),
+                "With both side panels expanded, all library controls share a row underneath the heading");
+            window.Width = 1680;
+            window.UpdateLayout();
+            Check(Grid.GetRow(toolbar) == 0 && Grid.GetColumn(toolbar) == 1,
+                "With room for the heading and toolbar, both share the top row");
+            window.Width = 1280;
+            leftPanel.Width = leftWidth;
+            rightPanel.Width = rightWidth;
+            var filter = (TextBlock)window.FindName("LibraryHomeFilterTitle");
+            var count = (TextBlock)((StackPanel)filter.Parent).Children[1];
+            foreach (var palette in DesktopPaletteCatalog.Presets())
+            {
+                AppearancePaletteService.Apply(Application.Current.Resources, false, palette.Surface, palette.Accent);
+                window.UpdateLayout();
+                var text = (SolidColorBrush)window.FindResource("TextBrush");
+                var muted = (SolidColorBrush)window.FindResource("MutedBrush");
+                Check(title.IsVisible && filter.IsVisible && title.Foreground == text && filter.Foreground == text && count.Foreground == muted,
+                    $"Library headings and count follow the desktop palette {palette.Key}");
+            }
+            AppearancePaletteService.Apply(Application.Current.Resources, false, "charcoal", "neutral");
             CapturePicker(window, "6-desktop-sidebar");
             var pages = (TabControl)window.FindName("MainPages");
             pages.SelectedItem = window.FindName("SettingsTab");
@@ -121,6 +152,22 @@ internal static partial class Program
             await profiles.SetActiveProfileAsync(first.Id);
             var store = await profiles.OpenStoreAsync(first.Id);
             await store.SetPreferenceAsync("controller.reducedMotion", "true");
+            var gamerpic = XboxGamerpicCatalog.Ids[0];
+            var secondRoot = Path.GetDirectoryName(profiles.DatabasePathFor(second.Id))!;
+            var cachedGamerpics = Path.Combine(secondRoot, "Cache", "XboxGamerpics", "xl");
+            Directory.CreateDirectory(cachedGamerpics);
+            File.Copy("src/LauncherLess.Desktop/Assets/Avatars/pixel-art-orbit.png", Path.Combine(cachedGamerpics, gamerpic + ".png"));
+            async Task<Button[]> XboxOptionsAsync(Border editor)
+            {
+                for (var attempt = 0; attempt < 40; attempt++)
+                {
+                    var options = Descendants(editor).OfType<Button>()
+                        .Where(button => button.ToolTip is string label && label.StartsWith("Xbox ", StringComparison.Ordinal)).ToArray();
+                    if (options.Length > 0) return options;
+                    await Task.Delay(50);
+                }
+                return [];
+            }
 
             var picker = new StartupProfileWindow(store) { ShowActivated = false, Left = -4000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual };
             var flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -157,6 +204,9 @@ internal static partial class Program
             var screens = Field<Grid>("_screens");
             Check(screens.IsVisible, "El lápiz abre el editor del perfil");
             var editor = (Border)screens.Children[0];
+            var xboxOptions = await XboxOptionsAsync(editor);
+            Check(xboxOptions.Length == XboxGamerpicCatalog.Ids.Count, "Editing a desktop profile offers the full Xbox catalog");
+            xboxOptions.First(button => Equals(button.ToolTip, "Xbox " + gamerpic)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             var nameBox = Descendants(editor).OfType<TextBox>().First();
             Check(nameBox.Text == "Beto", "El editor muestra el nombre del perfil");
             var tiles = Descendants(editor).OfType<DesktopPaletteTile>().ToArray();
@@ -173,6 +223,8 @@ internal static partial class Program
             for (var wait = 0; wait < 40 && screens.IsVisible; wait++) await Task.Delay(100);
             Check(!screens.IsVisible, "Guardar vuelve a la lista");
             Check((await profiles.GetProfileAsync(second.Id))?.Name == "Beto B", "El nombre del otro perfil se guarda");
+            Check((await profiles.GetProfileAsync(second.Id))?.AvatarPath == LocalProfileAvatarStorage.RelativePathFor(second.Id),
+                "The Xbox gamerpic is saved to the profile being edited");
             Check(await profiles.ReadProfilePreferenceAsync(second.Id, AppearancePaletteService.SurfaceKey) == "theme:nord"
                 && await profiles.ReadProfilePreferenceAsync(second.Id, AppearancePaletteService.AccentKey) == "theme:nord",
                 "La paleta se guarda en el otro perfil");
@@ -183,6 +235,8 @@ internal static partial class Program
             add.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             await Task.Delay(300);
             editor = (Border)screens.Children[0];
+            Check((await XboxOptionsAsync(editor)).Length == XboxGamerpicCatalog.Ids.Count,
+                "Creating a desktop profile offers the full Xbox catalog");
             nameBox = Descendants(editor).OfType<TextBox>().First();
             Check(nameBox.Text == "", "El editor de un perfil nuevo empieza vacío");
             nameBox.Text = "Dani";
@@ -201,12 +255,18 @@ internal static partial class Program
             for (var wait = 0; wait < 40 && (screens.IsVisible || Field<List<Button>>("_cards").Count != 3); wait++) await Task.Delay(100);
             Check((await profiles.GetProfilesAsync()).All(profile => profile.Name != "Dani") && Field<List<Button>>("_cards").Count == 3,
                 "Confirmar elimina el perfil");
+            var status = Field<TextBlock>("_status");
+            Check(!string.IsNullOrEmpty(status.Text), "Deleting a profile shows a confirmation");
+            for (var wait = 0; wait < 60 && status.Text.Length > 0; wait++) await Task.Delay(100);
+            Check(status.Text.Length == 0, "The deletion confirmation clears automatically");
 
             Field<Button>("_done").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             await Task.Delay(500);
             Check(manage.IsVisible && add.ActualWidth <= 49 && Field<List<Button>>("_cards").Count == 3,
                 "Listo vuelve a los dos botones");
             CapturePicker(picker, "5-done");
+            await Call("AnimateSelectionAsync", second.Id);
+            Check(!Field<Border>("_profilePanel").IsVisible, "The entire profile list is hidden while opening a profile");
             picker.Close();
             SqliteConnection.ClearAllPools();
         }

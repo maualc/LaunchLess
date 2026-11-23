@@ -125,11 +125,25 @@ internal static partial class Program
             SaveFriendsShot(window, "console-3-page");
 
             await Press(ControllerAction.Up);
-            Check(System.Windows.Input.Keyboard.FocusedElement is Button { Tag: "friends-search" }, "Arriba desde la primera fila lleva a la búsqueda");
+            const string playingSectionTag = "friends-section:FriendsSectionPlaying";
+            Check(System.Windows.Input.Keyboard.FocusedElement is Button { Tag: playingSectionTag }, "Arriba desde la primera fila lleva a su categoría");
+            await Press(ControllerAction.Confirm);
+            Check(System.Windows.Input.Keyboard.FocusedElement is Button { Tag: playingSectionTag }
+                && ControllerDescendants(window).OfType<Button>().Count(button => (button.Tag as string)?.StartsWith("friend:") == true)
+                    == pageCards.Length - friends.PlayingCount,
+                "Confirmar pliega solo la categoría seleccionada y conserva el foco en su encabezado");
+            await Press(ControllerAction.Confirm);
+            Check(ControllerDescendants(window).OfType<Button>().Count(button => (button.Tag as string)?.StartsWith("friend:") == true) == pageCards.Length,
+                "Confirmar otra vez despliega los amigos de la categoría");
+            await Press(ControllerAction.Up);
+            Check(System.Windows.Input.Keyboard.FocusedElement is Button { Tag: "friends-search" }, "Arriba desde la primera categoría lleva a la búsqueda");
             await Press(ControllerAction.Right);
             Check(System.Windows.Input.Keyboard.FocusedElement is Button { Tag: "friends-filter" }, "Desde la lupa se llega al filtro con la cruceta");
             await Press(ControllerAction.Down);
-            Check(pageCards[0].IsKeyboardFocused, "Abajo desde el filtro vuelve al primer amigo");
+            Check(System.Windows.Input.Keyboard.FocusedElement is Button { Tag: playingSectionTag }, "Abajo desde el filtro vuelve a la primera categoría");
+            await Press(ControllerAction.Down);
+            Check(System.Windows.Input.Keyboard.FocusedElement is Button firstFriend && Equals(firstFriend.Tag, pageCards[0].Tag),
+                "Abajo desde la categoría desplegada lleva al primer amigo");
             await Press(ControllerAction.Confirm, 700);
             var modal = HomeRailField<FrameworkElement?>(window, "_modal");
             Check(modal is not null && ControllerDescendants(modal).OfType<Button>().Any(button => Equals(button.Tag, "friend-nickname")),

@@ -85,11 +85,36 @@ public sealed partial class VideoPlayerWindow
         </Style>
         """;
 
+    private Border? _cinemaFrame;
+
     private UIElement BuildCinemaLayout()
     {
         var root = new Grid { Background = Brushes.Black };
         var stage = BuildStage();
+        _webView.IsHitTestVisible = false;
         AutomationProperties.SetName(stage, T("Video playback surface"));
+        stage.MouseLeftButtonDown += (_, e) =>
+        {
+            if (_failurePanel.Visibility == Visibility.Visible) return;
+            ShowChrome();
+            if (e.ClickCount == 2)
+            {
+                TogglePlayPause();
+                ToggleFullscreen();
+            }
+            else
+            {
+                TogglePlayPause();
+            }
+            e.Handled = true;
+        };
+        PreviewMouseWheel += (_, e) =>
+        {
+            if (_failurePanel.Visibility == Visibility.Visible) return;
+            AdjustVolume(e.Delta > 0 ? 0.05 : -0.05);
+            ShowChrome();
+            e.Handled = true;
+        };
         root.Children.Add(stage);
 
         var iconStyle = (Style)XamlReader.Parse(IconButtonStyle);
@@ -164,12 +189,20 @@ public sealed partial class VideoPlayerWindow
         _controllerHint.Text = T("A: play or pause · B: close · Left/Right: seek · LB/RB: change clip");
         _controllerHint.Foreground = Brushes.White;
         _controllerHint.Opacity = .6;
-        _controllerHint.Visibility = Visibility.Visible;
+        _controllerHint.Visibility = _consoleMode ? Visibility.Visible : Visibility.Collapsed;
         _controllerHint.Margin = new Thickness(0, 2, 0, 0);
         Grid.SetRow(_controllerHint, 3);
         bottom.Children.Add(_controllerHint);
         _chrome.Children.Add(bottom);
         root.Children.Add(_chrome);
+
+        _cinemaFrame = new Border
+        {
+            BorderBrush = new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)),
+            IsHitTestVisible = false
+        };
+        UpdateCinemaFrame();
+        root.Children.Add(_cinemaFrame);
 
         SetMuted(false);
         ApplyCinemaIcons();
@@ -177,6 +210,12 @@ public sealed partial class VideoPlayerWindow
         AutomationProperties.SetName(_volume, T("Volume"));
         _chromeTimer.Start();
         return root;
+    }
+
+    private void UpdateCinemaFrame()
+    {
+        if (_cinemaFrame is null) return;
+        _cinemaFrame.BorderThickness = !_consoleMode && !_isFullscreen ? new Thickness(1) : new Thickness(0);
     }
 
     private static void StyleIcon(Button button, Style style, double size, FrameworkElement? icon)

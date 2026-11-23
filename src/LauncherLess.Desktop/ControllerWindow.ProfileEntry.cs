@@ -465,7 +465,7 @@ public sealed partial class ControllerWindow
     // Leaves only the background of the selector, for a profile that was already chosen.
     private void HideConsoleProfileChoices(Grid overlay)
     {
-        _consoleFocus.Visibility = Visibility.Collapsed;
+        HideConsoleFocus();
         foreach (var element in Descendants(overlay).OfType<FrameworkElement>().Where(element => element.Tag is string tag
             && (tag.StartsWith("quick-profile-", StringComparison.Ordinal) || tag is "console-profile-heading" or "console-profile-actions" or "console-profile-action-label")))
             element.Opacity = 0;
@@ -500,7 +500,7 @@ public sealed partial class ControllerWindow
         {
             if (MotionEnabled && !preselected)
             {
-                _consoleFocus.Visibility = Visibility.Collapsed;
+                HideConsoleFocus();
                 foreach (var element in chrome)
                     element.BeginAnimation(OpacityProperty, new DoubleAnimation(element.Opacity, 0, TimeSpan.FromMilliseconds(240)));
                 foreach (var card in profileCards)

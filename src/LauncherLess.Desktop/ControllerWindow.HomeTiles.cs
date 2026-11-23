@@ -488,11 +488,11 @@ public sealed partial class ControllerWindow
             var captured = kind;
             AddSettingsToggle(page, "home-tile-" + kind.ToString().ToLowerInvariant(), HomeTileSettingTitle(kind),
                 HomeTileSettingDescription(kind), IsHomeTileEnabled(kind), HomeTilePreferenceKey(kind), settings => settings,
-                value => SetHomeTileEnabledAsync(captured, value), icon: "Inicio");
+                value => SetHomeTileEnabledAsync(captured, value), icon: HomeTileIconName(kind));
         }
         var pool = EffectiveSurprisePool;
         AddSettingsChoice(page, "home-surprise-pool", "HomeSurprisePoolTitle", "HomeSurprisePoolDescription",
-            SurprisePoolLabel(pool), "Inicio",
+            SurprisePoolLabel(pool), "Filtros",
             [
                 (SurprisePoolSelector.Serialize(SurprisePool.Installed), SurprisePoolLabel(SurprisePool.Installed)),
                 (SurprisePoolSelector.Serialize(SurprisePool.NotPlayed), SurprisePoolLabel(SurprisePool.NotPlayed)),
@@ -500,7 +500,7 @@ public sealed partial class ControllerWindow
             ],
             value => SetSurprisePoolAsync(SurprisePoolSelector.Parse(value)),
             selectedId: SurprisePoolSelector.Serialize(pool));
-        AddSettingsRow(page, "home-news-feeds", "HomeNewsFeedsTitle", "HomeNewsFeedsDescription", "Navegador", null, null, () =>
+        AddSettingsRow(page, "home-news-feeds", "HomeNewsFeedsTitle", "HomeNewsFeedsDescription", "Streaming", null, null, () =>
         {
             PrepareNewsPage();
             _newsManaging = true;

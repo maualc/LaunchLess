@@ -262,6 +262,7 @@ internal static partial class Program
     private static async Task CheckDesktopMusicControlsAsync(MainWindow window, MainViewModel vm)
     {
         var opener = (Button)window.FindName("AudioControlsButton");
+        var settings = (Button)window.FindName("DesktopSettingsButton");
         var popup = (Popup)window.FindName("AudioControlsPopup");
         var play = (Button)window.FindName("AudioPlayPauseButton");
         var next = (Button)window.FindName("AudioNextButton");
@@ -276,14 +277,24 @@ internal static partial class Program
             && focusTemplate.LoadContent() is Border { BorderThickness: { Left: > 0 } },
             "El foco de teclado usa el mismo borde continuo para los controles de la aplicación y los de WPF");
 
+        var accent = window.FindResource("AccentBrush");
+        var muted = window.FindResource("MutedBrush");
+        settings.Command.Execute(settings.CommandParameter);
+        Check(vm.SelectedPageIndex == 2 && Equals(settings.Foreground, accent) && Equals(opener.Foreground, muted) && !popup.IsOpen,
+            "Abrir Ajustes resalta solo su botón y deja cerrado el panel de música");
+
         window.Activate();
         opener.Focus();
         opener.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         var panel = (Border)popup.Child;
         panel.UpdateLayout();
-        Check(popup.IsOpen && play.IsKeyboardFocused && video.Visibility == Visibility.Collapsed,
+        Check(popup.IsOpen && Equals(opener.Foreground, accent) && play.IsKeyboardFocused && video.Visibility == Visibility.Collapsed,
             "Al abrir música se enfoca reproducir y se ocultan los controles de vídeo inactivos");
+        ButtonBase[] actions = [opener, (Button)window.FindName("AudioPreviousButton"), play, next, stop, mute, (Button)video.Child];
+        Check(actions.All(action => action.Content is System.Windows.Shapes.Path { Data: not null } && action.ToolTip is null
+            && !string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(action))),
+            "Las acciones de música solo muestran iconos y conservan sus nombres accesibles");
         Check(stop.TranslatePoint(new Point(), panel).Y == play.TranslatePoint(new Point(), panel).Y,
             "Detener y reproducir están en la misma fila");
         Check(play.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)) && next.IsKeyboardFocused,
@@ -306,7 +317,8 @@ internal static partial class Program
         var escape = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(next), 0, Key.Escape)
         { RoutedEvent = Keyboard.PreviewKeyDownEvent };
         next.RaiseEvent(escape);
-        Check(escape.Handled && !popup.IsOpen && opener.IsKeyboardFocused, "Escape cierra música y devuelve el foco a su botón");
+        Check(escape.Handled && !popup.IsOpen && opener.IsKeyboardFocused && Equals(opener.Foreground, muted) && Equals(settings.Foreground, accent),
+            "Escape cierra música, devuelve el foco a su botón y conserva el resaltado de Ajustes");
     }
 
     private static async Task CheckMediaJobProgressAsync(MainWindow window, MainViewModel vm)

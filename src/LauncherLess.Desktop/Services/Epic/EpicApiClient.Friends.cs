@@ -15,6 +15,8 @@ public sealed partial class EpicApiClient
     public static readonly Uri FriendsService = new("https://friends-public-service-prod.ol.epicgames.com/");
     public static readonly Uri PresenceService = new("https://presence-public-service-prod.ol.epicgames.com/");
     public const int AccountLookupBatchSize = 100;
+    private readonly SemaphoreSlim _presenceGate = new(1, 1);
+    private EpicSession? _presenceSession;
 
     public async Task<IReadOnlyList<EpicFriendAccount>> GetFriendsAsync(EpicSession session, CancellationToken ct = default)
     {
@@ -40,9 +42,119 @@ public sealed partial class EpicApiClient
 
     public async Task<IReadOnlyList<EpicFriendPresence>> GetFriendPresenceAsync(EpicSession session, CancellationToken ct = default)
     {
-        using var request = Authorized(new Uri(PresenceService, "presence/api/v1/_/" + Uri.EscapeDataString(session.AccountId) + "/presence?circle=friends"), session);
+        var cached = Volatile.Read(ref _presenceSession);
+        if (cached is not null && string.Equals(cached.AccountId, session.AccountId, StringComparison.OrdinalIgnoreCase))
+        {
+            var presenceSession = cached.ExpiresAtUtc > DateTimeOffset.UtcNow.AddMinutes(1)
+                ? cached
+                : await GetOrCreatePresenceSessionAsync(session, expiredToken: cached.AccessToken, ct);
+            try { return await ReadPresenceAsync(session.AccountId, presenceSession, ct); }
+            catch (EpicApiException error) when (error.Failure == EpicFailure.Authentication)
+            {
+                if (!ReferenceEquals(presenceSession, cached))
+                {
+                    InvalidatePresenceSession(presenceSession.AccessToken);
+                    throw new EpicApiException(EpicFailure.Permission, error.Message);
+                }
+                var renewed = await GetOrCreatePresenceSessionAsync(session, expiredToken: cached.AccessToken, ct);
+                try { return await ReadPresenceAsync(session.AccountId, renewed, ct); }
+                catch (EpicApiException retryError) when (retryError.Failure == EpicFailure.Authentication)
+                {
+                    InvalidatePresenceSession(renewed.AccessToken);
+                    throw new EpicApiException(EpicFailure.Permission, retryError.Message);
+                }
+            }
+        }
+
+        try
+        {
+            var result = await ReadPresenceAsync(session.AccountId, session, ct);
+            if (cached is not null) Interlocked.CompareExchange(ref _presenceSession, null, cached);
+            return result;
+        }
+        catch (EpicApiException error) when (error.Failure == EpicFailure.Permission && HasPresenceClient)
+        {
+            var presenceSession = await GetOrCreatePresenceSessionAsync(session, expiredToken: null, ct);
+            try { return await ReadPresenceAsync(session.AccountId, presenceSession, ct); }
+            catch (EpicApiException presenceError) when (presenceError.Failure == EpicFailure.Authentication)
+            {
+                InvalidatePresenceSession(presenceSession.AccessToken);
+                throw new EpicApiException(EpicFailure.Permission, presenceError.Message);
+            }
+        }
+    }
+
+    private bool HasPresenceClient =>
+        !string.IsNullOrWhiteSpace(_options.PresenceClientId)
+        && !string.IsNullOrWhiteSpace(_options.PresenceClientAuthorization);
+
+    private async Task<IReadOnlyList<EpicFriendPresence>> ReadPresenceAsync(string accountId, EpicSession tokenSession, CancellationToken ct)
+    {
+        using var request = Authorized(new Uri(PresenceService, "presence/api/v1/_/" + Uri.EscapeDataString(accountId) + "/presence?circle=friends"), tokenSession);
         using var document = await SendJsonAsync(request, ct);
         return ParsePresence(document.RootElement);
+    }
+
+    private async Task<EpicSession> GetOrCreatePresenceSessionAsync(EpicSession session, string? expiredToken, CancellationToken ct)
+    {
+        await _presenceGate.WaitAsync(ct);
+        try
+        {
+            var current = _presenceSession;
+            if (current is not null
+                && string.Equals(current.AccountId, session.AccountId, StringComparison.OrdinalIgnoreCase)
+                && current.ExpiresAtUtc > DateTimeOffset.UtcNow.AddMinutes(1)
+                && !string.Equals(current.AccessToken, expiredToken, StringComparison.Ordinal))
+                return current;
+
+            if (current is not null && string.Equals(current.AccessToken, expiredToken, StringComparison.Ordinal))
+                _presenceSession = null;
+
+            // `launcherAppClient2` has `presence:_:{accountId}` UPDATE only; exchange for `egs-desktop-windows` which has READ.
+            var exchangePath = "account/api/oauth/exchange?consumingClientId=" + Uri.EscapeDataString(_options.PresenceClientId);
+            using var exchangeRequest = Authorized(new Uri(_options.AccountService, exchangePath), session);
+            using var exchangeDocument = await SendJsonAsync(exchangeRequest, ct);
+            var code = Text(exchangeDocument.RootElement, "code");
+            if (code.Length == 0)
+                throw new EpicApiException(EpicFailure.Protocol, "Epic no devolvió un código de intercambio para consultar la presencia.");
+
+            EpicSession presenceSession;
+            try
+            {
+                presenceSession = await RequestSessionAsync(
+                    new Dictionary<string, string>
+                    {
+                        ["grant_type"] = "exchange_code",
+                        ["exchange_code"] = code,
+                        ["token_type"] = "eg1"
+                    },
+                    ct,
+                    clientAuthorization: _options.PresenceClientAuthorization,
+                    requireRefreshToken: false);
+            }
+            catch (EpicApiException error) when (error.Failure == EpicFailure.Authentication)
+            {
+                // Keep a presence-client rejection from invalidating the main launcher session.
+                throw new EpicApiException(EpicFailure.Permission, error.Message);
+            }
+
+            if (!string.Equals(presenceSession.AccountId, session.AccountId, StringComparison.OrdinalIgnoreCase))
+                throw new EpicApiException(EpicFailure.Permission, "Epic devolvió una sesión de presencia para otra cuenta.");
+
+            _presenceSession = presenceSession;
+            return presenceSession;
+        }
+        finally
+        {
+            _presenceGate.Release();
+        }
+    }
+
+    private void InvalidatePresenceSession(string accessToken)
+    {
+        var current = Volatile.Read(ref _presenceSession);
+        if (current is not null && string.Equals(current.AccessToken, accessToken, StringComparison.Ordinal))
+            Interlocked.CompareExchange(ref _presenceSession, null, current);
     }
 
     public async Task<IReadOnlyDictionary<string, DateTimeOffset>> GetFriendLastOnlineAsync(EpicSession session, CancellationToken ct = default)
@@ -94,8 +206,15 @@ public sealed partial class EpicApiClient
         var foundFriendsCircle = false;
         foreach (var circle in circles)
         {
-            if (circle.ValueKind != JsonValueKind.Object || !circle.TryGetProperty("presences", out var list) || list.ValueKind != JsonValueKind.Array) continue;
-            if (Text(circle, "circle") is { Length: > 0 } name && name != "friends") continue;
+            if (circle.ValueKind != JsonValueKind.Object) continue;
+            var circleName = Text(circle, "circle");
+            if (circleName.Length > 0 && circleName != "friends") continue;
+            if (!circle.TryGetProperty("presences", out var list) || list.ValueKind == JsonValueKind.Null)
+            {
+                if (circleName == "friends") foundFriendsCircle = true;
+                continue;
+            }
+            if (list.ValueKind != JsonValueKind.Array) continue;
             foundFriendsCircle = true;
             foreach (var presence in list.EnumerateArray())
             {
@@ -108,11 +227,11 @@ public sealed partial class EpicApiClient
                     {
                         var spaceStatus = Text(space, "status");
                         if (IsOffline(spaceStatus)) continue;
-                        if (status.Length == 0) status = spaceStatus;
+                        if (spaceStatus.Length > 0 && (status.Length == 0 || IsOffline(status))) status = spaceStatus;
                         var candidate = ReadGamePresence(space);
                         if (candidate.Rank > game.Rank) game = candidate;
                     }
-                if (game.Rank > 0 && status.Length == 0) status = "online";
+                if (game.Rank > 0 && (status.Length == 0 || IsOffline(status))) status = "online";
                 presences.Add(new EpicFriendPresence(id, status, game.Title, game.Id, game.Activity ?? ActivityOf(presence), game.Rank > 0));
             }
         }

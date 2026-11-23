@@ -25,6 +25,18 @@ public sealed partial class MainViewModel
             && account.OwnerAccountId == session.AccountId) ? session : null;
     }
 
+    internal async Task<IReadOnlyList<string>> GetSteamFriendChatProfileIdsAsync(SteamWebSessionCandidate session, CancellationToken ct)
+    {
+        var profiles = new List<string> { session.ProfileId };
+        using var storefronts = new Services.Storefronts.StorefrontSessionManager(_store);
+        var saved = await storefronts.TryGetSavedProfileIdAsync(FriendProviders.Steam, ct);
+        if (!string.IsNullOrWhiteSpace(saved) && !profiles.Contains(saved, StringComparer.Ordinal))
+            profiles.Add(saved);
+        if (!profiles.Contains("default", StringComparer.Ordinal))
+            profiles.Add("default");
+        return profiles;
+    }
+
     /// <summary>The friends playing the selected game right now, for its page.</summary>
     public System.Collections.ObjectModel.ObservableCollection<Models.Friends.FriendEntry> SelectedGameFriendsPlaying { get; } = [];
 

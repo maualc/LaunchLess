@@ -182,7 +182,24 @@ public sealed partial class ControllerWindow : Window
         var header = new Grid { Margin = new Thickness(0, 0, 0, 14) };
         var headerLayout = new DockPanel();
         _searchButton = IconButton("Buscar", Search); _utilities.Children.Add(_searchButton);
-        _utilities.Children.Add(IconButton("Actualizar", () => _ = Safe(async () => { if (_screen == "Ofertas") await RefreshControllerStoreAsync(); else { await _vm.RefreshAsync(); await ReloadAsync(); } })));
+        Button refreshButton = null!;
+        refreshButton = IconButton("Actualizar", () => _ = Safe(async () =>
+        {
+            var icon = (FrameworkElement)refreshButton.Content;
+            if (LoadingRotation.GetIsActive(icon)) return;
+            LoadingRotation.SetIsActive(icon, true);
+            try
+            {
+                if (_screen == "Ofertas") await RefreshControllerStoreAsync();
+                else
+                {
+                    await _vm.RefreshAsync();
+                    await ReloadAsync();
+                }
+            }
+            finally { LoadingRotation.SetIsActive(icon, false); }
+        }));
+        _utilities.Children.Add(refreshButton);
         _quickMenuButton = IconButton("Menú", QuickMenu);
         _utilities.Children.Add(_quickMenuButton);
         _utilities.Children.Add(_clock);
@@ -1008,7 +1025,7 @@ public sealed partial class ControllerWindow : Window
         _storeBackgroundSurface.Visibility = _storeRoot.Visibility;
         _storefrontRoot.Visibility = _screen == "Tiendas" ? Visibility.Visible : Visibility.Collapsed;
         _browserRoot.Visibility = _screen == "Navegador" ? Visibility.Visible : Visibility.Collapsed;
-        _consoleFocus.Visibility = Visibility.Collapsed;
+        HideConsoleFocus();
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
         foreach (var (name, button) in _navButtons)
         {
@@ -1927,6 +1944,12 @@ public sealed partial class ControllerWindow : Window
             return;
         }
         if (HandleScreenshotViewerKey(e)) return;
+        if (key == Key.M && System.Windows.Input.Keyboard.Modifiers == ModifierKeys.None && CanToggleHomeTrailerAudio)
+        {
+            if (!e.IsRepeat) ToggleHomeTrailerAudio();
+            e.Handled = true;
+            return;
+        }
         if (_screen == SurpriseScreen && _modal is null && e.Key is Key.Return or Key.Space && SkipSurpriseSpin())
         { e.Handled = true; return; }
         if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag } && HandleNewsFeedKeyboardKey(e)) return;
@@ -1944,6 +1967,17 @@ public sealed partial class ControllerWindow : Window
         }
         if (_screen == "Tiendas" && _modal is null) { if (e.Key == Key.F11) { Close(); e.Handled = true; } return; }
         if (_screen == "Navegador" && _modal is null && HandleBrowserPhysicalKey(e)) return;
+        if (_modal?.Tag is "console-quick-menu" && _quickMenuPanel == QuickMenuPanel.Sound
+            && System.Windows.Input.Keyboard.FocusedElement is { } audioControl
+            && (ReferenceEquals(audioControl, _quickAudioVolumeSlider)
+                || ReferenceEquals(audioControl, _quickAudioOutputSelector) && _quickAudioOutputSelector is { IsDropDownOpen: false })
+            && e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Return or Key.Space)
+        {
+            Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down,
+                Key.Left => ControllerAction.Left, Key.Right => ControllerAction.Right, _ => ControllerAction.Confirm });
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Up && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement screenshot
             && ReturnHomeScreenshotFocusToActions(screenshot))
         { e.Handled = true; return; }
@@ -1957,7 +1991,9 @@ public sealed partial class ControllerWindow : Window
             Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, Key.Left => ControllerAction.Left, _ => ControllerAction.Right });
             e.Handled = true; return;
         }
-        if (System.Windows.Input.Keyboard.FocusedElement is Button && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
+        if (System.Windows.Input.Keyboard.FocusedElement is FrameworkElement arrowTarget
+            && (arrowTarget is Button || _screen == "Ajustes" && _modal is null && arrowTarget is Slider)
+            && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
             Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, Key.Left => ControllerAction.Left, _ => ControllerAction.Right }); e.Handled = true; return;
         }
@@ -2003,6 +2039,11 @@ public sealed partial class ControllerWindow : Window
         }
         if (_modal?.Tag is ScreenshotViewerTag) { HandleScreenshotViewerInput(action); return; }
         if (_gameSaveWindow is { IsVisible: true }) { HandleGameSaveWindowInput(action); return; }
+        if (action == ControllerAction.RightStickClick && CanToggleHomeTrailerAudio)
+        {
+            ToggleHomeTrailerAudio();
+            return;
+        }
         if (_videoPlayback?.HandleControllerAction(action) == true) return;
         if (_entryOverlay is not null || _consoleProfileSigningIn) return;
         // while the Surprise me wheel turns, Accept makes it settle on its winner
@@ -2132,7 +2173,11 @@ public sealed partial class ControllerWindow : Window
         if (focused is ComboBox selectedCombo && action == ControllerAction.Confirm)
         { selectedCombo.SelectedIndex = (selectedCombo.SelectedIndex + 1) % Math.Max(1, selectedCombo.Items.Count); return; }
         if (focused is Slider slider && action is ControllerAction.Left or ControllerAction.Right)
-        { slider.Value = Math.Clamp(slider.Value + (action == ControllerAction.Right ? 1 : -1) * slider.SmallChange, slider.Minimum, slider.Maximum); return; }
+        {
+            slider.SetCurrentValue(Slider.ValueProperty,
+                Math.Clamp(slider.Value + (action == ControllerAction.Right ? 1 : -1) * slider.SmallChange, slider.Minimum, slider.Maximum));
+            return;
+        }
         if (action == ControllerAction.Confirm)
         {
             if (_modal is null && focused is not null && OpenScreenshotFromCard(focused)) return;
