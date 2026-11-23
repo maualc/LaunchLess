@@ -143,7 +143,8 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
         if (!string.Equals(ReadString(data, "type"), "game", StringComparison.OrdinalIgnoreCase)) return null;
 
         var fields = new Dictionary<GameMetadataField, string?>();
-        var description = HtmlToPlainText(ReadString(data, "about_the_game"));
+        var descriptionHtml = ReadString(data, "about_the_game");
+        var description = HtmlToPlainText(descriptionHtml);
         if (description.Length == 0) description = HtmlToPlainText(ReadString(data, "short_description"));
         if (description.Length > 20_000) description = description[..20_000].TrimEnd();
         if (description.Length > 0) fields[GameMetadataField.Description] = description;
@@ -169,7 +170,7 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
             var ids = categories.EnumerateArray().Where(c => c.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number).Select(c => c.GetProperty("id").GetInt32()).ToArray();
             support = ids.Contains(28) ? ControllerSupport.Full : ids.Contains(18) ? ControllerSupport.Partial : ControllerSupport.Unknown;
         }
-        return new SteamStoreMetadata(appId, fields, support, locale);
+        return new SteamStoreMetadata(appId, fields, support, locale, descriptionHtml);
     }
 
     public Task<uint?> FindExactAppIdByTitleAsync(string title, CancellationToken cancellationToken = default) =>
