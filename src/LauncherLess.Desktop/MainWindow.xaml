@@ -1640,7 +1640,59 @@
                             </StackPanel>
                         </Expander>
                       </StackPanel>
-                      <StackPanel Grid.Column="1" Margin="20,0,0,0">
+                      <StackPanel Grid.Column="1" Margin="20,0,0,0" Loaded="DesktopGameSidebar_Loaded" Unloaded="DesktopGameSidebar_Unloaded">
+                        <StackPanel x:Name="DesktopGameNewsSection" Visibility="Collapsed" Margin="0,0,0,18">
+                          <TextBlock Text="{loc:Loc Key=DesktopGameNews}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,6" />
+                          <ItemsControl x:Name="DesktopGameNewsList">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <Button Style="{StaticResource SecondaryButton}" Tag="{Binding ArticleUrl}" Click="DesktopGameNews_Click"
+                                        Margin="0,0,0,5" HorizontalContentAlignment="Left">
+                                  <StackPanel>
+                                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding PublishedLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                                  </StackPanel>
+                                </Button>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,0,18">
+                          <TextBlock Text="{loc:Loc Key=DesktopGameFriends}" FontSize="17" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding DataContext.SelectedGameFriendsLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                     Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,4,0,2" />
+                          <ItemsControl ItemsSource="{Binding DataContext.SelectedGameFriendsPlaying, RelativeSource={RelativeSource AncestorType=Window}}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <Button Tag="{Binding}" Click="DesktopGameFriend_Click" Style="{StaticResource SecondaryButton}"
+                                        HorizontalContentAlignment="Left" Margin="0,2,0,0">
+                                  <StackPanel Orientation="Horizontal">
+                                    <Image Source="{Binding AvatarPath, Converter={StaticResource FileImage}}" Width="24" Height="24" Margin="0,0,7,0" />
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                  </StackPanel>
+                                </Button>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <StackPanel x:Name="DesktopGameFriendHistory" Visibility="Collapsed">
+                            <Button x:Name="DesktopGameFriendHistoryButton" Content="{loc:Loc Key=DesktopGameCheckFriendHistory}"
+                                    Click="DesktopGameFriendHistory_Click" Style="{StaticResource SecondaryButton}" Margin="0,5,0,4" />
+                            <TextBlock x:Name="DesktopGameFriendHistoryStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <ItemsControl x:Name="DesktopGameFriendHistoryList">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <Button Tag="{Binding Friend}" Click="DesktopGameFriend_Click" Style="{StaticResource SecondaryButton}"
+                                          HorizontalContentAlignment="Left" Margin="0,2,0,0">
+                                    <StackPanel>
+                                      <TextBlock Text="{Binding Friend.Name}" TextWrapping="Wrap" />
+                                      <TextBlock Text="{Binding Playtime}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                                    </StackPanel>
+                                  </Button>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </StackPanel>
                         <TextBlock Text="{loc:Loc Key=MediaGalleryTab}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" />
                         <Grid Margin="3,13,3,3">
                           <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
@@ -1658,10 +1710,23 @@
                             <StackPanel x:Name="MediaGalleryStrip" Orientation="Horizontal" VerticalAlignment="Top" />
                           </ScrollViewer>
                         </Grid>
+                        <Expander Header="{loc:Loc Key=DesktopGamePersonalCaptures}" Margin="0,4,0,0">
+                          <StackPanel x:Name="DesktopGameCapturesList" Margin="0,6,0,0" />
+                        </Expander>
                         <TextBlock Text="{loc:Loc Key=T_469f68b5b6d652874677}" FontSize="17" FontWeight="SemiBold" Margin="0,18,0,4" />
                         <TextBlock Text="{Binding DataContext.SelectedAchievementCountLabel, RelativeSource={RelativeSource AncestorType=Window}}" />
                         <ProgressBar Value="{Binding DataContext.SelectedAchievementProgress, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" Maximum="1" Height="5" Margin="0,8,0,6"
                                      Visibility="{Binding DataContext.HasVerifiedAchievementProgress, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
+                        <ItemsControl ItemsSource="{Binding DataContext.DesktopAchievementPreview, RelativeSource={RelativeSource AncestorType=Window}}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <StackPanel Orientation="Horizontal" Margin="0,3">
+                                <Image Source="{Binding IconUrl, Converter={StaticResource FileImage}}" Width="24" Height="24" Margin="0,0,6,0" />
+                                <TextBlock Text="{Binding Name}" ToolTip="{Binding Description}" VerticalAlignment="Center" />
+                              </StackPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                         <Expander Header="{loc:Loc Key=DesktopGameAllAchievements}">
                           <Grid Margin="3,13,3,3">
                             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>

@@ -5205,4 +5205,14 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="DesktopGameDetails" xml:space="preserve"><value>Datos del juego</value></data>
   <data name="DesktopGameMoreOptions" xml:space="preserve"><value>Opciones y recomendaciones</value></data>
   <data name="DesktopGameAllAchievements" xml:space="preserve"><value>Ver todos los logros</value></data>
+  <data name="DesktopGameNews" xml:space="preserve"><value>Parches y noticias</value></data>
+  <data name="DesktopGameFriends" xml:space="preserve"><value>Amigos que juegan</value></data>
+  <data name="DesktopGameCheckFriendHistory" xml:space="preserve"><value>Consultar historial de Steam</value></data>
+  <data name="DesktopGameNoFriendHistory" xml:space="preserve"><value>No se encontró historial visible.</value></data>
+  <data name="DesktopGameLoadingFriendHistory" xml:space="preserve"><value>Consultando el historial de Steam?</value></data>
+  <data name="DesktopGameFriendHistorySummary" xml:space="preserve"><value>Se consultaron {0} amigos de Steam. Solo se muestra el historial accesible.</value></data>
+  <data name="DesktopGamePersonalCaptures" xml:space="preserve"><value>Mis capturas</value></data>
+  <data name="DesktopGameNoPersonalCaptures" xml:space="preserve"><value>No hay capturas vinculadas a este juego.</value></data>
+  <data name="DesktopGameFriendPlaytime" xml:space="preserve"><value>Tiempo de juego: {0} h</value></data>
+  <data name="DesktopGameCheckMoreFriends" xml:space="preserve"><value>Consultar más amigos</value></data>
 </root>

@@ -220,7 +220,8 @@ public partial class MainWindow
         var thumbnails = new List<BitmapSource>();
         foreach (var entry in result.Entries)
         {
-            if (entry.Asset.Availability != MediaAvailability.LocalReady || string.IsNullOrWhiteSpace(entry.Asset.LocalPath)
+            if (entry.Asset.Kind != GameMediaKind.PromotionalScreenshot
+                || entry.Asset.Availability != MediaAvailability.LocalReady || string.IsNullOrWhiteSpace(entry.Asset.LocalPath)
                 || !File.Exists(entry.Asset.LocalPath)) continue;
             try
             {

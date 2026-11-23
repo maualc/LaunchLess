@@ -250,6 +250,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ActivityGameSummary> MostPlayed { get; } = new ResettableObservableCollection<ActivityGameSummary>();
     public ObservableCollection<ActivityBar> ActivityWeeks { get; } = new ResettableObservableCollection<ActivityBar>();
     public ObservableCollection<GameAchievement> SelectedAchievements { get; } = new ResettableObservableCollection<GameAchievement>();
+    public IReadOnlyList<GameAchievement> DesktopAchievementPreview => VisibleAchievements.Take(3).ToArray();
     public ObservableCollection<GameAchievement> VisibleAchievements { get; } = new ResettableObservableCollection<GameAchievement>();
     public ObservableCollection<AchievementTitleHistoryItem> AchievementTitleHistory { get; } = new ResettableObservableCollection<AchievementTitleHistoryItem>();
     public ObservableCollection<GameAchievement> SelectedAchievementTitleAchievements { get; } = new ResettableObservableCollection<GameAchievement>();
@@ -1833,6 +1834,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         else if (_displayedAchievementCopyId != gameCopy?.Id || _displayedAchievementLocale != locale)
         {
             Replace(SelectedAchievements, []);
+            OnPropertyChanged(nameof(DesktopAchievementPreview));
             Replace(VisibleAchievements, []);
             _selectedAchievementCatalogComplete = false;
             _selectedAchievementProgressComplete = false;
@@ -1913,6 +1915,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             "name" => filtered.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
             _ => filtered.OrderByDescending(item => item.IsUnlocked).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
         };
+        OnPropertyChanged(nameof(DesktopAchievementPreview));
         Replace(VisibleAchievements, filtered);
     }
 

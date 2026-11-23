@@ -5205,4 +5205,14 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="DesktopGameDetails" xml:space="preserve"><value>Game details</value></data>
   <data name="DesktopGameMoreOptions" xml:space="preserve"><value>Game options and recommendations</value></data>
   <data name="DesktopGameAllAchievements" xml:space="preserve"><value>View all achievements</value></data>
+  <data name="DesktopGameNews" xml:space="preserve"><value>Patch notes and news</value></data>
+  <data name="DesktopGameFriends" xml:space="preserve"><value>Friends who play</value></data>
+  <data name="DesktopGameCheckFriendHistory" xml:space="preserve"><value>Check Steam play history</value></data>
+  <data name="DesktopGameNoFriendHistory" xml:space="preserve"><value>No visible play history found.</value></data>
+  <data name="DesktopGameLoadingFriendHistory" xml:space="preserve"><value>Checking Steam play history?</value></data>
+  <data name="DesktopGameFriendHistorySummary" xml:space="preserve"><value>Checked {0} Steam friends with public or accessible data where available.</value></data>
+  <data name="DesktopGamePersonalCaptures" xml:space="preserve"><value>My captures</value></data>
+  <data name="DesktopGameNoPersonalCaptures" xml:space="preserve"><value>No captures are linked to this game.</value></data>
+  <data name="DesktopGameFriendPlaytime" xml:space="preserve"><value>Playtime: {0} h</value></data>
+  <data name="DesktopGameCheckMoreFriends" xml:space="preserve"><value>Check more friends</value></data>
 </root>
