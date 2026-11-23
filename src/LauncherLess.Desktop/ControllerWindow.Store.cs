@@ -45,6 +45,7 @@ public sealed partial class ControllerWindow
     private readonly Dictionary<Button, StoreCarouselContext> _storeCarouselContexts = [];
     private readonly Dictionary<Button, string> _storeItemFocusKeys = [];
     private readonly List<StoreCarouselContext> _storeCarouselRows = [];
+    private StoreCarouselContext? _storeFocusedCarousel;
     // The home shows its first shelves and keeps the rest here until the focus gets close to them (see StoreShelvesAhead).
     private readonly List<StoreShelfPlan> _storePendingShelves = [];
     private const int StoreShelvesAhead = 4;
@@ -123,6 +124,13 @@ public sealed partial class ControllerWindow
         _storeScreenshots = new SteamOfferScreenshots(dataRoot, NewOffersMediaClient());
         _storeLogos = new SteamOfferLogos(dataRoot, NewOffersMediaClient());
         _storeScroller.Content = _storeContent;
+        _storeContent.AddHandler(System.Windows.Input.Keyboard.LostKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) =>
+        {
+            if (e.NewFocus is not Button next
+                || !_storeCarouselContexts.TryGetValue(next, out var nextContext)
+                || !ReferenceEquals(nextContext, _storeFocusedCarousel))
+                ResetControllerStoreCarouselSelection();
+        }), true);
         // with the mouse or the wheel nothing takes the focus down the page: the shelves follow the scroll instead
         _storeScroller.ScrollChanged += (_, e) =>
         {
@@ -211,8 +219,8 @@ public sealed partial class ControllerWindow
         _storeLayout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(previewHeight) });
         _storeLayout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 155 });
         _storePreviewInfo.ClipToBounds = true;
-        _storePreviewInfo.Margin = new Thickness(26, shortViewport ? 8 : 22, 0, shortViewport ? 8 : 18);
-        _storePreviewInfo.MaxHeight = previewHeight - (shortViewport ? 16 : 40);
+        _storePreviewInfo.Margin = new Thickness(26, shortViewport ? 6 : 22, 0, shortViewport ? 4 : 18);
+        _storePreviewInfo.MaxHeight = previewHeight - (shortViewport ? 10 : 40);
         _storePreviewInfo.MaxWidth = Math.Min(820, _storeRoot.ActualWidth * .5);
         Grid.SetRow(_storeToolbar, 0); _storeLayout.Children.Add(_storeToolbar);
         Grid.SetRow(_storePreviewInfo, 1); _storeLayout.Children.Add(_storePreviewInfo);
@@ -338,9 +346,12 @@ public sealed partial class ControllerWindow
         if (_storeLayout.RowDefinitions.Count == 3)
         {
             var height = _storeRoot.ActualHeight;
-            _storeLayout.RowDefinitions[1].Height = new GridLength(IsControllerStoreListing
-                ? Math.Max(114, height * (height < 650 ? .35 : .50))
-                : height < 650 ? Math.Clamp(height * .22, 114, 150) : Math.Clamp(height * .36, 150, 430));
+            var shortViewport = height < 650;
+            var previewHeight = IsControllerStoreListing
+                ? Math.Max(114, height * (shortViewport ? .35 : .50))
+                : shortViewport ? Math.Clamp(height * .22, 114, 150) : Math.Clamp(height * .36, 150, 430);
+            _storeLayout.RowDefinitions[1].Height = new GridLength(previewHeight);
+            _storePreviewInfo.MaxHeight = previewHeight - (shortViewport ? 10 : 40);
         }
         ApplyControllerStoreDetailLayout(_storeSnapshot is not null && OfferDetailRouteSelected);
         var restoreFocusKey = _storeReturnFocusKey;
@@ -350,7 +361,7 @@ public sealed partial class ControllerWindow
         UpdateAmbientBackground();
         _storeMenu.Children.Clear(); _storeToolbar.Children.Clear(); _storeToolbarActions.Children.Clear(); _storeContent.Children.Clear();
         _storeToolbarButtons.Clear(); _storeStoreTabButtons.Clear(); _storeItemButtons.Clear();
-        _storeCarouselCards.Clear(); _storeCarouselContexts.Clear(); _storeItemFocusKeys.Clear(); _storeCarouselRows.Clear(); _storePendingShelves.Clear(); _storeListingCarousel = null;
+        _storeCarouselCards.Clear(); _storeCarouselContexts.Clear(); _storeItemFocusKeys.Clear(); _storeCarouselRows.Clear(); _storePendingShelves.Clear(); _storeListingCarousel = null; _storeFocusedCarousel = null;
         _storeToolbar.ColumnDefinitions.Clear();
         _storeToolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
         _storeToolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -602,7 +613,7 @@ public sealed partial class ControllerWindow
             return;
         }
         var width = Math.Clamp((_storeRoot.ActualWidth - 36) / 4.35, 180, 430 * LibraryTextScale);
-        var cards = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 10, 12, 10) };
+        var cards = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 10, 12, 10) };
         var scroller = new ScrollViewer
         {
             Content = cards, Height = width / 1.78 + 36 * LibraryTextScale,
@@ -610,6 +621,7 @@ public sealed partial class ControllerWindow
             CanContentScroll = false, Focusable = false, IsTabStop = false, PanningMode = PanningMode.HorizontalOnly
         };
         var context = new StoreCarouselContext("listing", scroller, scroller);
+        context.LoadMore = () => AppendControllerStoreListing(context, cards, width, 10);
         _storeListingCarousel = context;
         _storeCarouselRows.Add(context);
         _storeContent.Children.Add(scroller);
@@ -646,9 +658,9 @@ public sealed partial class ControllerWindow
             _storeItemFocusKeys[card] = StoreItemFocusKey("listing", item.OfferKey);
             card.GotKeyboardFocus += (_, _) =>
             {
-                FocusControllerStoreCarouselCard(context, card);
                 if (context.Cards.IndexOf(card) >= context.Cards.Count - 5)
                     AppendControllerStoreListing(context, cards, width, 10);
+                FocusControllerStoreCarouselCard(context, card);
             };
         }
     }
@@ -759,6 +771,13 @@ public sealed partial class ControllerWindow
             }, new Point(0, 0), new Point(0, 1))
         };
         var content = new StackPanel();
+        var titleRow = new DockPanel();
+        var hasStoreLogo = false;
+        if (CreateOfferStoreLogo(item.Offer.Store, 17) is { } storeLogo)
+        {
+            hasStoreLogo = true;
+            DockPanel.SetDock(storeLogo, Dock.Left); titleRow.Children.Add(storeLogo);
+        }
         var title = new TextBlock
         {
             Text = item.Offer.Title,
@@ -766,16 +785,11 @@ public sealed partial class ControllerWindow
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxWidth = Math.Max(100, width - 26)
+            HorizontalAlignment = HorizontalAlignment.Left,
+            MaxWidth = Math.Max(80, width - (hasStoreLogo ? 50 : 24))
         };
         title.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         ToolTipService.SetToolTip(title, item.Offer.Title);
-        var titleRow = new DockPanel();
-        if (CreateOfferStoreLogo(item.Offer.Store, 17) is { } storeLogo)
-        {
-            DockPanel.SetDock(storeLogo, Dock.Left); titleRow.Children.Add(storeLogo);
-        }
-        title.MaxWidth = Math.Max(80, width - 56);
         titleRow.Children.Add(title);
         content.Children.Add(titleRow);
         var priceRow = new Grid { Margin = new Thickness(0, 3, 0, 0) };
@@ -828,6 +842,8 @@ public sealed partial class ControllerWindow
 
     private void FocusControllerStoreCarouselCard(StoreCarouselContext context, Button selected)
     {
+        if (!ReferenceEquals(_storeFocusedCarousel, context)) ResetControllerStoreCarouselSelection();
+        _storeFocusedCarousel = context;
         context.SelectedIndex = Math.Max(0, context.Cards.IndexOf(selected));
         if (context.SelectedIndex >= context.Cards.Count - StoreShelfCardsPerBatch / 2) context.LoadMore?.Invoke();
         // the shelf that comes in view when the focus goes down one row
@@ -844,10 +860,15 @@ public sealed partial class ControllerWindow
         BringConsoleFocusIntoView(selected);
     }
 
+    private void ResetControllerStoreCarouselSelection()
+    {
+        if (_storeFocusedCarousel is { } previous) SetControllerStoreCarouselSelection(previous, null);
+        _storeFocusedCarousel = null;
+    }
+
     private void BringControllerStoreShelfIntoView(StoreCarouselContext context, Button selected)
     {
         if (context.Scroller.Content is not FrameworkElement cards || !selected.IsDescendantOf(cards)) return;
-        var bounds = selected.TransformToAncestor(cards).TransformBounds(new Rect(selected.RenderSize));
         var index = context.Cards.IndexOf(selected);
         var pitch = selected.Width + selected.Margin.Left + selected.Margin.Right;
         var horizontal = index <= 1 ? 0 : (index - 1) * pitch;
@@ -863,14 +884,18 @@ public sealed partial class ControllerWindow
     {
         var selectedIndex = selected is null ? -1 : context.Cards.IndexOf(selected);
         var selectedScale = selected is not null && _accessibilitySettings.FocusCoverZoom ? 1.07 : 1;
-        var extraWidth = selected is null ? 0 : selected.ActualWidth * (selectedScale - 1);
+        var selectedWidth = selected is null ? 0
+            : selected.ActualWidth > 0 ? selected.ActualWidth
+            : double.IsFinite(selected.Width) ? selected.Width : 0;
+        var extraWidth = selectedWidth * (selectedScale - 1);
         var anchor = selectedIndex == 0 ? 0 : selectedIndex == context.Cards.Count - 1 ? 1 : .5;
         for (var index = 0; index < context.Cards.Count; index++)
         {
             var card = context.Cards[index];
             var offset = selectedIndex < 0 || index == selectedIndex ? 0
                 : index < selectedIndex ? -extraWidth * anchor : extraWidth * (1 - anchor);
-            card.RenderTransformOrigin = new Point(index == selectedIndex ? anchor : .5, .5);
+            var cardAnchor = index == 0 ? 0 : index == context.Cards.Count - 1 ? 1 : .5;
+            card.RenderTransformOrigin = new Point(cardAnchor, .5);
             Panel.SetZIndex(card, index == selectedIndex ? 5 : 0);
             AnimateCover(card, index == selectedIndex ? selectedScale : 1, offset, index == selectedIndex ? 0 : 160);
         }
@@ -1195,7 +1220,11 @@ public sealed partial class ControllerWindow
                 }
                 if (action == ControllerAction.Up && rowIndex == 0)
                 {
-                    (_storeStoreTabButtons.FirstOrDefault(button => button.IsEnabled) ?? _storeToolbarButtons.FirstOrDefault())?.Focus();
+                    var activeTabTag = _storeQuery.Store is null ? "store:store:all" : "store:store:" + _storeQuery.Store;
+                    var tab = _storeStoreTabButtons.FirstOrDefault(button => button.IsEnabled && string.Equals(button.Tag as string, activeTabTag, StringComparison.OrdinalIgnoreCase))
+                        ?? _storeStoreTabButtons.FirstOrDefault(button => button.IsEnabled)
+                        ?? _storeToolbarButtons.FirstOrDefault();
+                    if (tab is not null) { tab.Focus(); BringConsoleFocusIntoView(tab); }
                     return true;
                 }
                 if (ReferenceEquals(carousel, _storeListingCarousel)) return true;
@@ -1213,14 +1242,19 @@ public sealed partial class ControllerWindow
             else if (action == ControllerAction.Right) _storeToolbarButtons.FirstOrDefault()?.Focus();
             return true;
         }
-        if (ReferenceEquals(buttons, _storeToolbarButtons) && index == 0 && action == ControllerAction.Left)
+        var onToolbar = ReferenceEquals(buttons, _storeToolbarButtons);
+        if (onToolbar && index == 0 && action == ControllerAction.Left)
         { _storeStoreTabButtons.LastOrDefault()?.Focus(); return true; }
-        if (onStoreTab && action == ControllerAction.Down)
+        if ((onStoreTab || onToolbar) && action == ControllerAction.Down)
         {
-            (_storeCarouselRows.FirstOrDefault()?.Cards.FirstOrDefault() ?? _storeItemButtons.FirstOrDefault())?.Focus();
+            var firstRow = _storeCarouselRows.FirstOrDefault();
+            var target = firstRow is { Cards.Count: > 0 }
+                ? firstRow.Cards[Math.Clamp(firstRow.SelectedIndex, 0, firstRow.Cards.Count - 1)]
+                : _storeItemButtons.FirstOrDefault();
+            target?.Focus();
             return true;
         }
-        if (onStoreTab && action == ControllerAction.Up && _modal is null) { FocusCurrentSection(); return true; }
+        if ((onStoreTab || onToolbar) && action == ControllerAction.Up && _modal is null) { FocusCurrentSection(); return true; }
         var direction = action switch { ControllerAction.Up => FocusNavigationDirection.Up, ControllerAction.Down => FocusNavigationDirection.Down, ControllerAction.Left => FocusNavigationDirection.Left, _ => FocusNavigationDirection.Right };
         if (focused?.PredictFocus(direction) is FrameworkElement nextElement && IsInside(nextElement, _storeRoot))
         { nextElement.Focus(); BringConsoleFocusIntoView(nextElement); return true; }

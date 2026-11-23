@@ -376,7 +376,7 @@ public sealed partial class ControllerWindow
     private void OnStoreDetailFocus(FrameworkElement item)
     {
         var band = _storeDetailBands.FirstOrDefault(candidate => candidate.Items.Contains(item));
-        if (band is null) return;
+        if (band is null) { ResetStoreDetailCarouselSelection(); return; }
         if (!ReferenceEquals(_storeDetailFocusedBand, band)) ResetStoreDetailCarouselSelection();
         _storeDetailFocusedBand = band;
         band.SelectedIndex = Math.Max(0, band.Items.Where(IsUsableGameItem).ToList().IndexOf(item));

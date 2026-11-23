@@ -280,11 +280,34 @@ internal static partial class Program
                 FocusCardIn(longRow, RowCards(longRow)[^1]);
             }
             Check(RowCards(longRow).Count > 16, "El carrusel permite alcanzar todas las ofertas de la categoría");
+            static (double Scale, double Offset) CardTransformTarget(System.Windows.Controls.Button card)
+            {
+                if (card.RenderTransform is not TransformGroup group || group.Children.Count < 2) return (1, 0);
+                var scale = (ScaleTransform)group.Children[0];
+                var shift = (TranslateTransform)group.Children[1];
+                return ((double)scale.GetAnimationBaseValue(ScaleTransform.ScaleXProperty),
+                    (double)shift.GetAnimationBaseValue(TranslateTransform.XProperty));
+            }
             RowCards(rows[0])[0].Focus();
+            Check(CardTransformTarget(RowCards(rows[0])[0]).Scale > 1.05 && Panel.GetZIndex(RowCards(rows[0])[0]) == 5,
+                "La tarjeta enfocada de la primera categoría se amplía");
             navigateStore.Invoke(window, [ControllerAction.Down]);
             Check(RowCards(rows[1])[0].IsKeyboardFocused, "Abajo navega directamente al siguiente carrusel");
+            Check(Math.Abs(CardTransformTarget(RowCards(rows[0])[0]).Scale - 1) < .001
+                && Panel.GetZIndex(RowCards(rows[0])[0]) == 0
+                && RowCards(rows[0]).All(card => Math.Abs(CardTransformTarget(card).Offset) < .01)
+                && CardTransformTarget(RowCards(rows[1])[0]).Scale > 1.05,
+                "Cambiar de categoría devuelve al tamaño normal la tarjeta anterior y solo amplía la categoría activa");
             navigateStore.Invoke(window, [ControllerAction.Up]);
             Check(RowCards(rows[0])[0].IsKeyboardFocused, "Arriba vuelve directamente al carrusel anterior");
+            Check(Math.Abs(CardTransformTarget(RowCards(rows[1])[0]).Scale - 1) < .001
+                && Panel.GetZIndex(RowCards(rows[1])[0]) == 0
+                && CardTransformTarget(RowCards(rows[0])[0]).Scale > 1.05,
+                "Volver a la categoría anterior devuelve al tamaño normal la tarjeta que dejó el foco");
+            navigateStore.Invoke(window, [ControllerAction.Up]);
+            Check(Math.Abs(CardTransformTarget(RowCards(rows[0])[0]).Scale - 1) < .001
+                && RowCards(rows[0]).All(card => Math.Abs(CardTransformTarget(card).Offset) < .01),
+                "Subir del carrusel a las pestañas devuelve al tamaño normal la tarjeta enfocada");
             var lastCard = RowCards(rows[^1])[0]; lastCard.Focus();
             navigateStore.Invoke(window, [ControllerAction.Down]);
             Check(lastCard.IsKeyboardFocused, "Abajo en la última fila conserva el foco sin botones Ver todas");

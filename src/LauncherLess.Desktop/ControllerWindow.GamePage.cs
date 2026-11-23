@@ -511,7 +511,7 @@ public sealed partial class ControllerWindow
     private void OnGamePageFocus(FrameworkElement item)
     {
         var band = _gameBands.FirstOrDefault(candidate => candidate.Items.Contains(item));
-        if (band is null) return;
+        if (band is null) { ResetGameCarouselSelection(); return; }
         if (!ReferenceEquals(_gameFocusedBand, band)) ResetGameCarouselSelection();
         _gameFocusedBand = band;
         band.SelectedIndex = Math.Max(0, band.Items.Where(IsUsableGameItem).ToList().IndexOf(item));
@@ -532,14 +532,18 @@ public sealed partial class ControllerWindow
         var cards = band.Items;
         var selectedIndex = selected is null ? -1 : cards.IndexOf(selected);
         var scale = selected is not null && _accessibilitySettings.FocusCoverZoom ? GameCarouselSelectionScale : 1;
-        var extraWidth = selected is null ? 0 : selected.ActualWidth * (scale - 1);
+        var selectedWidth = selected is null ? 0
+            : selected.ActualWidth > 0 ? selected.ActualWidth
+            : double.IsFinite(selected.Width) ? selected.Width : 0;
+        var extraWidth = selectedWidth * (scale - 1);
         var anchor = selectedIndex == 0 ? 0 : selectedIndex == cards.Count - 1 ? 1 : .5;
         for (var index = 0; index < cards.Count; index++)
         {
             var card = cards[index];
             var offset = selectedIndex < 0 || index == selectedIndex ? 0
                 : index < selectedIndex ? -extraWidth * anchor : extraWidth * (1 - anchor);
-            card.RenderTransformOrigin = new Point(index == selectedIndex ? anchor : .5, .5);
+            var cardAnchor = index == 0 ? 0 : index == cards.Count - 1 ? 1 : .5;
+            card.RenderTransformOrigin = new Point(cardAnchor, .5);
             Panel.SetZIndex(card, index == selectedIndex ? 5 : 0);
             AnimateCover(card, index == selectedIndex ? scale : 1, offset, index == selectedIndex ? 0 : 160);
         }
