@@ -9,7 +9,10 @@ internal static class SteamDescriptionMarkup
     private static readonly string[] CdnHosts =
     [
         "shared.akamai.steamstatic.com", "shared.fastly.steamstatic.com", "shared.cloudflare.steamstatic.com",
+        "shared.steamstatic.com",
         "cdn.akamai.steamstatic.com", "cdn.fastly.steamstatic.com", "cdn.cloudflare.steamstatic.com",
+        "cdn.steamstatic.com",
+        "clan.akamai.steamstatic.com", "clan.fastly.steamstatic.com", "clan.cloudflare.steamstatic.com",
         "steamcdn-a.akamaihd.net", "media.steampowered.com"
     ];
 
@@ -38,25 +41,41 @@ internal static class SteamDescriptionMarkup
         if (name is "br" or "hr") { output.Append('<').Append(name).Append('>'); return; }
         if (name == "img")
         {
-            AppendImage(output, Asset(node.GetAttributeValue("src", "")), node.GetAttributeValue("alt", ""));
+            var source = Asset(node.GetAttributeValue("src", "")) ?? Asset(node.GetAttributeValue("data-src", ""));
+            AppendImage(output, source, node.GetAttributeValue("alt", ""));
             return;
         }
         if (name == "video")
         {
             var poster = Asset(node.GetAttributeValue("poster", ""));
-            var source = videos ? node.Elements("source").Select(item => Asset(item.GetAttributeValue("src", "")))
-                .FirstOrDefault(value => value is not null) ?? Asset(node.GetAttributeValue("src", "")) : null;
-            if (source is null) AppendImage(output, poster, "");
-            else output.Append("<video controls muted playsinline preload='none' src='").Append(WebUtility.HtmlEncode(source))
-                .Append("' poster='").Append(WebUtility.HtmlEncode(poster ?? "")).Append("'></video>");
+            var sources = videos
+                ? node.Elements("source").Select(item => Asset(item.GetAttributeValue("src", "")))
+                    .Concat([Asset(node.GetAttributeValue("src", ""))])
+                    .Where(value => value is not null)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray()
+                : [];
+            if (sources.Length == 0) AppendImage(output, poster, "");
+            else
+            {
+                output.Append("<video autoplay muted loop playsinline disablepictureinpicture disableremoteplayback preload='auto'");
+                if (poster is not null)
+                    output.Append(" poster='").Append(WebUtility.HtmlEncode(poster)).Append('\'');
+                output.Append('>');
+                foreach (var source in sources)
+                    output.Append("<source src='").Append(WebUtility.HtmlEncode(source!)).Append("'>");
+                output.Append("</video>");
+            }
             return;
         }
 
-        var keep = name is "p" or "div" or "ul" or "ol" or "li" or "strong" or "b" or "em" or "i" or "u"
+        var strike = name == "span" && node.GetClasses().Any(cls => string.Equals(cls, "bb_strike", StringComparison.OrdinalIgnoreCase));
+        var tag = strike ? "s" : name;
+        var keep = strike || name is "p" or "div" or "ul" or "ol" or "li" or "strong" or "b" or "em" or "i" or "u" or "s" or "del"
             or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "blockquote" or "pre";
-        if (keep) output.Append('<').Append(name).Append('>');
+        if (keep) output.Append('<').Append(tag).Append('>');
         foreach (var child in node.ChildNodes) Append(child, output, videos, depth + 1);
-        if (keep) output.Append("</").Append(name).Append('>');
+        if (keep) output.Append("</").Append(tag).Append('>');
     }
 
     private static void AppendImage(StringBuilder output, string? source, string alt)

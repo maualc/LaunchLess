@@ -30,8 +30,27 @@ internal static partial class Program
             && !posters.Contains("width=", StringComparison.Ordinal),
             "La ficha mantiene el orden de texto e imagenes de Steam y descarta contenido no permitido");
         var clips = SteamDescriptionMarkup.Build(inlineMarkup, videos: true);
-        Check(clips.Contains("controls muted", StringComparison.Ordinal) && clips.Contains("example.webm", StringComparison.Ordinal)
-            && !clips.Contains("autoplay", StringComparison.Ordinal), "La ficha permite reproducir el clip manualmente");
+        Check(clips.Contains("autoplay muted loop playsinline", StringComparison.Ordinal)
+            && clips.Contains("disablepictureinpicture", StringComparison.Ordinal)
+            && clips.Contains("example.webm", StringComparison.Ordinal)
+            && !clips.Contains("controls", StringComparison.Ordinal),
+            "La ficha reproduce los clips en bucle silencioso sin controles de reproductor");
+        var extraMarkup = SteamDescriptionMarkup.Build(
+            """<p><img data-src="https://clan.akamai.steamstatic.com/images/banner.webp"><span class="bb_strike">cash</span></p>""",
+            videos: true);
+        Check(extraMarkup.Contains("https://clan.akamai.steamstatic.com/images/banner.webp", StringComparison.Ordinal)
+            && extraMarkup.Contains("<s>cash</s>", StringComparison.Ordinal),
+            "La ficha admite imágenes diferidas de Steam CDN y texto tachado bb_strike");
+        Check(MainWindow.ShouldAllowDescriptionNavigation(allowInitialDocument: true, isUserInitiated: false, isRedirected: false, "data:text/html;charset=utf-8;base64,PGh0bWw+")
+            && MainWindow.ShouldAllowDescriptionNavigation(allowInitialDocument: true, isUserInitiated: false, isRedirected: false, "about:blank")
+            && !MainWindow.ShouldAllowDescriptionNavigation(allowInitialDocument: false, isUserInitiated: false, isRedirected: false, "data:text/html;charset=utf-8;base64,PGh0bWw+")
+            && !MainWindow.ShouldAllowDescriptionNavigation(allowInitialDocument: true, isUserInitiated: true, isRedirected: false, "data:text/html;charset=utf-8;base64,PGh0bWw+")
+            && !MainWindow.ShouldAllowDescriptionNavigation(allowInitialDocument: true, isUserInitiated: false, isRedirected: true, "about:blank")
+            && !MainWindow.ShouldAllowDescriptionNavigation(allowInitialDocument: true, isUserInitiated: false, isRedirected: false, "https://store.steampowered.com/")
+            && MainWindow.IsTrustedDescriptionMessageSource("about:blank")
+            && MainWindow.IsTrustedDescriptionMessageSource("data:text/html;charset=utf-8;base64,PGh0bWw+")
+            && !MainWindow.IsTrustedDescriptionMessageSource("https://store.steampowered.com/"),
+            "El visor de descripción de Steam permite solo la carga inicial de NavigateToString y bloquea el resto de navegaciones");
         using var playtime = System.Text.Json.JsonDocument.Parse("""
             {"response":{"games":[{"appid":3241660,"playtime_forever":72},{"appid":570,"playtime_forever":0}]}}
             """);
@@ -314,6 +333,126 @@ internal static partial class Program
         Check(restoredBackground.Images.TryGetValue(MetadataImageRole.Background, out var restoredHero)
               && restoredHero.Presentation == backgroundPresentation,
             "La copia de seguridad restaura también el encuadre y el sombreado del fondo");
+
+        await RunNonSteamSteamMetadataChecksAsync();
+    }
+
+    private static async Task RunNonSteamSteamMetadataChecksAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES
+              (1,'The Witcher® 3: Wild Hunt - Complete Edition','Windows','','2026-01-01T00:00:00Z'),
+              (2,'Cyberpunk 2077','Windows','','2026-01-01T00:00:00Z'),
+              (3,'Alan Wake 2','Windows','','2026-01-01T00:00:00Z');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget,SourceTitle) VALUES
+              (1,1,'Epic','epic-witcher3','','The Witcher® 3: Wild Hunt - Complete Edition'),
+              (2,2,'GOG','1423049311','','Cyberpunk 2077'),
+              (3,3,'Epic','epic-aw2','','Alan Wake 2');
+            INSERT INTO GameMetadata(GameId,Revision,UpdatedAtUtc) VALUES(1,1,'2026-01-01T00:00:00Z');
+            INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride) VALUES
+              (1,'Description','Resumen breve de Epic','Epic','epic-witcher3','2026-01-01T00:00:00Z',0),
+              (1,'Genres','["Rol personal"]','Manual',NULL,'2026-01-01T00:00:00Z',1),
+              (1,'Publishers','["IGDB Publisher"]','Igdb','igdb-1942','2026-01-01T00:00:00Z',0);
+            """);
+
+        int searchRequests = 0, detailRequests = 0;
+        using var steamHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            var uri = request.RequestUri!;
+            HttpResponseMessage Respond(string json) => new(HttpStatusCode.OK)
+            {
+                RequestMessage = request,
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
+            if (uri.AbsolutePath.Contains("storesearch", StringComparison.Ordinal))
+            {
+                searchRequests++;
+                var query = Uri.UnescapeDataString(uri.Query);
+                Check(!query.Contains('®'), "La búsqueda en Steam limpia símbolos de marca registrada");
+                if (query.Contains("term=the witcher 3 wild hunt&", StringComparison.OrdinalIgnoreCase))
+                    return Respond("""{"total":2,"items":[{"type":"app","id":292030,"name":"The Witcher 3: Wild Hunt - Remastered"},{"type":"app","id":1229320,"name":"The Witcher 3: Wild Hunt - Remastered Soundtrack"}]}""");
+                if (query.Contains("term=Cyberpunk 2077&", StringComparison.OrdinalIgnoreCase))
+                    return Respond("""{"total":1,"items":[{"type":"app","id":1091500,"name":"Cyberpunk 2077"}]}""");
+                return Respond("""{"total":0,"items":[]}""");
+            }
+            if (uri.AbsolutePath.Contains("appdetails", StringComparison.Ordinal))
+            {
+                detailRequests++;
+                if (uri.Query.Contains("appids=292030", StringComparison.Ordinal))
+                    return Respond("""
+                        {"292030":{"success":true,"data":{
+                            "type":"game",
+                            "about_the_game":"<p>Descripción completa de Steam para The Witcher 3.</p>",
+                            "release_date":{"date":"18 May, 2015"},
+                            "genres":[{"description":"RPG"}],
+                            "developers":["CD PROJEKT RED"],
+                            "publishers":["CD PROJEKT RED"],
+                            "metacritic":{"score":93},
+                            "categories":[{"id":28}]
+                        }}}
+                        """);
+                if (uri.Query.Contains("appids=1091500", StringComparison.Ordinal))
+                    return Respond("""
+                        {"1091500":{"success":true,"data":{
+                            "type":"game",
+                            "about_the_game":"<p>Night City en Steam.</p>",
+                            "release_date":{"date":"10 Dec, 2020"},
+                            "genres":[{"description":"RPG"}],
+                            "developers":["CD PROJEKT RED"],
+                            "publishers":["CD PROJEKT RED"],
+                            "metacritic":{"score":86}
+                        }}}
+                        """);
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = request };
+        }));
+        using var steamClient = new SteamWebApiClient(steamHttp);
+        var integration = new SteamIntegrationService(library.Store, steamClient);
+        var games = await library.Store.GetGamesAsync("", "all", "Todas las colecciones");
+        var epicGame = games.Single(g => g.Id == 1);
+        var gogGame = games.Single(g => g.Id == 2);
+        var exclusiveGame = games.Single(g => g.Id == 3);
+
+        var (epicAppId, epicUpdated) = await integration.EnsureSteamStoreMetadataForGameAsync(epicGame, epicGame.Copies.Single());
+        Check(epicAppId == 292030 && epicUpdated,
+            "Un juego de Epic encuentra su ficha de Steam aunque el título incluya edición y marca registrada");
+        var epicSnapshot = await library.Store.GetMetadataSnapshotAsync(epicGame.Id);
+        Check(epicSnapshot.GetDisplayValue(GameMetadataField.Description).Contains("Descripción completa de Steam", StringComparison.Ordinal)
+              && epicSnapshot.Fields[GameMetadataField.Description].Source == MetadataFieldSource.Steam
+              && epicSnapshot.Fields[GameMetadataField.Description].ProviderId == "292030"
+              && epicSnapshot.GetDisplayValue(GameMetadataField.Developers) == "CD PROJEKT RED"
+              && epicSnapshot.GetValue(GameMetadataField.ProviderRating) == "93",
+            "La información de Steam enriquece la ficha de un juego de Epic sin copia de Steam");
+        Check(epicSnapshot.GetDisplayValue(GameMetadataField.Genres) == "Rol personal"
+              && epicSnapshot.Fields[GameMetadataField.Genres].IsManualOverride
+              && epicSnapshot.GetDisplayValue(GameMetadataField.Publishers) == "IGDB Publisher"
+              && epicSnapshot.Fields[GameMetadataField.Publishers].Source == MetadataFieldSource.Igdb,
+            "La importación automática de Steam para juegos no Steam respeta ediciones manuales y metadatos elegidos de IGDB");
+        Check(await library.Store.GetResolvedSteamAppIdAsync(epicGame.Id) == 292030
+              && MainWindow.ResolveDesktopSteamAppId(epicGame, epicGame.Copies.Single(), epicSnapshot) == 292030,
+            "La ficha de escritorio reconoce el AppID de Steam resuelto para mostrar descripción rica y noticias en juegos de Epic");
+
+        var searchBeforeRepeat = searchRequests;
+        var detailBeforeRepeat = detailRequests;
+        var (repeatAppId, repeatUpdated) = await integration.EnsureSteamStoreMetadataForGameAsync(epicGame, epicGame.Copies.Single());
+        Check(repeatAppId == 292030 && !repeatUpdated && searchRequests == searchBeforeRepeat && detailRequests == detailBeforeRepeat,
+            "Volver a abrir un juego de Epic ya enriquecido reutiliza la caché sin nuevas consultas a Steam");
+
+        var (missAppId, missUpdated) = await integration.EnsureSteamStoreMetadataForGameAsync(exclusiveGame, exclusiveGame.Copies.Single());
+        var searchAfterMiss = searchRequests;
+        var (missAgainAppId, _) = await integration.EnsureSteamStoreMetadataForGameAsync(exclusiveGame, exclusiveGame.Copies.Single());
+        Check(missAppId is null && !missUpdated && missAgainAppId is null && searchRequests == searchAfterMiss,
+            "Un juego que no existe en Steam guarda el descarte temporal y evita repetir búsquedas");
+
+        var enriched = await integration.EnrichLibraryMetadataAsync(new SteamSyncReport(0, 0, 0, 0), batchSize: 10);
+        var gogSnapshot = await library.Store.GetMetadataSnapshotAsync(gogGame.Id);
+        Check(enriched.MetadataGamesUpdated == 1
+              && gogSnapshot.GetDisplayValue(GameMetadataField.Description).Contains("Night City en Steam", StringComparison.Ordinal)
+              && gogSnapshot.Fields[GameMetadataField.Description].ProviderId == "1091500"
+              && MainWindow.ResolveDesktopSteamAppId(gogGame, gogGame.Copies.Single(), gogSnapshot) == 1091500,
+            "El enriquecimiento en segundo plano también importa información de Steam para juegos de GOG y otras tiendas");
     }
 
     private static Task WritePngAsync(string path)

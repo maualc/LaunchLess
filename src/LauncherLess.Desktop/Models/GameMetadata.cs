@@ -95,6 +95,8 @@ public sealed record SteamStoreMetadata(uint AppId, IReadOnlyDictionary<GameMeta
 
 public sealed record StoreMetadataImportTarget(long GameId, string ExternalId);
 
+public sealed record NonSteamMetadataImportTarget(long GameId, string Title, string? SourceTitle, string? ResolvedSteamAppId);
+
 public sealed record MetadataCandidate(
     string Provider,
     string ExternalId,

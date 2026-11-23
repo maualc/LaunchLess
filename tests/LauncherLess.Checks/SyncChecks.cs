@@ -235,6 +235,15 @@ internal static partial class Program
         await metadataCoordinator.TickAsync();
         Check(metadataRuns == 2 && metadataLibraries == 1,
             "Los metadatos continúan sin repetir la biblioteca ni esperar al intervalo de cuatro horas");
+
+        using var epicOnlyLibrary = new TemporaryLibrary(); await epicOnlyLibrary.Store.InitializeAsync();
+        var epicOnlyMetadataRuns = 0; var epicOnlyLibraries = 0;
+        await using var epicOnlyCoordinator = new SyncCoordinator(epicOnlyLibrary.Store, provider => provider == "Epic",
+            (_, _) => Task.FromResult(++epicOnlyLibraries), (_, _, _) => Task.FromResult(0), canSyncAchievements: _ => false,
+            syncSteamMetadata: _ => Task.FromResult(++epicOnlyMetadataRuns));
+        await epicOnlyCoordinator.TickAsync();
+        Check(epicOnlyMetadataRuns == 1 && epicOnlyLibraries == 1,
+            "Los metadatos de Steam también se importan en segundo plano cuando solo hay otras tiendas conectadas");
     }
 
     private static async Task WaitForAsync(Func<bool> condition, TimeSpan timeout)

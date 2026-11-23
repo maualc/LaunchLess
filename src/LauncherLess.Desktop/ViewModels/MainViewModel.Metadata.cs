@@ -7,6 +7,7 @@ public sealed partial class MainViewModel
 {
     private CancellationTokenSource? _metadataSelectionCancellation;
     private GameMetadataSnapshot _selectedGameMetadata = GameMetadataSnapshot.Empty(0);
+    private uint? _selectedGameSteamAppId;
     private string _selectedMetadataLoadError = string.Empty;
 
     public GameMetadataSnapshot SelectedGameMetadata
@@ -22,6 +23,17 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(SelectedMetadataCompanies));
             OnPropertyChanged(nameof(SelectedMetadataRatings));
             OnPropertyChanged(nameof(SelectedMetadataLoadError));
+        }
+    }
+
+    public uint? SelectedGameSteamAppId
+    {
+        get => _selectedGameSteamAppId;
+        private set
+        {
+            if (_selectedGameSteamAppId == value) return;
+            _selectedGameSteamAppId = value;
+            OnPropertyChanged();
         }
     }
 
@@ -75,6 +87,12 @@ public sealed partial class MainViewModel
 
     public string SelectedMetadataLoadError => _selectedMetadataLoadError;
 
+    internal Task<(uint? AppId, bool Updated)> EnsureSteamStoreMetadataForGameAsync(
+        Game game,
+        GameCopy? selectedCopy = null,
+        CancellationToken cancellationToken = default) =>
+        _steam.EnsureSteamStoreMetadataForGameAsync(game, selectedCopy, cancellationToken);
+
     private void OnSelectedGameChanged(Game? game)
     {
         _metadataSelectionCancellation?.Cancel();
@@ -83,6 +101,7 @@ public sealed partial class MainViewModel
         _selectedMetadataLoadError = string.Empty;
         OnPropertyChanged(nameof(SelectedMetadataLoadError));
         SelectedGameMetadata = GameMetadataSnapshot.Empty(game?.Id ?? 0);
+        SelectedGameSteamAppId = ResolveImmediateSteamAppId(game, SelectedGameCopy, null);
         RefreshSimilarGames(game?.Id);
         if (game is null || _disposed) return;
         var cancellation = _metadataSelectionCancellation = new CancellationTokenSource();
@@ -94,17 +113,28 @@ public sealed partial class MainViewModel
         try
         {
             var game = SelectedGame;
-            var steamCopy = game?.Id == gameId ? game.Copies.FirstOrDefault(copy => copy.Store == "Steam") : null;
+            var selectedCopy = SelectedGameCopy;
             var snapshot = await Task.Run(() => _store.GetMetadataSnapshotAsync(gameId, cancellationToken), cancellationToken);
             if (cancellationToken.IsCancellationRequested || SelectedGame?.Id != gameId || _disposed) return;
             SelectedGameMetadata = snapshot;
+            var immediateAppId = ResolveImmediateSteamAppId(game, selectedCopy, snapshot)
+                ?? await Task.Run(() => _store.GetResolvedSteamAppIdAsync(gameId, cancellationToken), cancellationToken);
+            if (cancellationToken.IsCancellationRequested || SelectedGame?.Id != gameId || _disposed) return;
+            SelectedGameSteamAppId = immediateAppId;
 
-            if (steamCopy is not null)
+            if (game is not null && game.Id == gameId)
             {
-                await _steam.EnsureSteamStoreMetadataAsync(gameId, steamCopy.ExternalId, cancellationToken);
-                snapshot = await Task.Run(() => _store.GetMetadataSnapshotAsync(gameId, cancellationToken), cancellationToken);
+                var (resolvedAppId, updated) = await _steam.EnsureSteamStoreMetadataForGameAsync(game, selectedCopy, cancellationToken);
                 if (cancellationToken.IsCancellationRequested || SelectedGame?.Id != gameId || _disposed) return;
-                SelectedGameMetadata = snapshot;
+                if (resolvedAppId is { } appId)
+                    SelectedGameSteamAppId = appId;
+                if (updated)
+                {
+                    snapshot = await Task.Run(() => _store.GetMetadataSnapshotAsync(gameId, cancellationToken), cancellationToken);
+                    if (cancellationToken.IsCancellationRequested || SelectedGame?.Id != gameId || _disposed) return;
+                    SelectedGameMetadata = snapshot;
+                    RefreshSimilarGames(gameId);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
@@ -114,6 +144,32 @@ public sealed partial class MainViewModel
             _selectedMetadataLoadError = "No se pudieron cargar los metadatos de este juego.";
             OnPropertyChanged(nameof(SelectedMetadataLoadError));
         }
+    }
+
+    private static uint? ResolveImmediateSteamAppId(Game? game, GameCopy? selectedCopy, GameMetadataSnapshot? snapshot)
+    {
+        if (game is null) return null;
+        if (selectedCopy is { Store: "Steam", IsRetired: false } && selectedCopy.GameId == game.Id
+            && uint.TryParse(selectedCopy.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var selectedId) && selectedId > 0)
+            return selectedId;
+        var ids = game.SourceCopies.Where(copy => copy.Store == "Steam" && !copy.IsRetired)
+            .Select(copy => copy.ExternalId).Distinct(StringComparer.Ordinal).Take(2).ToArray();
+        if (ids.Length == 1 && uint.TryParse(ids[0], NumberStyles.None, CultureInfo.InvariantCulture, out var copyId) && copyId > 0)
+            return copyId;
+        if (snapshot is not null && snapshot.GameId == game.Id)
+        {
+            if (snapshot.AssociatedProvider == "Steam" && snapshot.AssociationApprovedAtUtc is not null
+                && uint.TryParse(snapshot.AssociatedExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var associatedId) && associatedId > 0)
+                return associatedId;
+            foreach (var field in snapshot.Fields.Values)
+            {
+                if (field.Source == MetadataFieldSource.Steam
+                    && uint.TryParse(field.ProviderId, NumberStyles.None, CultureInfo.InvariantCulture, out var fieldAppId) && fieldAppId > 0)
+                    return fieldAppId;
+            }
+        }
+        return uint.TryParse(game.MediaSteamAppId, NumberStyles.None, CultureInfo.InvariantCulture, out var mediaId) && mediaId > 0
+            ? mediaId : null;
     }
 
     private void DisposeMetadataSelection()

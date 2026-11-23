@@ -331,7 +331,7 @@ public sealed partial class ControllerWindow
         var description = GameText(LocalizationService.Translate("Cargando descripción…"), 18);
         hero.Children.Add(CreateGameDescription(description, _bodyScroll));
 
-        _ = LoadGamePageMetadataAsync(game.Id, company, release, genres, description, generation, current);
+        _ = LoadGamePageMetadataAsync(game, selectedCopy, company, release, genres, description, generation, current, token);
         return hero;
     }
 
@@ -442,13 +442,11 @@ public sealed partial class ControllerWindow
         return line;
     }
 
-    private async Task LoadGamePageMetadataAsync(long gameId, TextBlock company, TextBlock release, WrapPanel genres,
-        TextBlock description, int generation, Func<bool> current)
+    private async Task LoadGamePageMetadataAsync(Game game, GameCopy? selectedCopy, TextBlock company, TextBlock release, WrapPanel genres,
+        TextBlock description, int generation, Func<bool> current, CancellationToken token)
     {
-        try
+        void Apply(GameMetadataSnapshot metadata)
         {
-            var metadata = await Task.Run(() => _store.GetMetadataSnapshotAsync(gameId));
-            if (!current()) return;
             var value = metadata.GetDisplayValue(GameMetadataField.Description);
             description.Text = value.Length > 0 ? value : LocalizationService.Translate("Descripción no disponible.");
             var companies = new[] { metadata.GetDisplayValue(GameMetadataField.Developers), metadata.GetDisplayValue(GameMetadataField.Publishers) }
@@ -460,6 +458,22 @@ public sealed partial class ControllerWindow
             genres.Children.Clear();
             foreach (var genre in Services.Offers.GameOfferSimilarity.ReadList(metadata.GetValue(GameMetadataField.Genres)).Take(6))
                 genres.Children.Add(GameChip(genre));
+        }
+
+        try
+        {
+            var metadata = await Task.Run(() => _store.GetMetadataSnapshotAsync(game.Id, token), token);
+            if (!current()) return;
+            Apply(metadata);
+
+            if (_offersMediaHandler is null && _mediaPolicySettings.Images.NetworkMode != Services.Media.MediaNetworkMode.Off)
+            {
+                var (_, updated) = await _vm.EnsureSteamStoreMetadataForGameAsync(game, selectedCopy, token);
+                if (!updated || !current()) return;
+                metadata = await Task.Run(() => _store.GetMetadataSnapshotAsync(game.Id, token), token);
+                if (!current()) return;
+                Apply(metadata);
+            }
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
