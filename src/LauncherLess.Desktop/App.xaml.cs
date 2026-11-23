@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
 using Application = System.Windows.Application;
@@ -23,6 +24,18 @@ public partial class App : Application
     private readonly System.Collections.Concurrent.ConcurrentQueue<string> _pendingTaskbarCommands = new();
     private static ProfileDirectory? _profiles;
     private static System.Globalization.CultureInfo _providerCulture = System.Globalization.CultureInfo.CurrentCulture;
+
+    static App()
+    {
+        // ToolTipOpening is a direct event. Register on its sources, including controls hosted in popups.
+        ToolTipEventHandler suppressDesktopToolTip = (sender, e) =>
+        {
+            if (sender is DependencyObject element && Window.GetWindow(element) is not ControllerWindow)
+                e.Handled = true;
+        };
+        EventManager.RegisterClassHandler(typeof(FrameworkElement), ToolTipService.ToolTipOpeningEvent, suppressDesktopToolTip);
+        EventManager.RegisterClassHandler(typeof(FrameworkContentElement), ToolTipService.ToolTipOpeningEvent, suppressDesktopToolTip);
+    }
 
     /// <summary>The local profiles. Each one has its own library, store connections, subscriptions and settings.</summary>
     internal static ProfileDirectory Profiles => _profiles ?? throw new InvalidOperationException("Los perfiles locales aún no están disponibles.");

@@ -252,6 +252,7 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
         foreach (var status in Providers) status.Count = 0;
         foreach (var person in _people)
         {
+            if (person.IsHidden) continue;
             var accounts = person.Accounts.Where(account => shownProviders.Contains(account.Provider) || !_started)
                 .OrderBy(account => ProviderOrder(account.Provider)).ThenBy(account => account.DisplayName, StringComparer.CurrentCultureIgnoreCase)
                 .Select(account => BuildAccount(account, titles)).ToArray();
@@ -279,7 +280,7 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
         }
         foreach (var id in _entries.Keys.Where(id => !alive.Contains(id)).ToArray()) _entries.Remove(id);
         var ordered = _entries.Values
-            .OrderByDescending(entry => entry.IsPlaying).ThenByDescending(entry => entry.IsOnline)
+            .OrderByDescending(entry => entry.IsOnline ? entry.Availability : FriendAvailability.Unknown)
             .ThenByDescending(entry => entry.IsFavorite).ThenBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
         Friends.ReplaceWith(ordered);
         PlayingFriends.ReplaceWith(ordered.Where(entry => entry.IsPlaying));
@@ -291,6 +292,7 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
         Notify(nameof(HasFriends));
         Notify(nameof(SummaryText));
         Notify(nameof(HasAnySource));
+        Notify(nameof(HasHiddenFriends));
         Changed?.Invoke(this, EventArgs.Empty);
         foreach (var (entry, before) in changes) PresenceChanged?.Invoke(entry, before);
     }
@@ -408,6 +410,20 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
     }
 
     // ---- what the user changes ----
+
+    public bool HasHiddenFriends => _people.Any(person => person.IsHidden);
+
+    public async Task HideAsync(long personId, CancellationToken ct = default)
+    {
+        await _store.HideFriendAsync(personId, ct);
+        await ReloadAsync(ct);
+    }
+
+    public async Task RestoreHiddenAsync(CancellationToken ct = default)
+    {
+        await _store.RestoreHiddenFriendsAsync(ct);
+        await ReloadAsync(ct);
+    }
 
     public async Task SetNicknameAsync(long personId, string? nickname, CancellationToken ct = default)
     {

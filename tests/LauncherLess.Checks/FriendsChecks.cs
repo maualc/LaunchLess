@@ -516,6 +516,17 @@ internal static partial class Program
         Check(service.TotalCount == 3 && ana.Accounts.Count == 2 && ana.Providers.SequenceEqual(["Steam", "Epic"]),
             "Unir a dos amigos deja una persona con las marcas de las dos plataformas");
 
+        await service.HideAsync(ana.PersonId);
+        Check(service.HasHiddenFriends && service.TotalCount == 2 && service.Find(ana.PersonId) is null,
+            "Quitar un amigo lo oculta con todas sus cuentas");
+        await service.RefreshAsync();
+        Check(service.TotalCount == 2 && (await library.Store.GetFriendPeopleAsync()).Single(person => person.Id == ana.PersonId).IsHidden,
+            "Una lectura nueva de las plataformas conserva el amigo oculto");
+        await service.RestoreHiddenAsync();
+        ana = service.Find(ana.PersonId)!;
+        Check(!service.HasHiddenFriends && service.TotalCount == 3 && ana.Name == "Anita" && ana.Accounts.Count == 2,
+            "Restaurar amigos recupera los apodos y cuentas vinculadas");
+
         steamUp = false;
         await service.RefreshAsync();
         Check(service.TotalCount == 3 && service.Status("Steam")!.State == FriendListState.Unavailable

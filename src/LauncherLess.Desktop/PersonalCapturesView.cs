@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Media;
 using System.Diagnostics;
@@ -1208,15 +1209,21 @@ public sealed class PersonalCapturesView : UserControl, IDisposable
         button.LostKeyboardFocus += (_, _) => { if (!button.IsMouseOver) ApplyHoverVisual(false); };
 
         button.Click += async (_, _) => await ActivateCaptureAsync(entry);
-        button.MouseRightButtonUp += (_, e) =>
+        var menu = new ContextMenu();
+        button.ContextMenu = menu;
+        button.ContextMenuOpening += (_, _) =>
         {
-            OpenCardContextMenu(entry, button, PlacementMode.MousePoint);
-            e.Handled = true;
+            menu.ClearValue(ContextMenu.PlacementProperty);
+            menu.ClearValue(ContextMenu.PlacementTargetProperty);
+            PopulateCardContextMenu(menu, entry);
         };
         optionsButton.PreviewMouseLeftButtonDown += (_, e) => { e.Handled = true; };
         optionsButton.PreviewMouseLeftButtonUp += (_, e) =>
         {
-            OpenCardContextMenu(entry, optionsButton, PlacementMode.Bottom);
+            PopulateCardContextMenu(menu, entry);
+            menu.PlacementTarget = optionsButton;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
             e.Handled = true;
         };
 
@@ -1269,33 +1276,47 @@ public sealed class PersonalCapturesView : UserControl, IDisposable
         return dots;
     }
 
-    private void OpenCardContextMenu(PersonalMediaCatalogEntry entry, UIElement target, PlacementMode placement)
+    private void PopulateCardContextMenu(ContextMenu menu, PersonalMediaCatalogEntry entry)
     {
+        menu.Items.Clear();
         var asset = entry.Asset;
         var isClip = asset.Kind == GameMediaKind.PersonalClip;
-        var menu = new ContextMenu
-        {
-            PlacementTarget = target,
-            Placement = placement
-        };
+        var hasPath = !string.IsNullOrWhiteSpace(asset.LocalPath);
+        var fileExists = File.Exists(asset.LocalPath);
 
-        var primaryItem = new MenuItem
+        var primaryItem = new CompactMenuItem(isClip ? T("Play clip") : TK("CapturesViewImage"), isClip ? "\uE768" : "\uEB9F")
         {
-            Header = isClip ? T("Play clip") : TK("CapturesViewImage"),
             FontWeight = FontWeights.SemiBold,
-            IsEnabled = asset.Availability == MediaAvailability.LocalReady
+            IsEnabled = fileExists && asset.Availability == MediaAvailability.LocalReady
+                && (!isClip || VideoPlaybackMediaResolver.TryApprove(asset, out _, out _))
         };
         primaryItem.Click += async (_, _) => await ActivateCaptureAsync(entry);
         menu.Items.Add(primaryItem);
-        menu.Items.Add(new Separator());
 
-        var linkItem = new MenuItem { Header = TK("CapturesLinkGame") };
+        var openFileItem = new CompactMenuItem(T("Open file"), "\uE8E5")
+        {
+            IsEnabled = fileExists
+        };
+        openFileItem.Click += (_, _) => OpenFile(asset.LocalPath);
+        menu.Items.Add(openFileItem);
+
+        var openFolderItem = new CompactMenuItem(T("Open folder"), "\uE838")
+        {
+            IsEnabled = hasPath && Directory.Exists(System.IO.Path.GetDirectoryName(asset.LocalPath))
+        };
+        openFolderItem.Click += (_, _) => OpenContainingFolder(asset.LocalPath);
+        menu.Items.Add(openFolderItem);
+
+        var separatorStyle = (Style)FindResource("ContextMenuSeparator");
+        menu.Items.Add(new Separator { Style = separatorStyle });
+
+        var linkItem = new CompactMenuItem(TK(entry.GameId is null ? "CapturesLinkGame" : "CapturesChangeGameLink"), "\uE71B");
         linkItem.Click += async (_, _) => await ShowLinkGameDialogAsync(entry);
         menu.Items.Add(linkItem);
 
         if (entry.GameId is not null)
         {
-            var unlinkItem = new MenuItem { Header = TK("CapturesUnlinkGame") };
+            var unlinkItem = new CompactMenuItem(TK("CapturesUnlinkGame"), "\uE8D8");
             unlinkItem.Click += async (_, _) => await RunActionAsync(async () =>
             {
                 await _catalog.AssociateAsync(asset.Id, null);
@@ -1304,50 +1325,35 @@ public sealed class PersonalCapturesView : UserControl, IDisposable
             menu.Items.Add(unlinkItem);
         }
 
-        menu.Items.Add(new Separator());
+        menu.Items.Add(new Separator { Style = separatorStyle });
 
-        var openFileItem = new MenuItem
-        {
-            Header = T("Open file"),
-            IsEnabled = !string.IsNullOrWhiteSpace(asset.LocalPath)
-        };
-        openFileItem.Click += (_, _) => OpenFile(asset.LocalPath);
-        menu.Items.Add(openFileItem);
-
-        var openFolderItem = new MenuItem
-        {
-            Header = T("Open folder"),
-            IsEnabled = !string.IsNullOrWhiteSpace(asset.LocalPath)
-        };
-        openFolderItem.Click += (_, _) => OpenContainingFolder(asset.LocalPath);
-        menu.Items.Add(openFolderItem);
-
-        menu.Items.Add(new Separator());
-
-        var removeItem = new MenuItem { Header = T("Remove from catalog") };
+        var removeItem = new CompactMenuItem(T("Remove from catalog"), "\uE738");
         removeItem.Click += async (_, _) => await RunActionAsync(async () =>
         {
+            if (!ConfirmCatalogAction("CapturesRemoveConfirm", T("Remove from catalog"))) return;
             await _catalog.RemoveFromCatalogAsync(asset.Id);
             await LoadPageAsync();
         });
         menu.Items.Add(removeItem);
 
-        var excludeItem = new MenuItem
+        var excludeItem = new CompactMenuItem(T("Exclude file"), "\uE733")
         {
-            Header = T("Exclude file"),
-            IsEnabled = !string.IsNullOrWhiteSpace(asset.LocalPath)
+            IsEnabled = hasPath
         };
         excludeItem.Click += async (_, _) => await RunActionAsync(async () =>
         {
             if (string.IsNullOrWhiteSpace(asset.LocalPath)) return;
+            if (!ConfirmCatalogAction("CapturesExcludeConfirm", T("Exclude file"))) return;
             await _catalog.SetExclusionAsync(asset.LocalPath, false, true);
             await RefreshFoldersAsync();
             await LoadPageAsync();
         });
         menu.Items.Add(excludeItem);
 
-        menu.IsOpen = true;
     }
+
+    private bool ConfirmCatalogAction(string messageKey, string action) =>
+        Window.GetWindow(this) is { } owner && DialogService.Confirm(owner, TK(messageKey), action, action);
 
     private async Task ActivateCaptureAsync(PersonalMediaCatalogEntry entry)
     {
@@ -1620,6 +1626,11 @@ public sealed class PersonalCapturesView : UserControl, IDisposable
     private void OpenContainingFolder(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return;
+        if (!File.Exists(path))
+        {
+            OpenDirectory(System.IO.Path.GetDirectoryName(path));
+            return;
+        }
         try
         {
             var explorer = new ProcessStartInfo("explorer.exe");

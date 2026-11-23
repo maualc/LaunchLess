@@ -5178,4 +5178,11 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="CapturesImageUnavailable" xml:space="preserve"><value>This screenshot could not be loaded.</value></data>
   <data name="T_509b4a1a06fb1190096f" xml:space="preserve"><value>Focus selector transition</value></data>
   <data name="T_ecd1f27b499d47f3086d" xml:space="preserve"><value>Glide the focus selector between items. Turn it off so it appears directly on the selected item.</value></data>
+  <data name="CapturesChangeGameLink" xml:space="preserve"><value>Change linked game…</value></data>
+  <data name="CapturesRemoveConfirm" xml:space="preserve"><value>Remove this entry and its game link from the catalog? The file stays on disk and can reappear the next time its folder is scanned.</value></data>
+  <data name="CapturesExcludeConfirm" xml:space="preserve"><value>Exclude this file from the catalog and future scans? The file stays on disk.</value></data>
+  <data name="FriendsHideFromList" xml:space="preserve"><value>Remove from my list…</value></data>
+  <data name="FriendsHideAction" xml:space="preserve"><value>Remove from my list</value></data>
+  <data name="FriendsHideConfirm" xml:space="preserve"><value>Remove {0} from your LauncherLess friends list? Your friendships on the connected platforms stay active. You can restore the entry in Settings → Friends.</value></data>
+  <data name="FriendsRestoreHidden" xml:space="preserve"><value>Restore removed friends</value></data>
 </root>

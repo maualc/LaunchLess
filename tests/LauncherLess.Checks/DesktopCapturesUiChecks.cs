@@ -19,6 +19,7 @@ internal static partial class Program
         Application? app = null;
         try
         {
+            System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(App).TypeHandle);
             app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
             var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
@@ -163,6 +164,17 @@ internal static partial class Program
 
             // Direct click on a clip card opens it immediately (no separate Play button!)
             var clipCard = cardButtons.First(b => ((PersonalMediaCatalogEntry)b.Tag).Asset.Kind == GameMediaKind.PersonalClip);
+            var tooltipOpening = (ToolTipEventArgs)Activator.CreateInstance(typeof(ToolTipEventArgs),
+                BindingFlags.Instance | BindingFlags.NonPublic, null, [true], null)!;
+            clipCard.RaiseEvent(tooltipOpening);
+            Check(tooltipOpening.Handled, "Escritorio cancela el tooltip al pasar el ratón sobre una captura");
+            var menu = clipCard.ContextMenu;
+            typeof(PersonalCapturesView).GetMethod("PopulateCardContextMenu", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(view, [menu, clipCard.Tag]);
+            var menuItems = menu.Items.OfType<MenuItem>().ToArray();
+            Check(menuItems.Length == 6 && menu.Items.OfType<Separator>().Count() == 2
+                && menuItems.All(item => item.MinHeight == 22 && item.Icon is TextBlock { Text.Length: > 0 }),
+                "El menú de un clip agrupa las acciones y muestra iconos en filas compactas");
             clipCard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             await Task.Delay(150);
             Check(lastRequest is not null && lastRequest.Selected.Kind == GameMediaKind.PersonalClip && lastRequest.AllItems.Count == 12,

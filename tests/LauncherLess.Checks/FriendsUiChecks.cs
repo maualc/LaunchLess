@@ -190,7 +190,7 @@ internal static partial class Program
     [
         new("Steam", "76561198000000101", "Lucía_M", "lorelei-luna", FriendAvailability.Playing, "Counter-Strike 2", "730"),
         new("Steam", "76561198000000102", "marcoplays", "notionists-atlas", FriendAvailability.Online),
-        new("Steam", "76561198000000103", "Nora", "pixel-art-nova", FriendAvailability.Away),
+        new("Steam", "76561198000000103", "Ana", "pixel-art-nova", FriendAvailability.Away),
         new("Steam", "76561198000000104", "Tomás R.", "lorelei-orbit", FriendAvailability.Offline, HoursAgo: 5),
         new("Epic", "0123456789abcdef0123456789ab0001", "IkerGG", "notionists-comet", FriendAvailability.Playing, "Fortnite", "fortnite", "Battle Royale"),
         new("Epic", "0123456789abcdef0123456789ab0002", "LuciaMtz", "lorelei-luna", FriendAvailability.Offline, HoursAgo: 30),
@@ -260,6 +260,9 @@ internal static partial class Program
             Check(collapsedList.Items.Count == SyntheticFriends.Length && friends.PlayingCount == 4 && friends.OnlineCount == 7,
                 "Contraído muestra a todos los amigos, los que juegan primero");
             var panel = (FrameworkElement)window.FindName("DesktopFriendsPanel");
+            Check(collapsedList.Items.Cast<FriendEntry>().SequenceEqual(
+                    friends.PlayingFriends.Concat(friends.OnlineFriends).Concat(friends.OfflineFriends)),
+                "La lista contraída coloca los estados en el mismo orden que las categorías del panel abierto");
             var expand = (Button)window.FindName("DesktopFriendsExpandButton");
             var collapse = (Button)window.FindName("DesktopFriendsCollapseButton");
             double BottomGap(Button button) => panel.ActualHeight - button.TranslatePoint(new Point(0, button.ActualHeight), panel).Y;

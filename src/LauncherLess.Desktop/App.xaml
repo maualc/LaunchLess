@@ -347,8 +347,11 @@
                      AllowsTransparency="True" Focusable="False" StaysOpen="False">
                 <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
                         BorderThickness="1" CornerRadius="3" Padding="4" SnapsToDevicePixels="True">
-                  <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"
-                              KeyboardNavigation.TabNavigation="Cycle" />
+                  <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                Focusable="False">
+                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"
+                                KeyboardNavigation.TabNavigation="Cycle" />
+                  </ScrollViewer>
                 </Border>
               </Popup>
             </Grid>
@@ -374,6 +377,11 @@
       <Style.Triggers>
         <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></Trigger>
       </Style.Triggers>
+    </Style>
+    <Style x:Key="CompactContextMenuItem" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+      <Setter Property="Padding" Value="1,0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="MinHeight" Value="22" />
     </Style>
     <Style x:Key="SidebarGameContextMenuItem" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
       <Setter Property="Padding" Value="4,0" />

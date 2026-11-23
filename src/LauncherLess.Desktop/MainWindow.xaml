@@ -2380,6 +2380,9 @@
                       <CheckBox x:Name="FriendsNotificationsToggle" Content="{loc:Loc Key=FriendsNotifyPlaying}" Checked="FriendsNotifications_Changed" Unchecked="FriendsNotifications_Changed" />
                       <TextBlock Text="{loc:Loc Key=FriendsNotifyPlayingHelp}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="26,4,0,14" />
                       <TextBlock Text="{loc:Loc Key=FriendsPrivacy}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                      <Button Content="{loc:Loc Key=FriendsRestoreHidden}" Click="FriendsRestoreHidden_Click" Style="{StaticResource SecondaryButton}"
+                              HorizontalAlignment="Left" Margin="0,0,0,8"
+                              Visibility="{Binding Friends.HasHiddenFriends, Converter={StaticResource BooleanToVisibility}}" />
                       <Button Content="{loc:Loc Key=FriendsForget}" Click="FriendsForget_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" />
                     </StackPanel>
                   </Border>

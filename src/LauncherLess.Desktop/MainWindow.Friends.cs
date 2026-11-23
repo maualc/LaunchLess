@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models.Friends;
+using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Friends;
 using System.Diagnostics;
@@ -146,6 +147,9 @@ public partial class MainWindow
             _ = _viewModel.Friends.RefreshAsync();
         });
     }
+
+    private async void FriendsRestoreHidden_Click(object sender, RoutedEventArgs e) =>
+        await RunFriendChangeAsync(() => _viewModel.Friends.RestoreHiddenAsync());
 
     internal void UpdateFriendsActivity()
     {
@@ -371,7 +375,7 @@ public partial class MainWindow
             .OrderBy(other => other.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             var target = other;
-            var item = new MenuItem { Header = other.Name + "  ·  " + string.Join(", ", other.Providers.Select(Services.Friends.FriendProviders.DisplayName)) };
+            var item = new CompactMenuItem(other.Name + "  ·  " + string.Join(", ", other.Providers.Select(FriendProviders.DisplayName)), "\uE77B");
             item.Click += async (_, _) =>
             {
                 FriendDetailPopup.IsOpen = false;
@@ -387,52 +391,64 @@ public partial class MainWindow
     {
         if (sender is not FrameworkElement { Tag: FriendEntry friend } row || row.ContextMenu is not { } menu) { e.Handled = true; return; }
         menu.Items.Clear();
-        menu.Items.Add(FriendMenuItem(friend.HasNickname ? "FriendsChangeNickname" : "FriendsSetNickname", () => _ = EditFriendNicknameAsync(friend)));
+        menu.Items.Add(FriendMenuItem(friend.HasNickname ? "FriendsChangeNickname" : "FriendsSetNickname", "\uE70F", () => _ = EditFriendNicknameAsync(friend)));
         if (friend.HasNickname)
-            menu.Items.Add(FriendMenuItem("FriendsRemoveNickname", () => _ = RunFriendChangeAsync(() => _viewModel.Friends.SetNicknameAsync(friend.PersonId, null))));
+            menu.Items.Add(FriendMenuItem("FriendsRemoveNickname", "\uE711", () => _ = RunFriendChangeAsync(() => _viewModel.Friends.SetNicknameAsync(friend.PersonId, null))));
         menu.Items.Add(FriendMenuItem(friend.IsFavorite ? "FriendsRemoveFavorite" : "FriendsAddFavorite",
+            friend.IsFavorite ? "\uE735" : "\uE734",
             () => _ = RunFriendChangeAsync(() => _viewModel.Friends.SetFavoriteAsync(friend.PersonId, !friend.IsFavorite))));
         if (friend.LinkedGameId is { } gameId && _viewModel.FindLibraryGame(gameId) is { } game)
         {
-            var open = new MenuItem { Header = LocalizationService.FormatKey("FriendsOpenGame", game.Title) };
+            var open = new CompactMenuItem(LocalizationService.FormatKey("FriendsOpenGame", game.Title), "\uE7FC");
             open.Click += (_, _) => OpenFriendGame(gameId);
             menu.Items.Add(open);
         }
-        menu.Items.Add(new Separator());
+        if (friend.Accounts.Any(account => account.ChatUri is not null || account.ProfileUri is not null))
+            menu.Items.Add(new Separator { Style = (Style)FindResource("ContextMenuSeparator") });
         foreach (var account in friend.Accounts)
         {
             if (account.ChatUri is not null)
             {
-                var item = new MenuItem { Header = LocalizationService.FormatKey("FriendsOpenChatOn", account.ProviderName) };
+                var item = new CompactMenuItem(LocalizationService.FormatKey("FriendsOpenChatOn", account.ProviderName), "\uE8BD");
                 item.Click += (_, _) => OpenFriendChat(account);
                 menu.Items.Add(item);
             }
             if (account.ProfileUri is { } profile)
             {
-                var item = new MenuItem { Header = LocalizationService.FormatKey("FriendsOpenProfile", account.ProviderName) };
+                var item = new CompactMenuItem(LocalizationService.FormatKey("FriendsOpenProfile", account.ProviderName), "\uE77B");
                 item.Click += (_, _) => OpenFriendAddress(profile);
                 menu.Items.Add(item);
             }
         }
         if (_viewModel.Friends.TotalCount > 1)
         {
-            menu.Items.Add(new Separator());
-            var join = new MenuItem { Header = LocalizationService.TranslateKey("FriendsJoinWith") };
+            menu.Items.Add(new Separator { Style = (Style)FindResource("ContextMenuSeparator") });
+            var join = new CompactMenuItem(LocalizationService.TranslateKey("FriendsJoinWith"), "\uE71B");
             AddFriendJoinItems(join.Items, friend);
             menu.Items.Add(join);
         }
         if (friend.HasSeveralAccounts)
             foreach (var account in friend.Accounts)
             {
-                var separate = new MenuItem { Header = LocalizationService.FormatKey("FriendsSeparate", account.ProviderName) };
+                var separate = new CompactMenuItem(LocalizationService.FormatKey("FriendsSeparate", account.ProviderName), "\uE8D8");
                 separate.Click += async (_, _) => await RunFriendChangeAsync(() => _viewModel.Friends.SeparateAsync(account.AccountId));
                 menu.Items.Add(separate);
             }
+        menu.Items.Add(new Separator { Style = (Style)FindResource("ContextMenuSeparator") });
+        menu.Items.Add(FriendMenuItem("FriendsHideFromList", "\uE738", () => _ = HideFriendAsync(friend)));
     }
 
-    private static MenuItem FriendMenuItem(string key, Action action)
+    private async Task HideFriendAsync(FriendEntry friend)
     {
-        var item = new MenuItem { Header = LocalizationService.TranslateKey(key) };
+        if (!DialogService.Confirm(this, LocalizationService.FormatKey("FriendsHideConfirm", friend.Name),
+            LocalizationService.TranslateKey("FriendsTitle"), LocalizationService.TranslateKey("FriendsHideAction"))) return;
+        FriendDetailPopup.IsOpen = false;
+        await RunFriendChangeAsync(() => _viewModel.Friends.HideAsync(friend.PersonId));
+    }
+
+    private static MenuItem FriendMenuItem(string key, string glyph, Action action)
+    {
+        var item = new CompactMenuItem(LocalizationService.TranslateKey(key), glyph);
         item.Click += (_, _) => action();
         return item;
     }

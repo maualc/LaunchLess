@@ -5178,4 +5178,11 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="CapturesImageUnavailable" xml:space="preserve"><value>No se pudo cargar esta captura.</value></data>
   <data name="T_509b4a1a06fb1190096f" xml:space="preserve"><value>Transición del selector de foco</value></data>
   <data name="T_ecd1f27b499d47f3086d" xml:space="preserve"><value>Desliza el selector de foco entre elementos. Desactívalo para que aparezca directamente en el elemento seleccionado.</value></data>
+  <data name="CapturesChangeGameLink" xml:space="preserve"><value>Cambiar el juego vinculado…</value></data>
+  <data name="CapturesRemoveConfirm" xml:space="preserve"><value>¿Quitar esta entrada y su vínculo con el juego del catálogo? El archivo seguirá en el disco y puede reaparecer en el próximo análisis de la carpeta.</value></data>
+  <data name="CapturesExcludeConfirm" xml:space="preserve"><value>¿Excluir este archivo del catálogo y de futuros análisis? El archivo seguirá en el disco.</value></data>
+  <data name="FriendsHideFromList" xml:space="preserve"><value>Quitar de mi lista…</value></data>
+  <data name="FriendsHideAction" xml:space="preserve"><value>Quitar de mi lista</value></data>
+  <data name="FriendsHideConfirm" xml:space="preserve"><value>¿Quitar a {0} de tu lista de amigos de LauncherLess? La amistad se mantiene en las plataformas conectadas. Puedes recuperar la entrada en Ajustes → Amigos.</value></data>
+  <data name="FriendsRestoreHidden" xml:space="preserve"><value>Restaurar amigos quitados</value></data>
 </root>
