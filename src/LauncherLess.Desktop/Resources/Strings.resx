@@ -5176,4 +5176,6 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="CapturesPreviousItem" xml:space="preserve"><value>Previous capture</value></data>
   <data name="CapturesNextItem" xml:space="preserve"><value>Next capture</value></data>
   <data name="CapturesImageUnavailable" xml:space="preserve"><value>This screenshot could not be loaded.</value></data>
+  <data name="T_509b4a1a06fb1190096f" xml:space="preserve"><value>Focus selector transition</value></data>
+  <data name="T_ecd1f27b499d47f3086d" xml:space="preserve"><value>Glide the focus selector between items. Turn it off so it appears directly on the selected item.</value></data>
 </root>

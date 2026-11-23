@@ -550,6 +550,7 @@ public partial class MainWindow : Window
             ConsoleBoldTextToggle.IsChecked = _consoleAccessibilitySettings.BoldText;
             ConsoleHighContrastToggle.IsChecked = _consoleAccessibilitySettings.HighContrast;
             ConsoleStrongFocusToggle.IsChecked = _consoleAccessibilitySettings.StrongFocus;
+            ConsoleFocusTransitionToggle.IsChecked = _consoleAccessibilitySettings.FocusTransition;
             ConsoleFocusCoverZoomToggle.IsChecked = _consoleAccessibilitySettings.FocusCoverZoom;
             ConsoleAnimateBackgroundToggle.IsChecked = _consoleAccessibilitySettings.AnimateBackground;
             ConsoleEntryAnimationToggle.IsChecked = _consoleAccessibilitySettings.EntryAnimation;
@@ -1332,6 +1333,7 @@ public partial class MainWindow : Window
             nameof(ConsoleBoldTextToggle) => ConsoleAccessibilitySettings.BoldTextKey,
             nameof(ConsoleHighContrastToggle) => ConsoleAccessibilitySettings.HighContrastKey,
             nameof(ConsoleStrongFocusToggle) => ConsoleAccessibilitySettings.StrongFocusKey,
+            nameof(ConsoleFocusTransitionToggle) => ConsoleAccessibilitySettings.FocusTransitionKey,
             nameof(ConsoleFocusCoverZoomToggle) => ConsoleAccessibilitySettings.FocusCoverZoomKey,
             nameof(ConsoleAnimateBackgroundToggle) => ConsoleAccessibilitySettings.AnimateBackgroundKey,
             nameof(ConsoleEntryAnimationToggle) => ConsoleAccessibilitySettings.EntryAnimationKey,
@@ -1344,6 +1346,7 @@ public partial class MainWindow : Window
             nameof(ConsoleBoldTextToggle) => _consoleAccessibilitySettings with { BoldText = value },
             nameof(ConsoleHighContrastToggle) => _consoleAccessibilitySettings with { HighContrast = value },
             nameof(ConsoleStrongFocusToggle) => _consoleAccessibilitySettings with { StrongFocus = value },
+            nameof(ConsoleFocusTransitionToggle) => _consoleAccessibilitySettings with { FocusTransition = value },
             nameof(ConsoleFocusCoverZoomToggle) => _consoleAccessibilitySettings with { FocusCoverZoom = value },
             nameof(ConsoleAnimateBackgroundToggle) => _consoleAccessibilitySettings with { AnimateBackground = value },
             nameof(ConsoleEntryAnimationToggle) => _consoleAccessibilitySettings with { EntryAnimation = value },
@@ -1872,6 +1875,7 @@ public partial class MainWindow : Window
             ConsoleBoldTextToggle.IsChecked = false;
             ConsoleHighContrastToggle.IsChecked = false;
             ConsoleStrongFocusToggle.IsChecked = false;
+            ConsoleFocusTransitionToggle.IsChecked = true;
             ConsoleReducedMotionToggle.IsChecked = false;
             ConsoleFocusCoverZoomToggle.IsChecked = true;
             ConsoleAnimateBackgroundToggle.IsChecked = true;

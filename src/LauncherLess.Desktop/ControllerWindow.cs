@@ -1025,7 +1025,7 @@ public sealed partial class ControllerWindow : Window
         _storeBackgroundSurface.Visibility = _storeRoot.Visibility;
         _storefrontRoot.Visibility = _screen == "Tiendas" ? Visibility.Visible : Visibility.Collapsed;
         _browserRoot.Visibility = _screen == "Navegador" ? Visibility.Visible : Visibility.Collapsed;
-        _consoleFocus.Visibility = Visibility.Collapsed;
+        HideConsoleFocus();
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
         foreach (var (name, button) in _navButtons)
         {

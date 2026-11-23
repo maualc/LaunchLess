@@ -966,7 +966,7 @@ public sealed partial class ControllerWindow
         _achievementPage = true;
         ApplyConsoleShellPresentation();
         ClearBindings();
-        _consoleFocus.Visibility = Visibility.Collapsed;
+        HideConsoleFocus();
         _body.Children.Clear();
         _bodyScroll.Visibility = Visibility.Collapsed;
         _achievementSurface.Children.Clear();

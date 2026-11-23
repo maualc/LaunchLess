@@ -22,6 +22,7 @@ internal sealed record ControllerAppearancePreferences(
     bool EntryAnimation,
     string FocusStyle,
     string FocusColor,
+    bool FocusTransition,
     string NavigationOrder)
 {
     public const string NavigationOrderPreference = "controller.navigation.order";
@@ -47,6 +48,7 @@ internal sealed record ControllerAppearancePreferences(
         ["controller.entryAnimation"] = EntryAnimation ? "true" : "false",
         [ConsoleAccessibilitySettings.FocusStyleKey] = FocusStyle,
         [ConsoleAccessibilitySettings.FocusColorKey] = FocusColor,
+        [ConsoleAccessibilitySettings.FocusTransitionKey] = FocusTransition ? "true" : "false",
         [NavigationOrderPreference] = NavigationOrder
     };
 }

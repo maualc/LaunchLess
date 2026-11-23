@@ -669,6 +669,12 @@ public sealed partial class ControllerWindow
             "ColorFocus", [("white", "Blanco"), ("gray", "Gris"), ("accent", "Color de énfasis")],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { FocusColor = value })),
             selectedId: current.FocusColor);
+        AddSettingsToggle(page, "focus-transition", "Transición del selector de foco",
+            "Desliza el selector de foco entre elementos. Desactívalo para que aparezca directamente en el elemento seleccionado.",
+            current.FocusTransition, ConsoleAccessibilitySettings.FocusTransitionKey,
+            settings => settings with { FocusTransition = !settings.FocusTransition },
+            value => Task.FromResult(StageControllerAppearance(draft => draft with { FocusTransition = value })),
+            icon: "Focus");
         AddSettingsToggle(page, "animate-background", "Animar fondo",
             "Permite detener el movimiento decorativo sin cambiar las demás transiciones.",
             current.AnimateBackground, ConsoleAccessibilitySettings.AnimateBackgroundKey,
@@ -762,6 +768,7 @@ public sealed partial class ControllerWindow
             _accessibilitySettings.AnimateBackground, _reducedMotion, _accessibilitySettings.EntryAnimation,
             ConsoleAccessibilitySettings.FocusStyleValue(_accessibilitySettings.FocusStyle),
             ConsoleAccessibilitySettings.FocusColorValue(_accessibilitySettings.FocusColor),
+            _accessibilitySettings.FocusTransition,
             ControllerNavigationOrder.Serialize(_navigationOrder));
 
     private bool StageControllerAppearance(Func<ControllerAppearancePreferences, ControllerAppearancePreferences> update,
@@ -797,7 +804,8 @@ public sealed partial class ControllerWindow
             AnimateBackground = value.AnimateBackground,
             EntryAnimation = value.EntryAnimation,
             FocusStyle = ConsoleAccessibilitySettings.ParseFocusStyle(value.FocusStyle),
-            FocusColor = ConsoleAccessibilitySettings.ParseFocusColor(value.FocusColor)
+            FocusColor = ConsoleAccessibilitySettings.ParseFocusColor(value.FocusColor),
+            FocusTransition = value.FocusTransition
         };
         if (updateLocalImage)
         {

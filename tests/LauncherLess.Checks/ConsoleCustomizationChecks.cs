@@ -9,7 +9,7 @@ internal static partial class Program
         var original = new ControllerAppearancePreferences(
             false, "charcoal", "neutral", "white", "game", "ambient", "black-stars",
             "normal", "normal", "normal", "", "1", "0", "0", true, false, true,
-            "frame", "accent", "[\"Inicio\",\"Biblioteca\"]");
+            "frame", "accent", true, "[\"Inicio\",\"Biblioteca\"]");
         var draft = new ControllerAppearanceDraft(original);
         draft.Update(value => value with
         {
@@ -17,17 +17,20 @@ internal static partial class Program
             BackgroundMode = "local",
             BackgroundShading = "strong",
             ReducedMotion = true,
+            FocusTransition = false,
             NavigationOrder = "[\"Biblioteca\",\"Inicio\"]"
         });
         Check(draft.IsDirty && draft.Current.BackgroundMode == "local"
-            && draft.Current.LocalBackgroundPath.EndsWith("background.png", StringComparison.Ordinal),
+            && draft.Current.LocalBackgroundPath.EndsWith("background.png", StringComparison.Ordinal)
+            && !draft.Current.FocusTransition,
             "El borrador conserva una vista previa de todos los campos modificados");
         var saved = draft.Current.ToPreferences();
         Check(saved["controller.background.localImage"].EndsWith("background.png", StringComparison.Ordinal)
             && saved["controller.background.shading"] == "strong"
             && saved["controller.reducedMotion"] == "true"
+            && saved[ConsoleAccessibilitySettings.FocusTransitionKey] == "false"
             && saved[ControllerAppearancePreferences.NavigationOrderPreference] == "[\"Biblioteca\",\"Inicio\"]",
-            "La persistencia incluye fondo, sombreado, movimiento y orden de navegación");
+            "La persistencia incluye fondo, sombreado, movimiento, transición de foco y orden de navegación");
         draft.Cancel();
         Check(!draft.IsDirty && draft.Current == original,
             "Cancelar restaura el conjunto completo de valores del borrador");
@@ -59,8 +62,9 @@ internal static partial class Program
             "Las pantallas de navegación se pueden mover en ambas direcciones");
 
         Check(ProfilePreferencePolicy.IsProfilePreference(ControllerHomeLayoutService.PinnedGamesPreference)
-            && ProfilePreferencePolicy.IsProfilePreference(ControllerAppearancePreferences.NavigationOrderPreference),
-            "Los juegos fijados y el orden de pantallas pertenecen al perfil local");
+            && ProfilePreferencePolicy.IsProfilePreference(ControllerAppearancePreferences.NavigationOrderPreference)
+            && ProfilePreferencePolicy.IsProfilePreference(ConsoleAccessibilitySettings.FocusTransitionKey),
+            "Los juegos fijados, la transición del foco y el orden de pantallas pertenecen al perfil local");
         CheckAppearanceThemes();
     }
 
