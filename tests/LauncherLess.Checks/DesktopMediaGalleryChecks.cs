@@ -102,19 +102,63 @@ internal static partial class Program
                 "Las notas de parche se muestran en un contenedor vertical desplazable para 2 tarjetas a la vez");
 
             var seeAllButton = VisualDescendants<Button>(content).Single(btn => btn.Name == "DesktopGameSeeAllAchievementsButton");
-            var achievementsExpander = VisualDescendants<Expander>(content).Single(exp => exp.Name == "DesktopGameAllAchievementsExpander");
             var achievementsTiles = VisualDescendants<Grid>(content).Single(g => g.Name == "DesktopAchievementTilesRow");
             var achievementsProgress = VisualDescendants<StackPanel>(content).Single(sp => sp.Name == "DesktopAchievementProgressBlock");
             var achievementsStack = (StackPanel)achievementsTiles.Parent;
             Check(achievementsStack.Children.IndexOf(achievementsTiles) < achievementsStack.Children.IndexOf(achievementsProgress),
                 "La barra de progreso de logros aparece debajo de la fila de iconos y Ver todos");
-            Check(!achievementsExpander.IsExpanded, "La lista completa de logros empieza plegada");
+            Check(!VisualDescendants<Expander>(content).Any(exp => exp.Name == "DesktopGameAllAchievementsExpander"),
+                "See all replaces the inline achievements expander");
+            var achievement = new LauncherLess.Desktop.Models.GameAchievement("test-achievement", "Achievement fixture", "", null,
+                true, null, false, RarityPercent: 19.5);
+            vm.VisibleAchievements.Add(achievement);
+            var achievementsOpened = false;
+            var rarityToggleWorked = false;
+            var backgroundBlurred = false;
+            var tabSkipsAchievementsScroll = false;
+            var closeAchievements = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+            closeAchievements.Tick += (_, _) =>
+            {
+                closeAchievements.Stop();
+                var dialog = Application.Current.Windows.OfType<DesktopAchievementsWindow>()
+                    .SingleOrDefault(candidate => ReferenceEquals(candidate.Owner, window));
+                if (dialog is null) return;
+                try
+                {
+                    var scroll = VisualDescendants<ScrollViewer>(dialog).FirstOrDefault();
+                    achievementsOpened = scroll is not null;
+                    var close = (Button)dialog.FindName("CloseButton");
+                    close.Focus();
+                    tabSkipsAchievementsScroll = scroll is { IsTabStop: false }
+                        && close.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next))
+                        && System.Windows.Input.Keyboard.FocusedElement is Control next && next is not ScrollViewer
+                        && !ReferenceEquals(next, close);
+                    backgroundBlurred = (window.Content as UIElement)?.Effect is System.Windows.Media.Effects.BlurEffect;
+                    var label = VisualDescendants<TextBlock>(dialog).FirstOrDefault(element => element.Text == achievement.GlobalUnlockPercentageLabel);
+                    var hiddenInitially = label is { IsVisible: false };
+                    dialog.GlobalStatsToggle.IsChecked = true;
+                    dialog.UpdateLayout();
+                    var shown = label is { IsVisible: true };
+                    dialog.GlobalStatsToggle.IsChecked = false;
+                    dialog.UpdateLayout();
+                    rarityToggleWorked = hiddenInitially && shown && label is { IsVisible: false };
+                }
+                finally { dialog.Close(); }
+            };
+            var originalEffect = (window.Content as UIElement)?.Effect;
+            closeAchievements.Start();
             seeAllButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, seeAllButton));
-            Check(achievementsExpander.IsExpanded, "Al pulsar Ver todos se despliega la lista completa de logros");
-            seeAllButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, seeAllButton));
+            vm.VisibleAchievements.Remove(achievement);
+            Check(achievementsOpened, "See all opens the scrollable achievements dialog");
+            Check(tabSkipsAchievementsScroll, "Tab skips the achievements scroll container and focuses a control");
+            Check(rarityToggleWorked, "The switch shows and hides the global unlock percentage");
+            Check(backgroundBlurred && ReferenceEquals((window.Content as UIElement)?.Effect, originalEffect),
+                "The game details are blurred only while the dialog is open");
 
             var stickyBar = (Border)window.FindName("DesktopGameStickyBar");
             var detailScroll = (ScrollViewer)window.FindName("SelectedGameScroll");
+            Check(!detailScroll.IsTabStop && !((TabControl)window.FindName("MainPages")).IsTabStop,
+                "Tab skips the Desktop page containers");
             var scrollTopButton = (Button)window.FindName("DesktopGameScrollTopButton");
             Check(stickyBar.Visibility == Visibility.Collapsed, "La barra superior fija está oculta al inicio de la ficha");
             descriptionFallback.Text = string.Join("\n\n", Enumerable.Repeat("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.", 40));

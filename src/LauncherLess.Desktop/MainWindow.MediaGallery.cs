@@ -315,7 +315,7 @@ public partial class MainWindow
             image.Source = null;
             if (opener is FrameworkElement element && element.IsVisible && element.IsEnabled)
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => element.Focus()));
-            else Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => SelectedGameScroll.Focus()));
+            else Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => FindMediaGalleryControl<Button>("DesktopGameReturnButton")?.Focus()));
         };
         viewer.Loaded += (_, _) =>
         {

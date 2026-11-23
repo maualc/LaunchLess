@@ -5220,4 +5220,6 @@ Original files will remain in place. Automatic backups turn off if this was the 
 ({0})</value></data>
   <data name="DesktopGameSeeAllAchievementsShort" xml:space="preserve"><value>See all</value></data>
   <data name="DesktopGameScrollToTop" xml:space="preserve"><value>Scroll to top</value></data>
+  <data name="DesktopAchievementsClose" xml:space="preserve"><value>Close achievements</value></data>
+  <data name="DesktopAchievementsGlobalStats" xml:space="preserve"><value>Show global unlock percentages</value></data>
 </root>

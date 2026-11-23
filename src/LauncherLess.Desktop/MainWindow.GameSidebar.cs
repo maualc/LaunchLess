@@ -264,10 +264,29 @@ public partial class MainWindow
         await LoadDesktopFriendHistoryAsync(game, appId, append: true);
     }
 
+    private void DesktopAchievementTilesRow_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_viewModel is null || e.NewSize.Width <= 0) return;
+        _viewModel.DesktopAchievementPreviewCount = WindowState == WindowState.Maximized
+            ? 8 : Math.Clamp((int)((e.NewSize.Width - 62) / 48), 4, 8);
+    }
+
     private void DesktopGameSeeAllAchievements_Click(object sender, RoutedEventArgs e)
     {
-        if (FindMediaGalleryControl<Expander>("DesktopGameAllAchievementsExpander") is not { } expander) return;
-        expander.IsExpanded = !expander.IsExpanded;
-        if (expander.IsExpanded) expander.BringIntoView();
+        if (_viewModel.SelectedGame is null || sender is not Button opener) return;
+        var dialog = new DesktopAchievementsWindow(this, _viewModel);
+        if (Content is UIElement background)
+        {
+            var previousEffect = background.Effect;
+            background.SetCurrentValue(UIElement.EffectProperty, new System.Windows.Media.Effects.BlurEffect
+            {
+                Radius = 16,
+                RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance
+            });
+            try { dialog.ShowDialog(); }
+            finally { background.SetCurrentValue(UIElement.EffectProperty, previousEffect); }
+        }
+        else dialog.ShowDialog();
+        opener.Focus();
     }
 }

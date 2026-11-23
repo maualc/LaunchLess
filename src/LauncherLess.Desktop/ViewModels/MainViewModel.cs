@@ -250,11 +250,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ActivityGameSummary> MostPlayed { get; } = new ResettableObservableCollection<ActivityGameSummary>();
     public ObservableCollection<ActivityBar> ActivityWeeks { get; } = new ResettableObservableCollection<ActivityBar>();
     public ObservableCollection<GameAchievement> SelectedAchievements { get; } = new ResettableObservableCollection<GameAchievement>();
+    private int _desktopAchievementPreviewCount = 4;
+    public int DesktopAchievementPreviewCount
+    {
+        get => _desktopAchievementPreviewCount;
+        set
+        {
+            if (_desktopAchievementPreviewCount == value) return;
+            _desktopAchievementPreviewCount = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(DesktopAchievementPreview));
+        }
+    }
+
     public IReadOnlyList<GameAchievement> DesktopAchievementPreview =>
         SelectedAchievements
             .OrderByDescending(item => item.IsUnlocked)
             .ThenByDescending(item => item.UnlockedAtUtc)
-            .Take(4)
+            .Take(DesktopAchievementPreviewCount)
             .ToArray();
     public bool HasSelectedAchievements => SelectedAchievements.Count > 0;
     public string DesktopAchievementSeeAllLabel => SelectedAchievements.Count > 0

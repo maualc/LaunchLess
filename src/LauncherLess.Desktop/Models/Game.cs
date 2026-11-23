@@ -266,12 +266,18 @@ public sealed record GameAchievement(
         : "Sin datos");
     public string UnlockedAtLabel => IsUnlocked && UnlockedAtUtc is not null
         ? LocalizationService.Translate("Conseguido") + " " + UnlockedAtUtc.Value.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo(LocalizationService.CurrentCode)) : "";
-    public string MetadataLabel => string.Join(" · ", new[]
+    public string MetadataLabel => FormatMetadata(includeRarity: true);
+    public string MetadataWithoutRarityLabel => FormatMetadata(includeRarity: false);
+    public string? GlobalUnlockPercentageLabel => RarityPercent is >= 0 and <= 100
+        ? (RarityPercent.Value / 100d).ToString("0.#%", System.Globalization.CultureInfo.CurrentCulture)
+        : null;
+
+    private string FormatMetadata(bool includeRarity) => string.Join(" · ", new[]
         {
             ExperiencePoints is > 0 ? $"{ExperiencePoints} XP" : null,
             ScoreValue is > 0 && !string.IsNullOrWhiteSpace(ScoreUnit) ? $"{ScoreValue} {ScoreUnit}" : null,
             string.IsNullOrWhiteSpace(Tier) ? null : Tier,
-            RarityPercent is >= 0 and <= 100 ? $"{RarityPercent.Value.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)} {LocalizationService.Translate("de jugadores")}" : null
+            includeRarity && RarityPercent is >= 0 and <= 100 ? $"{RarityPercent.Value.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)} {LocalizationService.Translate("de jugadores")}" : null
         }.Where(value => value is not null));
     public string DetailLabel => string.Join(" · ", new[]
         { string.IsNullOrWhiteSpace(UnlockedAtLabel) ? null : UnlockedAtLabel, string.IsNullOrWhiteSpace(MetadataLabel) ? null : MetadataLabel }

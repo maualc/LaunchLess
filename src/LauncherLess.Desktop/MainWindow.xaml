@@ -1008,7 +1008,7 @@
                               PreviewMouseLeftButtonDown="SidebarCategory_PreviewMouseLeftButtonDown"
                               DragOver="SidebarCategory_DragOver" DragLeave="SidebarCategory_DragLeave" Drop="SidebarCategory_Drop"
                               ContextMenuOpening="SidebarCategory_ContextMenuOpening">
-                      <DockPanel Margin="7,0,12,0">
+                      <DockPanel Margin="7,0,0,0">
                         <TextBlock Text="{Binding Count}" DockPanel.Dock="Right" Foreground="{DynamicResource MutedBrush}" Margin="10,0,0,0" />
                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                       </DockPanel>
@@ -1376,7 +1376,7 @@
         </StackPanel>
       </Border>
     </Popup>
-    <TabControl x:Name="MainPages" Grid.Column="1" Foreground="{DynamicResource TextBrush}" SelectedIndex="{Binding SelectedPageIndex}" SelectionChanged="MainPages_SelectionChanged">
+    <TabControl x:Name="MainPages" Grid.Column="1" Focusable="False" IsTabStop="False" Foreground="{DynamicResource TextBrush}" SelectedIndex="{Binding SelectedPageIndex}" SelectionChanged="MainPages_SelectionChanged">
       <TabControl.Template><ControlTemplate TargetType="TabControl"><ContentPresenter ContentSource="SelectedContent" TextElement.Foreground="{TemplateBinding Foreground}" /></ControlTemplate></TabControl.Template>
       <TabItem>
         <Grid>
@@ -1511,7 +1511,7 @@
                                  ImageFailed="SelectedHeroArtworkFailed" TargetUpdated="SelectedHeroArtworkUpdated" />
                           <Border Background="{Binding DataContext.HeroScrimBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
                           <Border Background="#FF000000" Opacity="{Binding DataContext.SelectedHeroScrimOpacity, RelativeSource={RelativeSource AncestorType=Window}}" />
-                          <Button Content="{loc:Loc Key=T_183b5a7e673384d9c87e}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ShowLibraryHomeCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="24" />
+                          <Button x:Name="DesktopGameReturnButton" Content="{loc:Loc Key=T_183b5a7e673384d9c87e}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ShowLibraryHomeCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="24" />
                           <StackPanel VerticalAlignment="Bottom" Margin="30,0,30,25">
                             <Grid Width="520" MinHeight="76" HorizontalAlignment="Left">
                               <Image Source="{Binding LogoSource, Converter={StaticResource FileImage}, ConverterParameter=600}" MaxWidth="520" MaxHeight="76" HorizontalAlignment="Left" Stretch="Uniform"
@@ -1651,15 +1651,15 @@
                                          Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
                               <TextBlock Text="{loc:Loc Key=T_469f68b5b6d652874677}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </DockPanel>
-                            <Grid x:Name="DesktopAchievementTilesRow"
+                            <Grid x:Name="DesktopAchievementTilesRow" SizeChanged="DesktopAchievementTilesRow_SizeChanged"
                                   Visibility="{Binding DataContext.HasSelectedAchievements, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}">
                               <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="4*" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="62" />
                               </Grid.ColumnDefinitions>
                               <ItemsControl x:Name="DesktopAchievementPreviewList" ItemsSource="{Binding DataContext.DesktopAchievementPreview, RelativeSource={RelativeSource AncestorType=Window}}" Focusable="False">
                                 <ItemsControl.ItemsPanel>
-                                  <ItemsPanelTemplate><UniformGrid Columns="4" Rows="1" /></ItemsPanelTemplate>
+                                  <ItemsPanelTemplate><UniformGrid Columns="{Binding DataContext.DesktopAchievementPreviewCount, RelativeSource={RelativeSource AncestorType=Window}}" Rows="1" /></ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                   <DataTemplate>
@@ -1712,68 +1712,6 @@
                               <TextBlock Text="{Binding DataContext.SelectedAchievementProgressLabel, RelativeSource={RelativeSource AncestorType=Window}}"
                                          Foreground="{DynamicResource MutedBrush}" FontSize="11.5" Margin="0,5,0,0" />
                             </StackPanel>
-                            <Expander x:Name="DesktopGameAllAchievementsExpander" Header="{loc:Loc Key=DesktopGameAllAchievements}" Margin="0,10,0,0">
-                              <Grid Margin="3,13,3,3">
-                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                            <Grid>
-                              <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                              <StackPanel>
-                                <TextBlock Text="{Binding DataContext.SelectedAchievementCountLabel, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="SemiBold" />
-                                <ProgressBar Value="{Binding DataContext.SelectedAchievementProgress, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
-                                             Maximum="1" Height="5" Margin="0,9,20,0" Background="{DynamicResource RaisedBrush}"
-                                             Foreground="{DynamicResource AccentBrush}"
-                                             Visibility="{Binding DataContext.HasVerifiedAchievementProgress, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
-                                <TextBlock Text="{Binding DataContext.SelectedAchievementProgressLabel, RelativeSource={RelativeSource AncestorType=Window}}"
-                                           Foreground="{DynamicResource AccentBrush}" FontSize="11" Margin="0,5,0,0" Visibility="{Binding DataContext.ShowDetailAchievements, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
-                                <TextBlock Text="{Binding DataContext.SelectedPlatinumLabel, RelativeSource={RelativeSource AncestorType=Window}}"
-                                           Foreground="{DynamicResource AccentBrush}" FontSize="11" Margin="0,7,0,0" />
-                                <TextBlock Text="{Binding DataContext.SelectedAchievementAccountLabel, RelativeSource={RelativeSource AncestorType=Window}}"
-                                           Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,5,12,0" />
-                                <TextBlock Text="{Binding DataContext.SelectedAchievementStatus, RelativeSource={RelativeSource AncestorType=Window}}"
-                                           Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,5,12,0" TextWrapping="Wrap" />
-                              </StackPanel>
-                              <Button Grid.Column="1" Style="{StaticResource SecondaryButton}"
-                                      VerticalAlignment="Top"
-                                      Command="{Binding DataContext.SyncAchievementsCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                      Content="{Binding DataContext.SelectedAchievementProviderLabel, RelativeSource={RelativeSource AncestorType=Window}}"
-                                      Visibility="{Binding DataContext.CanSyncSelectedCopy, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
-                            </Grid>
-                            <WrapPanel Grid.Row="1" Margin="0,12,0,0">
-                              <ComboBox Width="130" Margin="0,0,8,0" ItemsSource="{Binding DataContext.AchievementFilters, RelativeSource={RelativeSource AncestorType=Window}}"
-                                        DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding DataContext.SelectedAchievementFilter, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" />
-                              <TextBox MinWidth="100" Margin="0,0,8,0" VerticalContentAlignment="Center" ToolTip="{loc:Loc Key=T_40d19b52d5d6885c6ce6}"
-                                       Text="{Binding DataContext.SelectedAchievementSearchText, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" />
-                              <ComboBox  Width="135" ItemsSource="{Binding DataContext.AchievementSortOptions, RelativeSource={RelativeSource AncestorType=Window}}"
-                                        DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding DataContext.SelectedAchievementSort, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" />
-                            </WrapPanel>
-                            <Border Grid.Row="3" Margin="0,14,0,0">
-                              <ItemsControl ItemsSource="{Binding DataContext.VisibleAchievements, RelativeSource={RelativeSource AncestorType=Window}}">
-                                <ItemsControl.ItemTemplate>
-                                  <DataTemplate DataType="{x:Type models:GameAchievement}">
-                                    <Grid Margin="0,0,0,9">
-                                      <Grid.ColumnDefinitions><ColumnDefinition Width="58" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                      <Border Width="48" Height="48" CornerRadius="4" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" VerticalAlignment="Top">
-                                        <Image Source="{Binding IconUrl, Converter={StaticResource FileImage}}" Stretch="UniformToFill" />
-                                      </Border>
-                                      <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Bottom"
-                                               HorizontalAlignment="Right" Margin="0,0,1,1"
-                                               Visibility="{Binding IsUnlocked, Converter={StaticResource BooleanToVisibility}}" />
-                                      <StackPanel Grid.Column="1" Margin="5,0,0,0">
-                                        <TextBlock Text="{Binding Name}" FontSize="14" TextWrapping="Wrap" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding Description}" Foreground="{DynamicResource MutedBrush}" FontSize="12"
-                                                   TextWrapping="Wrap" Margin="0,3,0,0" />
-                                        <TextBlock Text="{Binding DetailLabel}" Foreground="{DynamicResource AccentBrush}" FontSize="12"
-                                                   TextWrapping="Wrap" Margin="0,3,0,0" />
-                                      </StackPanel>
-                                      <TextBlock Grid.Column="2" Text="{Binding StateLabel}" Foreground="{DynamicResource MutedBrush}"
-                                                 FontSize="12" VerticalAlignment="Top" Margin="6,2,0,0" />
-                                    </Grid>
-                                  </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                              </ItemsControl>
-                            </Border>
-                          </Grid>
-                        </Expander>
                           </StackPanel>
                         </Border>
                         <TextBlock Text="{loc:Loc Key=DesktopGameMediaHeading}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" />
