@@ -27,6 +27,7 @@ public sealed class YouTubeTrailerEmbedService : IDisposable
     private Border? _host;
     private CancellationTokenSource? _startup;
     private bool _disposed;
+    private IDisposable? _previewAudioSuspension;
 
     public YouTubeTrailerEmbedService(LibraryStore store, MediaPolicyService policy, string dataDirectory,
         HttpClient? httpClient = null)
@@ -131,6 +132,7 @@ public sealed class YouTubeTrailerEmbedService : IDisposable
             await view.EnsureCoreWebView2Async(environment).WaitAsync(TimeSpan.FromSeconds(20), startup.Token);
             startup.Token.ThrowIfCancellationRequested();
             var core = view.CoreWebView2 ?? throw new InvalidOperationException("WebView2 did not initialize the YouTube player.");
+            core.IsMuted = muted;
             core.Settings.IsGeneralAutofillEnabled = false;
             core.Settings.IsPasswordAutosaveEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
@@ -159,6 +161,40 @@ public sealed class YouTubeTrailerEmbedService : IDisposable
         }
     }
 
+    internal async Task<bool> EnablePreviewAudioAsync(Border host, AudioPlaybackCoordinator audio)
+    {
+        if (!ReferenceEquals(_host, host) || _view?.CoreWebView2 is not { } core) return false;
+        var view = _view;
+        try
+        {
+            // The embed starts muted for autoplay. Unmute its player before opening the WebView's audio.
+            var result = await core.ExecuteScriptAsync("""
+                (() => {
+                    const player = document.getElementById('movie_player');
+                    if (typeof player?.unMute !== 'function') return false;
+                    player.unMute();
+                    return !player.isMuted();
+                })()
+                """);
+            if (result != "true" || !ReferenceEquals(_view, view) || !host.IsVisible) return false;
+            core.IsMuted = false;
+            _previewAudioSuspension ??= audio.SuspendForVideo();
+            return true;
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            return false;
+        }
+    }
+
+    internal void MutePreviewAudio(Border host)
+    {
+        if (!ReferenceEquals(_host, host)) return;
+        if (_view?.CoreWebView2 is { } core) core.IsMuted = true;
+        _previewAudioSuspension?.Dispose();
+        _previewAudioSuspension = null;
+    }
+
     public void Stop()
     {
         var startup = _startup;
@@ -168,9 +204,16 @@ public sealed class YouTubeTrailerEmbedService : IDisposable
         var host = _host;
         _view = null;
         _host = null;
-        if (view is null) return;
-        if (view.Dispatcher.CheckAccess()) RemoveView(view, host);
-        else view.Dispatcher.BeginInvoke(new Action(() => RemoveView(view, host)));
+        var audioSuspension = _previewAudioSuspension;
+        _previewAudioSuspension = null;
+        if (view is null) { audioSuspension?.Dispose(); return; }
+        void Remove()
+        {
+            RemoveView(view, host);
+            audioSuspension?.Dispose();
+        }
+        if (view.Dispatcher.CheckAccess()) Remove();
+        else view.Dispatcher.BeginInvoke(new Action(Remove));
     }
 
     private Task<CoreWebView2Environment> CreateEnvironmentAsync()
