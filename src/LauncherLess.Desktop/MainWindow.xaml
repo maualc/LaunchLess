@@ -2245,7 +2245,7 @@
                                 IsEnabled="{Binding Audio.HasMusicTracks}" />
                       </WrapPanel>
                       <TextBlock Text="{Binding Audio.MusicStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,0" />
-                      <CheckBox Content="{loc:Loc Key=AudioPauseOnFocusTitle}" IsChecked="{Binding Audio.PauseOnFocusLoss, Mode=TwoWay}"
+                      <CheckBox Content="{loc:Loc Key=AudioPauseOnFocusTitle}" IsChecked="{Binding Audio.DesktopPauseOnFocusLoss, Mode=TwoWay}"
                                 ToolTip="{loc:Loc Key=AudioPauseOnFocusDescription}" Margin="0,13,0,0" />
                       <TextBlock Text="{loc:Loc Key=AudioPauseOnFocusDescription}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
                     </StackPanel>

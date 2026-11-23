@@ -22,7 +22,8 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     private const string GameTracksPreference = "audio.music.gameTracks";
     private const string MusicVolumePreference = "audio.music.volume";
     private const string MusicMutedPreference = "audio.music.muted";
-    private const string PauseOnFocusPreference = "audio.music.pauseOnFocusLoss";
+    private const string DesktopPauseOnFocusPreference = "audio.music.desktop.pauseOnFocusLoss";
+    private const string ConsolePauseOnFocusPreference = "audio.music.pauseOnFocusLoss";
     private const string UiSoundsEnabledPreference = "audio.ui.enabled";
     private const string UiSoundsVolumePreference = "audio.ui.volume";
     private const string AmbientEnabledPreference = "audio.ambient.enabled";
@@ -49,7 +50,8 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     private double _uiSoundVolume = DefaultUiSoundVolume;
     private bool _isMuted;
     private bool _isPlaying;
-    private bool _pauseOnFocusLoss = true;
+    private bool _desktopPauseOnFocusLoss;
+    private bool _consolePauseOnFocusLoss = true;
     private bool _applicationFocused = true;
     private bool _uiSoundsEnabled = true;
     private bool _playWhenOpened;
@@ -161,23 +163,43 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             ScheduleVolumeSave(UiSoundsVolumePreference, normalized.ToString("0", System.Globalization.CultureInfo.InvariantCulture), uiSound: true);
         }
     }
-    public bool PauseOnFocusLoss
+    public bool DesktopPauseOnFocusLoss
     {
-        get => _pauseOnFocusLoss;
+        get => _desktopPauseOnFocusLoss;
         set
         {
-            if (_pauseOnFocusLoss == value) return;
-            _pauseOnFocusLoss = value;
+            if (_desktopPauseOnFocusLoss == value) return;
+            _desktopPauseOnFocusLoss = value;
             OnPropertyChanged();
-            _ = SavePreferenceAsync(PauseOnFocusPreference, value ? "true" : "false");
-            if (value)
-            {
-                if (_applicationFocusProbe is { } probe && !probe()) _applicationFocused = false;
-                if (!_applicationFocused) BeginInterruption(AudioInterruptionReason.FocusLoss, stop: false);
-            }
-            else EndInterruption(AudioInterruptionReason.FocusLoss);
-            UpdateFocusWatchTimer();
+            _ = SavePreferenceAsync(DesktopPauseOnFocusPreference, value ? "true" : "false");
+            if (!_consoleActive) UpdateFocusInterruption();
         }
+    }
+
+    public bool ConsolePauseOnFocusLoss
+    {
+        get => _consolePauseOnFocusLoss;
+        set
+        {
+            if (_consolePauseOnFocusLoss == value) return;
+            _consolePauseOnFocusLoss = value;
+            OnPropertyChanged();
+            _ = SavePreferenceAsync(ConsolePauseOnFocusPreference, value ? "true" : "false");
+            if (_consoleActive) UpdateFocusInterruption();
+        }
+    }
+
+    private bool PauseOnFocusLoss => _consoleActive ? ConsolePauseOnFocusLoss : DesktopPauseOnFocusLoss;
+
+    private void UpdateFocusInterruption()
+    {
+        if (_disposed) return;
+        if (_applicationFocusProbe is { } probe) _applicationFocused = probe();
+        if (PauseOnFocusLoss && !_applicationFocused)
+            BeginInterruption(AudioInterruptionReason.FocusLoss, stop: false);
+        else
+            EndInterruption(AudioInterruptionReason.FocusLoss);
+        UpdateFocusWatchTimer();
     }
     public bool UiSoundsEnabled
     {
@@ -240,7 +262,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         var profileId = await _store.GetActiveLocalProfileIdAsync(cancellationToken);
         var preferences = await _store.GetProfilePreferencesAsync(profileId,
             [TracksPreference, GameTracksPreference, MusicVolumePreference, MusicMutedPreference,
-                PauseOnFocusPreference, UiSoundsEnabledPreference, UiSoundsVolumePreference,
+                DesktopPauseOnFocusPreference, ConsolePauseOnFocusPreference, UiSoundsEnabledPreference, UiSoundsVolumePreference,
                 AmbientEnabledPreference, AmbientTrackPreference], cancellationToken);
         string? Read(string key) => preferences.TryGetValue(key, out var value) ? value : null;
         if (loadGeneration != Volatile.Read(ref _profileLoadGeneration)) return;
@@ -273,26 +295,22 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             MusicVolume = ParseVolume(Read(MusicVolumePreference), DefaultMusicVolume);
             UiSoundVolume = ParseVolume(Read(UiSoundsVolumePreference), DefaultUiSoundVolume);
             _isMuted = string.Equals(Read(MusicMutedPreference), "true", StringComparison.OrdinalIgnoreCase);
-            _pauseOnFocusLoss = !string.Equals(Read(PauseOnFocusPreference), "false", StringComparison.OrdinalIgnoreCase);
+            _desktopPauseOnFocusLoss = string.Equals(Read(DesktopPauseOnFocusPreference), "true", StringComparison.OrdinalIgnoreCase);
+            _consolePauseOnFocusLoss = !string.Equals(Read(ConsolePauseOnFocusPreference), "false", StringComparison.OrdinalIgnoreCase);
             _uiSoundsEnabled = !string.Equals(Read(UiSoundsEnabledPreference), "false", StringComparison.OrdinalIgnoreCase);
             _ambientEnabled = !string.Equals(Read(AmbientEnabledPreference), "false", StringComparison.OrdinalIgnoreCase);
             _ambientOption = AmbientMusicCatalog.Resolve(Read(AmbientTrackPreference));
             OnPropertyChanged(nameof(AmbientMusicEnabled));
             OnPropertyChanged(nameof(SelectedAmbientOption));
             OnPropertyChanged(nameof(IsMuted));
-            OnPropertyChanged(nameof(PauseOnFocusLoss));
+            OnPropertyChanged(nameof(DesktopPauseOnFocusLoss));
+            OnPropertyChanged(nameof(ConsolePauseOnFocusLoss));
             OnPropertyChanged(nameof(UiSoundsEnabled));
             OnPropertyChanged(nameof(HasMusicTracks));
             OnPropertyChanged(nameof(SelectedGameMusicLabel));
             OnPropertyChanged(nameof(HasSelectedGameTrack));
             SelectedTrack = MusicTracks.FirstOrDefault();
-            if (_pauseOnFocusLoss)
-            {
-                if (_applicationFocusProbe is { } probe && !probe()) _applicationFocused = false;
-                if (!_applicationFocused) BeginInterruption(AudioInterruptionReason.FocusLoss, stop: false);
-            }
-            else EndInterruption(AudioInterruptionReason.FocusLoss);
-            UpdateFocusWatchTimer();
+            UpdateFocusInterruption();
             if (profileChanged && keepPlaying) PlaySelectedGameOrPlaylist(continuePlaying: true);
             TryAutoStartAmbient();
         }, DispatcherPriority.DataBind, cancellationToken);
@@ -495,6 +513,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             return;
         }
         _consoleActive = true;
+        UpdateFocusInterruption();
         _ = PrepareUiSoundsAsync();
     }
 
@@ -753,6 +772,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         }
         SettleAmbientVolume(immediate: true);
         StopAmbientPlayback();
+        UpdateFocusInterruption();
     }
 
     /// <summary>Lowers the louder start-up level of the ambient music to the user's volume.</summary>

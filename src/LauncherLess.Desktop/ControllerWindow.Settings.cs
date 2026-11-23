@@ -190,9 +190,9 @@ public sealed partial class ControllerWindow
     private void BuildAudioSettings(Panel page)
     {
         AddSettingsToggle(page, "audio-pause-on-focus-loss", "AudioPauseOnFocusTitle", "AudioPauseOnFocusDescription",
-            _vm.Audio.PauseOnFocusLoss, "", settings => settings, async enabled =>
+            _vm.Audio.ConsolePauseOnFocusLoss, "", settings => settings, async enabled =>
             {
-                _vm.Audio.PauseOnFocusLoss = enabled;
+                _vm.Audio.ConsolePauseOnFocusLoss = enabled;
                 return true;
             }, "Pause");
         AddAudioVolumeSlider(page, "audio-music-volume", "AudioVolume", "Sound", nameof(AudioPlaybackCoordinator.MusicVolume));
