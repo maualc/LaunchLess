@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using LauncherLess.Desktop.Presentation;
@@ -14,14 +15,20 @@ public sealed partial class ControllerWindow
     // A focus change counts as moving only right after a direction was pressed; focus set by the screen itself stays silent.
     private static readonly TimeSpan DirectionalSoundWindow = TimeSpan.FromMilliseconds(300);
     private bool _controllerAudioIntegrationInitialized;
+    private HwndSource? _controllerAudioHwndSource;
     private long _lastDirectionalInput;
 
     private void InitializeControllerAudioIntegration()
     {
         if (_controllerAudioIntegrationInitialized) return;
         _controllerAudioIntegrationInitialized = true;
+        _vm.Audio.SetApplicationFocusProbe(ApplicationAudioFocus.IsApplicationFocused);
         Activated += ControllerAudioWindow_Activated;
         Deactivated += ControllerAudioWindow_Deactivated;
+        StateChanged += ControllerAudioWindow_StateChanged;
+        IsVisibleChanged += ControllerAudioWindow_IsVisibleChanged;
+        SourceInitialized += ControllerAudioWindow_SourceInitialized;
+        AttachControllerAudioHwndHook();
         PreviewKeyDown += ControllerAudioWindow_PreviewKeyDown;
         AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(ControllerAudioWindow_Click), true);
         AddHandler(System.Windows.Input.Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler(ControllerAudioWindow_GotKeyboardFocus), true);
@@ -37,6 +44,14 @@ public sealed partial class ControllerWindow
         _controllerAudioIntegrationInitialized = false;
         Activated -= ControllerAudioWindow_Activated;
         Deactivated -= ControllerAudioWindow_Deactivated;
+        StateChanged -= ControllerAudioWindow_StateChanged;
+        IsVisibleChanged -= ControllerAudioWindow_IsVisibleChanged;
+        SourceInitialized -= ControllerAudioWindow_SourceInitialized;
+        if (_controllerAudioHwndSource is not null)
+        {
+            _controllerAudioHwndSource.RemoveHook(ControllerAudioWindow_WndProc);
+            _controllerAudioHwndSource = null;
+        }
         PreviewKeyDown -= ControllerAudioWindow_PreviewKeyDown;
         RemoveHandler(ButtonBase.ClickEvent, new RoutedEventHandler(ControllerAudioWindow_Click));
         RemoveHandler(System.Windows.Input.Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler(ControllerAudioWindow_GotKeyboardFocus));
@@ -44,9 +59,48 @@ public sealed partial class ControllerWindow
         Closed -= ControllerAudioWindow_Closed;
     }
 
+    private void AttachControllerAudioHwndHook()
+    {
+        if (_controllerAudioHwndSource is not null) return;
+        if (PresentationSource.FromVisual(this) is not HwndSource source) return;
+        _controllerAudioHwndSource = source;
+        source.AddHook(ControllerAudioWindow_WndProc);
+    }
+
+    private void ControllerAudioWindow_SourceInitialized(object? sender, EventArgs e) => AttachControllerAudioHwndHook();
+
+    private IntPtr ControllerAudioWindow_WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == ApplicationAudioFocus.WmActivateApp && _controllerAudioIntegrationInitialized)
+        {
+            if (wParam == IntPtr.Zero) _vm.Audio.SetApplicationFocused(false);
+            ScheduleControllerAudioFocusRefresh();
+        }
+        return IntPtr.Zero;
+    }
+
     private void ControllerAudioWindow_Closed(object? sender, EventArgs e) => DisposeControllerAudioIntegration();
     private void ControllerAudioWindow_Activated(object? sender, EventArgs e) => ScheduleControllerAudioFocusRefresh();
-    private void ControllerAudioWindow_Deactivated(object? sender, EventArgs e) => ScheduleControllerAudioFocusRefresh();
+
+    private void ControllerAudioWindow_Deactivated(object? sender, EventArgs e)
+    {
+        if (!ApplicationAudioFocus.IsProcessForeground()) _vm.Audio.SetApplicationFocused(false);
+        ScheduleControllerAudioFocusRefresh();
+    }
+
+    private void ControllerAudioWindow_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Minimized && !ApplicationAudioFocus.IsApplicationFocused())
+            _vm.Audio.SetApplicationFocused(false);
+        ScheduleControllerAudioFocusRefresh();
+    }
+
+    private void ControllerAudioWindow_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!IsVisible && !ApplicationAudioFocus.IsApplicationFocused())
+            _vm.Audio.SetApplicationFocused(false);
+        ScheduleControllerAudioFocusRefresh();
+    }
 
     private void ScheduleControllerAudioFocusRefresh()
     {
@@ -54,8 +108,7 @@ public sealed partial class ControllerWindow
         Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
         {
             if (!_controllerAudioIntegrationInitialized) return;
-            var focused = Application.Current?.Windows.OfType<Window>().Any(window => window.IsVisible && window.IsActive) == true;
-            _vm.Audio.SetApplicationFocused(focused);
+            _vm.Audio.SetApplicationFocused(ApplicationAudioFocus.IsApplicationFocused());
         }));
     }
 

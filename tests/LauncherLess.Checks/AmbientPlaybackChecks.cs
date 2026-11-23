@@ -127,5 +127,33 @@ internal static partial class Program
         audio.StartAmbientWhenReady();
         Check(await AmbientWaitAsync(() => audio.IsPlaying && audio.CurrentTrack is { IsAmbient: true }, TimeSpan.FromSeconds(8)),
             "Al volver a Console la música ambiental arranca de nuevo");
+
+        // focus loss closes the player, blocks spurious reactivation and video-end resume while unfocused, and resumes on real focus return
+        var appFocused = true;
+        audio.SetApplicationFocusProbe(() => appFocused);
+        appFocused = false;
+        audio.SetApplicationFocused(false);
+        Check(!audio.IsPlaying && AmbientField<object?>(audio, "_player") is null,
+            "Al perder foco o minimizar, la música de Console se detiene y cierra el reproductor");
+        audio.SetApplicationFocused(true);
+        Check(!audio.IsPlaying && AmbientField<object?>(audio, "_player") is null,
+            "Una reactivación espuria mientras la app sigue sin foco real no reanuda la música");
+        using (audio.SuspendForVideo()) { }
+        Check(!audio.IsPlaying && AmbientField<object?>(audio, "_player") is null,
+            "Terminar un vídeo en segundo plano mientras la app sigue sin foco no reanuda la música");
+        appFocused = true;
+        audio.SetApplicationFocused(true);
+        Check(await AmbientWaitAsync(() => audio.IsPlaying && AmbientField<object?>(audio, "_player") is not null, TimeSpan.FromSeconds(8)),
+            "Al recuperar el foco real la música ambiental vuelve a sonar");
+
+        // even without an explicit Deactivated event, the focus watchdog stops music if the app is no longer foreground
+        appFocused = false;
+        Check(await AmbientWaitAsync(() => !audio.IsPlaying && AmbientField<object?>(audio, "_player") is null, TimeSpan.FromSeconds(3)),
+            "El vigilante de foco detiene y cierra la música si la app pierde foco sin evento de ventana");
+        appFocused = true;
+        audio.SetApplicationFocused(true);
+        Check(await AmbientWaitAsync(() => audio.IsPlaying && AmbientField<object?>(audio, "_player") is not null, TimeSpan.FromSeconds(8)),
+            "Tras detenerse por el vigilante de foco, la música se reanuda al volver el foco");
+        audio.SetApplicationFocusProbe(null);
     }
 }

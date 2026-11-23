@@ -100,5 +100,17 @@ internal static partial class Program
                 return Math.Abs(incoming * incoming + outgoing * outgoing - 1) < 1e-9;
             }) && AmbientLoop.Gains(double.NaN) == (0, 1) && AmbientLoop.Gains(7) == AmbientLoop.Gains(1),
             "La potencia total del fundido es constante y tolera valores fuera de rango");
+
+        Check(ApplicationAudioFocus.Evaluate(true, 100, 42, 42, foregroundVisible: true, foregroundMinimized: false),
+            "El audio considera la app en foco solo con ventana activa, visible, sin minimizar y en primer plano");
+        Check(!ApplicationAudioFocus.Evaluate(false, 100, 42, 42, foregroundVisible: true, foregroundMinimized: false),
+            "Sin ventana WPF visible, activa y sin minimizar el audio no está en foco");
+        Check(!ApplicationAudioFocus.Evaluate(true, 100, 99, 42, foregroundVisible: true, foregroundMinimized: false),
+            "Si otra aplicación está en primer plano el audio no está en foco");
+        Check(!ApplicationAudioFocus.Evaluate(true, 0, 42, 42, foregroundVisible: true, foregroundMinimized: false),
+            "Sin ventana en primer plano el audio no está en foco");
+        Check(!ApplicationAudioFocus.Evaluate(true, 100, 42, 42, foregroundVisible: true, foregroundMinimized: true)
+            && !ApplicationAudioFocus.Evaluate(true, 100, 42, 42, foregroundVisible: false, foregroundMinimized: false),
+            "Una ventana minimizada u oculta en Win32 no cuenta como foco para la música");
     }
 }
