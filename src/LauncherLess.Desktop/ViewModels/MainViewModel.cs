@@ -343,7 +343,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             }
 
             var preserveCopyId = _selectedGame?.Id == value?.Id ? _selectedCopy?.Id : null;
-            if (_selectedGame?.Id != value?.Id) SelectedGameTabIndex = 0;
             _selectedGame = value;
             Audio.SelectGame(value?.Id);
             YouTubeTrailers.SelectGame(value?.Id);
@@ -1834,8 +1833,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         else if (_displayedAchievementCopyId != gameCopy?.Id || _displayedAchievementLocale != locale)
         {
             Replace(SelectedAchievements, []);
-            OnPropertyChanged(nameof(DesktopAchievementPreview));
             Replace(VisibleAchievements, []);
+            OnPropertyChanged(nameof(DesktopAchievementPreview));
             _selectedAchievementCatalogComplete = false;
             _selectedAchievementProgressComplete = false;
             _selectedAchievementAwards = [];
@@ -1915,8 +1914,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             "name" => filtered.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
             _ => filtered.OrderByDescending(item => item.IsUnlocked).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
         };
-        OnPropertyChanged(nameof(DesktopAchievementPreview));
         Replace(VisibleAchievements, filtered);
+        OnPropertyChanged(nameof(DesktopAchievementPreview));
     }
 
     private async Task LaunchSelectedAsync()

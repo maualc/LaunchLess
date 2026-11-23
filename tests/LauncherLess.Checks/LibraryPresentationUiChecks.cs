@@ -380,8 +380,8 @@ internal static partial class Program
         }
         finally { spanishEditor.Close(); LocalizationService.SetLanguage(previousLanguage); }
         await VerifySavedFilterEditorAsync(window, vm, library);
-        vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id==1)); vm.SelectedGameTabIndex=1;
-        Console.WriteLine("PASS: desktop sidebar, library navigation, activity, selected tabs and individual editor; DPI render matrix.");
+        vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id==1));
+        Console.WriteLine("PASS: desktop sidebar, library navigation, activity, game information and individual editor; DPI render matrix.");
     }
     private static async Task VerifySavedFilterEditorAsync(Window owner, MainViewModel vm, TemporaryLibrary library)
     {

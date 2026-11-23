@@ -109,8 +109,6 @@ public sealed partial class MainViewModel
     }
     private ActivityPeriod _activityPeriod = ActivityPeriod.Year;
     private int _activityGeneration;
-    private int _selectedGameTabIndex;
-    public int SelectedGameTabIndex { get => _selectedGameTabIndex; set { if (_selectedGameTabIndex == value) return; _selectedGameTabIndex = value; OnPropertyChanged(); } }
     public ObservableCollection<SidebarCategory> SidebarCategories { get; } = new ResettableObservableCollection<SidebarCategory>();
     public ObservableCollection<object> SidebarEntries { get; } = new ResettableObservableCollection<object>();
     public IReadOnlyList<LocalizedOption> ActivityPeriodOptions { get; } = Enum.GetValues<ActivityPeriod>()

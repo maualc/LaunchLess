@@ -17,6 +17,29 @@ internal static partial class Program
 {
     private static async Task RunMetadataChecksAsync()
     {
+        const string inlineMarkup = """
+            <p>Before</p><img src="https://shared.akamai.steamstatic.com/example.avif" width="616" onerror="bad()">
+            <video autoplay poster="https://shared.fastly.steamstatic.com/example.webp"><source src="https://shared.fastly.steamstatic.com/example.webm"></video>
+            <script>bad()</script><img src="https://example.com/untrusted"><p>After</p>
+            """;
+        var posters = SteamDescriptionMarkup.Build(inlineMarkup, videos: false);
+        Check(posters.IndexOf("Before", StringComparison.Ordinal) < posters.IndexOf("example.avif", StringComparison.Ordinal)
+            && posters.IndexOf("example.avif", StringComparison.Ordinal) < posters.IndexOf("example.webp", StringComparison.Ordinal)
+            && posters.IndexOf("example.webp", StringComparison.Ordinal) < posters.IndexOf("After", StringComparison.Ordinal)
+            && !posters.Contains("bad()", StringComparison.Ordinal) && !posters.Contains("example.com", StringComparison.Ordinal)
+            && !posters.Contains("width=", StringComparison.Ordinal),
+            "La ficha mantiene el orden de texto e imagenes de Steam y descarta contenido no permitido");
+        var clips = SteamDescriptionMarkup.Build(inlineMarkup, videos: true);
+        Check(clips.Contains("controls muted", StringComparison.Ordinal) && clips.Contains("example.webm", StringComparison.Ordinal)
+            && !clips.Contains("autoplay", StringComparison.Ordinal), "La ficha permite reproducir el clip manualmente");
+        using var playtime = System.Text.Json.JsonDocument.Parse("""
+            {"response":{"games":[{"appid":3241660,"playtime_forever":72},{"appid":570,"playtime_forever":0}]}}
+            """);
+        Check(SteamWebApiClient.ReadFriendPlaytime(playtime, 3241660) == 72
+            && SteamWebApiClient.ReadFriendPlaytime(playtime, 570) == 0
+            && SteamWebApiClient.ReadFriendPlaytime(playtime, 42) is null,
+            "Steam distingue el tiempo comprobado del historial desconocido");
+
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
         await library.SqlAsync("INSERT INTO Games(Title,Platform,ExecutablePath,AddedAtUtc) VALUES('Sample game','Windows','sample.exe','2026-01-01T00:00:00Z');");
