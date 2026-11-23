@@ -3,13 +3,11 @@ using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Media;
 using LauncherLess.Desktop.Services.Metadata;
 using Microsoft.Data.Sqlite;
-using Microsoft.Win32;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
 using System.Net.Http;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -37,8 +35,6 @@ public partial class MainWindow
         _viewModel.DesktopSidebarGames.CollectionChanged += SteamArtworkLibraryChanged;
         _steamArtworkTimer.Tick += SteamArtworkTimer_Tick;
         _mediaGalleryDebounce.Tick += MediaGalleryDebounce_Tick;
-        CurrentMediaGalleryStrip?.Children.Clear();
-        SetMediaGalleryStatus(MediaGalleryLoadState.Empty, 0);
         if (_viewModel.SelectedGame is not null) ScheduleMediaGalleryLoad();
         _steamArtworkTimer.Start();
         InitializePersonalCaptures();
@@ -46,6 +42,7 @@ public partial class MainWindow
 
     private void DisposeMediaGallery()
     {
+        StopDesktopMediaStageTrailer();
         _viewModel.PropertyChanged -= MediaGalleryViewModel_PropertyChanged;
         _viewModel.Games.CollectionChanged -= SteamArtworkLibraryChanged;
         _viewModel.DesktopSidebarGames.CollectionChanged -= SteamArtworkLibraryChanged;
@@ -58,89 +55,12 @@ public partial class MainWindow
         _mediaGalleryService = null;
         DisposePersonalCaptures();
         _desktopGalleryEntries = Array.Empty<GameMediaEntry>();
-        CurrentMediaGalleryStrip?.Children.Clear();
     }
 
     private void MediaGalleryViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is not ("SelectedGame" or "SelectedGameCopy")) return;
         ScheduleMediaGalleryLoad();
-        UpdateMediaGalleryTrailerButton();
-    }
-
-    private void MediaGalleryTrailerButton_Loaded(object sender, RoutedEventArgs e) => UpdateMediaGalleryTrailerButton();
-
-    private void UpdateMediaGalleryTrailerButton()
-    {
-        var enabled = CanUseDesktopSteamTrailer();
-        if (CurrentMediaGalleryTrailerButton is { } playButton) playButton.IsEnabled = enabled;
-        if (CurrentMediaGalleryTrailerCacheButton is { } cacheButton) cacheButton.IsEnabled = enabled;
-    }
-
-    private bool CanUseDesktopSteamTrailer() =>
-        _steamTrailerPlaybackService is not null && _viewModel.SelectedGame is { } game
-        && _viewModel.SelectedGameCopy is not { IsRetired: true }
-        && (_viewModel.SelectedGameCopy?.Store == "Steam" || game.CanUseSteamMediaFallback);
-
-    private async void SteamTrailerPlay_Click(object sender, RoutedEventArgs e)
-    {
-        var game = _viewModel.SelectedGame;
-        var copy = _viewModel.SelectedGameCopy;
-        var service = _steamTrailerPlaybackService;
-        if (game is null || service is null || !CanUseDesktopSteamTrailer()) return;
-        if (sender is Button button) button.IsEnabled = false;
-        try
-        {
-            var started = await service.PlayAsync(game, copy, this, MediaRequestTrigger.Manual, preview: false, _exitCancellation.Token);
-            if (!started)
-                DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerNoResults"),
-                    LocalizationService.TranslateKey("MediaTrailerPlay"), AppDialogButtons.OK, AppDialogKind.Information);
-        }
-        catch (MediaPolicyDeniedException)
-        {
-            if (DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerPolicyPrompt"),
-                    LocalizationService.TranslateKey("MediaTrailerPlay"), AppDialogButtons.YesNo, AppDialogKind.Question) == AppDialogResult.Yes)
-                OpenMediaSettings();
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception)
-        {
-            DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerLoadFailed"),
-                LocalizationService.TranslateKey("MediaTrailerPlay"), AppDialogButtons.OK, AppDialogKind.Warning);
-        }
-        finally { UpdateMediaGalleryTrailerButton(); }
-    }
-
-    private async void SteamTrailerCache_Click(object sender, RoutedEventArgs e)
-    {
-        var game = _viewModel.SelectedGame;
-        var copy = _viewModel.SelectedGameCopy;
-        var service = _steamTrailerPlaybackService;
-        if (game is null || service is null || !CanUseDesktopSteamTrailer()) return;
-        if (sender is Button button) button.IsEnabled = false;
-        try
-        {
-            var asset = await service.DownloadTrailerAsync(game, copy, _exitCancellation.Token);
-            if (asset is null)
-                DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerNoResults"),
-                    LocalizationService.TranslateKey("MediaTrailerDownload"), AppDialogButtons.OK, AppDialogKind.Information);
-            else
-                DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerSavedOffline"),
-                    LocalizationService.TranslateKey("MediaTrailerDownload"), AppDialogButtons.OK, AppDialogKind.Information);
-        }
-        catch (MediaPolicyDeniedException)
-        {
-            if (DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerDownloadPolicyPrompt"),
-                    LocalizationService.TranslateKey("MediaTrailerDownload"), AppDialogButtons.YesNo, AppDialogKind.Question) == AppDialogResult.Yes)
-                OpenMediaSettings();
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception)
-        {
-            DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerDownloadFailed"),
-                LocalizationService.TranslateKey("MediaTrailerDownload"), AppDialogButtons.OK, AppDialogKind.Warning);
-        }
-        finally { UpdateMediaGalleryTrailerButton(); }
     }
 
     private void OpenMediaSettings()
@@ -155,15 +75,8 @@ public partial class MainWindow
         _mediaGalleryDebounce.Stop();
         _mediaGallerySelectionGate.Cancel();
         _desktopGalleryEntries = Array.Empty<GameMediaEntry>();
-        CurrentMediaGalleryStrip?.Children.Clear();
-        var game = _viewModel.SelectedGame;
-        if (game is null)
-        {
-            SetMediaGalleryStatus(MediaGalleryLoadState.Empty, 0);
-            return;
-        }
-        SetMediaGalleryStatus(MediaGalleryLoadState.Empty, 0, loading: true);
-        _mediaGalleryDebounce.Start();
+        ClearDesktopMediaStageScreenshots();
+        if (_viewModel.SelectedGame is not null) _mediaGalleryDebounce.Start();
     }
 
     private async void MediaGalleryDebounce_Tick(object? sender, EventArgs e)
@@ -188,23 +101,23 @@ public partial class MainWindow
         {
             var result = await service.GetCachedAsync(game.Id, cancellationToken);
             if (!IsCurrentGallerySelection(game.Id, cancellationToken)) return;
-            await RenderDesktopGalleryAsync(game.Id, result, cancellationToken);
-
-            if (!tryNetwork) return;
-            var settings = await _viewModel.MediaPolicy.LoadAsync(cancellationToken);
+            var settings = tryNetwork ? await _viewModel.MediaPolicy.LoadAsync(cancellationToken) : null;
             if (!IsCurrentGallerySelection(game.Id, cancellationToken)) return;
-            if (settings.Images.NetworkMode != MediaNetworkMode.OnSelection) return;
+            var willFetchOnline = tryNetwork && settings?.Images.NetworkMode == MediaNetworkMode.OnSelection;
+            await RenderDesktopGalleryAsync(game.Id, result, cancellationToken, loaded: !willFetchOnline);
+
+            if (!willFetchOnline) return;
 
             var online = await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, cancellationToken, preferSteam: true);
             if (!IsCurrentGallerySelection(game.Id, cancellationToken)) return;
-            await RenderDesktopGalleryAsync(game.Id, online, cancellationToken);
+            await RenderDesktopGalleryAsync(game.Id, online, cancellationToken, loaded: true);
             await RefreshSelectedSteamArtworkAsync(game, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception)
         {
-            if (IsCurrentGallerySelection(game.Id, cancellationToken))
-                SetMediaGalleryStatus(MediaGalleryLoadState.RecoverableError, _desktopGalleryEntries.Count);
+            if (IsCurrentGallerySelection(game.Id, cancellationToken) && _desktopGalleryEntries.Count == 0)
+                UpdateDesktopMediaStageScreenshots(game.Id, [], [], loaded: true);
         }
     }
 
@@ -212,7 +125,7 @@ public partial class MainWindow
         _mediaGallerySelectionGate.IsCurrent(gameId, cancellationToken) && !_exitCancellation.IsCancellationRequested
         && _viewModel.SelectedGame?.Id == gameId;
 
-    private async Task RenderDesktopGalleryAsync(long gameId, MediaGalleryLoadResult result, CancellationToken cancellationToken)
+    private async Task RenderDesktopGalleryAsync(long gameId, MediaGalleryLoadResult result, CancellationToken cancellationToken, bool loaded = true)
     {
         var service = _mediaGalleryService;
         if (service is null || _viewModel.SelectedGame?.Id != gameId || cancellationToken.IsCancellationRequested) return;
@@ -237,40 +150,8 @@ public partial class MainWindow
         }
 
         if (!IsCurrentGallerySelection(gameId, cancellationToken)) return;
-        var strip = CurrentMediaGalleryStrip;
-        if (strip is null) return;
-        strip.Children.Clear();
         _desktopGalleryEntries = visible;
-        for (var index = 0; index < visible.Count; index++)
-        {
-            var thumbnail = new Image { Source = thumbnails[index], Stretch = Stretch.UniformToFill, Width = 232, Height = 132 };
-            var frame = new Border { Child = thumbnail, CornerRadius = new CornerRadius(4), ClipToBounds = true,
-                BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 12, 10) };
-            frame.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-            var button = new Button { Content = frame, Padding = new Thickness(4), Margin = new Thickness(0, 0, 12, 12),
-                Width = 246, Height = 146, Tag = index };
-            button.SetResourceReference(Control.StyleProperty, "SecondaryButton");
-            AutomationProperties.SetName(button, LocalizationService.FormatKey("MediaGalleryCounter", index + 1, visible.Count));
-            var capturedIndex = index;
-            button.Click += (_, _) => OpenDesktopGalleryViewer(_desktopGalleryEntries, capturedIndex, button);
-            strip.Children.Add(button);
-        }
-        SetMediaGalleryStatus(result.State, visible.Count);
-    }
-
-    private void SetMediaGalleryStatus(MediaGalleryLoadState state, int count, bool loading = false)
-    {
-        var status = CurrentMediaGalleryStatus;
-        if (status is null) return;
-        if (loading) { status.Text = LocalizationService.Translate("MediaGalleryLoading"); return; }
-        status.Text = state switch
-        {
-            MediaGalleryLoadState.Ready when count > 0 => LocalizationService.FormatKey("MediaGalleryReady", count),
-            MediaGalleryLoadState.Ready or MediaGalleryLoadState.Empty => LocalizationService.Translate("MediaGalleryEmpty"),
-            MediaGalleryLoadState.NoConfirmedSource => LocalizationService.Translate("MediaGalleryNoIdentity"),
-            MediaGalleryLoadState.NetworkRestricted => LocalizationService.Translate("MediaGalleryNetworkRestricted"),
-            _ => LocalizationService.Translate("MediaGalleryError")
-        };
+        UpdateDesktopMediaStageScreenshots(gameId, visible, thumbnails, loaded);
     }
 
     private static BitmapSource? LoadGalleryBitmap(string path, int decodeWidth)
@@ -285,36 +166,6 @@ public partial class MainWindow
         bitmap.EndInit();
         bitmap.Freeze();
         return bitmap;
-    }
-
-    private async void MediaGallerySearch_Click(object sender, RoutedEventArgs e)
-    {
-        var game = _viewModel.SelectedGame;
-        var service = _mediaGalleryService;
-        if (game is null || service is null) return;
-        if (CurrentMediaGallerySearchButton is { } searchButton) searchButton.IsEnabled = false;
-        if (CurrentMediaGalleryAddFilesButton is { } addButton) addButton.IsEnabled = false;
-        SetMediaGalleryStatus(MediaGalleryLoadState.Empty, _desktopGalleryEntries.Count, loading: true);
-        var cancellation = BeginMediaGalleryRequest(game.Id);
-        try
-        {
-            var result = await service.LoadAsync(game, _viewModel.SelectedGameCopy, MediaRequestTrigger.Manual, cancellation, preferSteam: true);
-            if (!IsCurrentGallerySelection(game.Id, cancellation)) return;
-            await RenderDesktopGalleryAsync(game.Id, result, cancellation);
-            await RefreshSelectedSteamArtworkAsync(game, cancellation);
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-        catch (Exception)
-        {
-            if (IsCurrentGallerySelection(game.Id, cancellation))
-                SetMediaGalleryStatus(MediaGalleryLoadState.RecoverableError, _desktopGalleryEntries.Count);
-        }
-        finally
-        {
-            EndMediaGalleryRequest(cancellation);
-            if (CurrentMediaGallerySearchButton is { } restoreSearchButton) restoreSearchButton.IsEnabled = true;
-            if (CurrentMediaGalleryAddFilesButton is { } restoreAddButton) restoreAddButton.IsEnabled = true;
-        }
     }
 
     private async Task RefreshSelectedSteamArtworkAsync(Game game, CancellationToken cancellationToken)
@@ -392,48 +243,10 @@ public partial class MainWindow
         }
     }
 
-    private async void MediaGalleryAddFiles_Click(object sender, RoutedEventArgs e)
-    {
-        var game = _viewModel.SelectedGame;
-        var service = _mediaGalleryService;
-        if (game is null || service is null) return;
-        var picker = new OpenFileDialog
-        {
-            Title = LocalizationService.Translate("MediaGalleryAddFiles"),
-            Filter = "Image files|*.png;*.jpg;*.jpeg;*.bmp;*.gif",
-            Multiselect = true,
-            CheckFileExists = true
-        };
-        if (picker.ShowDialog(this) != true) return;
-
-        if (CurrentMediaGallerySearchButton is { } searchButton) searchButton.IsEnabled = false;
-        if (CurrentMediaGalleryAddFilesButton is { } addButton) addButton.IsEnabled = false;
-        SetMediaGalleryStatus(MediaGalleryLoadState.Empty, _desktopGalleryEntries.Count, loading: true);
-        var cancellation = BeginMediaGalleryRequest(game.Id);
-        try
-        {
-            var result = await service.AddLocalFilesAsync(game.Id, picker.FileNames, cancellation);
-            if (!IsCurrentGallerySelection(game.Id, cancellation)) return;
-            await RenderDesktopGalleryAsync(game.Id, result, cancellation);
-            if (CurrentMediaGalleryStatus is { } status) status.Text = LocalizationService.Translate("MediaGalleryManualAdded");
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-        catch (Exception)
-        {
-            if (IsCurrentGallerySelection(game.Id, cancellation))
-                SetMediaGalleryStatus(MediaGalleryLoadState.RecoverableError, _desktopGalleryEntries.Count);
-        }
-        finally
-        {
-            EndMediaGalleryRequest(cancellation);
-            if (CurrentMediaGallerySearchButton is { } restoreSearchButton) restoreSearchButton.IsEnabled = true;
-            if (CurrentMediaGalleryAddFilesButton is { } restoreAddButton) restoreAddButton.IsEnabled = true;
-        }
-    }
-
     private void OpenDesktopGalleryViewer(IReadOnlyList<GameMediaEntry> entries, int initialIndex, IInputElement opener)
     {
         if (entries.Count == 0 || initialIndex < 0 || initialIndex >= entries.Count) return;
+        MuteDesktopMediaStageAudio();
         var viewer = new Window
         {
             Owner = this,
@@ -519,13 +332,6 @@ public partial class MainWindow
         button.SetResourceReference(Control.StyleProperty, "SecondaryButton");
         return button;
     }
-
-    private StackPanel? CurrentMediaGalleryStrip => FindMediaGalleryControl<StackPanel>("MediaGalleryStrip");
-    private TextBlock? CurrentMediaGalleryStatus => FindMediaGalleryControl<TextBlock>("MediaGalleryStatus");
-    private Button? CurrentMediaGallerySearchButton => FindMediaGalleryControl<Button>("MediaGallerySearchButton");
-    private Button? CurrentMediaGalleryTrailerButton => FindMediaGalleryControl<Button>("MediaGalleryTrailerButton");
-    private Button? CurrentMediaGalleryTrailerCacheButton => FindMediaGalleryControl<Button>("MediaGalleryTrailerCacheButton");
-    private Button? CurrentMediaGalleryAddFilesButton => FindMediaGalleryControl<Button>("MediaGalleryAddFilesButton");
 
     private T? FindMediaGalleryControl<T>(string name) where T : FrameworkElement
     {

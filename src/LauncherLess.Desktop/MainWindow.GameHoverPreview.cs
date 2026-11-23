@@ -132,6 +132,7 @@ public partial class MainWindow : ITrailerPreviewHost
 
     private void PrepareGameHoverPreview(FrameworkElement target, Game game)
     {
+        StopDesktopMediaStageTrailer();
         CloseGameHoverCard();
         if (Content is not Grid root) return;
         if (_hoverLayer is null)
@@ -238,16 +239,24 @@ public partial class MainWindow : ITrailerPreviewHost
 
     void ITrailerPreviewHost.AttachTrailerBackground(UIElement surface)
     {
-        // the preview trailer of the desktop only plays inside the hover preview
-        if (_hoverCard is null) return;
-        _hoverTrailerSurface = surface;
-        _hoverTrailerHost.Child = surface;
+        if (_hoverCard is not null)
+        {
+            _hoverTrailerSurface = surface;
+            _hoverTrailerHost.Child = surface;
+            return;
+        }
+        if (_desktopMediaTrailerHost is { } stageHost && _desktopMediaStage is { IsLoaded: true })
+        {
+            _desktopMediaTrailerSurface = surface;
+            stageHost.Child = surface;
+        }
     }
 
     void ITrailerPreviewHost.DetachTrailerBackground(UIElement surface)
     {
         if (surface is FrameworkElement { Parent: Border host } && ReferenceEquals(host.Child, surface)) host.Child = null;
         if (ReferenceEquals(_hoverTrailerSurface, surface)) _hoverTrailerSurface = null;
+        if (ReferenceEquals(_desktopMediaTrailerSurface, surface)) _desktopMediaTrailerSurface = null;
     }
 
     private void HoverTrailerVisibilityChanged(bool visible)

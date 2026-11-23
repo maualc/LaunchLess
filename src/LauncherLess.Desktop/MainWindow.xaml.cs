@@ -1391,6 +1391,8 @@ public partial class MainWindow : Window
         if (!IsInitialized || _viewModel is null || _offerCarouselTimer is null) return;
         if (!ReferenceEquals(e.OriginalSource, MainPages)) return;
         CloseGameHoverPreview();
+        if (_viewModel.SelectedPageIndex != 0) StopDesktopMediaStageTrailer();
+        else QueueDesktopMediaStageRefresh();
         if (!StorefrontsTab.IsSelected && _storefrontView is not null)
             _storefrontView.ReleaseBrowserViews();
         if (OffersTab.IsSelected)

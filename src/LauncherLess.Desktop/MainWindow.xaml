@@ -1693,23 +1693,62 @@
                             </ItemsControl>
                           </StackPanel>
                         </StackPanel>
-                        <TextBlock Text="{loc:Loc Key=MediaGalleryTab}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" />
-                        <Grid Margin="3,13,3,3">
-                          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                          <StackPanel>
-
-                            <WrapPanel Margin="0,0,0,8">
-                              <Button x:Name="MediaGallerySearchButton" Content="{loc:Loc Key=MediaGallerySearch}" Style="{StaticResource SecondaryButton}" Click="MediaGallerySearch_Click" Margin="0,0,8,6" />
-                              <Button x:Name="MediaGalleryTrailerButton" Content="{loc:Loc Key=MediaTrailerPlay}" Style="{StaticResource SecondaryButton}" Click="SteamTrailerPlay_Click" Loaded="MediaGalleryTrailerButton_Loaded" Margin="0,0,8,6" />
-                              <Button x:Name="MediaGalleryTrailerCacheButton" Content="{loc:Loc Key=MediaTrailerDownload}" Style="{StaticResource SecondaryButton}" Click="SteamTrailerCache_Click" Loaded="MediaGalleryTrailerButton_Loaded" Margin="0,0,8,6" />
-                              <Button x:Name="MediaGalleryAddFilesButton" Content="{loc:Loc Key=MediaGalleryAddFiles}" Style="{StaticResource SecondaryButton}" Click="MediaGalleryAddFiles_Click" Margin="0,0,8,6" />
-                            </WrapPanel>
-                            <TextBlock x:Name="MediaGalleryStatus" Text="{loc:Loc Key=MediaGalleryEmpty}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                          </StackPanel>
-                          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                            <StackPanel x:Name="MediaGalleryStrip" Orientation="Horizontal" VerticalAlignment="Top" />
-                          </ScrollViewer>
-                        </Grid>
+                        <TextBlock Text="{loc:Loc Key=DesktopGameMediaHeading}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <Border x:Name="DesktopMediaStage" Background="#FF000000" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                CornerRadius="6" ClipToBounds="True" Height="186" Margin="0,0,0,10"
+                                Focusable="True" KeyDown="DesktopMediaStage_KeyDown" AutomationProperties.Name="{loc:Loc Key=DesktopGameMediaHeading}"
+                                Loaded="DesktopMediaStage_Loaded" Unloaded="DesktopMediaStage_Unloaded" SizeChanged="DesktopMediaStage_SizeChanged">
+                          <Grid>
+                            <Image x:Name="DesktopMediaBackdrop" Stretch="UniformToFill" Opacity="0.45" IsHitTestVisible="False" />
+                            <TextBlock x:Name="DesktopMediaStageStatus" Foreground="#FFFFFF" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       TextWrapping="Wrap" Margin="20,0" TextAlignment="Center" />
+                            <Image x:Name="DesktopMediaPicture" Stretch="UniformToFill" Visibility="Hidden" MouseLeftButtonUp="DesktopMediaPicture_MouseLeftButtonUp" />
+                            <Border x:Name="DesktopMediaTrailerHost" Visibility="Hidden" Background="#FF000000" />
+                            <Button x:Name="DesktopMediaPrevButton" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,0,0"
+                                    Cursor="Hand" Focusable="False" Visibility="Collapsed" Click="DesktopMediaPrev_Click"
+                                    ToolTip="{loc:Loc Key=GameHoverPrevious}" AutomationProperties.Name="{loc:Loc Key=GameHoverPrevious}">
+                              <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                  <Border x:Name="ArrowFace" Width="34" Height="34" CornerRadius="17" Background="#96000000">
+                                    <Path Data="M15,4 L7,12 L15,20" Width="14" Height="14" Stretch="Uniform" Stroke="#FFFFFF" StrokeThickness="2"
+                                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                  </Border>
+                                  <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ArrowFace" Property="Background" Value="#D2000000" /></Trigger>
+                                  </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                              </Button.Template>
+                            </Button>
+                            <Button x:Name="DesktopMediaNextButton" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
+                                    Cursor="Hand" Focusable="False" Visibility="Collapsed" Click="DesktopMediaNext_Click"
+                                    ToolTip="{loc:Loc Key=GameHoverNext}" AutomationProperties.Name="{loc:Loc Key=GameHoverNext}">
+                              <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                  <Border x:Name="ArrowFace" Width="34" Height="34" CornerRadius="17" Background="#96000000">
+                                    <Path Data="M9,4 L17,12 L9,20" Width="14" Height="14" Stretch="Uniform" Stroke="#FFFFFF" StrokeThickness="2"
+                                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                  </Border>
+                                  <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ArrowFace" Property="Background" Value="#D2000000" /></Trigger>
+                                  </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                              </Button.Template>
+                            </Button>
+                            <Button x:Name="DesktopMediaAudioButton" Width="36" Height="36" Padding="0" Margin="8"
+                                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="Hand" Visibility="Collapsed"
+                                    FocusVisualStyle="{StaticResource KeyboardFocus}" Click="DesktopMediaAudio_Click">
+                              <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                  <Border Background="#70000000" CornerRadius="18">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                  </Border>
+                                </ControlTemplate>
+                              </Button.Template>
+                            </Button>
+                            <StackPanel x:Name="DesktopMediaDots" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                        Margin="0,0,0,8" IsHitTestVisible="False" />
+                          </Grid>
+                        </Border>
                         <Expander Header="{loc:Loc Key=DesktopGamePersonalCaptures}" Margin="0,4,0,0">
                           <StackPanel x:Name="DesktopGameCapturesList" Margin="0,6,0,0" />
                         </Expander>
