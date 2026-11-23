@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 
 namespace LauncherLess.Desktop;
@@ -14,5 +14,7 @@ public partial class MainWindow
         Grid.SetColumn(sidebar, narrow ? 0 : 1);
         Grid.SetRow(sidebar, narrow ? 1 : 0);
         sidebar.Margin = narrow ? new Thickness(0, 20, 0, 0) : new Thickness(20, 0, 0, 0);
+        if (_desktopDescriptionHost is { } description)
+            description.Margin = narrow ? new Thickness(12, 0, 12, 0) : new Thickness(40, 0, 40, 0);
     }
 }

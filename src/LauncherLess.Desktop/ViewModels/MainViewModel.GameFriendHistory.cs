@@ -38,13 +38,14 @@ public sealed partial class MainViewModel
         var allowed = stored.SelectMany(person => person.Accounts)
             .Where(account => account.Provider == FriendProviders.Steam && account.OwnerAccountId == owner)
             .Select(account => account.Id).ToHashSet();
+        const int batchSize = 24;
         var contacts = Friends.Friends.SelectMany(friend => friend.Accounts
                 .Where(account => account.Provider == FriendProviders.Steam && allowed.Contains(account.AccountId))
                 .Select(account => (Friend: friend, account.ExternalId)))
             .DistinctBy(contact => contact.ExternalId).OrderBy(contact => contact.ExternalId, StringComparer.Ordinal)
-            .Skip(offset).Take(13).ToArray();
-        using var gate = new SemaphoreSlim(3);
-        var results = await Task.WhenAll(contacts.Take(12).Select(async contact =>
+            .Skip(offset).Take(batchSize + 1).ToArray();
+        using var gate = new SemaphoreSlim(4);
+        var results = await Task.WhenAll(contacts.Take(batchSize).Select(async contact =>
         {
             var cacheKey = (profile, owner, appId, contact.ExternalId);
             if (!_friendPlayHistory.TryGetValue(cacheKey, out var cached) || DateTimeOffset.UtcNow - cached.At > TimeSpan.FromMinutes(20))
@@ -64,6 +65,6 @@ public sealed partial class MainViewModel
         }));
         var entries = results.OfType<FriendPlayHistory>().OrderByDescending(entry => entry.Minutes)
             .DistinctBy(entry => entry.Friend.PersonId).ToArray();
-        return (entries, Math.Min(contacts.Length, 12), contacts.Length > 12);
+        return (entries, Math.Min(contacts.Length, batchSize), contacts.Length > batchSize);
     }
 }

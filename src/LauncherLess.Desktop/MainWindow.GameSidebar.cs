@@ -3,6 +3,7 @@ using LauncherLess.Desktop.Models.Friends;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Media;
 using LauncherLess.Desktop.ViewModels;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -20,6 +21,7 @@ public partial class MainWindow
     private CancellationTokenSource? _desktopSidebarRequest;
     private CancellationTokenSource? _desktopFriendHistoryRequest;
     private int _desktopFriendHistoryOffset;
+    private bool _desktopFriendHistoryLoadedForCurrentGame;
 
     private void DesktopGameSidebar_Loaded(object sender, RoutedEventArgs e)
     {
@@ -27,6 +29,7 @@ public partial class MainWindow
         _desktopGameSidebar = sidebar;
         _viewModel.PropertyChanged += DesktopGameSidebar_PropertyChanged;
         _viewModel.MediaPolicy.Changed += DesktopSidebar_PolicyChanged;
+        _viewModel.Friends.Friends.CollectionChanged += DesktopSidebar_FriendsChanged;
         QueueDesktopGameSidebar();
     }
 
@@ -35,6 +38,7 @@ public partial class MainWindow
         if (!ReferenceEquals(_desktopGameSidebar, sender)) return;
         _viewModel.PropertyChanged -= DesktopGameSidebar_PropertyChanged;
         _viewModel.MediaPolicy.Changed -= DesktopSidebar_PolicyChanged;
+        _viewModel.Friends.Friends.CollectionChanged -= DesktopSidebar_FriendsChanged;
         _desktopSidebarRequest?.Cancel();
         _desktopFriendHistoryRequest?.Cancel();
         _desktopGameNews?.Dispose();
@@ -44,10 +48,23 @@ public partial class MainWindow
 
     private void DesktopSidebar_PolicyChanged(MediaSettingsSnapshot _) => QueueDesktopGameSidebar();
 
+    private void DesktopSidebar_FriendsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (_desktopGameSidebar is not { IsLoaded: true } || _desktopFriendHistoryLoadedForCurrentGame) return;
+        if (_viewModel.SelectedGame is not { } game || DesktopSteamAppId(game) is not { } appId) return;
+        if (!_viewModel.Friends.Friends.Any(friend => friend.Accounts.Any(account => account.Provider == "Steam"))) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (_desktopGameSidebar is { IsLoaded: true } && !_desktopFriendHistoryLoadedForCurrentGame
+                && _viewModel.SelectedGame?.Id == game.Id && DesktopSteamAppId(game) == appId)
+                _ = LoadDesktopFriendHistoryAsync(game, appId, append: false);
+        }));
+    }
+
     private void DesktopGameSidebar_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(MainViewModel.SelectedGame) or nameof(MainViewModel.SelectedGameCopy)
-            or nameof(MainViewModel.SelectedGameMetadata)) QueueDesktopGameSidebar();
+            or nameof(MainViewModel.SelectedGameMetadata) or nameof(MainViewModel.SelectedGameSteamAppId)) QueueDesktopGameSidebar();
     }
 
     private void QueueDesktopGameSidebar() => Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
@@ -61,8 +78,10 @@ public partial class MainWindow
         _desktopFriendHistoryRequest?.Cancel();
         _desktopFriendHistoryRequest = null;
         _desktopFriendHistoryOffset = 0;
+        _desktopFriendHistoryLoadedForCurrentGame = false;
         if (_viewModel.SelectedGame is not { } game || _desktopGameSidebar is not { } sidebar) return;
         var section = FindMediaGalleryControl<StackPanel>("DesktopGameNewsSection");
+        var newsScroll = FindMediaGalleryControl<ScrollViewer>("DesktopGameNewsScroll");
         var news = FindMediaGalleryControl<ItemsControl>("DesktopGameNewsList");
         var captures = FindMediaGalleryControl<StackPanel>("DesktopGameCapturesList");
         var history = FindMediaGalleryControl<StackPanel>("DesktopGameFriendHistory");
@@ -75,12 +94,15 @@ public partial class MainWindow
         var appId = DesktopSteamAppId(game);
         section.Visibility = Visibility.Collapsed;
         news.ItemsSource = null;
+        newsScroll?.ScrollToTop();
         captures.Children.Clear();
         history.Visibility = appId.HasValue ? Visibility.Visible : Visibility.Collapsed;
         status.Text = "";
+        status.Visibility = Visibility.Collapsed;
         historyList.ItemsSource = null;
         historyButton.IsEnabled = true;
-        historyButton.Content = LocalizationService.TranslateKey("DesktopGameCheckFriendHistory");
+        historyButton.Visibility = Visibility.Collapsed;
+        historyButton.Content = LocalizationService.TranslateKey("DesktopGameCheckMoreFriends");
 
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
         _desktopSidebarRequest = request;
@@ -96,7 +118,9 @@ public partial class MainWindow
             _desktopGameNews ??= new SteamGameNewsService();
             var articles = await _desktopGameNews.GetAsync(id, LocalizationService.SteamLanguage, token);
             if (!Current() || articles.Count == 0) return;
-            news.ItemsSource = articles.Take(4).ToArray();
+            news.ItemsSource = articles.Select(article => string.IsNullOrWhiteSpace(article.ImageUrl)
+                ? article with { ImageUrl = game.HeroArtworkSource }
+                : article).ToArray();
             section.Visibility = Visibility.Visible;
         }
 
@@ -141,6 +165,13 @@ public partial class MainWindow
             }
         }
 
+        async Task FriendHistoryAsync()
+        {
+            if (appId is not { } id) return;
+            if (!_viewModel.Friends.Friends.Any(friend => friend.Accounts.Any(account => account.Provider == "Steam"))) return;
+            await LoadDesktopFriendHistoryAsync(game, id, append: false);
+        }
+
         async Task LoadSafely(Func<Task> load)
         {
             try { await load(); }
@@ -148,8 +179,70 @@ public partial class MainWindow
                 or InvalidOperationException or System.Net.Http.HttpRequestException or Microsoft.Data.Sqlite.SqliteException) { }
         }
 
-        try { await Task.WhenAll(LoadSafely(NewsAsync), LoadSafely(CapturesAsync)); }
+        try { await Task.WhenAll(LoadSafely(NewsAsync), LoadSafely(CapturesAsync), LoadSafely(FriendHistoryAsync)); }
         finally { if (ReferenceEquals(_desktopSidebarRequest, request)) _desktopSidebarRequest = null; }
+    }
+
+    private async Task LoadDesktopFriendHistoryAsync(Game game, uint appId, bool append)
+    {
+        var status = FindMediaGalleryControl<TextBlock>("DesktopGameFriendHistoryStatus");
+        var list = FindMediaGalleryControl<ItemsControl>("DesktopGameFriendHistoryList");
+        var button = FindMediaGalleryControl<Button>("DesktopGameFriendHistoryButton");
+        if (status is null || list is null || button is null) return;
+        _desktopFriendHistoryRequest?.Cancel();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
+        _desktopFriendHistoryRequest = request;
+        request.CancelAfter(TimeSpan.FromSeconds(20));
+        if (!append) _desktopFriendHistoryOffset = 0;
+        button.IsEnabled = false;
+        status.Text = LocalizationService.TranslateKey("DesktopGameLoadingFriendHistory");
+        status.Visibility = Visibility.Visible;
+        try
+        {
+            var (entries, count, hasMore) = await _viewModel.GetSteamFriendPlayHistoryAsync(
+                _steamApi, appId, _desktopFriendHistoryOffset, request.Token);
+            if (!ReferenceEquals(_desktopFriendHistoryRequest, request) || _viewModel.SelectedGame?.Id != game.Id) return;
+            _desktopFriendHistoryLoadedForCurrentGame = true;
+            var previous = _desktopFriendHistoryOffset == 0 ? [] : (list.ItemsSource?.OfType<MainViewModel.FriendPlayHistory>() ?? []).ToArray();
+            var all = previous.Concat(entries).OrderByDescending(item => item.Minutes).DistinctBy(item => item.Friend.PersonId).ToArray();
+            list.ItemsSource = all;
+            var checkedTotal = _desktopFriendHistoryOffset + count;
+            _desktopFriendHistoryOffset = hasMore ? checkedTotal : 0;
+            button.Content = LocalizationService.TranslateKey("DesktopGameCheckMoreFriends");
+            button.Visibility = hasMore ? Visibility.Visible : Visibility.Collapsed;
+            if (all.Length > 0)
+            {
+                status.Text = "";
+                status.Visibility = Visibility.Collapsed;
+            }
+            else if (checkedTotal > 0 && !hasMore)
+            {
+                status.Text = LocalizationService.TranslateKey("DesktopGameNoFriendHistory");
+                status.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                status.Text = "";
+                status.Visibility = Visibility.Collapsed;
+            }
+        }
+        catch (Exception error) when (error is OperationCanceledException or IOException or Microsoft.Data.Sqlite.SqliteException
+            or InvalidOperationException or System.Net.Http.HttpRequestException)
+        {
+            if (ReferenceEquals(_desktopFriendHistoryRequest, request))
+            {
+                status.Text = "";
+                status.Visibility = Visibility.Collapsed;
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_desktopFriendHistoryRequest, request))
+            {
+                _desktopFriendHistoryRequest = null;
+                button.IsEnabled = true;
+            }
+        }
     }
 
     private void DesktopGameNews_Click(object sender, RoutedEventArgs e)
@@ -167,44 +260,14 @@ public partial class MainWindow
 
     private async void DesktopGameFriendHistory_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button button || _viewModel.SelectedGame is not { } game
-            || DesktopSteamAppId(game) is not { } appId) return;
-        var status = FindMediaGalleryControl<TextBlock>("DesktopGameFriendHistoryStatus");
-        var list = FindMediaGalleryControl<ItemsControl>("DesktopGameFriendHistoryList");
-        if (status is null || list is null) return;
-        _desktopFriendHistoryRequest?.Cancel();
-        using var request = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
-        _desktopFriendHistoryRequest = request;
-        request.CancelAfter(TimeSpan.FromSeconds(20));
-        button.IsEnabled = false;
-        status.Text = LocalizationService.TranslateKey("DesktopGameLoadingFriendHistory");
-        try
-        {
-            var (entries, count, hasMore) = await _viewModel.GetSteamFriendPlayHistoryAsync(
-                _steamApi, appId, _desktopFriendHistoryOffset, request.Token);
-            if (!ReferenceEquals(_desktopFriendHistoryRequest, request) || _viewModel.SelectedGame?.Id != game.Id) return;
-            var previous = _desktopFriendHistoryOffset == 0 ? [] : (list.ItemsSource?.OfType<MainViewModel.FriendPlayHistory>() ?? []).ToArray();
-            var all = previous.Concat(entries).OrderByDescending(item => item.Minutes).DistinctBy(item => item.Friend.PersonId).ToArray();
-            list.ItemsSource = all;
-            var checkedTotal = _desktopFriendHistoryOffset + count;
-            _desktopFriendHistoryOffset = hasMore ? checkedTotal : 0;
-            button.Content = LocalizationService.TranslateKey(hasMore ? "DesktopGameCheckMoreFriends" : "DesktopGameCheckFriendHistory");
-            status.Text = all.Length == 0 && !hasMore ? LocalizationService.TranslateKey("DesktopGameNoFriendHistory")
-                : LocalizationService.FormatKey("DesktopGameFriendHistorySummary", checkedTotal);
-        }
-        catch (Exception error) when (error is OperationCanceledException or IOException or Microsoft.Data.Sqlite.SqliteException
-            or InvalidOperationException or System.Net.Http.HttpRequestException)
-        {
-            if (ReferenceEquals(_desktopFriendHistoryRequest, request))
-                status.Text = LocalizationService.TranslateKey("DesktopGameNoFriendHistory");
-        }
-        finally
-        {
-            if (ReferenceEquals(_desktopFriendHistoryRequest, request))
-            {
-                _desktopFriendHistoryRequest = null;
-                button.IsEnabled = true;
-            }
-        }
+        if (_viewModel.SelectedGame is not { } game || DesktopSteamAppId(game) is not { } appId) return;
+        await LoadDesktopFriendHistoryAsync(game, appId, append: true);
+    }
+
+    private void DesktopGameSeeAllAchievements_Click(object sender, RoutedEventArgs e)
+    {
+        if (FindMediaGalleryControl<Expander>("DesktopGameAllAchievementsExpander") is not { } expander) return;
+        expander.IsExpanded = !expander.IsExpanded;
+        if (expander.IsExpanded) expander.BringIntoView();
     }
 }

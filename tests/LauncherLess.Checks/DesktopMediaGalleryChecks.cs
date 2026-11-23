@@ -78,13 +78,55 @@ internal static partial class Program
             await WaitUntilAsync(() =>
             {
                 window.UpdateLayout();
-                var strip = VisualDescendants<StackPanel>(content).FirstOrDefault(panel => panel.Name == "MediaGalleryStrip");
-                return Task.FromResult(strip?.Children.Count == 1);
+                var picture = VisualDescendants<Image>(content).FirstOrDefault(image => image.Name == "DesktopMediaPicture");
+                return Task.FromResult(picture is { Visibility: Visibility.Visible, Source: BitmapSource });
             }, TimeSpan.FromSeconds(12));
-            var galleryStrip = VisualDescendants<StackPanel>(content).Single(panel => panel.Name == "MediaGalleryStrip");
-            Check(!VisualDescendants<TabControl>(content).Any() && galleryStrip.Children.Count == 1,
-                "Information muestra la galeria sin una pestana separada");
+            Check(!VisualDescendants<TabControl>(content).Any()
+                && !VisualDescendants<FrameworkElement>(content).Any(element => element.Name is "MediaGalleryStrip"
+                    or "MediaGalleryStatus" or "MediaGallerySearchButton" or "MediaGalleryTrailerButton"
+                    or "MediaGalleryTrailerCacheButton" or "MediaGalleryAddFilesButton"),
+                "La ficha usa el visor Media sin los controles de la galeria antigua");
             var description = VisualDescendants<StackPanel>(content).Single(panel => panel.Name == "DesktopGameDescription");
+            var descriptionFallback = description.Children.OfType<TextBlock>().Single();
+            Check(description.Margin.Left >= 32 && description.Margin.Right >= 32
+                && descriptionFallback.TextAlignment == TextAlignment.Justify,
+                "La descripción mantiene márgenes laterales amplios y texto justificado");
+
+            var mediaStage = VisualDescendants<Border>(content).Single(border => border.Name == "DesktopMediaStage");
+            var mediaPicture = VisualDescendants<Image>(mediaStage).Single(img => img.Name == "DesktopMediaPicture");
+            Check(mediaPicture.Visibility == Visibility.Visible && mediaPicture.Source is BitmapSource,
+                "La sección Media muestra el visor interactivo con la captura cargada");
+
+            var newsScroll = VisualDescendants<ScrollViewer>(content).Single(sv => sv.Name == "DesktopGameNewsScroll");
+            Check(newsScroll.MaxHeight <= 210 && newsScroll.VerticalScrollBarVisibility == ScrollBarVisibility.Auto,
+                "Las notas de parche se muestran en un contenedor vertical desplazable para 2 tarjetas a la vez");
+
+            var seeAllButton = VisualDescendants<Button>(content).Single(btn => btn.Name == "DesktopGameSeeAllAchievementsButton");
+            var achievementsExpander = VisualDescendants<Expander>(content).Single(exp => exp.Name == "DesktopGameAllAchievementsExpander");
+            var achievementsTiles = VisualDescendants<Grid>(content).Single(g => g.Name == "DesktopAchievementTilesRow");
+            var achievementsProgress = VisualDescendants<StackPanel>(content).Single(sp => sp.Name == "DesktopAchievementProgressBlock");
+            var achievementsStack = (StackPanel)achievementsTiles.Parent;
+            Check(achievementsStack.Children.IndexOf(achievementsTiles) < achievementsStack.Children.IndexOf(achievementsProgress),
+                "La barra de progreso de logros aparece debajo de la fila de iconos y Ver todos");
+            Check(!achievementsExpander.IsExpanded, "La lista completa de logros empieza plegada");
+            seeAllButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, seeAllButton));
+            Check(achievementsExpander.IsExpanded, "Al pulsar Ver todos se despliega la lista completa de logros");
+            seeAllButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, seeAllButton));
+
+            var stickyBar = (Border)window.FindName("DesktopGameStickyBar");
+            var detailScroll = (ScrollViewer)window.FindName("SelectedGameScroll");
+            var scrollTopButton = (Button)window.FindName("DesktopGameScrollTopButton");
+            Check(stickyBar.Visibility == Visibility.Collapsed, "La barra superior fija está oculta al inicio de la ficha");
+            descriptionFallback.Text = string.Join("\n\n", Enumerable.Repeat("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.", 40));
+            window.UpdateLayout();
+            detailScroll.ScrollToVerticalOffset(500);
+            window.UpdateLayout();
+            Check(stickyBar.Visibility == Visibility.Visible, "Al bajar más allá de la cabecera aparece la barra superior compacta fija");
+            scrollTopButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, scrollTopButton));
+            window.UpdateLayout();
+            Check(detailScroll.VerticalOffset < 1 && stickyBar.Visibility == Visibility.Collapsed,
+                "El botón de subir al inicio devuelve la ficha arriba y oculta la barra fija");
+
             var layout = (Grid)((StackPanel)description.Parent).Parent;
             var sidebar = (FrameworkElement)layout.Children[1];
             layout.Width = 700;
@@ -98,8 +140,8 @@ internal static partial class Program
             layout.ClearValue(FrameworkElement.WidthProperty);
             window.UpdateLayout();
 
-            var opener = (Button)galleryStrip.Children[0];
-            Check(opener.Focus(), "La miniatura de escritorio recibe foco antes de abrir el visor");
+            var opener = mediaStage;
+            Check(opener.Focus(), "El visor Media recibe foco antes de abrir la captura");
             Exception? viewerError = null;
             var closeViewer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
             closeViewer.Tick += (_, _) =>
@@ -122,10 +164,12 @@ internal static partial class Program
                 finally { viewer?.Close(); }
             };
             closeViewer.Start();
-            opener.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, opener));
+            opener.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(opener), 0, System.Windows.Input.Key.Enter)
+                { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
             if (viewerError is not null) throw viewerError;
             Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, opener),
-                "Al cerrar el visor de escritorio se restaura el foco en la miniatura que lo abrió");
+                "Al cerrar el visor de escritorio se restaura el foco en el visor Media que lo abrió");
         }
         finally { window.Close(); }
     }

@@ -250,7 +250,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ActivityGameSummary> MostPlayed { get; } = new ResettableObservableCollection<ActivityGameSummary>();
     public ObservableCollection<ActivityBar> ActivityWeeks { get; } = new ResettableObservableCollection<ActivityBar>();
     public ObservableCollection<GameAchievement> SelectedAchievements { get; } = new ResettableObservableCollection<GameAchievement>();
-    public IReadOnlyList<GameAchievement> DesktopAchievementPreview => VisibleAchievements.Take(3).ToArray();
+    public IReadOnlyList<GameAchievement> DesktopAchievementPreview =>
+        SelectedAchievements
+            .OrderByDescending(item => item.IsUnlocked)
+            .ThenByDescending(item => item.UnlockedAtUtc)
+            .Take(4)
+            .ToArray();
+    public bool HasSelectedAchievements => SelectedAchievements.Count > 0;
+    public string DesktopAchievementSeeAllLabel => SelectedAchievements.Count > 0
+        ? LocalizationService.FormatKey("DesktopGameSeeAllAchievementsCount", SelectedAchievements.Count)
+        : LocalizationService.TranslateKey("DesktopGameSeeAllAchievementsShort");
     public ObservableCollection<GameAchievement> VisibleAchievements { get; } = new ResettableObservableCollection<GameAchievement>();
     public ObservableCollection<AchievementTitleHistoryItem> AchievementTitleHistory { get; } = new ResettableObservableCollection<AchievementTitleHistoryItem>();
     public ObservableCollection<GameAchievement> SelectedAchievementTitleAchievements { get; } = new ResettableObservableCollection<GameAchievement>();
@@ -1892,6 +1901,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedPlatinumLabel));
         OnPropertyChanged(nameof(SelectedAchievementAwards));
         OnPropertyChanged(nameof(SelectedOfficialAwardLabel));
+        OnPropertyChanged(nameof(DesktopAchievementPreview));
+        OnPropertyChanged(nameof(HasSelectedAchievements));
+        OnPropertyChanged(nameof(DesktopAchievementSeeAllLabel));
     }
 
     private void ApplyAchievementFilters()

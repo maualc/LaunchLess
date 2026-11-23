@@ -62,5 +62,33 @@ internal static partial class Program
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>not a feed", Encoding.UTF8, "text/html") }));
         using var garbage = new SteamGameNewsService(new NewsFeedService(garbageClient));
         Check((await garbage.GetAsync(570, "english")).Count == 0, "Una respuesta que no es un canal se queda en una lista vacía sin romper la página");
+
+        var feedWithoutImages = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <rss version="2.0"><channel><title>Sample Game - News</title><link>https://store.steampowered.com/</link>
+              <item><title>Store Update 2.5.0</title><link>https://store.steampowered.com/news/app/1808500/view/5011223344</link>
+                <description>Notes without inline image.</description>
+                <pubDate>Tue, 10 Nov 2026 10:00:00 +0000</pubDate></item>
+              <item><title>Hotfix 2.4.1</title><link>https://store.steampowered.com/news/app/1808500/view/9999999999</link>
+                <description>Matched by title fallback.</description>
+                <pubDate>Thu, 05 Nov 2026 10:00:00 +0000</pubDate></item>
+            </channel></rss>
+            """;
+        var partnerEventsJson = """
+            {"success":1,"events":[
+              {"gid":"5011223344","clan_steamid":"103582791471145455","event_name":"Store Update 2.5.0","jsondata":"{\"localized_capsule_image\":[\"abc123banner.png\",null,null,null,\"es_banner.jpg\"]}"},
+              {"gid":"7777777777","clan_steamid":"103582791471145455","event_name":"Hotfix 2.4.1","jsondata":"{\"localized_capsule_image\":[\"../evil.jpg\",\"hotfix241.jpg\"]}"}
+            ]}
+            """;
+        using var rssNoImgClient = new HttpClient(new OfferFakeHandler((_, _) =>
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(feedWithoutImages, Encoding.UTF8, "application/rss+xml") }));
+        using var eventsClient = new HttpClient(new OfferFakeHandler((_, _) =>
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(partnerEventsJson, Encoding.UTF8, "application/json") }));
+        using var enrichedService = new SteamGameNewsService(new NewsFeedService(rssNoImgClient), eventsClient);
+        var enriched = await enrichedService.GetAsync(1808500, "spanish");
+        Check(enriched.Count == 2
+            && enriched[0].ImageUrl == "https://clan.fastly.steamstatic.com/images/41624047/es_banner.jpg"
+            && enriched[1].ImageUrl == "https://clan.fastly.steamstatic.com/images/41624047/hotfix241.jpg",
+            "Las noticias sin imagen en el RSS recuperan el banner del evento oficial de Steam por GID o título");
     }
 }

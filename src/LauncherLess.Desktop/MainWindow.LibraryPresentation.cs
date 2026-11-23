@@ -24,33 +24,77 @@ public partial class MainWindow
     private void SelectedGameScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (sender is not ScrollViewer scroll || e.Delta == 0) return;
+        var wheelLines = SystemParameters.WheelScrollLines == 0 ? 3 : SystemParameters.WheelScrollLines;
         for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, scroll);)
         {
             if (node is ComboBox { IsDropDownOpen: true }) return;
             if (node is TextBox { AcceptsReturn: true } or Slider) return;
+            if (node is ScrollViewer nested && nested.ScrollableHeight > 0.5)
+            {
+                var scrollingDown = e.Delta < 0;
+                var canScrollNested = scrollingDown
+                    ? nested.VerticalOffset < nested.ScrollableHeight - 0.5
+                    : nested.VerticalOffset > 0.5;
+                if (canScrollNested)
+                {
+                    var nestedStep = wheelLines < 0 ? nested.ViewportHeight : 16d * wheelLines;
+                    nested.ScrollToVerticalOffset(nested.VerticalOffset - e.Delta / 120d * nestedStep);
+                    e.Handled = true;
+                    return;
+                }
+            }
             node = node is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
                 ? System.Windows.Media.VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
         }
-        var wheelLines = SystemParameters.WheelScrollLines == 0 ? 3 : SystemParameters.WheelScrollLines;
         var step = wheelLines < 0 ? scroll.ViewportHeight : 16d * wheelLines;
         scroll.ScrollToVerticalOffset(scroll.VerticalOffset - e.Delta / 120d * step);
         e.Handled = true;
     }
+
+    private void SelectedGameScroll_ScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateDesktopGameStickyBar();
+
+    private void UpdateDesktopGameStickyBar()
+    {
+        if (DesktopGameStickyBar is null || SelectedGameScroll is null || _viewModel is null) return;
+        if (_viewModel.IsLibraryHome || _viewModel.SelectedGame is null)
+        {
+            DesktopGameStickyBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var heroSection = FindMediaGalleryControl<FrameworkElement>("DesktopGameHeroSection");
+        var threshold = heroSection is { ActualHeight: > 100 } ? heroSection.ActualHeight - 12d : 320d;
+        DesktopGameStickyBar.Visibility = SelectedGameScroll.VerticalOffset >= threshold
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void ScrollSelectedGameToTop_Click(object sender, RoutedEventArgs e) => SelectedGameScroll.ScrollToTop();
+
     private void InitializeLibraryPresentation()
     {
         _uninstaller = new GameUninstallService(_store, downloads: _viewModel.Downloads);
         PropertyChangedEventHandler selectedGameScrollHandler = (_, e) =>
         {
+            if (e.PropertyName == nameof(_viewModel.IsLibraryHome))
+            {
+                UpdateDesktopGameStickyBar();
+                return;
+            }
             if (e.PropertyName != nameof(_viewModel.SelectedGame)) return;
             var id = _viewModel.SelectedGame?.Id;
             var changedGame = _detailGameId != id;
             var offset = changedGame ? 0 : SelectedGameScroll.VerticalOffset;
+            if (changedGame && DesktopGameStickyBar is not null)
+                DesktopGameStickyBar.Visibility = Visibility.Collapsed;
             _detailGameId = id;
             var generation = ++_detailViewGeneration;
             Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
             {
                 if (generation == _detailViewGeneration && _viewModel.SelectedGame?.Id == id)
+                {
                     SelectedGameScroll.ScrollToVerticalOffset(offset);
+                    UpdateDesktopGameStickyBar();
+                }
             }));
         };
         _viewModel.PropertyChanged += selectedGameScrollHandler;
