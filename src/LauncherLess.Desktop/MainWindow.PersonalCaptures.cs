@@ -20,6 +20,8 @@ public partial class MainWindow
     private TabItem? _personalCapturesTab;
     private Button? _personalCapturesNavigationButton;
     private TextBlock? _personalCapturesNavigationLabel;
+    private CaptureLightboxWindow? _captureLightbox;
+    private Border? _captureViewerBackdrop;
 
     private void InitializePersonalCaptures()
     {
@@ -29,7 +31,7 @@ public partial class MainWindow
             _viewModel.MediaJobs, _videoPlaybackService);
         _youtubeTrailerEmbedService = new YouTubeTrailerEmbedService(_store, _viewModel.MediaPolicy,
             System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_store.DatabasePath))!);
-        _personalCapturesView = new PersonalCapturesView(_store, _personalMediaCatalog, PlayPersonalVideoAsync);
+        _personalCapturesView = new PersonalCapturesView(_store, _personalMediaCatalog, OpenPersonalCaptureAsync);
         _personalCapturesTab = new TabItem { Content = _personalCapturesView };
         MainPages.Items.Add(_personalCapturesTab);
         MainPages.SelectionChanged += PersonalCaptures_SelectionChanged;
@@ -39,8 +41,143 @@ public partial class MainWindow
         AddDesktopCapturesNavigation();
     }
 
-    private Task PlayPersonalVideoAsync(MediaAsset selected, IReadOnlyList<MediaAsset> collection) =>
-        _videoPlaybackService?.PlayAsync(selected, collection, this) ?? Task.CompletedTask;
+    private Task OpenPersonalCaptureAsync(PersonalCaptureOpenRequest request)
+    {
+        if (request.Selected.Kind == GameMediaKind.PersonalClip)
+            return PlayPersonalVideoCinemaAsync(request);
+        OpenPersonalImageCinema(request);
+        return Task.CompletedTask;
+    }
+
+    private async Task PlayPersonalVideoCinemaAsync(PersonalCaptureOpenRequest request)
+    {
+        if (_videoPlaybackService is null) return;
+        CloseCaptureLightbox();
+        var clips = request.AllItems
+            .Where(asset => asset.Kind == GameMediaKind.PersonalClip && asset.Availability == MediaAvailability.LocalReady)
+            .ToArray();
+        var bounds = DesktopCaptureViewerBounds();
+        var backdrop = ShowCaptureViewerBackdrop(() => _videoPlaybackService?.Close());
+        try
+        {
+            await _videoPlaybackService.PlayAsync(request.Selected, clips, this, window =>
+            {
+                if (bounds is { } area) window.UseBounds(area);
+                window.CaptionProvider = request.CaptionProvider;
+                window.NeighbourAvailable = (asset, direction) => FindCaptureNeighbour(request.AllItems, asset, direction) is not null;
+                window.NavigateNeighbour = (asset, direction) => NavigateDesktopCaptureVideoAsync(window, request, asset, direction);
+                window.Closed += (_, _) => HideCaptureViewerBackdrop(backdrop);
+            }, cinemaMode: true);
+        }
+        catch
+        {
+            HideCaptureViewerBackdrop(backdrop);
+            throw;
+        }
+    }
+
+    private void OpenPersonalImageCinema(PersonalCaptureOpenRequest request)
+    {
+        _videoPlaybackService?.Close();
+        CloseCaptureLightbox();
+        var bounds = DesktopCaptureViewerBounds();
+        CaptureLightboxWindow? lightbox = null;
+        var backdrop = ShowCaptureViewerBackdrop(() => lightbox?.Close());
+        lightbox = new CaptureLightboxWindow(request.Selected)
+        {
+            Owner = this,
+            CaptionProvider = request.CaptionProvider,
+            NeighbourProvider = (asset, direction) => FindCaptureNeighbour(request.AllItems, asset, direction),
+            NavigateToClip = clip => PlayPersonalVideoCinemaAsync(request with { Selected = clip })
+        };
+        if (bounds is { } area) lightbox.UseBounds(area);
+        _captureLightbox = lightbox;
+        lightbox.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_captureLightbox, lightbox)) _captureLightbox = null;
+            HideCaptureViewerBackdrop(backdrop);
+        };
+        lightbox.Show();
+    }
+
+    private async Task NavigateDesktopCaptureVideoAsync(VideoPlayerWindow window, PersonalCaptureOpenRequest request, MediaAsset current, int direction)
+    {
+        var target = FindCaptureNeighbour(request.AllItems, current, direction);
+        if (target is null) return;
+        if (target.Kind == GameMediaKind.PersonalClip)
+        {
+            var playlistIndex = window.IndexOfAsset(target.Id);
+            if (playlistIndex >= 0) await window.MoveToIndexAsync(playlistIndex);
+            return;
+        }
+        window.Close();
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (!IsLoaded) return;
+            OpenPersonalImageCinema(request with { Selected = target });
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private static MediaAsset? FindCaptureNeighbour(IReadOnlyList<MediaAsset> items, MediaAsset current, int direction)
+    {
+        var index = -1;
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (string.Equals(items[i].Id, current.Id, StringComparison.Ordinal)) { index = i; break; }
+        }
+        if (index < 0) return null;
+        for (var candidate = index + direction; candidate >= 0 && candidate < items.Count; candidate += direction)
+        {
+            var asset = items[candidate];
+            if (asset.Availability != MediaAvailability.LocalReady) continue;
+            if (asset.Kind == GameMediaKind.PersonalClip && !VideoPlaybackMediaResolver.TryApprove(asset, out _, out _)) continue;
+            return asset;
+        }
+        return null;
+    }
+
+    private Rect? DesktopCaptureViewerBounds()
+    {
+        if (Content is not FrameworkElement root || root.ActualWidth < 480 || root.ActualHeight < 320
+            || PresentationSource.FromVisual(root) is not { } source) return null;
+        const double share = 0.84;
+        const double aspect = 16d / 9d;
+        var width = Math.Min(root.ActualWidth * share, root.ActualHeight * share * aspect);
+        var height = width / aspect;
+        var corner = root.PointToScreen(new Point((root.ActualWidth - width) / 2d, (root.ActualHeight - height) / 2d));
+        var scaled = source.CompositionTarget.TransformFromDevice.Transform(corner);
+        return new Rect(scaled, new Size(width, height));
+    }
+
+    private Border ShowCaptureViewerBackdrop(Action dismiss)
+    {
+        if (_captureViewerBackdrop is not null && Content is Grid existingRoot)
+            existingRoot.Children.Remove(_captureViewerBackdrop);
+        var backdrop = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(196, 0, 0, 0)),
+            Tag = "desktop-capture-backdrop"
+        };
+        Grid.SetRowSpan(backdrop, 2);
+        Panel.SetZIndex(backdrop, 999);
+        backdrop.MouseLeftButtonDown += (_, e) => { dismiss(); e.Handled = true; };
+        if (Content is Grid root) root.Children.Add(backdrop);
+        _captureViewerBackdrop = backdrop;
+        return backdrop;
+    }
+
+    private void HideCaptureViewerBackdrop(Border backdrop)
+    {
+        if (Content is Grid root) root.Children.Remove(backdrop);
+        if (ReferenceEquals(_captureViewerBackdrop, backdrop)) _captureViewerBackdrop = null;
+    }
+
+    private void CloseCaptureLightbox()
+    {
+        var lightbox = _captureLightbox;
+        _captureLightbox = null;
+        if (lightbox is { IsVisible: true }) lightbox.Close();
+    }
 
     private void PersonalVideoViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -48,6 +185,7 @@ public partial class MainWindow
         {
             _steamTrailerPlaybackService?.StopTrailerStream();
             _videoPlaybackService?.Close();
+            CloseCaptureLightbox();
         }
         else if (e.PropertyName is nameof(MainViewModel.SelectedGame) or nameof(MainViewModel.SelectedGameCopy))
             _steamTrailerPlaybackService?.StopTrailerStream();
@@ -127,6 +265,7 @@ public partial class MainWindow
         _youtubeTrailerEmbedService = null;
         _videoPlaybackService?.Dispose();
         _videoPlaybackService = null;
+        CloseCaptureLightbox();
         if (_personalCapturesView is not null)
         {
             _personalCapturesView.Dispose();

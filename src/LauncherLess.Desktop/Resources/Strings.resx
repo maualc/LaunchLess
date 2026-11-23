@@ -5160,4 +5160,20 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="T_de53d4c3440a67762110" xml:space="preserve"><value>Ubisoft returned an error while reading the library. Saved data is kept.</value></data>
   <data name="T_02ccffdcc464578a4c16" xml:space="preserve"><value>Battle.net returned an incomplete library. Saved data is kept.</value></data>
   <data name="T_0de065f483afac2d8c1b" xml:space="preserve"><value>Battle.net did not return the account identity.</value></data>
+  <data name="CapturesViewImage" xml:space="preserve"><value>View screenshot</value></data>
+  <data name="CapturesManageFolders" xml:space="preserve"><value>Manage</value></data>
+  <data name="CapturesHideFolders" xml:space="preserve"><value>Hide</value></data>
+  <data name="CapturesClearFilters" xml:space="preserve"><value>Clear filters</value></data>
+  <data name="CapturesFolderSteam" xml:space="preserve"><value>Steam screenshots</value></data>
+  <data name="CapturesFolderSteamAccount" xml:space="preserve"><value>Steam screenshots ({0})</value></data>
+  <data name="CapturesLinkSearchPlaceholder" xml:space="preserve"><value>Search your library…</value></data>
+  <data name="CapturesLinkConfirm" xml:space="preserve"><value>Link game</value></data>
+  <data name="CapturesLinkCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="CapturesFolderOpen" xml:space="preserve"><value>Open in Explorer</value></data>
+  <data name="CapturesClipBadge" xml:space="preserve"><value>CLIP</value></data>
+  <data name="CapturesStatusScanning" xml:space="preserve"><value>Scanning</value></data>
+  <data name="CapturesCloseViewer" xml:space="preserve"><value>Close viewer</value></data>
+  <data name="CapturesPreviousItem" xml:space="preserve"><value>Previous capture</value></data>
+  <data name="CapturesNextItem" xml:space="preserve"><value>Next capture</value></data>
+  <data name="CapturesImageUnavailable" xml:space="preserve"><value>This screenshot could not be loaded.</value></data>
 </root>
