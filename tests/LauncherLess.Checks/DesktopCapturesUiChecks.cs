@@ -221,6 +221,28 @@ internal static partial class Program
             Check(lbImg.Source is not null, "El visor Cinema de capturas carga la imagen correctamente");
             if (shotsDir is not null) SaveVisualPng(lightbox, Path.Combine(shotsDir, "captures-lightbox.png"));
             lightbox.Close();
+
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var previous = (Button)typeof(PersonalCapturesView).GetField("_previous", flags)!.GetValue(view)!;
+            var next = (Button)typeof(PersonalCapturesView).GetField("_next", flags)!.GetValue(view)!;
+            Check(Equals(previous.Content, "Página anterior") && Equals(next.Content, "Página siguiente"),
+                "La paginacion de Capturas usa el idioma seleccionado en espanol");
+            LocalizationService.SetLanguage("en-US");
+            Check(Equals(previous.Content, "Previous page") && Equals(next.Content, "Next page"),
+                "Los dos botones de paginacion cambian a ingles");
+
+            var deletedClip = ((PersonalMediaCatalogEntry)clipCard.Tag).Asset;
+            File.Delete(deletedClip.LocalPath!);
+            await catalog.ScanAllAsync();
+            Check((await catalog.GetPageAsync(new PersonalMediaQuery(), 0, 20)).Items
+                .Any(item => item.Asset.Id == deletedClip.Id && item.Asset.Availability == MediaAvailability.Missing),
+                "El escaneo automatico conserva el clip marcado como Missing");
+            var rescan = (Button)typeof(PersonalCapturesView).GetField("_rescan", flags)!.GetValue(view)!;
+            rescan.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await WaitUntilAsync(() => Task.FromResult(view.VisibleCardCount == 11 && rescan.IsEnabled), TimeSpan.FromSeconds(10));
+            Check(view.VisibleCardCount == 11 && (await catalog.GetPageAsync(new PersonalMediaQuery(), 0, 20)).Items
+                .All(item => item.Asset.Id != deletedClip.Id),
+                "Reescanear carpetas retira el clip borrado del indice y de la vista");
         }
         finally
         {

@@ -212,7 +212,6 @@ public partial class MainWindow : Window
         _viewModel.PropertyChanged += OffersViewModel_PropertyChanged;
         _viewModel.PropertyChanged += LibraryPresentation_PropertyChanged;
         DataContext = _viewModel;
-        // Keep the search controls alive while the game rows are recycled in the same viewport.
         LibraryHomeItems.Items.Clear();
         LibraryHomeItems.ItemsSource = new CompositeCollection { LibraryHomeHeader, _libraryGameRows };
         UpdateLibraryGameRows();
@@ -531,9 +530,8 @@ public partial class MainWindow : Window
             InstallFolderInput.Text = await _store.GetPreferenceAsync("downloads.installRoot")
                 ?? Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
             MediaFolderInput.Text = await MediaStorageSettings.GetRootAsync(_store, _exitCancellation.Token);
-            ApplyMediaPolicyControls(await _viewModel.MediaPolicy.LoadAsync(_exitCancellation.Token));
-            _viewModel.MediaJobs.SetPauseHeavyWorkWhileGameRuns(
-                (await _viewModel.MediaPolicy.LoadAsync(_exitCancellation.Token)).PauseHeavyWorkWhileGameRuns);
+            var mediaPolicy = await _viewModel.MediaPolicy.LoadAsync(_exitCancellation.Token);
+            _viewModel.MediaJobs.SetPauseHeavyWorkWhileGameRuns(mediaPolicy.PauseHeavyWorkWhileGameRuns);
             RefreshMediaJobsPresentation();
             GogContentLanguageCombo.ItemsSource = DownloadContentLanguage.SupportedCodes.OrderBy(code => code, StringComparer.Ordinal).ToArray();
             GogContentLanguageCombo.SelectedItem = DownloadContentLanguage.RequireSupported(
@@ -591,36 +589,11 @@ public partial class MainWindow : Window
         else if (selectedTag == "media") _ = RefreshMediaInventoryAsync();
     }
 
-    private void ApplyMediaPolicyControls(MediaSettingsSnapshot settings)
-    {
-        SelectComboItemByTag(MediaImageNetworkModeCombo, MediaNetworkModeValue(settings.Images.NetworkMode));
-        SelectComboItemByTag(MediaTrailerNetworkModeCombo, MediaNetworkModeValue(settings.Trailers.NetworkMode));
-        SelectComboItemByTag(MediaMusicNetworkModeCombo, MediaNetworkModeValue(settings.Music.NetworkMode));
-        MediaImageStreamingToggle.IsChecked = settings.Images.AllowStreaming;
-        MediaImagePersistentToggle.IsChecked = settings.Images.AllowPersistentDownloads;
-        MediaTrailerStreamingToggle.IsChecked = settings.Trailers.AllowStreaming;
-        MediaTrailerPersistentToggle.IsChecked = settings.Trailers.AllowPersistentDownloads;
-        MediaMusicStreamingToggle.IsChecked = settings.Music.AllowStreaming;
-        MediaMusicPersistentToggle.IsChecked = settings.Music.AllowPersistentDownloads;
-        MediaPauseHeavyDuringGameToggle.IsChecked = settings.PauseHeavyWorkWhileGameRuns;
-    }
-
-    private static string MediaNetworkModeValue(MediaNetworkMode mode) => mode switch
-    {
-        MediaNetworkMode.Manual => "Manual",
-        MediaNetworkMode.OnSelection => "OnSelection",
-        _ => "Off"
-    };
-
     private void MediaPolicy_Changed(MediaSettingsSnapshot settings) => Dispatcher.BeginInvoke(new Action(() =>
     {
         if (!IsLoaded) return;
         if (_mediaGalleryService is not null && settings.Images.NetworkMode == MediaNetworkMode.OnSelection)
             _steamArtworkTimer.Start();
-        var wasLoading = _loadingSettings;
-        _loadingSettings = true;
-        try { ApplyMediaPolicyControls(settings); }
-        finally { _loadingSettings = wasLoading; }
     }));
 
     private void MediaJobs_JobsChanged() => Dispatcher.BeginInvoke(new Action(RefreshMediaJobsPresentation));
@@ -631,122 +604,6 @@ public partial class MainWindow : Window
         var jobs = _viewModel.MediaJobs.GetJobs();
         MediaJobsList.ItemsSource = jobs;
         MediaJobsEmptyText.Visibility = jobs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private async void MediaNetworkMode_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings || sender is not ComboBox combo
-            || combo.Tag is not string categoryName || combo.SelectedItem is not ComboBoxItem { Tag: string modeTag }) return;
-        if (!Enum.TryParse<MediaContentCategory>(categoryName, out var category)
-            || !Enum.TryParse<MediaNetworkMode>(modeTag, out var mode)) return;
-        var previous = await _viewModel.MediaPolicy.LoadAsync(_exitCancellation.Token);
-        if (previous.Get(category).NetworkMode == mode) return;
-        if (mode == MediaNetworkMode.OnSelection && !await ConfirmMediaNetworkChangeAsync(category,
-            previous.Get(category) with { NetworkMode = mode }))
-        {
-            _loadingSettings = true;
-            try { SelectComboItemByTag(combo, MediaNetworkModeValue(previous.Get(category).NetworkMode)); }
-            finally { _loadingSettings = false; }
-            return;
-        }
-        try
-        {
-            await _viewModel.MediaPolicy.SetCategoryAsync(category, previous.Get(category) with { NetworkMode = mode },
-                _viewModel.MediaJobs, _exitCancellation.Token);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            _loadingSettings = true;
-            try { SelectComboItemByTag(combo, MediaNetworkModeValue(previous.Get(category).NetworkMode)); }
-            finally { _loadingSettings = false; }
-            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.TranslateKey("MediaSettingsSaveError"),
-                AppDialogButtons.OK, AppDialogKind.Warning);
-        }
-    }
-
-    private async void MediaPermission_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings || sender is not CheckBox toggle || toggle.Tag is not string categoryName
-            || !Enum.TryParse<MediaContentCategory>(categoryName, out var category)) return;
-        var previous = await _viewModel.MediaPolicy.LoadAsync(_exitCancellation.Token);
-        var current = previous.Get(category);
-        var enablingStreaming = toggle == MediaImageStreamingToggle || toggle == MediaTrailerStreamingToggle || toggle == MediaMusicStreamingToggle
-            ? toggle.IsChecked == true && !current.AllowStreaming : false;
-        var enablingPersistent = toggle == MediaImagePersistentToggle || toggle == MediaTrailerPersistentToggle || toggle == MediaMusicPersistentToggle
-            ? toggle.IsChecked == true && !current.AllowPersistentDownloads : false;
-        if ((category is MediaContentCategory.Trailers or MediaContentCategory.Music) && (enablingStreaming || enablingPersistent)
-            && !await ConfirmMediaNetworkChangeAsync(category, current))
-        {
-            _loadingSettings = true;
-            try { ApplyMediaPolicyControls(previous); }
-            finally { _loadingSettings = false; }
-            return;
-        }
-        var updated = current with
-        {
-            AllowStreaming = toggle == MediaImageStreamingToggle || toggle == MediaTrailerStreamingToggle || toggle == MediaMusicStreamingToggle
-                ? toggle.IsChecked == true : current.AllowStreaming,
-            AllowPersistentDownloads = toggle == MediaImagePersistentToggle || toggle == MediaTrailerPersistentToggle || toggle == MediaMusicPersistentToggle
-                ? toggle.IsChecked == true : current.AllowPersistentDownloads
-        };
-        try
-        {
-            await _viewModel.MediaPolicy.SetCategoryAsync(category, updated, _viewModel.MediaJobs, _exitCancellation.Token);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            _loadingSettings = true;
-            try { ApplyMediaPolicyControls(previous); }
-            finally { _loadingSettings = false; }
-            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.TranslateKey("MediaSettingsSaveError"),
-                AppDialogButtons.OK, AppDialogKind.Warning);
-        }
-    }
-
-    private async Task<bool> ConfirmMediaNetworkChangeAsync(MediaContentCategory category, MediaContentPolicy policy)
-    {
-        string availableSpace;
-        try { availableSpace = FormatMediaBytes((await new MediaStorageInventoryService(_store).GetUsageAsync(_exitCancellation.Token)).ActiveRootAvailableBytes); }
-        catch (Exception) { availableSpace = LocalizationService.TranslateKey("MediaStorageUnavailable"); }
-        var mediaName = LocalizationService.TranslateKey(category switch
-        {
-            MediaContentCategory.Images => "MediaImagesTitle",
-            MediaContentCategory.Trailers => "MediaTrailersTitle",
-            _ => "MediaMusicTitle"
-        });
-        var mode = LocalizationService.TranslateKey(policy.NetworkMode switch
-        {
-            MediaNetworkMode.OnSelection => "MediaScopeOnSelection",
-            MediaNetworkMode.Manual => "MediaScopeManual",
-            _ => "MediaScopeOff"
-        });
-        var root = MediaFolderInput.Text;
-        var message = LocalizationService.FormatKey("MediaEnableConfirm", mediaName,
-            LocalizationService.TranslateKey("MediaSourceDescription"), mode, root,
-            LocalizationService.TranslateKey("MediaPerAssetLimit"), availableSpace);
-        return DialogService.Confirm(this, message, LocalizationService.TranslateKey("MediaEnableTitle"),
-            LocalizationService.TranslateKey("MediaEnableAction"));
-    }
-
-    private async void MediaPauseHeavy_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings) return;
-        try
-        {
-            await _viewModel.MediaPolicy.SetPauseHeavyWorkAsync(MediaPauseHeavyDuringGameToggle.IsChecked == true,
-                _viewModel.MediaJobs, _exitCancellation.Token);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            _loadingSettings = true;
-            try { MediaPauseHeavyDuringGameToggle.IsChecked = !(MediaPauseHeavyDuringGameToggle.IsChecked == true); }
-            finally { _loadingSettings = false; }
-            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.TranslateKey("MediaSettingsSaveError"),
-                AppDialogButtons.OK, AppDialogKind.Warning);
-        }
     }
 
     private async void ClearMediaCache_Click(object sender, RoutedEventArgs e)
@@ -815,9 +672,8 @@ public partial class MainWindow : Window
                 FormatMediaBytes(usage.ActiveRootAvailableBytes), FormatMediaBytes(usage.AllKnownRootsUsedBytes));
             var imageBytes = usage.Roots.Sum(root => root.OriginalBytesByKind.GetValueOrDefault(GameMediaKind.PromotionalScreenshot));
             var trailerBytes = usage.Roots.Sum(root => root.OriginalBytesByKind.GetValueOrDefault(GameMediaKind.Trailer));
-            var musicBytes = usage.Roots.Sum(root => root.OriginalBytesByKind.GetValueOrDefault(GameMediaKind.Music));
             MediaStorageUsageText.Text = summary + Environment.NewLine + LocalizationService.FormatKey("MediaStorageUsageByType",
-                FormatMediaBytes(imageBytes), FormatMediaBytes(trailerBytes), FormatMediaBytes(musicBytes));
+                FormatMediaBytes(imageBytes), FormatMediaBytes(trailerBytes));
             if (usage.InaccessibleRoots.Count > 0)
                 MediaStorageUsageText.Text += Environment.NewLine + LocalizationService.FormatKey("MediaStorageInaccessible", usage.InaccessibleRoots.Count);
         }
@@ -1788,7 +1644,11 @@ public partial class MainWindow : Window
         if (NewsFeedSettingsPanel.IsVisible) RefreshDesktopNewsFeeds();
         if (IsLoaded) RefreshMediaJobsPresentation();
         if (IsLoaded && SettingsCategoryList.SelectedItem is ListBoxItem { Tag: "media" })
+        {
             _ = RefreshMediaInventoryAsync();
+            UpdateYouTubeKeyStatus();
+            _ = UpdateYouTubeConsentStatusAsync();
+        }
         if (IsLoaded) SetDesktopSidebarCollapsed(_desktopSidebarCollapsed);
         if (LanguageCombo.SelectedValue as string == LocalizationService.CurrentCode) return;
 
@@ -1890,7 +1750,6 @@ public partial class MainWindow : Window
             await _viewModel.RefreshNotificationPreferencesAsync(_exitCancellation.Token);
             InstallFolderInput.Text = Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
             MediaFolderInput.Text = MediaStorageSettings.DefaultRoot(_store);
-            ApplyMediaPolicyControls(MediaSettingsSnapshot.Defaults);
             GogContentLanguageCombo.SelectedItem = DownloadContentLanguage.DefaultCode;
             _savedLibraryPresentations.Clear();
             SavedLibraryPresentationCombo.ItemsSource = null;
@@ -2180,9 +2039,14 @@ public partial class MainWindow : Window
     private void LibraryHeader_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!e.WidthChanged) return;
-        var compact = e.NewSize.Width < 940;
+        const double titleSpacing = 18;
+        const double minimumInlineToolbarWidth = 460;
+        var minimumInlineHeaderWidth = !_desktopSidebarCollapsed && _desktopFriendsExpanded
+            ? LibraryHomeTitle.ActualWidth + titleSpacing + minimumInlineToolbarWidth
+            : 940;
+        var compact = LibraryHeader.ActualWidth < minimumInlineHeaderWidth;
         Grid.SetColumnSpan(LibraryHomeTitle, compact ? 2 : 1);
-        LibraryHomeTitle.Margin = compact ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 18, 0);
+        LibraryHomeTitle.Margin = compact ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, titleSpacing, 0);
         Grid.SetRow(LibrarySearchToolbar, compact ? 1 : 0);
         Grid.SetColumn(LibrarySearchToolbar, compact ? 0 : 1);
         Grid.SetColumnSpan(LibrarySearchToolbar, compact ? 2 : 1);

@@ -4091,7 +4091,7 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="T_904fc3ddb70284408c7d" xml:space="preserve"><value>The media file could not be downloaded.</value></data>
   <data name="T_7a41651ea1835b1a8df9" xml:space="preserve"><value>The media address does not belong to an authorized server.</value></data>
   <data name="MediaSettingsTitle" xml:space="preserve"><value>Media</value></data>
-  <data name="MediaSettingsDescription" xml:space="preserve"><value>Control what LauncherLess may query, stream, save and remove.</value></data>
+  <data name="MediaSettingsDescription" xml:space="preserve"><value>Manage cached game images and trailers, storage location, and optional YouTube integration.</value></data>
   <data name="MediaPolicyTitle" xml:space="preserve"><value>Network and background work</value></data>
   <data name="MediaPolicyDescription" xml:space="preserve"><value>Catalog queries, streaming and saved downloads have separate permissions. By default, network media is available when you select a game. Steam game images are cached locally; LauncherLess does not scan or download media for the whole library.</value></data>
   <data name="MediaImagesTitle" xml:space="preserve"><value>Images</value></data>
@@ -4108,7 +4108,7 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="MediaStorageLoading" xml:space="preserve"><value>Calculating media storage…</value></data>
   <data name="MediaStorageUnavailable" xml:space="preserve"><value>Media storage could not be calculated. Check the selected folder and access permissions.</value></data>
   <data name="MediaStorageUsageSummary" xml:space="preserve"><value>Current folder: {0} — {1} of the {2} cache limit used, {3} available. All known folders: {4}.</value></data>
-  <data name="MediaStorageUsageByType" xml:space="preserve"><value>Known originals: images {0}, trailers {1}, music {2}. Previous managed folders are included.</value></data>
+  <data name="MediaStorageUsageByType" xml:space="preserve"><value>Known originals: images {0}, trailers {1}. Previous managed folders are included.</value></data>
   <data name="MediaStorageInaccessible" xml:space="preserve"><value>{0} previously used media folder(s) cannot currently be read.</value></data>
   <data name="MediaCleanupTitle" xml:space="preserve"><value>Clear managed media</value></data>
   <data name="MediaCleanupDescription" xml:space="preserve"><value>Review the estimated space first. Cleanup removes only managed promotional files of the chosen type. Pinned or manually selected media and personal originals are preserved.</value></data>
@@ -4142,7 +4142,7 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="MediaSettingsSaveError" xml:space="preserve"><value>Media settings could not be saved</value></data>
   <data name="MediaStoragePageDescription" xml:space="preserve"><value>Network permissions, media activity and managed storage for images, trailers and music.</value></data>
   <data name="MediaCategoryConsoleTitle" xml:space="preserve"><value>Media</value></data>
-  <data name="MediaCategoryConsoleDescription" xml:space="preserve"><value>Choose what may be queried, streamed, saved and cleared.</value></data>
+  <data name="MediaCategoryConsoleDescription" xml:space="preserve"><value>Check media storage, clear cached images or trailers, and review active tasks.</value></data>
   <data name="ConsoleMediaNetworkQueries" xml:space="preserve"><value>Catalog query policy</value></data>
   <data name="ConsoleMediaNetworkQueriesDescription" xml:space="preserve"><value>Choose whether source catalogs can be queried manually or for the currently selected game.</value></data>
   <data name="ConsoleMediaStreaming" xml:space="preserve"><value>Allow streaming for this type of media</value></data>
@@ -4481,6 +4481,16 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="AudioAssignCurrentTrack" xml:space="preserve"><value>Use the selected song for this game</value></data>
   <data name="AudioClearGameTrack" xml:space="preserve"><value>Use the general playlist for this game</value></data>
   <data name="AudioSettingsSaveFailed" xml:space="preserve"><value>Audio settings could not be saved.</value></data>
+  <data name="AudioEditTrackName" xml:space="preserve"><value>Edit display name</value></data>
+  <data name="AudioEditTrackNameDescription" xml:space="preserve"><value>Choose how this song appears in LauncherLess. The file on disk is not renamed.</value></data>
+  <data name="AudioTrackNameModeClean" xml:space="preserve"><value>Clean name</value></data>
+  <data name="AudioTrackNameModeFileName" xml:space="preserve"><value>File name</value></data>
+  <data name="AudioTrackNameModeCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="AudioTrackNameCustomLabel" xml:space="preserve"><value>Custom name</value></data>
+  <data name="AudioTrackNameCustomRequired" xml:space="preserve"><value>Enter a custom name before saving.</value></data>
+  <data name="AudioTrackNamePreviewLabel" xml:space="preserve"><value>Preview</value></data>
+  <data name="AudioTrackNameOpenKeyboard" xml:space="preserve"><value>On-screen keyboard</value></data>
+  <data name="AudioCurrentTrack" xml:space="preserve"><value>Current track</value></data>
   <data name="YouTubeTrailerTitle" xml:space="preserve"><value>YouTube trailer</value></data>
   <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Choose a video link or search YouTube with your own API key. Videos open in your browser and are not downloaded.</value></data>
   <data name="YouTubeSearchButton" xml:space="preserve"><value>Search YouTube</value></data>
@@ -4489,8 +4499,8 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="YouTubeSearchSelect" xml:space="preserve"><value>Open selected video</value></data>
   <data name="YouTubeSearchEmpty" xml:space="preserve"><value>No videos were found.</value></data>
   <data name="YouTubeSearchFailed" xml:space="preserve"><value>YouTube search could not be completed. Check your key, quota and connection.</value></data>
-  <data name="YouTubeKeyTitle" xml:space="preserve"><value>YouTube Data API key</value></data>
-  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Required for YouTube search and for checking whether IGDB videos can be embedded and are not marked Made for Kids. Your key is encrypted for your Windows account and sent to Google only for these checks or a search.</value></data>
+  <data name="YouTubeKeyTitle" xml:space="preserve"><value>YouTube Data API key (optional)</value></data>
+  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Steam trailers and game images work automatically without a key. Only needed if you want to search YouTube trailers or verify and play IGDB YouTube trailers inside LauncherLess. Your key is encrypted for your Windows account and sent to Google only for those checks or a search.</value></data>
   <data name="YouTubeKeyConfigured" xml:space="preserve"><value>A key is saved on this PC.</value></data>
   <data name="YouTubeKeyMissing" xml:space="preserve"><value>No key is saved; direct video links still work, but search and IGDB trailer playback need a key.</value></data>
   <data name="YouTubeKeyMissingPrompt" xml:space="preserve"><value>Save a YouTube Data API key in Media settings to search and verify IGDB trailers. Open settings now?</value></data>
@@ -5171,6 +5181,8 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="CapturesLinkCancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="CapturesFolderOpen" xml:space="preserve"><value>Open in Explorer</value></data>
   <data name="CapturesClipBadge" xml:space="preserve"><value>CLIP</value></data>
+  <data name="CapturesPreviousPage" xml:space="preserve"><value>Previous page</value></data>
+  <data name="CapturesNextPage" xml:space="preserve"><value>Next page</value></data>
   <data name="CapturesStatusScanning" xml:space="preserve"><value>Scanning</value></data>
   <data name="CapturesCloseViewer" xml:space="preserve"><value>Close viewer</value></data>
   <data name="CapturesPreviousItem" xml:space="preserve"><value>Previous capture</value></data>
@@ -5185,4 +5197,8 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsHideAction" xml:space="preserve"><value>Remove from my list</value></data>
   <data name="FriendsHideConfirm" xml:space="preserve"><value>Remove {0} from your LauncherLess friends list? Your friendships on the connected platforms stay active. You can restore the entry in Settings → Friends.</value></data>
   <data name="FriendsRestoreHidden" xml:space="preserve"><value>Restore removed friends</value></data>
+  <data name="AudioShuffle" xml:space="preserve"><value>Shuffle</value></data>
+  <data name="AudioPlaybackQueue" xml:space="preserve"><value>Playback queue</value></data>
+  <data name="AudioOnlineArtwork" xml:space="preserve"><value>Search online for missing album covers (MusicBrainz, iTunes, Deezer)</value></data>
+  <data name="AudioPlaybackPosition" xml:space="preserve"><value>Playback position</value></data>
 </root>

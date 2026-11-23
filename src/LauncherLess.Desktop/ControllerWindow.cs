@@ -117,7 +117,6 @@ public sealed partial class ControllerWindow : Window
     private ConsoleAccessibilitySettings _accessibilitySettings = new();
     private MediaSettingsSnapshot _mediaPolicySettings = MediaSettingsSnapshot.Defaults;
     private MediaStorageUsage? _mediaStorageUsage;
-    private TaskCompletionSource<bool>? _mediaConfirmationCompletion;
     private readonly SemaphoreSlim _settingsSave = new(1, 1);
     private string _settingsCategory = "";
     private string _settingsFocusId = "category-accessibility";
@@ -375,7 +374,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; CancelSurpriseSpin(); _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; CancelSurpriseSpin(); _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -1838,11 +1837,6 @@ public sealed partial class ControllerWindow : Window
 
     private void Dismiss()
     {
-        if (_mediaConfirmationCompletion is { } confirmation)
-        {
-            _mediaConfirmationCompletion = null;
-            confirmation.TrySetResult(false);
-        }
         CloseInlineSearch();
         if (_modal is null)
         {

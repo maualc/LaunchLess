@@ -175,4 +175,162 @@ public sealed partial class ControllerWindow
     {
         if (e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Tab) MarkDirectionalInput();
     }
+
+    private void RefreshConsoleAudioSettings(string focusId)
+    {
+        if (_closed || _screen != "Ajustes" || _settingsCategory != "audio" || _modal is not null) return;
+        StoreSettingsPagePosition();
+        _settingsFocusId = focusId;
+        Render();
+        FocusSettingsElement(focusId);
+    }
+
+    private static string TrackDisplayModeLabel(LauncherLess.Desktop.Models.MusicTrackDisplayNameMode mode) => mode switch
+    {
+        LauncherLess.Desktop.Models.MusicTrackDisplayNameMode.FileName => "AudioTrackNameModeFileName",
+        LauncherLess.Desktop.Models.MusicTrackDisplayNameMode.Custom => "AudioTrackNameModeCustom",
+        _ => "AudioTrackNameModeClean"
+    };
+
+    private void OpenConsoleTrackDisplayNameModal(LauncherLess.Desktop.Models.LocalMusicTrack track)
+    {
+        var selectedMode = track.DisplayNameMode;
+        var panel = new System.Windows.Controls.StackPanel { MaxWidth = 920 };
+        panel.Children.Add(Text("AudioEditTrackName", 34));
+
+        var description = Text("AudioEditTrackNameDescription", 20);
+        description.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "MutedBrush");
+        description.Margin = new Thickness(0, 6, 0, 16);
+        panel.Children.Add(description);
+
+        var modeButtons = new System.Windows.Controls.WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+        System.Windows.Controls.Button? cleanButton = null;
+        System.Windows.Controls.Button? fileNameButton = null;
+        System.Windows.Controls.Button? customButton = null;
+
+        var customSection = new System.Windows.Controls.StackPanel { Margin = new Thickness(0, 0, 0, 14) };
+        var customLabel = Text("AudioTrackNameCustomLabel", 20);
+        customLabel.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "MutedBrush");
+        customLabel.Margin = new Thickness(0, 0, 0, 6);
+        customSection.Children.Add(customLabel);
+
+        var customInput = new System.Windows.Controls.TextBox
+        {
+            Text = track.CustomTitle ?? track.ResolvedCleanTitle,
+            MaxLength = MusicTrackTitleCleaner.MaximumTitleLength,
+            FontSize = 24,
+            MinHeight = 54,
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        ConsoleComponents.StyleTextBox(customInput, UsesModernConsolePresentation);
+        System.Windows.Automation.AutomationProperties.SetName(customInput, Services.LocalizationService.TranslateKey("AudioTrackNameCustomLabel"));
+        customSection.Children.Add(customInput);
+
+        var keyboardButton = Button("AudioTrackNameOpenKeyboard", () =>
+            Keyboard(Services.LocalizationService.TranslateKey("AudioTrackNameCustomLabel"), customInput.Text, value =>
+            {
+                customInput.Text = value;
+            }, extraCharacters: " -()&'.,!?", pushCurrentModal: true));
+        customSection.Children.Add(keyboardButton);
+
+        var previewCard = new System.Windows.Controls.Border
+        {
+            CornerRadius = new CornerRadius(12),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(18, 14, 18, 14),
+            Margin = new Thickness(0, 0, 0, 14)
+        };
+        previewCard.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "SurfaceBrush");
+        previewCard.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "LineBrush");
+
+        var previewPanel = new System.Windows.Controls.StackPanel();
+        var previewLabel = Text("AudioTrackNamePreviewLabel", 18);
+        previewLabel.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "MutedBrush");
+        previewLabel.Margin = new Thickness(0, 0, 0, 6);
+        previewPanel.Children.Add(previewLabel);
+
+        var previewValue = RawText(track.AvailabilityLabel, 24);
+        previewValue.FontWeight = FontWeights.SemiBold;
+        previewValue.Margin = new Thickness(0);
+        System.Windows.Automation.AutomationProperties.SetName(previewValue, Services.LocalizationService.TranslateKey("AudioTrackNamePreviewLabel"));
+        previewPanel.Children.Add(previewValue);
+        previewCard.Child = previewPanel;
+
+        var errorText = RawText(string.Empty, 19);
+        errorText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "ErrorBrush");
+        errorText.Margin = new Thickness(0, 0, 0, 12);
+        errorText.Visibility = Visibility.Collapsed;
+
+        void RefreshModalState()
+        {
+            static string ModeCaption(string key, bool active) =>
+                (active ? "✓ " : "") + Services.LocalizationService.TranslateKey(key);
+
+            if (cleanButton is not null) cleanButton.Content = ModeCaption("AudioTrackNameModeClean", selectedMode == LauncherLess.Desktop.Models.MusicTrackDisplayNameMode.Clean);
+            if (fileNameButton is not null) fileNameButton.Content = ModeCaption("AudioTrackNameModeFileName", selectedMode == LauncherLess.Desktop.Models.MusicTrackDisplayNameMode.FileName);
+            if (customButton is not null) customButton.Content = ModeCaption("AudioTrackNameModeCustom", selectedMode == LauncherLess.Desktop.Models.MusicTrackDisplayNameMode.Custom);
+
+            var isCustom = selectedMode == LauncherLess.Desktop.Models.MusicTrackDisplayNameMode.Custom;
+            customSection.Visibility = isCustom ? Visibility.Visible : Visibility.Collapsed;
+
+            var previewTitle = selectedMode switch
+            {
+                LauncherLess.Desktop.Models.MusicTrackDisplayNameMode.FileName => track.ResolvedFileNameTitle,
+                LauncherLess.Desktop.Models.MusicTrackDisplayNameMode.Custom => MusicTrackTitleCleaner.NormalizeCustomTitle(customInput.Text)
+                    ?? track.ResolvedCleanTitle,
+                _ => track.ResolvedCleanTitle
+            };
+            previewValue.Text = track.IsAvailable
+                ? previewTitle
+                : previewTitle + " · " + Services.LocalizationService.TranslateKey("AudioMissingFile");
+
+            if (!isCustom || MusicTrackTitleCleaner.NormalizeCustomTitle(customInput.Text) is not null)
+            {
+                errorText.Text = string.Empty;
+                errorText.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        cleanButton = Button("AudioTrackNameModeClean", () => { selectedMode = LauncherLess.Desktop.Models.MusicTrackDisplayNameMode.Clean; RefreshModalState(); });
+        cleanButton.Tag = "audio-name-mode-clean";
+        fileNameButton = Button("AudioTrackNameModeFileName", () => { selectedMode = LauncherLess.Desktop.Models.MusicTrackDisplayNameMode.FileName; RefreshModalState(); });
+        fileNameButton.Tag = "audio-name-mode-filename";
+        customButton = Button("AudioTrackNameModeCustom", () => { selectedMode = LauncherLess.Desktop.Models.MusicTrackDisplayNameMode.Custom; RefreshModalState(); customInput.Focus(); });
+        customButton.Tag = "audio-name-mode-custom";
+
+        modeButtons.Children.Add(cleanButton);
+        modeButtons.Children.Add(fileNameButton);
+        modeButtons.Children.Add(customButton);
+        panel.Children.Add(modeButtons);
+        panel.Children.Add(customSection);
+        panel.Children.Add(previewCard);
+        panel.Children.Add(errorText);
+
+        customInput.TextChanged += (_, _) => RefreshModalState();
+
+        var actions = new System.Windows.Controls.WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        actions.Children.Add(Button("CommonCancel", Dismiss));
+        actions.Children.Add(AsyncButton("CommonSave", async () =>
+        {
+            string? customTitle = null;
+            if (selectedMode == LauncherLess.Desktop.Models.MusicTrackDisplayNameMode.Custom)
+            {
+                customTitle = MusicTrackTitleCleaner.NormalizeCustomTitle(customInput.Text);
+                if (customTitle is null)
+                {
+                    errorText.Text = Services.LocalizationService.TranslateKey("AudioTrackNameCustomRequired");
+                    errorText.Visibility = Visibility.Visible;
+                    customInput.Focus();
+                    return;
+                }
+            }
+            await _vm.Audio.UpdateTrackDisplayNameAsync(track, selectedMode, customTitle);
+            Dismiss();
+            RefreshConsoleAudioSettings("audio-edit-track-name");
+        }));
+        panel.Children.Add(actions);
+
+        RefreshModalState();
+        ShowModal(panel, width: 920);
+    }
 }

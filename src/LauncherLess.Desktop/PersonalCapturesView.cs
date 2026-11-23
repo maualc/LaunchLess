@@ -446,8 +446,8 @@ public sealed class PersonalCapturesView : UserControl, IDisposable
         _foldersHelper.Text = TK("CapturesFoldersHelp");
         UpdateFoldersToggleLabel();
 
-        _previous.Content = T("Previous page");
-        _next.Content = T("Next page");
+        _previous.Content = TK("CapturesPreviousPage");
+        _next.Content = TK("CapturesNextPage");
 
         AddDateFilterOptions();
         UpdateHeaderSubtitle();
@@ -525,11 +525,14 @@ public sealed class PersonalCapturesView : UserControl, IDisposable
     private async void CatalogChangedTimer_Tick(object? sender, EventArgs e)
     {
         _catalogChangedTimer.Stop();
-        if (!_disposed && !_loading && IsVisible)
+        if (_disposed || !IsVisible) return;
+        if (_loading)
         {
-            await RefreshFoldersAsync();
-            await LoadPageAsync();
+            _catalogChangedTimer.Start();
+            return;
         }
+        await RefreshFoldersAsync();
+        await LoadPageAsync();
     }
 
     private void GridScroll_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -863,7 +866,7 @@ public sealed class PersonalCapturesView : UserControl, IDisposable
         try
         {
             SetStatus(T("Scanning watched folders…"));
-            await _catalog.ScanAllAsync();
+            await _catalog.ScanAllAsync(removeDeletedClips: true);
             await RefreshFoldersAsync();
             await LoadPageAsync();
         }

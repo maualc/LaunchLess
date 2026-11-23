@@ -155,5 +155,31 @@ internal static partial class Program
         Check(await AmbientWaitAsync(() => audio.IsPlaying && AmbientField<object?>(audio, "_player") is not null, TimeSpan.FromSeconds(8)),
             "Tras detenerse por el vigilante de foco, la música se reanuda al volver el foco");
         audio.SetApplicationFocusProbe(null);
+
+        audio.LeaveConsole();
+        await audio.AddMusicFilesAsync([calm.Path]);
+        audio.PlayByUser();
+        Check(await AmbientWaitAsync(() => audio.GetPlaybackProgress().Duration > TimeSpan.Zero,
+                TimeSpan.FromSeconds(8)), "La barra obtiene la duracion de una pista importada");
+        audio.Seek(TimeSpan.FromSeconds(30));
+        Check(await AmbientWaitAsync(() => audio.GetPlaybackProgress().Position >= TimeSpan.FromSeconds(30),
+                TimeSpan.FromSeconds(4)), "La barra permite saltar a otro punto de la cancion");
+        audio.PauseByUser();
+        var pausedAt = audio.GetPlaybackProgress().Position;
+        await Task.Delay(300);
+        Check(Math.Abs((audio.GetPlaybackProgress().Position - pausedAt).TotalSeconds) < 0.2,
+            "El progreso queda quieto durante la pausa");
+        audio.PlayByUser();
+        Check(await AmbientWaitAsync(() => audio.GetPlaybackProgress().Position > pausedAt + TimeSpan.FromSeconds(0.15),
+                TimeSpan.FromSeconds(5)), "Reproducir retoma la cancion desde donde se pauso");
+        audio.PauseByUser();
+        audio.Seek(TimeSpan.FromSeconds(60));
+        audio.PlayByUser();
+        Check(await AmbientWaitAsync(() => audio.GetPlaybackProgress().Position > TimeSpan.FromSeconds(60.15),
+                TimeSpan.FromSeconds(5)), "Reproducir retoma la posicion elegida durante la pausa");
+        audio.StopByUser();
+        Check(await AmbientWaitAsync(() => audio.GetPlaybackProgress().Position < TimeSpan.FromSeconds(0.2),
+                TimeSpan.FromSeconds(4)), "Detener reinicia el progreso");
+
     }
 }

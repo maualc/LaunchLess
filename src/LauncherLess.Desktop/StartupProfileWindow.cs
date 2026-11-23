@@ -63,20 +63,20 @@ internal sealed partial class StartupProfileWindow : Window
         _manageProfiles = owner is not null;
         Owner = owner;
         Title = "LauncherLess";
-        Width = 900; Height = 570; MinWidth = 620; MinHeight = 420;
-        MaxWidth = SystemParameters.WorkArea.Width; MaxHeight = SystemParameters.WorkArea.Height;
-        Width = Math.Min(Width, MaxWidth); Height = Math.Min(Height, MaxHeight);
+        var workArea = SystemParameters.WorkArea;
+        Width = MinWidth = MaxWidth = Math.Min(960, workArea.Width);
+        Height = MinHeight = MaxHeight = Math.Min(570, workArea.Height);
         WindowStartupLocation = owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner;
         ShowInTaskbar = owner is null || owner is MainWindow;
         WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.CanResizeWithGrip;
+        ResizeMode = ResizeMode.NoResize;
         FontFamily = new FontFamily("Segoe UI");
         SetResourceReference(BackgroundProperty, "CanvasBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
         WindowChrome.SetWindowChrome(this, new WindowChrome
         {
             CaptionHeight = 48,
-            ResizeBorderThickness = new Thickness(6),
+            ResizeBorderThickness = new Thickness(0),
             GlassFrameThickness = new Thickness(0),
             CornerRadius = new CornerRadius(0),
             UseAeroCaptionButtons = false

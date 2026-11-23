@@ -4091,7 +4091,7 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="T_904fc3ddb70284408c7d" xml:space="preserve"><value>No se pudo descargar el medio.</value></data>
   <data name="T_7a41651ea1835b1a8df9" xml:space="preserve"><value>La dirección de medios no pertenece a un servidor autorizado.</value></data>
   <data name="MediaSettingsTitle" xml:space="preserve"><value>Medios</value></data>
-  <data name="MediaSettingsDescription" xml:space="preserve"><value>Controla qué puede consultar, reproducir, guardar y eliminar LauncherLess.</value></data>
+  <data name="MediaSettingsDescription" xml:space="preserve"><value>Gestiona la caché de imágenes y tráilers, la carpeta de almacenamiento y la integración opcional con YouTube.</value></data>
   <data name="MediaPolicyTitle" xml:space="preserve"><value>Red y trabajo en segundo plano</value></data>
   <data name="MediaPolicyDescription" xml:space="preserve"><value>Las consultas de catálogos, el streaming y las descargas guardadas tienen permisos separados. De forma predeterminada, los medios de red están disponibles al seleccionar un juego. Las imágenes de Steam se guardan en caché; LauncherLess no analiza ni descarga medios para toda la biblioteca.</value></data>
   <data name="MediaImagesTitle" xml:space="preserve"><value>Imágenes</value></data>
@@ -4108,7 +4108,7 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="MediaStorageLoading" xml:space="preserve"><value>Calculando el almacenamiento multimedia…</value></data>
   <data name="MediaStorageUnavailable" xml:space="preserve"><value>No se pudo calcular el almacenamiento multimedia. Comprueba la carpeta seleccionada y los permisos de acceso.</value></data>
   <data name="MediaStorageUsageSummary" xml:space="preserve"><value>Carpeta actual: {0} — {1} de {2} de cuota ocupados, {3} disponibles. Todas las carpetas conocidas: {4}.</value></data>
-  <data name="MediaStorageUsageByType" xml:space="preserve"><value>Originales conocidos: imágenes {0}, tráilers {1}, música {2}. Incluye carpetas gestionadas anteriores.</value></data>
+  <data name="MediaStorageUsageByType" xml:space="preserve"><value>Originales conocidos: imágenes {0}, tráilers {1}. Incluye carpetas gestionadas anteriores.</value></data>
   <data name="MediaStorageInaccessible" xml:space="preserve"><value>Ahora no se puede leer {0} carpeta(s) multimedia usadas anteriormente.</value></data>
   <data name="MediaCleanupTitle" xml:space="preserve"><value>Limpiar medios gestionados</value></data>
   <data name="MediaCleanupDescription" xml:space="preserve"><value>Revisa antes el espacio estimado. La limpieza solo elimina archivos promocionales gestionados del tipo elegido. Conserva los medios fijados o seleccionados manualmente y los originales personales.</value></data>
@@ -4142,7 +4142,7 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="MediaSettingsSaveError" xml:space="preserve"><value>No se pudieron guardar los ajustes multimedia</value></data>
   <data name="MediaStoragePageDescription" xml:space="preserve"><value>Permisos de red, actividad y almacenamiento gestionado para imágenes, tráilers y música.</value></data>
   <data name="MediaCategoryConsoleTitle" xml:space="preserve"><value>Medios</value></data>
-  <data name="MediaCategoryConsoleDescription" xml:space="preserve"><value>Elige qué se puede consultar, reproducir, guardar y limpiar.</value></data>
+  <data name="MediaCategoryConsoleDescription" xml:space="preserve"><value>Consulta el almacenamiento, limpia imágenes o tráilers en caché y revisa las tareas activas.</value></data>
   <data name="ConsoleMediaNetworkQueries" xml:space="preserve"><value>Política de consultas al catálogo</value></data>
   <data name="ConsoleMediaNetworkQueriesDescription" xml:space="preserve"><value>Elige si se consultan catálogos manualmente o para el juego seleccionado.</value></data>
   <data name="ConsoleMediaStreaming" xml:space="preserve"><value>Permitir streaming para este tipo de medio</value></data>
@@ -4481,6 +4481,16 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="AudioAssignCurrentTrack" xml:space="preserve"><value>Usar la canción seleccionada para este juego</value></data>
   <data name="AudioClearGameTrack" xml:space="preserve"><value>Usar la lista general para este juego</value></data>
   <data name="AudioSettingsSaveFailed" xml:space="preserve"><value>No se pudieron guardar los ajustes de audio.</value></data>
+  <data name="AudioEditTrackName" xml:space="preserve"><value>Editar nombre mostrado</value></data>
+  <data name="AudioEditTrackNameDescription" xml:space="preserve"><value>Elige cómo aparece esta canción en LauncherLess. El archivo en disco no se renombra.</value></data>
+  <data name="AudioTrackNameModeClean" xml:space="preserve"><value>Nombre limpio</value></data>
+  <data name="AudioTrackNameModeFileName" xml:space="preserve"><value>Nombre del archivo</value></data>
+  <data name="AudioTrackNameModeCustom" xml:space="preserve"><value>Personalizado</value></data>
+  <data name="AudioTrackNameCustomLabel" xml:space="preserve"><value>Nombre personalizado</value></data>
+  <data name="AudioTrackNameCustomRequired" xml:space="preserve"><value>Escribe un nombre personalizado antes de guardar.</value></data>
+  <data name="AudioTrackNamePreviewLabel" xml:space="preserve"><value>Vista previa</value></data>
+  <data name="AudioTrackNameOpenKeyboard" xml:space="preserve"><value>Teclado en pantalla</value></data>
+  <data name="AudioCurrentTrack" xml:space="preserve"><value>Pista actual</value></data>
   <data name="YouTubeTrailerTitle" xml:space="preserve"><value>Tráiler de YouTube</value></data>
   <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Elige un enlace de vídeo o busca en YouTube con tu propia clave API. Los vídeos se abren en el navegador y no se descargan.</value></data>
   <data name="YouTubeSearchButton" xml:space="preserve"><value>Buscar en YouTube</value></data>
@@ -4489,8 +4499,8 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="YouTubeSearchSelect" xml:space="preserve"><value>Abrir vídeo seleccionado</value></data>
   <data name="YouTubeSearchEmpty" xml:space="preserve"><value>No se encontraron vídeos.</value></data>
   <data name="YouTubeSearchFailed" xml:space="preserve"><value>No se pudo completar la búsqueda. Revisa la clave, la cuota y la conexión.</value></data>
-  <data name="YouTubeKeyTitle" xml:space="preserve"><value>Clave de YouTube Data API</value></data>
-  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Necesaria para buscar en YouTube y comprobar si los vídeos de IGDB permiten inserción y no están marcados como contenido infantil. La clave se cifra para tu cuenta de Windows y solo se envía a Google para estas comprobaciones o al buscar.</value></data>
+  <data name="YouTubeKeyTitle" xml:space="preserve"><value>Clave de YouTube Data API (opcional)</value></data>
+  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Los tráilers de Steam y las imágenes de los juegos funcionan automáticamente sin clave. Solo es necesaria si quieres buscar tráilers en YouTube o verificar y reproducir tráilers de IGDB dentro de LauncherLess. La clave se cifra para tu cuenta de Windows y solo se envía a Google para esas comprobaciones o al buscar.</value></data>
   <data name="YouTubeKeyConfigured" xml:space="preserve"><value>Hay una clave guardada en este equipo.</value></data>
   <data name="YouTubeKeyMissing" xml:space="preserve"><value>No hay una clave guardada; los enlaces directos siguen disponibles, pero la búsqueda y los tráileres de IGDB necesitan una clave.</value></data>
   <data name="YouTubeKeyMissingPrompt" xml:space="preserve"><value>Guarda una clave de YouTube Data API en Ajustes de medios para buscar y verificar los tráileres de IGDB. ¿Abrir ajustes ahora?</value></data>
@@ -5171,6 +5181,8 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="CapturesLinkCancel" xml:space="preserve"><value>Cancelar</value></data>
   <data name="CapturesFolderOpen" xml:space="preserve"><value>Abrir en el Explorador</value></data>
   <data name="CapturesClipBadge" xml:space="preserve"><value>CLIP</value></data>
+  <data name="CapturesPreviousPage" xml:space="preserve"><value>Página anterior</value></data>
+  <data name="CapturesNextPage" xml:space="preserve"><value>Página siguiente</value></data>
   <data name="CapturesStatusScanning" xml:space="preserve"><value>Escaneando</value></data>
   <data name="CapturesCloseViewer" xml:space="preserve"><value>Cerrar visor</value></data>
   <data name="CapturesPreviousItem" xml:space="preserve"><value>Captura anterior</value></data>
@@ -5185,4 +5197,8 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="FriendsHideAction" xml:space="preserve"><value>Quitar de mi lista</value></data>
   <data name="FriendsHideConfirm" xml:space="preserve"><value>¿Quitar a {0} de tu lista de amigos de LauncherLess? La amistad se mantiene en las plataformas conectadas. Puedes recuperar la entrada en Ajustes → Amigos.</value></data>
   <data name="FriendsRestoreHidden" xml:space="preserve"><value>Restaurar amigos quitados</value></data>
+  <data name="AudioShuffle" xml:space="preserve"><value>Aleatorio</value></data>
+  <data name="AudioPlaybackQueue" xml:space="preserve"><value>Cola de reproducción</value></data>
+  <data name="AudioOnlineArtwork" xml:space="preserve"><value>Buscar carátulas en línea cuando falten (MusicBrainz, iTunes, Deezer)</value></data>
+  <data name="AudioPlaybackPosition" xml:space="preserve"><value>Posición de reproducción</value></data>
 </root>

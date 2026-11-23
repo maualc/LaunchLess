@@ -104,7 +104,7 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
         CatalogChanged?.Invoke();
     }
 
-    public async Task ScanAllAsync(CancellationToken ct = default)
+    public async Task ScanAllAsync(CancellationToken ct = default, bool removeDeletedClips = false)
     {
         ThrowIfDisposed();
         await InitializeAsync(ct);
@@ -113,7 +113,7 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
         foreach (var folder in folders.Where(folder => folder.IsEnabled))
         {
             ct.ThrowIfCancellationRequested();
-            await ScanFolderAsync(folder, ct);
+            await ScanFolderAsync(folder, ct, removeDeletedClips);
         }
     }
 
@@ -200,7 +200,7 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
         });
     }
 
-    private async Task ScanFolderAsync(MediaWatchedFolder folder, CancellationToken ct)
+    private async Task ScanFolderAsync(MediaWatchedFolder folder, CancellationToken ct, bool removeDeletedClips = false)
     {
         await _scanGate.WaitAsync(ct);
         try
@@ -294,7 +294,7 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
                 }
                 if (batch.Count > 0) await _store.SavePersonalMediaBatchAsync(batch, started, ct);
             }, ct);
-            await _store.CompletePersonalMediaScanAsync(folder.Id, folder.Path, started, complete, rootMissing: false, ct);
+            await _store.CompletePersonalMediaScanAsync(folder.Id, folder.Path, started, complete, rootMissing: false, ct, removeDeletedClips);
             if (complete)
             {
                 lock (_watchLock) _partialScanRetries.Remove(folder.Id);

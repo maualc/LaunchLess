@@ -24,6 +24,7 @@
   </Window.InputBindings>
   <Window.CommandBindings><CommandBinding Command="ApplicationCommands.Find" Executed="SearchLibrary_Executed" /></Window.CommandBindings>
   <Window.Resources>
+    <converters:PlayingTrackConverter x:Key="PlayingTrackConverter" />
     <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
     <converters:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibility" />
     <converters:NotNullToVisibilityConverter x:Key="NotNullToVisibility" />
@@ -734,9 +735,17 @@
             <Button x:Name="AudioControlsButton" Style="{StaticResource AudioToolbarButton}" Click="AudioToggleControls_Click"
                     Width="42" Height="42" Padding="10" Margin="0,0,6,0" HorizontalContentAlignment="Center"
                     AutomationProperties.Name="{loc:Loc Key=AudioMenuTitle}">
-              <Path Data="M8,17 V5 L20,2 V14 M8,8 L20,5 M8,17 C8,19 4,21 2,20 C0,18 5,15 8,17 M20,14 C20,16 16,18 14,17 C12,15 17,12 20,14"
-                    Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                    StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <Grid Width="20" Height="20" IsHitTestVisible="False">
+                <Path x:Name="AudioNoteIcon" Data="M8,17 V5 L20,2 V14 M8,8 L20,5 M8,17 C8,19 4,21 2,20 C0,18 5,15 8,17 M20,14 C20,16 16,18 14,17 C12,15 17,12 20,14"
+                      Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                <StackPanel x:Name="AudioEqualizer" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                  <Rectangle Width="3" Height="13" RadiusX="1.5" RadiusY="1.5" Margin="0,0,2,0" Fill="{DynamicResource AccentBrush}" RenderTransformOrigin="0.5,0.5"><Rectangle.RenderTransform><ScaleTransform /></Rectangle.RenderTransform></Rectangle>
+                  <Rectangle Width="3" Height="19" RadiusX="1.5" RadiusY="1.5" Margin="0,0,2,0" Fill="{DynamicResource AccentBrush}" RenderTransformOrigin="0.5,0.5"><Rectangle.RenderTransform><ScaleTransform /></Rectangle.RenderTransform></Rectangle>
+                  <Rectangle Width="3" Height="11" RadiusX="1.5" RadiusY="1.5" Margin="0,0,2,0" Fill="{DynamicResource AccentBrush}" RenderTransformOrigin="0.5,0.5"><Rectangle.RenderTransform><ScaleTransform /></Rectangle.RenderTransform></Rectangle>
+                  <Rectangle Width="3" Height="16" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource AccentBrush}" RenderTransformOrigin="0.5,0.5"><Rectangle.RenderTransform><ScaleTransform /></Rectangle.RenderTransform></Rectangle>
+                </StackPanel>
+              </Grid>
             </Button>
             <Button x:Name="DesktopProfileButton" Style="{StaticResource NavProfile}" Command="{Binding NavigateCommand}" CommandParameter="1"
                     Width="42" Height="42" Padding="10" Margin="0,0,6,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
@@ -752,46 +761,109 @@
         </DockPanel>
       </Grid>
     </Border>
-    <Popup x:Name="AudioControlsPopup" PlacementTarget="{Binding ElementName=AudioControlsButton}" Placement="Bottom" VerticalOffset="4"
-           StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" Opened="AudioControlsPopup_Opened">
+    <Popup x:Name="AudioControlsPopup" PlacementTarget="{Binding ElementName=AudioControlsButton}" Placement="Custom"
+           StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" Opened="AudioControlsPopup_Opened" Closed="AudioControlsPopup_Closed">
       <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-              CornerRadius="9" Padding="14" Width="260" KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="AudioControlsPopup_PreviewKeyDown">
-        <StackPanel>
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,12">
-            <Button x:Name="AudioPreviousButton" Click="AudioPrevious_Click" Style="{StaticResource AudioTransportButton}"
-                    AutomationProperties.Name="{loc:Loc Key=AudioPrevious}">
-              <Path Style="{StaticResource AudioTransportIcon}" Data="M4,4 V16 M16,4 L6,10 L16,16 Z" />
-            </Button>
-            <Button x:Name="AudioPlayPauseButton" Click="AudioPlayPause_Click" Width="56" Height="36" Padding="0" Margin="6,0"
-                    HorizontalContentAlignment="Center" Style="{StaticResource PrimaryButton}"
-                    AutomationProperties.Name="{Binding Audio.PlayPauseLabel}" AutomationProperties.HelpText="{Binding Audio.CurrentTrackLabel}"
-                    AutomationProperties.ItemStatus="{Binding Audio.MusicStatus}">
-              <Path>
-                <Path.Style>
-                  <Style TargetType="Path" BasedOn="{StaticResource AudioTransportIcon}">
-                    <Setter Property="Data" Value="M5,3 L16,10 L5,17 Z" />
-                    <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                    <Style.Triggers><DataTrigger Binding="{Binding Audio.IsPlaying}" Value="True"><Setter Property="Data" Value="M5,3 H8 V17 H5 Z M12,3 H15 V17 H12 Z" /></DataTrigger></Style.Triggers>
+              x:Name="AudioPopupSurface" CornerRadius="9" Padding="12" Width="425" Height="260" KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="AudioControlsPopup_PreviewKeyDown">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Viewbox Width="120" Height="120" Margin="0,0,12,0">
+              <Grid Width="120" Height="120" x:Name="AudioVinyl" RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform><RotateTransform /></Grid.RenderTransform>
+                <Ellipse Fill="{DynamicResource CanvasBrush}" Stroke="{DynamicResource LineBrush}" StrokeThickness="2" />
+                <Ellipse Margin="7" Stroke="{DynamicResource LineBrush}" />
+                <Ellipse Margin="13" Stroke="{DynamicResource LineBrush}" />
+                <Ellipse Margin="19" Stroke="{DynamicResource LineBrush}" />
+                <Path Data="M15,63 A45,45 0 0 1 47,17 M105,56 A45,45 0 0 1 73,103" Stroke="{DynamicResource MutedBrush}" Opacity="0.55" StrokeThickness="2" />
+                <Ellipse Width="54" Height="54" Fill="{DynamicResource RaisedBrush}" />
+                <Path Data="M8,17 V5 L20,2 V14 M8,17 C8,19 4,21 2,20 C0,18 5,15 8,17 M20,14 C20,16 16,18 14,17 C12,15 17,12 20,14"
+                      Width="19" Height="19" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.7" />
+                <Ellipse Width="53" Height="53">
+                  <Ellipse.Fill><ImageBrush x:Name="AudioCoverBrush" Stretch="UniformToFill" AlignmentX="Center" AlignmentY="Center" /></Ellipse.Fill>
+                </Ellipse>
+                <Ellipse Width="54" Height="54" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.2" IsHitTestVisible="False" />
+              </Grid>
+            </Viewbox>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <Canvas x:Name="AudioTitleViewport" ClipToBounds="True" Height="20" Margin="0,0,0,8" SizeChanged="AudioTitle_SizeChanged">
+                <TextBlock x:Name="AudioCurrentTrackText" Text="{Binding Audio.CurrentTrackLabel}" ToolTip="{Binding Audio.CurrentTrackLabel}"
+                           Foreground="{DynamicResource TextBrush}" FontSize="13" FontWeight="SemiBold"
+                           AutomationProperties.Name="{Binding Audio.CurrentTrackLabel}">
+                  <TextBlock.RenderTransform><TranslateTransform /></TextBlock.RenderTransform>
+                </TextBlock>
+              </Canvas>
+              <UniformGrid Rows="1" Margin="0,0,0,10">
+                <Button x:Name="AudioPreviousButton" Click="AudioPrevious_Click" Width="Auto" Margin="0,0,4,0" Style="{StaticResource AudioTransportButton}"
+                        AutomationProperties.Name="{loc:Loc Key=AudioPrevious}">
+                  <Path Style="{StaticResource AudioTransportIcon}" Data="M4,4 V16 M16,4 L6,10 L16,16 Z" />
+                </Button>
+                <Button x:Name="AudioPlayPauseButton" Click="AudioPlayPause_Click" Height="36" Padding="0" Margin="0,0,4,0"
+                        HorizontalContentAlignment="Center" Style="{StaticResource PrimaryButton}"
+                        AutomationProperties.Name="{Binding Audio.PlayPauseLabel}" AutomationProperties.HelpText="{Binding Audio.CurrentTrackLabel}"
+                        AutomationProperties.ItemStatus="{Binding Audio.MusicStatus}">
+                  <Path>
+                    <Path.Style>
+                      <Style TargetType="Path" BasedOn="{StaticResource AudioTransportIcon}">
+                        <Setter Property="Data" Value="M5,3 L16,10 L5,17 Z" />
+                        <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        <Style.Triggers><DataTrigger Binding="{Binding Audio.IsPlaying}" Value="True"><Setter Property="Data" Value="M5,3 H8 V17 H5 Z M12,3 H15 V17 H12 Z" /></DataTrigger></Style.Triggers>
+                      </Style>
+                    </Path.Style>
+                  </Path>
+                </Button>
+                <Button x:Name="AudioNextButton" Click="AudioNext_Click" Width="Auto" Margin="0,0,4,0" Style="{StaticResource AudioTransportButton}"
+                        AutomationProperties.Name="{loc:Loc Key=AudioNext}">
+                  <Path Style="{StaticResource AudioTransportIcon}" Data="M16,4 V16 M4,4 L14,10 L4,16 Z" />
+                </Button>
+                <Button x:Name="AudioStopButton" Click="AudioStop_Click" Style="{StaticResource AudioTransportButton}" Width="Auto" Margin="0,0,4,0"
+                        AutomationProperties.Name="{loc:Loc Key=AudioStop}">
+                  <Path Style="{StaticResource AudioTransportIcon}" Data="M4,4 H16 V16 H4 Z" />
+                </Button>
+                <ToggleButton x:Name="AudioShuffleButton" Style="{StaticResource AudioMuteToggle}" Height="36"
+                              IsChecked="{Binding Audio.ShuffleEnabled, Mode=TwoWay}" IsEnabled="{Binding Audio.CanShuffle}"
+                              ToolTip="{loc:Loc Key=AudioShuffle}" AutomationProperties.Name="{loc:Loc Key=AudioShuffle}">
+                  <Path Style="{StaticResource AudioTransportIcon}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                        Data="M2,5 H5 C10,5 10,15 15,15 H19 M16,12 L19,15 L16,18 M2,15 H5 C10,15 10,5 15,5 H19 M16,2 L19,5 L16,8" />
+                </ToggleButton>
+              </UniformGrid>
+              <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,5,44,0">
+                <Grid Height="32">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="AudioElapsedText" Text="0:00" FontSize="10" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                  <Slider x:Name="AudioSeekSlider" Grid.Column="1" Style="{StaticResource AudioVolumeSlider}" Height="30" Margin="5,0"
+                          Maximum="1" IsEnabled="False" SmallChange="5" LargeChange="15" IsMoveToPointEnabled="True"
+                          ValueChanged="AudioSeek_ValueChanged" AutomationProperties.Name="{loc:Loc Key=AudioPlaybackPosition}" />
+                  <TextBlock x:Name="AudioDurationText" Grid.Column="2" Text="--:--" FontSize="10" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                </Grid>
+              </Border>
+            </StackPanel>
+            <Grid x:Name="AudioVolumeHost" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="36">
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="32" /></Grid.RowDefinitions>
+              <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                      CornerRadius="4,4,0,0" Padding="3,4">
+                <Border.Style>
+                  <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsMouseOver, ElementName=AudioVolumeHost}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                      <DataTrigger Binding="{Binding IsMouseCaptureWithin, ElementName=AudioVolumeHost}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                    </Style.Triggers>
                   </Style>
-                </Path.Style>
-              </Path>
-            </Button>
-            <Button x:Name="AudioNextButton" Click="AudioNext_Click" Style="{StaticResource AudioTransportButton}"
-                    AutomationProperties.Name="{loc:Loc Key=AudioNext}">
-              <Path Style="{StaticResource AudioTransportIcon}" Data="M16,4 V16 M4,4 L14,10 L4,16 Z" />
-            </Button>
-            <Button x:Name="AudioStopButton" Click="AudioStop_Click" Style="{StaticResource AudioTransportButton}" Margin="6,0,0,0"
-                    AutomationProperties.Name="{loc:Loc Key=AudioStop}">
-              <Path Style="{StaticResource AudioTransportIcon}" Data="M4,4 H16 V16 H4 Z" />
-            </Button>
-          </StackPanel>
-          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,9,0,0">
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-              <Slider x:Name="AudioMusicVolumeSlider" Style="{StaticResource AudioVolumeSlider}" Height="32" Minimum="0" Maximum="100" LargeChange="10" SmallChange="2"
-                      Value="{Binding Audio.MusicVolume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsMoveToPointEnabled="True"
-                      AutomationProperties.Name="{loc:Loc Key=AudioVolume}" />
-              <ToggleButton x:Name="AudioMuteButton" Grid.Column="1" Style="{StaticResource AudioMuteToggle}" Width="36" Height="32" Margin="10,0,0,0"
+                </Border.Style>
+                <Slider x:Name="AudioMusicVolumeSlider" Style="{StaticResource AudioVolumeSlider}" Width="78" Height="26"
+                        Maximum="100" LargeChange="10" SmallChange="2" Focusable="False" IsMoveToPointEnabled="True"
+                        Value="{Binding Audio.MusicVolume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        AutomationProperties.Name="{loc:Loc Key=AudioVolume}">
+                  <Slider.LayoutTransform><RotateTransform Angle="-90" /></Slider.LayoutTransform>
+                </Slider>
+              </Border>
+              <ToggleButton x:Name="AudioMuteButton" Grid.Row="1" Style="{StaticResource AudioMuteToggle}" Width="36" Height="32" PreviewKeyDown="AudioMute_PreviewKeyDown"
                             IsChecked="{Binding Audio.IsMuted, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=AudioMuted}">
                 <Path Stroke="{Binding Foreground, ElementName=AudioMuteButton}">
                   <Path.Style>
@@ -803,15 +875,61 @@
                 </Path>
               </ToggleButton>
             </Grid>
-          </Border>
-          <Border x:Name="AudioExternalVideoPanel" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,12,0,0"
+          </Grid>
+          <Grid Grid.Row="1" Margin="0,10,0,0">
+            <ListBox x:Name="AudioQueueList" ItemsSource="{Binding Audio.ActiveQueue}" Tag="{Binding Audio.CurrentTrack.Path}" Background="{DynamicResource CanvasBrush}"
+                     BorderBrush="{DynamicResource LineBrush}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     PreviewMouseLeftButtonUp="AudioQueue_MouseLeftButtonUp" PreviewKeyDown="AudioQueue_PreviewKeyDown"
+                     AutomationProperties.Name="{loc:Loc Key=AudioPlaybackQueue}">
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                  <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                  <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                </Style>
+              </ListBox.ItemContainerStyle>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="6,3">
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                          <Style.Triggers>
+                            <DataTrigger Value="True">
+                              <DataTrigger.Binding>
+                                <MultiBinding Converter="{StaticResource PlayingTrackConverter}">
+                                  <Binding Path="Path" />
+                                  <Binding Path="Tag" RelativeSource="{RelativeSource AncestorType=ListBox}" />
+                                </MultiBinding>
+                              </DataTrigger.Binding>
+                              <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                              <Setter Property="FontWeight" Value="SemiBold" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Text="{loc:Loc Key=AudioNoTracks}" Foreground="{DynamicResource MutedBrush}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers><DataTrigger Binding="{Binding HasItems, ElementName=AudioQueueList}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </Grid>
+          <Border x:Name="AudioExternalVideoPanel" Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,12,0,0"
                   Visibility="{Binding YouTubeTrailers.IsExternalPlaybackActive, Converter={StaticResource BooleanToVisibility}}">
             <Button Click="YouTubeTrailerFinish_Click" Style="{StaticResource AudioTransportButton}" HorizontalAlignment="Center"
                     AutomationProperties.Name="{loc:Loc Key=YouTubeTrailerFinished}" AutomationProperties.HelpText="{Binding YouTubeTrailers.Status}">
               <Path Style="{StaticResource AudioTransportIcon}" Data="M2,4 H22 V20 H2 Z M7,12 L10,15 L17,8" />
             </Button>
           </Border>
-        </StackPanel>
+        </Grid>
       </Border>
     </Popup>
     <Grid Grid.Row="1">
@@ -1263,7 +1381,28 @@
       <TabItem>
         <Grid>
           <Grid>
-            <ListBox x:Name="LibraryHomeItems"
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <Grid x:Name="LibraryHeader" Margin="28,25,28,24"
+                  Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}" SizeChanged="LibraryHeader_SizeChanged">
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <TextBlock x:Name="LibraryHomeTitle" Grid.Column="0" Text="{loc:Loc Key=T_0e59792926415d8aba0e}" FontSize="28" FontWeight="Light" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,18,0" SizeChanged="LibraryHeader_SizeChanged" />
+              <Grid Grid.Column="1" x:Name="LibrarySearchToolbar" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="1.7*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Grid x:Name="LibrarySearchBox" Height="36" Margin="0,0,10,0">
+                  <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,0,38,0" AutomationProperties.Name="{loc:Loc Key=T_a9d415c860d53ec00784}" ToolTip="{loc:Loc Key=T_82847d47597a6e9c85bc}" />
+                  <TextBlock Text="{loc:Loc Key=T_a9d415c860d53ec00784}" Margin="13,0,38,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                  <Button HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Click="ClearLibrarySearch_Click" ToolTip="{loc:Loc Key=T_08df229fa5adc7fa78db}" AutomationProperties.Name="{loc:Loc Key=T_08df229fa5adc7fa78db}">
+                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SearchClearButton}"><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                    <Path Data="M5,5 L19,19 M19,5 L5,19" Width="12" Height="12" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                  </Button>
+                </Grid>
+                <ComboBox Grid.Column="1" Height="36" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedFilter, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_3ce08b10bc90fd83562f}" Margin="0,0,10,0" />
+                <ComboBox Grid.Column="2" Height="36" ItemsSource="{Binding CollectionFilters}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedCollectionOption, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_759f9c3d8d29b9cbe4eb}" />
+                <Button Grid.Column="3" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" ToolTip="{loc:Loc Key=T_3e8387151d0e4cb11ed8}" AutomationProperties.Name="{loc:Loc Key=T_da735c2eb6c96354c9aa}" Width="38" Height="38" Padding="8" Margin="8,0,0,0"><Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="20" Height="20" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Stretch="Uniform" layout:LoadingRotation.IsActive="{Binding IsLoading}" /></Button>
+              </Grid>
+            </Grid>
+            <ListBox x:Name="LibraryHomeItems" Grid.Row="1"
                      Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}"
                      Background="Transparent" BorderThickness="0"
                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
@@ -1294,33 +1433,14 @@
                 </Style>
               </ListBox.ItemContainerStyle>
               <ListBoxItem x:Name="LibraryHomeHeader" VirtualizingPanel.IsContainerVirtualizable="False">
-              <Grid Margin="0,25,0,0">
-                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <Grid Grid.Row="0" Margin="0,0,16,24" SizeChanged="LibraryHeader_SizeChanged">
-                  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                  <TextBlock x:Name="LibraryHomeTitle" Grid.Column="0" Text="{loc:Loc Key=T_0e59792926415d8aba0e}" FontSize="28" FontWeight="Light" VerticalAlignment="Center" Margin="0,0,18,0" />
-                  <Grid Grid.Column="1" x:Name="LibrarySearchToolbar" VerticalAlignment="Center">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="1.7*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <Grid x:Name="LibrarySearchBox" Height="36" Margin="0,0,10,0">
-                      <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,0,38,0" AutomationProperties.Name="{loc:Loc Key=T_a9d415c860d53ec00784}" ToolTip="{loc:Loc Key=T_82847d47597a6e9c85bc}" />
-                      <TextBlock Text="{loc:Loc Key=T_a9d415c860d53ec00784}" Margin="13,0,38,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-                      <Button HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Click="ClearLibrarySearch_Click" ToolTip="{loc:Loc Key=T_08df229fa5adc7fa78db}" AutomationProperties.Name="{loc:Loc Key=T_08df229fa5adc7fa78db}">
-                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SearchClearButton}"><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></Button.Style>
-                        <Path Data="M5,5 L19,19 M19,5 L5,19" Width="12" Height="12" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                      </Button>
-                    </Grid>
-                    <ComboBox Grid.Column="1" Height="36" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedFilter, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_3ce08b10bc90fd83562f}" Margin="0,0,10,0" />
-                    <ComboBox Grid.Column="2" Height="36" ItemsSource="{Binding CollectionFilters}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedCollectionOption, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_759f9c3d8d29b9cbe4eb}" />
-                    <Button Grid.Column="3" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" ToolTip="{loc:Loc Key=T_3e8387151d0e4cb11ed8}" AutomationProperties.Name="{loc:Loc Key=T_da735c2eb6c96354c9aa}" Width="38" Height="38" Padding="8" Margin="8,0,0,0"><Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="20" Height="20" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Stretch="Uniform" layout:LoadingRotation.IsActive="{Binding IsLoading}" /></Button>
-                  </Grid>
-                </Grid>
-                  <StackPanel Grid.Row="1">
+              <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                  <StackPanel Grid.Row="0">
                   <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding LibraryRecentlyPlayed.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger><DataTrigger Binding="{Binding ShowRecent}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
                   <TextBlock Text="{loc:Loc Key=T_5533e5400f151d15851f}" FontSize="19" Margin="0,0,0,14" />
                   <ScrollViewer x:Name="RecentGamesScroll" PreviewMouseWheel="RecentGamesScroll_PreviewMouseWheel" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,16,25"><ItemsControl ItemsSource="{Binding LibraryRecentlyPlayed}" ItemTemplate="{StaticResource CoverCard}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></ScrollViewer>
                 </StackPanel>
-                <DockPanel Grid.Row="2" Margin="0,0,16,16">
+                <DockPanel Grid.Row="1" Margin="0,0,16,16">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsLibraryGridView, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_d61168b9008f0872d70a}" Margin="0,0,2,0">
                       <Path Data="M1,1 H7 V7 H1 Z M9,1 H15 V7 H9 Z M1,9 H7 V15 H1 Z M9,9 H15 V15 H9 Z" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.3" />
@@ -1332,7 +1452,7 @@
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock x:Name="LibraryHomeFilterTitle" Text="{Binding SelectedFilterLabel}" FontSize="19" /><TextBlock Text="{Binding Games.Count, StringFormat= ' ({0})'}" Foreground="{DynamicResource MutedBrush}" FontSize="19" /></StackPanel>
                 </DockPanel>
-                <Grid Grid.Row="3" Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}">
+                <Grid Grid.Row="2" Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}">
                   <Grid x:Name="LibraryListHeader" Grid.Row="0" Margin="10,0,26,7" Visibility="{Binding IsLibraryListView, Converter={StaticResource BooleanToVisibility}}">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="52" /><ColumnDefinition Width="3*" /><ColumnDefinition Width="1.35*" /><ColumnDefinition Width="1.35*" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="1" Text="{loc:Loc Key=T_4c08a5d5feb22ce293c0}" Foreground="{DynamicResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
@@ -1340,7 +1460,7 @@
                     <TextBlock Grid.Column="3" Text="{loc:Loc Key=T_a5a787f1e8a01c74c600}" Foreground="{DynamicResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
                   </Grid>
                 </Grid>
-                <StackPanel Grid.Row="3" Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}">
+                <StackPanel Grid.Row="2" Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}">
                   <TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" />
                   <TextBlock Text="{Binding EmptyStateDescription}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,22" />
                   <Button Content="{loc:Loc Key=T_d038dc532b574c20e733}" Command="{Binding NavigateCommand}" CommandParameter="3" HorizontalAlignment="Center" AutomationProperties.Name="{loc:Loc Key=T_d038dc532b574c20e733}">
@@ -1376,7 +1496,7 @@
                 </Grid>
               </ListBoxItem>
             </ListBox>
-            <ScrollViewer x:Name="SelectedGameScroll" PreviewMouseWheel="SelectedGameScroll_PreviewMouseWheel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource InverseBooleanToVisibility}}">
+            <ScrollViewer x:Name="SelectedGameScroll" Grid.RowSpan="2" PreviewMouseWheel="SelectedGameScroll_PreviewMouseWheel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource InverseBooleanToVisibility}}">
               <StackPanel>
               <ContentControl x:Name="SelectedGameContent" Content="{Binding SelectedGame}" HorizontalContentAlignment="Stretch">
                 <ContentControl.ContentTemplate><DataTemplate DataType="{x:Type models:Game}">
@@ -2111,53 +2231,6 @@
                 <StackPanel Tag="media" Visibility="Collapsed">
                   <TextBlock Text="{loc:Loc Key=MediaSettingsTitle}" FontSize="26" FontWeight="SemiBold" />
                   <TextBlock Text="{loc:Loc Key=MediaSettingsDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
-                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12" Loaded="YouTubeKeyPanel_Loaded">
-                    <StackPanel>
-                      <TextBlock Text="{loc:Loc Key=YouTubeKeyTitle}" FontWeight="SemiBold" />
-                      <Button Click="YouTubeBrand_Click" HorizontalAlignment="Left" Padding="0" Margin="0,6,0,2" AutomationProperties.Name="YouTube">
-                        <Border Background="Black" Padding="8"><Image Source="Assets/Brand/youtube-logo-white.png" Width="120" Height="42" Stretch="Uniform" /></Border>
-                      </Button>
-                      <TextBlock Text="{loc:Loc Key=YouTubeKeyDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,8" />
-                      <TextBlock x:Name="YouTubeConsentStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                      <WrapPanel Margin="0,0,0,8">
-                        <Button Content="{loc:Loc Key=YouTubeConsentReview}" Click="YouTubeReviewConsent_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" />
-                        <Button Content="{loc:Loc Key=YouTubeConsentRevoke}" Click="YouTubeRevokeConsent_Click" Style="{StaticResource SecondaryButton}" />
-                      </WrapPanel>
-                      <PasswordBox x:Name="YouTubeApiKeyInput" MaxLength="256" MinHeight="36" AutomationProperties.Name="{loc:Loc Key=YouTubeKeyTitle}" />
-                      <WrapPanel Margin="0,8,0,0">
-                        <Button Content="{loc:Loc Key=CommonSave}" Click="YouTubeSaveKey_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
-                        <Button Content="{loc:Loc Key=YouTubeRemoveKey}" Click="YouTubeRemoveKey_Click" Style="{StaticResource SecondaryButton}" />
-                      </WrapPanel>
-                      <TextBlock x:Name="YouTubeKeyStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
-                    </StackPanel>
-                  </Border>
-                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
-                    <StackPanel>
-                      <TextBlock Text="{loc:Loc Key=MediaPolicyTitle}" FontSize="17" FontWeight="SemiBold" />
-                      <TextBlock Text="{loc:Loc Key=MediaPolicyDescription}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,12" />
-                      <TextBlock Text="{loc:Loc Key=MediaImagesTitle}" FontWeight="SemiBold" />
-                      <WrapPanel Margin="0,4,0,10">
-                        <StackPanel Margin="0,0,18,6"><TextBlock Text="{loc:Loc Key=MediaNetworkModeLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" /><ComboBox x:Name="MediaImageNetworkModeCombo" Tag="Images" Width="190" SelectionChanged="MediaNetworkMode_Changed"><ComboBoxItem Content="{loc:Loc Key=MediaModeOff}" Tag="Off" /><ComboBoxItem Content="{loc:Loc Key=MediaModeManual}" Tag="Manual" /><ComboBoxItem Content="{loc:Loc Key=MediaModeOnSelection}" Tag="OnSelection" /></ComboBox></StackPanel>
-                        <CheckBox x:Name="MediaImageStreamingToggle" Tag="Images" Content="{loc:Loc Key=MediaAllowStreaming}" Checked="MediaPermission_Changed" Unchecked="MediaPermission_Changed" Margin="0,18,18,0" />
-                        <CheckBox x:Name="MediaImagePersistentToggle" Tag="Images" Content="{loc:Loc Key=MediaAllowPersistent}" Checked="MediaPermission_Changed" Unchecked="MediaPermission_Changed" Margin="0,18,0,0" />
-                      </WrapPanel>
-                      <Separator Margin="0,2,0,10" />
-                      <TextBlock Text="{loc:Loc Key=MediaTrailersTitle}" FontWeight="SemiBold" />
-                      <WrapPanel Margin="0,4,0,10">
-                        <StackPanel Margin="0,0,18,6"><TextBlock Text="{loc:Loc Key=MediaNetworkModeLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" /><ComboBox x:Name="MediaTrailerNetworkModeCombo" Tag="Trailers" Width="190" SelectionChanged="MediaNetworkMode_Changed"><ComboBoxItem Content="{loc:Loc Key=MediaModeOff}" Tag="Off" /><ComboBoxItem Content="{loc:Loc Key=MediaModeManual}" Tag="Manual" /><ComboBoxItem Content="{loc:Loc Key=MediaModeOnSelection}" Tag="OnSelection" /></ComboBox></StackPanel>
-                        <CheckBox x:Name="MediaTrailerStreamingToggle" Tag="Trailers" Content="{loc:Loc Key=MediaAllowStreaming}" Checked="MediaPermission_Changed" Unchecked="MediaPermission_Changed" Margin="0,18,18,0" />
-                        <CheckBox x:Name="MediaTrailerPersistentToggle" Tag="Trailers" Content="{loc:Loc Key=MediaAllowPersistent}" Checked="MediaPermission_Changed" Unchecked="MediaPermission_Changed" Margin="0,18,0,0" />
-                      </WrapPanel>
-                      <Separator Margin="0,2,0,10" />
-                      <TextBlock Text="{loc:Loc Key=MediaMusicTitle}" FontWeight="SemiBold" />
-                      <WrapPanel Margin="0,4,0,0">
-                        <StackPanel Margin="0,0,18,6"><TextBlock Text="{loc:Loc Key=MediaNetworkModeLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" /><ComboBox x:Name="MediaMusicNetworkModeCombo" Tag="Music" Width="190" SelectionChanged="MediaNetworkMode_Changed"><ComboBoxItem Content="{loc:Loc Key=MediaModeOff}" Tag="Off" /><ComboBoxItem Content="{loc:Loc Key=MediaModeManual}" Tag="Manual" /><ComboBoxItem Content="{loc:Loc Key=MediaModeOnSelection}" Tag="OnSelection" /></ComboBox></StackPanel>
-                        <CheckBox x:Name="MediaMusicStreamingToggle" Tag="Music" Content="{loc:Loc Key=MediaAllowStreaming}" Checked="MediaPermission_Changed" Unchecked="MediaPermission_Changed" Margin="0,18,18,0" />
-                        <CheckBox x:Name="MediaMusicPersistentToggle" Tag="Music" Content="{loc:Loc Key=MediaAllowPersistent}" Checked="MediaPermission_Changed" Unchecked="MediaPermission_Changed" Margin="0,18,0,0" />
-                      </WrapPanel>
-                      <CheckBox x:Name="MediaPauseHeavyDuringGameToggle" Content="{loc:Loc Key=MediaPauseHeavyDuringGame}" Checked="MediaPauseHeavy_Changed" Unchecked="MediaPauseHeavy_Changed" Margin="0,15,0,0" />
-                    </StackPanel>
-                  </Border>
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
                     <StackPanel>
                       <TextBlock Text="{loc:Loc Key=MediaStorageTitle}" FontSize="17" FontWeight="SemiBold" />
@@ -2184,9 +2257,28 @@
                       <WrapPanel Margin="0,10,0,0">
                         <Button Content="{loc:Loc Key=MediaCleanImages}" Tag="PromotionalScreenshot" Click="ClearMediaCache_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" />
                         <Button Content="{loc:Loc Key=MediaCleanTrailers}" Tag="Trailer" Click="ClearMediaCache_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" />
-                        <Button Content="{loc:Loc Key=MediaCleanMusic}" Tag="Music" Click="ClearMediaCache_Click" Style="{StaticResource SecondaryButton}" />
-                        <Button Content="{loc:Loc Key=MediaRefreshUsage}" Click="RefreshMediaUsage_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
+                        <Button Content="{loc:Loc Key=MediaRefreshUsage}" Click="RefreshMediaUsage_Click" Style="{StaticResource SecondaryButton}" />
                       </WrapPanel>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12" Loaded="YouTubeKeyPanel_Loaded">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=YouTubeKeyTitle}" FontSize="17" FontWeight="SemiBold" />
+                      <Button Click="YouTubeBrand_Click" HorizontalAlignment="Left" Padding="0" Margin="0,6,0,2" AutomationProperties.Name="YouTube">
+                        <Border Background="Black" Padding="8"><Image Source="Assets/Brand/youtube-logo-white.png" Width="120" Height="42" Stretch="Uniform" /></Border>
+                      </Button>
+                      <TextBlock Text="{loc:Loc Key=YouTubeKeyDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,8" />
+                      <TextBlock x:Name="YouTubeConsentStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                      <WrapPanel Margin="0,0,0,8">
+                        <Button Content="{loc:Loc Key=YouTubeConsentReview}" Click="YouTubeReviewConsent_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" />
+                        <Button Content="{loc:Loc Key=YouTubeConsentRevoke}" Click="YouTubeRevokeConsent_Click" Style="{StaticResource SecondaryButton}" />
+                      </WrapPanel>
+                      <PasswordBox x:Name="YouTubeApiKeyInput" MaxLength="256" MinHeight="36" AutomationProperties.Name="{loc:Loc Key=YouTubeKeyTitle}" />
+                      <WrapPanel Margin="0,8,0,0">
+                        <Button Content="{loc:Loc Key=CommonSave}" Click="YouTubeSaveKey_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
+                        <Button Content="{loc:Loc Key=YouTubeRemoveKey}" Click="YouTubeRemoveKey_Click" Style="{StaticResource SecondaryButton}" />
+                      </WrapPanel>
+                      <TextBlock x:Name="YouTubeKeyStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
                     </StackPanel>
                   </Border>
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18">
@@ -2240,11 +2332,15 @@
                         </DataTemplate></ListBox.ItemTemplate>
                       </ListBox>
                       <WrapPanel Margin="0,10,0,0">
-                        <Button Content="{loc:Loc Key=AudioAddMusicFiles}" Click="AudioAddMusicFiles_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
+                        <Button Content="{loc:Loc Key=AudioAddMusicFiles}" Click="AudioAddMusicFiles_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" />
+                        <Button x:Name="AudioEditTrackNameButton" Content="{loc:Loc Key=AudioEditTrackName}" Click="AudioEditMusicTrackName_Click"
+                                Style="{StaticResource SecondaryButton}" IsEnabled="{Binding Audio.HasSelectedTrack}" Margin="0,0,8,4" />
                         <Button Content="{loc:Loc Key=AudioRemoveMusicTrack}" Click="AudioRemoveMusicTrack_Click" Style="{StaticResource SecondaryButton}"
-                                IsEnabled="{Binding Audio.HasMusicTracks}" />
+                                IsEnabled="{Binding Audio.HasMusicTracks}" Margin="0,0,0,4" />
                       </WrapPanel>
                       <TextBlock Text="{Binding Audio.MusicStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,0" />
+                      <CheckBox Content="{loc:Loc Key=AudioOnlineArtwork}" IsChecked="{Binding Audio.OnlineArtworkEnabled, Mode=TwoWay}"
+                                Margin="0,10,0,0" />
                       <CheckBox Content="{loc:Loc Key=AudioPauseOnFocusTitle}" IsChecked="{Binding Audio.DesktopPauseOnFocusLoss, Mode=TwoWay}"
                                 ToolTip="{loc:Loc Key=AudioPauseOnFocusDescription}" Margin="0,13,0,0" />
                       <TextBlock Text="{loc:Loc Key=AudioPauseOnFocusDescription}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
