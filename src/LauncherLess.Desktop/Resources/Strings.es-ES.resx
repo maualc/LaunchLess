@@ -5201,4 +5201,8 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="AudioPlaybackQueue" xml:space="preserve"><value>Cola de reproducción</value></data>
   <data name="AudioOnlineArtwork" xml:space="preserve"><value>Buscar carátulas en línea cuando falten (MusicBrainz, iTunes, Deezer)</value></data>
   <data name="AudioPlaybackPosition" xml:space="preserve"><value>Posición de reproducción</value></data>
+  <data name="DesktopGameInformation" xml:space="preserve"><value>Información</value></data>
+  <data name="DesktopGameDetails" xml:space="preserve"><value>Datos del juego</value></data>
+  <data name="DesktopGameMoreOptions" xml:space="preserve"><value>Opciones y recomendaciones</value></data>
+  <data name="DesktopGameAllAchievements" xml:space="preserve"><value>Ver todos los logros</value></data>
 </root>

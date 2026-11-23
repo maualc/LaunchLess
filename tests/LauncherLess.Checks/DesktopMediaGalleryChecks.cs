@@ -73,7 +73,6 @@ internal static partial class Program
             var vm = (MainViewModel)window.DataContext;
             await WaitUntilAsync(() => Task.FromResult(!vm.IsLoading && vm.Games.Count == 1), TimeSpan.FromSeconds(20));
             vm.SelectLibraryGameCommand.Execute(vm.Games.Single());
-            vm.SelectedGameTabIndex = 2;
             window.UpdateLayout();
             var content = (ContentControl)window.FindName("SelectedGameContent");
             await WaitUntilAsync(() =>
@@ -82,11 +81,22 @@ internal static partial class Program
                 var strip = VisualDescendants<StackPanel>(content).FirstOrDefault(panel => panel.Name == "MediaGalleryStrip");
                 return Task.FromResult(strip?.Children.Count == 1);
             }, TimeSpan.FromSeconds(12));
-            var galleryTabs = VisualDescendants<TabControl>(content).Single();
-            var galleryTab = (TabItem)galleryTabs.Items[2];
             var galleryStrip = VisualDescendants<StackPanel>(content).Single(panel => panel.Name == "MediaGalleryStrip");
-            Check(galleryTab.IsSelected && galleryStrip.Children.Count == 1,
-                "La pestaña Capturas muestra el archivo local seleccionado para el juego actual");
+            Check(!VisualDescendants<TabControl>(content).Any() && galleryStrip.Children.Count == 1,
+                "Information muestra la galeria sin una pestana separada");
+            var description = VisualDescendants<StackPanel>(content).Single(panel => panel.Name == "DesktopGameDescription");
+            var layout = (Grid)((StackPanel)description.Parent).Parent;
+            var sidebar = (FrameworkElement)layout.Children[1];
+            layout.Width = 700;
+            window.UpdateLayout();
+            Check(Grid.GetRow(sidebar) == 1 && Grid.GetColumn(sidebar) == 0,
+                "La columna lateral baja cuando la ficha es estrecha");
+            layout.Width = 800;
+            window.UpdateLayout();
+            Check(Grid.GetRow(sidebar) == 0 && Grid.GetColumn(sidebar) == 1,
+                "La columna lateral vuelve a la derecha cuando hay espacio");
+            layout.ClearValue(FrameworkElement.WidthProperty);
+            window.UpdateLayout();
 
             var opener = (Button)galleryStrip.Children[0];
             Check(opener.Focus(), "La miniatura de escritorio recibe foco antes de abrir el visor");

@@ -5201,4 +5201,8 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="AudioPlaybackQueue" xml:space="preserve"><value>Playback queue</value></data>
   <data name="AudioOnlineArtwork" xml:space="preserve"><value>Search online for missing album covers (MusicBrainz, iTunes, Deezer)</value></data>
   <data name="AudioPlaybackPosition" xml:space="preserve"><value>Playback position</value></data>
+  <data name="DesktopGameInformation" xml:space="preserve"><value>Information</value></data>
+  <data name="DesktopGameDetails" xml:space="preserve"><value>Game details</value></data>
+  <data name="DesktopGameMoreOptions" xml:space="preserve"><value>Game options and recommendations</value></data>
+  <data name="DesktopGameAllAchievements" xml:space="preserve"><value>View all achievements</value></data>
 </root>
