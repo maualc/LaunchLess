@@ -37,19 +37,7 @@ public sealed class StorefrontSessionManager(LibraryStore store, string? profile
         provider = StorefrontDefinition.Get(provider).Id;
         if (_sessions.TryGetValue(provider, out var existing)) return existing;
         var saved = await store.GetPreferenceAsync(Key(provider), ct);
-        StorefrontSession? session = null;
-        if (saved is not null)
-        {
-            try
-            {
-                var plain = ProtectedData.Unprotect(Convert.FromBase64String(saved), Entropy, DataProtectionScope.CurrentUser);
-                try { session = JsonSerializer.Deserialize<StorefrontSession>(plain); }
-                finally { CryptographicOperations.ZeroMemory(plain); }
-                if (session is not { Version: 1 } || session.Provider != provider) session = null;
-                if (session is not null) _ = GetProfilePath(provider, session.ProfileId);
-            }
-            catch (Exception e) when (e is CryptographicException or FormatException or JsonException or ArgumentException) { session = null; }
-        }
+        var session = TryReadSavedSession(provider, saved);
         if (session is null)
         {
             SteamWebSessionCandidate? steam = null;
@@ -64,6 +52,30 @@ public sealed class StorefrontSessionManager(LibraryStore store, string? profile
         if (saved is null) await SaveAsync(session, ct);
         else _sessions[provider] = session;
         return session;
+    }
+
+    internal async Task<string?> TryGetSavedProfileIdAsync(string provider, CancellationToken ct = default)
+    {
+        provider = StorefrontDefinition.Get(provider).Id;
+        if (_sessions.TryGetValue(provider, out var existing)) return existing.ProfileId;
+        var saved = await store.GetPreferenceAsync(Key(provider), ct);
+        return TryReadSavedSession(provider, saved)?.ProfileId;
+    }
+
+    private StorefrontSession? TryReadSavedSession(string provider, string? saved)
+    {
+        if (saved is null) return null;
+        try
+        {
+            var plain = ProtectedData.Unprotect(Convert.FromBase64String(saved), Entropy, DataProtectionScope.CurrentUser);
+            StorefrontSession? session;
+            try { session = JsonSerializer.Deserialize<StorefrontSession>(plain); }
+            finally { CryptographicOperations.ZeroMemory(plain); }
+            if (session is not { Version: 1 } || session.Provider != provider) return null;
+            _ = GetProfilePath(provider, session.ProfileId);
+            return session;
+        }
+        catch (Exception e) when (e is CryptographicException or FormatException or JsonException or ArgumentException) { return null; }
     }
 
     public Task<CoreWebView2Environment> EnvironmentAsync(string provider, string profile)
