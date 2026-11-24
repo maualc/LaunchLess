@@ -182,11 +182,11 @@ internal static partial class Program
             Button? Tagged(string tag) { window.UpdateLayout(); return ControllerDescendants(window).OfType<Button>().FirstOrDefault(button => Equals(button.Tag, tag)); }
             await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-save") is not null), TimeSpan.FromSeconds(10));
             Check((await library.Store.GetLocalProfilesAsync()).Count == 1
-                && Tagged("profile-look-background:wallpaper-kanagawa") is not null && Tagged("profile-look-background:wallpaper-black-amber") is not null
+                && Tagged("profile-look-background:wallpaper-kanagawa") is not null && Tagged("profile-look-background:wallpaper-matte-black-ship-at-sea") is not null
                 && Tagged("profile-look-more-backgrounds") is not null && Tagged("profile-look-palette:default") is not null
                 && Tagged("profile-look-palette:theme:last-horizon") is not null,
                 "Siguiente abre los fondos y las paletas sin crear todavía el perfil");
-            Check(Tagged("profile-look-background:theme-default") is null && Tagged("profile-look-background:wallpaper-obsidian") is null,
+            Check(Tagged("profile-look-background:theme-default") is null && Tagged("profile-look-background:wallpaper-catppuccin-waves") is null,
                 "Los fondos del tema y el resto de imágenes quedan para la pantalla de más fondos");
             Check(Tagged("profile-look-background:local") is null && Tagged("profile-look-home-art") is null,
                 "El paso de apariencia no abre selectores de archivos ni tiene el interruptor del arte del juego");
@@ -223,21 +223,21 @@ internal static partial class Program
             await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-use-background") is not null), TimeSpan.FromSeconds(10));
             // (the screen puts the focus on the chosen background once it is laid out)
             await Task.Delay(400);
-            Check(Tagged("profile-look-background:theme-dots") is not null && Tagged("profile-look-background:wallpaper-obsidian") is not null
+            Check(Tagged("profile-look-background:theme-default") is not null && Tagged("profile-look-background:wallpaper-catppuccin-waves") is not null
                 && Tagged("profile-look-save") is null && Tagged("profile-look-background:wallpaper-kanagawa") is null
                 && Tagged("profile-look-background:blue-waves") is null && Tagged("profile-look-background:solid") is null,
                 "Más fondos muestra solo los fondos que no están en la apariencia del perfil");
             TextBlock? Name(string tag) => Tagged(tag) is { } card ? ControllerDescendants(card).OfType<TextBlock>().FirstOrDefault(text => Equals(text.Tag, "profile-look-background-name")) : null;
-            Tagged("profile-look-background:wallpaper-obsidian")!.Focus();
+            Tagged("profile-look-background:wallpaper-catppuccin-waves")!.Focus();
             await Task.Delay(500);
-            Check(Name("profile-look-background:wallpaper-obsidian") is { Opacity: > .9 } && Name("profile-look-background:theme-dots") is { Opacity: < .1 },
+            Check(Name("profile-look-background:wallpaper-catppuccin-waves") is { Opacity: > .9 } && Name("profile-look-background:theme-default") is { Opacity: < .1 },
                 "En más fondos solo se ve el nombre del fondo enfocado");
-            Tagged("profile-look-background:theme-dots")!.Focus();
+            Tagged("profile-look-background:theme-default")!.Focus();
             await Task.Delay(500);
             Shoot("LL_PROFILE_LOOK_MORE_SHOT");
-            Tagged("profile-look-background:theme-dots")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Tagged("profile-look-background:theme-default")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-save") is not null), TimeSpan.FromSeconds(10));
-            Check(Tagged("profile-look-use-background") is null && Tagged("profile-look-background:theme-dots") is null,
+            Check(Tagged("profile-look-use-background") is null && Tagged("profile-look-background:theme-default") is null,
                 "Elegir un fondo en más fondos vuelve a la apariencia del perfil");
             await Task.Delay(700);
             Check(ControllerDescendants(window).OfType<TextBlock>().Any(text => Equals(text.Tag, "profile-look-palette-name") && text.Text == "Nord")

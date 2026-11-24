@@ -139,10 +139,10 @@ internal static partial class Program
             var other = await freshStore.CreateLocalProfileAsync("Otro");
             await freshStore.SetLocalProfilePreferencesAsync(other.Id, new Dictionary<string, string>
             {
-                ["controller.background"] = "theme-dots", ["controller.appearance.surface"] = "theme:nord"
+                ["controller.background"] = "wallpaper-nord-black-moon", ["controller.appearance.surface"] = "theme:nord"
             });
             await freshStore.SetLocalProfilePreferencesAsync(only.Id, new Dictionary<string, string> { ["controller.background"] = "blue-waves" });
-            Check(await freshStore.GetLocalProfilePreferenceAsync(other.Id, "controller.background") == "theme-dots"
+            Check(await freshStore.GetLocalProfilePreferenceAsync(other.Id, "controller.background") == "wallpaper-nord-black-moon"
                 && await freshStore.GetLocalProfilePreferenceAsync(other.Id, "controller.appearance.surface") == "theme:nord"
                 && await freshStore.GetPreferenceAsync("controller.background") == "blue-waves"
                 && await freshStore.GetLocalProfilePreferenceAsync(only.Id, "controller.background") == "blue-waves",

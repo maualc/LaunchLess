@@ -71,7 +71,7 @@ internal static partial class Program
     private static void CheckAppearanceThemes()
     {
         var themes = AppearanceThemeCatalog.All;
-        Check(themes.Count >= 18 && themes.All(theme => LauncherLess.Desktop.Presentation.ConsoleThemeBackdrop.IsThemeStyle(theme.Backdrop))
+        Check(themes.Count >= 18 && themes.All(theme => LauncherLess.Desktop.Presentation.ConsoleWallpapers.IsWallpaperStyle(theme.Backdrop))
             && themes.Select(theme => theme.Id).Distinct(StringComparer.Ordinal).Count() == themes.Count
             && themes.All(theme => theme.Surface.Length == 9 && theme.Key == "theme:" + theme.Id),
             "El catálogo de temas tiene identificadores únicos y las nueve superficies de cada uno");
@@ -147,34 +147,35 @@ internal static partial class Program
 
     private static void CheckThemeBackdrops()
     {
-        var styles = new[] { "theme-gradient", "theme-dots", "theme-grid", "theme-lines", "theme-glow", "theme-default" };
-        Check(styles.All(style => LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle(style) == style)
-            && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle("theme-otro") == LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.DefaultStyle,
-            "Los fondos generados por el tema se reconocen y un estilo desconocido vuelve al predeterminado");
-        var nordGradient = RenderBackdrop("theme-gradient", "theme:nord");
-        var nordDots = RenderBackdrop("theme-dots", "theme:nord");
-        var nordGrid = RenderBackdrop("theme-grid", "theme:nord");
-        var gruvboxGradient = RenderBackdrop("theme-gradient", "theme:gruvbox");
-        Check(nordGradient.Any(value => value != 0), "El degradado del tema pinta algo");
-        Check(!nordGradient.SequenceEqual(nordDots) && !nordDots.SequenceEqual(nordGrid) && !nordGradient.SequenceEqual(nordGrid),
-            "Degradado, puntos y retícula son fondos distintos");
-        Check(!nordGradient.SequenceEqual(gruvboxGradient), "El fondo generado cambia con el tema");
-        var nordLines = RenderBackdrop("theme-lines", "theme:nord");
-        var nordGlow = RenderBackdrop("theme-glow", "theme:nord");
-        Check(!nordLines.SequenceEqual(nordGradient) && !nordGlow.SequenceEqual(nordGradient) && !nordLines.SequenceEqual(nordGlow),
-            "Diagonales y resplandor son fondos distintos del degradado");
-        Check(RenderBackdrop("theme-default", "theme:nord").SequenceEqual(nordGradient)
-            && RenderBackdrop("theme-default", "theme:gruvbox").SequenceEqual(RenderBackdrop("theme-grid", "theme:gruvbox")),
-            "El fondo del tema dibuja el que propone cada tema y cambia con él");
+        var removedStyles = new[] { "theme-gradient", "theme-dots", "theme-grid", "theme-lines", "theme-glow", "theme-otro" };
+        Check(LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle("theme-default") == "theme-default"
+            && removedStyles.All(style => LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle(style) == LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.DefaultStyle),
+            "El fondo del tema se reconoce y los antiguos fondos generados vuelven al predeterminado");
+        var nordDefault = RenderBackdrop("theme-default", "theme:nord");
+        var nordWallpaper = RenderBackdrop("wallpaper-nord-black-moon", "theme:nord");
+        var gruvboxDefault = RenderBackdrop("theme-default", "theme:gruvbox");
+        var gruvboxWallpaper = RenderBackdrop("wallpaper-gruvbox-the-backwater", "theme:gruvbox");
+        Check(nordDefault.Any(value => value != 0), "El fondo del tema pinta la imagen de Omarchy");
+        Check(nordDefault.SequenceEqual(nordWallpaper) && gruvboxDefault.SequenceEqual(gruvboxWallpaper) && !nordDefault.SequenceEqual(gruvboxDefault),
+            "El fondo del tema dibuja el fondo de Omarchy que propone cada tema y cambia con él");
         Check(LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("theme-default", null) == "black-stars"
             && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("theme-default", "theme-default") == "black-stars"
-            && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("blue-waves", "theme-dots") == "blue-waves",
+            && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("blue-waves", "wallpaper-nord-black-moon") == "blue-waves",
             "Sin tema con nombre, el fondo del tema es el predeterminado");
-        Check(LauncherLess.Desktop.Presentation.ConsoleWallpapers.All.All(id =>
-                LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle("wallpaper-" + id) == "wallpaper-" + id)
+        Check(LauncherLess.Desktop.Presentation.ConsoleWallpapers.All.Count >= 70
+            && LauncherLess.Desktop.Presentation.ConsoleWallpapers.All.All(id =>
+            {
+                var style = "wallpaper-" + id;
+                var name = LauncherLess.Desktop.Presentation.ConsoleWallpapers.Name(style);
+                var image = LauncherLess.Desktop.Presentation.ConsoleWallpapers.Image(style, 200);
+                return LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle(style) == style
+                    && !string.IsNullOrWhiteSpace(name)
+                    && !string.Equals(name, LauncherLess.Desktop.Presentation.ConsoleWallpapers.ResourceKey(style), StringComparison.Ordinal)
+                    && image is { PixelWidth: > 0, PixelHeight: > 0 };
+            })
             && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle("wallpaper-otro") == LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.DefaultStyle
             && LauncherLess.Desktop.Presentation.ConsoleWallpapers.Featured.Count == 6,
-            "Las imágenes incluidas son estilos de fondo y una desconocida vuelve al predeterminado");
+            "Todos los fondos de Omarchy se reconocen, cargan imagen y tienen nombre localizado");
         CheckProfileLook();
     }
 
@@ -187,12 +188,12 @@ internal static partial class Program
         var stored = new Dictionary<string, string>
         {
             ["controller.appearance.linked"] = "false", ["controller.appearance.surface"] = "theme:nord",
-            ["controller.appearance.accent"] = "theme:nord", ["controller.background"] = "theme-dots",
+            ["controller.appearance.accent"] = "theme:nord", ["controller.background"] = "wallpaper-nord-black-moon",
             ["controller.background.mode"] = "ambient", ["controller.background.homeMode"] = "local",
-            ["controller.background.localImage"] = @"C:ondo.png"
+            ["controller.background.localImage"] = @"C:\fondo.png"
         };
         var nord = LauncherLess.Desktop.ProfileLook.FromPreferences(key => stored.GetValueOrDefault(key));
-        Check(nord.Theme == "theme:nord" && nord.Kind == "local" && !nord.GameArt && nord.LocalPath == @"C:ondo.png" && nord.Style == "theme-dots",
+        Check(nord.Theme == "theme:nord" && nord.Kind == "local" && !nord.GameArt && nord.LocalPath == @"C:\fondo.png" && nord.Style == "wallpaper-nord-black-moon",
             "La apariencia guardada de un perfil se lee como tema, fondo y arte de Inicio");
         var custom = LauncherLess.Desktop.ProfileLook.FromPreferences(key => key switch
         {
@@ -234,7 +235,7 @@ internal static partial class Program
             "Un perfil nuevo guarda su fondo como base, mantiene el arte de los juegos y sigue la paleta predeterminada si no elige otra");
         var resources = new System.Windows.ResourceDictionary();
         AppearancePaletteService.Apply(resources, false, "theme:retro-82", "theme:retro-82");
-        Check((string)resources[LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ThemeStyleResourceKey] == "theme-grid",
+        Check((string)resources[LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ThemeStyleResourceKey] == "wallpaper-retro-82-gateway",
             "Cada tema publica el fondo que propone");
         var steamRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "LauncherLessSteam-" + Guid.NewGuid().ToString("N"));
         try

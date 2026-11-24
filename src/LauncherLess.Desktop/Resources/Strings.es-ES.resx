@@ -4995,11 +4995,6 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ProfileLookPaletteDefault" xml:space="preserve"><value>Predeterminada</value></data>
   <data name="ProfileLookPaletteCurrent" xml:space="preserve"><value>Actual</value></data>
   <data name="ProfileLookBackgroundTheme" xml:space="preserve"><value>Del tema</value></data>
-  <data name="ProfileLookBackgroundGradient" xml:space="preserve"><value>Degradado</value></data>
-  <data name="ProfileLookBackgroundDots" xml:space="preserve"><value>Puntos</value></data>
-  <data name="ProfileLookBackgroundGrid" xml:space="preserve"><value>Retícula</value></data>
-  <data name="ProfileLookBackgroundLines" xml:space="preserve"><value>Diagonales</value></data>
-  <data name="ProfileLookBackgroundGlow" xml:space="preserve"><value>Resplandor</value></data>
   <data name="ProfileLookBackgroundStars" xml:space="preserve"><value>Estrellas</value></data>
   <data name="ProfileLookBackgroundBlackWaves" xml:space="preserve"><value>Ondas negras</value></data>
   <data name="ProfileLookBackgroundBlueWaves" xml:space="preserve"><value>Ondas azules</value></data>
@@ -5009,23 +5004,83 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ProfileLookBackgroundLocal" xml:space="preserve"><value>Tu imagen</value></data>
   <data name="ProfileLookPreviewOptions" xml:space="preserve"><value>Opciones</value></data>
   <data name="T_4b9dc140ce2a8e0bef24" xml:space="preserve"><value>Fondo del tema</value></data>
-  <data name="T_f3c33edc110ab83275c3" xml:space="preserve"><value>Diagonales del tema</value></data>
-  <data name="T_985d973a3ba533ab443e" xml:space="preserve"><value>Resplandor del tema</value></data>
   <data name="ConsoleSteamAccountAvatar" xml:space="preserve"><value>Tu avatar de Steam</value></data>
   <data name="ConsoleWallpaperKanagawa" xml:space="preserve"><value>Kanagawa</value></data>
-  <data name="ConsoleWallpaperPinkCamellia" xml:space="preserve"><value>Camelia rosa</value></data>
-  <data name="ConsoleWallpaperGlacierFjord" xml:space="preserve"><value>Fiordo glaciar</value></data>
-  <data name="ConsoleWallpaperMistyForest" xml:space="preserve"><value>Bosque entre niebla</value></data>
-  <data name="ConsoleWallpaperGreyMountains" xml:space="preserve"><value>Montañas grises</value></data>
-  <data name="ConsoleWallpaperBlackAmber" xml:space="preserve"><value>Negro y ámbar</value></data>
-  <data name="ConsoleWallpaperAlpineNight" xml:space="preserve"><value>Noche alpina</value></data>
-  <data name="ConsoleWallpaperCobaltSurf" xml:space="preserve"><value>Oleaje cobalto</value></data>
-  <data name="ConsoleWallpaperPinkSea" xml:space="preserve"><value>Mar rosa</value></data>
-  <data name="ConsoleWallpaperObsidian" xml:space="preserve"><value>Obsidiana</value></data>
-  <data name="ConsoleWallpaperFloatingCeramics" xml:space="preserve"><value>Cerámica flotante</value></data>
-  <data name="ConsoleWallpaperBasaltCliffs" xml:space="preserve"><value>Acantilados de basalto</value></data>
-  <data name="ConsoleWallpaperSunsetDunes" xml:space="preserve"><value>Dunas al atardecer</value></data>
-  <data name="ConsoleWallpaperCitrineQuartz" xml:space="preserve"><value>Cuarzo citrino</value></data>
+  <data name="ConsoleWallpaperTokyoNightLiftoff" xml:space="preserve"><value>Tokyo Night · Despegue</value></data>
+  <data name="ConsoleWallpaperNordBlackMoon" xml:space="preserve"><value>Nord · Luna negra</value></data>
+  <data name="ConsoleWallpaperEtherealCosmic" xml:space="preserve"><value>Ethereal · Cósmico</value></data>
+  <data name="ConsoleWallpaperOsakaJadeGlowingCity" xml:space="preserve"><value>Osaka Jade · Ciudad luminosa</value></data>
+  <data name="ConsoleWallpaperMatteBlackShipAtSea" xml:space="preserve"><value>Matte Black · Barco en el mar</value></data>
+  <data name="ConsoleWallpaperCatppuccinWaves" xml:space="preserve"><value>Catppuccin · Ondas</value></data>
+  <data name="ConsoleWallpaperCatppuccinTotoro" xml:space="preserve"><value>Catppuccin · Totoro</value></data>
+  <data name="ConsoleWallpaperCatppuccinBlueEye" xml:space="preserve"><value>Catppuccin · Ojo azul</value></data>
+  <data name="ConsoleWallpaperCatppuccinLatteColorFade" xml:space="preserve"><value>Catppuccin Latte · Degradado</value></data>
+  <data name="ConsoleWallpaperEtherealMeadow" xml:space="preserve"><value>Ethereal · Pradera</value></data>
+  <data name="ConsoleWallpaperEtherealRoadsterStarlight" xml:space="preserve"><value>Ethereal · Roadster estelar</value></data>
+  <data name="ConsoleWallpaperEverforestTreeTops" xml:space="preserve"><value>Everforest · Copas de árboles</value></data>
+  <data name="ConsoleWallpaperFlexokiLightOrb" xml:space="preserve"><value>Flexoki Light · Orbe</value></data>
+  <data name="ConsoleWallpaperGruvboxTheBackwater" xml:space="preserve"><value>Gruvbox · El remanso</value></data>
+  <data name="ConsoleWallpaperGruvboxFlowerBasket" xml:space="preserve"><value>Gruvbox · Cesta de flores</value></data>
+  <data name="ConsoleWallpaperGruvboxVillageSquare" xml:space="preserve"><value>Gruvbox · Plaza del pueblo</value></data>
+  <data name="ConsoleWallpaperGruvboxIdyllicProcession" xml:space="preserve"><value>Gruvbox · Procesión idílica</value></data>
+  <data name="ConsoleWallpaperGruvboxLeaves" xml:space="preserve"><value>Gruvbox · Hojas</value></data>
+  <data name="ConsoleWallpaperHackermanSynthScape" xml:space="preserve"><value>Hackerman · Paisaje synth</value></data>
+  <data name="ConsoleWallpaperHackermanGeometric" xml:space="preserve"><value>Hackerman · Geométrico</value></data>
+  <data name="ConsoleWallpaperJadeHorseMountainHorses" xml:space="preserve"><value>Jade Horse · Caballos en la montaña</value></data>
+  <data name="ConsoleWallpaperJadeHorseInkHorse" xml:space="preserve"><value>Jade Horse · Caballo en tinta</value></data>
+  <data name="ConsoleWallpaperJadeHorseCarvedJadeHorse" xml:space="preserve"><value>Jade Horse · Jade tallado</value></data>
+  <data name="ConsoleWallpaperLastHorizonNewHorizons" xml:space="preserve"><value>Last Horizon · Nuevos horizontes</value></data>
+  <data name="ConsoleWallpaperLastHorizonBlink" xml:space="preserve"><value>Last Horizon · Destello</value></data>
+  <data name="ConsoleWallpaperLastHorizonBokeh" xml:space="preserve"><value>Last Horizon · Bokeh</value></data>
+  <data name="ConsoleWallpaperLastHorizonEyesWide" xml:space="preserve"><value>Last Horizon · Mirada abierta</value></data>
+  <data name="ConsoleWallpaperLumonUnitedInSeverance" xml:space="preserve"><value>Lumon · Severance</value></data>
+  <data name="ConsoleWallpaperLupineCherryBlossomBokeh" xml:space="preserve"><value>Lupine · Cerezos en flor</value></data>
+  <data name="ConsoleWallpaperLupineCherryBlossomWhite" xml:space="preserve"><value>Lupine · Flor blanca</value></data>
+  <data name="ConsoleWallpaperLupinePastelClouds" xml:space="preserve"><value>Lupine · Nubes pastel</value></data>
+  <data name="ConsoleWallpaperLupineElegantBlueWave" xml:space="preserve"><value>Lupine · Ola azul</value></data>
+  <data name="ConsoleWallpaperLupineAbstractWave" xml:space="preserve"><value>Lupine · Ola abstracta</value></data>
+  <data name="ConsoleWallpaperMatteBlackDarkWaters" xml:space="preserve"><value>Matte Black · Aguas oscuras</value></data>
+  <data name="ConsoleWallpaperMatteBlackDotHands" xml:space="preserve"><value>Matte Black · Manos de puntos</value></data>
+  <data name="ConsoleWallpaperMiasmaCrowned" xml:space="preserve"><value>Miasma · Coronado</value></data>
+  <data name="ConsoleWallpaperMiasmaNatureOfFear" xml:space="preserve"><value>Miasma · Naturaleza del miedo</value></data>
+  <data name="ConsoleWallpaperNordCityView" xml:space="preserve"><value>Nord · Vista de la ciudad</value></data>
+  <data name="ConsoleWallpaperNordNightHawks" xml:space="preserve"><value>Nord · Noctámbulos</value></data>
+  <data name="ConsoleWallpaperOsakaJadeShadedEntrance" xml:space="preserve"><value>Osaka Jade · Entrada sombreada</value></data>
+  <data name="ConsoleWallpaperOsakaJadeMountainMoon" xml:space="preserve"><value>Osaka Jade · Luna en la montaña</value></data>
+  <data name="ConsoleWallpaperRetro82Gateway" xml:space="preserve"><value>Retro 82 · Portal</value></data>
+  <data name="ConsoleWallpaperRetro82InTheGroove" xml:space="preserve"><value>Retro 82 · En el surco</value></data>
+  <data name="ConsoleWallpaperRetro82DuskGuardian" xml:space="preserve"><value>Retro 82 · Guardián del ocaso</value></data>
+  <data name="ConsoleWallpaperRetro82GlassyLines" xml:space="preserve"><value>Retro 82 · Líneas vítreas</value></data>
+  <data name="ConsoleWallpaperRetro82ZenBoat" xml:space="preserve"><value>Retro 82 · Barca zen</value></data>
+  <data name="ConsoleWallpaperRetro82AbstractPyramids" xml:space="preserve"><value>Retro 82 · Pirámides abstractas</value></data>
+  <data name="ConsoleWallpaperRetro82TheJourney" xml:space="preserve"><value>Retro 82 · El viaje</value></data>
+  <data name="ConsoleWallpaperRetro82GlitterGlass" xml:space="preserve"><value>Retro 82 · Cristal brillante</value></data>
+  <data name="ConsoleWallpaperRistrettoColorCurves" xml:space="preserve"><value>Ristretto · Curvas de color</value></data>
+  <data name="ConsoleWallpaperRistrettoLaunch" xml:space="preserve"><value>Ristretto · Lanzamiento</value></data>
+  <data name="ConsoleWallpaperRistrettoCoffeeBeans" xml:space="preserve"><value>Ristretto · Granos de café</value></data>
+  <data name="ConsoleWallpaperRistrettoIndustrialMoon" xml:space="preserve"><value>Ristretto · Luna industrial</value></data>
+  <data name="ConsoleWallpaperRosePineFunkyShapes" xml:space="preserve"><value>Rosé Pine · Formas abstractas</value></data>
+  <data name="ConsoleWallpaperRosePineDotMap" xml:space="preserve"><value>Rosé Pine · Mapa de puntos</value></data>
+  <data name="ConsoleWallpaperSolitudeEther" xml:space="preserve"><value>Solitude · Éter</value></data>
+  <data name="ConsoleWallpaperSolitudeOnPole" xml:space="preserve"><value>Solitude · En el polo</value></data>
+  <data name="ConsoleWallpaperSolitudeWreckage" xml:space="preserve"><value>Solitude · Restos</value></data>
+  <data name="ConsoleWallpaperSolitudeClimb" xml:space="preserve"><value>Solitude · Ascenso</value></data>
+  <data name="ConsoleWallpaperSolitudeEyed" xml:space="preserve"><value>Solitude · Mirada</value></data>
+  <data name="ConsoleWallpaperStarshipStarbase" xml:space="preserve"><value>Starship · Starbase</value></data>
+  <data name="ConsoleWallpaperStarshipFlight14Dawn" xml:space="preserve"><value>Starship · Despegue al alba</value></data>
+  <data name="ConsoleWallpaperStarshipEngineCluster" xml:space="preserve"><value>Starship · Motores</value></data>
+  <data name="ConsoleWallpaperStarshipMorningPad" xml:space="preserve"><value>Starship · Plataforma matinal</value></data>
+  <data name="ConsoleWallpaperTokyoNightQuattro" xml:space="preserve"><value>Tokyo Night · Quattro</value></data>
+  <data name="ConsoleWallpaperTokyoNightWindingRoad" xml:space="preserve"><value>Tokyo Night · Carretera sinuosa</value></data>
+  <data name="ConsoleWallpaperTokyoNightSwirlBuck" xml:space="preserve"><value>Tokyo Night · Ciervo espiral</value></data>
+  <data name="ConsoleWallpaperTokyoNightSunsetLake" xml:space="preserve"><value>Tokyo Night · Lago al atardecer</value></data>
+  <data name="ConsoleWallpaperTokyoNightSunsetPalms" xml:space="preserve"><value>Tokyo Night · Palmeras al atardecer</value></data>
+  <data name="ConsoleWallpaperVantablackTwistedStairs" xml:space="preserve"><value>Vantablack · Escalera en espiral</value></data>
+  <data name="ConsoleWallpaperVantablackLayersDeep" xml:space="preserve"><value>Vantablack · Capas profundas</value></data>
+  <data name="ConsoleWallpaperVantablackLayersStacked" xml:space="preserve"><value>Vantablack · Capas apiladas</value></data>
+  <data name="ConsoleWallpaperWhite1" xml:space="preserve"><value>White · Anillos</value></data>
+  <data name="ConsoleWallpaperWhite2" xml:space="preserve"><value>White · Galones</value></data>
+  <data name="ConsoleWallpaperWhite3" xml:space="preserve"><value>White · Papel</value></data>
   <data name="ProfileLookMoreBackgrounds" xml:space="preserve"><value>Más fondos</value></data>
   <data name="ProfileLookUseBackground" xml:space="preserve"><value>Usar este fondo</value></data>
   <data name="ProfileLookMoreTile" xml:space="preserve"><value>Más</value></data>

@@ -444,9 +444,6 @@ public sealed partial class ControllerWindow
                 ("black-stars", "Negro estelar"), ("black-waves", "Ondas negras"),
                 ("blue-waves", "Ondas azules"), ("pink-waves", "Ondas rosas"), ("red-waves", "Ondas rojas"),
                 (ConsoleAmbientBackground.ThemeDefaultStyle, "Fondo del tema"),
-                (ConsoleThemeBackdrop.Gradient, "Degradado del tema"), (ConsoleThemeBackdrop.Dots, "Puntos del tema"),
-                (ConsoleThemeBackdrop.Grid, "Retícula del tema"), (ConsoleThemeBackdrop.Lines, "Diagonales del tema"),
-                (ConsoleThemeBackdrop.Glow, "Resplandor del tema"),
                 .. ConsoleWallpapers.All.Select(id => (ConsoleWallpapers.Style(id), ConsoleWallpapers.Name(ConsoleWallpapers.Style(id))))],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { BackgroundStyle = value })),
             selectedId: current.BackgroundStyle);
@@ -584,9 +581,6 @@ public sealed partial class ControllerWindow
         _ when ConsoleWallpapers.IsWallpaperStyle(value) => ConsoleWallpapers.Name(value),
         "blue-waves" => "Ondas azules", "pink-waves" => "Ondas rosas",
         "red-waves" => "Ondas rojas", "black-stars" => "Negro estelar",
-        ConsoleThemeBackdrop.Gradient => "Degradado del tema", ConsoleThemeBackdrop.Dots => "Puntos del tema",
-        ConsoleThemeBackdrop.Grid => "Retícula del tema",
-        ConsoleThemeBackdrop.Lines => "Diagonales del tema", ConsoleThemeBackdrop.Glow => "Resplandor del tema",
         ConsoleAmbientBackground.ThemeDefaultStyle => "Fondo del tema",
         _ => "Ondas negras"
     };

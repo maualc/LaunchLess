@@ -1,8 +1,7 @@
-# Colour themes
+# Colour themes and wallpapers
 
 The colour values of the named themes (Catppuccin, Nord, Gruvbox, Tokyo Night, Rosé Pine, Kanagawa and Everforest) follow the
-published palettes of those colour schemes, each distributed under a permissive open-source licence by its authors. LauncherLess
-only uses the colour values and ships no artwork from them.
+published palettes of those colour schemes, each distributed under a permissive open-source licence by its authors.
 
 - Catppuccin: https://github.com/catppuccin/catppuccin (MIT)
 - Nord: https://github.com/nordtheme/nord (MIT)
@@ -12,7 +11,8 @@ only uses the colour values and ships no artwork from them.
 - Kanagawa: https://github.com/rebelot/kanagawa.nvim (MIT)
 - Everforest: https://github.com/sainnhe/everforest (MIT)
 - Ethereal, Hackerman, Matte Black, Osaka Jade, Retro 82, Ristretto, Vantablack, Miasma, Solitude, Last Horizon and Glaciar (named
-  "Lumon" there): the colour values of the themes of Omarchy, https://github.com/basecamp/omarchy (MIT, Copyright (c) David Heinemeier
-  Hansson)
+  "Lumon" there): colour values and Console wallpapers from Omarchy, https://github.com/omacom/omarchy (MIT, Copyright (c) David
+  Heinemeier Hansson)
 
 The surface and text colours were adjusted where needed so that every theme meets the contrast checks of the application.
+Console wallpaper images in `Assets/Wallpapers/` are resized and re-encoded copies of the theme backgrounds from Omarchy (MIT).

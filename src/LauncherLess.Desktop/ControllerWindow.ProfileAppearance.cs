@@ -93,11 +93,6 @@ public sealed partial class ControllerWindow
     private static readonly Dictionary<string, string> ProfileLookBackgroundLabels = new(StringComparer.Ordinal)
     {
         [ConsoleAmbientBackground.ThemeDefaultStyle] = "ProfileLookBackgroundTheme",
-        [ConsoleThemeBackdrop.Gradient] = "ProfileLookBackgroundGradient",
-        [ConsoleThemeBackdrop.Dots] = "ProfileLookBackgroundDots",
-        [ConsoleThemeBackdrop.Grid] = "ProfileLookBackgroundGrid",
-        [ConsoleThemeBackdrop.Lines] = "ProfileLookBackgroundLines",
-        [ConsoleThemeBackdrop.Glow] = "ProfileLookBackgroundGlow",
         ["black-stars"] = "ProfileLookBackgroundStars",
         ["black-waves"] = "ProfileLookBackgroundBlackWaves",
         ["blue-waves"] = "ProfileLookBackgroundBlueWaves",
@@ -109,11 +104,7 @@ public sealed partial class ControllerWindow
 
     private static readonly string[] ProfileLookAnimatedBackgrounds = ["black-stars", "black-waves", "blue-waves", "pink-waves", "red-waves"];
 
-    private static readonly string[] ProfileLookThemeBackgrounds =
-    [
-        ConsoleAmbientBackground.ThemeDefaultStyle, ConsoleThemeBackdrop.Gradient, ConsoleThemeBackdrop.Dots,
-        ConsoleThemeBackdrop.Grid, ConsoleThemeBackdrop.Lines, ConsoleThemeBackdrop.Glow
-    ];
+    private static readonly string[] ProfileLookThemeBackgrounds = [ConsoleAmbientBackground.ThemeDefaultStyle];
 
     private static string ProfileLookBackgroundLabel(string style) => ConsoleWallpapers.IsWallpaperStyle(style)
         ? ConsoleWallpapers.Name(style)
@@ -461,7 +452,10 @@ public sealed partial class ControllerWindow
                 card.Children.Add(ambient);
             }
             thumbnails.Add((card, ambient));
-            var tile = SlantedButton(card, outline, ProfileLookBackgroundLabel(style), "profile-look-background:" + style, scale);
+            var fullLabel = ProfileLookBackgroundLabel(style);
+            var cardLabel = scale >= 1 && fullLabel.IndexOf(" · ", StringComparison.Ordinal) is > 0 and var sep ? fullLabel[(sep + 3)..] : fullLabel;
+            var tile = SlantedButton(card, outline, cardLabel, "profile-look-background:" + style, scale);
+            AutomationProperties.SetName(tile, fullLabel);
             tile.Click += (_, _) => ChooseBackground(style);
             tile.GotKeyboardFocus += (_, _) => { previewBackground = style; RefreshSelection(); SchedulePreview(); };
             tile.LostKeyboardFocus += (_, _) => { if (previewBackground == style) previewBackground = null; RefreshSelection(); SchedulePreview(); };
@@ -511,10 +505,15 @@ public sealed partial class ControllerWindow
                 Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 Focusable = false, Margin = new Thickness(60, 0, 60, 0)
             };
+            strip.PreviewMouseWheel += (_, args) =>
+            {
+                strip.ScrollToHorizontalOffset(Math.Clamp(strip.HorizontalOffset - args.Delta * 1.4, 0, strip.ScrollableWidth));
+                args.Handled = true;
+            };
             Grid.SetRow(strip, 1);
             more.Children.Add(strip);
-            // only what the look page does not already show: the rest of the pictures and the theme's own backgrounds
-            var styles = ConsoleWallpapers.All.Select(ConsoleWallpapers.Style).Concat(ProfileLookThemeBackgrounds).Where(style => !mainStyles.Contains(style));
+            // only what the look page does not already show: the theme's own wallpaper and the rest of the Omarchy wallpapers
+            var styles = ProfileLookThemeBackgrounds.Concat(ConsoleWallpapers.All.Select(ConsoleWallpapers.Style)).Where(style => !mainStyles.Contains(style));
             if (localImage is not null) styles = styles.Prepend("local");
             const double stripScale = .8;
             foreach (var style in styles)
