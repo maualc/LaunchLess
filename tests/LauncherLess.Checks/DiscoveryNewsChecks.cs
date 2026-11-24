@@ -518,6 +518,8 @@ internal static partial class Program
         Check(recommendations[0].Score == 7 && recommendations[0].Reason.Contains("genres", StringComparison.Ordinal)
             && recommendations[0].Reason.Contains("developers", StringComparison.Ordinal),
             "La recomendación puntúa desarrolladores y géneros y muestra el motivo de la coincidencia");
+        Check(recommendations[0].HasMatchedGenres && recommendations[0].DisplayGenres.SequenceEqual(["Action RPG", "Café"]),
+            "La recomendación expone los géneros coincidentes normalizados para las tarjetas");
     }
 
     private static async Task RunProfileActivityIsolationChecksAsync()

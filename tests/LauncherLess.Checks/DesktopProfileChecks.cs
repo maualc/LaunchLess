@@ -77,7 +77,7 @@ internal static partial class Program
                 (1,'Background','{Esc(heroPath)}','Steam',0,'2025-01-01');
 
                 INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ObservedAtUtc,IsManualOverride) VALUES
-                (1,'Genres','["Action","RPG"]','Steam','2025-01-01',0),
+                (1,'Genres','["Action","RPG"]','Manual','2025-01-01',1),
                 (2,'Genres','["Action","Roguelike","Indie"]','Steam','2025-01-01',0),
                 (3,'Genres','Action, Metroidvania, Indie','Steam','2025-01-01',0),
                 (4,'Genres','["RPG","Strategy"]','Steam','2025-01-01',0),
@@ -248,6 +248,53 @@ internal static partial class Program
                     scroller.ScrollToBottom();
                     await Task.Delay(250);
                     CaptureWindowPng(window, "work/desktop-profile/profile-bottom.png");
+                }
+
+                // Verify Desktop game details Recommendations expander (cards with cover, title, store icon, matched genres)
+                vm.NavigateCommand.Execute(0);
+                var eldenRing = vm.Games.First(game => game.Id == 1);
+                vm.SelectLibraryGameCommand.Execute(eldenRing);
+                await WaitForUiAsync(() => vm.SimilarGames.Count >= 4, TimeSpan.FromSeconds(10));
+                await Task.Delay(300);
+                window.UpdateLayout();
+
+                var recommendationsExpander = Descendants(window).OfType<Expander>()
+                    .Single(expander => expander.Name == "DesktopGameRecommendationsExpander");
+                Check(Equals(recommendationsExpander.Header, LocalizationService.TranslateKey("DesktopGameRecommendations")),
+                    "Desktop game details expander uses the Recommendations header");
+                recommendationsExpander.IsExpanded = true;
+                recommendationsExpander.ApplyTemplate();
+                window.UpdateLayout();
+                await WaitForUiAsync(() => Descendants(recommendationsExpander).OfType<Button>()
+                    .Any(button => ReferenceEquals(button.Style, window.Resources["RecommendationCardButton"]) && button.IsVisible),
+                    TimeSpan.FromSeconds(5));
+                await Task.Delay(250);
+                window.UpdateLayout();
+
+                var recCards = Descendants(recommendationsExpander).OfType<Button>()
+                    .Where(button => ReferenceEquals(button.Style, window.Resources["RecommendationCardButton"]) && button.IsVisible)
+                    .ToArray();
+                Check(recCards.Length == vm.SimilarGames.Count && recCards.Length >= 4,
+                    $"Recommendations expander renders one cover card per recommended game (cards={recCards.Length}, vm={vm.SimilarGames.Count})");
+                Check(recCards.All(card => Descendants(card).OfType<Image>().Any()),
+                    "Each recommendation card renders cover artwork");
+                Check(recCards.All(card => Descendants(card).OfType<System.Windows.Shapes.Path>().Any(path => path.Data is not null)),
+                    "Each recommendation card renders its store logo icon");
+                Check(vm.SimilarGames.All(rec => rec.HasMatchedGenres)
+                      && Descendants(recommendationsExpander).OfType<TextBlock>().Any(text => text.Text == "Action")
+                      && Descendants(recommendationsExpander).OfType<TextBlock>().Any(text => text.Text == "RPG"),
+                    "Recommendation cards display the matched genre pills");
+                var expanderTexts = Descendants(recommendationsExpander).OfType<TextBlock>().Select(text => text.Text).ToHashSet();
+                Check(!expanderTexts.Contains(LocalizationService.TranslateKey("YouTubeTrailerTitle"))
+                      && !expanderTexts.Contains(LocalizationService.TranslateKey("AudioGameTrackHeading"))
+                      && !expanderTexts.Contains(LocalizationService.TranslateKey("ActivityStoreTime")),
+                    "Recommendations expander omits removed YouTube, game track, and activity options");
+
+                if (window.FindName("SelectedGameScroll") is ScrollViewer detailScroll)
+                {
+                    detailScroll.ScrollToBottom();
+                    await Task.Delay(300);
+                    CaptureWindowPng(window, "work/desktop-profile/game-recommendations.png");
                 }
             }
             finally

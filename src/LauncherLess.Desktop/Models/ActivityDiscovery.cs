@@ -31,4 +31,26 @@ public enum SurpriseGameScope
     Library
 }
 
-public sealed record SimilarGameRecommendation(Game Game, string Reason, int Score);
+public sealed record SimilarGameRecommendation(
+    Game Game,
+    string Reason,
+    int Score,
+    IReadOnlyList<string>? MatchedGenres = null)
+{
+    public IReadOnlyList<string> DisplayGenres => MatchedGenres ?? [];
+    public bool HasMatchedGenres => DisplayGenres.Count > 0;
+    public IReadOnlyList<string> StoreIcons
+    {
+        get
+        {
+            var active = Game.SourceCopies.Where(copy => !copy.IsRetired).ToArray();
+            var copies = active.Length > 0 ? active : Game.SourceCopies;
+            return copies
+                .Select(copy => copy.Store)
+                .Where(store => Presentation.StoreLogos.AssetFor(store) is not null)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+    }
+    public bool HasStoreIcons => StoreIcons.Count > 0;
+}

@@ -103,7 +103,8 @@ public sealed class GameDiscoveryService(LibraryStore store)
             reasons.Add(LocalizationService.FormatKey("SimilarGenres", string.Join(", ", genres.Take(3))));
         if (developers.Length > 0)
             reasons.Add(LocalizationService.FormatKey("SimilarDevelopers", string.Join(", ", developers.Take(2))));
-        return new(game, LocalizationService.FormatKey("SimilarExplanation", string.Join(" · ", reasons)), genres.Length * 2 + developers.Length * 3);
+        return new(game, LocalizationService.FormatKey("SimilarExplanation", string.Join(" · ", reasons)),
+            genres.Length * 2 + developers.Length * 3, genres.Take(3).ToArray());
     }
 
     // The names in a stored list of genres or developers (a JSON list, or names separated by commas or semicolons), without repeats.
