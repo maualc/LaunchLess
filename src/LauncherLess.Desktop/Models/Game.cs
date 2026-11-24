@@ -408,6 +408,12 @@ public sealed record ProfileData(
 
     public IReadOnlyList<AchievementRecentUnlock> RecentAchievements { get; init; } = Array.Empty<AchievementRecentUnlock>();
     public int AchievementsHundredPercentGames { get; init; }
+    public int TrophyGoldUnlocked { get; init; }
+    public int TrophyGoldTotal { get; init; }
+    public int TrophySilverUnlocked { get; init; }
+    public int TrophySilverTotal { get; init; }
+    public int TrophyBronzeUnlocked { get; init; }
+    public int TrophyBronzeTotal { get; init; }
     public int EpicAchievementXp { get; init; }
     public int EpicOfficialPlatinumAwards { get; init; }
     public string EpicAwardLabel => LocalizationService.Translate("Premios oficiales de Epic") + ": " + EpicOfficialPlatinumAwards.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);

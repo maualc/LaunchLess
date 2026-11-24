@@ -5353,4 +5353,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ProfileTopTagsHeading" xml:space="preserve"><value>TOP TAGS</value></data>
   <data name="ProfileRecentlyPlayedTitle" xml:space="preserve"><value>Recently played</value></data>
   <data name="ProfileRecentlyPlayedOverallEmpty" xml:space="preserve"><value>No recent play history yet.</value></data>
+  <data name="ProfilePendingInProfileTitle" xml:space="preserve"><value>Pending in this profile</value></data>
+  <data name="ProfileLocalSessionsDisclaimer" xml:space="preserve"><value>The absence of local sessions does not confirm that a game has not been played on another platform.</value></data>
+  <data name="ProfileNoGamesToShow" xml:space="preserve"><value>No games to show yet.</value></data>
 </root>

@@ -5353,4 +5353,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ProfileTopTagsHeading" xml:space="preserve"><value>ETIQUETAS PRINCIPALES</value></data>
   <data name="ProfileRecentlyPlayedTitle" xml:space="preserve"><value>Jugados recientemente</value></data>
   <data name="ProfileRecentlyPlayedOverallEmpty" xml:space="preserve"><value>Todavía no hay historial reciente de juego.</value></data>
+  <data name="ProfilePendingInProfileTitle" xml:space="preserve"><value>Pendientes en este perfil</value></data>
+  <data name="ProfileLocalSessionsDisclaimer" xml:space="preserve"><value>La ausencia de sesiones locales no confirma que no se haya jugado en otra plataforma.</value></data>
+  <data name="ProfileNoGamesToShow" xml:space="preserve"><value>Todavía no hay juegos para mostrar.</value></data>
 </root>

@@ -673,6 +673,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         var recentlyPlayedOverall = await GetRecentlyPlayedOverallAsync(connection, profileId, scoped, cancellationToken);
         var achievementSummary = await GetAchievementGameSummariesAsync(connection, profileId, scoped, cancellationToken);
         var rarestAchievements = await GetRarestAchievementUnlocksAsync(connection, cancellationToken, scoped);
+        var trophyCounts = await GetAchievementTrophyCountsAsync(connection, cancellationToken, scoped);
         var storeBreakdown = await GetStoreBreakdownAsync(connection, profileId, scoped, games, cancellationToken);
         var (topGenres, topGenresFromTags) = await GetTopGenresAsync(connection, profileId, scoped, cancellationToken);
         var health = await GetLibraryHealthAndHabitsAsync(connection, profileId, scoped, cancellationToken);
@@ -713,6 +714,12 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             HeroBackdropSource = heroBackdrop,
             RecentAchievements = await GetRecentAchievementUnlocksAsync(connection, cancellationToken, scoped),
             AchievementsHundredPercentGames = hundredPercentGames,
+            TrophyGoldUnlocked = trophyCounts.GoldUnlocked,
+            TrophyGoldTotal = trophyCounts.GoldTotal,
+            TrophySilverUnlocked = trophyCounts.SilverUnlocked,
+            TrophySilverTotal = trophyCounts.SilverTotal,
+            TrophyBronzeUnlocked = trophyCounts.BronzeUnlocked,
+            TrophyBronzeTotal = trophyCounts.BronzeTotal,
             EpicAchievementXp = await GetEpicAchievementXpAsync(connection, cancellationToken, scoped),
             EpicOfficialPlatinumAwards = platinumGames,
             AchievementSyncPending = await GetAchievementSyncPendingAsync(connection, cancellationToken, scoped)

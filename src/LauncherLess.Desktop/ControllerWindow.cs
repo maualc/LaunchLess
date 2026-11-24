@@ -51,7 +51,7 @@ public sealed partial class ControllerWindow : Window
     private readonly DockPanel _shell = new() { Margin = new Thickness(40, 22, 40, 18), Visibility = Visibility.Hidden };
     private readonly StackPanel _body = new();
     private readonly StackPanel _libraryPager = new() { HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
-    private readonly ScrollViewer _bodyScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    private readonly ScrollViewer _bodyScroll = new() { Background = Brushes.Transparent, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly Grid _contentHost = new();
     private readonly Grid _achievementSurface = new() { Visibility = Visibility.Collapsed };
     private readonly ScrollViewer _achievementListScroll = new()
@@ -282,10 +282,6 @@ public sealed partial class ControllerWindow : Window
                 _viewScrollOffsets[CurrentScrollKey] = args.VerticalOffset;
             if (_screen == "Ajustes" && (args.ExtentHeightChange != 0 || args.ViewportHeightChange != 0))
                 UpdateControllerHints();
-        };
-        _bodyScroll.PreviewMouseWheel += (_, args) =>
-        {
-            if (_screen == "Perfil") args.Handled = true;
         };
         _bodyScroll.SizeChanged += BodyScroll_SizeChanged;
         _bodyScroll.SizeChanged += (_, _) => UpdateHomeBottomFade();

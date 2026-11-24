@@ -26,6 +26,11 @@ public sealed partial class LibraryStore
         int GamesWithAchievementsCount,
         double AverageCompletion);
 
+    private sealed record ProfileTrophyCounts(
+        int GoldUnlocked, int GoldTotal,
+        int SilverUnlocked, int SilverTotal,
+        int BronzeUnlocked, int BronzeTotal);
+
     private static async Task<IReadOnlyList<ProfilePlaytimeGame>> GetMostPlayedOverallAsync(
         SqliteConnection connection,
         string profileId,
@@ -297,6 +302,99 @@ public sealed partial class LibraryStore
                 reader.IsDBNull(6) ? null : reader.GetDouble(6)));
         }
         return result;
+    }
+
+    private static async Task<ProfileTrophyCounts> GetAchievementTrophyCountsAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken,
+        bool scoped = false)
+    {
+        var copyScope = scoped ? "AND EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId)" : "";
+        var retroScope = scoped ? "AND EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=COALESCE(binding.GameId,boundCopy.GameId))" : "";
+        await using var command = AchievementCommand(connection, null, $"""
+            WITH ActiveAccounts AS (
+                SELECT account.Id, account.Provider
+                FROM ProviderAccounts account
+                WHERE account.ExternalAccountId=COALESCE(
+                    (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
+                    (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))
+            ),
+            ScopedDefinitions AS (
+                SELECT definition.Id AS DefinitionId,
+                       catalog.Provider AS Provider,
+                       definition.Tier AS Tier,
+                       definition.RarityPercent AS RarityPercent,
+                       MAX(CASE WHEN state.State='Unlocked' THEN 1 ELSE 0 END) AS IsUnlocked
+                FROM GameCopies copy
+                JOIN AchievementCatalogCopies link ON link.GameCopyId=copy.Id
+                JOIN AchievementCatalogs catalog ON catalog.Id=link.CatalogId
+                JOIN ActiveAccounts account ON account.Provider=catalog.Provider
+                JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id
+                     AND sync.Mode='Default' AND sync.ProgressReadState='Current'
+                JOIN AchievementDefinitions definition ON definition.CatalogId=catalog.Id AND definition.IsActive=1
+                LEFT JOIN AchievementPlayerStates state ON state.DefinitionId=definition.Id
+                     AND state.ProviderAccountId=account.Id AND state.Mode='Default'
+                WHERE copy.IsRetired=0 {copyScope}
+                GROUP BY definition.Id
+                UNION ALL
+                SELECT definition.Id AS DefinitionId,
+                       catalog.Provider AS Provider,
+                       definition.Tier AS Tier,
+                       definition.RarityPercent AS RarityPercent,
+                       MAX(CASE WHEN state.State='Unlocked' THEN 1 ELSE 0 END) AS IsUnlocked
+                FROM AchievementCatalogTitles catalogTitle
+                JOIN AchievementCatalogs catalog ON catalog.Id=catalogTitle.CatalogId AND catalog.Provider='RetroAchievements'
+                JOIN AchievementTitles title ON title.Id=catalogTitle.TitleId
+                JOIN AchievementTitleBindings binding ON binding.TitleId=title.Id
+                LEFT JOIN GameCopies boundCopy ON boundCopy.Id=binding.GameCopyId
+                JOIN ActiveAccounts account ON account.Provider=catalog.Provider
+                JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id
+                     AND sync.Mode IN ('Softcore','Hardcore') AND sync.ProgressReadState='Current'
+                JOIN AchievementDefinitions definition ON definition.CatalogId=catalog.Id AND definition.IsActive=1
+                LEFT JOIN AchievementPlayerStates state ON state.DefinitionId=definition.Id
+                     AND state.ProviderAccountId=account.Id AND state.Mode=sync.Mode
+                WHERE catalogTitle.SetRole='Main' AND catalogTitle.IsOfficial=1
+                  AND COALESCE(binding.GameId, boundCopy.GameId) IS NOT NULL {retroScope}
+                GROUP BY definition.Id
+            ),
+            DistinctDefinitions AS (
+                SELECT DefinitionId,
+                       MAX(Provider) AS Provider,
+                       MAX(Tier) AS Tier,
+                       MAX(RarityPercent) AS RarityPercent,
+                       MAX(IsUnlocked) AS IsUnlocked
+                FROM ScopedDefinitions
+                GROUP BY DefinitionId
+            ),
+            Graded AS (
+                SELECT IsUnlocked,
+                       CASE
+                           WHEN Provider='Epic' AND LOWER(TRIM(COALESCE(Tier,'')))='gold' THEN 'Gold'
+                           WHEN Provider='Epic' AND LOWER(TRIM(COALESCE(Tier,'')))='silver' THEN 'Silver'
+                           WHEN Provider='Epic' AND LOWER(TRIM(COALESCE(Tier,'')))='bronze' THEN 'Bronze'
+                           WHEN RarityPercent >= 0 AND RarityPercent < 5 THEN 'Gold'
+                           WHEN RarityPercent >= 5 AND RarityPercent < 25 THEN 'Silver'
+                           WHEN RarityPercent >= 25 AND RarityPercent <= 100 THEN 'Bronze'
+                           ELSE ''
+                       END AS Grade
+                FROM DistinctDefinitions
+            )
+            SELECT
+                COALESCE(SUM(CASE WHEN Grade='Gold' AND IsUnlocked=1 THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN Grade='Gold' THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN Grade='Silver' AND IsUnlocked=1 THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN Grade='Silver' THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN Grade='Bronze' AND IsUnlocked=1 THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN Grade='Bronze' THEN 1 ELSE 0 END), 0)
+            FROM Graded;
+            """);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            return new ProfileTrophyCounts(0, 0, 0, 0, 0, 0);
+        return new ProfileTrophyCounts(
+            reader.GetInt32(0), reader.GetInt32(1),
+            reader.GetInt32(2), reader.GetInt32(3),
+            reader.GetInt32(4), reader.GetInt32(5));
     }
 
     private static async Task<IReadOnlyList<ProfileStoreBreakdown>> GetStoreBreakdownAsync(
