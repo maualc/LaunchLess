@@ -91,6 +91,8 @@ public sealed record Game(
 
     public bool HasSteamCopy => SourceCopies.Any(copy => copy.Store == "Steam");
 
+    public bool IsUserAdded => SourceCopies.Count > 0 && SourceCopies.All(copy => copy.Store is "Equipo" or "Emulador");
+
     public string AvailabilityLabel => LocalizationService.Translate(IsInstalled
         ? "Instalado en este equipo"
         : HasSteamCopy ? "Disponible en la biblioteca de Steam" : SourceCopies.Any(copy => copy.Store is "Epic" or "GOG" or "Amazon") ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable");

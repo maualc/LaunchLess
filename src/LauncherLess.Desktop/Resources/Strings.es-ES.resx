@@ -5367,4 +5367,13 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="AddGameSteamLoadingDetails" xml:space="preserve"><value>Cargando información y carátula desde Steam...</value></data>
   <data name="AddGameSteamAutofilled" xml:space="preserve"><value>Información rellenada desde Steam: {0}</value></data>
   <data name="AddGameSteamMatchesCount" xml:space="preserve"><value>{0} coincidencias en Steam — selecciona una para autorrellenar</value></data>
+  <data name="DeleteUserGameAction" xml:space="preserve"><value>Eliminar juego</value></data>
+  <data name="DeleteUserGameTitle" xml:space="preserve"><value>Eliminar juego</value></data>
+  <data name="DeleteUserGameConfirmAction" xml:space="preserve"><value>Eliminar</value></data>
+  <data name="DeleteUserGameConfirmMessage" xml:space="preserve"><value>¿Eliminar «{0}» de tu biblioteca? Esto eliminará permanentemente la ficha, su historial de juego, metadatos y colecciones de LauncherLess. Los archivos del juego en el disco no se eliminarán.</value></data>
+  <data name="DeleteUserGameSuccess" xml:space="preserve"><value>Se ha eliminado «{0}» de tu biblioteca.</value></data>
+  <data name="DeleteUserGameMissing" xml:space="preserve"><value>El juego ya no está en tu biblioteca.</value></data>
+  <data name="DeleteUserGameNotAllowed" xml:space="preserve"><value>Solo se pueden eliminar los juegos añadidos manualmente por el usuario.</value></data>
+  <data name="DeleteUserGameRunning" xml:space="preserve"><value>Cierra el juego antes de eliminarlo.</value></data>
+  <data name="DeleteUserGameDownloadActive" xml:space="preserve"><value>Resuelve o cancela la descarga activa antes de eliminar este juego.</value></data>
 </root>

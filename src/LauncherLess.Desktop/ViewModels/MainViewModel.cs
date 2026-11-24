@@ -159,6 +159,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         EditGameCommand = new RelayCommand(
             () => EditGameRequested?.Invoke(this, EventArgs.Empty),
             () => SelectedGame is not null);
+        DeleteGameCommand = new RelayCommand(
+            () => DeleteGameRequested?.Invoke(this, EventArgs.Empty),
+            () => CanDeleteSelectedGame);
         LaunchGameCommand = new AsyncRelayCommand(LaunchSelectedAsync, CanLaunchSelectedAction, ReportAsyncCommandFailure);
         ToggleFavoriteCommand = new AsyncRelayCommand(ToggleFavoriteAsync, () => SelectedGame is not null, ReportAsyncCommandFailure);
         ToggleHiddenCommand = new AsyncRelayCommand(ToggleHiddenAsync, () => SelectedGame is not null, ReportAsyncCommandFailure);
@@ -178,6 +181,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? AddGameRequested;
     public event EventHandler? EditGameRequested;
+    public event EventHandler? DeleteGameRequested;
     public event EventHandler? ManageGroupsRequested;
     public event Action<string>? CoverSizeChanged;
     public event Action<string>? DensityChanged;
@@ -389,8 +393,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(SelectedGameTagsLabel));
             OnPropertyChanged(nameof(HasSelection));
             OnPropertyChanged(nameof(HasSteamCopy));
+            OnPropertyChanged(nameof(CanDeleteSelectedGame));
             BindAchievementTitleToSelectedGameCommand.NotifyCanExecuteChanged();
             (EditGameCommand as RelayCommand)?.NotifyCanExecuteChanged();
+            (DeleteGameCommand as RelayCommand)?.NotifyCanExecuteChanged();
             (LaunchGameCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
             (ToggleFavoriteCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
             (ToggleHiddenCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
@@ -441,6 +447,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string SelectedGameLastPlayedLabel => SelectedGame?.LastPlayedLabel ?? "";
     public string SelectedGameTagsLabel => string.IsNullOrWhiteSpace(SelectedGame?.Tags) ? LocalizationService.Translate("Sin etiquetas") : SelectedGame.Tags;
     public bool HasSteamCopy => SelectedGame?.HasSteamCopy == true;
+    public bool CanDeleteSelectedGame => SelectedGame?.IsUserAdded == true;
     public bool CanSyncSelectedCopy => SelectedGameCopy?.Store switch
     {
         "Steam" => IsSteamConnected,
@@ -760,6 +767,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public RelayCommand AddGameCommand { get; }
     public RelayCommand EditGameCommand { get; }
+    public RelayCommand DeleteGameCommand { get; }
     public RelayCommand ManageGroupsCommand { get; }
     public AsyncRelayCommand LaunchGameCommand { get; }
     public AsyncRelayCommand ToggleFavoriteCommand { get; }
@@ -1287,6 +1295,23 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             StatusMessage = exception.Message;
             throw;
         }
+    }
+
+    public async Task DeleteUserAddedGameAsync(Game game, CancellationToken cancellationToken = default)
+    {
+        var wasSelected = SelectedGame?.Id == game.Id;
+        await _store.DeleteUserAddedGameAsync(game.Id, cancellationToken);
+        if (wasSelected)
+        {
+            SelectedGame = null;
+            IsLibraryHome = true;
+        }
+        await RefreshAsync(cancellationToken, preserveGallery: !wasSelected);
+        if (wasSelected)
+        {
+            IsLibraryHome = true;
+        }
+        StatusMessage = LocalizationService.FormatKey("DeleteUserGameSuccess", game.Title);
     }
 
     public async Task RefreshAfterGroupChangeAsync(CancellationToken ct = default)

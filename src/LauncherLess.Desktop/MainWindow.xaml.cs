@@ -158,6 +158,7 @@ public partial class MainWindow : Window
         _viewModel.DownloadSetupRequested += ViewModel_DownloadSetupRequested;
         _viewModel.DownloadScheduleRequested += ViewModel_DownloadScheduleRequested;
         _viewModel.EditGameRequested += EditGameRequested;
+        _viewModel.DeleteGameRequested += DeleteGameRequested;
         _viewModel.ManageGroupsRequested += ManageGroupsRequested;
         _viewModel.CoverSizeChanged += CoverSizePreferenceChanged;
         _viewModel.DensityChanged += ApplyDensity;
@@ -248,6 +249,7 @@ public partial class MainWindow : Window
                 _viewModel.DownloadJobChanged -= Downloads_JobChanged;
                 _viewModel.DownloadSetupRequested -= ViewModel_DownloadSetupRequested;
                 _viewModel.DownloadScheduleRequested -= ViewModel_DownloadScheduleRequested;
+                _viewModel.DeleteGameRequested -= DeleteGameRequested;
                 _viewModel.PropertyChanged -= OffersViewModel_PropertyChanged;
                 _viewModel.PropertyChanged -= LibraryPresentation_PropertyChanged;
                 _viewModel.PropertyChanged -= NewsFeedConfigurationChanged;
@@ -2209,6 +2211,12 @@ public partial class MainWindow : Window
             await _viewModel.ReloadDownloadQueueAsync(_exitCancellation.Token);
             await _viewModel.RefreshAfterGroupChangeAsync();
         }
+    }
+
+    private async void DeleteGameRequested(object? sender, EventArgs e)
+    {
+        if (_viewModel.SelectedGame is not { } game) return;
+        await DeleteUserAddedGameFromUiAsync(game.Id);
     }
 
     private async void CreateSidebarCategory_Click(object sender, RoutedEventArgs e)

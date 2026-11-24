@@ -16,6 +16,7 @@ public partial class MainWindow
 {
     private GameUninstallService? _uninstaller;
     private readonly HashSet<long> _uninstalling = [];
+    private readonly HashSet<long> _deletingGames = [];
     private GameCopy? _pendingUninstall;
     private bool _checkingInstallation;
     private long? _detailGameId;
@@ -397,8 +398,59 @@ public partial class MainWindow
         catch (OperationCanceledException) { menu.IsOpen = false; }
         catch (Exception error) { uninstall.IsEnabled = false; uninstall.ToolTip = error.Message; }
 
+        if (game.IsUserAdded)
+        {
+            var delete = new MenuItem
+            {
+                Header = LocalizationService.TranslateKey("DeleteUserGameAction"),
+                Icon = CreateLibraryContextMenuIcon("Limpiar")
+            };
+            delete.Click += async (_, _) => await DeleteUserAddedGameFromUiAsync(game.Id);
+            menu.Items.Add(delete);
+        }
+
         ApplyCompactSidebarMenuItemStyle(menu);
         return menu;
+    }
+
+    private async Task DeleteUserAddedGameFromUiAsync(long gameId)
+    {
+        if (!_deletingGames.Add(gameId)) return;
+        try
+        {
+            var current = _viewModel.FindLibraryGame(gameId);
+            if (current is null)
+            {
+                _viewModel.SetStatusMessage(LocalizationService.TranslateKey("DeleteUserGameMissing"));
+                return;
+            }
+            if (!current.IsUserAdded)
+            {
+                _viewModel.SetStatusMessage(LocalizationService.TranslateKey("DeleteUserGameNotAllowed"));
+                return;
+            }
+            if (await _store.HasRunningSessionAsync(current.Id, _exitCancellation.Token))
+            {
+                _viewModel.SetStatusMessage(LocalizationService.TranslateKey("DeleteUserGameRunning"));
+                return;
+            }
+
+            var confirmed = DialogService.Confirm(
+                this,
+                LocalizationService.FormatKey("DeleteUserGameConfirmMessage", current.Title),
+                LocalizationService.TranslateKey("DeleteUserGameTitle"),
+                LocalizationService.TranslateKey("DeleteUserGameConfirmAction"),
+                AppDialogKind.Warning);
+            if (!confirmed) return;
+
+            await using var lease = await _libraryOperationGate.EnterAsync(_exitCancellation.Token);
+            current = _viewModel.FindLibraryGame(gameId);
+            if (current is null) return;
+            await _viewModel.DeleteUserAddedGameAsync(current, _exitCancellation.Token);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
+        finally { _deletingGames.Remove(gameId); }
     }
 
     private void ApplyCompactSidebarMenuItemStyle(ItemsControl parent)

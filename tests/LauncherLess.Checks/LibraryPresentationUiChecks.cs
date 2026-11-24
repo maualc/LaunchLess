@@ -175,6 +175,60 @@ internal static partial class Program
                 "El menú contextual reduce el espacio vertical de las filas en acciones principales y submenús");
             Check(menu.Items.OfType<Separator>().All(item => item.Margin == new Thickness(8,0.5,8,0.5)),
                 "El separador reduce también el espacio vertical entre grupos");
+            var deleteLabel = LocalizationService.TranslateKey("DeleteUserGameAction");
+            Check(items.All(item => !Equals(item.Header, deleteLabel)),
+                "El menú contextual de un juego de tienda no muestra Eliminar juego");
+
+            vm.SelectLibraryGameCommand.Execute(game);
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            window.UpdateLayout();
+            Button FindDeleteButton() => Descendants(window).OfType<Button>().Single(b => b.Name == "DeleteUserGameButton");
+            Check(!vm.CanDeleteSelectedGame && !vm.DeleteGameCommand.CanExecute(null) && FindDeleteButton().Visibility == Visibility.Collapsed,
+                "La ficha de un juego de tienda oculta y deshabilita Eliminar juego");
+
+            var tempRoot = Path.GetDirectoryName(library.DatabasePath)!;
+            var userExe = Path.Combine(tempRoot, "manual-ui.exe");
+            var userRom = Path.Combine(tempRoot, "manual-ui.sfc");
+            await File.WriteAllTextAsync(userExe, "exe");
+            await File.WriteAllTextAsync(userRom, "rom");
+            var manualId = await library.Store.SaveGameAsync(new GameDraft("Manual UI Game", "Windows", userExe, "", tempRoot, null, "", ""));
+            var emuId = await library.Store.SaveGameAsync(new GameDraft("Emulated UI Game", "SNES", userExe, "{rom}", tempRoot, null, "", "", IsEmulated: true, RomPath: userRom));
+            await vm.RefreshAsync();
+
+            var manualGame = vm.Games.Single(g => g.Id == manualId);
+            var emuGame = vm.Games.Single(g => g.Id == emuId);
+            var buildMenuMethod = typeof(MainWindow).GetMethod("BuildGameContextMenuAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var userMenu = await (Task<ContextMenu>)buildMenuMethod.Invoke(window, [manualGame])!;
+            var userMenuItems = userMenu.Items.OfType<MenuItem>().SelectMany(FlattenMenuItems).ToArray();
+            var deleteMenuItem = userMenuItems.SingleOrDefault(item => Equals(item.Header, deleteLabel));
+            Check(deleteMenuItem is not null
+                    && deleteMenuItem.Padding == new Thickness(4, 0, 4, 0)
+                    && deleteMenuItem.Margin == new Thickness(0)
+                    && deleteMenuItem.MinHeight == 18,
+                "El menú contextual de un juego añadido por el usuario muestra Eliminar juego con estilo compacto");
+
+            vm.SelectLibraryGameCommand.Execute(manualGame);
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            window.UpdateLayout();
+            Check(vm.CanDeleteSelectedGame && vm.DeleteGameCommand.CanExecute(null) && FindDeleteButton().Visibility == Visibility.Visible,
+                "La ficha de un juego añadido por el usuario muestra y habilita Eliminar juego");
+
+            await vm.DeleteUserAddedGameAsync(emuGame);
+            window.UpdateLayout();
+            Check(vm.Games.All(g => g.Id != emuId)
+                    && vm.DesktopSidebarGames.All(g => g.Id != emuId)
+                    && await library.ScalarAsync($"SELECT COUNT(*) FROM Games WHERE Id={emuId};") == 0
+                    && vm.SelectedGame?.Id == manualId && !vm.IsLibraryHome,
+                "Eliminar un juego añadido no seleccionado lo borra de la lista, barra lateral y base de datos sin cerrar la ficha abierta");
+
+            await vm.DeleteUserAddedGameAsync(manualGame);
+            window.UpdateLayout();
+            Check(vm.Games.All(g => g.Id != manualId)
+                    && vm.DesktopSidebarGames.All(g => g.Id != manualId)
+                    && await library.ScalarAsync($"SELECT COUNT(*) FROM Games WHERE Id={manualId};") == 0
+                    && vm.IsLibraryHome,
+                "Eliminar el juego añadido seleccionado lo borra por completo y vuelve al inicio de la biblioteca");
+
             static IEnumerable<MenuItem> FlattenMenuItems(MenuItem parent)
             {
                 yield return parent;

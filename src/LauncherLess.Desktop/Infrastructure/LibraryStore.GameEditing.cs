@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services;
 using Microsoft.Data.Sqlite;
 
 namespace LauncherLess.Desktop.Infrastructure;
@@ -225,6 +226,84 @@ public sealed partial class LibraryStore
             link.CommandText = "INSERT OR IGNORE INTO ProfileCollections(ProfileId,Name) VALUES($profile,$name); INSERT OR IGNORE INTO ProfileGameCollections(ProfileId,GameId,CollectionId) SELECT $profile,$game,Id FROM ProfileCollections WHERE ProfileId=$profile AND Name=$name;";
             link.Parameters.AddWithValue("$profile", profileId); link.Parameters.AddWithValue("$name", name); link.Parameters.AddWithValue("$game", edit.GameId); await link.ExecuteNonQueryAsync(ct);
         }
+        await transaction.CommitAsync(ct);
+    }
+
+    public async Task DeleteUserAddedGameAsync(long gameId, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+
+        await using (var exists = connection.CreateCommand())
+        {
+            exists.Transaction = transaction;
+            exists.CommandText = "SELECT EXISTS(SELECT 1 FROM Games WHERE Id=$game);";
+            exists.Parameters.AddWithValue("$game", gameId);
+            if (Convert.ToInt64(await exists.ExecuteScalarAsync(ct)) == 0)
+                throw new InvalidOperationException(LocalizationService.TranslateKey("DeleteUserGameMissing"));
+        }
+
+        var copies = new List<(string Store, string ExternalId)>();
+        await using (var readCopies = connection.CreateCommand())
+        {
+            readCopies.Transaction = transaction;
+            readCopies.CommandText = "SELECT Store,ExternalId FROM GameCopies WHERE GameId=$game;";
+            readCopies.Parameters.AddWithValue("$game", gameId);
+            await using var reader = await readCopies.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                copies.Add((reader.GetString(0), reader.GetString(1)));
+        }
+
+        if (copies.Count == 0 || copies.Any(copy => copy.Store is not ("Equipo" or "Emulador")))
+            throw new InvalidOperationException(LocalizationService.TranslateKey("DeleteUserGameNotAllowed"));
+
+        await using (var activeSession = connection.CreateCommand())
+        {
+            activeSession.Transaction = transaction;
+            activeSession.CommandText = "SELECT EXISTS(SELECT 1 FROM PlaySessions WHERE GameId=$game AND State='Running');";
+            activeSession.Parameters.AddWithValue("$game", gameId);
+            if (Convert.ToInt64(await activeSession.ExecuteScalarAsync(ct)) != 0)
+                throw new InvalidOperationException(LocalizationService.TranslateKey("DeleteUserGameRunning"));
+        }
+
+        await using (var activeJob = connection.CreateCommand())
+        {
+            activeJob.Transaction = transaction;
+            activeJob.CommandText = "SELECT EXISTS(SELECT 1 FROM DownloadJobs WHERE GameId=$game AND State NOT IN ('Completed','Failed','Cancelled'));";
+            activeJob.Parameters.AddWithValue("$game", gameId);
+            if (Convert.ToInt64(await activeJob.ExecuteScalarAsync(ct)) != 0)
+                throw new InvalidOperationException(LocalizationService.TranslateKey("DeleteUserGameDownloadActive"));
+        }
+
+        await using (var cleanRetired = connection.CreateCommand())
+        {
+            cleanRetired.Transaction = transaction;
+            cleanRetired.CommandText = "DELETE FROM RetiredCopies WHERE CopyStableId IN (SELECT StableId FROM GameCopies WHERE GameId=$game);";
+            cleanRetired.Parameters.AddWithValue("$game", gameId);
+            await cleanRetired.ExecuteNonQueryAsync(ct);
+        }
+
+        foreach (var (store, externalId) in copies.Distinct())
+        {
+            await using var shared = connection.CreateCommand();
+            shared.Transaction = transaction;
+            shared.CommandText = "SELECT EXISTS(SELECT 1 FROM GameCopies WHERE GameId<>$game AND Store=$store AND ExternalId=$external);";
+            shared.Parameters.AddWithValue("$game", gameId);
+            shared.Parameters.AddWithValue("$store", store);
+            shared.Parameters.AddWithValue("$external", externalId);
+            if (Convert.ToInt64(await shared.ExecuteScalarAsync(ct)) == 0)
+                await DeletePreferenceWithinTransactionAsync(connection, transaction, "controller.override." + store + "." + externalId, ct);
+        }
+
+        await using (var delete = connection.CreateCommand())
+        {
+            delete.Transaction = transaction;
+            delete.CommandText = "DELETE FROM Games WHERE Id=$game;";
+            delete.Parameters.AddWithValue("$game", gameId);
+            if (await delete.ExecuteNonQueryAsync(ct) != 1)
+                throw new InvalidOperationException(LocalizationService.TranslateKey("DeleteUserGameMissing"));
+        }
+
         await transaction.CommitAsync(ct);
     }
 }
