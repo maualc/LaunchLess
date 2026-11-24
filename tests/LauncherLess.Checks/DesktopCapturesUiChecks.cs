@@ -146,6 +146,19 @@ internal static partial class Program
                 SaveVisualPng(host, Path.Combine(shotsDir, "captures-1220-collapsed.png"));
             }
 
+            host.Height = 700;
+            host.UpdateLayout();
+            var scroll = (ScrollViewer)cardsGrid.Parent;
+            var presenter = (ScrollContentPresenter)scroll.Template.FindName("PART_ScrollContentPresenter", scroll);
+            Check(scroll.ComputedVerticalScrollBarVisibility == Visibility.Visible,
+                "La barra vertical aparece cuando no caben todas las filas de Media");
+            Check(cardsGrid.Children.OfType<Button>().All(card =>
+            {
+                var right = card.TransformToAncestor(presenter).Transform(new Point(card.ActualWidth, 0)).X;
+                return right <= presenter.ActualWidth - 11;
+            }), "Los bordes derechos de las tarjetas dejan margen dentro del area visible");
+            host.Height = 860;
+
             // Expand watched folders and verify expanded view renders cleanly
             var toggleButton = (Button)typeof(PersonalCapturesView).GetField("_foldersToggle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
             toggleButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

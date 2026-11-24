@@ -830,7 +830,7 @@ public sealed partial class ControllerWindow
             icon.HorizontalAlignment = HorizontalAlignment.Center;
             icon.SetResourceReference(Shape.StrokeProperty, "ConsoleIconBrush");
             item.Children.Add(icon);
-            var label = Text(LocalizationService.Translate(section), 13, "TextBrush");
+            var label = Text(NavigationSectionTitle(section), 13, "TextBrush");
             label.HorizontalAlignment = HorizontalAlignment.Center;
             label.TextTrimming = TextTrimming.CharacterEllipsis;
             label.Margin = new Thickness(0, 4, 0, 0);

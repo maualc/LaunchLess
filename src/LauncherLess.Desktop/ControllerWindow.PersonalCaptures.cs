@@ -97,7 +97,7 @@ public partial class ControllerWindow
         _captureCards.Clear(); _captureCardsByElement.Clear(); _captureTypeChips.Clear(); _captureControls.Clear();
 
         var titles = new StackPanel();
-        var title = Text(_screen, 36);
+        var title = Text("MediaSectionTitle", 36);
         title.Margin = new Thickness(0, 8, 0, 2);
         titles.Children.Add(title);
         _captureSummary = new TextBlock { FontSize = 19, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };

@@ -820,8 +820,8 @@ public sealed partial class ControllerWindow
                 var down = Button("↓", () => MoveSection(section, 1));
                 up.Tag = "navigation-up:" + section;
                 down.Tag = "navigation-down:" + section;
-                AutomationProperties.SetName(up, LocalizationService.Translate("Mover arriba") + " · " + LocalizationService.Translate(section));
-                AutomationProperties.SetName(down, LocalizationService.Translate("Mover abajo") + " · " + LocalizationService.Translate(section));
+                AutomationProperties.SetName(up, LocalizationService.Translate("Mover arriba") + " · " + NavigationSectionTitle(section));
+                AutomationProperties.SetName(down, LocalizationService.Translate("Mover abajo") + " · " + NavigationSectionTitle(section));
                 up.IsEnabled = index > 0;
                 down.IsEnabled = index < order.Count - 1;
                 up.MinWidth = down.MinWidth = 72;
@@ -829,7 +829,7 @@ public sealed partial class ControllerWindow
                 DockPanel.SetDock(up, Dock.Right);
                 row.Children.Add(down);
                 row.Children.Add(up);
-                row.Children.Add(Button(LocalizationService.Translate(section), () => { _settingsFocusId = "navigation-order"; }));
+                row.Children.Add(Button(NavigationSectionTitle(section), () => { _settingsFocusId = "navigation-order"; }));
                 panel.Children.Add(row);
             }
             panel.Children.Add(Button("Cerrar", Dismiss));

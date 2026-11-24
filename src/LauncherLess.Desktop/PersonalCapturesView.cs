@@ -26,6 +26,7 @@ public sealed record PersonalCaptureOpenRequest(
 public sealed class PersonalCapturesView : UserControl, IDisposable
 {
     private const double GridGap = 14;
+    private const double ScrollbarGutter = 12;
     private const double TargetCardWidth = 236;
     private const int MinColumns = 2;
     private const int MaxColumns = 7;
@@ -82,7 +83,11 @@ public sealed class PersonalCapturesView : UserControl, IDisposable
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto
     };
-    private readonly Grid _cardsGrid = new() { VerticalAlignment = VerticalAlignment.Top };
+    private readonly Grid _cardsGrid = new()
+    {
+        VerticalAlignment = VerticalAlignment.Top,
+        Margin = new Thickness(0, 0, ScrollbarGutter, 4)
+    };
     private readonly Border _emptyState = new() { Visibility = Visibility.Collapsed, Padding = new Thickness(24, 48, 24, 48) };
     private readonly TextBlock _emptyText = new() { FontSize = 14, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
 
@@ -156,9 +161,9 @@ public sealed class PersonalCapturesView : UserControl, IDisposable
 
     public static (int Columns, double CardWidth, double ThumbHeight) CalculateGridMetrics(double availableWidth, double gap = GridGap)
     {
-        var width = Math.Max(320, availableWidth);
+        var width = Math.Max(gap * (MinColumns - 1), availableWidth);
         var columns = Math.Clamp((int)Math.Floor((width + gap) / (TargetCardWidth + gap)), MinColumns, MaxColumns);
-        var cardWidth = Math.Max(140, (width - gap * (columns - 1)) / columns);
+        var cardWidth = (width - gap * (columns - 1)) / columns;
         var thumbHeight = Math.Round(cardWidth * 9d / 16d);
         return (columns, cardWidth, thumbHeight);
     }
@@ -429,7 +434,7 @@ public sealed class PersonalCapturesView : UserControl, IDisposable
 
     private void ApplyLocalization()
     {
-        _headerTitle.Text = T("Captures");
+        _headerTitle.Text = TK("MediaSectionTitle");
         _addFolder.Content = CreateButtonContent("M12,5 V19 M5,12 H19", T("Add folder"), 13);
         _rescan.Content = CreateButtonContent("M20,12 A8,8 0 1 1 17.5,6.2 M20,4 V9 H15", T("Rescan folders"), 13);
         AutomationProperties.SetName(_addFolder, T("Add folder"));
@@ -546,8 +551,6 @@ public sealed class PersonalCapturesView : UserControl, IDisposable
     {
         if (Math.Abs(e.ViewportWidthChange) > 0.5)
             UpdateGridMetricsFromViewport(triggerReloadIfChanged: IsLoaded);
-        var hasVerticalBar = _gridScroll.ComputedVerticalScrollBarVisibility == Visibility.Visible;
-        _cardsGrid.Margin = hasVerticalBar ? new Thickness(0, 0, 8, 4) : new Thickness(0, 0, 0, 4);
     }
 
     internal void ApplyViewportWidthForLayout(double viewportWidth)
@@ -564,19 +567,19 @@ public sealed class PersonalCapturesView : UserControl, IDisposable
         }
         else
         {
+            for (var column = 0; column < _cardsGrid.ColumnDefinitions.Count; column += 2)
+                _cardsGrid.ColumnDefinitions[column].Width = new GridLength(_cardWidth);
             foreach (var card in _cards) card.ThumbnailHost.Height = _thumbHeight;
         }
     }
 
     private void UpdateGridMetricsFromViewport(bool triggerReloadIfChanged)
     {
-        var viewport = _gridScroll.ViewportWidth > 100
-            ? _gridScroll.ViewportWidth - (_gridScroll.ComputedVerticalScrollBarVisibility == Visibility.Visible ? 8 : 0)
-            : _gridScroll.ActualWidth;
-        if (viewport < 100) return;
+        var viewport = _gridScroll.ViewportWidth;
+        if (viewport <= ScrollbarGutter) return;
 
         var previousColumns = _columns;
-        ApplyViewportWidthForLayout(viewport);
+        ApplyViewportWidthForLayout(viewport - ScrollbarGutter);
         if (triggerReloadIfChanged && _columns != previousColumns)
         {
             _resizeReloadTimer.Stop();
@@ -933,7 +936,7 @@ public sealed class PersonalCapturesView : UserControl, IDisposable
         for (var c = 0; c < cols; c++)
         {
             if (c > 0) _cardsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(GridGap) });
-            _cardsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _cardsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(_cardWidth) });
         }
 
         var rows = (_pageEntries.Count + cols - 1) / cols;

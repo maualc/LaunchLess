@@ -5223,7 +5223,8 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="DesktopAchievementsClose" xml:space="preserve"><value>Close achievements</value></data>
   <data name="DesktopAchievementsGlobalStats" xml:space="preserve"><value>Show global unlock percentages</value></data>
   <data name="DesktopSidebarMore" xml:space="preserve"><value>MORE</value></data>
-  <data name="DesktopSidebarCaptures" xml:space="preserve"><value>CAPTURES</value></data>
+  <data name="DesktopSidebarCaptures" xml:space="preserve"><value>MEDIA</value></data>
+  <data name="MediaSectionTitle" xml:space="preserve"><value>Media</value></data>
   <data name="DesktopSidebarNews" xml:space="preserve"><value>NEWS</value></data>
   <data name="DesktopSidebarBrowser" xml:space="preserve"><value>BROWSER</value></data>
   <data name="DesktopNewsSubtitle" xml:space="preserve"><value>Latest headlines from your followed feeds.</value></data>

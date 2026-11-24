@@ -218,7 +218,9 @@ public sealed partial class ControllerWindow : Window
             var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             FrameworkElement icon = ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
             icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "ConsoleIconBrush");
-            var label = new TextBlock { Text = LocalizationService.Translate(name), FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
+            var title = NavigationSectionTitle(name);
+            AutomationProperties.SetName(button, title);
+            var label = new TextBlock { Text = title, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
             label.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Foreground)) { Source = button });
             content.Children.Add(icon); content.Children.Add(label);
             button.Content = content;
@@ -1449,14 +1451,18 @@ public sealed partial class ControllerWindow : Window
                 Descendants(_body).OfType<ComboBox>().FirstOrDefault(combo => Equals(combo.Tag, "application-language"))?.Focus()));
     }
 
+    private static string NavigationSectionTitle(string section) =>
+        LocalizationService.Translate(section == "Capturas" ? "MediaSectionTitle" : section);
+
     private void RefreshControllerStaticLocalization()
     {
         foreach (var (name, button) in _navButtons)
         {
             if (button.Content is not StackPanel content) continue;
             var label = content.Children.OfType<TextBlock>().LastOrDefault();
-            if (label is not null) label.Text = LocalizationService.Translate(name);
-            AutomationProperties.SetName(button, LocalizationService.Translate(name));
+            var title = NavigationSectionTitle(name);
+            if (label is not null) label.Text = title;
+            AutomationProperties.SetName(button, title);
         }
 
         var utilityNames = new[] { "Buscar", "Actualizar", "Menú" };
