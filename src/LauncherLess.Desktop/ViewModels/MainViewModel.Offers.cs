@@ -356,19 +356,41 @@ public sealed partial class MainViewModel
         NextOfferPageCommand = new RelayCommand(() => { if (CanGoToNextOfferPage) { _offerPage++; UpdateVisibleOfferListings(); } }, () => CanGoToNextOfferPage);
     }
 
-    private async Task LoadOffersAsync(CancellationToken cancellationToken)
+    private Task? _offersLoadTask;
+
+    internal Task EnsureOffersLoadedAsync(CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
+    {
+        if (_offersService is null || _lastOfferFeed is not null) return Task.CompletedTask;
+        if (_offersLoadTask is { IsCompleted: false } running) return running.WaitAsync(cancellationToken);
+        return TrackOffersLoadAsync(cancellationToken, prefetchedPreferences);
+    }
+
+    private async Task TrackOffersLoadAsync(CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? prefetchedPreferences)
+    {
+        var task = LoadOffersAsync(cancellationToken, prefetchedPreferences);
+        _offersLoadTask = task;
+        try { await task; }
+        finally { if (ReferenceEquals(_offersLoadTask, task)) _offersLoadTask = null; }
+    }
+
+    private async Task LoadOffersAsync(CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
         if (_offersService is null) return;
         try
         {
-            await _offersService.InitializeAsync(cancellationToken);
+            async Task<string?> ReadPrefAsync(string key) =>
+                prefetchedPreferences is not null
+                    ? prefetchedPreferences.GetValueOrDefault(key)
+                    : await _store.GetPreferenceAsync(key, cancellationToken);
+
+            await Task.Run(() => _offersService.InitializeAsync(cancellationToken), cancellationToken);
             _loadingOfferSettings = true;
             try
             {
-                SelectedOfferCountry = await _store.GetPreferenceAsync("offers.country", cancellationToken) ?? _selectedOfferCountry;
-                OffersAutoRefreshEnabled = !string.Equals(await _store.GetPreferenceAsync("offers.autoRefresh", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-                var storesJson = await _store.GetPreferenceAsync("offers.stores", cancellationToken);
-                var storeSettingsVersion = await _store.GetPreferenceAsync("offers.storesVersion", cancellationToken);
+                SelectedOfferCountry = await ReadPrefAsync("offers.country") ?? _selectedOfferCountry;
+                OffersAutoRefreshEnabled = !string.Equals(await ReadPrefAsync("offers.autoRefresh"), "false", StringComparison.OrdinalIgnoreCase);
+                var storesJson = await ReadPrefAsync("offers.stores");
+                var storeSettingsVersion = await ReadPrefAsync("offers.storesVersion");
                 var needsStoreUpgrade = !string.Equals(storeSettingsVersion, "1", StringComparison.Ordinal) && !string.Equals(storeSettingsVersion, "2", StringComparison.Ordinal);
                 // version 2 adds Xbox and PlayStation as shelves of their own: they are switched on once for people who saved their stores before
                 var needsConsoleStoresUpgrade = !string.Equals(storeSettingsVersion, "2", StringComparison.Ordinal);
@@ -389,7 +411,7 @@ public sealed partial class MainViewModel
                         SelectedOfferStores().OrderBy(value => value, StringComparer.Ordinal)), cancellationToken);
                     await _store.SetPreferenceAsync("offers.storesVersion", "2", cancellationToken);
                 }
-                var savedFilters = await _store.GetPreferenceAsync("offers.filters", cancellationToken);
+                var savedFilters = await ReadPrefAsync("offers.filters");
                 if (!string.IsNullOrWhiteSpace(savedFilters))
                 {
                     try
@@ -450,7 +472,7 @@ public sealed partial class MainViewModel
     internal async Task PrepareConsoleOffersAsync(CancellationToken cancellationToken)
     {
         if (_offersService is null) return;
-        await LoadOffersAsync(cancellationToken);
+        await EnsureOffersLoadedAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         await EnsureControllerOfferCatalogAsync(cancellationToken);
     }
@@ -511,11 +533,19 @@ public sealed partial class MainViewModel
         if (_offersService is null) return;
         try
         {
-            var tracked = await _store.GetTrackedOffersAsync(cancellationToken);
+            var country = SelectedOfferCountry;
+            var stores = SelectedOfferStores();
+            var loaded = await Task.Run(async () =>
+            {
+                var tracked = await _store.GetTrackedOffersAsync(cancellationToken).ConfigureAwait(false);
+                var links = await _store.GetOfferProductLinksAsync("IsThereAnyDeal", cancellationToken).ConfigureAwait(false);
+                var feed = await _offersService.ReadCachedAsync(country, stores, cancellationToken).ConfigureAwait(false);
+                return (Tracked: tracked, Links: links, Feed: feed);
+            }, cancellationToken);
             _trackedOfferKeys.Clear();
-            foreach (var item in tracked) _trackedOfferKeys.Add(OfferTrackingKey(item.Provider, item.ProductId, item.CountryCode));
-            _offerProductLinks = await _store.GetOfferProductLinksAsync("IsThereAnyDeal", cancellationToken);
-            ApplyOffersFeed(await _offersService.ReadCachedAsync(SelectedOfferCountry, SelectedOfferStores(), cancellationToken));
+            foreach (var item in loaded.Tracked) _trackedOfferKeys.Add(OfferTrackingKey(item.Provider, item.ProductId, item.CountryCode));
+            _offerProductLinks = loaded.Links;
+            ApplyOffersFeed(loaded.Feed);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

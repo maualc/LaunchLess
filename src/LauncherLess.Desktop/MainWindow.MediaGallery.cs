@@ -24,6 +24,7 @@ public partial class MainWindow
     private readonly HashSet<(long Id, string? StableId, string Title)> _searchedSteamArtwork = [];
     private bool _loadingSteamArtwork;
     private readonly MediaGallerySelectionGate _mediaGallerySelectionGate = new();
+    private CancellationTokenSource? _selectedTitleLogoCancellation;
     private IReadOnlyList<GameMediaEntry> _desktopGalleryEntries = Array.Empty<GameMediaEntry>();
 
     private void InitializeMediaGallery()
@@ -35,14 +36,32 @@ public partial class MainWindow
         _viewModel.DesktopSidebarGames.CollectionChanged += SteamArtworkLibraryChanged;
         _steamArtworkTimer.Tick += SteamArtworkTimer_Tick;
         _mediaGalleryDebounce.Tick += MediaGalleryDebounce_Tick;
-        if (_viewModel.SelectedGame is not null) ScheduleMediaGalleryLoad();
-        _steamArtworkTimer.Start();
+        if (_viewModel.SelectedGame is not null)
+        {
+            ScheduleMediaGalleryLoad();
+            ScheduleSelectedGameTitleLogoLoad();
+        }
         InitializePersonalCaptures();
+    }
+
+    internal void SetMediaGalleryServiceForTests(MediaGalleryService service)
+    {
+        ArgumentNullException.ThrowIfNull(service);
+        CancelSelectedGameTitleLogoLoad();
+        _mediaGalleryService?.Dispose();
+        _mediaGalleryService = service;
+        ScheduleSelectedGameTitleLogoLoad();
+    }
+
+    private void StartSteamArtworkTimer()
+    {
+        if (!_exitCancellation.IsCancellationRequested) _steamArtworkTimer.Start();
     }
 
     private void DisposeMediaGallery()
     {
         StopDesktopMediaStageTrailer();
+        CancelSelectedGameTitleLogoLoad();
         _viewModel.PropertyChanged -= MediaGalleryViewModel_PropertyChanged;
         _viewModel.Games.CollectionChanged -= SteamArtworkLibraryChanged;
         _viewModel.DesktopSidebarGames.CollectionChanged -= SteamArtworkLibraryChanged;
@@ -59,8 +78,58 @@ public partial class MainWindow
 
     private void MediaGalleryViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not ("SelectedGame" or "SelectedGameCopy")) return;
-        ScheduleMediaGalleryLoad();
+        if (e.PropertyName is "SelectedGame" or "SelectedGameCopy")
+            ScheduleMediaGalleryLoad();
+        if (e.PropertyName is "SelectedGame" or "IsLibraryHome")
+            ScheduleSelectedGameTitleLogoLoad();
+    }
+
+    private void CancelSelectedGameTitleLogoLoad()
+    {
+        var previous = _selectedTitleLogoCancellation;
+        _selectedTitleLogoCancellation = null;
+        if (previous is null) return;
+        try { previous.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
+
+    private void ScheduleSelectedGameTitleLogoLoad()
+    {
+        CancelSelectedGameTitleLogoLoad();
+        if (_viewModel.IsLibraryHome || _viewModel.SelectedGame is not { } game
+            || _mediaGalleryService is not { } service || !string.IsNullOrWhiteSpace(game.LogoSource))
+            return;
+        if (service.GetCachedTitleLogoPath(game) is { } cachedPath)
+        {
+            _viewModel.SetSelectedGameResolvedLogo(game.Id, cachedPath);
+            return;
+        }
+        if (service.IsTitleLogoKnownAbsent(game)) return;
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
+        _selectedTitleLogoCancellation = cts;
+        _ = LoadSelectedGameTitleLogoAsync(game, cts);
+    }
+
+    private async Task LoadSelectedGameTitleLogoAsync(Game game, CancellationTokenSource cts)
+    {
+        var token = cts.Token;
+        try
+        {
+            await Task.Delay(150, token);
+            if (token.IsCancellationRequested || _viewModel.IsLibraryHome || _viewModel.SelectedGame?.Id != game.Id
+                || _mediaGalleryService is not { } service) return;
+            var logoPath = await service.FindTitleLogoAsync(game, token);
+            if (token.IsCancellationRequested || _viewModel.IsLibraryHome || _viewModel.SelectedGame?.Id != game.Id
+                || string.IsNullOrWhiteSpace(logoPath)) return;
+            _viewModel.SetSelectedGameResolvedLogo(game.Id, logoPath);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception) { }
+        finally
+        {
+            if (ReferenceEquals(_selectedTitleLogoCancellation, cts)) _selectedTitleLogoCancellation = null;
+            cts.Dispose();
+        }
     }
 
     private void OpenMediaSettings()

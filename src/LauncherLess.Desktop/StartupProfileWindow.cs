@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -23,12 +24,14 @@ namespace LauncherLess.Desktop;
 /// </summary>
 internal sealed partial class StartupProfileWindow : Window
 {
-    private const double ActionHeight = 48, BinWidth = 40, BinGap = 8;
+    private const double ActionHeight = 48, BinWidth = 40, BinGap = 8, ProfileCardWidth = 268;
     private static readonly Geometry PencilGeometry = Frozen(Geometry.Parse("M 3,17 L 3,21 L 7,21 L 18,10 L 14,6 Z M 12,8 L 16,12 M 15,5 L 16.5,3.5 C 17.3,2.7 18.3,2.7 19,3.5 L 20.5,5 C 21.3,5.7 21.3,6.7 20.5,7.5 L 19,9"));
     private static readonly Geometry BinGeometry = Frozen(Geometry.Parse("M 4,6.5 L 20,6.5 M 9,6.5 L 9,4 L 15,4 L 15,6.5 M 6,6.5 L 7,20 L 17,20 L 18,6.5 M 10,10.5 L 10,16 M 14,10.5 L 14,16"));
 
     private readonly LibraryStore _store;
     private readonly bool _manageProfiles;
+    private readonly LocalProfileInfo? _directProfile;
+    private readonly bool _reducedMotionProvided;
     private readonly StackPanel _profiles = new() { Orientation = Orientation.Vertical };
     private readonly List<Button> _cards = [];
     private readonly List<(Button Card, FrameworkElement Pencil, Button? Bin)> _manageParts = [];
@@ -49,6 +52,8 @@ internal sealed partial class StartupProfileWindow : Window
     private readonly CancellationTokenSource _lifetime = new();
     /// <summary>Opens the chosen profile's session behind the picker (at startup, or when another profile is chosen).</summary>
     internal Func<string, CancellationToken, Task>? PrepareDestinationAsync { get; set; }
+    /// <summary>Captures an unexpected startup failure when loading a profile directly.</summary>
+    internal ExceptionDispatchInfo? StartupFailure { get; private set; }
     private bool _loading = true;
     private bool _busy;
     private bool _managing;
@@ -57,10 +62,13 @@ internal sealed partial class StartupProfileWindow : Window
     public bool ProfileChanged { get; private set; }
     public string? SelectedProfileId { get; private set; }
 
-    public StartupProfileWindow(LibraryStore store, Window? owner = null)
+    public StartupProfileWindow(LibraryStore store, Window? owner = null, LocalProfileInfo? directProfile = null, bool? reducedMotion = null)
     {
         _store = store;
         _manageProfiles = owner is not null;
+        _directProfile = directProfile;
+        _reducedMotionProvided = reducedMotion.HasValue;
+        if (reducedMotion == true) _motion = false;
         Owner = owner;
         Title = "LauncherLess";
         var workArea = SystemParameters.WorkArea;
@@ -180,10 +188,17 @@ internal sealed partial class StartupProfileWindow : Window
         Grid.SetRow(_ask, 2); root.Children.Add(_ask);
         Content = root;
         _ambient.SetPlaybackEnabled(true);
+        if (_directProfile is not null)
+        {
+            _loading = false;
+            _busy = true;
+            ShowDirectLoadingLayer(_directProfile);
+        }
         Loaded += async (_, _) =>
         {
             DialogWindowAppearance.Apply(this);
-            await LoadAsync();
+            if (_directProfile is not null) await LoadDirectAsync(_directProfile);
+            else await LoadAsync();
         };
         _statusTimer.Tick += (_, _) => ClearStatus();
         Closed += (_, _) => { _statusTimer.Stop(); _lifetime.Cancel(); _ambient.Dispose(); };
@@ -579,6 +594,64 @@ internal sealed partial class StartupProfileWindow : Window
         canvas.Children.Remove(chosen);
         chosen.RenderTransform = Transform.Identity;
         chosen.Margin = new Thickness(0);
+        chosen.Focusable = false;
+        chosen.IsTabStop = false;
+        AddLoadingContent(layer, chosen, motion);
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render, _lifetime.Token);
+    }
+
+    private void ShowDirectLoadingLayer(LocalProfileInfo profile)
+    {
+        if (_selectionLayer is not null) _body.Children.Remove(_selectionLayer);
+        _profilePanel.Visibility = Visibility.Hidden;
+        _profilePanel.IsEnabled = false;
+        _welcome.Visibility = Visibility.Hidden;
+        _welcome.IsEnabled = false;
+        _ask.Visibility = Visibility.Hidden;
+        _ask.IsEnabled = false;
+        _ask.IsHitTestVisible = false;
+        var layer = _selectionLayer = new Grid { IsHitTestVisible = false };
+        Grid.SetColumnSpan(layer, 2);
+        var chosen = ProfileCard(profile, active: true, out _);
+        chosen.Width = ProfileCardWidth;
+        chosen.Margin = new Thickness(0);
+        chosen.Focusable = false;
+        chosen.IsTabStop = false;
+        AddLoadingContent(layer, chosen, _motion);
+        _body.Children.Add(layer);
+    }
+
+    private async Task LoadDirectAsync(LocalProfileInfo profile)
+    {
+        SelectedProfileId = profile.Id;
+        try
+        {
+            if (!_reducedMotionProvided && _motion
+                && string.Equals(await _store.GetPreferenceAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase))
+            {
+                _motion = false;
+                ShowDirectLoadingLayer(profile);
+            }
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render, _lifetime.Token);
+            if (PrepareDestinationAsync is not null)
+            {
+                // the desktop that opens behind must not cover the loading screen while it is still being painted
+                Topmost = true;
+                await PrepareDestinationAsync(profile.Id, _lifetime.Token);
+                _lifetime.Token.ThrowIfCancellationRequested();
+            }
+            DialogResult = true;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            StartupFailure = ExceptionDispatchInfo.Capture(error);
+            if (!_lifetime.IsCancellationRequested) Close();
+        }
+    }
+
+    private static void AddLoadingContent(Grid layer, Button chosen, bool motion)
+    {
         layer.Children.Add(new Viewbox
         {
             Child = chosen, Width = 172, Height = 50, Stretch = Stretch.Uniform,
@@ -603,7 +676,6 @@ internal sealed partial class StartupProfileWindow : Window
         var spinner = CreateLoadingSpinner(motion);
         AutomationProperties.SetName(spinner, LocalizationService.TranslateKey("StartupPreparing"));
         layer.Children.Add(spinner);
-        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render, _lifetime.Token);
     }
 
     // A faint ring with a comet that fades out behind its head: overlapping round-capped arcs stack their opacity, so the tail

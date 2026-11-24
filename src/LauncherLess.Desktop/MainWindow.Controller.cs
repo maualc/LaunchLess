@@ -88,14 +88,14 @@ public partial class MainWindow
             {
                 await Task.WhenAny(DesktopLoaded, Task.Delay(DesktopLoadLimit, cancellationToken));
                 cancellationToken.ThrowIfCancellationRequested();
-                await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle, cancellationToken);
+                await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded, cancellationToken);
             }
             Opacity = 1; Show();
             // still cloaked: the desktop paints its first frames out of sight and is uncovered complete
             if (_startupCloaked)
             {
                 UpdateLayout();
-                await WaitForRenderedFramesAsync(3, DesktopPaintLimit, cancellationToken);
+                await WaitForRenderedFramesAsync(2, DesktopPaintLimit, cancellationToken);
             }
             EndStartupCloak();
         }

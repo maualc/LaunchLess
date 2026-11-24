@@ -165,6 +165,36 @@ public sealed class OffersCacheStore(string databasePath)
         return snapshots;
     }
 
+    public async Task<IReadOnlyList<OfferSnapshotMetadata>> GetSnapshotMetadataAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Provider,ScopeId,FetchedAtUtc FROM OfferSnapshots ORDER BY Provider,ScopeId;";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var rows = new List<OfferSnapshotMetadata>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            rows.Add(new OfferSnapshotMetadata(
+                reader.GetString(0),
+                reader.GetString(1),
+                DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
+        return rows;
+    }
+
+    public async Task<IReadOnlyList<OfferSnapshotMetadata>> GetPartialSnapshotMetadataAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Provider,ScopeId,FetchedAtUtc FROM OfferPartialSnapshots ORDER BY Provider,ScopeId;";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var rows = new List<OfferSnapshotMetadata>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            rows.Add(new OfferSnapshotMetadata(
+                reader.GetString(0),
+                reader.GetString(1),
+                DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
+        return rows;
+    }
+
     public async Task SavePartialSnapshotAsync(
         string provider,
         string scopeId,
@@ -411,3 +441,5 @@ public sealed record OfferSnapshot(string Provider, string ScopeId, DateTimeOffs
 }
 
 public sealed record OfferPartialSnapshot(string Provider, string ScopeId, DateTimeOffset FetchedAtUtc, string Cursor, IReadOnlyList<GameOffer> Offers);
+
+public sealed record OfferSnapshotMetadata(string Provider, string ScopeId, DateTimeOffset FetchedAtUtc);

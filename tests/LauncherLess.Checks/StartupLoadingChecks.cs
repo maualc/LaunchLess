@@ -129,6 +129,8 @@ internal static partial class Program
 
         await CheckPreparedImagesAsync(library.Root);
 
+        await CheckDirectStartupLoadingAsync(library.Store);
+
         await CheckStartupPickerAsync(library.Store);
 
         var desktop = new MainWindow(library.DatabasePath, library.Store) { DeferStartupPresentation = true, ShowInTaskbar = false, ShowActivated = false };
@@ -265,6 +267,164 @@ internal static partial class Program
 
 
 
+    private static async Task CheckDirectStartupLoadingAsync(LibraryStore store)
+    {
+        Check(!App.ShouldShowProfilePicker(true, 1) && !App.ShouldShowProfilePicker(false, 1),
+            "Con un solo perfil no se muestra el selector de perfiles al iniciar");
+        Check(App.ShouldShowStartupLoadingWindow(false, 1, launchToTray: false, startConsole: false)
+            && App.ShouldShowStartupLoadingWindow(true, 1, launchToTray: false, startConsole: false),
+            "Con un solo perfil en escritorio se muestra directamente la pantalla de carga");
+        Check(!App.ShouldShowProfilePicker(false, 2)
+            && App.ShouldShowStartupLoadingWindow(false, 2, launchToTray: false, startConsole: false),
+            "Con varios perfiles sin selector al inicio se muestra directamente la pantalla de carga");
+        Check(App.ShouldShowProfilePicker(true, 2)
+            && App.ShouldShowStartupLoadingWindow(true, 2, launchToTray: false, startConsole: false),
+            "Con varios perfiles y selector activo se muestra el selector de perfiles");
+        Check(!App.ShouldShowStartupLoadingWindow(false, 1, launchToTray: true, startConsole: false),
+            "El arranque en bandeja con un perfil no muestra la pantalla de carga");
+        Check(!App.ShouldShowStartupLoadingWindow(false, 1, launchToTray: false, startConsole: true),
+            "El arranque directo en Consola con un perfil usa la carga propia de Consola");
+
+        var profiles = await store.GetLocalProfilesAsync();
+        Check(profiles.Count == 1, "La biblioteca de prueba comienza con un solo perfil");
+        var singleProfile = profiles[0];
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+
+        var loader = new StartupProfileWindow(store, directProfile: singleProfile, reducedMotion: false);
+        var profilePanel = (Border)typeof(StartupProfileWindow).GetField("_profilePanel", flags)!.GetValue(loader)!;
+        var welcome = (StackPanel)typeof(StartupProfileWindow).GetField("_welcome", flags)!.GetValue(loader)!;
+        var ask = (CheckBox)typeof(StartupProfileWindow).GetField("_ask", flags)!.GetValue(loader)!;
+        var ambient = (ConsoleAmbientBackground)typeof(StartupProfileWindow).GetField("_ambient", flags)!.GetValue(loader)!;
+        var selectionLayer = (Grid?)typeof(StartupProfileWindow).GetField("_selectionLayer", flags)!.GetValue(loader);
+        Check(!profilePanel.IsVisible && !welcome.IsVisible && !ask.IsVisible && selectionLayer is not null
+            && ambient.StyleId == ConsoleAmbientBackground.DefaultStyle,
+            "La carga directa oculta la lista de perfiles y abre directamente sobre starry black");
+
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var friendSource = new StartupFriendSource();
+        MainWindow? destination = null;
+        loader.PrepareDestinationAsync = async (profileId, token) =>
+        {
+            Check(profileId == singleProfile.Id, "La carga directa prepara el perfil activo");
+            started.TrySetResult();
+            await release.Task.WaitAsync(token);
+            destination = new MainWindow(store.DatabasePath, store)
+            { DeferStartupPresentation = true, Opacity = 0, IsEnabled = false, ShowActivated = false, ShowInTaskbar = false };
+            var vm = (MainViewModel)typeof(MainWindow).GetField("_viewModel", flags)!.GetValue(destination)!;
+            vm.Friends.AddSource(friendSource);
+            await App.PrepareStartupDestinationAsync(destination, token);
+            Check(loader.IsVisible && destination.StartupReady.IsCompletedSuccessfully && destination.DesktopLoaded.IsCompleted,
+                "La carga directa mantiene la pantalla de carga hasta que el escritorio esta listo");
+            var friends = (ItemsControl)destination.FindName("DesktopFriendsCollapsedList");
+            Check(friends.Items.OfType<FriendEntry>().Any(friend => friend.Name == "Startup friend" && friend.IsOnline),
+                "La carga directa entrega el escritorio con los amigos ya cargados");
+        };
+
+        Exception? failure = null;
+        loader.Loaded += async (_, _) =>
+        {
+            try
+            {
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                Check(loader.IsVisible && !profilePanel.IsVisible && !welcome.IsVisible && !ask.IsVisible,
+                    "Durante la carga directa no se muestra el selector de perfiles");
+                var texts = ControllerDescendants(selectionLayer!).OfType<TextBlock>().Select(block => block.Text).ToArray();
+                Check(texts.Contains(LocalizationService.TranslateKey("StartupPreparing")) && texts.Contains(singleProfile.Name),
+                    "La carga directa muestra el estado de preparacion y el perfil activo");
+                CaptureLoading(loader, "single-profile-loading");
+                release.TrySetResult();
+                await friendSource.Reading.Task.WaitAsync(TimeSpan.FromSeconds(12));
+                var desktopLoaded = destination!.DesktopLoaded;
+                await Task.WhenAny(desktopLoaded, Task.Delay(500));
+                Check(loader.IsVisible && !desktopLoaded.IsCompleted,
+                    "La pantalla de carga directa espera a que termine la lectura inicial de amigos");
+                friendSource.Release.TrySetResult();
+            }
+            catch (Exception error) { failure = error; release.TrySetResult(); friendSource.Release.TrySetResult(); loader.Close(); }
+        };
+
+        var result = loader.ShowDialog();
+        var destinationVisible = destination is { IsVisible: true, Opacity: 1 };
+        destination?.AbortStartup();
+        if (failure is not null) throw failure;
+        Check(result == true && loader.StartupFailure is null && destinationVisible,
+            "La carga directa cierra la pantalla de carga al mostrar el escritorio completo");
+
+        var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelLoader = new StartupProfileWindow(store, directProfile: singleProfile, reducedMotion: true);
+        cancelLoader.PrepareDestinationAsync = async (_, token) =>
+        {
+            cancelStarted.TrySetResult();
+            try { await Task.Delay(Timeout.Infinite, token); }
+            catch (OperationCanceledException) { canceled.TrySetResult(); throw; }
+        };
+        cancelLoader.Loaded += async (_, _) =>
+        {
+            await cancelStarted.Task.WaitAsync(TimeSpan.FromSeconds(4));
+            cancelLoader.Close();
+        };
+        var cancelResult = cancelLoader.ShowDialog();
+        await canceled.Task.WaitAsync(TimeSpan.FromSeconds(4));
+        Check(cancelResult != true && cancelLoader.StartupFailure is null,
+            "Cerrar la pantalla de carga directa cancela el arranque limpiamente");
+
+        var failedLoader = new StartupProfileWindow(store, directProfile: singleProfile, reducedMotion: true);
+        failedLoader.PrepareDestinationAsync = (_, _) => Task.FromException(new InvalidOperationException("Synthetic startup error"));
+        var failedResult = failedLoader.ShowDialog();
+        Check(failedResult != true && failedLoader.StartupFailure?.SourceException is InvalidOperationException { Message: "Synthetic startup error" },
+            "Un fallo durante la carga directa cierra la pantalla y conserva el error de arranque");
+
+        // Verify batched preference reading matches single-key lookups across library and profile-scoped preferences.
+        await store.SetPreferenceAsync("library.coverSize", "large");
+        await store.SetPreferenceAsync("desktop.sidebarCollapsed", "true");
+        var allPrefs = await store.GetAllPreferencesAsync();
+        Check(allPrefs.GetValueOrDefault("library.coverSize") == await store.GetPreferenceAsync("library.coverSize")
+            && allPrefs.GetValueOrDefault("desktop.sidebarCollapsed") == await store.GetPreferenceAsync("desktop.sidebarCollapsed"),
+            "La lectura agrupada de preferencias coincide con las consultas individuales");
+
+        // Verify a slow provider (e.g. headless GOG WebView2) does not stall startup while fast providers still appear before reveal.
+        var fastSource = new StartupFriendSource(FriendProviders.Steam, "76561198000000201", "Fast startup friend");
+        fastSource.Release.TrySetResult();
+        var slowSource = new StartupFriendSource(FriendProviders.Gog, "gog-slow-202", "Slow startup friend");
+        var slowElapsed = System.Diagnostics.Stopwatch.StartNew();
+        MainWindow? boundedDestination = null;
+        var boundedLoader = new StartupProfileWindow(store, directProfile: singleProfile, reducedMotion: true);
+        boundedLoader.PrepareDestinationAsync = async (_, token) =>
+        {
+            boundedDestination = new MainWindow(store.DatabasePath, store)
+            { DeferStartupPresentation = true, Opacity = 0, IsEnabled = false, ShowActivated = false, ShowInTaskbar = false };
+            var vm = (MainViewModel)typeof(MainWindow).GetField("_viewModel", flags)!.GetValue(boundedDestination)!;
+            vm.Friends.AddSource(fastSource);
+            vm.Friends.AddSource(slowSource);
+            await App.PrepareStartupDestinationAsync(boundedDestination, token);
+            slowElapsed.Stop();
+            var friends = (ItemsControl)boundedDestination.FindName("DesktopFriendsCollapsedList");
+            Check(friends.Items.OfType<FriendEntry>().Any(friend => friend.Name == "Fast startup friend" && friend.IsOnline),
+                "Los proveedores rapidos de amigos se muestran antes de revelar aunque otro proveedor tarde");
+            Check(slowElapsed.Elapsed < TimeSpan.FromSeconds(5),
+                "Un proveedor lento de amigos no bloquea la pantalla de carga indefinidamente");
+        };
+        var boundedResult = boundedLoader.ShowDialog();
+        Check(boundedResult == true && boundedLoader.StartupFailure is null && boundedDestination is { IsVisible: true, Opacity: 1 },
+            "La pantalla de carga se cierra en tiempo acotado aunque un proveedor lento siga en curso");
+        if (boundedDestination is not null)
+        {
+            slowSource.Release.TrySetResult();
+            var lateDeadline = DateTime.UtcNow.AddSeconds(4);
+            var lateFriends = (ItemsControl)boundedDestination.FindName("DesktopFriendsCollapsedList");
+            while (!lateFriends.Items.OfType<FriendEntry>().Any(friend => friend.Name == "Slow startup friend" && friend.IsOnline)
+                && DateTime.UtcNow < lateDeadline)
+            {
+                await Task.Delay(50);
+            }
+            Check(lateFriends.Items.OfType<FriendEntry>().Any(friend => friend.Name == "Slow startup friend" && friend.IsOnline),
+                "El proveedor lento actualiza los amigos en segundo plano al terminar");
+            boundedDestination.AbortStartup();
+        }
+    }
+
     private static async Task CheckStartupPickerAsync(LibraryStore store)
 
     {
@@ -377,10 +537,13 @@ internal static partial class Program
 
     }
 
-    private sealed class StartupFriendSource : IFriendSource
+    private sealed class StartupFriendSource(
+        string provider = FriendProviders.Steam,
+        string friendId = "76561198000000101",
+        string friendName = "Startup friend") : IFriendSource
     {
-        public string Provider => FriendProviders.Steam;
-        public bool Experimental => false;
+        public string Provider => provider;
+        public bool Experimental => provider != FriendProviders.Steam;
         public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -388,9 +551,8 @@ internal static partial class Program
         {
             Reading.TrySetResult();
             await Release.Task.WaitAsync(ct);
-            const string friendId = "76561198000000101";
-            return new(Provider, "synthetic-owner", FriendListState.Complete,
-                [new(Provider, friendId, "Startup friend", null)], [new(Provider, friendId, FriendAvailability.Online)], true);
+            return new(Provider, "synthetic-owner-" + provider, FriendListState.Complete,
+                [new(Provider, friendId, friendName, null)], [new(Provider, friendId, FriendAvailability.Online)], true);
         }
     }
 

@@ -42,6 +42,15 @@ internal static partial class AppearancePaletteService
         Apply(Application.Current.Resources, HighContrast || SystemParameters.HighContrast);
     }
 
+    public static void LoadFromPreferences(IReadOnlyDictionary<string, string> preferences)
+    {
+        UserPalettes = ParseUserPalettes(preferences.GetValueOrDefault(UserPalettesKey));
+        SurfacePalette = NormalizeSurface(preferences.GetValueOrDefault(SurfaceKey));
+        AccentPalette = NormalizeAccent(preferences.GetValueOrDefault(AccentKey));
+        HighContrast = string.Equals(preferences.GetValueOrDefault("desktop.accessibility.highContrast"), "true", StringComparison.OrdinalIgnoreCase);
+        Apply(Application.Current.Resources, HighContrast || SystemParameters.HighContrast);
+    }
+
     public static string NormalizeSurface(string? value) => NormalizeSurface(value, UserPalettes);
     public static string NormalizeAccent(string? value) => NormalizeAccent(value, UserPalettes);
 

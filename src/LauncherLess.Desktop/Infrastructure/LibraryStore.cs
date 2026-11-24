@@ -701,6 +701,46 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         return (string?)await command.ExecuteScalarAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyDictionary<string, string>> GetAllPreferencesAsync(CancellationToken cancellationToken = default)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        await using (var connection = await OpenAsync(cancellationToken))
+        {
+            var activeProfileId = await GetActiveLocalProfileIdAsync(connection, null, cancellationToken);
+            await using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "SELECT Key, Value FROM Preferences;";
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    var key = reader.GetString(0);
+                    if (ProfilePreferencePolicy.IsProfilePreference(key)) continue;
+                    if (profiles is not null && ProfileDirectory.IsMachinePreference(key)) continue;
+                    values[key] = reader.GetString(1);
+                }
+            }
+            await using (var profileCommand = connection.CreateCommand())
+            {
+                profileCommand.CommandText = "SELECT Key, Value FROM ProfilePreferences WHERE ProfileId = $profile;";
+                profileCommand.Parameters.AddWithValue("$profile", activeProfileId);
+                await using var reader = await profileCommand.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    var key = reader.GetString(0);
+                    if (!ProfilePreferencePolicy.IsProfilePreference(key)) continue;
+                    if (profiles is not null && ProfileDirectory.IsMachinePreference(key)) continue;
+                    values[key] = reader.GetString(1);
+                }
+            }
+        }
+        if (profiles is not null)
+        {
+            foreach (var (key, value) in await profiles.GetAllPreferencesAsync(cancellationToken))
+                if (ProfileDirectory.IsMachinePreference(key)) values[key] = value;
+        }
+        return values;
+    }
+
     public async Task SetPreferenceAsync(string key, string value, CancellationToken cancellationToken = default)
     {
         if (profiles is not null && ProfileDirectory.IsMachinePreference(key)) { await profiles.SetPreferenceAsync(key, value, cancellationToken); return; }

@@ -37,6 +37,20 @@ internal sealed class GameTitleLogos : IDisposable
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("LauncherLess/1.0 (+https://github.com/maualc/LauncherLess)");
     }
 
+    public string? TryGetCached(Game game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        var logo = Path.Combine(_root, KeyOf(game) + ".png");
+        return File.Exists(logo) && new FileInfo(logo).Length > 0 ? logo : null;
+    }
+
+    public bool IsKnownAbsent(Game game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        var none = Path.Combine(_root, KeyOf(game) + ".none");
+        return File.Exists(none) && DateTime.UtcNow - File.GetLastWriteTimeUtc(none) < NoneLifetime;
+    }
+
     // The path of the game's logo on disk, or null when it has none (or none yet).
     public async Task<string?> FindAsync(Game game, CancellationToken cancellationToken = default)
     {

@@ -14,6 +14,8 @@ public sealed partial class MainViewModel
     private EpicLibrarySyncService _epicSync = null!;
     private readonly SemaphoreSlim _epicRecentImport = new(1, 1);
     private int _selectedHeroArtworkCandidateIndex;
+    private string? _selectedGameResolvedLogoPath;
+    private bool _selectedGameLogoFailed;
     private CancellationTokenSource? _epicCancellation;
     private bool _isEpicBusy;
     private bool _isEpicConnected;
@@ -50,7 +52,27 @@ public sealed partial class MainViewModel
         && string.Equals(SelectedHeroArtwork, SelectedGame.MetadataBackgroundPath, StringComparison.OrdinalIgnoreCase)
             ? SelectedHeroPresentation.Scrim
             : 0;
-    public bool HasSelectedGameLogo => !string.IsNullOrWhiteSpace(SelectedGame?.LogoSource);
+    public string? SelectedGameLogoSource => _selectedGameLogoFailed
+        ? null
+        : SelectedGame?.LogoSource ?? _selectedGameResolvedLogoPath;
+    public bool HasSelectedGameLogo => !string.IsNullOrWhiteSpace(SelectedGameLogoSource);
+
+    public void SetSelectedGameResolvedLogo(long gameId, string? logoPath)
+    {
+        if (SelectedGame?.Id != gameId || string.IsNullOrWhiteSpace(logoPath)) return;
+        if (!string.IsNullOrWhiteSpace(SelectedGame.LogoSource)) return;
+        if (string.Equals(_selectedGameResolvedLogoPath, logoPath, StringComparison.Ordinal) && !_selectedGameLogoFailed) return;
+        _selectedGameResolvedLogoPath = logoPath;
+        _selectedGameLogoFailed = false;
+        NotifySelectedGameLogoChanged();
+    }
+
+    public void MarkSelectedGameLogoFailed()
+    {
+        if (_selectedGameLogoFailed) return;
+        _selectedGameLogoFailed = true;
+        NotifySelectedGameLogoChanged();
+    }
 
     public void AdvanceSelectedHeroArtwork()
     {
@@ -61,13 +83,19 @@ public sealed partial class MainViewModel
         NotifySelectedHeroArtworkChanged();
     }
 
+    private void NotifySelectedGameLogoChanged()
+    {
+        OnPropertyChanged(nameof(SelectedGameLogoSource));
+        OnPropertyChanged(nameof(HasSelectedGameLogo));
+    }
+
     private void NotifySelectedHeroArtworkChanged()
     {
         OnPropertyChanged(nameof(SelectedHeroArtwork));
         OnPropertyChanged(nameof(SelectedHeroImageRenderOrigin));
         OnPropertyChanged(nameof(SelectedHeroImageScale));
         OnPropertyChanged(nameof(SelectedHeroScrimOpacity));
-        OnPropertyChanged(nameof(HasSelectedGameLogo));
+        NotifySelectedGameLogoChanged();
     }
 
     private MetadataImagePresentation SelectedHeroPresentation

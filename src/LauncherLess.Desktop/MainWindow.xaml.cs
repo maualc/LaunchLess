@@ -145,7 +145,6 @@ public partial class MainWindow : Window
         _viewModel.PropertyChanged += NewsFeedConfigurationChanged;
         _taskbarJumpList = new TaskbarJumpListService();
         _viewModel.DesktopQuickLaunchGames.CollectionChanged += DesktopQuickLaunchGames_CollectionChanged;
-        RefreshTaskbarJumpList();
         _viewModel.DownloadJobChanged += Downloads_JobChanged;
         InitializeStorefronts();
         LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
@@ -294,36 +293,64 @@ public partial class MainWindow : Window
         finally { _desktopLoaded.TrySetResult(); }
     }
 
+    private static readonly TimeSpan DesktopStartupFriendsWaitBudget = TimeSpan.FromMilliseconds(1500);
+
     private async Task InitializeWindowCoreAsync()
     {
         var ct = _exitCancellation.Token;
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
-        await _viewModel.LoadForStartupAsync(ct);
-        await AppearancePaletteService.LoadAsync(_store);
-        await LoadDesktopAccessibilitySettingsAsync();
-        await LoadDesktopSidebarStateAsync(ct);
+        await Task.Run(() => _store.InitializeAsync(ct), ct);
+        var startupPreferences = await Task.Run(() => _store.GetAllPreferencesAsync(ct), ct);
+        StartInConsole = OpenInConsole ?? string.Equals(startupPreferences.GetValueOrDefault("controller.startup"), "true", StringComparison.OrdinalIgnoreCase);
+        _closeToTrayOnWindowClose = !string.Equals(startupPreferences.GetValueOrDefault("startup.closeToTray"), "false", StringComparison.OrdinalIgnoreCase);
+        // Chosen from the profile picker or direct loading screen, the desktop stays cloaked until its visible first frame is ready.
+        var loadBeforePresenting = DeferStartupPresentation && !StartInConsole;
+
+        // Start friends immediately so network/provider reads overlap with library load and first-frame chrome.
+        var startupFriendsTask = loadBeforePresenting
+            ? StartFriendsAsync(ct, waitForInitialRefresh: true, DesktopStartupFriendsWaitBudget, startupPreferences)
+            : null;
+
+        await _viewModel.LoadForStartupAsync(ct, startupPreferences);
+        AppearancePaletteService.LoadFromPreferences(startupPreferences);
+        await LoadDesktopAccessibilitySettingsAsync(startupPreferences);
+        await LoadDesktopSidebarStateAsync(ct, startupPreferences);
+        await ApplyLibraryStartupPreferencesAsync(startupPreferences);
         _profileIconReady = true;
         await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
         ct.ThrowIfCancellationRequested();
-        StartInConsole = OpenInConsole ?? await _store.GetPreferenceAsync("controller.startup") == "true";
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded, ct);
         _startupReady.TrySetResult();
         if (!DeferStartupPresentation && StartInConsole && IsVisible) OpenControllerMode(playEntryAnimation: false);
-        // Chosen from the profile picker, the desktop stays hidden behind it until it has loaded everything below.
-        var loadBeforePresenting = DeferStartupPresentation && !StartInConsole;
-        if (DeferStartupPresentation && !loadBeforePresenting) await _startupPresentationDelivered.Task.WaitAsync(ct);
-        if (_controllerWindow is { } initialController) await initialController.FirstHomeReady.WaitAsync(ct);
-        // Let the presentation settle before starting services that are not needed for its first frame.
-        if (!loadBeforePresenting) await Task.Delay(1200, ct);
-        await _viewModel.CompleteStartupServicesAsync(ct);
+
+        if (loadBeforePresenting)
+        {
+            if (startupFriendsTask is not null) await startupFriendsTask;
+            ct.ThrowIfCancellationRequested();
+            _desktopLoaded.TrySetResult();
+            await _startupPresentationDelivered.Task.WaitAsync(ct);
+        }
+        else
+        {
+            if (DeferStartupPresentation) await _startupPresentationDelivered.Task.WaitAsync(ct);
+            if (_controllerWindow is { } initialController) await initialController.FirstHomeReady.WaitAsync(ct);
+            // Let the presentation settle before starting services that are not needed for its first frame.
+            await Task.Delay(1200, ct);
+        }
+
+        // Secondary tabs & services (Downloads, Settings controls, Storefronts, Offers catalog, Connections, JumpList, Artwork).
         await _viewModel.InitializeDownloadsAsync(ct);
         ct.ThrowIfCancellationRequested();
-        await _storefrontSessions.InitializeAsync(ct);
-        await StartFriendsAsync(ct, waitForInitialRefresh: loadBeforePresenting);
-        if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapMissingOfferSourcesAsync();
-        await LoadSettingsControlsAsync();
+        await LoadSettingsControlsAsync(startupPreferences, chromeAlreadyLoaded: true);
         ct.ThrowIfCancellationRequested();
-        if (loadBeforePresenting) { _desktopLoaded.TrySetResult(); await _startupPresentationDelivered.Task.WaitAsync(ct); }
+        await _storefrontSessions.InitializeAsync(ct);
+        if (!loadBeforePresenting)
+            await StartFriendsAsync(ct, waitForInitialRefresh: false, prefetchedPreferences: startupPreferences);
+        await _viewModel.CompleteStartupServicesAsync(ct, startupPreferences);
+        if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapMissingOfferSourcesAsync();
+        ct.ThrowIfCancellationRequested();
+        EnableTaskbarJumpListRefresh();
+        StartSteamArtworkTimer();
         await DeliverPendingOfferNotificationsAsync(ct);
         ct.ThrowIfCancellationRequested();
         _syncTimer.Start();
@@ -461,21 +488,37 @@ public partial class MainWindow : Window
         catch (Exception) { }
     }
 
-    private async Task LoadSettingsControlsAsync()
+    private async Task LoadSettingsControlsAsync(
+        IReadOnlyDictionary<string, string>? prefetchedPreferences = null,
+        bool chromeAlreadyLoaded = false)
     {
         _loadingSettings = true;
         try
         {
-            await AppearancePaletteService.LoadAsync(_store);
+            async Task<string?> ReadPrefAsync(string key) =>
+                prefetchedPreferences is not null
+                    ? prefetchedPreferences.GetValueOrDefault(key)
+                    : await _store.GetPreferenceAsync(key);
+
+            async Task<bool> ReadBoolPrefAsync(string key, bool defaultValue)
+            {
+                var value = await ReadPrefAsync(key);
+                return value is null ? defaultValue : string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (!chromeAlreadyLoaded) await AppearancePaletteService.LoadAsync(_store);
             RefreshAppearancePalettePanel();
             DesktopHighContrastToggle.IsChecked = AppearancePaletteService.HighContrast;
-            _desktopTextScale = int.TryParse(await _store.GetPreferenceAsync("desktop.accessibility.textScale"), out var desktopScale) && desktopScale is 125 or 150 ? desktopScale : 100;
-            _desktopBoldText = await ReadBooleanPreferenceAsync("desktop.accessibility.boldText", false);
-            _desktopStrongFocus = await ReadBooleanPreferenceAsync("desktop.accessibility.strongFocus", false);
-            SelectComboItemByTag(DesktopTextScaleCombo, _desktopTextScale.ToString(CultureInfo.InvariantCulture));
-            DesktopBoldTextToggle.IsChecked = _desktopBoldText;
-            DesktopStrongFocusToggle.IsChecked = _desktopStrongFocus;
-            var savedPresentations = await _store.GetPreferenceAsync("library.presentation.saved");
+            if (!chromeAlreadyLoaded)
+            {
+                _desktopTextScale = int.TryParse(await ReadPrefAsync("desktop.accessibility.textScale"), out var desktopScale) && desktopScale is 125 or 150 ? desktopScale : 100;
+                _desktopBoldText = await ReadBoolPrefAsync("desktop.accessibility.boldText", false);
+                _desktopStrongFocus = await ReadBoolPrefAsync("desktop.accessibility.strongFocus", false);
+                SelectComboItemByTag(DesktopTextScaleCombo, _desktopTextScale.ToString(CultureInfo.InvariantCulture));
+                DesktopBoldTextToggle.IsChecked = _desktopBoldText;
+                DesktopStrongFocusToggle.IsChecked = _desktopStrongFocus;
+            }
+            var savedPresentations = await ReadPrefAsync("library.presentation.saved");
             try
             {
                 _savedLibraryPresentations.Clear();
@@ -498,36 +541,42 @@ public partial class MainWindow : Window
             catch (JsonException) { _savedLibraryPresentations.Clear(); }
             SavedLibraryPresentationCombo.ItemsSource = null;
             SavedLibraryPresentationCombo.ItemsSource = _savedLibraryPresentations;
-            var activePresentation = await _store.GetPreferenceAsync("library.presentation.active") ?? "actual";
+            var activePresentation = await ReadPrefAsync("library.presentation.active") ?? "actual";
             if (activePresentation.StartsWith("user:", StringComparison.Ordinal))
                 SavedLibraryPresentationCombo.SelectedItem = _savedLibraryPresentations.FirstOrDefault(item => item.Id == activePresentation[5..]);
             else SelectComboItemByTag(LibraryPresentationPresetCombo, activePresentation);
-            var savedHomeStart = await _store.GetPreferenceAsync("library.homeStart");
-            _libraryHomeStart = savedHomeStart is "recent" or "favorites" or "installed" or "all" ? savedHomeStart : "home";
-            var savedViewOnOpen = await _store.GetPreferenceAsync("library.viewOnOpen");
-            _libraryViewOnOpen = savedViewOnOpen is "grid" or "list" ? savedViewOnOpen : "remember";
-            _rememberLibraryFilters = await ReadBooleanPreferenceAsync("library.rememberFilters", false);
-            _rememberLibrarySearch = await ReadBooleanPreferenceAsync("library.rememberSearch", false);
+            if (!chromeAlreadyLoaded)
+            {
+                var savedHomeStart = await ReadPrefAsync("library.homeStart");
+                _libraryHomeStart = savedHomeStart is "recent" or "favorites" or "installed" or "all" ? savedHomeStart : "home";
+                var savedViewOnOpen = await ReadPrefAsync("library.viewOnOpen");
+                _libraryViewOnOpen = savedViewOnOpen is "grid" or "list" ? savedViewOnOpen : "remember";
+                _rememberLibraryFilters = await ReadBoolPrefAsync("library.rememberFilters", false);
+                _rememberLibrarySearch = await ReadBoolPrefAsync("library.rememberSearch", false);
+            }
             SelectComboItemByTag(LibraryHomeStartCombo, _libraryHomeStart);
             SelectComboItemByTag(LibraryViewOnOpenCombo, _libraryViewOnOpen);
             LibraryRememberFiltersToggle.IsChecked = _rememberLibraryFilters;
             LibraryRememberSearchToggle.IsChecked = _rememberLibrarySearch;
-            _syncCoordinator.IsPaused = string.Equals(await _store.GetPreferenceAsync("sync.paused"), "true", StringComparison.OrdinalIgnoreCase);
+            _syncCoordinator.IsPaused = string.Equals(await ReadPrefAsync("sync.paused"), "true", StringComparison.OrdinalIgnoreCase);
             SyncPauseToggle.IsChecked = _syncCoordinator.IsPaused;
-            AutoSyncToggle.IsChecked = !string.Equals(await _store.GetPreferenceAsync("sync.enabled"), "false", StringComparison.OrdinalIgnoreCase);
-            SyncIntervalCombo.SelectedItem = await _store.GetPreferenceAsync("sync.intervalHours") ?? "4";
-            var savedLanguage = await _store.GetPreferenceAsync(LocalizationService.PreferenceKey);
+            AutoSyncToggle.IsChecked = !string.Equals(await ReadPrefAsync("sync.enabled"), "false", StringComparison.OrdinalIgnoreCase);
+            SyncIntervalCombo.SelectedItem = await ReadPrefAsync("sync.intervalHours") ?? "4";
+            var savedLanguage = await ReadPrefAsync(LocalizationService.PreferenceKey);
             LanguageCombo.SelectedValue = LocalizationService.NormalizeCode(savedLanguage ?? LocalizationService.CurrentCode);
             StartWithWindowsToggle.IsChecked = StartupRegistryService.IsEnabled();
-            StartInTrayToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("startup.tray"), "true", StringComparison.OrdinalIgnoreCase);
-            _closeToTrayOnWindowClose = !string.Equals(await _store.GetPreferenceAsync("startup.closeToTray"), "false", StringComparison.OrdinalIgnoreCase);
+            StartInTrayToggle.IsChecked = string.Equals(await ReadPrefAsync("startup.tray"), "true", StringComparison.OrdinalIgnoreCase);
+            _closeToTrayOnWindowClose = !string.Equals(await ReadPrefAsync("startup.closeToTray"), "false", StringComparison.OrdinalIgnoreCase);
             CloseToTrayToggle.IsChecked = _closeToTrayOnWindowClose;
-            var sidebarContentMode = await _store.GetPreferenceAsync("desktop.sidebarContent");
-            _desktopSidebarContentMode = string.Equals(sidebarContentMode, "quick", StringComparison.OrdinalIgnoreCase) ? "quick" : "all";
+            if (!chromeAlreadyLoaded)
+            {
+                var sidebarContentMode = await ReadPrefAsync("desktop.sidebarContent");
+                _desktopSidebarContentMode = string.Equals(sidebarContentMode, "quick", StringComparison.OrdinalIgnoreCase) ? "quick" : "all";
+                SetDesktopSidebarContentMode(_desktopSidebarContentMode);
+            }
             DesktopSidebarContentModeCombo.SelectedValue = _desktopSidebarContentMode;
-            SetDesktopSidebarContentMode(_desktopSidebarContentMode);
 
-            InstallFolderInput.Text = await _store.GetPreferenceAsync("downloads.installRoot")
+            InstallFolderInput.Text = await ReadPrefAsync("downloads.installRoot")
                 ?? Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
             MediaFolderInput.Text = await MediaStorageSettings.GetRootAsync(_store, _exitCancellation.Token);
             var mediaPolicy = await _viewModel.MediaPolicy.LoadAsync(_exitCancellation.Token);
@@ -535,10 +584,10 @@ public partial class MainWindow : Window
             RefreshMediaJobsPresentation();
             GogContentLanguageCombo.ItemsSource = DownloadContentLanguage.SupportedCodes.OrderBy(code => code, StringComparer.Ordinal).ToArray();
             GogContentLanguageCombo.SelectedItem = DownloadContentLanguage.RequireSupported(
-                await _store.GetPreferenceAsync("downloads.language") ?? DownloadContentLanguage.DefaultCode);
+                await ReadPrefAsync("downloads.language") ?? DownloadContentLanguage.DefaultCode);
 
-            ConsoleStartupToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("controller.startup"), "true", StringComparison.OrdinalIgnoreCase);
-            var labels = await _store.GetPreferenceAsync("controller.labels");
+            ConsoleStartupToggle.IsChecked = string.Equals(await ReadPrefAsync("controller.startup"), "true", StringComparison.OrdinalIgnoreCase);
+            var labels = await ReadPrefAsync("controller.labels");
             SelectComboItemByTag(ControllerLabelsCombo, string.IsNullOrWhiteSpace(labels) ? "automatic" : labels);
             _consoleAccessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
             SelectComboItemByTag(NavigationRepeatCombo, ConsoleAccessibilitySettings.RepeatValue(_consoleAccessibilitySettings.NavigationRepeat));
@@ -552,9 +601,9 @@ public partial class MainWindow : Window
             ConsoleFocusCoverZoomToggle.IsChecked = _consoleAccessibilitySettings.FocusCoverZoom;
             ConsoleAnimateBackgroundToggle.IsChecked = _consoleAccessibilitySettings.AnimateBackground;
             ConsoleEntryAnimationToggle.IsChecked = _consoleAccessibilitySettings.EntryAnimation;
-            ConsoleReducedMotionToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
+            ConsoleReducedMotionToggle.IsChecked = string.Equals(await ReadPrefAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
 
-            LaunchAudioReadinessToggle.IsChecked = await ReadBooleanPreferenceAsync(GameLaunchService.AudioReadinessPreference, true);
+            LaunchAudioReadinessToggle.IsChecked = await ReadBoolPrefAsync(GameLaunchService.AudioReadinessPreference, true);
             await LoadNotificationSettingsControlsAsync();
             lock (_downloadNotificationGate)
             {
@@ -564,8 +613,11 @@ public partial class MainWindow : Window
             SettingsCategoryList.SelectedIndex = 0;
             UpdateSettingsCategoryPage();
             _libraryPresentationSettingsReady = true;
-            await ApplyLibraryStartupPreferencesAsync();
-            ApplyDesktopAccessibility();
+            if (!chromeAlreadyLoaded)
+            {
+                await ApplyLibraryStartupPreferencesAsync();
+                ApplyDesktopAccessibility();
+            }
         }
         finally { _loadingSettings = false; }
     }
@@ -894,14 +946,19 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task LoadDesktopAccessibilitySettingsAsync()
+    private async Task LoadDesktopAccessibilitySettingsAsync(IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
         _loadingDesktopAccessibility = true;
         try
         {
-            _desktopTextScale = int.TryParse(await _store.GetPreferenceAsync("desktop.accessibility.textScale"), out var scale) && scale is 125 or 150 ? scale : 100;
-            _desktopBoldText = await ReadBooleanPreferenceAsync("desktop.accessibility.boldText", false);
-            _desktopStrongFocus = await ReadBooleanPreferenceAsync("desktop.accessibility.strongFocus", false);
+            async Task<string?> ReadPrefAsync(string key) =>
+                prefetchedPreferences is not null
+                    ? prefetchedPreferences.GetValueOrDefault(key)
+                    : await _store.GetPreferenceAsync(key);
+
+            _desktopTextScale = int.TryParse(await ReadPrefAsync("desktop.accessibility.textScale"), out var scale) && scale is 125 or 150 ? scale : 100;
+            _desktopBoldText = string.Equals(await ReadPrefAsync("desktop.accessibility.boldText"), "true", StringComparison.OrdinalIgnoreCase);
+            _desktopStrongFocus = string.Equals(await ReadPrefAsync("desktop.accessibility.strongFocus"), "true", StringComparison.OrdinalIgnoreCase);
             SelectComboItemByTag(DesktopTextScaleCombo, _desktopTextScale.ToString(CultureInfo.InvariantCulture));
             DesktopBoldTextToggle.IsChecked = _desktopBoldText;
             DesktopStrongFocusToggle.IsChecked = _desktopStrongFocus;
@@ -923,8 +980,23 @@ public partial class MainWindow : Window
         return value is null ? defaultValue : string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
     }
 
-    private async Task ApplyLibraryStartupPreferencesAsync()
+    private async Task ApplyLibraryStartupPreferencesAsync(IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
+        async Task<string?> ReadPrefAsync(string key) =>
+            prefetchedPreferences is not null
+                ? prefetchedPreferences.GetValueOrDefault(key)
+                : await _store.GetPreferenceAsync(key);
+
+        if (prefetchedPreferences is not null)
+        {
+            var savedHomeStart = prefetchedPreferences.GetValueOrDefault("library.homeStart");
+            _libraryHomeStart = savedHomeStart is "recent" or "favorites" or "installed" or "all" ? savedHomeStart : "home";
+            var savedViewOnOpen = prefetchedPreferences.GetValueOrDefault("library.viewOnOpen");
+            _libraryViewOnOpen = savedViewOnOpen is "grid" or "list" ? savedViewOnOpen : "remember";
+            _rememberLibraryFilters = string.Equals(prefetchedPreferences.GetValueOrDefault("library.rememberFilters"), "true", StringComparison.OrdinalIgnoreCase);
+            _rememberLibrarySearch = string.Equals(prefetchedPreferences.GetValueOrDefault("library.rememberSearch"), "true", StringComparison.OrdinalIgnoreCase);
+        }
+
         if (_libraryViewOnOpen == "grid") _viewModel.IsLibraryListView = false;
         else if (_libraryViewOnOpen == "list") _viewModel.IsLibraryListView = true;
         if (!_viewModel.IsLibraryHome) return;
@@ -933,16 +1005,16 @@ public partial class MainWindow : Window
         _viewModel.IsLibraryHome = true;
         if (_rememberLibraryFilters)
         {
-            var savedFilter = await _store.GetPreferenceAsync("library.lastFilter");
+            var savedFilter = await ReadPrefAsync("library.lastFilter");
             if (!_viewModel.IsLibraryHome) return;
             if (_viewModel.Filters.Any(option => option.Id == savedFilter)) _viewModel.SelectedFilter = savedFilter!;
-            var savedCollection = await _store.GetPreferenceAsync("library.lastCollection");
+            var savedCollection = await ReadPrefAsync("library.lastCollection");
             if (!_viewModel.IsLibraryHome) return;
             if (_viewModel.CollectionFilters.Any(option => option.Id == savedCollection)) _viewModel.SelectedCollection = savedCollection!;
         }
         if (_rememberLibrarySearch)
         {
-            var savedSearch = await _store.GetPreferenceAsync("library.lastSearch") ?? string.Empty;
+            var savedSearch = await ReadPrefAsync("library.lastSearch") ?? string.Empty;
             if (!_viewModel.IsLibraryHome) return;
             _viewModel.SearchText = savedSearch;
         }
@@ -1397,6 +1469,7 @@ public partial class MainWindow : Window
             _storefrontView.ReleaseBrowserViews();
         if (OffersTab.IsSelected)
         {
+            _ = _viewModel.EnsureOffersLoadedAsync(_exitCancellation.Token);
             _viewModel.RefreshOfferExpiry();
             UpdateOffersHeroLayout();
         }
@@ -1926,10 +1999,20 @@ public partial class MainWindow : Window
         if (_desktopSidebarCollapsed != _desktopSidebarDragStartCollapsed) await SaveDesktopSidebarCollapsedAsync(_desktopSidebarCollapsed);
     }
 
-    private async Task LoadDesktopSidebarStateAsync(CancellationToken cancellationToken)
+    private async Task LoadDesktopSidebarStateAsync(
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
-        var collapsed = string.Equals(await _store.GetPreferenceAsync("desktop.sidebarCollapsed", cancellationToken), "true", StringComparison.OrdinalIgnoreCase);
-        SetDesktopSidebarCollapsed(collapsed);
+        var collapsedValue = prefetchedPreferences is not null
+            ? prefetchedPreferences.GetValueOrDefault("desktop.sidebarCollapsed")
+            : await _store.GetPreferenceAsync("desktop.sidebarCollapsed", cancellationToken);
+        SetDesktopSidebarCollapsed(string.Equals(collapsedValue, "true", StringComparison.OrdinalIgnoreCase));
+
+        var contentModeValue = prefetchedPreferences is not null
+            ? prefetchedPreferences.GetValueOrDefault("desktop.sidebarContent")
+            : await _store.GetPreferenceAsync("desktop.sidebarContent", cancellationToken);
+        _desktopSidebarContentMode = string.Equals(contentModeValue, "quick", StringComparison.OrdinalIgnoreCase) ? "quick" : "all";
+        SetDesktopSidebarContentMode(_desktopSidebarContentMode);
     }
 
     private void SetDesktopSidebarCollapsed(bool collapsed)

@@ -214,6 +214,54 @@ internal static partial class Program
             if (viewerError is not null) throw viewerError;
             Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, opener),
                 "Al cerrar el visor de escritorio se restaura el foco en el visor Media que lo abrió");
+
+            // Non-Steam (Epic) game details should resolve and render a title logo without clobbering bindings on failure.
+            await library.SqlAsync(
+                "INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(2,'Epic Logo Fixture','Windows','','2026-01-02T00:00:00Z');" +
+                "INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,Arguments,WorkingDirectory,InstallState,PlaytimeSeconds,SourceTitle,IsRetired) " +
+                "VALUES(2,'Epic','epic-logo-fixture','','','','NotInstalled',0,'Epic Logo Fixture',0);");
+            var logoPng = await File.ReadAllBytesAsync(imagePath);
+            var logoSearchCount = 0;
+            using var offlineHttp = new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable)));
+            var testGallery = new MediaGalleryService(library.Store, vm.MediaPolicy, vm.MediaJobs,
+                new SteamStoreScreenshotProvider(offlineHttp),
+                new LauncherLess.Desktop.Services.Metadata.IgdbMetadataProvider(new LauncherLess.Desktop.Services.Metadata.IgdbCredentialStore(library.Store), offlineHttp),
+                null,
+                (title, _) =>
+                {
+                    if (title == "Epic Logo Fixture") { logoSearchCount++; return Task.FromResult<uint?>(320140); }
+                    return Task.FromResult<uint?>(null);
+                },
+                () => new FakeHandler((request, _) => request.RequestUri?.AbsolutePath == "/steam/apps/320140/logo.png"
+                    ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(logoPng) }
+                    : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)));
+            window.SetMediaGalleryServiceForTests(testGallery);
+            await vm.RefreshAsync();
+            var epicGame = vm.Games.Single(game => game.Id == 2);
+            var firstGame = vm.Games.Single(game => game.Id == 1);
+            Check(epicGame.LogoSource is null, "El juego de Epic no trae un logo directo en el modelo");
+            vm.SelectLibraryGameCommand.Execute(epicGame);
+            await WaitUntilAsync(() =>
+            {
+                window.UpdateLayout();
+                var logoImg = VisualDescendants<Image>(content).FirstOrDefault(image => image.Name == "SelectedGameLogoImage");
+                return Task.FromResult(vm.HasSelectedGameLogo && logoImg is { Visibility: Visibility.Visible, Source: BitmapSource });
+            }, TimeSpan.FromSeconds(10));
+            var heroLogo = VisualDescendants<Image>(content).Single(image => image.Name == "SelectedGameLogoImage");
+            var heroTitle = VisualDescendants<TextBlock>(content).Single(text => text.Name == "SelectedGameTitleText");
+            Check(heroLogo.Visibility == Visibility.Visible && heroLogo.Source is BitmapSource && heroTitle.Visibility == Visibility.Collapsed && logoSearchCount == 1,
+                "Los detalles de un juego no-Steam resuelven y muestran la imagen del título");
+
+            vm.MarkSelectedGameLogoFailed();
+            window.UpdateLayout();
+            Check(heroLogo.Visibility == Visibility.Collapsed && heroTitle.Visibility == Visibility.Visible,
+                "Si el logo falla se vuelve al título en texto sin romper los enlaces");
+
+            vm.SelectLibraryGameCommand.Execute(firstGame);
+            vm.SelectLibraryGameCommand.Execute(epicGame);
+            window.UpdateLayout();
+            Check(vm.HasSelectedGameLogo && heroLogo.Visibility == Visibility.Visible && heroTitle.Visibility == Visibility.Collapsed && logoSearchCount == 1,
+                "Al volver al juego no-Steam el logo en caché se muestra al instante y los enlaces siguen intactos");
         }
         finally { window.Close(); }
     }

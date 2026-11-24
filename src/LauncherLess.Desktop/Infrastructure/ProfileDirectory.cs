@@ -225,6 +225,16 @@ public sealed class ProfileDirectory
         return (string?)await command.ExecuteScalarAsync(ct);
     }
 
+    public async Task<IReadOnlyDictionary<string, string>> GetAllPreferencesAsync(CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var command = Command(connection, null, "SELECT Key,Value FROM Preferences;");
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(ct)) values[reader.GetString(0)] = reader.GetString(1);
+        return values;
+    }
+
     public async Task SetPreferenceAsync(string key, string value, CancellationToken ct = default)
     {
         await using var connection = await OpenAsync(ct);

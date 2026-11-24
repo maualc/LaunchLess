@@ -22,10 +22,7 @@ public partial class MainWindow
 
     private void SelectedGameLogoFailed(object sender, ExceptionRoutedEventArgs e)
     {
-        if (sender is not Image image || image.Parent is not Grid container) return;
-        image.Visibility = Visibility.Collapsed;
-        var title = container.Children.OfType<TextBlock>().FirstOrDefault();
-        if (title is not null) title.Visibility = Visibility.Visible;
+        if (DataContext is ViewModels.MainViewModel viewModel) viewModel.MarkSelectedGameLogoFailed();
         e.Handled = true;
     }
 

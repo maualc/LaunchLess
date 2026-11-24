@@ -364,8 +364,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 return;
             }
 
+            var sameGameIdentity = _selectedGame?.Id == value?.Id
+                && string.Equals(_selectedGame?.Title, value?.Title, StringComparison.Ordinal);
             var preserveCopyId = _selectedGame?.Id == value?.Id ? _selectedCopy?.Id : null;
             _selectedGame = value;
+            if (!sameGameIdentity || !string.IsNullOrWhiteSpace(value?.LogoSource))
+            {
+                _selectedGameResolvedLogoPath = null;
+            }
+            _selectedGameLogoFailed = false;
             Audio.SelectGame(value?.Id);
             YouTubeTrailers.SelectGame(value?.Id);
             _selectedHeroArtworkCandidateIndex = 0;
@@ -819,35 +826,43 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         private set { if (_achievementQueueStatus == value) return; _achievementQueueStatus = value; OnPropertyChanged(); }
     }
 
-    public Task LoadAsync(CancellationToken cancellationToken = default) => LoadCoreAsync(cancellationToken, false);
-    internal Task LoadForStartupAsync(CancellationToken cancellationToken) => LoadCoreAsync(cancellationToken, true);
-    private async Task LoadCoreAsync(CancellationToken cancellationToken, bool deferSecondary)
+    public Task LoadAsync(CancellationToken cancellationToken = default) => LoadCoreAsync(cancellationToken, false, null);
+    internal Task LoadForStartupAsync(CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
+        => LoadCoreAsync(cancellationToken, true, prefetchedPreferences);
+    private async Task LoadCoreAsync(CancellationToken cancellationToken, bool deferSecondary, IReadOnlyDictionary<string, string>? prefetchedPreferences)
     {
         IsLoading = true;
         try
         {
-            await Task.Run(() => _store.InitializeAsync(cancellationToken), cancellationToken);
+            if (prefetchedPreferences is null)
+            {
+                await Task.Run(() => _store.InitializeAsync(cancellationToken), cancellationToken);
+                prefetchedPreferences = await Task.Run(() => _store.GetAllPreferencesAsync(cancellationToken), cancellationToken);
+            }
+            string? Pref(string key) => prefetchedPreferences.GetValueOrDefault(key);
+
             try { await Audio.LoadAsync(cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch { }
-            if (!deferSecondary) await LoadOffersAsync(cancellationToken);
-            _coverSizePreference = ResolveOption(await _store.GetPreferenceAsync("library.coverSize", cancellationToken) ?? _coverSizePreference, CoverSizeOptions, "medium");
-            _densityPreference = ResolveOption(await _store.GetPreferenceAsync("library.density", cancellationToken) ?? _densityPreference, DensityOptions, "comfortable");
-            _selectedSort = ResolveOption(await _store.GetPreferenceAsync("library.defaultSort", cancellationToken) ?? _selectedSort, SortOptions, "alphabetical");
-            _isLibraryListView = string.Equals(await _store.GetPreferenceAsync("library.viewMode", cancellationToken), "list", StringComparison.OrdinalIgnoreCase);
-            _showRecent = !string.Equals(await _store.GetPreferenceAsync("library.showRecent", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showShelf = !string.Equals(await _store.GetPreferenceAsync("library.showShelf", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showStats = !string.Equals(await _store.GetPreferenceAsync("library.showStats", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showCardTitles = !string.Equals(await _store.GetPreferenceAsync("library.cards.showTitles", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showCardStores = !string.Equals(await _store.GetPreferenceAsync("library.cards.showStores", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showCardPlaytime = string.Equals(await _store.GetPreferenceAsync("library.cards.showPlaytime", cancellationToken), "true", StringComparison.OrdinalIgnoreCase);
-            _showInstalledBadge = !string.Equals(await _store.GetPreferenceAsync("library.cards.showInstalled", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showFavoriteBadge = !string.Equals(await _store.GetPreferenceAsync("library.cards.showFavorite", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _coverImageFit = await _store.GetPreferenceAsync("library.cards.imageFit", cancellationToken) == "cover" ? "cover" : "contain";
-            _showDetailPlaytime = !string.Equals(await _store.GetPreferenceAsync("gameDetails.showPlaytime", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showDetailLastPlayed = !string.Equals(await _store.GetPreferenceAsync("gameDetails.showLastPlayed", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showDetailAchievements = !string.Equals(await _store.GetPreferenceAsync("gameDetails.showAchievements", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _heroDimming = await _store.GetPreferenceAsync("gameDetails.heroDimming", cancellationToken) switch { "soft" => "soft", "intense" => "intense", _ => "standard" };
+            if (!deferSecondary) await LoadOffersAsync(cancellationToken, prefetchedPreferences);
+            _coverSizePreference = ResolveOption(Pref("library.coverSize") ?? _coverSizePreference, CoverSizeOptions, "medium");
+            _densityPreference = ResolveOption(Pref("library.density") ?? _densityPreference, DensityOptions, "comfortable");
+            _selectedSort = ResolveOption(Pref("library.defaultSort") ?? _selectedSort, SortOptions, "alphabetical");
+            _isLibraryListView = string.Equals(Pref("library.viewMode"), "list", StringComparison.OrdinalIgnoreCase);
+            _showRecent = !string.Equals(Pref("library.showRecent"), "false", StringComparison.OrdinalIgnoreCase);
+            _showShelf = !string.Equals(Pref("library.showShelf"), "false", StringComparison.OrdinalIgnoreCase);
+            _showStats = !string.Equals(Pref("library.showStats"), "false", StringComparison.OrdinalIgnoreCase);
+            _showCardTitles = !string.Equals(Pref("library.cards.showTitles"), "false", StringComparison.OrdinalIgnoreCase);
+            _showCardStores = !string.Equals(Pref("library.cards.showStores"), "false", StringComparison.OrdinalIgnoreCase);
+            _showCardPlaytime = string.Equals(Pref("library.cards.showPlaytime"), "true", StringComparison.OrdinalIgnoreCase);
+            _showInstalledBadge = !string.Equals(Pref("library.cards.showInstalled"), "false", StringComparison.OrdinalIgnoreCase);
+            _showFavoriteBadge = !string.Equals(Pref("library.cards.showFavorite"), "false", StringComparison.OrdinalIgnoreCase);
+            _coverImageFit = Pref("library.cards.imageFit") == "cover" ? "cover" : "contain";
+            _showDetailPlaytime = !string.Equals(Pref("gameDetails.showPlaytime"), "false", StringComparison.OrdinalIgnoreCase);
+            _showDetailLastPlayed = !string.Equals(Pref("gameDetails.showLastPlayed"), "false", StringComparison.OrdinalIgnoreCase);
+            _showDetailAchievements = !string.Equals(Pref("gameDetails.showAchievements"), "false", StringComparison.OrdinalIgnoreCase);
+            _heroDimming = Pref("gameDetails.heroDimming") switch { "soft" => "soft", "intense" => "intense", _ => "standard" };
+            LoadActivityPeriod(Pref("profile.activityPeriod"));
             OnPropertyChanged(nameof(CoverSizePreference));
             OnPropertyChanged(nameof(DensityPreference)); OnPropertyChanged(nameof(SelectedSort)); OnPropertyChanged(nameof(IsLibraryListView)); OnPropertyChanged(nameof(IsLibraryGridView)); OnPropertyChanged(nameof(ShowRecent));
             OnPropertyChanged(nameof(ShowShelf)); OnPropertyChanged(nameof(ShowStats));
@@ -858,8 +873,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(HeroDimming)); OnPropertyChanged(nameof(HeroScrimBrush));
             CoverSizeChanged?.Invoke(CoverSizePreference); DensityChanged?.Invoke(DensityPreference);
 
-            if (!deferSecondary) await LoadStartupConnectionsAsync(cancellationToken);
-            if (!await RefreshAsync(cancellationToken, throwOnFailure: deferSecondary))
+            if (!deferSecondary) await LoadStartupConnectionsAsync(cancellationToken, prefetchedPreferences);
+            if (!await RefreshCoreAsync(cancellationToken, preserveGallery: false, throwOnFailure: deferSecondary, prefetchedPreferences))
             {
                 return;
             }
@@ -881,54 +896,71 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    internal async Task CompleteStartupServicesAsync(CancellationToken cancellationToken)
+    internal async Task CompleteStartupServicesAsync(CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
-        if (_lastOfferFeed is null) await LoadOffersAsync(cancellationToken);
-        await LoadStartupConnectionsAsync(cancellationToken);
-        await RefreshAsync(cancellationToken);
+        await EnsureOffersLoadedAsync(cancellationToken, prefetchedPreferences);
+        var libraryChanged = await LoadStartupConnectionsAsync(cancellationToken, prefetchedPreferences);
+        if (libraryChanged) await RefreshAsync(cancellationToken);
         if (HasNewsFeeds) _ = RefreshNewsAsync();
     }
 
-    private async Task LoadStartupConnectionsAsync(CancellationToken cancellationToken)
+    private async Task<bool> LoadStartupConnectionsAsync(CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
         await LoadSteamConnectionStateAsync(cancellationToken);
-        _retroAchievementsMode = await _store.GetPreferenceAsync("achievements.retroachievements.mode", cancellationToken)
-            is AchievementMode.Hardcore ? AchievementMode.Hardcore : AchievementMode.Softcore;
+        var raMode = prefetchedPreferences is not null
+            ? prefetchedPreferences.GetValueOrDefault("achievements.retroachievements.mode")
+            : await _store.GetPreferenceAsync("achievements.retroachievements.mode", cancellationToken);
+        _retroAchievementsMode = raMode is AchievementMode.Hardcore ? AchievementMode.Hardcore : AchievementMode.Softcore;
         OnPropertyChanged(nameof(RetroAchievementsMode));
-        await LoadRetroAchievementsConnectionStateAsync(cancellationToken);
-        await LoadGuildWars2ConnectionStateAsync(cancellationToken);
-        LoadActivityPeriod(await _store.GetPreferenceAsync("profile.activityPeriod", cancellationToken));
+        await LoadRetroAchievementsConnectionStateAsync(cancellationToken, refreshHistory: false);
+        await LoadGuildWars2ConnectionStateAsync(cancellationToken, refreshHistory: false);
+        await RefreshAchievementTitleHistoryAsync(cancellationToken);
+        if (prefetchedPreferences is null)
+            LoadActivityPeriod(await _store.GetPreferenceAsync("profile.activityPeriod", cancellationToken));
         await LoadEpicConnectionAsync(cancellationToken);
-        if (IsEpicConnected) await ImportEpicRecentGamesAsync(cancellationToken);
+        var importedEpic = IsEpicConnected ? await ImportEpicRecentGamesAsync(cancellationToken) : 0;
         await LoadAccountLibrariesAsync(cancellationToken);
         await RefreshConnectionCardsAsync(cancellationToken);
         try { await LoadNewsConfigurationAsync(cancellationToken); }
         catch { SetNewsStatus("NewsRefreshFailed"); }
+        return importedEpic > 0;
     }
 
-    public async Task<bool> RefreshAsync(CancellationToken cancellationToken = default, bool preserveGallery = false, bool throwOnFailure = false)
+    public Task<bool> RefreshAsync(CancellationToken cancellationToken = default, bool preserveGallery = false, bool throwOnFailure = false)
+        => RefreshCoreAsync(cancellationToken, preserveGallery, throwOnFailure, null);
+
+    private async Task<bool> RefreshCoreAsync(
+        CancellationToken cancellationToken,
+        bool preserveGallery,
+        bool throwOnFailure,
+        IReadOnlyDictionary<string, string>? prefetchedPreferences)
     {
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is not null && !dispatcher.CheckAccess())
-            return await dispatcher.InvokeAsync(() => RefreshAsync(cancellationToken, preserveGallery, throwOnFailure)).Task.Unwrap();
+            return await dispatcher.InvokeAsync(() => RefreshCoreAsync(cancellationToken, preserveGallery, throwOnFailure, prefetchedPreferences)).Task.Unwrap();
         var generation = Interlocked.Increment(ref _refreshGeneration);
         IsLoading = true;
         try
         {
             var snapshot = await Task.Run(async () =>
             {
+                async Task<string?> ReadPrefAsync(string key) =>
+                    prefetchedPreferences is not null
+                        ? prefetchedPreferences.GetValueOrDefault(key)
+                        : await _store.GetPreferenceAsync(key, cancellationToken);
+
                 var games = await _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId, cancellationToken);
                 var collections = await _store.GetCollectionsAsync(cancellationToken);
-                var resumeDaysText = await _store.GetPreferenceAsync(ActivityResumeAfterDaysKey, cancellationToken);
+                var resumeDaysText = await ReadPrefAsync(ActivityResumeAfterDaysKey);
                 var resumeDays = ParseActivityResumeAfterDays(resumeDaysText);
                 var profile = await _store.GetProfileAsync(cancellationToken, resumeDays);
                 var localActivity = await _store.GetLocalGameActivityAsync(cancellationToken);
                 var memberships = await _store.GetCollectionMembershipsAsync(cancellationToken);
                 var groups = await _store.GetSidebarCollectionsAsync(cancellationToken);
-                var collapsed = await _store.GetPreferenceAsync("library.collapsedGroups", cancellationToken);
-                var sidebarOrder = await _store.GetPreferenceAsync("library.sidebarOrder", cancellationToken);
-                var sidebarGroupNames = await _store.GetPreferenceAsync("library.sidebarGroupNames", cancellationToken);
-                var hiddenSidebarGroups = await _store.GetPreferenceAsync("library.hiddenSidebarGroups", cancellationToken);
+                var collapsed = await ReadPrefAsync("library.collapsedGroups");
+                var sidebarOrder = await ReadPrefAsync("library.sidebarOrder");
+                var sidebarGroupNames = await ReadPrefAsync("library.sidebarGroupNames");
+                var hiddenSidebarGroups = await ReadPrefAsync("library.hiddenSidebarGroups");
                 return (Games: games.ToArray(), Collections: collections, Profile: profile, LocalActivity: localActivity,
                     ResumeDays: resumeDays, Memberships: memberships, Groups: groups, Collapsed: collapsed,
                     SidebarOrder: sidebarOrder, SidebarGroupNames: sidebarGroupNames, HiddenSidebarGroups: hiddenSidebarGroups);
@@ -1539,7 +1571,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         await RefreshAchievementTitleHistoryAsync();
     }
 
-    private async Task LoadRetroAchievementsConnectionStateAsync(CancellationToken ct)
+    private async Task LoadRetroAchievementsConnectionStateAsync(CancellationToken ct, bool refreshHistory = true)
     {
         try
         {
@@ -1547,7 +1579,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             IsRetroAchievementsConnected = account is not null;
             RetroAchievementsUserName = account?.DisplayName ?? "";
             RetroAchievementsStatus = account is null ? "Sin conexión" : $"Conectada como {account.DisplayName}.";
-            await RefreshAchievementTitleHistoryAsync(ct);
+            if (refreshHistory) await RefreshAchievementTitleHistoryAsync(ct);
         }
         catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or FormatException)
         {
@@ -1633,7 +1665,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         await RefreshAchievementTitleHistoryAsync();
     }
 
-    private async Task LoadGuildWars2ConnectionStateAsync(CancellationToken ct)
+    private async Task LoadGuildWars2ConnectionStateAsync(CancellationToken ct, bool refreshHistory = true)
     {
         try
         {
@@ -1641,7 +1673,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             IsGuildWars2Connected = account is not null;
             GuildWars2AccountName = account?.DisplayName ?? "";
             GuildWars2Status = account is null ? "Sin conexión" : $"Conectada como {account.DisplayName}.";
-            await RefreshAchievementTitleHistoryAsync(ct);
+            if (refreshHistory) await RefreshAchievementTitleHistoryAsync(ct);
         }
         catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or FormatException)
         {

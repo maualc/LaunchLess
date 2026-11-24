@@ -1514,10 +1514,10 @@
                           <Button x:Name="DesktopGameReturnButton" Content="{loc:Loc Key=T_183b5a7e673384d9c87e}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ShowLibraryHomeCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="24" />
                           <StackPanel VerticalAlignment="Bottom" Margin="30,0,30,25">
                             <Grid Width="520" MinHeight="76" HorizontalAlignment="Left">
-                              <Image Source="{Binding LogoSource, Converter={StaticResource FileImage}, ConverterParameter=600}" MaxWidth="520" MaxHeight="76" HorizontalAlignment="Left" Stretch="Uniform"
+                              <Image x:Name="SelectedGameLogoImage" Source="{Binding DataContext.SelectedGameLogoSource, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource FileImage}, ConverterParameter=600}" MaxWidth="520" MaxHeight="76" HorizontalAlignment="Left" Stretch="Uniform"
                                      Visibility="{Binding DataContext.HasSelectedGameLogo, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}"
                                      ImageFailed="SelectedGameLogoFailed" />
-                              <TextBlock Text="{Binding Title}" FontSize="36" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#FFFFFF"
+                              <TextBlock x:Name="SelectedGameTitleText" Text="{Binding Title}" FontSize="36" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#FFFFFF"
                                          Visibility="{Binding DataContext.HasSelectedGameLogo, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" />
                             </Grid>
                             <TextBlock Text="{Binding DataContext.SelectedGameSourcesLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#B3B3B3" Margin="0,7,0,0" />

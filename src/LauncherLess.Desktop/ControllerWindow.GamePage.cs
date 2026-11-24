@@ -194,7 +194,8 @@ public sealed partial class ControllerWindow
         var logoSource = game.LogoSource;
         if (logoSource is null && _homeMediaSteamIds.TryGetValue(game.Id, out var steamId))
             logoSource = (game with { MediaSteamAppId = steamId }).LogoSource;
-        if (ResolveArtwork(logoSource, 700) is { } artwork)
+        logoSource ??= _mediaGalleryService?.GetCachedTitleLogoPath(game);
+        void AttachLogo(string resolvedLogoSource, ImageSource resolvedArtwork)
         {
             var logo = new Image
             {
@@ -204,15 +205,19 @@ public sealed partial class ControllerWindow
             identity.Children.Add(logo);
             void ShowLogo()
             {
-                if (!current() || artwork is not BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
-                logo.Source = PrepareHomeLogo(logoSource!, artwork);
+                if (!current() || resolvedArtwork is not BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
+                logo.Source = PrepareHomeLogo(resolvedLogoSource, resolvedArtwork);
                 coverBlock.Visibility = Visibility.Collapsed;
                 logo.Visibility = Visibility.Visible;
                 AnimateHomeGameLogo(logo);
             }
-            if (artwork is BitmapImage { IsDownloading: true } downloading) downloading.DownloadCompleted += (_, _) => ShowLogo();
+            if (resolvedArtwork is BitmapImage { IsDownloading: true } downloading) downloading.DownloadCompleted += (_, _) => ShowLogo();
             else ShowLogo();
         }
+        if (logoSource is not null && ResolveArtwork(logoSource, 700) is { } artwork)
+            AttachLogo(logoSource, artwork);
+        else if (logoSource is null && _mediaGalleryService is { } logoGallery && !logoGallery.IsTitleLogoKnownAbsent(game))
+            _ = LoadGamePageTitleLogoAsync(game, logoGallery, AttachLogo, current, token);
         slot.Children.Add(identity);
 
         var host = new Border
@@ -609,5 +614,18 @@ public sealed partial class ControllerWindow
             e.Handled = true;
         };
         return scroller;
+    }
+
+    private async Task LoadGamePageTitleLogoAsync(Game game, Services.Media.MediaGalleryService gallery,
+        Action<string, ImageSource> attachLogo, Func<bool> current, CancellationToken token)
+    {
+        try
+        {
+            var path = await gallery.FindTitleLogoAsync(game, token);
+            if (!current() || string.IsNullOrWhiteSpace(path)) return;
+            if (ResolveArtwork(path, 700) is { } artwork) attachLogo(path, artwork);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception) { }
     }
 }

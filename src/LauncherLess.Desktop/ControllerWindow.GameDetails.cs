@@ -92,7 +92,7 @@ public sealed partial class ControllerWindow
         // upwards and to the right and what is under it does not move.
         var logoHeight = baseLogoHeight * HomeTitleScale;
         var titleWidth = Width * .48 * HomeTitleScale;
-        var logoSource = game.LogoSource;
+        var logoSource = game.LogoSource ?? _mediaGalleryService?.GetCachedTitleLogoPath(game);
         var gameLogo = logoSource is not null && _homeLogos.TryGetValue(logoSource, out var preparedLogo)
             ? preparedLogo : ResolveArtwork(logoSource, 700);
         var titleSlot = new Grid
@@ -997,6 +997,7 @@ public sealed partial class ControllerWindow
         var logoSource = game.LogoSource;
         if (logoSource is null && _homeMediaSteamIds.TryGetValue(game.Id, out var appId))
             logoSource = (game with { MediaSteamAppId = appId }).LogoSource;
+        logoSource ??= _mediaGalleryService?.GetCachedTitleLogoPath(game);
         if (ResolveArtwork(logoSource, 700) is { } artwork)
         {
             var logo = new Image { Stretch = Stretch.Uniform, MaxHeight = 76, MaxWidth = 620,

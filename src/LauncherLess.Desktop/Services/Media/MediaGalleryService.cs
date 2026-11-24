@@ -114,11 +114,15 @@ public sealed class MediaGalleryService : IDisposable
         _downloadHandler = downloadHandler;
         _catalog = new MediaCatalogService(store, policy, jobs);
         _igdbVideos = new IgdbGameVideoProvider(_igdb);
-        // Only created when a screen asks for a title logo (Console's idle screen).
+        // Only created when a screen asks for a title logo.
         _titleLogos = new Lazy<GameTitleLogos>(() => new GameTitleLogos(_store, _policy,
             Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!, "Media", "Logos"),
-            FindSteamAppIdByTitleAsync, _downloadHandler?.Invoke()));
+            FindSteamAppIdForTitleLogoAsync, _downloadHandler?.Invoke()));
     }
+
+    public string? GetCachedTitleLogoPath(Game game) => _titleLogos.Value.TryGetCached(game);
+
+    internal bool IsTitleLogoKnownAbsent(Game game) => _titleLogos.Value.IsKnownAbsent(game);
 
     // The title logo of a game on disk: Steam's, for the game or for the Steam game of the same name, fetched when the images
     // policy allows it. Null when it has none.
@@ -395,6 +399,9 @@ public sealed class MediaGalleryService : IDisposable
 
     private Task<uint?> FindSteamAppIdByTitleAsync(string title, CancellationToken cancellationToken) =>
         _steamTitleSearch?.Invoke(title, cancellationToken) ?? _steamSearch.FindExactAppIdByTitleAsync(title, cancellationToken);
+
+    private Task<uint?> FindSteamAppIdForTitleLogoAsync(string title, CancellationToken cancellationToken) =>
+        _steamTitleSearch?.Invoke(title, cancellationToken) ?? _steamSearch.FindAppIdByTitlesAsync([title], cancellationToken);
 
     private async Task<IReadOnlyList<GameMediaEntry>> GetGameEntriesAsync(long gameId, CancellationToken cancellationToken)
     {
