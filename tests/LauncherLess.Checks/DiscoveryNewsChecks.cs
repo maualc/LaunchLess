@@ -185,14 +185,14 @@ internal static partial class Program
             var sidebarStack = (StackPanel)consoleButton.Parent;
 
             Check(sidebarStack.Children.IndexOf(moreButton) == sidebarStack.Children.IndexOf(consoleButton) + 1,
-                "El botón Más ocupa la posición del menú lateral donde estaba Capturas");
-            Check(moreLabel.Text == "Más" && capturesMenuLabel.Text == "Capturas" && newsMenuLabel.Text == "Noticias",
-                "El botón Más y su desplegable muestran textos en español");
+                "El botón MÁS ocupa la posición del menú lateral donde estaba Capturas");
+            Check(moreLabel.Text == "MÁS" && capturesMenuLabel.Text == "CAPTURAS" && newsMenuLabel.Text == "NOTICIAS",
+                "El botón MÁS y su cuadro lateral muestran textos en mayúsculas en español");
 
             LocalizationService.SetLanguage("en-US");
             await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
-            Check(moreLabel.Text == "More" && capturesMenuLabel.Text == "Captures" && newsMenuLabel.Text == "News",
-                "Cambiar a inglés actualiza Más/Capturas/Noticias a More/Captures/News");
+            Check(moreLabel.Text == "MORE" && capturesMenuLabel.Text == "CAPTURES" && newsMenuLabel.Text == "NEWS",
+                "Cambiar a inglés actualiza MÁS/CAPTURAS/NOTICIAS a MORE/CAPTURES/NEWS");
             LocalizationService.SetLanguage("es-ES");
             await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
 
@@ -205,19 +205,29 @@ internal static partial class Program
                 .Any(items => ReferenceEquals(items.ItemsSource, vm.NewsHeadlines));
             Check(!profileHasNewsItems, "La pestaña Perfil en escritorio ya no muestra la sección de Noticias");
 
-            // Open More dropdown -> navigate to Captures
-            Click(moreButton);
-            Check(morePopup.IsOpen, "Al pulsar Más se despliega el menú con Capturas y Noticias");
+            // Hovering over MORE opens the flyout box to the right and leaving closes it automatically
+            var hoverEnter = new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseEnterEvent };
+            var hoverLeave = new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseLeaveEvent };
+            moreButton.RaiseEvent(hoverEnter);
+            Check(morePopup.IsOpen && morePopup.Placement == PlacementMode.Right,
+                "Al pasar el ratón por MÁS se despliega el cuadro de opciones hacia la derecha");
+            moreButton.RaiseEvent(hoverLeave);
+            await WaitForUiAsync(() => !morePopup.IsOpen, TimeSpan.FromSeconds(2));
+            Check(!morePopup.IsOpen, "Al retirar el ratón de MÁS y del cuadro, el menú lateral se cierra automáticamente");
+
+            // Hover over MORE -> navigate to Captures
+            moreButton.RaiseEvent(hoverEnter);
+            Check(morePopup.IsOpen, "Volver a pasar el ratón por MÁS vuelve a abrir el cuadro");
             Click(capturesMenuItem);
             Check(!morePopup.IsOpen && vm.SelectedPageIndex == 7,
-                "Elegir Capturas en Más cierra el menú y abre la página de Capturas");
+                "Elegir CAPTURAS en MÁS cierra el cuadro y abre la página de Capturas");
 
-            // Open More dropdown -> navigate to News
-            Click(moreButton);
-            Check(morePopup.IsOpen, "Volver a pulsar Más despliega de nuevo el menú");
+            // Hover over MORE -> navigate to News
+            moreButton.RaiseEvent(hoverEnter);
+            Check(morePopup.IsOpen, "Pasar el ratón por MÁS abre de nuevo el cuadro para elegir NOTICIAS");
             Click(newsMenuItem);
             Check(!morePopup.IsOpen && vm.SelectedPageIndex == 8,
-                "Elegir Noticias en Más cierra el menú y abre la página de Noticias de escritorio");
+                "Elegir NOTICIAS en MÁS cierra el cuadro y abre la página de Noticias de escritorio");
 
             await WaitForUiAsync(() => desktopNewsView.VisibleCardCount == 2 && desktopNewsView.HasAnyLoadedCardImage, TimeSpan.FromSeconds(10));
             Check(desktopNewsView.VisibleCardCount == 2 && desktopNewsView.HasAnyLoadedCardImage,

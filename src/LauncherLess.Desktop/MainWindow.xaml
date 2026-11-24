@@ -181,9 +181,9 @@
       </Style.Triggers>
     </Style>
     <Style x:Key="DesktopMoreMenuItem" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}">
-      <Setter Property="Height" Value="38" />
-      <Setter Property="Margin" Value="0,1" />
-      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Height" Value="44" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Padding" Value="12,0" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
     <Style x:Key="DesktopMoreCapturesMenuItem" TargetType="Button" BasedOn="{StaticResource DesktopMoreMenuItem}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="7"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
@@ -982,43 +982,48 @@
               <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M5,7 H19 C22,7 23,10 23,14 C23,19 20,20 17,16 H7 C4,20 1,19 1,14 C1,10 2,7 5,7 Z M7,10 V14 M5,12 H9 M16,11 H16.1 M19,14 H19.1" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopConsoleLabel" Grid.Column="1" Text="{loc:Loc Key=T_6da32ed0b5f2e3a4cd01}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
             </Button>
             <Button x:Name="DesktopMoreButton" Style="{StaticResource DesktopMoreButton}" Click="DesktopMoreButton_Click"
+                    MouseEnter="DesktopMoreButton_MouseEnter" MouseLeave="DesktopMoreButton_MouseLeave"
                     ToolTip="{loc:Loc Key=DesktopSidebarMore}" AutomationProperties.Name="{loc:Loc Key=DesktopSidebarMore}">
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <Path Data="M3.5,12 A1.6,1.6 0 1 0 6.7,12 A1.6,1.6 0 1 0 3.5,12 M10.4,12 A1.6,1.6 0 1 0 13.6,12 A1.6,1.6 0 1 0 10.4,12 M17.3,12 A1.6,1.6 0 1 0 20.5,12 A1.6,1.6 0 1 0 17.3,12"
                       Width="20" Height="20" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                 <TextBlock x:Name="DesktopMoreLabel" Grid.Column="1" Text="{loc:Loc Key=DesktopSidebarMore}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" />
-                <Path x:Name="DesktopMoreChevron" Grid.Column="2" Data="M6,9 L12,15 L18,9" Width="12" Height="12" Stretch="Uniform" Opacity="0.7" Margin="6,0,2,0"
+                <Path x:Name="DesktopMoreChevron" Grid.Column="2" Data="M9,6 L15,12 L9,18" Width="12" Height="12" Stretch="Uniform" Opacity="0.7" Margin="6,0,2,0"
                       VerticalAlignment="Center" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8"
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
               </Grid>
             </Button>
-            <Popup x:Name="DesktopMorePopup" PlacementTarget="{Binding ElementName=DesktopMoreButton}" StaysOpen="False" AllowsTransparency="True"
-                   Placement="Bottom" HorizontalOffset="-10" VerticalOffset="-6" PopupAnimation="Fade"
+            <Popup x:Name="DesktopMorePopup" PlacementTarget="{Binding ElementName=DesktopMoreButton}" StaysOpen="True" AllowsTransparency="True"
+                   Placement="Right" HorizontalOffset="-6" VerticalOffset="-10" PopupAnimation="Fade"
                    Closed="DesktopMorePopup_Closed" PreviewKeyDown="DesktopMorePopup_PreviewKeyDown">
-              <Border MinWidth="216" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                      CornerRadius="8" Padding="6" Margin="10">
-                <Border.Effect><DropShadowEffect BlurRadius="20" ShadowDepth="3" Opacity=".35" /></Border.Effect>
-                <StackPanel>
-                  <Button x:Name="DesktopMoreCapturesButton" Style="{StaticResource DesktopMoreCapturesMenuItem}" Click="DesktopMoreCaptures_Click"
-                          AutomationProperties.Name="{loc:Loc Key=T_502d75c486cf0952a967}">
-                    <Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                      <Path Data="M3,3 H21 V21 H3 Z M7,17 L11,12 L14,15 L17,10 L21,16 M8,8 H8.1" Width="18" Height="18" Stretch="Uniform"
-                            Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" />
-                      <TextBlock x:Name="DesktopMoreCapturesLabel" Grid.Column="1" Text="{loc:Loc Key=T_502d75c486cf0952a967}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" />
-                    </Grid>
-                  </Button>
-                  <Button x:Name="DesktopMoreNewsButton" Style="{StaticResource DesktopMoreNewsMenuItem}" Click="DesktopMoreNews_Click"
-                          AutomationProperties.Name="{loc:Loc Key=NewsHomeHeading}">
-                    <Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                      <Path Data="M3,4 H17 V20 H3 Z M17,8 H21 V19 C21,19.6 20.6,20 20,20 H17 M6,8 H14 M6,12 H14 M6,16 H11" Width="18" Height="18" Stretch="Uniform"
-                            Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" />
-                      <TextBlock x:Name="DesktopMoreNewsLabel" Grid.Column="1" Text="{loc:Loc Key=NewsHomeHeading}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" />
-                    </Grid>
-                  </Button>
-                </StackPanel>
+              <Border x:Name="DesktopMorePopupSurface" Background="Transparent" Padding="10"
+                      MouseEnter="DesktopMorePopupSurface_MouseEnter" MouseLeave="DesktopMorePopupSurface_MouseLeave">
+                <Border MinWidth="228" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                        CornerRadius="8" Padding="4">
+                  <Border.Effect><DropShadowEffect BlurRadius="20" ShadowDepth="3" Opacity=".35" /></Border.Effect>
+                  <StackPanel>
+                    <Button x:Name="DesktopMoreCapturesButton" Style="{StaticResource DesktopMoreCapturesMenuItem}" Click="DesktopMoreCaptures_Click"
+                            AutomationProperties.Name="{loc:Loc Key=DesktopSidebarCaptures}">
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Path Data="M3,3 H21 V21 H3 Z M7,17 L11,12 L14,15 L17,10 L21,16 M8,8 H8.1" Width="19" Height="19" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" />
+                        <TextBlock x:Name="DesktopMoreCapturesLabel" Grid.Column="1" Text="{loc:Loc Key=DesktopSidebarCaptures}" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+                      </Grid>
+                    </Button>
+                    <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,3" />
+                    <Button x:Name="DesktopMoreNewsButton" Style="{StaticResource DesktopMoreNewsMenuItem}" Click="DesktopMoreNews_Click"
+                            AutomationProperties.Name="{loc:Loc Key=DesktopSidebarNews}">
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Path Data="M3,4 H17 V20 H3 Z M17,8 H21 V19 C21,19.6 20.6,20 20,20 H17 M6,8 H14 M6,12 H14 M6,16 H11" Width="19" Height="19" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" />
+                        <TextBlock x:Name="DesktopMoreNewsLabel" Grid.Column="1" Text="{loc:Loc Key=DesktopSidebarNews}" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+                      </Grid>
+                    </Button>
+                  </StackPanel>
+                </Border>
               </Border>
             </Popup>
           </StackPanel>

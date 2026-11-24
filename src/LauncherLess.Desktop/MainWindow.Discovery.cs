@@ -18,7 +18,8 @@ public partial class MainWindow
     private bool _savingDesktopNewsFeeds;
     private DesktopNewsView? _desktopNewsView;
     private TabItem? _desktopNewsTab;
-    private long _desktopMorePopupClosedAtTicks;
+    private DispatcherTimer? _desktopMoreCloseTimer;
+    private bool _desktopMoreOpenedByHover;
 
     private void SurpriseInstalled_Click(object sender, RoutedEventArgs e) => SurpriseFromCurrentLibrary(SurpriseGameScope.Installed);
     private void SurpriseNoLocalSession_Click(object sender, RoutedEventArgs e) => SurpriseFromCurrentLibrary(SurpriseGameScope.NoLocalSession);
@@ -224,17 +225,36 @@ public partial class MainWindow
         _desktopNewsTab = new TabItem { Content = _desktopNewsView };
         MainPages.Items.Add(_desktopNewsTab);
         MainPages.SelectionChanged += DesktopNews_SelectionChanged;
+        _desktopMoreCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
+        _desktopMoreCloseTimer.Tick += DesktopMoreCloseTimer_Tick;
+        Deactivated += DesktopMore_WindowDismiss;
+        LocationChanged += DesktopMore_WindowDismiss;
+        SizeChanged += DesktopMore_WindowSizeChanged;
+        PreviewMouseDown += DesktopMore_WindowPreviewMouseDown;
     }
 
     private void DesktopNews_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ReferenceEquals(e.OriginalSource, MainPages) && _viewModel.SelectedPageIndex == 8 && _desktopNewsView is not null)
+        if (!ReferenceEquals(e.OriginalSource, MainPages)) return;
+        CloseDesktopMorePopup();
+        if (_viewModel.SelectedPageIndex == 8 && _desktopNewsView is not null)
             _ = _desktopNewsView.OnNavigatedToAsync(_exitCancellation.Token);
     }
 
     private void DisposeDesktopNews()
     {
         MainPages.SelectionChanged -= DesktopNews_SelectionChanged;
+        Deactivated -= DesktopMore_WindowDismiss;
+        LocationChanged -= DesktopMore_WindowDismiss;
+        SizeChanged -= DesktopMore_WindowSizeChanged;
+        PreviewMouseDown -= DesktopMore_WindowPreviewMouseDown;
+        if (_desktopMoreCloseTimer is not null)
+        {
+            _desktopMoreCloseTimer.Stop();
+            _desktopMoreCloseTimer.Tick -= DesktopMoreCloseTimer_Tick;
+            _desktopMoreCloseTimer = null;
+        }
+        CloseDesktopMorePopup();
         if (_desktopNewsView is not null)
         {
             _desktopNewsView.Dispose();
@@ -245,23 +265,56 @@ public partial class MainWindow
 
     private void OpenDesktopNewsFeedSettings()
     {
-        DesktopMorePopup.IsOpen = false;
+        CloseDesktopMorePopup();
         _viewModel.SelectedPageIndex = 2;
         if (SettingsCategoryList.Items.OfType<ListBoxItem>().FirstOrDefault(item => Equals(item.Tag, "news")) is { } newsCategory)
             SettingsCategoryList.SelectedItem = newsCategory;
     }
 
+    private void DesktopMoreButton_MouseEnter(object sender, MouseEventArgs e)
+    {
+        _desktopMoreCloseTimer?.Stop();
+        if (DesktopMorePopup.IsOpen) return;
+        _desktopMoreOpenedByHover = true;
+        OpenDesktopMorePopup(focusItem: false);
+    }
+
+    private void DesktopMoreButton_MouseLeave(object sender, MouseEventArgs e) => ScheduleDesktopMorePopupClose();
+
+    private void DesktopMorePopupSurface_MouseEnter(object sender, MouseEventArgs e) => _desktopMoreCloseTimer?.Stop();
+
+    private void DesktopMorePopupSurface_MouseLeave(object sender, MouseEventArgs e) => ScheduleDesktopMorePopupClose();
+
     private void DesktopMoreButton_Click(object sender, RoutedEventArgs e)
     {
+        _desktopMoreCloseTimer?.Stop();
         if (DesktopMorePopup.IsOpen)
         {
-            DesktopMorePopup.IsOpen = false;
+            if (_desktopMoreOpenedByHover && DesktopMoreButton.IsMouseOver)
+            {
+                _desktopMoreOpenedByHover = false;
+                FocusDesktopMoreItem();
+                return;
+            }
+            CloseDesktopMorePopup();
             return;
         }
-        if (DesktopMoreButton.IsMouseOver && Environment.TickCount64 - _desktopMorePopupClosedAtTicks < 220)
-            return;
-        PositionDesktopMorePopup();
+        _desktopMoreOpenedByHover = false;
+        OpenDesktopMorePopup(focusItem: true);
+    }
+
+    private void OpenDesktopMorePopup(bool focusItem)
+    {
+        _desktopMoreCloseTimer?.Stop();
+        DesktopMorePopup.Placement = System.Windows.Controls.Primitives.PlacementMode.Right;
+        DesktopMorePopup.HorizontalOffset = -6;
+        DesktopMorePopup.VerticalOffset = -10;
         DesktopMorePopup.IsOpen = true;
+        if (focusItem) FocusDesktopMoreItem();
+    }
+
+    private void FocusDesktopMoreItem()
+    {
         var initialTarget = _viewModel.SelectedPageIndex == 8 ? DesktopMoreNewsButton : DesktopMoreCapturesButton;
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
         {
@@ -269,44 +322,63 @@ public partial class MainWindow
         }));
     }
 
-    private void PositionDesktopMorePopup()
+    private void ScheduleDesktopMorePopupClose()
     {
-        if (_desktopSidebarCollapsed)
-        {
-            DesktopMorePopup.Placement = System.Windows.Controls.Primitives.PlacementMode.Right;
-            DesktopMorePopup.HorizontalOffset = -4;
-            DesktopMorePopup.VerticalOffset = -10;
-        }
-        else
-        {
-            DesktopMorePopup.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
-            DesktopMorePopup.HorizontalOffset = -10;
-            DesktopMorePopup.VerticalOffset = -6;
-        }
+        if (!DesktopMorePopup.IsOpen || _desktopMoreCloseTimer is null) return;
+        _desktopMoreCloseTimer.Stop();
+        _desktopMoreCloseTimer.Start();
+    }
+
+    private void DesktopMoreCloseTimer_Tick(object? sender, EventArgs e)
+    {
+        _desktopMoreCloseTimer?.Stop();
+        if (!DesktopMorePopup.IsOpen) return;
+        if (DesktopMoreButton.IsMouseOver || DesktopMorePopupSurface.IsMouseOver) return;
+        if (!_desktopMoreOpenedByHover && DesktopMorePopupSurface.IsKeyboardFocusWithin) return;
+        CloseDesktopMorePopup();
+    }
+
+    private void CloseDesktopMorePopup()
+    {
+        _desktopMoreCloseTimer?.Stop();
+        _desktopMoreOpenedByHover = false;
+        if (DesktopMorePopup is not null) DesktopMorePopup.IsOpen = false;
+    }
+
+    private void DesktopMore_WindowDismiss(object? sender, EventArgs e) => CloseDesktopMorePopup();
+
+    private void DesktopMore_WindowSizeChanged(object sender, SizeChangedEventArgs e) => CloseDesktopMorePopup();
+
+    private void DesktopMore_WindowPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!DesktopMorePopup.IsOpen) return;
+        if (DesktopMoreButton.IsMouseOver || DesktopMorePopupSurface.IsMouseOver) return;
+        CloseDesktopMorePopup();
     }
 
     private void DesktopMorePopup_Closed(object? sender, EventArgs e)
     {
-        _desktopMorePopupClosedAtTicks = Environment.TickCount64;
+        _desktopMoreCloseTimer?.Stop();
+        _desktopMoreOpenedByHover = false;
     }
 
     private void DesktopMorePopup_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
-        DesktopMorePopup.IsOpen = false;
+        CloseDesktopMorePopup();
         DesktopMoreButton.Focus();
         e.Handled = true;
     }
 
     private void DesktopMoreCaptures_Click(object sender, RoutedEventArgs e)
     {
-        DesktopMorePopup.IsOpen = false;
+        CloseDesktopMorePopup();
         _viewModel.NavigateCommand.Execute(7);
     }
 
     private void DesktopMoreNews_Click(object sender, RoutedEventArgs e)
     {
-        DesktopMorePopup.IsOpen = false;
+        CloseDesktopMorePopup();
         _viewModel.NavigateCommand.Execute(8);
     }
 
