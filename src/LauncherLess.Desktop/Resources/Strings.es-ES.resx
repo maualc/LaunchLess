@@ -5249,4 +5249,53 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="DesktopBrowserStartupFailed" xml:space="preserve"><value>No se pudo iniciar el navegador. Comprueba que WebView2 está instalado y que Windows permite acceder a los datos del navegador.</value></data>
   <data name="DesktopBrowserLoadFailed" xml:space="preserve"><value>No se pudo cargar esta página. Puedes reintentar o abrirla en el navegador del sistema.</value></data>
   <data name="DesktopBrowserTabFormat" xml:space="preserve"><value>Pestaña: {0}</value></data>
+  <data name="ProfileEditAction" xml:space="preserve"><value>Editar perfil</value></data>
+  <data name="ProfileMemberSince" xml:space="preserve"><value>Perfil desde {0}</value></data>
+  <data name="ProfileSurpriseHeading" xml:space="preserve"><value>Sorpréndeme</value></data>
+  <data name="ProfileTotalPlaytimeMetric" xml:space="preserve"><value>TIEMPO TOTAL</value></data>
+  <data name="ProfileLibraryMetric" xml:space="preserve"><value>BIBLIOTECA</value></data>
+  <data name="ProfileAchievementsMetric" xml:space="preserve"><value>LOGROS</value></data>
+  <data name="ProfilePlaytimeBreakdown" xml:space="preserve"><value>Tiendas: {0} · LauncherLess: {1}</value></data>
+  <data name="ProfileLibrarySub" xml:space="preserve"><value>{0:N0} instalados · {1:N0} jugados ({2}%)</value></data>
+  <data name="ProfileAchievementSub" xml:space="preserve"><value>{0}% media · {1:N0} al 100%</value></data>
+  <data name="ProfileAchievementSubEmpty" xml:space="preserve"><value>Sincroniza tus cuentas para ver logros</value></data>
+  <data name="ProfileSessionsSubWithAvg" xml:space="preserve"><value>{0:N0} últimos 365 días · Media {1}</value></data>
+  <data name="ProfileSessionsSubYearOnly" xml:space="preserve"><value>{0:N0} en los últimos 365 días</value></data>
+  <data name="ProfileStoreGamesCount" xml:space="preserve"><value>{0:N0} juegos</value></data>
+  <data name="ProfileStoreInstalledCount" xml:space="preserve"><value>{0:N0} instalados</value></data>
+  <data name="ProfileFavoritesCount" xml:space="preserve"><value>{0:N0} favoritos</value></data>
+  <data name="ProfileCollectionsCount" xml:space="preserve"><value>{0:N0} colecciones</value></data>
+  <data name="ProfileModeAllTime" xml:space="preserve"><value>Total</value></data>
+  <data name="ProfileModeLauncherLess" xml:space="preserve"><value>LauncherLess</value></data>
+  <data name="ProfileMostPlayedEmpty" xml:space="preserve"><value>Todavía no hay tiempo de juego registrado.</value></data>
+  <data name="ProfileAchievementsShowcaseTitle" xml:space="preserve"><value>Juegos con más logros</value></data>
+  <data name="ProfileAchievementsTabMost" xml:space="preserve"><value>Más logros</value></data>
+  <data name="ProfileAchievementsTabClosest" xml:space="preserve"><value>Cerca del 100%</value></data>
+  <data name="ProfileAchievementsTabCompleted" xml:space="preserve"><value>100%</value></data>
+  <data name="ProfileAchievementsEmptyMost" xml:space="preserve"><value>Todavía no hay logros sincronizados. Sincroniza Steam, Epic o RetroAchievements para ver tus mejores juegos.</value></data>
+  <data name="ProfileAchievementsEmptyClosest" xml:space="preserve"><value>No hay juegos en progreso hacia el 100% todavía.</value></data>
+  <data name="ProfileAchievementsEmptyCompleted" xml:space="preserve"><value>Todavía no tienes juegos completados al 100%.</value></data>
+  <data name="ProfileAchievementGamesTracked" xml:space="preserve"><value>{0:N0} juegos con logros · {1:N0} al 100% · {2}% de media</value></data>
+  <data name="ProfileRarestAchievementsTitle" xml:space="preserve"><value>Logros más raros</value></data>
+  <data name="ProfileRarestAchievementsEmpty" xml:space="preserve"><value>Todavía no hay datos de rareza disponibles.</value></data>
+  <data name="ProfileActivityPeriodTotals" xml:space="preserve"><value>{0} · {1:N0} tramos activos</value></data>
+  <data name="ProfileActivityPeriodEmpty" xml:space="preserve"><value>Sin actividad en LauncherLess en este periodo</value></data>
+  <data name="ProfileLongestSessionLabel" xml:space="preserve"><value>SESIÓN MÁS LARGA</value></data>
+  <data name="ProfileAverageSessionLabel" xml:space="preserve"><value>DURACIÓN MEDIA</value></data>
+  <data name="ProfileActiveDaysLabel" xml:space="preserve"><value>DÍAS ACTIVOS (365D)</value></data>
+  <data name="ProfileBestStreakLabel" xml:space="preserve"><value>MEJOR RACHA</value></data>
+  <data name="ProfileStreakDays" xml:space="preserve"><value>{0:N0} d</value></data>
+  <data name="ProfileStoreBreakdownTitle" xml:space="preserve"><value>Biblioteca por tienda</value></data>
+  <data name="ProfileStoreBreakdownEmpty" xml:space="preserve"><value>Añade o sincroniza juegos para ver el reparto por tienda.</value></data>
+  <data name="ProfileLibraryInsightsTitle" xml:space="preserve"><value>Resumen de biblioteca</value></data>
+  <data name="ProfileBacklogLabel" xml:space="preserve"><value>JUGADOS VS PENDIENTES</value></data>
+  <data name="ProfileBacklogSummary" xml:space="preserve"><value>{0:N0} jugados ({1}%) · {2:N0} sin jugar</value></data>
+  <data name="ProfileInstalledStatLabel" xml:space="preserve"><value>INSTALADOS</value></data>
+  <data name="ProfileFavoritesStatLabel" xml:space="preserve"><value>FAVORITOS</value></data>
+  <data name="ProfileCollectionsStatLabel" xml:space="preserve"><value>COLECCIONES</value></data>
+  <data name="ProfileCapturesStatLabel" xml:space="preserve"><value>CAPTURAS</value></data>
+  <data name="ProfileTopGenresHeading" xml:space="preserve"><value>GÉNEROS PRINCIPALES</value></data>
+  <data name="ProfileTopTagsHeading" xml:space="preserve"><value>ETIQUETAS PRINCIPALES</value></data>
+  <data name="ProfileRecentlyPlayedTitle" xml:space="preserve"><value>Jugados recientemente</value></data>
+  <data name="ProfileRecentlyPlayedOverallEmpty" xml:space="preserve"><value>Todavía no hay historial reciente de juego.</value></data>
 </root>

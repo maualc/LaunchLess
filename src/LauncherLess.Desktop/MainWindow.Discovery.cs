@@ -40,8 +40,17 @@ public partial class MainWindow
 
     private void ProfileActivityGame_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is System.Windows.Controls.Button { Tag: Game game })
-            _viewModel.SelectLibraryGameCommand.Execute(_viewModel.FindLibraryGame(game.Id) ?? game);
+        if (sender is not System.Windows.Controls.Button button) return;
+        Game? target = button.Tag switch
+        {
+            Game game => _viewModel.FindLibraryGame(game.Id) ?? game,
+            ProfilePlaytimeGame playtime => _viewModel.FindLibraryGame(playtime.Game.Id) ?? playtime.Game,
+            ProfileAchievementGameSummary summary => _viewModel.FindLibraryGame(summary.Game.Id) ?? summary.Game,
+            AchievementRecentUnlock unlock when unlock.GameId > 0 => _viewModel.FindLibraryGame(unlock.GameId),
+            _ => null
+        };
+        if (target is not null)
+            _viewModel.SelectLibraryGameCommand.Execute(target);
     }
 
     private void SimilarGame_Click(object sender, RoutedEventArgs e)

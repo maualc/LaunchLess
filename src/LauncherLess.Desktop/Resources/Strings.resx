@@ -2188,7 +2188,7 @@ Tags: {4} · {5}</value>
     <value>Web session deleted. Sign in with the account you want to import.</value>
   </data>
   <data name="T_909675e2b56571d24bd6" xml:space="preserve">
-    <value>LOGED SESSIONS</value>
+    <value>LOGGED SESSIONS</value>
   </data>
   <data name="T_77fdc3cddba8245b2b8e" xml:space="preserve">
     <value>If Steam indicates that achievements are private, check </value>
@@ -5249,4 +5249,53 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="DesktopBrowserStartupFailed" xml:space="preserve"><value>Could not start the browser. Make sure WebView2 is installed and Windows allows access to browser data.</value></data>
   <data name="DesktopBrowserLoadFailed" xml:space="preserve"><value>Could not load this page. You can retry or open it in your system browser.</value></data>
   <data name="DesktopBrowserTabFormat" xml:space="preserve"><value>Tab: {0}</value></data>
+  <data name="ProfileEditAction" xml:space="preserve"><value>Edit profile</value></data>
+  <data name="ProfileMemberSince" xml:space="preserve"><value>Profile since {0}</value></data>
+  <data name="ProfileSurpriseHeading" xml:space="preserve"><value>Surprise me</value></data>
+  <data name="ProfileTotalPlaytimeMetric" xml:space="preserve"><value>TOTAL PLAYTIME</value></data>
+  <data name="ProfileLibraryMetric" xml:space="preserve"><value>LIBRARY</value></data>
+  <data name="ProfileAchievementsMetric" xml:space="preserve"><value>ACHIEVEMENTS</value></data>
+  <data name="ProfilePlaytimeBreakdown" xml:space="preserve"><value>Stores: {0} · LauncherLess: {1}</value></data>
+  <data name="ProfileLibrarySub" xml:space="preserve"><value>{0:N0} installed · {1:N0} played ({2}%)</value></data>
+  <data name="ProfileAchievementSub" xml:space="preserve"><value>{0}% avg · {1:N0} at 100%</value></data>
+  <data name="ProfileAchievementSubEmpty" xml:space="preserve"><value>Sync your accounts to see achievements</value></data>
+  <data name="ProfileSessionsSubWithAvg" xml:space="preserve"><value>{0:N0} last 365 days · Avg {1}</value></data>
+  <data name="ProfileSessionsSubYearOnly" xml:space="preserve"><value>{0:N0} in the last 365 days</value></data>
+  <data name="ProfileStoreGamesCount" xml:space="preserve"><value>{0:N0} games</value></data>
+  <data name="ProfileStoreInstalledCount" xml:space="preserve"><value>{0:N0} installed</value></data>
+  <data name="ProfileFavoritesCount" xml:space="preserve"><value>{0:N0} favorites</value></data>
+  <data name="ProfileCollectionsCount" xml:space="preserve"><value>{0:N0} collections</value></data>
+  <data name="ProfileModeAllTime" xml:space="preserve"><value>All time</value></data>
+  <data name="ProfileModeLauncherLess" xml:space="preserve"><value>LauncherLess</value></data>
+  <data name="ProfileMostPlayedEmpty" xml:space="preserve"><value>No playtime recorded yet.</value></data>
+  <data name="ProfileAchievementsShowcaseTitle" xml:space="preserve"><value>Games with most achievements</value></data>
+  <data name="ProfileAchievementsTabMost" xml:space="preserve"><value>Most unlocked</value></data>
+  <data name="ProfileAchievementsTabClosest" xml:space="preserve"><value>Close to 100%</value></data>
+  <data name="ProfileAchievementsTabCompleted" xml:space="preserve"><value>100%</value></data>
+  <data name="ProfileAchievementsEmptyMost" xml:space="preserve"><value>No synced achievements yet. Sync Steam, Epic, or RetroAchievements to see your top games.</value></data>
+  <data name="ProfileAchievementsEmptyClosest" xml:space="preserve"><value>No games in progress toward 100% yet.</value></data>
+  <data name="ProfileAchievementsEmptyCompleted" xml:space="preserve"><value>No 100% completed games yet.</value></data>
+  <data name="ProfileAchievementGamesTracked" xml:space="preserve"><value>{0:N0} games with achievements · {1:N0} at 100% · {2}% average</value></data>
+  <data name="ProfileRarestAchievementsTitle" xml:space="preserve"><value>Rarest achievements</value></data>
+  <data name="ProfileRarestAchievementsEmpty" xml:space="preserve"><value>No global rarity data available yet.</value></data>
+  <data name="ProfileActivityPeriodTotals" xml:space="preserve"><value>{0} · {1:N0} active periods</value></data>
+  <data name="ProfileActivityPeriodEmpty" xml:space="preserve"><value>No LauncherLess activity in this period</value></data>
+  <data name="ProfileLongestSessionLabel" xml:space="preserve"><value>LONGEST SESSION</value></data>
+  <data name="ProfileAverageSessionLabel" xml:space="preserve"><value>AVERAGE SESSION</value></data>
+  <data name="ProfileActiveDaysLabel" xml:space="preserve"><value>ACTIVE DAYS (365D)</value></data>
+  <data name="ProfileBestStreakLabel" xml:space="preserve"><value>BEST STREAK</value></data>
+  <data name="ProfileStreakDays" xml:space="preserve"><value>{0:N0} d</value></data>
+  <data name="ProfileStoreBreakdownTitle" xml:space="preserve"><value>Library by store</value></data>
+  <data name="ProfileStoreBreakdownEmpty" xml:space="preserve"><value>Add or sync games to see your library breakdown by store.</value></data>
+  <data name="ProfileLibraryInsightsTitle" xml:space="preserve"><value>Library overview</value></data>
+  <data name="ProfileBacklogLabel" xml:space="preserve"><value>PLAYED VS UNPLAYED</value></data>
+  <data name="ProfileBacklogSummary" xml:space="preserve"><value>{0:N0} played ({1}%) · {2:N0} unplayed</value></data>
+  <data name="ProfileInstalledStatLabel" xml:space="preserve"><value>INSTALLED</value></data>
+  <data name="ProfileFavoritesStatLabel" xml:space="preserve"><value>FAVORITES</value></data>
+  <data name="ProfileCollectionsStatLabel" xml:space="preserve"><value>COLLECTIONS</value></data>
+  <data name="ProfileCapturesStatLabel" xml:space="preserve"><value>CAPTURES</value></data>
+  <data name="ProfileTopGenresHeading" xml:space="preserve"><value>TOP GENRES</value></data>
+  <data name="ProfileTopTagsHeading" xml:space="preserve"><value>TOP TAGS</value></data>
+  <data name="ProfileRecentlyPlayedTitle" xml:space="preserve"><value>Recently played</value></data>
+  <data name="ProfileRecentlyPlayedOverallEmpty" xml:space="preserve"><value>No recent play history yet.</value></data>
 </root>

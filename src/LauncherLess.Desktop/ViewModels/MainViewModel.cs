@@ -350,6 +350,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             _profile = value;
             OnPropertyChanged();
+            NotifyProfileInsightsChanged();
         }
     }
 
@@ -953,6 +954,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 var collections = await _store.GetCollectionsAsync(cancellationToken);
                 var resumeDaysText = await ReadPrefAsync(ActivityResumeAfterDaysKey);
                 var resumeDays = ParseActivityResumeAfterDays(resumeDaysText);
+                var activeProfile = await _store.GetActiveLocalProfileAsync(cancellationToken);
                 var profile = await _store.GetProfileAsync(cancellationToken, resumeDays);
                 var localActivity = await _store.GetLocalGameActivityAsync(cancellationToken);
                 var memberships = await _store.GetCollectionMembershipsAsync(cancellationToken);
@@ -961,7 +963,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 var sidebarOrder = await ReadPrefAsync("library.sidebarOrder");
                 var sidebarGroupNames = await ReadPrefAsync("library.sidebarGroupNames");
                 var hiddenSidebarGroups = await ReadPrefAsync("library.hiddenSidebarGroups");
-                return (Games: games.ToArray(), Collections: collections, Profile: profile, LocalActivity: localActivity,
+                return (Games: games.ToArray(), Collections: collections, ActiveProfile: activeProfile, Profile: profile, LocalActivity: localActivity,
                     ResumeDays: resumeDays, Memberships: memberships, Groups: groups, Collapsed: collapsed,
                     SidebarOrder: sidebarOrder, SidebarGroupNames: sidebarGroupNames, HiddenSidebarGroups: hiddenSidebarGroups);
             }, cancellationToken);
@@ -989,6 +991,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             LoadSidebarOrder(snapshot.SidebarOrder);
             LoadSidebarGroupCustomization(snapshot.SidebarGroupNames, snapshot.HiddenSidebarGroups);
             RebuildDesktopSidebarGroups(DesktopSidebarGames.ToArray());
+            _activeLocalProfile = snapshot.ActiveProfile;
             Profile = snapshot.Profile;
             _applyingLibrary = true;
             try
@@ -1211,6 +1214,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         foreach (var job in DownloadJobs) job.RefreshLocalization();
         if (SelectedGame is not null) { OnPropertyChanged(nameof(SelectedGame)); OnPropertyChanged(nameof(SelectedGameCopy)); }
         OnPropertyChanged(nameof(Profile));
+        NotifyProfileInsightsChanged();
         OnPropertyChanged(nameof(OfferKindFilters)); OnPropertyChanged(nameof(OfferStoreFilters)); OnPropertyChanged(nameof(OfferCountries));
         // WPF may clear ComboBox selection while localized item sources are replaced.
         // Reapply stable IDs after the binding engine has processed those replacements.

@@ -171,7 +171,11 @@ public sealed partial class MainViewModel
         var generation = ++_activityGeneration;
         var period = _activityPeriod;
         var activity = await Task.Run(() => _store.GetActivityAsync(period, ct), ct);
-        if (!_disposed && generation == _activityGeneration) Replace(ActivityWeeks, activity);
+        if (!_disposed && generation == _activityGeneration)
+        {
+            Replace(ActivityWeeks, activity);
+            OnPropertyChanged(nameof(ProfileActivityPeriodSummary));
+        }
     }
     private void LoadCollapsedGroups(string? value)
     {

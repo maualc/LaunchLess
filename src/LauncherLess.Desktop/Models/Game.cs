@@ -343,9 +343,23 @@ public enum ActivityPeriod { Year, Fortnight, Week }
 public sealed record ActivityGameTime(long GameId, string Title, long Seconds);
 public sealed record ActivitySession(long GameId, string Title, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, long Seconds);
 
-public sealed record AchievementRecentUnlock(string GameTitle, string AchievementName, string Provider, DateTimeOffset UnlockedAtUtc)
+public sealed record AchievementRecentUnlock(
+    string GameTitle,
+    string AchievementName,
+    string Provider,
+    DateTimeOffset UnlockedAtUtc,
+    long GameId = 0,
+    string? IconUrl = null,
+    double? RarityPercent = null)
 {
-    public string DetailLabel => $"{Provider} · {UnlockedAtUtc.ToLocalTime():d MMM yyyy}";
+    public string ProviderLabel => GameCopy.StoreLabel(Provider);
+    public string DetailLabel => $"{ProviderLabel} · {UnlockedAtUtc.ToLocalTime():d MMM yyyy}";
+    public string? RarityLabel => RarityPercent is >= 0 and <= 100
+        ? $"{RarityPercent.Value.ToString("0.#", CultureInfo.CurrentCulture)}%"
+        : null;
+    public bool HasRarity => RarityLabel is not null;
+    public bool HasIcon => !string.IsNullOrWhiteSpace(IconUrl);
+    public bool CanOpenGame => GameId > 0;
 }
 
 public sealed record ProfileData(
@@ -368,6 +382,30 @@ public sealed record ProfileData(
     public IReadOnlyList<ActivityGameSummary> GamesToResume { get; init; } = Array.Empty<ActivityGameSummary>();
     public IReadOnlyList<Game> PendingLocalGames { get; init; } = Array.Empty<Game>();
 
+    public IReadOnlyList<ProfilePlaytimeGame> MostPlayedOverall { get; init; } = Array.Empty<ProfilePlaytimeGame>();
+    public IReadOnlyList<Game> RecentlyPlayedOverall { get; init; } = Array.Empty<Game>();
+    public IReadOnlyList<ProfileAchievementGameSummary> TopAchievementGames { get; init; } = Array.Empty<ProfileAchievementGameSummary>();
+    public IReadOnlyList<ProfileAchievementGameSummary> ClosestToCompletionGames { get; init; } = Array.Empty<ProfileAchievementGameSummary>();
+    public IReadOnlyList<ProfileAchievementGameSummary> CompletedAchievementGames { get; init; } = Array.Empty<ProfileAchievementGameSummary>();
+    public IReadOnlyList<AchievementRecentUnlock> RarestAchievements { get; init; } = Array.Empty<AchievementRecentUnlock>();
+    public IReadOnlyList<ProfileStoreBreakdown> StoreBreakdown { get; init; } = Array.Empty<ProfileStoreBreakdown>();
+    public IReadOnlyList<ProfileTagStat> TopGenres { get; init; } = Array.Empty<ProfileTagStat>();
+    public bool TopGenresFromTags { get; init; }
+
+    public int InstalledGamesCount { get; init; }
+    public int FavoriteGamesCount { get; init; }
+    public int PlayedGamesCount { get; init; }
+    public int CollectionsCount { get; init; }
+    public int CapturesCount { get; init; }
+    public int GamesWithAchievementsCount { get; init; }
+    public double AverageAchievementCompletion { get; init; }
+    public long LongestSessionSeconds { get; init; }
+    public long AverageSessionSeconds { get; init; }
+    public int ActivePlayDaysLastYear { get; init; }
+    public int CurrentPlayStreakDays { get; init; }
+    public int BestPlayStreakDays { get; init; }
+    public string? HeroBackdropSource { get; init; }
+
     public IReadOnlyList<AchievementRecentUnlock> RecentAchievements { get; init; } = Array.Empty<AchievementRecentUnlock>();
     public int AchievementsHundredPercentGames { get; init; }
     public int EpicAchievementXp { get; init; }
@@ -381,5 +419,18 @@ public sealed record ProfileData(
     public string EpicXpLabel => $"{EpicAchievementXp:N0} XP Epic";
 
     public string HoursTotalLabel => Game.FormatDuration(Math.Max(0, PlaytimeSeconds));
-
+    public double OverallAchievementRatio => AchievementsTotal > 0 ? Math.Clamp((double)AchievementsUnlocked / AchievementsTotal, 0d, 1d) : 0d;
+    public int OverallAchievementPercent => (int)Math.Round(OverallAchievementRatio * 100d);
+    public int AverageAchievementCompletionPercent => (int)Math.Round(Math.Clamp(AverageAchievementCompletion, 0d, 1d) * 100d);
+    public double PlayedGamesRatio => GamesTotal > 0 ? Math.Clamp((double)PlayedGamesCount / GamesTotal, 0d, 1d) : 0d;
+    public int PlayedGamesPercent => (int)Math.Round(PlayedGamesRatio * 100d);
+    public int UnplayedGamesCount => Math.Max(0, GamesTotal - PlayedGamesCount);
+    public string LongestSessionLabel => LongestSessionSeconds > 0 ? Game.FormatDuration(LongestSessionSeconds) : "—";
+    public string AverageSessionLabel => AverageSessionSeconds > 0 ? Game.FormatDuration(AverageSessionSeconds) : "—";
+    public string BestPlayStreakLabel => BestPlayStreakDays > 0
+        ? LocalizationService.FormatKey("ProfileStreakDays", BestPlayStreakDays)
+        : "—";
+    public string CurrentPlayStreakLabel => CurrentPlayStreakDays > 0
+        ? LocalizationService.FormatKey("ProfileStreakDays", CurrentPlayStreakDays)
+        : "—";
 }

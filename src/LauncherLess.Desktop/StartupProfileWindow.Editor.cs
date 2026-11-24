@@ -36,6 +36,7 @@ internal sealed partial class StartupProfileWindow
     private void CloseScreen()
     {
         if (_busy) return;
+        if (_editActiveProfile) { Close(); return; }
         _screens.Visibility = Visibility.Collapsed;
         _screens.Children.Clear();
         _body.Visibility = Visibility.Visible;

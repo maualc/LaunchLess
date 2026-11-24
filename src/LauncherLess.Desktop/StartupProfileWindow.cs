@@ -30,6 +30,7 @@ internal sealed partial class StartupProfileWindow : Window
 
     private readonly LibraryStore _store;
     private readonly bool _manageProfiles;
+    private readonly bool _editActiveProfile;
     private readonly LocalProfileInfo? _directProfile;
     private readonly bool _reducedMotionProvided;
     private readonly StackPanel _profiles = new() { Orientation = Orientation.Vertical };
@@ -62,10 +63,11 @@ internal sealed partial class StartupProfileWindow : Window
     public bool ProfileChanged { get; private set; }
     public string? SelectedProfileId { get; private set; }
 
-    public StartupProfileWindow(LibraryStore store, Window? owner = null, LocalProfileInfo? directProfile = null, bool? reducedMotion = null)
+    public StartupProfileWindow(LibraryStore store, Window? owner = null, LocalProfileInfo? directProfile = null, bool? reducedMotion = null, bool editActiveProfile = false)
     {
         _store = store;
         _manageProfiles = owner is not null;
+        _editActiveProfile = editActiveProfile;
         _directProfile = directProfile;
         _reducedMotionProvided = reducedMotion.HasValue;
         if (reducedMotion == true) _motion = false;
@@ -198,7 +200,15 @@ internal sealed partial class StartupProfileWindow : Window
         {
             DialogWindowAppearance.Apply(this);
             if (_directProfile is not null) await LoadDirectAsync(_directProfile);
-            else await LoadAsync();
+            else
+            {
+                await LoadAsync();
+                if (_editActiveProfile && !_lifetime.IsCancellationRequested)
+                {
+                    var active = await _store.GetActiveLocalProfileAsync(_lifetime.Token);
+                    await ShowEditorAsync(active);
+                }
+            }
         };
         _statusTimer.Tick += (_, _) => ClearStatus();
         Closed += (_, _) => { _statusTimer.Stop(); _lifetime.Cancel(); _ambient.Dispose(); };

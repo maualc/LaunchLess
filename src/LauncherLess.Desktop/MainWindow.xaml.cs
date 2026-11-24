@@ -319,7 +319,7 @@ public partial class MainWindow : Window
         await LoadDesktopSidebarStateAsync(ct, startupPreferences);
         await ApplyLibraryStartupPreferencesAsync(startupPreferences);
         _profileIconReady = true;
-        await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
+        await RefreshProfileAvatarsAsync();
         ct.ThrowIfCancellationRequested();
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded, ct);
         _startupReady.TrySetResult();
@@ -1392,10 +1392,22 @@ public partial class MainWindow : Window
             var imported = await _viewModel.ImportEpicRecentGamesAsync(_exitCancellation.Token);
             if (imported > 0) await _viewModel.RefreshAsync(_exitCancellation.Token);
         }
-        if (_profileIconReady) await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
+        if (_profileIconReady) await RefreshProfileAvatarsAsync();
     }
 
-    private async void OpenLocalProfiles_Click(object sender, RoutedEventArgs e)
+    private async Task RefreshProfileAvatarsAsync()
+    {
+        await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
+        await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshHeroAsync(ProfileHeroAvatarHost, _store, size: 86);
+    }
+
+    private async void OpenLocalProfiles_Click(object sender, RoutedEventArgs e) =>
+        await OpenLocalProfilesWindowAsync(editActiveProfile: false);
+
+    private async void EditActiveProfile_Click(object sender, RoutedEventArgs e) =>
+        await OpenLocalProfilesWindowAsync(editActiveProfile: true);
+
+    private async Task OpenLocalProfilesWindowAsync(bool editActiveProfile)
     {
         if (_profilePickerOpen) return;
         _profilePickerOpen = true;
@@ -1404,7 +1416,7 @@ public partial class MainWindow : Window
         MainWindow? next = null;
         try
         {
-            var picker = new StartupProfileWindow(_store, this);
+            var picker = new StartupProfileWindow(_store, this, editActiveProfile: editActiveProfile);
             // another profile opens its own session (library, connections, settings) behind the picker
             if (_store.Profiles is not null)
                 picker.PrepareDestinationAsync = async (profileId, cancellationToken) =>
@@ -1419,8 +1431,11 @@ public partial class MainWindow : Window
             if (await LeaveRemovedProfileAsync(console: false)) return;
             if (_store.Profiles is null && picker.ProfileChanged && !_exitCancellation.IsCancellationRequested)
                 await ReloadActiveProfileContextAsync();
-            else if (picker.OpenProfileEdited && _profileIconReady && !_exitCancellation.IsCancellationRequested)
-                await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
+            else if (picker.OpenProfileEdited && !_exitCancellation.IsCancellationRequested)
+            {
+                await _viewModel.RefreshActiveProfileIdentityAsync(_exitCancellation.Token);
+                if (_profileIconReady) await RefreshProfileAvatarsAsync();
+            }
         }
         finally
         {
@@ -1444,7 +1459,7 @@ public partial class MainWindow : Window
         await _viewModel.LoadAsync(ct);
         await LoadDesktopSidebarStateAsync(ct);
         await LoadSettingsControlsAsync();
-        if (_profileIconReady) await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
+        if (_profileIconReady) await RefreshProfileAvatarsAsync();
     }
 
     private void Window_Deactivated(object? sender, EventArgs e)
@@ -1467,6 +1482,11 @@ public partial class MainWindow : Window
         CloseGameHoverPreview();
         if (_viewModel.SelectedPageIndex != 0) StopDesktopMediaStageTrailer();
         else QueueDesktopMediaStageRefresh();
+        if (_viewModel.SelectedPageIndex == 1 && !_exitCancellation.IsCancellationRequested)
+        {
+            _ = _viewModel.RefreshActiveProfileIdentityAsync(_exitCancellation.Token);
+            if (_profileIconReady) _ = RefreshProfileAvatarsAsync();
+        }
         if (!StorefrontsTab.IsSelected && _storefrontView is not null)
             _storefrontView.ReleaseBrowserViews();
         if (OffersTab.IsSelected)

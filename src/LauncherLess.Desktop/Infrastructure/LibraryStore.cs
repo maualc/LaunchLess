@@ -669,6 +669,17 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         providerTimeCommand.CommandText = "SELECT COALESCE(SUM(copy.PlaytimeSeconds),0) FROM GameCopies copy WHERE $scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId);";
         providerTimeCommand.Parameters.AddWithValue("$scopeEnabled", scoped ? 1 : 0);
         var providerSeconds = Convert.ToInt64(await providerTimeCommand.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+        var mostPlayedOverall = await GetMostPlayedOverallAsync(connection, profileId, scoped, localActivity, cancellationToken);
+        var recentlyPlayedOverall = await GetRecentlyPlayedOverallAsync(connection, profileId, scoped, cancellationToken);
+        var achievementSummary = await GetAchievementGameSummariesAsync(connection, profileId, scoped, cancellationToken);
+        var rarestAchievements = await GetRarestAchievementUnlocksAsync(connection, cancellationToken, scoped);
+        var storeBreakdown = await GetStoreBreakdownAsync(connection, profileId, scoped, games, cancellationToken);
+        var (topGenres, topGenresFromTags) = await GetTopGenresAsync(connection, profileId, scoped, cancellationToken);
+        var health = await GetLibraryHealthAndHabitsAsync(connection, profileId, scoped, cancellationToken);
+        var heroBackdrop = mostPlayedOverall.Select(item => item.Game.HeroArtworkSource).FirstOrDefault(path => !string.IsNullOrWhiteSpace(path))
+            ?? mostPlayed.Select(item => item.Game.HeroArtworkSource).FirstOrDefault(path => !string.IsNullOrWhiteSpace(path))
+            ?? recentlyPlayedOverall.Select(game => game.HeroArtworkSource).FirstOrDefault(path => !string.IsNullOrWhiteSpace(path));
+
         return new ProfileData(games, seconds, sessions, yearSessions, recent, mostPlayed, activity,
             achievementsUnlocked, achievementsTotal, hundredPercentGames)
         {
@@ -678,6 +689,28 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             RemoteProviderSeconds = providerSeconds,
             GamesToResume = gamesToResume,
             PendingLocalGames = pendingLocalGames,
+            MostPlayedOverall = mostPlayedOverall,
+            RecentlyPlayedOverall = recentlyPlayedOverall,
+            TopAchievementGames = achievementSummary.TopGames,
+            ClosestToCompletionGames = achievementSummary.ClosestToCompletion,
+            CompletedAchievementGames = achievementSummary.CompletedGames,
+            RarestAchievements = rarestAchievements,
+            StoreBreakdown = storeBreakdown,
+            TopGenres = topGenres,
+            TopGenresFromTags = topGenresFromTags,
+            InstalledGamesCount = health.InstalledGames,
+            FavoriteGamesCount = health.FavoriteGames,
+            PlayedGamesCount = health.PlayedGames,
+            CollectionsCount = health.CollectionsCount,
+            CapturesCount = health.CapturesCount,
+            GamesWithAchievementsCount = achievementSummary.GamesWithAchievementsCount,
+            AverageAchievementCompletion = achievementSummary.AverageCompletion,
+            LongestSessionSeconds = health.LongestSessionSeconds,
+            AverageSessionSeconds = health.AverageSessionSeconds,
+            ActivePlayDaysLastYear = health.ActivePlayDaysLastYear,
+            CurrentPlayStreakDays = health.CurrentStreakDays,
+            BestPlayStreakDays = health.BestStreakDays,
+            HeroBackdropSource = heroBackdrop,
             RecentAchievements = await GetRecentAchievementUnlocksAsync(connection, cancellationToken, scoped),
             AchievementsHundredPercentGames = hundredPercentGames,
             EpicAchievementXp = await GetEpicAchievementXpAsync(connection, cancellationToken, scoped),

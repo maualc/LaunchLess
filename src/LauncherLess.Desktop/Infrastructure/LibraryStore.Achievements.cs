@@ -11,7 +11,8 @@ public sealed partial class LibraryStore
     {
         var scopeFilter = scoped ? "AND EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId)" : "";
         await using var command = AchievementCommand(connection, null, $"""
-            SELECT game.Title,definition.UnlockedName,catalog.Provider,MAX(state.UnlockedAtUtc)
+            SELECT game.Id, game.Title, definition.UnlockedName, catalog.Provider, MAX(state.UnlockedAtUtc),
+                   definition.UnlockedIconUrl, definition.RarityPercent
             FROM AchievementPlayerStates state
             JOIN AchievementDefinitions definition ON definition.Id=state.DefinitionId AND definition.IsActive=1
             JOIN AchievementCatalogs catalog ON catalog.Id=definition.CatalogId
@@ -33,8 +34,16 @@ public sealed partial class LibraryStore
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {
-            var date = ParseDate(reader.IsDBNull(3) ? null : reader.GetString(3));
-            if (date is not null) result.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), date.Value));
+            var date = ParseDate(reader.IsDBNull(4) ? null : reader.GetString(4));
+            if (date is not null)
+                result.Add(new(
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    date.Value,
+                    reader.GetInt64(0),
+                    reader.IsDBNull(5) ? null : reader.GetString(5),
+                    reader.IsDBNull(6) ? null : reader.GetDouble(6)));
         }
         return result;
     }
