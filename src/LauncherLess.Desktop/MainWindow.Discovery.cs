@@ -18,6 +18,8 @@ public partial class MainWindow
     private bool _savingDesktopNewsFeeds;
     private DesktopNewsView? _desktopNewsView;
     private TabItem? _desktopNewsTab;
+    private DesktopBrowserView? _desktopBrowserView;
+    private TabItem? _desktopBrowserTab;
     private DispatcherTimer? _desktopMoreCloseTimer;
     private bool _desktopMoreOpenedByHover;
 
@@ -215,8 +217,18 @@ public partial class MainWindow
     private void OpenNewsArticleUrl(string rawUrl)
     {
         if (!NewsFeedService.TryValidateArticleUrl(rawUrl, out var uri)) return;
-        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
-        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
+        OpenDesktopBrowserAddress(uri);
+    }
+
+    private void OpenDesktopBrowserAddress(Uri uri)
+    {
+        if (_desktopBrowserView is null || !DesktopBrowserView.TryNormalizeBrowserUri(uri.AbsoluteUri, out var safe)) return;
+        CloseDesktopMorePopup();
+        _desktopBrowserView.OpenAddress(safe);
+        if (_viewModel.SelectedPageIndex == 9)
+            _ = _desktopBrowserView.OnNavigatedToAsync(_exitCancellation.Token);
+        else
+            _viewModel.NavigateCommand.Execute(9);
     }
 
     private void InitializeDesktopNews()
@@ -224,6 +236,9 @@ public partial class MainWindow
         _desktopNewsView = new DesktopNewsView(_viewModel, _store.DatabasePath, OpenNewsArticleUrl, OpenDesktopNewsFeedSettings);
         _desktopNewsTab = new TabItem { Content = _desktopNewsView };
         MainPages.Items.Add(_desktopNewsTab);
+        _desktopBrowserView = new DesktopBrowserView(_store.DatabasePath);
+        _desktopBrowserTab = new TabItem { Content = _desktopBrowserView };
+        MainPages.Items.Add(_desktopBrowserTab);
         MainPages.SelectionChanged += DesktopNews_SelectionChanged;
         _desktopMoreCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
         _desktopMoreCloseTimer.Tick += DesktopMoreCloseTimer_Tick;
@@ -237,8 +252,12 @@ public partial class MainWindow
     {
         if (!ReferenceEquals(e.OriginalSource, MainPages)) return;
         CloseDesktopMorePopup();
+        if (_viewModel.SelectedPageIndex != 9)
+            _desktopBrowserView?.OnNavigatedFrom();
         if (_viewModel.SelectedPageIndex == 8 && _desktopNewsView is not null)
             _ = _desktopNewsView.OnNavigatedToAsync(_exitCancellation.Token);
+        if (_viewModel.SelectedPageIndex == 9 && _desktopBrowserView is not null)
+            _ = _desktopBrowserView.OnNavigatedToAsync(_exitCancellation.Token);
     }
 
     private void DisposeDesktopNews()
@@ -255,6 +274,12 @@ public partial class MainWindow
             _desktopMoreCloseTimer = null;
         }
         CloseDesktopMorePopup();
+        if (_desktopBrowserView is not null)
+        {
+            _desktopBrowserView.Dispose();
+            _desktopBrowserView = null;
+        }
+        _desktopBrowserTab = null;
         if (_desktopNewsView is not null)
         {
             _desktopNewsView.Dispose();
@@ -315,7 +340,12 @@ public partial class MainWindow
 
     private void FocusDesktopMoreItem()
     {
-        var initialTarget = _viewModel.SelectedPageIndex == 8 ? DesktopMoreNewsButton : DesktopMoreCapturesButton;
+        var initialTarget = _viewModel.SelectedPageIndex switch
+        {
+            8 => DesktopMoreNewsButton,
+            9 => DesktopMoreBrowserButton,
+            _ => DesktopMoreCapturesButton
+        };
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
         {
             if (DesktopMorePopup.IsOpen) initialTarget.Focus();
@@ -380,6 +410,12 @@ public partial class MainWindow
     {
         CloseDesktopMorePopup();
         _viewModel.NavigateCommand.Execute(8);
+    }
+
+    private void DesktopMoreBrowser_Click(object sender, RoutedEventArgs e)
+    {
+        CloseDesktopMorePopup();
+        _viewModel.NavigateCommand.Execute(9);
     }
 
     private void OpenLinkedOfferGame_Click(object sender, RoutedEventArgs e)

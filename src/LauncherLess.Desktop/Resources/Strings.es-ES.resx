@@ -5225,5 +5225,27 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="DesktopSidebarMore" xml:space="preserve"><value>MÁS</value></data>
   <data name="DesktopSidebarCaptures" xml:space="preserve"><value>CAPTURAS</value></data>
   <data name="DesktopSidebarNews" xml:space="preserve"><value>NOTICIAS</value></data>
+  <data name="DesktopSidebarBrowser" xml:space="preserve"><value>NAVEGADOR</value></data>
   <data name="DesktopNewsSubtitle" xml:space="preserve"><value>Últimos titulares de las fuentes que sigues.</value></data>
+  <data name="DesktopBrowserTitle" xml:space="preserve"><value>Navegador</value></data>
+  <data name="DesktopBrowserNewTab" xml:space="preserve"><value>Nueva pestaña</value></data>
+  <data name="DesktopBrowserCloseTab" xml:space="preserve"><value>Cerrar pestaña</value></data>
+  <data name="DesktopBrowserAddressLabel" xml:space="preserve"><value>Dirección web o búsqueda en Google</value></data>
+  <data name="DesktopBrowserAddressPlaceholder" xml:space="preserve"><value>Buscar en Google o escribir una dirección web</value></data>
+  <data name="DesktopBrowserBack" xml:space="preserve"><value>Atrás</value></data>
+  <data name="DesktopBrowserForward" xml:space="preserve"><value>Adelante</value></data>
+  <data name="DesktopBrowserReload" xml:space="preserve"><value>Recargar</value></data>
+  <data name="DesktopBrowserStop" xml:space="preserve"><value>Detener</value></data>
+  <data name="DesktopBrowserHome" xml:space="preserve"><value>Inicio</value></data>
+  <data name="DesktopBrowserOpenExternal" xml:space="preserve"><value>Abrir en el navegador del sistema</value></data>
+  <data name="DesktopBrowserRetry" xml:space="preserve"><value>Reintentar</value></data>
+  <data name="DesktopBrowserStarting" xml:space="preserve"><value>Iniciando el navegador…</value></data>
+  <data name="DesktopBrowserLoading" xml:space="preserve"><value>Cargando página…</value></data>
+  <data name="DesktopBrowserTabLimit" xml:space="preserve"><value>El navegador admite hasta {0} pestañas.</value></data>
+  <data name="DesktopBrowserHttpOnly" xml:space="preserve"><value>Solo se permiten páginas web HTTP y HTTPS.</value></data>
+  <data name="DesktopBrowserPopupBlocked" xml:space="preserve"><value>Se bloqueó la ventana emergente porque no era una dirección web válida.</value></data>
+  <data name="DesktopBrowserStartupTimeout" xml:space="preserve"><value>WebView2 no respondió al iniciar en 20 segundos. Comprueba que el runtime está instalado y que Windows permite acceder a los datos del navegador.</value></data>
+  <data name="DesktopBrowserStartupFailed" xml:space="preserve"><value>No se pudo iniciar el navegador. Comprueba que WebView2 está instalado y que Windows permite acceder a los datos del navegador.</value></data>
+  <data name="DesktopBrowserLoadFailed" xml:space="preserve"><value>No se pudo cargar esta página. Puedes reintentar o abrirla en el navegador del sistema.</value></data>
+  <data name="DesktopBrowserTabFormat" xml:space="preserve"><value>Pestaña: {0}</value></data>
 </root>

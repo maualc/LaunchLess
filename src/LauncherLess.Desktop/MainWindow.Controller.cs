@@ -114,6 +114,7 @@ public partial class MainWindow
         InitializeGameReturnShortcut();
         CloseGameLaunchStatusWindow();
         _storefrontView.ReleaseBrowserViews();
+        _desktopBrowserView?.ReleaseBrowserViews();
         DesktopStorefrontHost.Children.Remove(_storefrontView);
         _storefrontView.SetControllerMode(true);
         _controllerWindow = new ControllerWindow(_store, _viewModel, page =>
@@ -135,6 +136,8 @@ public partial class MainWindow
             if (!StorefrontsTab.IsSelected) _storefrontView.ReleaseBrowserViews();
             if (_allowExit || await LeaveRemovedProfileAsync(console: false) || _allowExit) return;
             EndStartupCloak(); Opacity = 1; Show(); Activate();
+            if (_viewModel.SelectedPageIndex == 9 && _desktopBrowserView is not null)
+                _ = _desktopBrowserView.OnNavigatedToAsync(_exitCancellation.Token);
         };
         // (the desktop that Console covers is hidden first, so uncloaking it then shows nothing)
         _controllerWindow.PresentationRevealed += (_, _) => { Hide(); EndStartupCloak(); _consolePresented.TrySetResult(); };

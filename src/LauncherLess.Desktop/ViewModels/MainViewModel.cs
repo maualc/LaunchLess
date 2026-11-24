@@ -145,7 +145,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _achievementRead = achievementProviders.ReadService;
         _retroAchievements = achievementProviders.RetroAchievements;
         _guildWars2 = achievementProviders.GuildWars2;
-        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 8); if (page == 0) IsLibraryHome = true; });
+        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 9); if (page == 0) IsLibraryHome = true; });
         ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
         SelectLibraryGameCommand = new RelayCommand<Game>(game =>
         {

@@ -178,6 +178,7 @@
       <Style.Triggers>
         <DataTrigger Binding="{Binding SelectedPageIndex}" Value="7"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger>
         <DataTrigger Binding="{Binding SelectedPageIndex}" Value="8"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger>
+        <DataTrigger Binding="{Binding SelectedPageIndex}" Value="9"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger>
       </Style.Triggers>
     </Style>
     <Style x:Key="DesktopMoreMenuItem" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}">
@@ -188,6 +189,7 @@
     </Style>
     <Style x:Key="DesktopMoreCapturesMenuItem" TargetType="Button" BasedOn="{StaticResource DesktopMoreMenuItem}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="7"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="DesktopMoreNewsMenuItem" TargetType="Button" BasedOn="{StaticResource DesktopMoreMenuItem}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="8"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="DesktopMoreBrowserMenuItem" TargetType="Button" BasedOn="{StaticResource DesktopMoreMenuItem}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="9"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="LibraryCoverDownloadButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
       <Setter Property="Width" Value="36" /><Setter Property="Height" Value="36" /><Setter Property="MinWidth" Value="0" />
       <Setter Property="Padding" Value="0" /><Setter Property="HorizontalAlignment" Value="Right" /><Setter Property="VerticalAlignment" Value="Bottom" />
@@ -1020,6 +1022,16 @@
                         <Path Data="M3,4 H17 V20 H3 Z M17,8 H21 V19 C21,19.6 20.6,20 20,20 H17 M6,8 H14 M6,12 H14 M6,16 H11" Width="19" Height="19" Stretch="Uniform"
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" />
                         <TextBlock x:Name="DesktopMoreNewsLabel" Grid.Column="1" Text="{loc:Loc Key=DesktopSidebarNews}" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+                      </Grid>
+                    </Button>
+                    <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,3" />
+                    <Button x:Name="DesktopMoreBrowserButton" Style="{StaticResource DesktopMoreBrowserMenuItem}" Click="DesktopMoreBrowser_Click"
+                            AutomationProperties.Name="{loc:Loc Key=DesktopSidebarBrowser}">
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Path Data="M12,1 A11,11 0 1 1 12,23 A11,11 0 1 1 12,1 Z M1,12 H23 M12,1 C6,7 6,17 12,23 M12,1 C18,7 18,17 12,23 M3,6 H21 M3,18 H21" Width="19" Height="19" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" />
+                        <TextBlock x:Name="DesktopMoreBrowserLabel" Grid.Column="1" Text="{loc:Loc Key=DesktopSidebarBrowser}" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
                       </Grid>
                     </Button>
                   </StackPanel>

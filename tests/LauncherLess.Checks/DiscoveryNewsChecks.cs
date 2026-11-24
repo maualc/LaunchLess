@@ -181,18 +181,22 @@ internal static partial class Program
             var capturesMenuLabel = (TextBlock)window.FindName("DesktopMoreCapturesLabel");
             var newsMenuItem = (Button)window.FindName("DesktopMoreNewsButton");
             var newsMenuLabel = (TextBlock)window.FindName("DesktopMoreNewsLabel");
+            var browserMenuItem = (Button)window.FindName("DesktopMoreBrowserButton");
+            var browserMenuLabel = (TextBlock)window.FindName("DesktopMoreBrowserLabel");
+            var desktopBrowserView = (DesktopBrowserView)typeof(MainWindow).GetField("_desktopBrowserView", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+            desktopBrowserView.DeferWebViewInitializationForTesting = true;
             var consoleButton = (Button)window.FindName("DesktopConsoleButton");
             var sidebarStack = (StackPanel)consoleButton.Parent;
 
             Check(sidebarStack.Children.IndexOf(moreButton) == sidebarStack.Children.IndexOf(consoleButton) + 1,
                 "El botón MÁS ocupa la posición del menú lateral donde estaba Capturas");
-            Check(moreLabel.Text == "MÁS" && capturesMenuLabel.Text == "CAPTURAS" && newsMenuLabel.Text == "NOTICIAS",
-                "El botón MÁS y su cuadro lateral muestran textos en mayúsculas en español");
+            Check(moreLabel.Text == "MÁS" && capturesMenuLabel.Text == "CAPTURAS" && newsMenuLabel.Text == "NOTICIAS" && browserMenuLabel.Text == "NAVEGADOR",
+                "El botón MÁS y su cuadro lateral muestran textos en mayúsculas en español (incluyendo NAVEGADOR)");
 
             LocalizationService.SetLanguage("en-US");
             await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
-            Check(moreLabel.Text == "MORE" && capturesMenuLabel.Text == "CAPTURES" && newsMenuLabel.Text == "NEWS",
-                "Cambiar a inglés actualiza MÁS/CAPTURAS/NOTICIAS a MORE/CAPTURES/NEWS");
+            Check(moreLabel.Text == "MORE" && capturesMenuLabel.Text == "CAPTURES" && newsMenuLabel.Text == "NEWS" && browserMenuLabel.Text == "BROWSER",
+                "Cambiar a inglés actualiza MÁS/CAPTURAS/NOTICIAS/NAVEGADOR a MORE/CAPTURES/NEWS/BROWSER");
             LocalizationService.SetLanguage("es-ES");
             await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
 
@@ -222,6 +226,14 @@ internal static partial class Program
             Check(!morePopup.IsOpen && vm.SelectedPageIndex == 7,
                 "Elegir CAPTURAS en MÁS cierra el cuadro y abre la página de Capturas");
 
+            // Hover over MORE -> navigate to Browser
+            moreButton.RaiseEvent(hoverEnter);
+            Check(morePopup.IsOpen, "Pasar el ratón por MÁS abre el cuadro para elegir NAVEGADOR");
+            Click(browserMenuItem);
+            await WaitForUiAsync(() => vm.SelectedPageIndex == 9 && desktopBrowserView.TabCount == 1, TimeSpan.FromSeconds(5));
+            Check(!morePopup.IsOpen && vm.SelectedPageIndex == 9 && desktopBrowserView.ActiveTabUrl == DesktopBrowserView.DefaultHomeUri.AbsoluteUri,
+                "Elegir NAVEGADOR en MÁS cierra el cuadro y abre el navegador integrado en la página de inicio");
+
             // Hover over MORE -> navigate to News
             moreButton.RaiseEvent(hoverEnter);
             Check(morePopup.IsOpen, "Pasar el ratón por MÁS abre de nuevo el cuadro para elegir NOTICIAS");
@@ -232,6 +244,38 @@ internal static partial class Program
             await WaitForUiAsync(() => desktopNewsView.VisibleCardCount == 2 && desktopNewsView.HasAnyLoadedCardImage, TimeSpan.FromSeconds(10));
             Check(desktopNewsView.VisibleCardCount == 2 && desktopNewsView.HasAnyLoadedCardImage,
                 "La página de Noticias de escritorio muestra las tarjetas con su imagen de fondo descargada");
+
+            // Clicking a news card opens the article inside the integrated Desktop Browser (replacing untouched home tab)
+            Click(desktopNewsView.CardButtons[0]);
+            await WaitForUiAsync(() => vm.SelectedPageIndex == 9
+                && desktopBrowserView.ActiveTabUrl == "https://alpha.example/story-1", TimeSpan.FromSeconds(5));
+            Check(vm.SelectedPageIndex == 9
+                && desktopBrowserView.TabCount == 1
+                && desktopBrowserView.ActiveTabUrl == "https://alpha.example/story-1"
+                && desktopBrowserView.AddressText == "https://alpha.example/story-1",
+                "Hacer clic en una noticia la abre directamente en el navegador integrado");
+
+            // Clicking a second news card opens a new tab; clicking the first again reuses its tab
+            vm.NavigateCommand.Execute(8);
+            await WaitForUiAsync(() => vm.SelectedPageIndex == 8, TimeSpan.FromSeconds(2));
+            Click(desktopNewsView.CardButtons[1]);
+            await WaitForUiAsync(() => vm.SelectedPageIndex == 9
+                && desktopBrowserView.TabCount == 2
+                && desktopBrowserView.ActiveTabUrl == "https://beta.example/story-2", TimeSpan.FromSeconds(5));
+            Check(desktopBrowserView.TabCount == 2 && desktopBrowserView.ActiveTabUrl == "https://beta.example/story-2",
+                "Abrir una segunda noticia crea una nueva pestaña en el navegador integrado");
+
+            vm.NavigateCommand.Execute(8);
+            await WaitForUiAsync(() => vm.SelectedPageIndex == 8, TimeSpan.FromSeconds(2));
+            Click(desktopNewsView.CardButtons[0]);
+            await WaitForUiAsync(() => vm.SelectedPageIndex == 9
+                && desktopBrowserView.ActiveTabUrl == "https://alpha.example/story-1", TimeSpan.FromSeconds(5));
+            Check(desktopBrowserView.TabCount == 2 && desktopBrowserView.ActiveTabUrl == "https://alpha.example/story-1",
+                "Volver a abrir una noticia ya abierta reutiliza su pestaña sin duplicarla");
+
+            // Return to News for filter and manage feeds checks
+            vm.NavigateCommand.Execute(8);
+            await WaitForUiAsync(() => vm.SelectedPageIndex == 8, TimeSpan.FromSeconds(2));
 
             // Filter by a single source via the filter pills
             var sourceFilters = (WrapPanel)typeof(DesktopNewsView).GetField("_sourceFiltersPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(desktopNewsView)!;
@@ -262,6 +306,93 @@ internal static partial class Program
             morePopup.IsOpen = false;
         }
         finally { window.Close(); }
+    }
+
+    private static async Task CheckDesktopBrowserAsync()
+    {
+        // URL validation & address bar resolution
+        Check(DesktopBrowserView.TryNormalizeBrowserUri("https://vandal.elespanol.com/noticia/1", out var validUri)
+            && validUri.AbsoluteUri == "https://vandal.elespanol.com/noticia/1",
+            "El navegador integrado acepta direcciones HTTPS válidas");
+        Check(!DesktopBrowserView.TryNormalizeBrowserUri("javascript:alert(1)", out _)
+            && !DesktopBrowserView.TryNormalizeBrowserUri("file:///C:/Windows/win.ini", out _)
+            && !DesktopBrowserView.TryNormalizeBrowserUri("https://user:pass@example.com/", out _)
+            && !DesktopBrowserView.TryNormalizeBrowserUri("ftp://example.com/file", out _),
+            "El navegador integrado rechaza esquemas inseguros y URLs con credenciales");
+        Check(DesktopBrowserView.TryResolveAddressInput("example.com", out var domainUri)
+            && domainUri.AbsoluteUri == "https://example.com/",
+            "Escribir un dominio en la barra de direcciones navega por HTTPS");
+        Check(DesktopBrowserView.TryResolveAddressInput("elden ring", out var searchUri)
+            && searchUri.AbsoluteUri == "https://www.google.com/search?q=elden%20ring",
+            "Escribir texto libre en la barra de direcciones busca en Google");
+        Check(DesktopBrowserView.TryResolveAddressInput("steam", out var singleWordSearch)
+            && singleWordSearch.AbsoluteUri == "https://www.google.com/search?q=steam",
+            "Escribir una sola palabra sin punto busca en Google en lugar de fallar como host");
+        Check(!DesktopBrowserView.TryResolveAddressInput("javascript:alert(1)", out _)
+            && !DesktopBrowserView.TryResolveAddressInput("file:///secret.txt", out _),
+            "La barra de direcciones bloquea esquemas ajenos a HTTP(S)");
+
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.Store.SetPreferencesAsync(new Dictionary<string, string>
+        {
+            ["sync.enabled"] = "false",
+            ["offers.autoRefresh"] = "false",
+            [LocalizationService.PreferenceKey] = "es-ES"
+        });
+
+        var browser = new DesktopBrowserView(library.DatabasePath)
+        {
+            DeferWebViewInitializationForTesting = true
+        };
+        try
+        {
+            await browser.OnNavigatedToAsync();
+            Check(browser.TabCount == 1 && browser.ActiveTabUrl == DesktopBrowserView.DefaultHomeUri.AbsoluteUri,
+                "Al iniciar el navegador sin sesión previa se abre una pestaña inicial en Google");
+            var tabStrip = (StackPanel)typeof(DesktopBrowserView).GetField("_tabStrip", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(browser)!;
+            var newTabButton = (Button)typeof(DesktopBrowserView).GetField("_newTabButton", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(browser)!;
+            Check(tabStrip.Children.Count == 2 && ReferenceEquals(tabStrip.Children[^1], newTabButton),
+                "El botón + de nueva pestaña aparece justo a la derecha de las pestañas");
+
+            browser.SubmitAddressForTesting("javascript:alert(1)");
+            Check(browser.NoticeText == LocalizationService.TranslateKey("DesktopBrowserHttpOnly"),
+                "Introducir un esquema no permitido muestra aviso y no navega");
+
+            browser.SubmitAddressForTesting("vandal.elespanol.com");
+            Check(browser.ActiveTabUrl == "https://vandal.elespanol.com/" && string.IsNullOrEmpty(browser.NoticeText),
+                "Navegar a un dominio actualiza la pestaña activa y limpia avisos");
+
+            // Create tabs up to TabLimit and confirm limit enforcement
+            for (var i = 1; i < DesktopBrowserView.TabLimit; i++)
+            {
+                await browser.CreateNewTabForTestingAsync(new Uri($"https://site{i}.example/"));
+            }
+            Check(browser.TabCount == DesktopBrowserView.TabLimit,
+                "El navegador permite crear pestañas hasta el límite configurado");
+            await browser.CreateNewTabForTestingAsync(new Uri("https://overflow.example/"));
+            Check(browser.TabCount == DesktopBrowserView.TabLimit
+                && browser.NoticeText == LocalizationService.FormatKey("DesktopBrowserTabLimit", DesktopBrowserView.TabLimit),
+                "Superar el límite de pestañas conserva el máximo y muestra el aviso correspondiente");
+
+            // Release views and restore encrypted session
+            browser.ReleaseBrowserViews();
+            Check(browser.TabCount == 0, "Liberar las vistas del navegador limpia las pestañas en memoria");
+            await browser.OnNavigatedToAsync();
+            Check(browser.TabCount == DesktopBrowserView.TabLimit
+                && browser.TabUrls[0] == "https://vandal.elespanol.com/",
+                "Al volver al navegador se restaura la sesión cifrada con todas las pestañas guardadas");
+
+            // Closing all tabs recreates a clean default tab
+            while (browser.TabCount > 1) browser.CloseActiveTabForTesting();
+            browser.CloseActiveTabForTesting();
+            Check(browser.TabCount == 1 && browser.ActiveTabUrl == DesktopBrowserView.DefaultHomeUri.AbsoluteUri,
+                "Cerrar la última pestaña abre automáticamente una nueva pestaña inicial");
+        }
+        finally
+        {
+            browser.Dispose();
+        }
     }
 
     private static byte[] CreateSolidPngBytes(int width, int height, System.Windows.Media.Color color)

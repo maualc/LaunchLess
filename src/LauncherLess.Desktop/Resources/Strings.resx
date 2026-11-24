@@ -5225,5 +5225,27 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="DesktopSidebarMore" xml:space="preserve"><value>MORE</value></data>
   <data name="DesktopSidebarCaptures" xml:space="preserve"><value>CAPTURES</value></data>
   <data name="DesktopSidebarNews" xml:space="preserve"><value>NEWS</value></data>
+  <data name="DesktopSidebarBrowser" xml:space="preserve"><value>BROWSER</value></data>
   <data name="DesktopNewsSubtitle" xml:space="preserve"><value>Latest headlines from your followed feeds.</value></data>
+  <data name="DesktopBrowserTitle" xml:space="preserve"><value>Browser</value></data>
+  <data name="DesktopBrowserNewTab" xml:space="preserve"><value>New tab</value></data>
+  <data name="DesktopBrowserCloseTab" xml:space="preserve"><value>Close tab</value></data>
+  <data name="DesktopBrowserAddressLabel" xml:space="preserve"><value>Web address or Google search</value></data>
+  <data name="DesktopBrowserAddressPlaceholder" xml:space="preserve"><value>Search with Google or enter a web address</value></data>
+  <data name="DesktopBrowserBack" xml:space="preserve"><value>Back</value></data>
+  <data name="DesktopBrowserForward" xml:space="preserve"><value>Forward</value></data>
+  <data name="DesktopBrowserReload" xml:space="preserve"><value>Reload</value></data>
+  <data name="DesktopBrowserStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="DesktopBrowserHome" xml:space="preserve"><value>Home</value></data>
+  <data name="DesktopBrowserOpenExternal" xml:space="preserve"><value>Open in system browser</value></data>
+  <data name="DesktopBrowserRetry" xml:space="preserve"><value>Retry</value></data>
+  <data name="DesktopBrowserStarting" xml:space="preserve"><value>Starting browser…</value></data>
+  <data name="DesktopBrowserLoading" xml:space="preserve"><value>Loading page…</value></data>
+  <data name="DesktopBrowserTabLimit" xml:space="preserve"><value>The browser supports up to {0} tabs.</value></data>
+  <data name="DesktopBrowserHttpOnly" xml:space="preserve"><value>Only HTTP and HTTPS web pages are allowed.</value></data>
+  <data name="DesktopBrowserPopupBlocked" xml:space="preserve"><value>Blocked a pop-up because it was not a valid web address.</value></data>
+  <data name="DesktopBrowserStartupTimeout" xml:space="preserve"><value>WebView2 did not respond within 20 seconds. Make sure the runtime is installed and Windows allows access to browser data.</value></data>
+  <data name="DesktopBrowserStartupFailed" xml:space="preserve"><value>Could not start the browser. Make sure WebView2 is installed and Windows allows access to browser data.</value></data>
+  <data name="DesktopBrowserLoadFailed" xml:space="preserve"><value>Could not load this page. You can retry or open it in your system browser.</value></data>
+  <data name="DesktopBrowserTabFormat" xml:space="preserve"><value>Tab: {0}</value></data>
 </root>

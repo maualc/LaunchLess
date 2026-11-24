@@ -84,6 +84,7 @@ public partial class MainWindow
     {
         // Suspending a hidden browser keeps its processes; they are only released by leaving the storefront screen or this.
         _storefrontView.ReleaseBrowserViews();
+        _desktopBrowserView?.ReleaseBrowserViews();
         PreparedImageCache.Clear();
         AnimatedGifDecoder.ClearCache();
     }
