@@ -157,8 +157,214 @@ internal static partial class Program
 
             var stickyBar = (Border)window.FindName("DesktopGameStickyBar");
             var detailScroll = (ScrollViewer)window.FindName("SelectedGameScroll");
-            Check(!detailScroll.IsTabStop && !((TabControl)window.FindName("MainPages")).IsTabStop,
-                "Tab skips the Desktop page containers");
+            var mainPages = (TabControl)window.FindName("MainPages");
+            Check(!detailScroll.IsTabStop && !detailScroll.Focusable && detailScroll.FocusVisualStyle is null
+                && !mainPages.IsTabStop && !mainPages.Focusable && mainPages.FocusVisualStyle is null,
+                "Tab and focus skip the Desktop page containers without drawing a focus box");
+            byte[] sampleCoverPng;
+            {
+                var wb = new WriteableBitmap(64, 96, 96, 96, PixelFormats.Bgra32, null);
+                var pixels = new byte[64 * 96 * 4];
+                for (var i = 0; i < pixels.Length; i += 4) { pixels[i] = 40; pixels[i + 1] = 90; pixels[i + 2] = 200; pixels[i + 3] = 255; }
+                wb.WritePixels(new Int32Rect(0, 0, 64, 96), pixels, 64 * 4, 0);
+                var pngEncoder = new PngBitmapEncoder();
+                pngEncoder.Frames.Add(BitmapFrame.Create(wb));
+                using var ms = new MemoryStream();
+                pngEncoder.Save(ms);
+                sampleCoverPng = ms.ToArray();
+            }
+            byte[] staleLandscapePng;
+            {
+                var wb = new WriteableBitmap(120, 48, 96, 96, PixelFormats.Bgra32, null);
+                var pixels = new byte[120 * 48 * 4];
+                for (var i = 0; i < pixels.Length; i += 4) { pixels[i] = 180; pixels[i + 1] = 40; pixels[i + 2] = 40; pixels[i + 3] = 255; }
+                wb.WritePixels(new Int32Rect(0, 0, 120, 48), pixels, 120 * 4, 0);
+                var pngEncoder = new PngBitmapEncoder();
+                pngEncoder.Frames.Add(BitmapFrame.Create(wb));
+                using var ms = new MemoryStream();
+                pngEncoder.Save(ms);
+                staleLandscapePng = ms.ToArray();
+            }
+            var coversDir = Path.Combine(library.Root, "Media", "Covers");
+            Directory.CreateDirectory(coversDir);
+            await File.WriteAllBytesAsync(Path.Combine(coversDir, "steam-367520.png"), staleLandscapePng);
+
+            var requestedHashedPortrait = false;
+            var requestedGamesOnlyFilter = false;
+            using var fakeSteamHttp = new HttpClient(new FakeHandler((request, _) =>
+            {
+                var uri = request.RequestUri!;
+                if (uri.AbsolutePath.Contains("/IStoreQueryService/SearchSuggestions/v1", StringComparison.Ordinal))
+                {
+                    var decodedQuery = Uri.UnescapeDataString(uri.Query);
+                    requestedGamesOnlyFilter = decodedQuery.Contains("\"include_games\":true", StringComparison.Ordinal)
+                        && decodedQuery.Contains("\"include_dlc\":false", StringComparison.Ordinal)
+                        && decodedQuery.Contains("\"include_soundtracks\":false", StringComparison.Ordinal);
+                    var response = Json("""
+                    {
+                      "response": {
+                        "store_items": [
+                          {
+                            "item_type": 0,
+                            "type": 0,
+                            "appid": 367520,
+                            "name": "Hollow Knight",
+                            "assets": {
+                              "asset_url_format": "steam/apps/367520/${FILENAME}?t=1700000000",
+                              "library_capsule": "1eebc7e077ee345f126df35cd99c124273c4e4e3/library_capsule.jpg",
+                              "header": "3c3489495136b26b34f8a9543c7f5645b99d388c/header.jpg"
+                            }
+                          },
+                          {
+                            "item_type": 0,
+                            "type": 4,
+                            "appid": 367521,
+                            "name": "Hollow Knight - Extra DLC",
+                            "assets": {
+                              "asset_url_format": "steam/apps/367521/${FILENAME}",
+                              "library_capsule": "library_600x900.jpg"
+                            }
+                          },
+                          {
+                            "item_type": 0,
+                            "type": 11,
+                            "appid": 367522,
+                            "name": "Hollow Knight - Official Soundtrack",
+                            "assets": {
+                              "asset_url_format": "steam/apps/367522/${FILENAME}",
+                              "library_capsule": "library_600x900.jpg"
+                            }
+                          },
+                          {
+                            "item_type": 0,
+                            "type": 1,
+                            "appid": 367523,
+                            "name": "Hollow Knight Demo"
+                          },
+                          {
+                            "item_type": 2,
+                            "type": 0,
+                            "appid": 367524,
+                            "name": "Hollow Knight Bundle"
+                          },
+                          {
+                            "item_type": 0,
+                            "type": 0,
+                            "appid": 1030300,
+                            "name": "Hollow Knight: Silksong",
+                            "assets": {
+                              "asset_url_format": "steam/apps/1030300/${FILENAME}?t=1700000001",
+                              "library_capsule": "93637c34351160eaa7d7ff0cce69cb4312abb819/library_capsule.jpg"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                    """);
+                    response.RequestMessage = request;
+                    return response;
+                }
+                if (uri.AbsolutePath.Contains("/api/appdetails", StringComparison.Ordinal))
+                {
+                    var response = Json("""
+                    {
+                      "367520": {
+                        "success": true,
+                        "data": {
+                          "type": "game",
+                          "name": "Hollow Knight",
+                          "short_description": "Forge your own path in Hallownest.",
+                          "release_date": { "date": "24 Feb, 2017" },
+                          "genres": [ { "description": "Action" }, { "description": "Adventure" }, { "description": "Indie" } ],
+                          "developers": [ "Team Cherry" ],
+                          "publishers": [ "Team Cherry" ],
+                          "metacritic": { "score": 87 },
+                          "categories": [ { "id": 28 } ]
+                        }
+                      }
+                    }
+                    """);
+                    response.RequestMessage = request;
+                    return response;
+                }
+                if (uri.IdnHost.Equals("shared.fastly.steamstatic.com", StringComparison.OrdinalIgnoreCase)
+                    && uri.AbsolutePath.Contains("/library_capsule.jpg", StringComparison.OrdinalIgnoreCase))
+                {
+                    requestedHashedPortrait = true;
+                    var imageResponse = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new ByteArrayContent(sampleCoverPng),
+                        RequestMessage = request
+                    };
+                    imageResponse.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+                    return imageResponse;
+                }
+                return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { RequestMessage = request };
+            }));
+            using var steamLookup = new SteamAddGameLookupService(library.Root, fakeSteamHttp);
+            var addGameDialog = new AddGameWindow(dataRoot: library.Root, steamLookup: steamLookup)
+            {
+                Owner = window,
+                Left = -10000,
+                Top = -10000,
+                ShowActivated = false,
+                ShowInTaskbar = false
+            };
+            addGameDialog.Show();
+            try
+            {
+                addGameDialog.UpdateLayout();
+                DesktopAccessibilityService.Apply(addGameDialog, 100, bold: false, strongFocus: true);
+                var addGameScrolls = VisualDescendants<ScrollViewer>(addGameDialog).ToArray();
+                var addGameTexts = VisualDescendants<TextBlock>(addGameDialog).Select(text => text.Text).ToArray();
+                var subtitleKey = LocalizationService.Translate("Añade un juego de Windows o configura un emulador y su ROM. LauncherLess guardará la ruta y registrará las sesiones localmente.");
+                Check(!addGameTexts.Contains(subtitleKey),
+                    "Add a game omits the introductory subtitle");
+                Check(addGameScrolls.Length >= 2 && addGameScrolls.All(scroll => !scroll.Focusable && !scroll.IsTabStop && scroll.FocusVisualStyle is null && !scroll.Focus()),
+                    "Add a game ScrollViewers cannot take focus or draw a focus rectangle");
+
+                var searchBox = (TextBox)addGameDialog.FindName("SteamSearchInput");
+                var searchButton = (Button)addGameDialog.FindName("SteamSearchButton");
+                var resultsPanel = (Border)addGameDialog.FindName("SteamResultsPanel");
+                var resultsList = (ItemsControl)addGameDialog.FindName("SteamResultsList");
+                var titleInput = (TextBox)addGameDialog.FindName("TitleInput");
+                var coverInput = (TextBox)addGameDialog.FindName("CoverInput");
+                var tagsInput = (TextBox)addGameDialog.FindName("TagsInput");
+                Check(resultsPanel.Visibility == Visibility.Collapsed,
+                    "Add a game hides the Steam matches strip until the user searches");
+
+                searchBox.Text = "Hollow";
+                searchButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, searchButton));
+                var deadline = DateTime.UtcNow.AddSeconds(5);
+                while (DateTime.UtcNow < deadline && resultsList.Items.Count < 2)
+                    await addGameDialog.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+                addGameDialog.UpdateLayout();
+                Check(requestedGamesOnlyFilter && resultsPanel.Visibility == Visibility.Visible && resultsList.Items.Count == 2,
+                    "Searching on Steam filters out DLCs, soundtracks, demos, and bundles and shows only games");
+
+                var firstCard = VisualDescendants<Button>(resultsList).First();
+                firstCard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, firstCard));
+                deadline = DateTime.UtcNow.AddSeconds(5);
+                while (DateTime.UtcNow < deadline && (string.IsNullOrWhiteSpace(coverInput.Text) || addGameDialog.SelectedSteamMetadata is null))
+                    await addGameDialog.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+                var savedCoverInfo = File.Exists(coverInput.Text)
+                    ? LauncherLess.Desktop.Services.Media.MediaImageValidator.Validate(coverInput.Text, CancellationToken.None)
+                    : default;
+                Check(requestedHashedPortrait
+                    && titleInput.Text == "Hollow Knight"
+                    && File.Exists(coverInput.Text)
+                    && savedCoverInfo.Width == 64 && savedCoverInfo.Height == 96
+                    && tagsInput.Text == "Action, Adventure, Indie"
+                    && addGameDialog.SelectedSteamMetadata is { AppId: 367520, ControllerSupport: ControllerSupport.Full },
+                    "Selecting a Steam match downloads the hashed portrait cover (replacing stale landscape cache), tags, and Steam store metadata");
+
+                var clearButton = (Button)addGameDialog.FindName("SteamSearchClearButton");
+                clearButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, clearButton));
+                addGameDialog.UpdateLayout();
+                Check(string.IsNullOrEmpty(searchBox.Text) && resultsPanel.Visibility == Visibility.Collapsed,
+                    "Clearing the Steam search hides the results strip");
+            }
+            finally { addGameDialog.Close(); }
             var scrollTopButton = (Button)window.FindName("DesktopGameScrollTopButton");
             Check(stickyBar.Visibility == Visibility.Collapsed, "La barra superior fija está oculta al inicio de la ficha");
             descriptionFallback.Text = string.Join("\n\n", Enumerable.Repeat("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.", 40));

@@ -2179,7 +2179,7 @@ public partial class MainWindow : Window
 
     private async void AddGameRequested(object? sender, EventArgs e)
     {
-        var dialog = new AddGameWindow { Owner = this };
+        var dialog = new AddGameWindow(dataRoot: Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Draft is null)
         {
             return;
@@ -2269,7 +2269,7 @@ public partial class MainWindow : Window
         try
         {
             await using var library = await _libraryOperationGate.EnterAsync(_exitCancellation.Token);
-            await _viewModel.SaveGameAsync(dialog.Draft!, dialog.GameId, _exitCancellation.Token);
+            await _viewModel.SaveGameAsync(dialog.Draft!, dialog.GameId, _exitCancellation.Token, dialog.SelectedSteamMetadata);
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception exception)

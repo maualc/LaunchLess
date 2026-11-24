@@ -227,7 +227,9 @@
     </Style>
     <Style x:Key="{x:Static SystemParameters.FocusVisualStyleKey}" TargetType="Control" BasedOn="{StaticResource KeyboardFocus}" />
     <Style TargetType="ScrollViewer">
+      <Setter Property="Focusable" Value="False" />
       <Setter Property="IsTabStop" Value="False" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     </Style>
     <Style x:Key="AudioVolumeSlider" TargetType="Slider">
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
@@ -607,6 +609,9 @@
       </Setter>
     </Style>
     <Style TargetType="TabControl">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="IsTabStop" Value="False" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Template"><Setter.Value>

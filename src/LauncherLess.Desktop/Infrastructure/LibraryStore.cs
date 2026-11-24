@@ -160,7 +160,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         return values;
     }
 
-    public async Task SaveGameAsync(GameDraft draft, long? gameId = null, CancellationToken cancellationToken = default)
+    public async Task<long> SaveGameAsync(GameDraft draft, long? gameId = null, CancellationToken cancellationToken = default)
     {
         var title = draft.Title.Trim();
         var executable = Path.GetFullPath(draft.ExecutablePath.Trim());
@@ -328,6 +328,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         }
 
         await transaction.CommitAsync(cancellationToken);
+        return gameId.Value;
     }
 
     public Task SetFavoriteAsync(long gameId, bool isFavorite, CancellationToken cancellationToken = default) =>

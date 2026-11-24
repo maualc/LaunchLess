@@ -5357,4 +5357,14 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ProfileLocalSessionsDisclaimer" xml:space="preserve"><value>La ausencia de sesiones locales no confirma que no se haya jugado en otra plataforma.</value></data>
   <data name="ProfileNoGamesToShow" xml:space="preserve"><value>Todavía no hay juegos para mostrar.</value></data>
   <data name="DesktopGameRecommendations" xml:space="preserve"><value>Recomendaciones</value></data>
+  <data name="AddGameSteamSearchPlaceholder" xml:space="preserve"><value>Buscar juego en Steam para autorrellenar...</value></data>
+  <data name="AddGameSteamSearchLabel" xml:space="preserve"><value>Buscar juego en Steam</value></data>
+  <data name="AddGameSteamSearchAction" xml:space="preserve"><value>Buscar en Steam</value></data>
+  <data name="AddGameSteamSearchClear" xml:space="preserve"><value>Limpiar búsqueda</value></data>
+  <data name="AddGameSteamSearching" xml:space="preserve"><value>Buscando en Steam...</value></data>
+  <data name="AddGameSteamNoResults" xml:space="preserve"><value>No se encontraron coincidencias en Steam.</value></data>
+  <data name="AddGameSteamSearchError" xml:space="preserve"><value>No se pudo buscar en Steam ahora mismo.</value></data>
+  <data name="AddGameSteamLoadingDetails" xml:space="preserve"><value>Cargando información y carátula desde Steam...</value></data>
+  <data name="AddGameSteamAutofilled" xml:space="preserve"><value>Información rellenada desde Steam: {0}</value></data>
+  <data name="AddGameSteamMatchesCount" xml:space="preserve"><value>{0} coincidencias en Steam — selecciona una para autorrellenar</value></data>
 </root>

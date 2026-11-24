@@ -6,6 +6,44 @@ using System.Text.Json;
 
 namespace LauncherLess.Desktop.Services;
 
+public sealed record SteamStoreSearchMatch(
+    uint AppId,
+    string Name,
+    string? TinyImageUrl = null,
+    IReadOnlyList<string>? PortraitCoverUrls = null,
+    string? ResolvedHeaderImageUrl = null)
+{
+    public string PortraitCoverUrl =>
+        PortraitCoverUrls is { Count: > 0 }
+            ? PortraitCoverUrls[0]
+            : $"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{AppId.ToString(CultureInfo.InvariantCulture)}/library_600x900.jpg";
+
+    public string HeaderImageUrl =>
+        !string.IsNullOrWhiteSpace(ResolvedHeaderImageUrl)
+            ? ResolvedHeaderImageUrl
+            : $"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{AppId.ToString(CultureInfo.InvariantCulture)}/header.jpg";
+
+    public IEnumerable<string> EnumeratePortraitCoverUrls()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (PortraitCoverUrls is not null)
+        {
+            foreach (var url in PortraitCoverUrls)
+            {
+                if (!string.IsNullOrWhiteSpace(url) && seen.Add(url))
+                    yield return url;
+            }
+        }
+
+        var appIdText = AppId.ToString(CultureInfo.InvariantCulture);
+        var fastlyDefault = $"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appIdText}/library_600x900.jpg";
+        if (seen.Add(fastlyDefault)) yield return fastlyDefault;
+
+        var akamaiDefault = $"https://cdn.akamai.steamstatic.com/steam/apps/{appIdText}/library_600x900.jpg";
+        if (seen.Add(akamaiDefault)) yield return akamaiDefault;
+    }
+}
+
 public sealed class SteamStoreAppSearchService : IDisposable
 {
     private const int MaximumResponseBytes = 4 * 1024 * 1024;
@@ -183,14 +221,224 @@ public sealed class SteamStoreAppSearchService : IDisposable
         return TryMatchExactAppId(items, normalizedTitle);
     }
 
+    public async Task<IReadOnlyList<SteamStoreSearchMatch>> SearchMatchesAsync(
+        string query,
+        int limit = 10,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(query) || query.Length > 256) return [];
+        var normalized = NormalizeTitle(query);
+        if (normalized.Length == 0) return [];
+        var searchTerm = CleanSearchTerm(query);
+        if (searchTerm.Length == 0) searchTerm = normalized;
+        var country = LocalizationService.ProviderRegion.TwoLetterISORegionName;
+        if (string.IsNullOrWhiteSpace(country) || country.Length != 2) country = "US";
+        else country = country.ToUpperInvariant();
+        var language = LocalizationService.SteamLanguage;
+        var capped = Math.Clamp(limit, 1, 20);
+        var items = await FetchGameSuggestionsAsync(searchTerm, capped, country, language, cancellationToken);
+        var seen = new HashSet<uint>();
+        var matches = new List<SteamStoreSearchMatch>(Math.Min(capped, items.Count));
+        foreach (var item in items)
+        {
+            if (!seen.Add(item.AppId)) continue;
+            matches.Add(item);
+            if (matches.Count >= capped) break;
+        }
+        return matches;
+    }
+
+    private async Task<IReadOnlyList<SteamStoreSearchMatch>> FetchGameSuggestionsAsync(
+        string searchTerm,
+        int maxResults,
+        string countryCode,
+        string language,
+        CancellationToken cancellationToken)
+    {
+        var inputJson = JsonSerializer.Serialize(new
+        {
+            search_term = searchTerm,
+            max_results = maxResults,
+            filters = new
+            {
+                type_filters = new
+                {
+                    include_games = true,
+                    include_dlc = false,
+                    include_software = false,
+                    include_videos = false,
+                    include_hardware = false,
+                    include_mods = false,
+                    include_soundtracks = false,
+                    include_demos = false,
+                    include_bundles = false
+                }
+            },
+            context = new
+            {
+                language,
+                country_code = countryCode
+            },
+            data_request = new
+            {
+                include_assets = true,
+                include_assets_without_overrides = true
+            }
+        });
+
+        var endpoint = new Uri($"https://api.steampowered.com/IStoreQueryService/SearchSuggestions/v1/?input_json={Uri.EscapeDataString(inputJson)}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Redirect or HttpStatusCode.SeeOther
+            or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
+            throw new InvalidDataException("Steam returned an unexpected redirect while searching for the game.");
+        if (response.RequestMessage?.RequestUri is not { IsAbsoluteUri: true, Scheme: "https", Port: 443 }
+            || !string.Equals(response.RequestMessage.RequestUri.IdnHost, "api.steampowered.com", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Steam returned an unexpected address while searching for the game.");
+        response.EnsureSuccessStatusCode();
+
+        var payload = await ReadBoundedAsync(response, cancellationToken);
+        try
+        {
+            using var document = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 32 });
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("response", out var responseElement)
+                || responseElement.ValueKind != JsonValueKind.Object
+                || !responseElement.TryGetProperty("store_items", out var items)
+                || items.ValueKind != JsonValueKind.Array)
+                return [];
+
+            var results = new List<SteamStoreSearchMatch>();
+            foreach (var item in items.EnumerateArray())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (item.ValueKind != JsonValueKind.Object) continue;
+
+                // Strictly keep full games only: EStoreItemType.App (0) and EStoreAppType.Game (0).
+                if (!TryReadInt32(item, "item_type", out var itemType) || itemType != 0) continue;
+                if (!TryReadInt32(item, "type", out var appType) || appType != 0) continue;
+
+                if (!item.TryGetProperty("appid", out var appIdElement) || !TryReadAppId(appIdElement, out var appId)) continue;
+                if (!item.TryGetProperty("name", out var nameElement) || nameElement.ValueKind != JsonValueKind.String) continue;
+                var itemName = nameElement.GetString()?.Trim();
+                if (string.IsNullOrWhiteSpace(itemName)) continue;
+
+                var portraitUrls = new List<string>();
+                string? headerUrl = null;
+                string? smallCapsuleUrl = null;
+
+                CollectStoreItemAssets(item, "assets", portraitUrls, ref headerUrl, ref smallCapsuleUrl);
+                CollectStoreItemAssets(item, "assets_without_overrides", portraitUrls, ref headerUrl, ref smallCapsuleUrl);
+
+                results.Add(new SteamStoreSearchMatch(
+                    appId,
+                    itemName,
+                    TinyImageUrl: smallCapsuleUrl,
+                    PortraitCoverUrls: portraitUrls.Count > 0 ? portraitUrls : null,
+                    ResolvedHeaderImageUrl: headerUrl));
+            }
+
+            return results;
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException("Steam returned an invalid game search result.", exception);
+        }
+    }
+
+    private static void CollectStoreItemAssets(
+        JsonElement item,
+        string propertyName,
+        List<string> portraitUrls,
+        ref string? headerUrl,
+        ref string? smallCapsuleUrl)
+    {
+        if (!item.TryGetProperty(propertyName, out var assets) || assets.ValueKind != JsonValueKind.Object) return;
+        if (!assets.TryGetProperty("asset_url_format", out var formatElement) || formatElement.ValueKind != JsonValueKind.String) return;
+        var format = formatElement.GetString();
+        if (string.IsNullOrWhiteSpace(format)) return;
+
+        AddResolvedAsset(assets, format, "library_capsule", portraitUrls);
+        AddResolvedAsset(assets, format, "library_capsule_2x", portraitUrls);
+        AddResolvedAsset(assets, format, "hero_capsule", portraitUrls);
+
+        headerUrl ??= ResolveStoreAssetUrl(format, ReadStringProperty(assets, "header"))
+            ?? ResolveStoreAssetUrl(format, ReadStringProperty(assets, "main_capsule"));
+        smallCapsuleUrl ??= ResolveStoreAssetUrl(format, ReadStringProperty(assets, "small_capsule"));
+    }
+
+    private static void AddResolvedAsset(JsonElement assets, string format, string fieldName, List<string> target)
+    {
+        var resolved = ResolveStoreAssetUrl(format, ReadStringProperty(assets, fieldName));
+        if (resolved is not null && !target.Contains(resolved, StringComparer.OrdinalIgnoreCase))
+            target.Add(resolved);
+    }
+
+    private static string? ReadStringProperty(JsonElement element, string propertyName) =>
+        element.TryGetProperty(propertyName, out var prop) && prop.ValueKind == JsonValueKind.String
+            ? prop.GetString()
+            : null;
+
+    private static bool TryReadInt32(JsonElement obj, string propertyName, out int value)
+    {
+        value = -1;
+        if (!obj.TryGetProperty(propertyName, out var prop)) return false;
+        if (prop.ValueKind == JsonValueKind.Number) return prop.TryGetInt32(out value);
+        if (prop.ValueKind == JsonValueKind.String)
+            return int.TryParse(prop.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+        return false;
+    }
+
+    private static string? ResolveStoreAssetUrl(string assetUrlFormat, string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(assetUrlFormat) || string.IsNullOrWhiteSpace(fileName)) return null;
+        if (!assetUrlFormat.Contains("${FILENAME}", StringComparison.Ordinal)) return null;
+
+        var trimmedFile = fileName.Trim().TrimStart('/');
+        if (trimmedFile.Length == 0
+            || trimmedFile.Contains("..", StringComparison.Ordinal)
+            || trimmedFile.Contains('\\', StringComparison.Ordinal)
+            || trimmedFile.Contains("://", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var relative = assetUrlFormat.Trim().TrimStart('/').Replace("${FILENAME}", trimmedFile, StringComparison.Ordinal);
+        if (relative.Contains("..", StringComparison.Ordinal)
+            || relative.Contains('\\', StringComparison.Ordinal)
+            || relative.Contains("://", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var candidate = $"https://shared.fastly.steamstatic.com/store_item_assets/{relative}";
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !string.Equals(uri.IdnHost, "shared.fastly.steamstatic.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return uri.AbsoluteUri;
+    }
+
     private async Task<IReadOnlyList<(uint AppId, string Name)>> SearchAppsAsync(string title, CancellationToken cancellationToken)
     {
         var normalizedTitle = NormalizeTitle(title);
         if (normalizedTitle.Length == 0) return [];
         var searchTerm = CleanSearchTerm(title);
         if (searchTerm.Length == 0) searchTerm = normalizedTitle;
+        var items = await FetchStoreSearchAsync(searchTerm, "us", "english", cancellationToken);
+        return items.Select(item => (item.AppId, item.Name)).ToArray();
+    }
 
-        var endpoint = new Uri($"https://store.steampowered.com/api/storesearch/?term={Uri.EscapeDataString(searchTerm)}&cc=us&l=english");
+    private async Task<IReadOnlyList<SteamStoreSearchMatch>> FetchStoreSearchAsync(
+        string searchTerm,
+        string country,
+        string language,
+        CancellationToken cancellationToken)
+    {
+        var endpoint = new Uri($"https://store.steampowered.com/api/storesearch/?term={Uri.EscapeDataString(searchTerm)}&cc={Uri.EscapeDataString(country)}&l={Uri.EscapeDataString(language)}");
         using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Redirect or HttpStatusCode.SeeOther
@@ -209,7 +457,7 @@ public sealed class SteamStoreAppSearchService : IDisposable
                 || !document.RootElement.TryGetProperty("items", out var items)
                 || items.ValueKind != JsonValueKind.Array) return [];
 
-            var results = new List<(uint AppId, string Name)>();
+            var results = new List<SteamStoreSearchMatch>();
             foreach (var item in items.EnumerateArray())
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -218,9 +466,18 @@ public sealed class SteamStoreAppSearchService : IDisposable
                     || !string.Equals(type.GetString(), "app", StringComparison.Ordinal)
                     || !item.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String
                     || !item.TryGetProperty("id", out var id) || !TryReadAppId(id, out var appId)) continue;
-                var itemName = name.GetString();
-                if (!string.IsNullOrWhiteSpace(itemName))
-                    results.Add((appId, itemName));
+                var itemName = name.GetString()?.Trim();
+                if (string.IsNullOrWhiteSpace(itemName)) continue;
+                string? tinyImage = null;
+                if (item.TryGetProperty("tiny_image", out var imageElement)
+                    && imageElement.ValueKind == JsonValueKind.String
+                    && imageElement.GetString() is { } rawImage
+                    && Uri.TryCreate(rawImage, UriKind.Absolute, out var imageUri)
+                    && imageUri.Scheme == Uri.UriSchemeHttps)
+                {
+                    tinyImage = imageUri.AbsoluteUri;
+                }
+                results.Add(new SteamStoreSearchMatch(appId, itemName, tinyImage));
             }
             return results;
         }

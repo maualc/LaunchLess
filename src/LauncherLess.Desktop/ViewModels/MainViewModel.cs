@@ -1262,16 +1262,22 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedOfferStoreOption));
     }
 
-    public async Task SaveGameAsync(GameDraft draft, long? id = null, CancellationToken cancellationToken = default)
+    public async Task SaveGameAsync(GameDraft draft, long? id = null, CancellationToken cancellationToken = default, SteamStoreMetadata? steamMetadata = null)
     {
         try
         {
-            await _store.SaveGameAsync(draft, id, cancellationToken);
+            var savedGameId = await _store.SaveGameAsync(draft, id, cancellationToken);
+            if (steamMetadata is not null)
+            {
+                await _store.SaveSteamStoreMetadataAsync(savedGameId, steamMetadata, cancellationToken, requireSteamCopy: false);
+            }
             SearchText = string.Empty;
             SelectedFilter = "Todos";
             SelectedCollection = LibraryStore.AllCollectionsId;
             await RefreshAsync(cancellationToken);
-            SelectedGame = Games.FirstOrDefault(game => string.Equals(game.Title, draft.Title.Trim(), StringComparison.OrdinalIgnoreCase)) ?? SelectedGame;
+            SelectedGame = Games.FirstOrDefault(game => game.Id == savedGameId)
+                ?? Games.FirstOrDefault(game => string.Equals(game.Title, draft.Title.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? SelectedGame;
             StatusMessage = id is null
                 ? LocalizationService.Format("{0} se añadió a tu biblioteca.", draft.Title.Trim())
                 : LocalizationService.Format("{0} se ha actualizado.", draft.Title.Trim());

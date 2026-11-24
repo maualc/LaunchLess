@@ -103,7 +103,7 @@ internal static class DesktopAccessibilityService
             var desired = settings.Bold && baseWeight.ToOpenTypeWeight() < FontWeights.SemiBold.ToOpenTypeWeight() ? FontWeights.SemiBold : baseWeight;
             if (!Equals(element.GetValue(weightProperty), desired)) element.SetCurrentValue(weightProperty, desired);
         }
-        if (element is Control target)
+        if (element is Control target and not Window and not ScrollViewer and not TabControl)
         {
             var desiredFocus = settings.StrongFocus ? StrongFocusStyle : baseline.FocusStyle;
             if (!ReferenceEquals(target.FocusVisualStyle, desiredFocus)) target.SetCurrentValue(Control.FocusVisualStyleProperty, desiredFocus);

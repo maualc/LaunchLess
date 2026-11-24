@@ -5357,4 +5357,14 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ProfileLocalSessionsDisclaimer" xml:space="preserve"><value>The absence of local sessions does not confirm that a game has not been played on another platform.</value></data>
   <data name="ProfileNoGamesToShow" xml:space="preserve"><value>No games to show yet.</value></data>
   <data name="DesktopGameRecommendations" xml:space="preserve"><value>Recommendations</value></data>
+  <data name="AddGameSteamSearchPlaceholder" xml:space="preserve"><value>Search game on Steam to autofill...</value></data>
+  <data name="AddGameSteamSearchLabel" xml:space="preserve"><value>Search game on Steam</value></data>
+  <data name="AddGameSteamSearchAction" xml:space="preserve"><value>Search on Steam</value></data>
+  <data name="AddGameSteamSearchClear" xml:space="preserve"><value>Clear search</value></data>
+  <data name="AddGameSteamSearching" xml:space="preserve"><value>Searching Steam...</value></data>
+  <data name="AddGameSteamNoResults" xml:space="preserve"><value>No matches found on Steam.</value></data>
+  <data name="AddGameSteamSearchError" xml:space="preserve"><value>Could not search Steam right now.</value></data>
+  <data name="AddGameSteamLoadingDetails" xml:space="preserve"><value>Loading info and cover from Steam...</value></data>
+  <data name="AddGameSteamAutofilled" xml:space="preserve"><value>Autofilled from Steam: {0}</value></data>
+  <data name="AddGameSteamMatchesCount" xml:space="preserve"><value>{0} Steam matches — select one to autofill</value></data>
 </root>
