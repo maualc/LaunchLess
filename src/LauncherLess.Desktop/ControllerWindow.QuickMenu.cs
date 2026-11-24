@@ -873,7 +873,7 @@ public sealed partial class ControllerWindow
         var cancel = RawButton(LocalizationService.TranslateKey("QuickCancel"), CloseQuickProfileCreationDialog);
         cancel.MinHeight = 60; cancel.Height = 60; cancel.MinWidth = 180;
         cancel.Margin = new Thickness(0);
-        cancel.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDetailButton");
+        cancel.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleProfileActionButton");
         actions.Children.Add(cancel);
         // Next: the look of the profile (background, palette and a preview of Home); the profile is saved from there
         Button? next = null;
@@ -915,7 +915,7 @@ public sealed partial class ControllerWindow
         }));
         _quickProfileCreateButton = next;
         _quickProfileCreateButton.MinHeight = 60; _quickProfileCreateButton.Height = 60; _quickProfileCreateButton.MinWidth = 180;
-        _quickProfileCreateButton.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDetailButton");
+        _quickProfileCreateButton.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleProfileActionButton");
         // the same line as Cancel (the console buttons carry a bottom margin of their own)
         _quickProfileCreateButton.Margin = new Thickness(10, 0, 0, 0);
         actions.Children.Add(_quickProfileCreateButton);

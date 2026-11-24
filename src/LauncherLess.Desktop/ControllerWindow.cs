@@ -2120,6 +2120,7 @@ public sealed partial class ControllerWindow : Window
         if (_modal is null && _screen == "Ajustes" && action == ControllerAction.Up
             && focused is Button { Tag: "settings-search" } && FocusCurrentSection()) return;
         if (HandleGamePageInput(action, focused)) return;
+        if (_profileLookDirectional?.Invoke(action, focused) == true) return;
         if (HandleQuickMenuDirectionalInput(action, focused)) return;
         if (HandleConsoleProfileSwitcherDirectionalInput(action, focused)) return;
         if (_modal?.Tag is string profileTag && profileTag == "console-profile-switcher"

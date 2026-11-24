@@ -114,6 +114,19 @@
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
+  <Style x:Key="ConsoleProfileActionButton" TargetType="Button" BasedOn="{StaticResource ConsoleKeyboardKey}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Style.Triggers>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter Property="BorderBrush" Value="Transparent" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
   <Style x:Key="ConsoleNavigationButton" TargetType="Button" BasedOn="{StaticResource ConsoleButton}">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />

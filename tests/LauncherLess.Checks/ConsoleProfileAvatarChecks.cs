@@ -206,6 +206,21 @@ internal static partial class Program
             Check(ChoiceFace("profile-look-chosen-background").BorderThickness.Left == 3 && ChoiceFace("profile-look-game-art").BorderThickness.Left == 0,
                 "Elegir el fondo elegido lo marca");
             Tagged("profile-look-game-art")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await Task.Delay(300);
+            Tagged("profile-look-game-art")!.Focus();
+            await Task.Delay(200);
+            Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, Tagged("profile-look-game-art"))
+                && ChoiceFace("profile-look-game-art").BorderThickness.Left == 0,
+                "Al enfocar un botón de texto seleccionado no se dibuja doble borde");
+            Shoot("LL_PROFILE_LOOK_TEXT_FOCUS_SHOT");
+            saveButton.Focus();
+            await Task.Delay(450);
+            Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, saveButton)
+                && ChoiceFace("profile-look-game-art").BorderThickness.Left == 3
+                && ReferenceEquals(saveButton.BorderBrush, Brushes.Transparent)
+                && !ReferenceEquals(backButton.BorderBrush, Brushes.Transparent),
+                "Al enfocar los botones de texto del pie solo se muestra el selector global");
+            Shoot("LL_PROFILE_LOOK_SAVE_FOCUS_SHOT");
             Tagged("profile-look-palette:theme:nord")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             void Shoot(string variable)
             {
@@ -227,13 +242,40 @@ internal static partial class Program
                 && Tagged("profile-look-save") is null && Tagged("profile-look-background:wallpaper-kanagawa") is null
                 && Tagged("profile-look-background:blue-waves") is null && Tagged("profile-look-background:solid") is null,
                 "Más fondos muestra solo los fondos que no están en la apariencia del perfil");
-            TextBlock? Name(string tag) => Tagged(tag) is { } card ? ControllerDescendants(card).OfType<TextBlock>().FirstOrDefault(text => Equals(text.Tag, "profile-look-background-name")) : null;
+            TextBlock? MoreTitle() { window.UpdateLayout(); return ControllerDescendants(window).OfType<TextBlock>().FirstOrDefault(text => Equals(text.Tag, "profile-look-background-name")); }
             Tagged("profile-look-background:wallpaper-catppuccin-waves")!.Focus();
             await Task.Delay(500);
-            Check(Name("profile-look-background:wallpaper-catppuccin-waves") is { Opacity: > .9 } && Name("profile-look-background:theme-default") is { Opacity: < .1 },
-                "En más fondos solo se ve el nombre del fondo enfocado");
+            var wavesTitle = MoreTitle()?.Text;
+            Check(!string.IsNullOrWhiteSpace(wavesTitle) && wavesTitle.Contains("Catppuccin", StringComparison.Ordinal),
+                "En más fondos el título bajo la vista previa muestra el fondo enfocado");
             Tagged("profile-look-background:theme-default")!.Focus();
             await Task.Delay(500);
+            Check(MoreTitle() is { Text.Length: > 0 } themeTitle && themeTitle.Text != wavesTitle,
+                "Cambiar el fondo enfocado actualiza el título bajo la vista previa");
+            var scrollCue = ControllerDescendants(window).OfType<Border>().FirstOrDefault(border => Equals(border.Tag, "profile-look-more-scroll-cue"));
+            Check(scrollCue is { Visibility: Visibility.Visible, Focusable: false, IsHitTestVisible: false },
+                "La flecha inferior de más fondos indica que hay más elementos abajo sin ser seleccionable");
+            var sendDirection = typeof(ControllerWindow).GetMethod("Input", AvatarUiFlags, [typeof(ControllerAction)])!;
+            // Up on the first row must stay on the first row and never wrap to the bottom
+            sendDirection.Invoke(window, [ControllerAction.Up]);
+            await Task.Delay(150);
+            Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, Tagged("profile-look-background:theme-default")),
+                "En la primera fila de más fondos, pulsar arriba mantiene el foco en la primera fila");
+            // From Back, Up goes directly to the last wallpaper and hides the downward scroll arrow
+            var moreBack = Tagged("profile-look-more-back")!;
+            var lastWallpaper = Tagged("profile-look-background:wallpaper-" + ConsoleWallpapers.All[^1])!;
+            moreBack.Focus();
+            await Task.Delay(150);
+            sendDirection.Invoke(window, [ControllerAction.Up]);
+            await Task.Delay(250);
+            window.UpdateLayout();
+            Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, lastWallpaper),
+                "Desde Volver en más fondos, pulsar arriba lleva al último fondo de pantalla");
+            Check(scrollCue is { Visibility: Visibility.Collapsed },
+                "Al llegar al final de más fondos, la flecha inferior desaparece");
+            Shoot("LL_PROFILE_LOOK_MORE_BOTTOM_SHOT");
+            Tagged("profile-look-background:theme-default")!.Focus();
+            await Task.Delay(300);
             Shoot("LL_PROFILE_LOOK_MORE_SHOT");
             Tagged("profile-look-background:theme-default")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-save") is not null), TimeSpan.FromSeconds(10));
