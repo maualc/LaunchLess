@@ -98,6 +98,182 @@ internal static partial class Program
         finally { window.Close(); }
     }
 
+    private static async Task CheckDesktopNewsPageAndMoreMenuAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        var feedA = "https://alpha.example/rss";
+        var feedB = "https://beta.example/rss";
+        var imageUrl = "https://cdn.alpha.example/hero.png";
+        await library.Store.SetPreferencesAsync(new Dictionary<string, string>
+        {
+            ["sync.enabled"] = "false",
+            ["offers.autoRefresh"] = "false",
+            ["news.rss.feedUrls"] = feedA + "\n" + feedB,
+            [LocalizationService.PreferenceKey] = "es-ES"
+        });
+
+        var pngBytes = CreateSolidPngBytes(320, 180, System.Windows.Media.Color.FromRgb(42, 120, 210));
+        using var http = new HttpClient(new FakeHandler((request, _) =>
+        {
+            var url = request.RequestUri?.AbsoluteUri ?? "";
+            if (url == feedA)
+            {
+                var rss = $"""
+                    <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+                      <channel><title>Alpha Gaming</title>
+                        <item>
+                          <title>Alpha Hero Story</title>
+                          <link>https://alpha.example/story-1</link>
+                          <description>Big update with visual artwork.</description>
+                          <pubDate>Tue, 24 Nov 2026 09:00:00 GMT</pubDate>
+                          <media:content url="{imageUrl}" medium="image" />
+                        </item>
+                      </channel>
+                    </rss>
+                    """;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(rss, Encoding.UTF8, "application/rss+xml") };
+            }
+            if (url == feedB)
+            {
+                var rss = """
+                    <rss version="2.0">
+                      <channel><title>Beta Press</title>
+                        <item>
+                          <title>Beta Text Story</title>
+                          <link>https://beta.example/story-2</link>
+                          <description>Story without feed image falls back to source tint.</description>
+                          <pubDate>Tue, 24 Nov 2026 08:00:00 GMT</pubDate>
+                        </item>
+                      </channel>
+                    </rss>
+                    """;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(rss, Encoding.UTF8, "application/rss+xml") };
+            }
+            if (url == imageUrl)
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(pngBytes) };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        var window = new MainWindow(library.DatabasePath)
+        {
+            ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000, Width = 1440, Height = 900
+        };
+        var vm = (MainViewModel)window.DataContext;
+        var serviceField = typeof(MainViewModel).GetField("_newsFeedService", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        ((NewsFeedService)serviceField.GetValue(vm)!).Dispose();
+        serviceField.SetValue(vm, new NewsFeedService(http));
+
+        var desktopNewsView = (DesktopNewsView)typeof(MainWindow).GetField("_desktopNewsView", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+        desktopNewsView.SetNewsImageCacheForTesting(new NewsImageCache(NewsImageCache.DefaultFolder(library.DatabasePath), http));
+
+        window.Show();
+        try
+        {
+            await window.Initialization.WaitAsync(TimeSpan.FromSeconds(20));
+            static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+            var moreButton = (Button)window.FindName("DesktopMoreButton");
+            var moreLabel = (TextBlock)window.FindName("DesktopMoreLabel");
+            var moreChevron = (FrameworkElement)window.FindName("DesktopMoreChevron");
+            var morePopup = (Popup)window.FindName("DesktopMorePopup");
+            var capturesMenuItem = (Button)window.FindName("DesktopMoreCapturesButton");
+            var capturesMenuLabel = (TextBlock)window.FindName("DesktopMoreCapturesLabel");
+            var newsMenuItem = (Button)window.FindName("DesktopMoreNewsButton");
+            var newsMenuLabel = (TextBlock)window.FindName("DesktopMoreNewsLabel");
+            var consoleButton = (Button)window.FindName("DesktopConsoleButton");
+            var sidebarStack = (StackPanel)consoleButton.Parent;
+
+            Check(sidebarStack.Children.IndexOf(moreButton) == sidebarStack.Children.IndexOf(consoleButton) + 1,
+                "El botón Más ocupa la posición del menú lateral donde estaba Capturas");
+            Check(moreLabel.Text == "Más" && capturesMenuLabel.Text == "Capturas" && newsMenuLabel.Text == "Noticias",
+                "El botón Más y su desplegable muestran textos en español");
+
+            LocalizationService.SetLanguage("en-US");
+            await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+            Check(moreLabel.Text == "More" && capturesMenuLabel.Text == "Captures" && newsMenuLabel.Text == "News",
+                "Cambiar a inglés actualiza Más/Capturas/Noticias a More/Captures/News");
+            LocalizationService.SetLanguage("es-ES");
+            await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+
+            // Profile tab must no longer host the old NewsHeadlines list
+            var pages = (TabControl)window.FindName("MainPages");
+            vm.SelectedPageIndex = 1;
+            await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+            var profileTab = (TabItem)pages.Items[1];
+            var profileHasNewsItems = Descendants(profileTab).OfType<ItemsControl>()
+                .Any(items => ReferenceEquals(items.ItemsSource, vm.NewsHeadlines));
+            Check(!profileHasNewsItems, "La pestaña Perfil en escritorio ya no muestra la sección de Noticias");
+
+            // Open More dropdown -> navigate to Captures
+            Click(moreButton);
+            Check(morePopup.IsOpen, "Al pulsar Más se despliega el menú con Capturas y Noticias");
+            Click(capturesMenuItem);
+            Check(!morePopup.IsOpen && vm.SelectedPageIndex == 7,
+                "Elegir Capturas en Más cierra el menú y abre la página de Capturas");
+
+            // Open More dropdown -> navigate to News
+            Click(moreButton);
+            Check(morePopup.IsOpen, "Volver a pulsar Más despliega de nuevo el menú");
+            Click(newsMenuItem);
+            Check(!morePopup.IsOpen && vm.SelectedPageIndex == 8,
+                "Elegir Noticias en Más cierra el menú y abre la página de Noticias de escritorio");
+
+            await WaitForUiAsync(() => desktopNewsView.VisibleCardCount == 2 && desktopNewsView.HasAnyLoadedCardImage, TimeSpan.FromSeconds(10));
+            Check(desktopNewsView.VisibleCardCount == 2 && desktopNewsView.HasAnyLoadedCardImage,
+                "La página de Noticias de escritorio muestra las tarjetas con su imagen de fondo descargada");
+
+            // Filter by a single source via the filter pills
+            var sourceFilters = (WrapPanel)typeof(DesktopNewsView).GetField("_sourceFiltersPanel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(desktopNewsView)!;
+            var filterButtons = sourceFilters.Children.OfType<Button>().ToArray();
+            Check(filterButtons.Length == 3, "Cuando hay varias fuentes se muestran filtros de Últimas y cada fuente");
+            Click(filterButtons[2]);
+            await WaitForUiAsync(() => desktopNewsView.VisibleCardCount == 1, TimeSpan.FromSeconds(5));
+            Check(desktopNewsView.VisibleCardCount == 1, "Filtrar por una fuente muestra solo sus noticias");
+            Click(filterButtons[0]);
+            await WaitForUiAsync(() => desktopNewsView.VisibleCardCount == 2, TimeSpan.FromSeconds(5));
+
+            // Manage feeds button jumps directly to Settings -> News
+            var manageButton = (Button)typeof(DesktopNewsView).GetField("_manageFeedsButton", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(desktopNewsView)!;
+            Click(manageButton);
+            var settingsCategories = (ListBox)window.FindName("SettingsCategoryList");
+            Check(vm.SelectedPageIndex == 2 && Equals((settingsCategories.SelectedItem as ListBoxItem)?.Tag, "news"),
+                "Gestionar fuentes desde Noticias de escritorio abre Ajustes en la sección de fuentes");
+
+            // Collapsed sidebar hides More label & chevron and opens popup to the Right
+            var sidebarToggle = (Button)window.FindName("DesktopSidebarToggleButton");
+            Click(sidebarToggle);
+            await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+            Check(moreLabel.Visibility == Visibility.Collapsed && moreChevron.Visibility == Visibility.Collapsed,
+                "Al colapsar la barra lateral se ocultan el texto y la flecha de Más");
+            Click(moreButton);
+            Check(morePopup.IsOpen && morePopup.Placement == PlacementMode.Right,
+                "Con la barra lateral colapsada el menú Más se despliega hacia la derecha");
+            morePopup.IsOpen = false;
+        }
+        finally { window.Close(); }
+    }
+
+    private static byte[] CreateSolidPngBytes(int width, int height, System.Windows.Media.Color color)
+    {
+        var stride = width * 4;
+        var pixels = new byte[stride * height];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = color.B;
+            pixels[i + 1] = color.G;
+            pixels[i + 2] = color.R;
+            pixels[i + 3] = 255;
+        }
+        var bitmap = System.Windows.Media.Imaging.BitmapSource.Create(
+            width, height, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, pixels, stride);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return stream.ToArray();
+    }
+
     private static async Task RunDiscoveryNewsChecksAsync()
     {
         RunNewsParserChecks();

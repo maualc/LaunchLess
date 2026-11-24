@@ -174,6 +174,20 @@
     <Style x:Key="DesktopStoresButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="5"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="DesktopConnectionsButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="3"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="DesktopDownloadsButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="6"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="DesktopMoreButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding SelectedPageIndex}" Value="7"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger>
+        <DataTrigger Binding="{Binding SelectedPageIndex}" Value="8"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="DesktopMoreMenuItem" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}">
+      <Setter Property="Height" Value="38" />
+      <Setter Property="Margin" Value="0,1" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style x:Key="DesktopMoreCapturesMenuItem" TargetType="Button" BasedOn="{StaticResource DesktopMoreMenuItem}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="7"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="DesktopMoreNewsMenuItem" TargetType="Button" BasedOn="{StaticResource DesktopMoreMenuItem}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="8"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="LibraryCoverDownloadButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
       <Setter Property="Width" Value="36" /><Setter Property="Height" Value="36" /><Setter Property="MinWidth" Value="0" />
       <Setter Property="Padding" Value="0" /><Setter Property="HorizontalAlignment" Value="Right" /><Setter Property="VerticalAlignment" Value="Bottom" />
@@ -967,6 +981,46 @@
             <Button x:Name="DesktopConsoleButton" Style="{StaticResource DesktopSectionButton}" Click="ControllerMode_Click" AutomationProperties.Name="{loc:Loc Key=T_db3be7a56059c6080738}">
               <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M5,7 H19 C22,7 23,10 23,14 C23,19 20,20 17,16 H7 C4,20 1,19 1,14 C1,10 2,7 5,7 Z M7,10 V14 M5,12 H9 M16,11 H16.1 M19,14 H19.1" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopConsoleLabel" Grid.Column="1" Text="{loc:Loc Key=T_6da32ed0b5f2e3a4cd01}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
             </Button>
+            <Button x:Name="DesktopMoreButton" Style="{StaticResource DesktopMoreButton}" Click="DesktopMoreButton_Click"
+                    ToolTip="{loc:Loc Key=DesktopSidebarMore}" AutomationProperties.Name="{loc:Loc Key=DesktopSidebarMore}">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Path Data="M3.5,12 A1.6,1.6 0 1 0 6.7,12 A1.6,1.6 0 1 0 3.5,12 M10.4,12 A1.6,1.6 0 1 0 13.6,12 A1.6,1.6 0 1 0 10.4,12 M17.3,12 A1.6,1.6 0 1 0 20.5,12 A1.6,1.6 0 1 0 17.3,12"
+                      Width="20" Height="20" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                <TextBlock x:Name="DesktopMoreLabel" Grid.Column="1" Text="{loc:Loc Key=DesktopSidebarMore}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" />
+                <Path x:Name="DesktopMoreChevron" Grid.Column="2" Data="M6,9 L12,15 L18,9" Width="12" Height="12" Stretch="Uniform" Opacity="0.7" Margin="6,0,2,0"
+                      VerticalAlignment="Center" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+              </Grid>
+            </Button>
+            <Popup x:Name="DesktopMorePopup" PlacementTarget="{Binding ElementName=DesktopMoreButton}" StaysOpen="False" AllowsTransparency="True"
+                   Placement="Bottom" HorizontalOffset="-10" VerticalOffset="-6" PopupAnimation="Fade"
+                   Closed="DesktopMorePopup_Closed" PreviewKeyDown="DesktopMorePopup_PreviewKeyDown">
+              <Border MinWidth="216" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                      CornerRadius="8" Padding="6" Margin="10">
+                <Border.Effect><DropShadowEffect BlurRadius="20" ShadowDepth="3" Opacity=".35" /></Border.Effect>
+                <StackPanel>
+                  <Button x:Name="DesktopMoreCapturesButton" Style="{StaticResource DesktopMoreCapturesMenuItem}" Click="DesktopMoreCaptures_Click"
+                          AutomationProperties.Name="{loc:Loc Key=T_502d75c486cf0952a967}">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                      <Path Data="M3,3 H21 V21 H3 Z M7,17 L11,12 L14,15 L17,10 L21,16 M8,8 H8.1" Width="18" Height="18" Stretch="Uniform"
+                            Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" />
+                      <TextBlock x:Name="DesktopMoreCapturesLabel" Grid.Column="1" Text="{loc:Loc Key=T_502d75c486cf0952a967}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </Button>
+                  <Button x:Name="DesktopMoreNewsButton" Style="{StaticResource DesktopMoreNewsMenuItem}" Click="DesktopMoreNews_Click"
+                          AutomationProperties.Name="{loc:Loc Key=NewsHomeHeading}">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                      <Path Data="M3,4 H17 V20 H3 Z M17,8 H21 V19 C21,19.6 20.6,20 20,20 H17 M6,8 H14 M6,12 H14 M6,16 H11" Width="18" Height="18" Stretch="Uniform"
+                            Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" />
+                      <TextBlock x:Name="DesktopMoreNewsLabel" Grid.Column="1" Text="{loc:Loc Key=NewsHomeHeading}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </Button>
+                </StackPanel>
+              </Border>
+            </Popup>
           </StackPanel>
           <Grid x:Name="DesktopSidebarAllGamesPanel" Grid.Row="1">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
@@ -1243,7 +1297,7 @@
                         Visibility="{Binding HasItems, ElementName=DesktopFriendsPlayingList, Converter={StaticResource BooleanToVisibility}}">
                 <Expander.Header>
                   <TextBlock Style="{StaticResource FriendsSectionHeader}" Margin="0,0,8,0">
-                    <Run Text="{loc:Loc Key=FriendsSectionPlaying}" /><Run Text=" Â· " /><Run Text="{Binding Items.Count, ElementName=DesktopFriendsPlayingList, Mode=OneWay}" />
+                    <Run Text="{loc:Loc Key=FriendsSectionPlaying}" /><Run Text=" &#xB7; " /><Run Text="{Binding Items.Count, ElementName=DesktopFriendsPlayingList, Mode=OneWay}" />
                   </TextBlock>
                 </Expander.Header>
                 <ItemsControl x:Name="DesktopFriendsPlayingList" ItemsSource="{Binding Friends.PlayingFriends}" ItemTemplate="{StaticResource FriendRow}" Focusable="False" />
@@ -1252,7 +1306,7 @@
                         Visibility="{Binding HasItems, ElementName=DesktopFriendsOnlineList, Converter={StaticResource BooleanToVisibility}}">
                 <Expander.Header>
                   <TextBlock Style="{StaticResource FriendsSectionHeader}" Margin="0,0,8,0">
-                    <Run Text="{loc:Loc Key=FriendsSectionOnline}" /><Run Text=" Â· " /><Run Text="{Binding Items.Count, ElementName=DesktopFriendsOnlineList, Mode=OneWay}" />
+                    <Run Text="{loc:Loc Key=FriendsSectionOnline}" /><Run Text=" &#xB7; " /><Run Text="{Binding Items.Count, ElementName=DesktopFriendsOnlineList, Mode=OneWay}" />
                   </TextBlock>
                 </Expander.Header>
                 <ItemsControl x:Name="DesktopFriendsOnlineList" ItemsSource="{Binding Friends.OnlineFriends}" ItemTemplate="{StaticResource FriendRow}" Focusable="False" />
@@ -1261,7 +1315,7 @@
                         Visibility="{Binding HasItems, ElementName=DesktopFriendsOfflineList, Converter={StaticResource BooleanToVisibility}}">
                 <Expander.Header>
                   <TextBlock Style="{StaticResource FriendsSectionHeader}" Margin="0,0,8,0">
-                    <Run Text="{loc:Loc Key=FriendsSectionOffline}" /><Run Text=" Â· " /><Run Text="{Binding Items.Count, ElementName=DesktopFriendsOfflineList, Mode=OneWay}" />
+                    <Run Text="{loc:Loc Key=FriendsSectionOffline}" /><Run Text=" &#xB7; " /><Run Text="{Binding Items.Count, ElementName=DesktopFriendsOfflineList, Mode=OneWay}" />
                   </TextBlock>
                 </Expander.Header>
                 <ItemsControl x:Name="DesktopFriendsOfflineList" ItemsSource="{Binding Friends.OfflineFriends}" ItemTemplate="{StaticResource FriendRow}" Focusable="False" />
@@ -1328,7 +1382,7 @@
                       <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{Binding ProviderName}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
                         <TextBlock FontSize="11" Foreground="{DynamicResource MutedBrush}" Visibility="{Binding Experimental, Converter={StaticResource BooleanToVisibility}}">
-                          <Run Text=" Â· " /><Run Text="{loc:Loc Key=FriendsExperimental}" />
+                          <Run Text=" &#xB7; " /><Run Text="{loc:Loc Key=FriendsExperimental}" />
                         </TextBlock>
                       </StackPanel>
                       <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
@@ -1939,7 +1993,7 @@
             <Grid Margin="0,7,0,25" MaxWidth="1120" HorizontalAlignment="Stretch">
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
+                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
               <StackPanel>
                 <TextBlock Text="{loc:Loc Key=T_3d45976ea18156280436}" FontSize="30" FontWeight="SemiBold" />
@@ -2084,29 +2138,6 @@
                                Visibility="{Binding Profile.RecentAchievements.Count, Converter={StaticResource InverseBooleanToVisibility}}" />
                   </StackPanel>
                 </Grid>
-              </Border>
-              <Border Grid.Row="5" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,15" Margin="0,16,0,0" Visibility="{Binding HasNewsFeeds, Converter={StaticResource BooleanToVisibility}}">
-                <StackPanel>
-                  <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="{loc:Loc Key=NewsRefresh}" Click="RefreshNews_Click" Style="{StaticResource SecondaryButton}" Padding="12,6" IsEnabled="{Binding CanRefreshNews}" />
-                    <TextBlock Text="{loc:Loc Key=NewsHomeHeading}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
-                  </DockPanel>
-                  <TextBlock Text="{Binding NewsStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,8" />
-                  <ItemsControl ItemsSource="{Binding NewsHeadlines}">
-                    <ItemsControl.ItemTemplate><DataTemplate DataType="{x:Type models:NewsArticle}">
-                      <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <StackPanel>
-                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                          <TextBlock Text="{Binding FeedTitle}" Foreground="{DynamicResource AccentBrush}" FontSize="11" Margin="0,3,0,0" />
-                          <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,12,0" />
-                          <TextBlock Text="{Binding PublishedLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,3,0,0" />
-                        </StackPanel>
-                        <Button Grid.Column="1" Content="{loc:Loc Key=NewsOpenArticle}" Tag="{Binding ArticleUrl}" Click="OpenNewsArticle_Click" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center" Padding="12,6" />
-                      </Grid>
-                    </DataTemplate></ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </StackPanel>
               </Border>
             </Grid>
           </ScrollViewer>

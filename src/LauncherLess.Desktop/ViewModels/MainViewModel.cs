@@ -145,7 +145,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _achievementRead = achievementProviders.ReadService;
         _retroAchievements = achievementProviders.RetroAchievements;
         _guildWars2 = achievementProviders.GuildWars2;
-        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 7); if (page == 0) IsLibraryHome = true; });
+        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 8); if (page == 0) IsLibraryHome = true; });
         ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
         SelectLibraryGameCommand = new RelayCommand<Game>(game =>
         {
@@ -993,25 +993,21 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _applyingLibrary = true;
             try
             {
-                var collections = new[]
+                var collections = new (string Id, string Label)[]
                 {
-                    new LocalizedOption(LibraryStore.AllCollectionsId, LocalizationService.Translate("Todas las colecciones")),
-                    new LocalizedOption(SteamSourceFilter, LocalizationService.Translate("Steam")),
-                    new LocalizedOption(EpicSourceFilter, LocalizationService.Translate("Epic Games")),
-                    new LocalizedOption(GogSourceFilter, LocalizationService.Translate("GOG")),
-                    new LocalizedOption(EaSourceFilter, LocalizationService.Translate("EA")),
-                    new LocalizedOption(UbisoftSourceFilter, LocalizationService.Translate("Ubisoft Connect")),
-                    new LocalizedOption(RockstarSourceFilter, LocalizationService.Translate("Rockstar")),
-                    new LocalizedOption(AmazonSourceFilter, LocalizationService.Translate("Amazon Games")),
-                    new LocalizedOption(BattleNetSourceFilter, LocalizationService.Translate("Battle.net"))
-                }.Concat(snapshot.Collections.Select(name => new LocalizedOption(name, name))).ToArray();
-                if (!collections.Any(option => string.Equals(option.Id, SelectedCollection, StringComparison.Ordinal))) _selectedCollection = LibraryStore.AllCollectionsId;
-                Replace(CollectionFilters, collections);
+                    (LibraryStore.AllCollectionsId, LocalizationService.Translate("Todas las colecciones")),
+                    (SteamSourceFilter, LocalizationService.Translate("Steam")),
+                    (EpicSourceFilter, LocalizationService.Translate("Epic Games")),
+                    (GogSourceFilter, LocalizationService.Translate("GOG")),
+                    (EaSourceFilter, LocalizationService.Translate("EA")),
+                    (UbisoftSourceFilter, LocalizationService.Translate("Ubisoft Connect")),
+                    (RockstarSourceFilter, LocalizationService.Translate("Rockstar")),
+                    (AmazonSourceFilter, LocalizationService.Translate("Amazon Games")),
+                    (BattleNetSourceFilter, LocalizationService.Translate("Battle.net"))
+                }.Concat(snapshot.Collections.Select(name => (name, name))).ToArray();
+                SyncCollectionFilters(collections);
                 OnPropertyChanged(nameof(SelectedCollection));
                 OnPropertyChanged(nameof(SelectedCollectionOption));
-                // Reapply after WPF has processed the collection reset; otherwise
-                // the selected filter can remain active while its display text is blank.
-                ScheduleLocalizedOptionSelectionRefresh();
             }
             finally { _applyingLibrary = false; }
             Replace(RecentlyPlayed, Profile.RecentlyPlayed);
@@ -2232,6 +2228,53 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         foreach (var value in snapshot)
         {
             target.Add(value);
+        }
+    }
+
+    private void SyncCollectionFilters(IReadOnlyList<(string Id, string Label)> desired)
+    {
+        var unique = new List<(string Id, string Label)>(desired.Count);
+        var desiredIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in desired)
+            if (desiredIds.Add(entry.Id)) unique.Add(entry);
+
+        // Move selection away before removing its option so WPF never sees an orphaned SelectedItem.
+        if (!desiredIds.Contains(_selectedCollection))
+        {
+            _selectedCollection = LibraryStore.AllCollectionsId;
+            OnPropertyChanged(nameof(SelectedCollection));
+            OnPropertyChanged(nameof(SelectedCollectionOption));
+        }
+
+        for (var i = CollectionFilters.Count - 1; i >= 0; i--)
+        {
+            if (!desiredIds.Contains(CollectionFilters[i].Id))
+                CollectionFilters.RemoveAt(i);
+        }
+
+        for (var targetIndex = 0; targetIndex < unique.Count; targetIndex++)
+        {
+            var (id, label) = unique[targetIndex];
+            var existingIndex = -1;
+            for (var i = targetIndex; i < CollectionFilters.Count; i++)
+            {
+                if (string.Equals(CollectionFilters[i].Id, id, StringComparison.Ordinal))
+                {
+                    existingIndex = i;
+                    break;
+                }
+            }
+
+            if (existingIndex >= 0)
+            {
+                CollectionFilters[existingIndex].RefreshLabel(label);
+                if (existingIndex != targetIndex)
+                    CollectionFilters.Move(existingIndex, targetIndex);
+            }
+            else
+            {
+                CollectionFilters.Insert(targetIndex, new LocalizedOption(id, label));
+            }
         }
     }
 

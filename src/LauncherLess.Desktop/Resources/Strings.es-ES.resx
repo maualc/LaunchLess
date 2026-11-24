@@ -5222,4 +5222,6 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="DesktopGameScrollToTop" xml:space="preserve"><value>Subir al inicio</value></data>
   <data name="DesktopAchievementsClose" xml:space="preserve"><value>Cerrar logros</value></data>
   <data name="DesktopAchievementsGlobalStats" xml:space="preserve"><value>Mostrar porcentajes de desbloqueo globales</value></data>
+  <data name="DesktopSidebarMore" xml:space="preserve"><value>Más</value></data>
+  <data name="DesktopNewsSubtitle" xml:space="preserve"><value>Últimos titulares de las fuentes que sigues.</value></data>
 </root>

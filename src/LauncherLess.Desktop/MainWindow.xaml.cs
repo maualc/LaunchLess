@@ -215,6 +215,7 @@ public partial class MainWindow : Window
         LibraryHomeItems.ItemsSource = new CompositeCollection { LibraryHomeHeader, _libraryGameRows };
         UpdateLibraryGameRows();
         InitializeMediaGallery();
+        InitializeDesktopNews();
         InitializeGameHoverPreview();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; } };
         InitializeLibraryPresentation();
@@ -251,6 +252,7 @@ public partial class MainWindow : Window
                 _viewModel.PropertyChanged -= LibraryPresentation_PropertyChanged;
                 _viewModel.PropertyChanged -= NewsFeedConfigurationChanged;
                 DisposeGameHoverPreview();
+                DisposeDesktopNews();
                 DisposeMediaGallery();
                 _viewModel.MediaPolicy.Changed -= MediaPolicy_Changed;
                 _viewModel.MediaJobs.JobsChanged -= MediaJobs_JobsChanged;
@@ -1715,7 +1717,6 @@ public partial class MainWindow : Window
         RefreshTaskbarJumpList();
         _viewModel.RefreshLocalizedPresentation();
         _storefrontView.RefreshLocalization();
-        RefreshDesktopCapturesNavigationLocalization();
         if (NewsFeedSettingsPanel.IsVisible) RefreshDesktopNewsFeeds();
         if (IsLoaded) RefreshMediaJobsPresentation();
         if (IsLoaded && SettingsCategoryList.SelectedItem is ListBoxItem { Tag: "media" })
@@ -2018,26 +2019,25 @@ public partial class MainWindow : Window
     private void SetDesktopSidebarCollapsed(bool collapsed)
     {
         _desktopSidebarCollapsed = collapsed;
+        DesktopMorePopup.IsOpen = false;
         DesktopSidebarColumn.Width = new GridLength(collapsed ? DesktopSidebarCollapsedWidth : DesktopSidebarExpandedWidth);
         DesktopSidebarToggleIcon.Data = System.Windows.Media.Geometry.Parse(collapsed ? "M9,4 L17,12 L9,20" : "M15,4 L7,12 L15,20");
         DesktopSidebarToggleLabel.Text = LocalizationService.Translate(collapsed ? "Expand navigation" : "Collapse navigation");
         System.Windows.Automation.AutomationProperties.SetName(DesktopSidebarToggleButton, DesktopSidebarToggleLabel.Text);
-        RefreshDesktopCapturesNavigationLocalization();
 
         var items = new List<(Button Button, TextBlock Label)>
         {
             (DesktopSidebarToggleButton, DesktopSidebarToggleLabel), (DesktopLibraryButton, DesktopLibraryLabel), (DesktopOffersButton, DesktopOffersLabel),
             (DesktopStoresButton, DesktopStoresLabel), (DesktopConnectionsButton, DesktopConnectionsLabel),
-            (DesktopConsoleButton, DesktopConsoleLabel), (DesktopAddGameButton, DesktopAddGameLabel)
+            (DesktopConsoleButton, DesktopConsoleLabel), (DesktopMoreButton, DesktopMoreLabel), (DesktopAddGameButton, DesktopAddGameLabel)
         };
-        if (_personalCapturesNavigationButton is not null && _personalCapturesNavigationLabel is not null)
-            items.Add((_personalCapturesNavigationButton, _personalCapturesNavigationLabel));
         foreach (var (button, label) in items)
         {
             label.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
             button.HorizontalContentAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
             button.Padding = collapsed ? new Thickness(0) : new Thickness(11, 0, 11, 0);
         }
+        DesktopMoreChevron.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
 
         DesktopDownloadsLabel.Visibility = Visibility.Collapsed;
         DesktopDownloadsButton.HorizontalContentAlignment = HorizontalAlignment.Center;

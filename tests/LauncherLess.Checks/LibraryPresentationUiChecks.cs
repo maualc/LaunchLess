@@ -60,6 +60,56 @@ internal static partial class Program
             await window.Initialization.WaitAsync(TimeSpan.FromSeconds(20));
             var vm = (MainViewModel)window.DataContext;
             await WaitUntilAsync(() => Task.FromResult(!vm.IsLoading && vm.Games.Count == 1), TimeSpan.FromSeconds(20));
+            var collectionCombo = Descendants(window).OfType<ComboBox>().First(combo => ReferenceEquals(combo.ItemsSource, vm.CollectionFilters));
+            string CollectionComboText()
+            {
+                window.UpdateLayout();
+                var presenter = Descendants(collectionCombo).OfType<ContentPresenter>().FirstOrDefault();
+                return presenter is null ? "" : Descendants(presenter).OfType<TextBlock>().FirstOrDefault()?.Text ?? "";
+            }
+            var allCollectionsLabel = LocalizationService.Translate("Todas las colecciones");
+            Check(collectionCombo.SelectedIndex == 0 && CollectionComboText() == allCollectionsLabel,
+                "El selector de categorías muestra el texto de la opción seleccionada al iniciar");
+            await vm.RefreshAsync();
+            Check(collectionCombo.SelectedIndex == 0 && CollectionComboText() == allCollectionsLabel,
+                "Refrescar la biblioteca conserva el texto visible del selector de categorías");
+            collectionCombo.SelectedIndex = 1;
+            var steamLabel = LocalizationService.Translate("Steam");
+            Check(vm.SelectedCollection == MainViewModel.SteamSourceFilter && CollectionComboText() == steamLabel,
+                "Seleccionar una categoría muestra su texto en el selector");
+            await vm.RefreshAsync();
+            Check(collectionCombo.SelectedIndex == 1 && CollectionComboText() == steamLabel,
+                "Refrescar la biblioteca mantiene visible la categoría seleccionada");
+            await library.Store.CreateCollectionAsync("Zeta");
+            var zetaId = (await library.Store.GetSidebarCollectionsAsync()).Single(c => c.Name == "Zeta").Id;
+            await vm.RefreshAsync();
+            vm.SelectedCollection = "Zeta";
+            Check(collectionCombo.SelectedIndex >= 0 && CollectionComboText() == "Zeta",
+                "Seleccionar una categoría personalizada muestra su nombre");
+            await library.Store.CreateCollectionAsync("Alpha");
+            var alphaId = (await library.Store.GetSidebarCollectionsAsync()).Single(c => c.Name == "Alpha").Id;
+            await vm.RefreshAsync();
+            Check(collectionCombo.SelectedIndex >= 0 && CollectionComboText() == "Zeta",
+                "Insertar una categoría anterior conserva el texto visible de la categoría seleccionada");
+            await library.Store.DeleteCollectionAsync(zetaId);
+            await vm.RefreshAsync();
+            Check(vm.SelectedCollection == LauncherLess.Desktop.Infrastructure.LibraryStore.AllCollectionsId
+                && collectionCombo.SelectedIndex == 0 && CollectionComboText() == allCollectionsLabel,
+                "Eliminar la categoría seleccionada vuelve a Todas las colecciones con texto visible");
+            var previousLanguage = LocalizationService.CurrentCode;
+            try
+            {
+                var alternateLanguage = string.Equals(previousLanguage, "es-ES", StringComparison.OrdinalIgnoreCase) ? "en-US" : "es-ES";
+                LocalizationService.SetLanguage(alternateLanguage);
+                Check(collectionCombo.SelectedIndex == 0 && CollectionComboText() == LocalizationService.Translate("Todas las colecciones"),
+                    "Cambiar el idioma actualiza el texto visible del selector de categorías");
+            }
+            finally
+            {
+                LocalizationService.SetLanguage(previousLanguage);
+                await library.Store.DeleteCollectionAsync(alphaId);
+                await vm.RefreshAsync();
+            }
             var game = vm.Games.Single();
             await library.Store.CreateCollectionAsync("Sidebar destination");
             await vm.RefreshAsync();
