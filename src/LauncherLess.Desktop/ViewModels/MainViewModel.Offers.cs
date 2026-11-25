@@ -129,6 +129,12 @@ public sealed partial class MainViewModel
         : LocalizationService.Format("{0}–{1} de {2}", ((_offerPage - 1) * _offerPageSize) + 1, Math.Min(_offerPage * _offerPageSize, FilteredOfferCount), FilteredOfferCount);
     public bool CanGoToPreviousOfferPage => _offerPage > 1;
     public bool CanGoToNextOfferPage => _offerPage < Math.Max(1, (int)Math.Ceiling(FilteredOfferCount / (double)_offerPageSize));
+    public IReadOnlyList<OfferListing> PreviousOfferPageListings => CanGoToPreviousOfferPage
+        ? _filteredOfferMatches.Skip((_offerPage - 2) * _offerPageSize).Take(_offerPageSize).ToArray()
+        : [];
+    public IReadOnlyList<OfferListing> NextOfferPageListings => CanGoToNextOfferPage
+        ? _filteredOfferMatches.Skip(_offerPage * _offerPageSize).Take(_offerPageSize).ToArray()
+        : [];
     public IReadOnlyList<OfferCountry> OfferCountries { get; } = CreateOfferCountries();
 
     public RelayCommand<OfferListing> ToggleOfferTrackedCommand { get; private set; } = null!;
@@ -138,6 +144,7 @@ public sealed partial class MainViewModel
     public event Action<int>? OffersManuallyRefreshed;
     public event Action<string>? OfferEditorialViewAllRequested;
     public event Action<long>? ControllerOfferCatalogChanged;
+    public event EventHandler? OfferCatalogPageChanged;
     public IReadOnlyList<OfferListing> ControllerOfferListings => OfferListings.ToArray();
     public bool ControllerOfferFeedIsPartial => _lastOfferFeed?.IsPartial == true;
     public bool ControllerOfferFeedIsStale => _lastOfferFeed?.IsStale == true;
@@ -698,6 +705,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanGoToNextOfferPage));
         PreviousOfferPageCommand?.NotifyCanExecuteChanged();
         NextOfferPageCommand?.NotifyCanExecuteChanged();
+        OfferCatalogPageChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void SaveOfferFilterPreferences()
@@ -1010,9 +1018,16 @@ public sealed class OfferStoreShelf : INotifyPropertyChanged
     public int Columns => _pageSize;
     public bool HasPrevious => _start > 0;
     public bool HasNext => _start + _pageSize < _offers.Length;
+    public IReadOnlyList<OfferListing> PreviousPageItems => HasPrevious
+        ? _offers.Skip(Math.Max(0, _start - _pageSize)).Take(Math.Min(_pageSize, _start)).ToArray()
+        : [];
+    public IReadOnlyList<OfferListing> NextPageItems => HasNext
+        ? _offers.Skip(_start + _pageSize).Take(_pageSize).ToArray()
+        : [];
     public RelayCommand PreviousCommand { get; }
     public RelayCommand NextCommand { get; }
     public event PropertyChangedEventHandler? PropertyChanged;
+    public event EventHandler? PageChanged;
 
     internal void SetOffers(OfferListing[] offers)
     {
@@ -1039,6 +1054,7 @@ public sealed class OfferStoreShelf : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNext)));
         PreviousCommand.NotifyCanExecuteChanged();
         NextCommand.NotifyCanExecuteChanged();
+        PageChanged?.Invoke(this, EventArgs.Empty);
     }
 }
 
@@ -1073,6 +1089,10 @@ public sealed class OfferEditorialShelf : INotifyPropertyChanged
     }
     private int PageSize => _itemsPerPage + 1;
     public OfferListing? SpotlightOffer => _allItems.Skip(_pageIndex * PageSize).FirstOrDefault();
+    public (OfferListing? Spotlight, IReadOnlyList<OfferListing> Items) PreviousPageSnapshot =>
+        _pageIndex > 0 ? GetPageSnapshot(_pageIndex - 1) : (null, []);
+    public (OfferListing? Spotlight, IReadOnlyList<OfferListing> Items) NextPageSnapshot =>
+        _pageIndex + 1 < PageCount ? GetPageSnapshot(_pageIndex + 1) : (null, []);
     public RelayCommand PreviousPageCommand { get; }
     public RelayCommand NextPageCommand { get; }
     public RelayCommand ViewAllCommand { get; }
@@ -1080,6 +1100,14 @@ public sealed class OfferEditorialShelf : INotifyPropertyChanged
     public string PageLabel => $"{_pageIndex + 1} / {PageCount}";
     public bool HasItems => _allItems.Count > 0;
     public bool HasMultiplePages => _allItems.Count > PageSize;
+    public event EventHandler? PageChanged;
+
+    private (OfferListing? Spotlight, IReadOnlyList<OfferListing> Items) GetPageSnapshot(int pageIndex)
+    {
+        var start = pageIndex * PageSize;
+        if (start < 0 || start >= _allItems.Count) return (null, []);
+        return (_allItems[start], _allItems.Skip(start + 1).Take(_itemsPerPage).ToArray());
+    }
 
     public void SetResponsiveLayout(int columns)
     {
@@ -1117,6 +1145,7 @@ public sealed class OfferEditorialShelf : INotifyPropertyChanged
         OnPropertyChanged(nameof(HasMultiplePages));
         PreviousPageCommand.NotifyCanExecuteChanged();
         NextPageCommand.NotifyCanExecuteChanged();
+        PageChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

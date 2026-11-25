@@ -427,6 +427,8 @@ internal static partial class Program
         var shelf = new LauncherLess.Desktop.ViewModels.OfferEditorialShelf("Review", "Descuentos", () => { });
         var shelfOffers = Enumerable.Range(0, 40).Select(index =>
             new LauncherLess.Desktop.ViewModels.OfferListing(EditorialDiscount($"Shelf {index}", 50, now), false, null, null)).ToArray();
+        var editorialPageChanges = 0;
+        shelf.PageChanged += (_, _) => editorialPageChanges++;
         shelf.SetOffers(shelfOffers);
         foreach (var columns in new[] { 5, 4, 3, 5 })
         {
@@ -434,30 +436,50 @@ internal static partial class Program
             Check(shelf.Columns == columns && shelf.Items.Count == columns * 2,
                 $"La sección muestra dos filas de {columns} columnas");
         }
+        Check(shelf.PreviousPageSnapshot.Spotlight is null && shelf.PreviousPageSnapshot.Items.Count == 0
+            && ReferenceEquals(shelf.NextPageSnapshot.Spotlight, shelfOffers[11])
+            && shelf.NextPageSnapshot.Items.SequenceEqual(shelfOffers.Skip(12).Take(10)),
+            "En la primera página editorial solo expone la página siguiente para precarga");
         shelf.NextPageCommand.Execute(null);
+        Check(ReferenceEquals(shelf.PreviousPageSnapshot.Spotlight, shelfOffers[0])
+            && shelf.PreviousPageSnapshot.Items.SequenceEqual(shelfOffers.Skip(1).Take(10))
+            && ReferenceEquals(shelf.NextPageSnapshot.Spotlight, shelfOffers[22])
+            && shelf.NextPageSnapshot.Items.SequenceEqual(shelfOffers.Skip(23).Take(10))
+            && editorialPageChanges > 0,
+            "En una página editorial intermedia expone tanto la página anterior como la siguiente para precarga");
         var previousFirst = Array.IndexOf(shelfOffers, shelf.SpotlightOffer);
         shelf.SetResponsiveLayout(3);
         var resizedFirst = Array.IndexOf(shelfOffers, shelf.SpotlightOffer);
         Check(resizedFirst <= previousFirst && previousFirst < resizedFirst + 7,
             "Redimensionar conserva el primer juego anterior dentro de la nueva página");
         shelf.SetOffers(shelfOffers.Take(2));
-        Check(shelf.Items.Count == 1 && shelf.PageCount == 1 && !shelf.NextPageCommand.CanExecute(null),
+        Check(shelf.Items.Count == 1 && shelf.PageCount == 1 && !shelf.NextPageCommand.CanExecute(null)
+            && shelf.PreviousPageSnapshot.Spotlight is null && shelf.NextPageSnapshot.Spotlight is null,
             "Una sección incompleta muestra únicamente juegos reales y limita la paginación");
 
         var storeShelf = new LauncherLess.Desktop.ViewModels.OfferStoreShelf("GOG.com");
+        var storePageChanges = 0;
+        storeShelf.PageChanged += (_, _) => storePageChanges++;
         storeShelf.SetOffers(shelfOffers.Take(7).ToArray());
         storeShelf.SetWidth(1000);
-        Check(storeShelf.Items.SequenceEqual(shelfOffers.Take(4)) && !storeShelf.HasPrevious && storeShelf.HasNext,
-            "La fila por tienda muestra cuatro tarjetas completas y solo permite avanzar");
+        Check(storeShelf.Items.SequenceEqual(shelfOffers.Take(4)) && !storeShelf.HasPrevious && storeShelf.HasNext
+            && storeShelf.PreviousPageItems.Count == 0 && storeShelf.NextPageItems.SequenceEqual(shelfOffers.Skip(4).Take(3)),
+            "La fila por tienda muestra cuatro tarjetas completas y prepara la página siguiente");
         storeShelf.NextCommand.Execute(null);
-        Check(storeShelf.Items.SequenceEqual(shelfOffers.Skip(4).Take(3)) && storeShelf.HasPrevious && !storeShelf.HasNext,
-            "La última página de tienda muestra las ofertas restantes y solo permite retroceder");
+        Check(storeShelf.Items.SequenceEqual(shelfOffers.Skip(4).Take(3)) && storeShelf.HasPrevious && !storeShelf.HasNext
+            && storeShelf.PreviousPageItems.SequenceEqual(shelfOffers.Take(4)) && storeShelf.NextPageItems.Count == 0,
+            "La última página de tienda muestra las ofertas restantes y conserva la página anterior para precarga");
         storeShelf.SetWidth(750);
-        Check(storeShelf.Items.SequenceEqual(shelfOffers.Skip(3).Take(3)) && storeShelf.HasNext,
-            "La fila por tienda conserva el juego visible al reducir el ancho");
+        Check(storeShelf.Items.SequenceEqual(shelfOffers.Skip(3).Take(3)) && storeShelf.HasNext
+            && storeShelf.PreviousPageItems.SequenceEqual(shelfOffers.Take(3))
+            && storeShelf.NextPageItems.SequenceEqual(shelfOffers.Skip(6).Take(1)),
+            "La fila por tienda en una página intermedia expone las páginas anterior y siguiente");
         storeShelf.PreviousCommand.Execute(null);
-        Check(storeShelf.Items.SequenceEqual(shelfOffers.Take(3)) && !storeShelf.HasPrevious,
-            "La flecha izquierda vuelve al inicio de la fila");
+        Check(storeShelf.Items.SequenceEqual(shelfOffers.Take(3)) && !storeShelf.HasPrevious
+            && storeShelf.PreviousPageItems.Count == 0
+            && storeShelf.NextPageItems.SequenceEqual(shelfOffers.Skip(3).Take(3))
+            && storePageChanges >= 4,
+            "La flecha izquierda vuelve al inicio de la fila y notifica el cambio de página");
     }
 
     private static void RunControllerStoreBannerSelectionChecks()

@@ -215,6 +215,7 @@ public partial class MainWindow : Window
         InitializeMediaGallery();
         InitializeDesktopNews();
         InitializeGameHoverPreview();
+        InitializeOfferPagePreloading();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; } };
         InitializeLibraryPresentation();
         Loaded += Window_Loaded;
@@ -240,6 +241,7 @@ public partial class MainWindow : Window
                 _offerCarouselTimer.Stop();
                 _offerCarouselElapsed.Stop();
                 CancelFeaturedOfferMedia();
+                DisposeOfferPagePreloading();
                 _featuredSteamStore.Dispose();
                 _syncCoordinator.StatusChanged -= SyncCoordinator_StatusChanged;
                 LocalizationService.LanguageChanged -= LocalizationService_LanguageChanged;
@@ -1501,6 +1503,7 @@ public partial class MainWindow : Window
             _viewModel.RefreshOfferExpiry();
             UpdateOffersHeroLayout();
         }
+        ScheduleOfferAdjacentPagePreload();
         if (StorefrontsTab.IsSelected && _storefrontView is not null)
         {
             _storefrontView.ActivatePresentation();
@@ -1553,6 +1556,17 @@ public partial class MainWindow : Window
         }
         if (e.PropertyName == nameof(MainViewModel.HasFeaturedOffers))
             UpdateOffersHeroLayout();
+        if (e.PropertyName == nameof(MainViewModel.OfferStoreShelves))
+        {
+            SyncOfferStoreShelfSubscriptions();
+            ScheduleOfferAdjacentPagePreload();
+        }
+        if (e.PropertyName is nameof(MainViewModel.HasEditorialContent)
+            or nameof(MainViewModel.IsOfferListView)
+            or nameof(MainViewModel.IsOfferWishlistOpen))
+        {
+            ScheduleOfferAdjacentPagePreload();
+        }
     }
 
     private void UpdateOffersHeroLayout()
@@ -1577,13 +1591,18 @@ public partial class MainWindow : Window
         UpdateOfferCarouselTimer();
     }
 
-    private void OffersContentScroller_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateOffersHeroLayout();
+    private void OffersContentScroller_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateOffersHeroLayout();
+        ScheduleOfferAdjacentPagePreload(throttled: true);
+    }
 
     private void OffersContentScroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         if (!ReferenceEquals(e.OriginalSource, OffersContentScroller)) return;
         if (e.ViewportWidthChange != 0) UpdateOffersHeroLayout();
         if (e.VerticalChange != 0) UpdateOfferCarouselTimer();
+        if (e.VerticalChange != 0 || e.ViewportHeightChange != 0) ScheduleOfferAdjacentPagePreload(throttled: true);
     }
 
     private void UpdateOfferEditorialLayout()

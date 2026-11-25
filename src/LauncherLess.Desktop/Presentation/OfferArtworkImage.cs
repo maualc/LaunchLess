@@ -256,16 +256,32 @@ public sealed class OfferArtworkImage : Image
         LoadNextSource(generation);
     }
 
-    private bool IsSuitableImage(BitmapSource bitmap) =>
-        bitmap.PixelWidth > 0 && bitmap.PixelHeight > 0
-        && bitmap.PixelWidth >= MinimumSourcePixelWidth && bitmap.PixelHeight >= MinimumSourcePixelHeight
-        && MatchesExpectedOrientation(bitmap) && (AllowUpscaling || HasEnoughResolution(bitmap));
-
-    private bool MatchesExpectedOrientation(BitmapSource bitmap)
+    internal static bool TryGetPixelSize(BitmapSource bitmap, out int width, out int height)
     {
-        if (ExpectedOrientation == OfferArtworkOrientation.Any || bitmap.PixelWidth <= 0 || bitmap.PixelHeight <= 0) return true;
+        try
+        {
+            width = bitmap.PixelWidth;
+            height = bitmap.PixelHeight;
+            return width > 0 && height > 0;
+        }
+        catch
+        {
+            width = 0;
+            height = 0;
+            return false;
+        }
+    }
 
-        var isLandscape = (double)bitmap.PixelWidth / bitmap.PixelHeight >= 1.2;
+    private bool IsSuitableImage(BitmapSource bitmap) =>
+        TryGetPixelSize(bitmap, out var width, out var height)
+        && width >= MinimumSourcePixelWidth && height >= MinimumSourcePixelHeight
+        && MatchesExpectedOrientation(width, height) && (AllowUpscaling || HasEnoughResolution(width, height));
+
+    private bool MatchesExpectedOrientation(int pixelWidth, int pixelHeight)
+    {
+        if (ExpectedOrientation == OfferArtworkOrientation.Any || pixelWidth <= 0 || pixelHeight <= 0) return true;
+
+        var isLandscape = (double)pixelWidth / pixelHeight >= 1.2;
         return ExpectedOrientation switch
         {
             OfferArtworkOrientation.Landscape => isLandscape,
@@ -274,15 +290,15 @@ public sealed class OfferArtworkImage : Image
         };
     }
 
-    private bool HasEnoughResolution(BitmapSource bitmap)
+    private bool HasEnoughResolution(int pixelWidth, int pixelHeight)
     {
-        if (ActualWidth <= 0 || ActualHeight <= 0 || bitmap.PixelWidth <= 0 || bitmap.PixelHeight <= 0) return true;
+        if (ActualWidth <= 0 || ActualHeight <= 0 || pixelWidth <= 0 || pixelHeight <= 0) return true;
 
         var dpi = VisualTreeHelper.GetDpi(this);
         var targetWidth = ActualWidth * dpi.DpiScaleX;
         var targetHeight = ActualHeight * dpi.DpiScaleY;
-        var horizontalScale = targetWidth / bitmap.PixelWidth;
-        var verticalScale = targetHeight / bitmap.PixelHeight;
+        var horizontalScale = targetWidth / pixelWidth;
+        var verticalScale = targetHeight / pixelHeight;
         var scale = Stretch switch
         {
             Stretch.Uniform => Math.Min(horizontalScale, verticalScale),

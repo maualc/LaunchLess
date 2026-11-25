@@ -4333,13 +4333,13 @@
                       <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
                     </ListBox>
                   </StackPanel>
-                  <ContentControl Content="{Binding PopularOfferShelf}" ContentTemplate="{StaticResource OfferEditorialSectionTemplate}" />
-                  <ItemsControl ItemsSource="{Binding OfferStoreShelves}" ItemTemplate="{StaticResource OfferStoreShelfTemplate}" />
-                  <ContentControl Content="{Binding HighDiscountOfferShelf}" ContentTemplate="{StaticResource OfferEditorialSectionTemplate}" />
-                  <ContentControl Content="{Binding FreeOfferShelf}" ContentTemplate="{StaticResource OfferEditorialSectionTemplate}" />
+                  <ContentControl x:Name="PopularOfferShelfHost" Content="{Binding PopularOfferShelf}" ContentTemplate="{StaticResource OfferEditorialSectionTemplate}" />
+                  <ItemsControl x:Name="OfferStoreShelvesList" ItemsSource="{Binding OfferStoreShelves}" ItemTemplate="{StaticResource OfferStoreShelfTemplate}" />
+                  <ContentControl x:Name="HighDiscountOfferShelfHost" Content="{Binding HighDiscountOfferShelf}" ContentTemplate="{StaticResource OfferEditorialSectionTemplate}" />
+                  <ContentControl x:Name="FreeOfferShelfHost" Content="{Binding FreeOfferShelf}" ContentTemplate="{StaticResource OfferEditorialSectionTemplate}" />
                 </StackPanel>
                 <TextBlock x:Name="OffersCatalogHeading" Text="{Binding OfferCatalogHeading}" FontSize="24" FontWeight="SemiBold" Margin="0,5,0,14" />
-                <Grid>
+                <Grid x:Name="OffersCatalogSection">
                   <ItemsControl ItemsSource="{Binding VisibleOfferListings}" ItemTemplate="{StaticResource OfferGridCardTemplate}" Visibility="{Binding IsOfferGridView, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="{loc:Loc Key=T_7e2053f1aed9b131279b}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   </ItemsControl>
