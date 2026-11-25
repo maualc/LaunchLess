@@ -795,16 +795,29 @@
                 <GradientStop Color="#FF000000" Offset="1" />
               </LinearGradientBrush>
             </Border.Background>
-            <StackPanel>
-              <TextBlock Text="{Binding Offer.Title}" Foreground="White" FontWeight="SemiBold" FontSize="14"
-                         TextTrimming="CharacterEllipsis" ToolTip="{Binding Offer.Title}" />
-              <StackPanel Orientation="Horizontal" Margin="0,3,0,5">
-                <TextBlock Text="{Binding Offer.CardPriceLabel}" Foreground="White" FontWeight="Bold" />
-                <TextBlock Text="{Binding DiscountLabel}" Foreground="#A6E3A1" FontWeight="Bold" Margin="8,0,0,0" />
-                <TextBlock Text="{Binding Offer.OriginalPriceLabel}" Foreground="#D0D0D0" TextDecorations="Strikethrough" Margin="8,0,0,0" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Bottom" Margin="0,0,10,0">
+                <TextBlock Text="{Binding Offer.Title}" Foreground="White" FontWeight="SemiBold" FontSize="14"
+                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Offer.Title}" />
+                <Grid Margin="0,3,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding Offer.CardPriceLabel}" Foreground="White" FontWeight="Bold" />
+                  <TextBlock Grid.Column="1" Text="{Binding DiscountLabel}" Foreground="#A6E3A1" FontWeight="Bold" Margin="8,0,0,0" />
+                  <TextBlock Grid.Column="2" Text="{Binding Offer.OriginalPriceLabel}" Foreground="#D0D0D0" TextDecorations="Strikethrough"
+                             Margin="8,0,0,0" TextTrimming="CharacterEllipsis" />
+                </Grid>
               </StackPanel>
-              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OfferCardActions}" HorizontalAlignment="Left" />
-            </StackPanel>
+              <ContentControl Grid.Column="1" Content="{Binding}" ContentTemplate="{StaticResource OfferCardActions}"
+                              HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+            </Grid>
           </Border>
         </Grid>
       </Border>
@@ -813,10 +826,14 @@
       <StackPanel Margin="0,0,0,24">
         <TextBlock Text="{Binding Store}" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,10" />
         <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="*" /><ColumnDefinition Width="32" /></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="38" /><ColumnDefinition Width="*" /><ColumnDefinition Width="38" /></Grid.ColumnDefinitions>
           <Button Command="{Binding PreviousCommand}" Visibility="{Binding HasPrevious, Converter={StaticResource BooleanToVisibility}}"
-                  Content="‹" Style="{StaticResource SecondaryButton}" Padding="0" Height="36" VerticalAlignment="Center"
-                  AutomationProperties.Name="{loc:Loc Key=T_351a7caf7cb7e45e04ba}" />
+                  Style="{StaticResource SecondaryButton}" Padding="0" Height="44" VerticalAlignment="Center"
+                  AutomationProperties.Name="{loc:Loc Key=T_351a7caf7cb7e45e04ba}">
+            <Path Data="M10,2 L3,9 L10,16" Width="10" Height="16" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2.2"
+                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+          </Button>
           <ItemsControl Grid.Column="1" ItemsSource="{Binding Items}" ItemTemplate="{StaticResource OfferStoreCardTemplate}"
                         SizeChanged="OfferStoreShelf_SizeChanged">
             <ItemsControl.ItemsPanel>
@@ -824,8 +841,12 @@
             </ItemsControl.ItemsPanel>
           </ItemsControl>
           <Button Grid.Column="2" Command="{Binding NextCommand}" Visibility="{Binding HasNext, Converter={StaticResource BooleanToVisibility}}"
-                  Content="›" Style="{StaticResource SecondaryButton}" Padding="0" Height="36" VerticalAlignment="Center"
-                  AutomationProperties.Name="{loc:Loc Key=T_99beaf8b25e6defba752}" />
+                  Style="{StaticResource SecondaryButton}" Padding="0" Height="44" VerticalAlignment="Center"
+                  AutomationProperties.Name="{loc:Loc Key=T_99beaf8b25e6defba752}">
+            <Path Data="M3,2 L10,9 L3,16" Width="10" Height="16" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2.2"
+                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+          </Button>
         </Grid>
       </StackPanel>
     </DataTemplate>
@@ -836,8 +857,16 @@
           <TextBlock Text="{Binding Title}" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" />
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
             <TextBlock Text="{Binding PageLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="{Binding HasMultiplePages, Converter={StaticResource BooleanToVisibility}}" />
-            <Button Command="{Binding PreviousPageCommand}" Content="{loc:Loc Key=T_0685a836e46144a549d3}" Style="{StaticResource SecondaryButton}" Width="32" Height="30" Padding="0" ToolTip="{loc:Loc Key=T_9bcad734827a849a17f4}" AutomationProperties.Name="{loc:Loc Key=T_351a7caf7cb7e45e04ba}" Margin="0,0,4,0" />
-            <Button Command="{Binding NextPageCommand}" Content="{loc:Loc Key=T_7bb37df5cb369f1856c1}" Style="{StaticResource SecondaryButton}" Width="32" Height="30" Padding="0" ToolTip="{loc:Loc Key=T_9dd6b398421db42f5da3}" AutomationProperties.Name="{loc:Loc Key=T_99beaf8b25e6defba752}" Margin="0,0,9,0" />
+            <Button Command="{Binding PreviousPageCommand}" Style="{StaticResource SecondaryButton}" Width="34" Height="32" Padding="0" ToolTip="{loc:Loc Key=T_9bcad734827a849a17f4}" AutomationProperties.Name="{loc:Loc Key=T_351a7caf7cb7e45e04ba}" Margin="0,0,4,0">
+              <Path Data="M10,2 L3,9 L10,16" Width="8" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2"
+                    StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            </Button>
+            <Button Command="{Binding NextPageCommand}" Style="{StaticResource SecondaryButton}" Width="34" Height="32" Padding="0" ToolTip="{loc:Loc Key=T_9dd6b398421db42f5da3}" AutomationProperties.Name="{loc:Loc Key=T_99beaf8b25e6defba752}" Margin="0,0,9,0">
+              <Path Data="M3,2 L10,9 L3,16" Width="8" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2"
+                    StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            </Button>
             <Button Command="{Binding ViewAllCommand}" Content="{loc:Loc Key=T_6240cde90c92ce1cacb0}" Style="{StaticResource SecondaryButton}" Padding="10,6" />
           </StackPanel>
         </DockPanel>
@@ -1816,8 +1845,8 @@
                       </Border>
                       <Border Background="{DynamicResource SurfaceBrush}" Padding="30,20">
                         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                          <Button Style="{StaticResource LaunchActionButton}" VerticalAlignment="Top" Margin="0,6,0,0" Command="{Binding DataContext.LaunchGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" ToolTip="{Binding DataContext.SelectedLaunchToolTip, RelativeSource={RelativeSource AncestorType=Window}}" ToolTipService.ShowOnDisabled="True"><StackPanel Orientation="Horizontal"><Path Data="M0,0 L0,16 13,8 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="16" Margin="0,0,14,0" VerticalAlignment="Center" Visibility="{Binding DataContext.IsLauncherOpenAction, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" /><TextBlock Text="{Binding DataContext.SelectedLaunchLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="18" FontWeight="SemiBold" /></StackPanel></Button>
-                          <WrapPanel Grid.Column="1" VerticalAlignment="Top" Margin="18,6,18,0">
+                          <Button Style="{StaticResource LaunchActionButton}" VerticalAlignment="Center" Command="{Binding DataContext.LaunchGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" ToolTip="{Binding DataContext.SelectedLaunchToolTip, RelativeSource={RelativeSource AncestorType=Window}}" ToolTipService.ShowOnDisabled="True"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="M0,0 L0,16 13,8 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="16" Margin="0,0,14,0" VerticalAlignment="Center" Visibility="{Binding DataContext.IsLauncherOpenAction, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" /><TextBlock Text="{Binding DataContext.SelectedLaunchLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" /></StackPanel></Button>
+                          <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="18,0">
                             <ItemsControl ItemsSource="{Binding SourcePlatforms}" Focusable="False" VerticalAlignment="Center" Margin="0,0,14,0"
                                           AutomationProperties.Name="{Binding DataContext.SelectedGameSourcesLabel, RelativeSource={RelativeSource AncestorType=Window}}"
                                           Visibility="{Binding HasItems, RelativeSource={RelativeSource Self}, Converter={StaticResource BooleanToVisibility}}">
