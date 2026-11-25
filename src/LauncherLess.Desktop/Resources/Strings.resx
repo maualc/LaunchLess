@@ -4674,6 +4674,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="QuickDesktop" xml:space="preserve"><value>Desktop</value></data>
   <data name="QuickPower" xml:space="preserve"><value>Power</value></data>
   <data name="QuickSound" xml:space="preserve"><value>Sound</value></data>
+  <data name="QuickMusic" xml:space="preserve"><value>Music</value></data>
   <data name="QuickSwitchProfile" xml:space="preserve"><value>Switch profile</value></data>
   <data name="QuickShutdown" xml:space="preserve"><value>Shut down</value></data>
   <data name="QuickSleep" xml:space="preserve"><value>Sleep</value></data>

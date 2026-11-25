@@ -181,5 +181,17 @@ internal static partial class Program
         Check(await AmbientWaitAsync(() => audio.GetPlaybackProgress().Position < TimeSpan.FromSeconds(0.2),
                 TimeSpan.FromSeconds(4)), "Detener reinicia el progreso");
 
+        // Starting music on Desktop and then entering Console must stop the Desktop music cleanly.
+        audio.PlayByUser();
+        Check(await AmbientWaitAsync(() => audio.IsPlaying && AmbientField<object?>(audio, "_player") is not null,
+                TimeSpan.FromSeconds(8)), "La música arranca en escritorio antes de entrar en consola");
+        audio.EnterConsole();
+        Check(!audio.IsPlaying && AmbientField<object?>(audio, "_player") is null
+                && audio.GetPlaybackProgress().Position == TimeSpan.Zero,
+            "Al entrar en modo consola se detiene la música iniciada en el escritorio");
+        audio.StartAmbientWhenReady();
+        Check(!audio.IsPlaying,
+            "Con lista propia, entrar en modo consola mantiene la música detenida hasta que el usuario la inicie");
+
     }
 }

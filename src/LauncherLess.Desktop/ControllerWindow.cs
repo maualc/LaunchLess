@@ -142,7 +142,7 @@ public sealed partial class ControllerWindow : Window
         _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog; _videoPlayback = videoPlayback; _steamTrailerPlayback = steamTrailerPlayback; _youtubeTrailerEmbed = youtubeTrailerEmbed;
         InitializeControllerAudioIntegration();
         _vm.DeferAchievementPreparation = true;
-        Closed += (_, _) => { CancelConsoleAchievementPreparation(); _vm.DeferAchievementPreparation = false; _vm.Audio.LeaveConsole(); };
+        Closed += (_, _) => { DisposeQuickMusicPanel(); CancelConsoleAchievementPreparation(); _vm.DeferAchievementPreparation = false; _vm.Audio.LeaveConsole(); };
         if (_steamTrailerPlayback is not null) _steamTrailerPlayback.PreviewVisibilityChanged += HomeTrailerPreviewVisibilityChanged;
         if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged += PersonalMediaCatalogChanged;
         if (_personalMediaCatalog is not null) _personalCaptureThumbnails = new PersonalMediaThumbnailService(store);
@@ -1861,6 +1861,7 @@ public sealed partial class ControllerWindow : Window
             return;
         }
         if (_modal.Tag is ScreenshotViewerTag) { CloseScreenshotViewer(); return; }
+        if (_modal.Tag is "console-quick-menu") CloseQuickMenuPanel();
         var returningFromSelector = string.Equals(_modal.Tag as string, "console-selector", StringComparison.Ordinal);
         _root.Children.Remove(_modal); _modal = null;
         var target = _returnFocus as FrameworkElement;
@@ -1984,6 +1985,7 @@ public sealed partial class ControllerWindow : Window
         }
         if (_screen == "Tiendas" && _modal is null) { if (e.Key == Key.F11) { Close(); e.Handled = true; } return; }
         if (_screen == "Navegador" && _modal is null && HandleBrowserPhysicalKey(e)) return;
+        if (HandleQuickMusicPreviewKeyDown(e)) return;
         if (_modal?.Tag is "console-quick-menu" && _quickMenuPanel == QuickMenuPanel.Sound
             && System.Windows.Input.Keyboard.FocusedElement is { } audioControl
             && (ReferenceEquals(audioControl, _quickAudioVolumeSlider)

@@ -4674,6 +4674,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="QuickDesktop" xml:space="preserve"><value>Escritorio</value></data>
   <data name="QuickPower" xml:space="preserve"><value>Energía</value></data>
   <data name="QuickSound" xml:space="preserve"><value>Sonido</value></data>
+  <data name="QuickMusic" xml:space="preserve"><value>Música</value></data>
   <data name="QuickSwitchProfile" xml:space="preserve"><value>Cambiar perfil</value></data>
   <data name="QuickShutdown" xml:space="preserve"><value>Apagar</value></data>
   <data name="QuickSleep" xml:space="preserve"><value>Suspender</value></data>

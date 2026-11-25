@@ -105,6 +105,7 @@ public partial class MainWindow
         var entryRequestedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_controllerWindow is not null) { _controllerWindow.Activate(); return; }
         CloseGameHoverPreview();
+        AudioControlsPopup.IsOpen = false;
         StopDesktopMediaStageTrailer();
         InitializeGameReturnShortcut();
         CloseGameLaunchStatusWindow();

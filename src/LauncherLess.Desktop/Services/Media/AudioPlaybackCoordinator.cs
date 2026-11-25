@@ -648,7 +648,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             EndInterruption(AudioInterruptionReason.GameLaunch);
     }
 
-    /// <summary>Console opened: its music and interface sounds may play from now on.</summary>
+    /// <summary>Console opened: desktop music stops cleanly, and Console's own music and interface sounds may play from now on.</summary>
     public void EnterConsole()
     {
         if (!_dispatcher.CheckAccess())
@@ -656,10 +656,30 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             if (!_dispatcher.HasShutdownStarted) _dispatcher.BeginInvoke(new Action(EnterConsole));
             return;
         }
+        var enteringFromDesktop = !_consoleActive;
+        if (enteringFromDesktop) StopDesktopMusicOnConsoleEntry();
         _consoleActive = true;
         NotifyQueueChanged();
         UpdateFocusInterruption();
         _ = PrepareUiSoundsAsync();
+    }
+
+    private void StopDesktopMusicOnConsoleEntry()
+    {
+        if (!IsPlaying && _player is null && !_playWhenOpened && _pausedTrackPath is null && _resumeTrackPath is null)
+            return;
+        Interlocked.Increment(ref _playbackGeneration);
+        _playWhenOpened = false;
+        _ambientAutoStartPending = false;
+        _stateMachine.CancelAutomaticResume();
+        ClosePlayer();
+        _pausedTrackPath = null;
+        _pendingTrackPath = null;
+        _pendingPosition = TimeSpan.Zero;
+        _resumeTrackPath = null;
+        _resumePosition = TimeSpan.Zero;
+        IsPlaying = false;
+        SetStatus("AudioMusicStopped");
     }
 
     /// <summary>
