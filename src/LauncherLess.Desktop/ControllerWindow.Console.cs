@@ -15,7 +15,9 @@ using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Storefronts;
 using LauncherLess.Desktop.ViewModels;
+using Microsoft.Web.WebView2.Wpf;
 
 namespace LauncherLess.Desktop;
 
@@ -109,7 +111,7 @@ public sealed partial class ControllerWindow
             {
                 if (target is FrameworkElement element && element.Focusable)
                 {
-                    if (element is Control control) control.FocusVisualStyle = null;
+                    element.FocusVisualStyle = null;
                     UpdateHomeStripForFocus(element);
                     MoveConsoleFocus(element);
                     return;
@@ -401,6 +403,13 @@ public sealed partial class ControllerWindow
         return rect;
     }
 
+    private bool IsWebViewFocusTarget(DependencyObject? element)
+    {
+        for (var current = element; current is not null && current != _root; current = VisualTreeHelper.GetParent(current))
+            if (current is WebView2CompositionControl or WebView2 or StorefrontWebViewHost) return true;
+        return false;
+    }
+
     private void UpdateConsoleFocus(bool animateTransition = true)
     {
         if (_consoleProfileSigningIn || _modal?.Tag is "console-quick-menu" or "rare-trophy-detail" or ScreenshotViewerTag)
@@ -413,7 +422,7 @@ public sealed partial class ControllerWindow
         if (target is null || !target.IsDescendantOf(_root)
             || target.IsDescendantOf(_contentHost) && _contentHost.Opacity < .99)
         { HideConsoleFocus(); return; }
-        if (target is ListBox or ScrollViewer or ScrollContentPresenter || target is ConsoleSearchOverlay)
+        if (target is ListBox or ScrollViewer or ScrollContentPresenter || target is ConsoleSearchOverlay || IsWebViewFocusTarget(target))
         { HideConsoleFocus(); return; }
         // the slanted background cards of the profile look draw their own outline along their shape
         if (target.Tag is string lookTag && (lookTag.StartsWith("profile-look-background:", StringComparison.Ordinal) || lookTag == "profile-look-more-backgrounds"))

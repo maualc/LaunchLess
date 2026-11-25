@@ -254,7 +254,7 @@ public sealed partial class ControllerWindow
                 : achievement.StateLabel;
             Line(status, 18, true);
         }
-        var scrim = new Grid { Background = new SolidColorBrush(Color.FromArgb(235, 0, 0, 0)), Tag = "rare-trophy-detail", Focusable = true };
+        var scrim = new Grid { Background = new SolidColorBrush(Color.FromArgb(235, 0, 0, 0)), Tag = "rare-trophy-detail", Focusable = true, FocusVisualStyle = null };
         AutomationProperties.SetName(scrim, achievement.Name);
         var scrimPressed = false;
         scrim.MouseLeftButtonDown += (_, e) => { scrimPressed = true; e.Handled = true; };

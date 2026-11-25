@@ -431,6 +431,7 @@ public sealed partial class ControllerWindow
         var id = Guid.NewGuid();
         var page = new Grid { Visibility = Visibility.Collapsed, ClipToBounds = true };
         var view = new WebView2CompositionControl { Focusable = true };
+        view.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
         page.Children.Add(view); _browserPages.Children.Add(page);
         var tab = new BrowserTab { Id = id, Url = address?.AbsoluteUri ?? "https://www.google.com/", Page = page, View = view, Selector = null! };
         var selector = new Button { Content = LocalizationService.Translate("Nueva pestaña"), MinHeight = 48, MinWidth = 120, FontSize = 16, Margin = new Thickness(0, 0, 5, 0), Padding = new Thickness(12, 6, 12, 6), Focusable = true, IsEnabled = _browserReady, Tag = id };

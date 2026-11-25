@@ -64,6 +64,8 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     public StorefrontWebViewHost(StorefrontSessionManager sessions, string provider, string profile)
     {
         _sessions = sessions; Store = StorefrontDefinition.Get(provider); ProfileId = profile;
+        FocusVisualStyle = null;
+        View.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
         _profileLease = WebProfileLifetime.AcquirePath(_sessions.GetProfilePath(provider, profile));
         Children.Add(View);
     }
@@ -211,6 +213,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
         try
         {
             view = new WebView2CompositionControl();
+            view.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
             var popup = view;
             var panel = new Grid(); panel.SetResourceReference(BackgroundProperty, "CanvasBrush");
             panel.RowDefinitions.Add(new() { Height = GridLength.Auto }); panel.RowDefinitions.Add(new());

@@ -170,6 +170,9 @@ internal static partial class Program
                 rare[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await Task.Delay(35);
                 var detailOverlay = Find<Grid>().Single(grid => Equals(grid.Tag, "rare-trophy-detail"));
+                var consoleFocus = (Border)typeof(ControllerWindow).GetField("_consoleFocus", flags)!.GetValue(window)!;
+                Check(detailOverlay.FocusVisualStyle is null && consoleFocus.Visibility != Visibility.Visible,
+                    "Achievement details do not show an outer WPF or Console focus rectangle");
                 Check(!ControllerDescendants(detailOverlay).OfType<Button>().Any(), "Achievement details do not contain a Close button");
                 var backHint = ControllerDescendants(detailOverlay).OfType<StackPanel>().Single(panel => Equals(panel.Tag, "rare-trophy-back-hint"));
                 Check(backHint.HorizontalAlignment == HorizontalAlignment.Right && backHint.VerticalAlignment == VerticalAlignment.Bottom

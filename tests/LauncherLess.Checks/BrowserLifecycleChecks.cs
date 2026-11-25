@@ -51,11 +51,32 @@ internal static partial class Program
             tab.GetType().GetProperty("Url")!.SetValue(tab, ""); // No network navigation required.
             Set("_browserEnvironment", environment);
             Set("_browserSessionLoaded", true);
-            await ((Task)Invoke("InitializeControllerBrowserAsync", Field("_browserInitializationGeneration"))!).WaitAsync(TimeSpan.FromSeconds(30));
-            Check((bool)tab.GetType().GetProperty("IsInitialized")!.GetValue(tab)! && (bool)Field("_browserReady") && !(bool)Field("_browserStartupFailed"),
-                $"WebView2 vuelve a funcionar después de liberar el navegador (vuelta {round + 1})");
-            Invoke("ReleaseControllerBrowser");
-            await exited.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            try
+            {
+                await ((Task)Invoke("InitializeControllerBrowserAsync", Field("_browserInitializationGeneration"))!).WaitAsync(TimeSpan.FromSeconds(30));
+                Check((bool)tab.GetType().GetProperty("IsInitialized")!.GetValue(tab)! && (bool)Field("_browserReady") && !(bool)Field("_browserStartupFailed"),
+                    $"WebView2 vuelve a funcionar después de liberar el navegador (vuelta {round + 1})");
+                if (round == 0)
+                {
+                    var tabView = (Microsoft.Web.WebView2.Wpf.WebView2CompositionControl)tab.GetType().GetProperty("View")!.GetValue(tab)!;
+                    Check(tabView.FocusVisualStyle is null
+                        && (bool)Invoke("IsWebViewFocusTarget", tabView)!
+                        && !(bool)Invoke("IsWebViewFocusTarget", newTab)!,
+                        "La página web del navegador elimina el estilo de foco WPF y se excluye del marco exterior de consola");
+                    var sessions = new LauncherLess.Desktop.Services.Storefronts.StorefrontSessionManager(
+                        new LauncherLess.Desktop.Infrastructure.LibraryStore(Path.Combine(root, "storefront-focus.db")),
+                        Path.Combine(root, "storefront-profiles"));
+                    using var storefrontHost = new LauncherLess.Desktop.Services.Storefronts.StorefrontWebViewHost(sessions, "Steam", "focus-check");
+                    Check(storefrontHost.FocusVisualStyle is null && storefrontHost.View.FocusVisualStyle is null
+                        && (bool)Invoke("IsWebViewFocusTarget", storefrontHost.View)!,
+                        "La vista web de Tiendas elimina el estilo de foco WPF y se excluye del marco exterior de consola");
+                }
+            }
+            finally
+            {
+                Invoke("ReleaseControllerBrowser");
+                await exited.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            }
         }
     }
 }
