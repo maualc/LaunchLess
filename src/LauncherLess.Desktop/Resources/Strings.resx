@@ -5389,4 +5389,38 @@ Do you want to open the official {1} download page?</value></data>
   <data name="ExternalClientLaunchUnavailableTitle" xml:space="preserve"><value>Action unavailable</value></data>
   <data name="ExternalClientUninstallUnavailableTitle" xml:space="preserve"><value>Cannot uninstall</value></data>
   <data name="ExternalClientDownloadOpenFailed" xml:space="preserve"><value>Could not open the {0} download page.</value></data>
+  <data name="OfferToolbarCategories" xml:space="preserve"><value>Categories</value></data>
+  <data name="OfferToolbarAllCategories" xml:space="preserve"><value>All categories</value></data>
+  <data name="OfferWishlistTitle" xml:space="preserve"><value>Wishlist</value></data>
+  <data name="OfferWishlistBack" xml:space="preserve"><value>Back to offers</value></data>
+  <data name="OfferWishlistSearch" xml:space="preserve"><value>Search by game or store</value></data>
+  <data name="OfferWishlistAll" xml:space="preserve"><value>All saved items</value></data>
+  <data name="OfferWishlistDiscounted" xml:space="preserve"><value>On sale</value></data>
+  <data name="OfferWishlistSort" xml:space="preserve"><value>Sort wishlist</value></data>
+  <data name="OfferWishlistSortRecent" xml:space="preserve"><value>Recently added</value></data>
+  <data name="OfferWishlistSortDiscount" xml:space="preserve"><value>Biggest discount</value></data>
+  <data name="OfferWishlistSortName" xml:space="preserve"><value>Name (A–Z)</value></data>
+  <data name="OfferWishlistOpenStore" xml:space="preserve"><value>View in store</value></data>
+  <data name="OfferWishlistAdd" xml:space="preserve"><value>Add to wishlist</value></data>
+  <data name="OfferWishlistRemove" xml:space="preserve"><value>Remove from wishlist</value></data>
+  <data name="OfferWishlistRemoveShort" xml:space="preserve"><value>Remove</value></data>
+  <data name="OfferWishlistAddedDate" xml:space="preserve"><value>Added {0}</value></data>
+  <data name="OfferWishlistReleaseDate" xml:space="preserve"><value>Release date {0}</value></data>
+  <data name="OfferWishlistSingleCount" xml:space="preserve"><value>{0} item</value></data>
+  <data name="OfferWishlistCount" xml:space="preserve"><value>{0} items</value></data>
+  <data name="OfferWishlistFilteredCount" xml:space="preserve"><value>{0} of {1} items</value></data>
+  <data name="OfferWishlistEmpty" xml:space="preserve"><value>Save offers with the star to find them here.</value></data>
+  <data name="OfferWishlistNoMatches" xml:space="preserve"><value>No saved items match these filters.</value></data>
+  <data name="OfferWishlistAddedStatus" xml:space="preserve"><value>{0} was added to your wishlist.</value></data>
+  <data name="OfferWishlistRemovedStatus" xml:space="preserve"><value>{0} was removed from your wishlist.</value></data>
+  <data name="OfferWishlistRemoveError" xml:space="preserve"><value>Could not remove the item. {0}</value></data>
+  <data name="OfferFeaturedHeading" xml:space="preserve"><value>Featured and recommended</value></data>
+  <data name="OfferFeaturedReviews" xml:space="preserve"><value>{0} ({1} reviews)</value></data>
+  <data name="OfferFeaturedScreenshot" xml:space="preserve"><value>Screenshot {0}</value></data>
+  <data name="OfferFeaturedPrevious" xml:space="preserve"><value>Previous featured offer</value></data>
+  <data name="OfferFeaturedNext" xml:space="preserve"><value>Next featured offer</value></data>
+  <data name="OfferFeaturedPopularReviews" xml:space="preserve"><value>Among Steam’s most reviewed games</value></data>
+  <data name="OfferFeaturedUpdating" xml:space="preserve"><value>Checking for recent offers…</value></data>
+  <data name="OfferFeaturedStale" xml:space="preserve"><value>The saved catalog is out of date. Update offers to load the carousel.</value></data>
+  <data name="OfferFeaturedEmpty" xml:space="preserve"><value>There are no featured offers for the current selection.</value></data>
 </root>

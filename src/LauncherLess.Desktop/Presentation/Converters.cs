@@ -100,15 +100,15 @@ public sealed class ConnectionLogoGeometryConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
-/// <summary>The mark of a friend's platform (Steam, Epic, GOG, Xbox, PlayStation) as a geometry.</summary>
+/// <summary>The mark of a platform or store as a geometry.</summary>
 public sealed class FriendProviderLogoConverter : IValueConverter
 {
     private static readonly ConnectionLogoGeometryConverter Geometries = new();
 
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
         value is string provider && StoreLogos.AssetFor(provider) is { } asset
-            ? Geometries.Convert(asset, typeof(Geometry), parameter, culture)
-            : Binding.DoNothing;
+            ? Geometries.Convert(asset, typeof(Geometry), parameter, culture) as Geometry
+            : null;
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }

@@ -14,7 +14,10 @@ public sealed record SteamStoreSearchMatch(
     string? ResolvedHeaderImageUrl = null,
     IReadOnlyList<string>? HeroBannerUrls = null,
     IReadOnlyList<string>? BackgroundFallbackUrls = null,
-    IReadOnlyList<string>? LogoUrls = null)
+    IReadOnlyList<string>? LogoUrls = null,
+    IReadOnlyList<string>? StoreCapsuleUrls = null,
+    IReadOnlyList<string>? StoreScreenshotUrls = null,
+    SteamStoreReviewSummary? ReviewSummary = null)
 {
     public string PortraitCoverUrl =>
         PortraitCoverUrls is { Count: > 0 }
@@ -111,6 +114,8 @@ public sealed record SteamStoreSearchMatch(
         }
     }
 }
+
+public sealed record SteamStoreReviewSummary(string Label, int Count);
 
 public sealed class SteamStoreAppSearchService : IDisposable
 {
@@ -358,17 +363,26 @@ public sealed class SteamStoreAppSearchService : IDisposable
         return await FetchStoreItemsAsync(endpoint, requireGame: true, cancellationToken);
     }
 
-    internal async Task<SteamStoreSearchMatch?> GetAppArtworkAsync(uint appId, CancellationToken cancellationToken)
+    internal Task<SteamStoreSearchMatch?> GetAppArtworkAsync(uint appId, CancellationToken cancellationToken) =>
+        GetAppDetailsAsync(appId, LocalizationService.ProviderRegion.TwoLetterISORegionName.ToUpperInvariant(), false, cancellationToken);
+
+    internal Task<SteamStoreSearchMatch?> GetFeaturedOfferMediaAsync(uint appId, string countryCode, CancellationToken cancellationToken) =>
+        GetAppDetailsAsync(appId, countryCode, true, cancellationToken);
+
+    private async Task<SteamStoreSearchMatch?> GetAppDetailsAsync(
+        uint appId, string countryCode, bool includeFeaturedMedia, CancellationToken cancellationToken)
     {
         var inputJson = JsonSerializer.Serialize(new
         {
             ids = new[] { new { appid = appId } },
-            context = new
+            context = new { language = LocalizationService.SteamLanguage, country_code = countryCode },
+            data_request = new
             {
-                language = LocalizationService.SteamLanguage,
-                country_code = LocalizationService.ProviderRegion.TwoLetterISORegionName.ToUpperInvariant()
-            },
-            data_request = new { include_assets = true, include_assets_without_overrides = true }
+                include_assets = true,
+                include_assets_without_overrides = true,
+                include_screenshots = includeFeaturedMedia,
+                include_reviews = includeFeaturedMedia
+            }
         });
         var endpoint = new Uri($"https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={Uri.EscapeDataString(inputJson)}");
         var items = await FetchStoreItemsAsync(endpoint, requireGame: false, cancellationToken);
@@ -418,11 +432,12 @@ public sealed class SteamStoreAppSearchService : IDisposable
                 var heroBannerUrls = new List<string>();
                 var backgroundFallbackUrls = new List<string>();
                 var logoUrls = new List<string>();
+                var storeCapsuleUrls = new List<string>();
                 string? headerUrl = null;
                 string? smallCapsuleUrl = null;
 
-                CollectStoreItemAssets(item, "assets", portraitUrls, heroBannerUrls, backgroundFallbackUrls, logoUrls, ref headerUrl, ref smallCapsuleUrl);
-                CollectStoreItemAssets(item, "assets_without_overrides", portraitUrls, heroBannerUrls, backgroundFallbackUrls, logoUrls, ref headerUrl, ref smallCapsuleUrl);
+                CollectStoreItemAssets(item, "assets", portraitUrls, heroBannerUrls, backgroundFallbackUrls, logoUrls, storeCapsuleUrls, ref headerUrl, ref smallCapsuleUrl);
+                CollectStoreItemAssets(item, "assets_without_overrides", portraitUrls, heroBannerUrls, backgroundFallbackUrls, logoUrls, storeCapsuleUrls, ref headerUrl, ref smallCapsuleUrl);
 
                 results.Add(new SteamStoreSearchMatch(
                     appId,
@@ -432,7 +447,10 @@ public sealed class SteamStoreAppSearchService : IDisposable
                     ResolvedHeaderImageUrl: headerUrl,
                     HeroBannerUrls: heroBannerUrls.Count > 0 ? heroBannerUrls : null,
                     BackgroundFallbackUrls: backgroundFallbackUrls.Count > 0 ? backgroundFallbackUrls : null,
-                    LogoUrls: logoUrls.Count > 0 ? logoUrls : null));
+                    LogoUrls: logoUrls.Count > 0 ? logoUrls : null,
+                    StoreCapsuleUrls: storeCapsuleUrls.Count > 0 ? storeCapsuleUrls : null,
+                    StoreScreenshotUrls: ReadStoreScreenshots(item, appId),
+                    ReviewSummary: ReadStoreReviews(item)));
             }
 
             return results;
@@ -450,6 +468,7 @@ public sealed class SteamStoreAppSearchService : IDisposable
         List<string> heroBannerUrls,
         List<string> backgroundFallbackUrls,
         List<string> logoUrls,
+        List<string> storeCapsuleUrls,
         ref string? headerUrl,
         ref string? smallCapsuleUrl)
     {
@@ -458,6 +477,8 @@ public sealed class SteamStoreAppSearchService : IDisposable
         var format = formatElement.GetString();
         if (string.IsNullOrWhiteSpace(format)) return;
 
+        AddResolvedAsset(assets, format, "main_capsule_2x", storeCapsuleUrls);
+        AddResolvedAsset(assets, format, "main_capsule", storeCapsuleUrls);
         AddResolvedAsset(assets, format, "library_capsule", portraitUrls);
         AddResolvedAsset(assets, format, "library_capsule_2x", portraitUrls);
         AddResolvedAsset(assets, format, "hero_capsule", portraitUrls);
@@ -476,6 +497,38 @@ public sealed class SteamStoreAppSearchService : IDisposable
         headerUrl ??= ResolveStoreAssetUrl(format, ReadStringProperty(assets, "header"))
             ?? ResolveStoreAssetUrl(format, ReadStringProperty(assets, "main_capsule"));
         smallCapsuleUrl ??= ResolveStoreAssetUrl(format, ReadStringProperty(assets, "small_capsule"));
+    }
+
+    private static IReadOnlyList<string>? ReadStoreScreenshots(JsonElement item, uint appId)
+    {
+        if (!item.TryGetProperty("screenshots", out var screenshots) || screenshots.ValueKind != JsonValueKind.Object
+            || !screenshots.TryGetProperty("all_ages_screenshots", out var gallery) || gallery.ValueKind != JsonValueKind.Array)
+            return null;
+
+        var appPath = $"steam/apps/{appId.ToString(CultureInfo.InvariantCulture)}/";
+        var candidates = new List<(int Order, string Url)>();
+        foreach (var image in gallery.EnumerateArray())
+        {
+            if (image.ValueKind != JsonValueKind.Object || ReadStringProperty(image, "filename") is not { } file
+                || !file.StartsWith(appPath, StringComparison.Ordinal)
+                || ResolveStoreAssetUrl("${FILENAME}", file) is not { } url) continue;
+            candidates.Add((TryReadInt32(image, "ordinal", out var order) ? order : int.MaxValue, url));
+        }
+
+        return candidates.OrderBy(image => image.Order).Select(image => image.Url)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+    }
+
+    private static SteamStoreReviewSummary? ReadStoreReviews(JsonElement item)
+    {
+        if (!item.TryGetProperty("reviews", out var reviews) || reviews.ValueKind != JsonValueKind.Object) return null;
+        return ReadSummary("summary_language_specific") ?? ReadSummary("summary_filtered");
+
+        SteamStoreReviewSummary? ReadSummary(string key) =>
+            reviews.TryGetProperty(key, out var summary) && summary.ValueKind == JsonValueKind.Object
+            && TryReadInt32(summary, "review_count", out var count) && count > 0
+            && ReadStringProperty(summary, "review_score_label") is { Length: > 0 } label
+                ? new SteamStoreReviewSummary(label, count) : null;
     }
 
     private static void AddResolvedAsset(JsonElement assets, string format, string fieldName, List<string> target)

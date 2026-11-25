@@ -2,12 +2,15 @@ using LauncherLess.Desktop;
 using LauncherLess.Desktop.ViewModels;
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Input;
 using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.Services.Offers;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Media;
 
 internal static partial class Program
 {
@@ -44,7 +47,7 @@ internal static partial class Program
             var offerTab = (TabItem)window.FindName("OffersTab");
             offerTab.IsSelected = true;
             await WaitUntilAsync(() => Task.FromResult(vm.FilteredOfferCount == 5000), TimeSpan.FromSeconds(5));
-            var storeSelector = (ListBox)window.FindName("OfferStoreSelector");
+            var storeSelector = (ComboBox)window.FindName("OfferStoreSelector");
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             Check(storeSelector.SelectedItem is LocalizedOption { Id: "all" },
                 "La primera visita a Ofertas selecciona Todas las tiendas");
@@ -59,15 +62,18 @@ internal static partial class Program
                     LocalizationService.SetLanguage(language);
                     vm.RefreshLocalizedPresentation();
                     await Dispatcher.Yield(DispatcherPriority.ContextIdle);
-                    Check(vm.SelectedOfferStore == "all" && storeSelector.SelectedItem is LocalizedOption { Id: "all" } option
-                        && option.Label == LocalizationService.Translate("Todas las tiendas"),
-                        "Cambiar de idioma selecciona Todas las tiendas con la etiqueta traducida");
+                    Check(vm.SelectedOfferStore == "gog" && storeSelector.SelectedItem is LocalizedOption { Id: "gog" },
+                        "Traducir los filtros conserva la tienda seleccionada");
+                    Check(vm.OfferStoreFilters[0].Label == LocalizationService.Translate("Todas las tiendas"),
+                        "Todas las tiendas muestra su etiqueta traducida");
                 }
             }
             finally
             {
                 LocalizationService.SetLanguage(previousLanguage);
                 vm.RefreshLocalizedPresentation();
+                vm.SelectedOfferStore = "all";
+                await WaitUntilAsync(() => Task.FromResult(vm.FilteredOfferCount == 5000), TimeSpan.FromSeconds(5));
                 await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             }
             var featured = vm.SelectedFeaturedOffer;
@@ -177,5 +183,128 @@ internal static partial class Program
         finally { timer.Stop(); }
         Console.WriteLine($"PASS: WPF typing/deleting, 1201 games, profile unchanged during search, collection binding, virtualized rows, concurrent refresh, Steam/Epic filters and wheel routing. Longest input heartbeat gap: {longest.TotalMilliseconds:F0} ms ({slowestPhase}).");
         if (longest > TimeSpan.FromSeconds(1.5)) throw new Exception("El hilo de entrada permanece bloqueado demasiado tiempo");
+    }
+
+    private static async Task CheckOfferWishlistAsync(MainWindow window, MainViewModel vm, TemporaryLibrary library)
+    {
+        await vm.EnsureOffersLoadedAsync(CancellationToken.None);
+        ((TabItem)window.FindName("OffersTab")).IsSelected = true;
+        window.Width = 1080;
+        window.Height = 700;
+        var categoryFilter = (ComboBox)window.FindName("OffersKindFilter");
+        var wishlistButton = (Button)window.FindName("OfferWishlistButton");
+        var offerSearch = (TextBox)window.FindName("OfferSearchInput");
+        window.UpdateLayout();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+
+        categoryFilter.ApplyTemplate();
+        var popup = (Popup)categoryFilter.Template.FindName("PART_Popup", categoryFilter);
+        Check(!popup.IsOpen && wishlistButton.IsVisible && offerSearch.ActualWidth >= 65,
+            "La barra compacta mantiene búsqueda y deseados visibles y las categorías se inician cerradas");
+        categoryFilter.IsDropDownOpen = true;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(popup.IsOpen && popup.Child.RenderSize.Width >= 290 && categoryFilter.Items.Count == vm.OfferKindFilters.Count,
+            "Categorías despliega el panel con los filtros de LauncherLess al abrirlo");
+        categoryFilter.IsDropDownOpen = false;
+
+        var now = DateTimeOffset.UtcNow;
+        var discounted = EditorialDiscount("Portal 2", 75, now, "SteamStore", "app:620", "620", "Steam",
+            url: "https://store.steampowered.com/app/620/", end: now.AddDays(2), currentPrice: new OfferMoney(199, "EUR", 2))
+            with { ImageUrl = null };
+        var saved = EditorialDiscount("Terraria", 50, now, "SteamStore", "app:105600", "105600", "Steam",
+            url: "https://store.steampowered.com/app/105600/", end: now.AddDays(-1))
+            with { ImageUrl = null };
+        vm.ApplyOffersFeed(new OfferFeedSnapshot([discounted], now, false, "Fixture"));
+        var listing = vm.OfferListings.Single();
+        vm.ToggleOfferTrackedCommand.Execute(listing);
+        await WaitUntilAsync(() => Task.FromResult(vm.OfferWishlistCount == 1), TimeSpan.FromSeconds(5));
+        await vm.SetOfferTrackingAsync(saved, true);
+        wishlistButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var wishlist = (ListBox)window.FindName("OfferWishlistList");
+        Check(vm.IsOfferWishlistOpen && !offerSearch.IsVisible && wishlist.IsVisible && wishlist.Items.Count == 2,
+            "El botón navega a la página propia donde aparecen los juegos guardados");
+        Check(vm.VisibleOfferWishlist.Single(entry => entry.Offer.Title == saved.Title) is { CurrentListing: null, DiscountPercent: 0, CanOpen: true },
+            "Un artículo sin oferta activa conserva su ficha y queda sin precio ni descuento caducado");
+        Check(listing.IsTracked, "La estrella y la lista comparten el seguimiento guardado");
+
+        vm.OfferWishlistSort = "discount";
+        Check(vm.VisibleOfferWishlist[0].Offer.Title == discounted.Title, "La lista se puede ordenar por porcentaje de descuento");
+        vm.OfferWishlistFilter = "discounted";
+        Check(vm.VisibleOfferWishlist.Count == 1 && vm.OfferWishlistCount == 2,
+            "El filtro de descuento solo cambia los resultados visibles");
+        vm.OfferWishlistFilter = "all";
+        var wishlistSearch = (TextBox)window.FindName("OfferWishlistSearchInput");
+        wishlistSearch.SetCurrentValue(TextBox.TextProperty, "terraria");
+        Check(vm.VisibleOfferWishlist.Single().Offer.Title == saved.Title, "La búsqueda de deseados encuentra sus propios artículos");
+        var clearSearch = (Button)wishlistSearch.Template.FindName("Clear", wishlistSearch);
+        clearSearch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(vm.VisibleOfferWishlist.Count == 2, "Limpiar la búsqueda restaura los artículos guardados");
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var remove = Descendants(wishlist).OfType<Button>().First(button => button.DataContext is OfferWishlistEntry entry
+            && entry.Offer.Title == saved.Title && AutomationProperties.GetName(button) == LocalizationService.TranslateKey("OfferWishlistRemove"));
+        remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await WaitUntilAsync(() => Task.FromResult(vm.OfferWishlistCount == 1), TimeSpan.FromSeconds(5));
+        Check((await library.Store.GetTrackedOffersAsync()).Single().Title == discounted.Title,
+            "Quitar un juego desde la página elimina su seguimiento de la biblioteca");
+        var back = Descendants(window).OfType<Button>().Single(button => button.IsVisible
+            && AutomationProperties.GetName(button) == LocalizationService.TranslateKey("OfferWishlistBack"));
+        back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!vm.IsOfferWishlistOpen && offerSearch.IsVisible && wishlistButton.IsVisible,
+            "Volver a Ofertas recupera la barra y el catálogo");
+        Console.WriteLine("PASS: desktop offers toolbar and wishlist.");
+    }
+
+    private static async Task CheckFeaturedOffersAsync(MainWindow window, MainViewModel vm)
+    {
+        await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Images, MediaContentPolicy.Disabled);
+        var now = DateTimeOffset.UtcNow;
+        var first = EditorialDiscount("Red Dead Redemption 2", 75, now, "SteamStore", "app:1174180", "1174180", "Steam",
+            url: "https://store.steampowered.com/app/1174180/") with { ImageUrl = null };
+        var second = EditorialDiscount("Portal 2", 65, now, "SteamStore", "app:620", "620", "Steam",
+            url: "https://store.steampowered.com/app/620/") with { ImageUrl = null };
+        var stale = now.AddDays(-8);
+        vm.ApplyOffersFeed(new OfferFeedSnapshot([first, second], stale, true, "Fixture",
+            SourceFetchedAtUtc: new Dictionary<string, DateTimeOffset> { ["SteamStore"] = stale }));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var emptyState = (StackPanel)window.FindName("OffersFeaturedEmptyState");
+        Check(emptyState.IsVisible && vm.FeaturedOffersNotice == LocalizationService.TranslateKey("OfferFeaturedStale")
+            && Descendants(emptyState).OfType<Button>().Any(button => ReferenceEquals(button.Command, vm.RefreshOffersCommand)),
+            "Un catálogo antiguo mantiene visible la sección con el aviso y la acción de actualizar");
+
+        vm.ApplyOffersFeed(new OfferFeedSnapshot([first, second], now, false, "Fixture"));
+        vm.SelectedFeaturedOffer = vm.FeaturedOfferListings.Single(item => item.Offer == first);
+        var carousel = (StackPanel)window.FindName("OffersFeaturedCarousel");
+        var viewport = (Grid)window.FindName("OffersHero");
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(carousel.IsVisible && !emptyState.IsVisible && viewport.ColumnDefinitions[2].ActualWidth >= 220,
+            "El carrusel conserva el panel lateral en el ancho mínimo");
+        var storeLogo = (System.Windows.Shapes.Path)window.FindName("FeaturedStoreLogo");
+        Check(storeLogo.IsVisible && storeLogo.Data is { Bounds.IsEmpty: false }
+            && AutomationProperties.GetName(storeLogo) == "Steam",
+            "La oferta destacada muestra el logotipo de su tienda con un nombre accesible");
+        Check(window.FeaturedMedia.Artwork.First().Contains("/1174180/capsule_616x353.jpg", StringComparison.Ordinal),
+            "La portada usa la cápsula de escaparate de Steam como arte inicial");
+
+        var fixtureUrl = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1174180/ss_fixture.jpg";
+        window.FeaturedMedia.SetSteamMedia(new SteamStoreSearchMatch(1174180, first.Title,
+            StoreScreenshotUrls: [fixtureUrl], ReviewSummary: new SteamStoreReviewSummary("Positive", 58)));
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var grid = (ItemsControl)window.FindName("FeaturedScreenshotStrip");
+        var item = Descendants(grid).OfType<Button>().Single();
+        item.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(window.FeaturedMedia.PreviewArtwork?.Single() == fixtureUrl, "La miniatura sustituye la cápsula en la vista principal");
+        item.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(window.FeaturedMedia.PreviewArtwork is null, "Pulsar de nuevo restaura la cápsula");
+        ((Button)window.FindName("FeaturedNextButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(vm.SelectedFeaturedOffer?.Offer == second && window.FeaturedMedia.Screenshots.Count == 0,
+            "Cambiar de destacado limpia las capturas del juego anterior");
+        ((Button)window.FindName("FeaturedPreviousButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(vm.SelectedFeaturedOffer?.Offer == first, "La flecha anterior recupera el juego anterior");
+        vm.OfferSearchText = "Portal";
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(!carousel.IsVisible, "La búsqueda deja el espacio para los resultados");
+        vm.OfferSearchText = string.Empty;
+        Console.WriteLine("PASS: featured offers carousel and Steam screenshot preview.");
     }
 }

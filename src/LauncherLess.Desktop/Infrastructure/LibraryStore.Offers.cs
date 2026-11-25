@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Models.Offers;
 using Microsoft.Data.Sqlite;
 using System.Globalization;
+using System.Text.Json;
 
 namespace LauncherLess.Desktop.Infrastructure;
 
@@ -27,10 +28,11 @@ public sealed partial class LibraryStore
             await using var add = connection.CreateCommand();
             add.Transaction = (SqliteTransaction)transaction;
             add.CommandText = """
-                INSERT INTO OfferTrackedProducts(Provider,ProductId,Title,Store,CountryCode,CanonicalGameId,AddedAtUtc)
-                VALUES($provider,$product,$title,$store,$country,$canonical,$now)
+                INSERT INTO OfferTrackedProducts(Provider,ProductId,Title,Store,CountryCode,CanonicalGameId,AddedAtUtc,PresentationJson)
+                VALUES($provider,$product,$title,$store,$country,$canonical,$now,$presentation)
                 ON CONFLICT(Provider,ProductId,CountryCode) DO UPDATE SET Title=excluded.Title,Store=excluded.Store,
-                    CanonicalGameId=COALESCE(excluded.CanonicalGameId,OfferTrackedProducts.CanonicalGameId);
+                    CanonicalGameId=COALESCE(excluded.CanonicalGameId,OfferTrackedProducts.CanonicalGameId),
+                    PresentationJson=COALESCE(OfferTrackedProducts.PresentationJson,excluded.PresentationJson);
                 INSERT INTO OfferWatchRules(Provider,ProductId,CountryCode,NotificationsEnabled,IsEnabled,CreatedAtUtc,UpdatedAtUtc)
                 VALUES($provider,$product,$country,0,1,$now,$now)
                 ON CONFLICT(Provider,ProductId,CountryCode) DO NOTHING;
@@ -42,6 +44,8 @@ public sealed partial class LibraryStore
             add.Parameters.AddWithValue("$country", offer.CountryCode.ToUpperInvariant());
             add.Parameters.AddWithValue("$canonical", (object?)offer.CanonicalGameId ?? DBNull.Value);
             add.Parameters.AddWithValue("$now", now);
+            add.Parameters.AddWithValue("$presentation", JsonSerializer.Serialize(new OfferTrackedPresentation(
+                offer.Url, offer.ImageUrl, offer.HeroImageUrl, offer.CoverImageUrl, offer.ReleaseDate, offer.ProductKind)));
             await add.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -53,7 +57,7 @@ public sealed partial class LibraryStore
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT p.Provider,p.ProductId,p.Title,p.Store,p.CountryCode,p.CanonicalGameId,p.AddedAtUtc,
-                   COALESCE(r.IsEnabled,0),COALESCE(r.NotificationsEnabled,0),r.TargetAmountMinor,r.Currency,r.FractionDigits
+                   COALESCE(r.IsEnabled,0),COALESCE(r.NotificationsEnabled,0),r.TargetAmountMinor,r.Currency,r.FractionDigits,p.PresentationJson
             FROM OfferTrackedProducts p LEFT JOIN OfferWatchRules r
               ON r.Provider=p.Provider AND r.ProductId=p.ProductId AND r.CountryCode=p.CountryCode
             ORDER BY p.Title COLLATE NOCASE;
@@ -67,9 +71,16 @@ public sealed partial class LibraryStore
                 : new OfferMoney(reader.GetInt64(9), reader.GetString(10), checked((byte)reader.GetInt32(11)));
             results.Add(new OfferTrackedProduct(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
                 reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5), ParseUtc(reader.GetString(6)),
-                reader.GetInt32(7) == 1, reader.GetInt32(8) == 1, target));
+                reader.GetInt32(7) == 1, reader.GetInt32(8) == 1, target,
+                reader.IsDBNull(12) ? null : ReadTrackedPresentation(reader.GetString(12))));
         }
         return results;
+    }
+
+    private static OfferTrackedPresentation? ReadTrackedPresentation(string json)
+    {
+        try { return JsonSerializer.Deserialize<OfferTrackedPresentation>(json); }
+        catch (JsonException) { return null; }
     }
 
     public async Task<IReadOnlyList<OfferWatchRule>> GetOfferWatchRulesAsync(CancellationToken cancellationToken = default)

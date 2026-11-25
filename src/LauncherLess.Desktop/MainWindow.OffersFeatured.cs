@@ -1,0 +1,161 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
+using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Media;
+using LauncherLess.Desktop.ViewModels;
+
+namespace LauncherLess.Desktop;
+
+public partial class MainWindow
+{
+    private readonly SteamStoreAppSearchService _featuredSteamStore = new();
+    private readonly Dictionary<(uint AppId, string Country, string Language), (SteamStoreSearchMatch Media, DateTimeOffset LoadedAt)> _featuredSteamMedia = [];
+    private CancellationTokenSource? _featuredMediaCancellation;
+    private OfferListing? _featuredMediaOffer;
+    private string? _featuredMediaLanguage;
+
+    public FeaturedOfferMedia FeaturedMedia { get; } = new();
+
+    private void OffersFeaturedCarousel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        RefreshFeaturedOfferMedia();
+        UpdateOfferCarouselTimer();
+    }
+
+    private void RefreshFeaturedOfferMedia(bool force = false)
+    {
+        if (_viewModel is null || !IsInitialized || _exitCancellation.IsCancellationRequested) return;
+
+        var offer = OffersFeaturedCarousel.IsVisible ? _viewModel.SelectedFeaturedOffer : null;
+        var language = LocalizationService.SteamLanguage;
+        if (!force && ReferenceEquals(offer, _featuredMediaOffer) && language == _featuredMediaLanguage) return;
+
+        CancelFeaturedOfferMedia();
+        _featuredMediaOffer = offer;
+        _featuredMediaLanguage = language;
+        FeaturedMedia.SetOffer(offer);
+        if (offer is not { SteamMediaAppId: > 0 }) return;
+
+        _featuredMediaCancellation = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
+        _ = LoadFeaturedSteamMediaAsync((offer.SteamMediaAppId, offer.Offer.CountryCode, language), _featuredMediaCancellation.Token);
+    }
+
+    private async Task LoadFeaturedSteamMediaAsync((uint AppId, string Country, string Language) key, CancellationToken token)
+    {
+        try
+        {
+            var settings = await _viewModel.MediaPolicy.LoadAsync(token);
+            token.ThrowIfCancellationRequested();
+            if (!MediaPolicyService.Evaluate(settings, GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.Streaming, MediaRequestTrigger.Selection).Allowed)
+                return;
+
+            if (_featuredSteamMedia.TryGetValue(key, out var cached) && DateTimeOffset.UtcNow - cached.LoadedAt < TimeSpan.FromMinutes(30))
+            {
+                FeaturedMedia.SetSteamMedia(cached.Media);
+                return;
+            }
+
+            // Keyboard navigation can pass through several featured games in one movement.
+            await Task.Delay(160, token);
+            var media = await _featuredSteamStore.GetFeaturedOfferMediaAsync(key.AppId, key.Country, token);
+            token.ThrowIfCancellationRequested();
+            if (media is null) return;
+
+            if (_featuredSteamMedia.Count >= 24 && !_featuredSteamMedia.ContainsKey(key))
+                _featuredSteamMedia.Remove(_featuredSteamMedia.Keys.First());
+            _featuredSteamMedia[key] = (media, DateTimeOffset.UtcNow);
+            FeaturedMedia.SetSteamMedia(media);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (error is HttpRequestException or IOException or System.Data.Common.DbException)
+        {
+            System.Diagnostics.Debug.WriteLine(error);
+        }
+    }
+
+    private void CancelFeaturedOfferMedia()
+    {
+        _featuredMediaCancellation?.Cancel();
+        _featuredMediaCancellation?.Dispose();
+        _featuredMediaCancellation = null;
+    }
+
+    private void FeaturedPrevious_Click(object sender, RoutedEventArgs e) => _viewModel.MoveFeaturedOffer(-1);
+
+    private void FeaturedNext_Click(object sender, RoutedEventArgs e) => _viewModel.MoveFeaturedOffer(1);
+
+    private void FeaturedScreenshot_Entered(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: FeaturedOfferScreenshot screenshot })
+            FeaturedMedia.Preview(screenshot);
+    }
+
+    private void FeaturedScreenshot_Left(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { IsMouseOver: false, IsKeyboardFocused: false })
+            FeaturedMedia.Preview(null);
+    }
+
+    private void FeaturedScreenshot_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: FeaturedOfferScreenshot screenshot })
+            FeaturedMedia.ToggleScreenshot(screenshot);
+    }
+}
+
+public sealed class FeaturedOfferMedia : INotifyPropertyChanged
+{
+    private IReadOnlyList<string> _fallbackArtwork = [];
+    private FeaturedOfferScreenshot? _previewed;
+    private FeaturedOfferScreenshot? _selected;
+
+    public IReadOnlyList<string> Artwork { get; private set; } = [];
+    public IReadOnlyList<FeaturedOfferScreenshot> Screenshots { get; private set; } = [];
+    public bool HasScreenshots => Screenshots.Count > 0;
+    public IReadOnlyList<string>? PreviewArtwork => (_previewed ?? _selected)?.Sources;
+    public string? Reviews { get; private set; }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    internal void SetOffer(OfferListing? offer)
+    {
+        _fallbackArtwork = offer?.FeaturedCapsuleSources ?? [];
+        _selected = _previewed = null;
+        Artwork = _fallbackArtwork;
+        Screenshots = [];
+        Reviews = null;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+
+    internal void SetSteamMedia(SteamStoreSearchMatch media)
+    {
+        _selected = _previewed = null;
+        Artwork = (media.StoreCapsuleUrls ?? []).Concat(_fallbackArtwork).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        Screenshots = (media.StoreScreenshotUrls ?? []).Take(4)
+            .Select((url, index) => new FeaturedOfferScreenshot([url], LocalizationService.FormatKey("OfferFeaturedScreenshot", index + 1))).ToArray();
+        Reviews = media.ReviewSummary is { } reviews
+            ? LocalizationService.FormatKey("OfferFeaturedReviews", reviews.Label, reviews.Count.ToString("N0", CultureInfo.CurrentCulture))
+            : null;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+
+    internal void Preview(FeaturedOfferScreenshot? screenshot)
+    {
+        if (ReferenceEquals(_previewed, screenshot) || screenshot is not null && !Screenshots.Contains(screenshot)) return;
+        _previewed = screenshot;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PreviewArtwork)));
+    }
+
+    internal void ToggleScreenshot(FeaturedOfferScreenshot screenshot)
+    {
+        if (!Screenshots.Contains(screenshot)) return;
+        _selected = ReferenceEquals(_selected, screenshot) ? null : screenshot;
+        _previewed = null;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PreviewArtwork)));
+    }
+}
+
+public sealed record FeaturedOfferScreenshot(IReadOnlyList<string> Sources, string Label);

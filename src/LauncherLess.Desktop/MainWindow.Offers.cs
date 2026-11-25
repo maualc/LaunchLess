@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.Services;
@@ -13,6 +15,56 @@ public partial class MainWindow
 {
     private readonly OffersCacheStore _offersCache;
     private readonly OfferPriceWatchService _offerPriceWatch;
+
+    private void ClearOffersSearchField_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { TemplatedParent: TextBox search }) return;
+        search.SetCurrentValue(TextBox.TextProperty, string.Empty);
+        search.Focus();
+    }
+
+    private void OpenOfferWishlist_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.OfferWishlistError = null;
+        _viewModel.IsOfferWishlistOpen = true;
+        UpdateOfferCarouselTimer();
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => OfferWishlistSearchInput.Focus()));
+    }
+
+    private void CloseOfferWishlist_Click(object sender, RoutedEventArgs e) => CloseOfferWishlist();
+
+    private void OfferWishlist_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        CloseOfferWishlist();
+        e.Handled = true;
+    }
+
+    private void CloseOfferWishlist()
+    {
+        _viewModel.IsOfferWishlistOpen = false;
+        UpdateOffersHeroLayout();
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => OfferWishlistButton.Focus()));
+    }
+
+    private async void RemoveOfferWishlistItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ViewModels.OfferWishlistEntry entry } button) return;
+        var restoreFocus = button.IsKeyboardFocusWithin;
+        button.IsEnabled = false;
+        _viewModel.OfferWishlistError = null;
+        try
+        {
+            await _viewModel.SetOfferTrackingAsync(entry.Offer, false, _exitCancellation.Token);
+            if (restoreFocus && _viewModel.IsOfferWishlistOpen) OfferWishlistSearchInput.Focus();
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            _viewModel.OfferWishlistError = LocalizationService.FormatKey("OfferWishlistRemoveError", LocalizationService.Translate(error.Message));
+        }
+        finally { button.IsEnabled = true; }
+    }
 
     private async void SaveIsThereAnyDealKey_Click(object sender, RoutedEventArgs e)
     {
@@ -147,10 +199,7 @@ public partial class MainWindow
             if (dialog.ShowDialog() != true) return;
 
             if (!listing.IsTracked)
-            {
-                await _store.SetOfferTrackedAsync(listing.Offer, true, _exitCancellation.Token);
-                _viewModel.SetOfferTrackedState(listing, true);
-            }
+                await _viewModel.SetOfferTrackingAsync(listing.Offer, true, _exitCancellation.Token);
             await _store.SaveOfferWatchSettingsAsync(listing.Offer.Provider, listing.Offer.CanonicalGameId!, listing.Offer.CountryCode,
                 dialog.TargetPrice, dialog.NotificationsEnabled, cancellationToken: _exitCancellation.Token);
             var updated = (await _store.GetOfferWatchRulesAsync(_exitCancellation.Token)).FirstOrDefault(rule => rule.Provider == listing.Offer.Provider

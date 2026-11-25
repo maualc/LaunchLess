@@ -199,12 +199,9 @@ public partial class MainWindow : Window
             }
             await _syncCoordinator.TickAsync();
         };
-        _offerCarouselTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+        _offerCarouselTimer = new DispatcherTimer();
         _offerCarouselTimer.Tick += (_, _) =>
         {
-            var elapsed = _offerCarouselElapsed.Elapsed;
-            _viewModel.SetFeaturedRotationProgressPercent(elapsed.TotalMilliseconds / OfferCarouselDuration.TotalMilliseconds * 100d);
-            if (elapsed < OfferCarouselDuration) return;
             _offerCarouselTimer.Stop();
             _offerCarouselElapsed.Reset();
             _viewModel.MoveFeaturedOffer(1);
@@ -241,6 +238,8 @@ public partial class MainWindow : Window
                 _syncTimer.Stop();
                 _offerCarouselTimer.Stop();
                 _offerCarouselElapsed.Stop();
+                CancelFeaturedOfferMedia();
+                _featuredSteamStore.Dispose();
                 _syncCoordinator.StatusChanged -= SyncCoordinator_StatusChanged;
                 LocalizationService.LanguageChanged -= LocalizationService_LanguageChanged;
                 AppearancePaletteService.Changed -= AppearancePalette_Changed;
@@ -351,7 +350,7 @@ public partial class MainWindow : Window
         if (!loadBeforePresenting)
             await StartFriendsAsync(ct, waitForInitialRefresh: false, prefetchedPreferences: startupPreferences);
         await _viewModel.CompleteStartupServicesAsync(ct, startupPreferences);
-        if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapMissingOfferSourcesAsync();
+        if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapOfferCatalogAsync();
         ct.ThrowIfCancellationRequested();
         EnableTaskbarJumpListRefresh();
         StartSteamArtworkTimer();
@@ -479,14 +478,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task BootstrapMissingOfferSourcesAsync()
+    private async Task BootstrapOfferCatalogAsync()
     {
         try
         {
-            if (!await _offersService.HasMissingStoreSourceCacheAsync(
+            if (!_viewModel.ControllerOfferFeedIsStale && !await _offersService.HasMissingStoreSourceCacheAsync(
                     _viewModel.CurrentOfferCountry, _viewModel.CurrentOfferStoreIds, _exitCancellation.Token)) return;
-            var result = await _viewModel.RefreshOffersInBackgroundAsync(_exitCancellation.Token);
-            await Dispatcher.InvokeAsync(() => _viewModel.ApplyOffersFeed(result.Feed));
+            await _viewModel.RefreshStartupOffersAsync(_exitCancellation.Token);
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception) { }
@@ -650,6 +648,7 @@ public partial class MainWindow : Window
         if (!IsLoaded) return;
         if (_mediaGalleryService is not null && settings.Images.NetworkMode == MediaNetworkMode.OnSelection)
             _steamArtworkTimer.Start();
+        RefreshFeaturedOfferMedia(force: true);
     }));
 
     private void MediaJobs_JobsChanged() => Dispatcher.BeginInvoke(new Action(RefreshMediaJobsPresentation));
@@ -1544,62 +1543,42 @@ public partial class MainWindow : Window
         {
             _offerCarouselTimer.Stop();
             _offerCarouselElapsed.Reset();
+            RefreshFeaturedOfferMedia();
+            UpdateOfferCarouselTimer();
         }
-        if (e.PropertyName is nameof(MainViewModel.SelectedFeaturedOffer)
-            or nameof(MainViewModel.HasFeaturedOffers) or nameof(MainViewModel.CanMoveFeaturedOffers))
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                UpdateFeaturedSideItemLayout();
-                UpdateOfferCarouselTimer();
-            }));
+        if (e.PropertyName == nameof(MainViewModel.HasFeaturedOffers))
+            UpdateOffersHeroLayout();
     }
 
     private void UpdateOffersHeroLayout()
     {
-        if (!IsInitialized) return;
-        var compact = ActualWidth < 1280;
-        var compactToolbar = ActualWidth < 1320;
-        OffersHeader.RowDefinitions[1].Height = compactToolbar ? GridLength.Auto : new GridLength(0);
-        Grid.SetRow(OffersToolbar, compactToolbar ? 1 : 0);
-        Grid.SetColumn(OffersToolbar, compactToolbar ? 0 : 2);
-        Grid.SetColumnSpan(OffersToolbar, compactToolbar ? 5 : 1);
-        OffersToolbar.Margin = compactToolbar ? new Thickness(0, 8, 0, 0) : new Thickness(0, 0, 10, 0);
-        Grid.SetRow(OffersKindFilter, compactToolbar ? 1 : 0);
-        Grid.SetColumn(OffersKindFilter, compactToolbar ? 5 : 4);
-        OffersHero.ColumnDefinitions[1].Width = compact ? new GridLength(0) : new GridLength(224);
-        HeroSelectorPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        OffersHeroCompactSelector.Height = compact ? 78 : 0;
-        OffersHeroCompactSelector.Margin = compact ? new Thickness(0, 0, 0, 24) : new Thickness(0);
-        OffersHero.Height = Math.Clamp(ActualHeight * (compact ? 0.41 : 0.45), compact ? 325 : 350, 430);
-        UpdateFeaturedSideItemLayout();
+        if (!IsInitialized || _viewModel is null) return;
+        var width = OffersContentScroller.ViewportWidth > 0 ? OffersContentScroller.ViewportWidth : OffersContentScroller.ActualWidth;
+        if (width > 0)
+        {
+            width = Math.Min(width, OffersFeaturedCarousel.MaxWidth);
+            var sidebar = Math.Clamp(width * 0.288, 226, 345);
+            var gutter = _viewModel.CanMoveFeaturedOffers ? Math.Clamp((width - 540) * 0.13, 34, 108) : 0;
+            FeaturedPreviousColumn.Width = FeaturedNextColumn.Width = new GridLength(gutter);
+            FeaturedDetailsColumn.Width = new GridLength(sidebar);
+            var showSideArt = gutter >= 55;
+            FeaturedPreviousArtwork.Visibility = FeaturedNextArtwork.Visibility = showSideArt ? Visibility.Visible : Visibility.Collapsed;
+            FeaturedPreviousButton.VerticalAlignment = FeaturedNextButton.VerticalAlignment = showSideArt ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+            FeaturedPreviousButton.Height = FeaturedNextButton.Height = showSideArt ? double.NaN : 68;
+            OffersHero.Height = Math.Clamp((width - sidebar - 2 * gutter) * 0.57, 310, 492);
+        }
+
         UpdateOfferEditorialLayout();
         UpdateOfferCarouselTimer();
     }
 
-    private void HeroSelectorPanel_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateFeaturedSideItemLayout(e.NewSize.Height);
-
-    private void HeroSelectorPanel_PreviewMouseWheel(object sender, MouseWheelEventArgs e) => e.Handled = true;
-
-    private void UpdateFeaturedSideItemLayout(double? measuredPanelHeight = null)
-    {
-        if (!IsInitialized) return;
-
-        var count = _viewModel.FeaturedOfferListings.Count;
-        if (count == 0) return;
-
-        const double selectorVerticalPadding = 24; // panel padding, ListBox inset and display-scaling slack
-        const double itemVerticalChrome = 10; // item margin, template padding and border
-        var panelHeight = measuredPanelHeight is > 0 ? measuredPanelHeight.Value : OffersHero.Height;
-        var availableHeight = Math.Max(0, panelHeight - selectorVerticalPadding);
-        _viewModel.SetFeaturedSideItemHeight(availableHeight / count - itemVerticalChrome);
-    }
-
-    private void OffersContentScroller_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateOfferEditorialLayout();
+    private void OffersContentScroller_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateOffersHeroLayout();
 
     private void OffersContentScroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (ReferenceEquals(e.OriginalSource, OffersContentScroller) && e.ViewportWidthChange != 0)
-            UpdateOfferEditorialLayout();
+        if (!ReferenceEquals(e.OriginalSource, OffersContentScroller)) return;
+        if (e.ViewportWidthChange != 0) UpdateOffersHeroLayout();
+        if (e.VerticalChange != 0) UpdateOfferCarouselTimer();
     }
 
     private void UpdateOfferEditorialLayout()
@@ -1620,12 +1599,14 @@ public partial class MainWindow : Window
     private void UpdateOfferCarouselTimer()
     {
         if (!IsInitialized || _offerCarouselTimer is null || _viewModel is null) return;
-        var mayRotate = IsVisible && IsActive && OffersTab.IsSelected && _viewModel.CanMoveFeaturedOffers
-            && !_offerHeroMouseWithin && !_offerHeroKeyboardFocusWithin && SystemParameters.ClientAreaAnimation;
+        var mayRotate = IsVisible && IsActive && OffersFeaturedCarousel.IsVisible && _viewModel.CanMoveFeaturedOffers
+            && OffersContentScroller.VerticalOffset < 24 && !_offerHeroMouseWithin && !_offerHeroKeyboardFocusWithin && SystemParameters.ClientAreaAnimation;
         if (mayRotate)
         {
             if (!_offerCarouselTimer.IsEnabled)
             {
+                var remaining = OfferCarouselDuration - _offerCarouselElapsed.Elapsed;
+                _offerCarouselTimer.Interval = remaining > TimeSpan.Zero ? remaining : TimeSpan.FromMilliseconds(1);
                 _offerCarouselElapsed.Start();
                 _offerCarouselTimer.Start();
             }
@@ -1738,6 +1719,7 @@ public partial class MainWindow : Window
 
         RefreshTaskbarJumpList();
         _viewModel.RefreshLocalizedPresentation();
+        RefreshFeaturedOfferMedia();
         _storefrontView.RefreshLocalization();
         if (NewsFeedSettingsPanel.IsVisible) RefreshDesktopNewsFeeds();
         if (IsLoaded) RefreshMediaJobsPresentation();
@@ -2110,14 +2092,15 @@ public partial class MainWindow : Window
         await _viewModel.LaunchGameCommand.ExecuteAsync();
     }
 
-    private void ClearOfferSearch_Click(object sender, RoutedEventArgs e)
-    {
-        OfferSearchInput.Clear();
-        OfferSearchInput.Focus();
-    }
-
     private void SearchLibrary_Executed(object sender, ExecutedRoutedEventArgs e)
     {
+        if (OffersTab.IsSelected)
+        {
+            var search = _viewModel.IsOfferWishlistOpen ? OfferWishlistSearchInput : OfferSearchInput;
+            search.Focus();
+            search.SelectAll();
+            return;
+        }
         _viewModel.SelectedPageIndex = 0;
         _viewModel.IsLibraryHome = true;
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>

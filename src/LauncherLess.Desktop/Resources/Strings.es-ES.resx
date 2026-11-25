@@ -5389,4 +5389,38 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ExternalClientLaunchUnavailableTitle" xml:space="preserve"><value>Acción no disponible</value></data>
   <data name="ExternalClientUninstallUnavailableTitle" xml:space="preserve"><value>No se puede desinstalar</value></data>
   <data name="ExternalClientDownloadOpenFailed" xml:space="preserve"><value>No se pudo abrir la página de descarga de {0}.</value></data>
+  <data name="OfferToolbarCategories" xml:space="preserve"><value>Categorías</value></data>
+  <data name="OfferToolbarAllCategories" xml:space="preserve"><value>Todas las categorías</value></data>
+  <data name="OfferWishlistTitle" xml:space="preserve"><value>Lista de deseados</value></data>
+  <data name="OfferWishlistBack" xml:space="preserve"><value>Volver a Ofertas</value></data>
+  <data name="OfferWishlistSearch" xml:space="preserve"><value>Buscar por juego o tienda</value></data>
+  <data name="OfferWishlistAll" xml:space="preserve"><value>Todos los artículos</value></data>
+  <data name="OfferWishlistDiscounted" xml:space="preserve"><value>Con descuento</value></data>
+  <data name="OfferWishlistSort" xml:space="preserve"><value>Ordenar lista de deseados</value></data>
+  <data name="OfferWishlistSortRecent" xml:space="preserve"><value>Añadidos recientes</value></data>
+  <data name="OfferWishlistSortDiscount" xml:space="preserve"><value>Mayor descuento</value></data>
+  <data name="OfferWishlistSortName" xml:space="preserve"><value>Nombre (A–Z)</value></data>
+  <data name="OfferWishlistOpenStore" xml:space="preserve"><value>Ver en la tienda</value></data>
+  <data name="OfferWishlistAdd" xml:space="preserve"><value>Añadir a la lista de deseados</value></data>
+  <data name="OfferWishlistRemove" xml:space="preserve"><value>Quitar de la lista de deseados</value></data>
+  <data name="OfferWishlistRemoveShort" xml:space="preserve"><value>Quitar</value></data>
+  <data name="OfferWishlistAddedDate" xml:space="preserve"><value>Añadido el {0}</value></data>
+  <data name="OfferWishlistReleaseDate" xml:space="preserve"><value>Lanzamiento {0}</value></data>
+  <data name="OfferWishlistSingleCount" xml:space="preserve"><value>{0} artículo</value></data>
+  <data name="OfferWishlistCount" xml:space="preserve"><value>{0} artículos</value></data>
+  <data name="OfferWishlistFilteredCount" xml:space="preserve"><value>{0} de {1} artículos</value></data>
+  <data name="OfferWishlistEmpty" xml:space="preserve"><value>Guarda ofertas con la estrella para encontrarlas aquí.</value></data>
+  <data name="OfferWishlistNoMatches" xml:space="preserve"><value>No hay artículos guardados que coincidan con estos filtros.</value></data>
+  <data name="OfferWishlistAddedStatus" xml:space="preserve"><value>{0} se añadió a tu lista de deseados.</value></data>
+  <data name="OfferWishlistRemovedStatus" xml:space="preserve"><value>{0} se quitó de tu lista de deseados.</value></data>
+  <data name="OfferWishlistRemoveError" xml:space="preserve"><value>No se pudo quitar el artículo. {0}</value></data>
+  <data name="OfferFeaturedHeading" xml:space="preserve"><value>Destacados y recomendados</value></data>
+  <data name="OfferFeaturedReviews" xml:space="preserve"><value>{0} ({1} reseñas)</value></data>
+  <data name="OfferFeaturedScreenshot" xml:space="preserve"><value>Captura {0}</value></data>
+  <data name="OfferFeaturedPrevious" xml:space="preserve"><value>Oferta destacada anterior</value></data>
+  <data name="OfferFeaturedNext" xml:space="preserve"><value>Oferta destacada siguiente</value></data>
+  <data name="OfferFeaturedPopularReviews" xml:space="preserve"><value>Entre los juegos más reseñados de Steam</value></data>
+  <data name="OfferFeaturedUpdating" xml:space="preserve"><value>Buscando ofertas recientes…</value></data>
+  <data name="OfferFeaturedStale" xml:space="preserve"><value>El catálogo guardado está desactualizado. Actualiza las ofertas para cargar el carrusel.</value></data>
+  <data name="OfferFeaturedEmpty" xml:space="preserve"><value>No hay ofertas destacadas para la selección actual.</value></data>
 </root>

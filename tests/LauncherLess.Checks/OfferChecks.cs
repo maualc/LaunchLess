@@ -16,6 +16,7 @@ internal static partial class Program
 {
     private static async Task RunOfferChecksAsync()
     {
+        await CheckSteamFeaturedMediaAsync();
         using (var document = JsonDocument.Parse("{\"amount\":0,\"amountInt\":0,\"currency\":\"EUR\"}"))
         {
             var zero = OfferMoney.FromApi(document.RootElement);
@@ -215,6 +216,18 @@ internal static partial class Program
             await library.SetOfferTrackedAsync(offer, true);
             var tracked = (await library.GetTrackedOffersAsync()).Single();
             Check(tracked.IsWatched && !tracked.NotificationsEnabled && tracked.TargetPrice is null, "El seguimiento se crea con notificaciones desactivadas y sin precio objetivo");
+            Check(tracked.Presentation is { } presentation && presentation.Url == offer.Url && presentation.ImageUrl == offer.ImageUrl,
+                "La lista guarda el enlace y el arte original al seguir una oferta");
+            using (var legacyWishlist = new TemporaryLibrary())
+            {
+                await legacyWishlist.Store.InitializeAsync();
+                await legacyWishlist.Store.SetOfferTrackedAsync(offer, true);
+                await legacyWishlist.SqlAsync("ALTER TABLE OfferTrackedProducts DROP COLUMN PresentationJson; PRAGMA user_version=32;");
+                await legacyWishlist.Store.InitializeAsync();
+                var savedBeforeWishlist = (await legacyWishlist.Store.GetTrackedOffersAsync()).Single();
+                Check(savedBeforeWishlist.ProductId == offer.OfferId && savedBeforeWishlist.Presentation is null && savedBeforeWishlist.IsWatched,
+                    "La migración desde v32 conserva los artículos y reglas de seguimiento anteriores");
+            }
             var target = new OfferMoney(1500, "EUR", 2);
             await library.SaveOfferWatchSettingsAsync("IsThereAnyDeal", offer.OfferId, "ES", target, notificationsEnabled: true);
             var rule = (await library.GetOfferWatchRulesAsync()).Single();
@@ -746,6 +759,46 @@ internal static partial class Program
         {
             foreach (var disposable in providers.OfType<IDisposable>()) disposable.Dispose();
         }
+    }
+
+    private static async Task CheckSteamFeaturedMediaAsync()
+    {
+        using var http = new HttpClient(new OfferFakeHandler((request, _) =>
+        {
+            var query = Uri.UnescapeDataString(request.RequestUri!.Query["?input_json=".Length..]);
+            using var parameters = JsonDocument.Parse(query);
+            var data = parameters.RootElement.GetProperty("data_request");
+            Check(data.GetProperty("include_assets").GetBoolean() && data.GetProperty("include_screenshots").GetBoolean()
+                && data.GetProperty("include_reviews").GetBoolean(), "El carrusel solicita arte, capturas y reseñas para el App ID de Steam");
+            var result = JsonResponse("""
+                {"response":{"store_items":[{"appid":620,"name":"Portal 2",
+                "assets":{"asset_url_format":"steam/apps/620/hash/${FILENAME}?t=1",
+                    "main_capsule":"capsule_616x353.jpg","main_capsule_2x":"capsule_1232x706.jpg","header":"header.jpg"},
+                "reviews":{"summary_language_specific":{"review_count":58,"review_score_label":"Excellent"},
+                    "summary_filtered":{"review_count":100,"review_score_label":"Positive"}},
+                "screenshots":{"all_ages_screenshots":[
+                    {"filename":"steam/apps/620/ss_four.jpg","ordinal":4},
+                    {"filename":"steam/apps/620/ss_two.jpg","ordinal":2},
+                    {"filename":"steam/apps/620/ss_five.jpg","ordinal":5},
+                    {"filename":"steam/apps/620/ss_first.jpg","ordinal":1},
+                    {"filename":"steam/apps/621/ss_other.jpg","ordinal":0},
+                    {"filename":"steam/apps/620/ss_third.jpg","ordinal":3}],
+                    "mature_content_screenshots":[{"filename":"steam/apps/620/ss_mature.jpg","ordinal":0}]}
+                }]}}
+                """);
+            result.RequestMessage = request;
+            return result;
+        }));
+        using var steam = new SteamStoreAppSearchService(http);
+        var media = await steam.GetFeaturedOfferMediaAsync(620, "ES", CancellationToken.None);
+        Check(media?.StoreCapsuleUrls is { Count: 2 } capsules
+            && capsules[0] == "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/620/hash/capsule_1232x706.jpg?t=1"
+            && capsules[1].EndsWith("/capsule_616x353.jpg?t=1", StringComparison.Ordinal),
+            "Las cápsulas de escaparate se resuelven antes que las imágenes de biblioteca");
+        Check(media?.StoreScreenshotUrls?.Select(url => new Uri(url).Segments[^1]).SequenceEqual(
+            new[] { "ss_first.jpg", "ss_two.jpg", "ss_third.jpg", "ss_four.jpg" }) == true,
+            "Las cuatro capturas corresponden al juego, siguen el orden de Steam y proceden de su galería pública general");
+        Check(media?.ReviewSummary is { Count: 58, Label: "Excellent" }, "Se usa el resumen de reseñas del idioma de la interfaz");
     }
 
     private sealed class OfferFakeHandler(Func<HttpRequestMessage, int, HttpResponseMessage> respond) : HttpMessageHandler
