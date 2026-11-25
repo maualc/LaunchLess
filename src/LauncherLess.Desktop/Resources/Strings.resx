@@ -5423,4 +5423,5 @@ Do you want to open the official {1} download page?</value></data>
   <data name="OfferFeaturedUpdating" xml:space="preserve"><value>Checking for recent offers…</value></data>
   <data name="OfferFeaturedStale" xml:space="preserve"><value>The saved catalog is out of date. Update offers to load the carousel.</value></data>
   <data name="OfferFeaturedEmpty" xml:space="preserve"><value>There are no featured offers for the current selection.</value></data>
+  <data name="OfferActionView" xml:space="preserve"><value>View</value></data>
 </root>

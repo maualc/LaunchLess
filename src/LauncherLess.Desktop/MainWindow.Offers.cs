@@ -7,12 +7,19 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Offers;
+using LauncherLess.Desktop.ViewModels;
 using Forms = System.Windows.Forms;
 
 namespace LauncherLess.Desktop;
 
 public partial class MainWindow
 {
+    private void OfferStoreShelf_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: OfferStoreShelf shelf })
+            shelf.SetWidth(e.NewSize.Width);
+    }
+
     private readonly OffersCacheStore _offersCache;
     private readonly OfferPriceWatchService _offerPriceWatch;
 

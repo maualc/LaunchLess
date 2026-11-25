@@ -443,6 +443,21 @@ internal static partial class Program
         shelf.SetOffers(shelfOffers.Take(2));
         Check(shelf.Items.Count == 1 && shelf.PageCount == 1 && !shelf.NextPageCommand.CanExecute(null),
             "Una sección incompleta muestra únicamente juegos reales y limita la paginación");
+
+        var storeShelf = new LauncherLess.Desktop.ViewModels.OfferStoreShelf("GOG.com");
+        storeShelf.SetOffers(shelfOffers.Take(7).ToArray());
+        storeShelf.SetWidth(1000);
+        Check(storeShelf.Items.SequenceEqual(shelfOffers.Take(4)) && !storeShelf.HasPrevious && storeShelf.HasNext,
+            "La fila por tienda muestra cuatro tarjetas completas y solo permite avanzar");
+        storeShelf.NextCommand.Execute(null);
+        Check(storeShelf.Items.SequenceEqual(shelfOffers.Skip(4).Take(3)) && storeShelf.HasPrevious && !storeShelf.HasNext,
+            "La última página de tienda muestra las ofertas restantes y solo permite retroceder");
+        storeShelf.SetWidth(750);
+        Check(storeShelf.Items.SequenceEqual(shelfOffers.Skip(3).Take(3)) && storeShelf.HasNext,
+            "La fila por tienda conserva el juego visible al reducir el ancho");
+        storeShelf.PreviousCommand.Execute(null);
+        Check(storeShelf.Items.SequenceEqual(shelfOffers.Take(3)) && !storeShelf.HasPrevious,
+            "La flecha izquierda vuelve al inicio de la fila");
     }
 
     private static void RunControllerStoreBannerSelectionChecks()

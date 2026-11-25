@@ -781,6 +781,54 @@
         </Grid>
       </Border>
     </DataTemplate>
+    <DataTemplate x:Key="OfferStoreCardTemplate">
+      <Border Margin="4,0" CornerRadius="5" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}"
+              Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
+        <Grid Height="156">
+          <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="640" Stretch="UniformToFill"
+                                    Sources="{Binding HeroImageSources}" AllowUpscaling="True" />
+          <Border VerticalAlignment="Bottom" Padding="10,18,10,8">
+            <Border.Background>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#00000000" Offset="0" />
+                <GradientStop Color="#F2000000" Offset="0.46" />
+                <GradientStop Color="#FF000000" Offset="1" />
+              </LinearGradientBrush>
+            </Border.Background>
+            <StackPanel>
+              <TextBlock Text="{Binding Offer.Title}" Foreground="White" FontWeight="SemiBold" FontSize="14"
+                         TextTrimming="CharacterEllipsis" ToolTip="{Binding Offer.Title}" />
+              <StackPanel Orientation="Horizontal" Margin="0,3,0,5">
+                <TextBlock Text="{Binding Offer.CardPriceLabel}" Foreground="White" FontWeight="Bold" />
+                <TextBlock Text="{Binding DiscountLabel}" Foreground="#A6E3A1" FontWeight="Bold" Margin="8,0,0,0" />
+                <TextBlock Text="{Binding Offer.OriginalPriceLabel}" Foreground="#D0D0D0" TextDecorations="Strikethrough" Margin="8,0,0,0" />
+              </StackPanel>
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OfferCardActions}" HorizontalAlignment="Left" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+    </DataTemplate>
+    <DataTemplate x:Key="OfferStoreShelfTemplate">
+      <StackPanel Margin="0,0,0,24">
+        <TextBlock Text="{Binding Store}" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,10" />
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="*" /><ColumnDefinition Width="32" /></Grid.ColumnDefinitions>
+          <Button Command="{Binding PreviousCommand}" Visibility="{Binding HasPrevious, Converter={StaticResource BooleanToVisibility}}"
+                  Content="‹" Style="{StaticResource SecondaryButton}" Padding="0" Height="36" VerticalAlignment="Center"
+                  AutomationProperties.Name="{loc:Loc Key=T_351a7caf7cb7e45e04ba}" />
+          <ItemsControl Grid.Column="1" ItemsSource="{Binding Items}" ItemTemplate="{StaticResource OfferStoreCardTemplate}"
+                        SizeChanged="OfferStoreShelf_SizeChanged">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><UniformGrid Rows="1" Columns="{Binding Columns}" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+          <Button Grid.Column="2" Command="{Binding NextCommand}" Visibility="{Binding HasNext, Converter={StaticResource BooleanToVisibility}}"
+                  Content="›" Style="{StaticResource SecondaryButton}" Padding="0" Height="36" VerticalAlignment="Center"
+                  AutomationProperties.Name="{loc:Loc Key=T_99beaf8b25e6defba752}" />
+        </Grid>
+      </StackPanel>
+    </DataTemplate>
     <DataTemplate x:Key="OfferEditorialSectionTemplate">
       <Grid Margin="0,0,0,27" Visibility="{Binding HasItems, Converter={StaticResource BooleanToVisibility}}">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -4251,6 +4299,7 @@
                     </ListBox>
                   </StackPanel>
                   <ContentControl Content="{Binding PopularOfferShelf}" ContentTemplate="{StaticResource OfferEditorialSectionTemplate}" />
+                  <ItemsControl ItemsSource="{Binding OfferStoreShelves}" ItemTemplate="{StaticResource OfferStoreShelfTemplate}" />
                   <ContentControl Content="{Binding HighDiscountOfferShelf}" ContentTemplate="{StaticResource OfferEditorialSectionTemplate}" />
                   <ContentControl Content="{Binding FreeOfferShelf}" ContentTemplate="{StaticResource OfferEditorialSectionTemplate}" />
                 </StackPanel>

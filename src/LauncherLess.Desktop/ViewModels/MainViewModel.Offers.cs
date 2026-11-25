@@ -53,6 +53,7 @@ public sealed partial class MainViewModel
     public OfferEditorialShelf PopularOfferShelf { get; private set; } = null!;
     public OfferEditorialShelf HighDiscountOfferShelf { get; private set; } = null!;
     public OfferEditorialShelf FreeOfferShelf { get; private set; } = null!;
+    public IReadOnlyList<OfferStoreShelf> OfferStoreShelves { get; private set; } = [];
     public OfferListing? SelectedFeaturedOffer
     {
         get => _selectedFeaturedOffer;
@@ -783,6 +784,18 @@ public sealed partial class MainViewModel
             cancellationToken.ThrowIfCancellationRequested();
             if (_disposed) return;
             _filteredOfferMatches = matches;
+            var existingShelves = OfferStoreShelves.ToDictionary(shelf => shelf.Store, StringComparer.OrdinalIgnoreCase);
+            OfferStoreShelves = (query.Length == 0 ? matches : [])
+                .Where(listing => !IsKeyGiveaway(listing.Offer))
+                .GroupBy(listing => listing.Offer.Store.Trim(), StringComparer.OrdinalIgnoreCase)
+                .OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase)
+                .Select(group =>
+                {
+                    var shelf = existingShelves.GetValueOrDefault(group.Key) ?? new OfferStoreShelf(group.Key);
+                    shelf.SetOffers(group.DistinctBy(listing => listing.EditorialIdentityKey, StringComparer.OrdinalIgnoreCase).ToArray());
+                    return shelf;
+                }).ToArray();
+            OnPropertyChanged(nameof(OfferStoreShelves));
             FilteredOfferListings = new ListCollectionView(matches);
             OnPropertyChanged(nameof(FilteredOfferListings));
             if (resetPage) _offerPage = 1;
@@ -795,6 +808,11 @@ public sealed partial class MainViewModel
                 OffersStatus = error.Message;
         }
     }
+
+    private static bool IsKeyGiveaway(GameOffer offer) =>
+        offer.Kind == GameOfferKind.Giveaway
+        && (offer.AccessType == OfferAccessType.Key
+            || offer.Title.Contains("key giveaway", StringComparison.OrdinalIgnoreCase));
 
     private static bool IsSupportedOfferDestination(GameOffer offer) =>
         !string.Equals(offer.Store, "Fanatical", StringComparison.OrdinalIgnoreCase)
@@ -945,7 +963,9 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
     public string DiscountLabel => LocalizationService.Translate(Offer.Kind == GameOfferKind.Giveaway
         ? "GRATIS"
         : Offer.DiscountPercent is { } discount ? $"-{discount}%" : string.Empty);
-    public string OfferActionLabel => LocalizationService.Translate(Offer.IsComingSoon || Offer.IsUpcoming && Offer.EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway ? "Próximamente" : "Ver");
+    public string OfferActionLabel => Offer.IsComingSoon || Offer.IsUpcoming && Offer.EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
+        ? LocalizationService.Translate("Próximamente")
+        : LocalizationService.TranslateKey("OfferActionView");
     public bool CanWatchPrice => Offer.Provider == "IsThereAnyDeal" && Guid.TryParse(Offer.CanonicalGameId, out _);
     public bool CanLinkToGame => Offer.Provider == "IsThereAnyDeal" && Guid.TryParse(Offer.OfferId, out _);
     public long? LinkedGameId => _linkedGameId;
@@ -970,6 +990,56 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
     public event PropertyChangedEventHandler? PropertyChanged;
 
     internal void RefreshLocalization() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+}
+
+public sealed class OfferStoreShelf : INotifyPropertyChanged
+{
+    private OfferListing[] _offers = [];
+    private int _start;
+    private int _pageSize = 1;
+
+    public OfferStoreShelf(string store)
+    {
+        Store = store;
+        PreviousCommand = new RelayCommand(() => Move(-_pageSize), () => HasPrevious);
+        NextCommand = new RelayCommand(() => Move(_pageSize), () => HasNext);
+    }
+
+    public string Store { get; }
+    public ResettableObservableCollection<OfferListing> Items { get; } = [];
+    public int Columns => _pageSize;
+    public bool HasPrevious => _start > 0;
+    public bool HasNext => _start + _pageSize < _offers.Length;
+    public RelayCommand PreviousCommand { get; }
+    public RelayCommand NextCommand { get; }
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    internal void SetOffers(OfferListing[] offers)
+    {
+        if (_offers.SequenceEqual(offers)) return;
+        _offers = offers;
+        Move(0);
+    }
+
+    internal void SetWidth(double width)
+    {
+        var pageSize = Math.Max(1, (int)(width / 248));
+        if (_pageSize == pageSize) return;
+        _pageSize = pageSize;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Columns)));
+        Move(0);
+    }
+
+    private void Move(int offset)
+    {
+        var lastPageStart = Math.Max(0, _offers.Length - 1) / _pageSize * _pageSize;
+        _start = Math.Clamp((_start + offset) / _pageSize * _pageSize, 0, lastPageStart);
+        Items.ReplaceWith(_offers.Skip(_start).Take(_pageSize));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasPrevious)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNext)));
+        PreviousCommand.NotifyCanExecuteChanged();
+        NextCommand.NotifyCanExecuteChanged();
+    }
 }
 
 public sealed class OfferEditorialShelf : INotifyPropertyChanged

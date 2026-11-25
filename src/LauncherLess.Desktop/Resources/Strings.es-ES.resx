@@ -5423,4 +5423,5 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="OfferFeaturedUpdating" xml:space="preserve"><value>Buscando ofertas recientes…</value></data>
   <data name="OfferFeaturedStale" xml:space="preserve"><value>El catálogo guardado está desactualizado. Actualiza las ofertas para cargar el carrusel.</value></data>
   <data name="OfferFeaturedEmpty" xml:space="preserve"><value>No hay ofertas destacadas para la selección actual.</value></data>
+  <data name="OfferActionView" xml:space="preserve"><value>Ver</value></data>
 </root>
