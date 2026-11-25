@@ -49,6 +49,12 @@ internal static partial class Program
         var sample = new GameAchievement("a", "Achievement", "Description", null, true, DateTimeOffset.UtcNow, false, Tier: "Gold");
         foreach (var (rarity, expected) in new (double?, string)[] { (0, "Gold"), (4.999, "Gold"), (5, "Silver"), (24.999, "Silver"), (25, "Bronze"), (100, "Bronze"), (null, ""), (-1, ""), (101, ""), (double.NaN, "") })
             Check(ConsoleTrophies.Grade(sample with { RarityPercent = rarity }) == expected, $"Percentage classification: {rarity} -> {expected}");
+        Check(ConsoleTrophies.GradeSummary(sample with { RarityPercent = 4.5 }) == $"{ConsoleTrophies.GradeLabel("Gold")} · {4.5:0.#}%",
+            "GradeSummary combines grade and rarity percentage");
+        Check(ConsoleTrophies.GradeSummary(sample with { RarityPercent = null }) == "",
+            "GradeSummary omits missing grade and rarity without dangling separators");
+        Check(ConsoleTrophies.GradeSummary(sample with { Provider = "Epic", Tier = "Gold", RarityPercent = null }) == ConsoleTrophies.GradeLabel("Gold"),
+            "GradeSummary keeps Epic official tier when rarity percentage is missing");
         foreach (var count in new[] { 0, 1, 8, 9, 20, 21, 32, 33 })
         {
             var pages = Enumerable.Range(0, ConsoleTrophies.PageCount(count)).SelectMany(page => Enumerable.Range(0, count).Skip(ConsoleTrophies.PageOffset(page)).Take(ConsoleTrophies.PageSize(page))).ToArray();
@@ -315,6 +321,63 @@ internal static partial class Program
                 }
                 Capture($"game-achievements-focus-{size.Width}");
             }
+            {
+                list = Find<ListBox>().Single(box => box.ItemsSource == vm.VisibleAchievements);
+                var unlockedIndex = Enumerable.Range(0, list.Items.Count).First(i => ((GameAchievement)list.Items[i]).RarityPercent is >= 0 and <= 100);
+                list.SelectedIndex = unlockedIndex;
+                list.UpdateLayout();
+                var unlockedItem = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(unlockedIndex);
+                var unlockedAchievement = (GameAchievement)list.Items[unlockedIndex];
+                unlockedItem.Focus();
+                Call("Input", ControllerAction.Confirm);
+                var gameDetailOverlay = Find<Grid>().Single(grid => Equals(grid.Tag, "rare-trophy-detail"));
+                var overlayTexts = ControllerDescendants(gameDetailOverlay).OfType<TextBlock>().Select(text => text.Text).ToArray();
+                Check(overlayTexts.Contains(unlockedAchievement.Name)
+                    && overlayTexts.Any(text => text.Contains(unlockedAchievement.Description))
+                    && overlayTexts.Any(text => text.Contains(ConsoleTrophies.GradeSummary(unlockedAchievement))),
+                    "Confirming an achievement in the game list opens its detail overlay");
+                Call("Input", ControllerAction.Back);
+                await WaitUntilAsync(() => Task.FromResult(!Find<Grid>().Any(grid => Equals(grid.Tag, "rare-trophy-detail"))), TimeSpan.FromSeconds(2));
+                Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, unlockedItem),
+                    "Closing a game achievement detail restores focus to that achievement row");
+
+                var noRarityIndex = Enumerable.Range(0, list.Items.Count).First(i => ((GameAchievement)list.Items[i]).RarityPercent is null);
+                list.SelectedIndex = noRarityIndex;
+                list.UpdateLayout();
+                var noRarityItem = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(noRarityIndex);
+                var noRarityAchievement = (GameAchievement)list.Items[noRarityIndex];
+                noRarityItem.Focus();
+                var keySource = System.Windows.PresentationSource.FromVisual(window)!;
+                var enterKey = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, keySource, 0, System.Windows.Input.Key.Return)
+                { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
+                typeof(ControllerWindow).GetMethod("KeyInput", flags)!.Invoke(window, [window, enterKey]);
+                var noRarityOverlay = Find<Grid>().Single(grid => Equals(grid.Tag, "rare-trophy-detail"));
+                var noRarityTexts = ControllerDescendants(noRarityOverlay).OfType<TextBlock>().Select(text => text.Text).ToArray();
+                Check(enterKey.Handled && noRarityTexts.Contains(noRarityAchievement.Name) && noRarityTexts.All(text => !text.Contains("· %")),
+                    "Pressing Enter on an achievement without rarity opens its detail cleanly");
+                var escKey = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, keySource, 0, System.Windows.Input.Key.Escape)
+                { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
+                typeof(ControllerWindow).GetMethod("KeyInput", flags)!.Invoke(window, [window, escKey]);
+                await WaitUntilAsync(() => Task.FromResult(!Find<Grid>().Any(grid => Equals(grid.Tag, "rare-trophy-detail"))), TimeSpan.FromSeconds(2));
+                Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, noRarityItem),
+                    "Closing with Escape restores focus to the achievement row");
+
+                var mouseTarget = unlockedItem;
+                mouseTarget.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left)
+                { RoutedEvent = System.Windows.Input.Mouse.PreviewMouseDownEvent });
+                mouseTarget.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left)
+                { RoutedEvent = System.Windows.Input.Mouse.PreviewMouseUpEvent });
+                var clickedOverlay = Find<Grid>().Single(grid => Equals(grid.Tag, "rare-trophy-detail"));
+                Check(ControllerDescendants(clickedOverlay).OfType<TextBlock>().Any(text => text.Text == unlockedAchievement.Name),
+                    "Clicking an achievement row with the mouse opens its detail overlay");
+                clickedOverlay.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left)
+                { RoutedEvent = System.Windows.Input.Mouse.MouseDownEvent });
+                clickedOverlay.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left)
+                { RoutedEvent = System.Windows.Input.Mouse.MouseUpEvent });
+                await WaitUntilAsync(() => Task.FromResult(!Find<Grid>().Any(grid => Equals(grid.Tag, "rare-trophy-detail"))), TimeSpan.FromSeconds(2));
+                Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, mouseTarget),
+                    "Clicking the detail overlay closes it and restores row focus");
+            }
             var transitionSurface = (UIElement)typeof(ControllerWindow).GetField("_contentHost", flags)!.GetValue(window)!;
             Call("Back");
             await Task.Delay(35);
@@ -329,8 +392,24 @@ internal static partial class Program
             Check((int)typeof(ControllerWindow).GetField("_screenTransitionGeneration", flags)!.GetValue(window)! == transitionGeneration
                 && !transitionSurface.HasAnimatedProperties && transitionSurface.Opacity == 1,
                 "Refreshing the same screen does not restart its transition or flash");
-            GameGrid().Children.OfType<Button>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            GameGrid().Children.OfType<Button>().Skip(1).First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(600);
+            {
+                var lockedList = Find<ListBox>().Single(box => box.ItemsSource == vm.VisibleAchievements);
+                var lockedIndex = Enumerable.Range(0, lockedList.Items.Count).First(i => !((GameAchievement)lockedList.Items[i]).IsUnlocked);
+                lockedList.SelectedIndex = lockedIndex;
+                lockedList.UpdateLayout();
+                var lockedItem = (ListBoxItem)lockedList.ItemContainerGenerator.ContainerFromIndex(lockedIndex);
+                var lockedAchievement = (GameAchievement)lockedList.Items[lockedIndex];
+                lockedItem.Focus();
+                Call("Input", ControllerAction.Confirm);
+                var lockedOverlay = Find<Grid>().Single(grid => Equals(grid.Tag, "rare-trophy-detail"));
+                var lockedTexts = ControllerDescendants(lockedOverlay).OfType<TextBlock>().Select(text => text.Text).ToArray();
+                Check(lockedTexts.Contains(lockedAchievement.Name) && lockedTexts.Contains(lockedAchievement.StateLabel),
+                    "Locked achievements also open details and display their locked state");
+                Call("Back");
+                await WaitUntilAsync(() => Task.FromResult(!Find<Grid>().Any(grid => Equals(grid.Tag, "rare-trophy-detail"))), TimeSpan.FromSeconds(2));
+            }
             typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, true);
             Call("Back"); await Task.Delay(150);
             Check(((FrameworkElement)typeof(ControllerWindow).GetField("_headerNavigationBar", flags)!.GetValue(window)!).IsVisible

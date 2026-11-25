@@ -273,7 +273,7 @@ public sealed partial class ControllerWindow : Window
                 if (_achievementPage && args.TargetObject is FrameworkElement target)
                 {
                     args.Handled = true;
-                    BringConsoleFocusIntoView(target);
+                    if (_modal is null) BringConsoleFocusIntoView(target);
                 }
             }), true);
         _bodyScroll.ScrollChanged += (_, args) =>
@@ -296,7 +296,7 @@ public sealed partial class ControllerWindow : Window
             {
                 if (!_achievementPage || args.TargetObject is not FrameworkElement target) return;
                 args.Handled = true;
-                BringConsoleFocusIntoView(target);
+                if (_modal is null) BringConsoleFocusIntoView(target);
             }), true);
         _contentHost.Children.Add(_achievementSurface);
         _contentHost.Children.Add(_bodyScroll); InitializeControllerStoreSurface(); InitializeControllerBrowserSurface(); _contentHost.Children.Add(_browserRoot); _shell.Children.Add(_contentHost);
@@ -1945,7 +1945,7 @@ public sealed partial class ControllerWindow : Window
             else if (e.Key is not (Key.Tab or Key.Return or Key.Space or Key.Left or Key.Right or Key.Up or Key.Down)) e.Handled = true;
             return;
         }
-        if (_modal?.Tag is "rare-trophy-detail" && e.Key is Key.Escape or Key.Return or Key.Space)
+        if (_modal?.Tag is "rare-trophy-detail" && e.Key is Key.Escape or Key.Back or Key.Return or Key.Space)
         {
             CloseRareTrophy();
             e.Handled = true;
@@ -1966,6 +1966,12 @@ public sealed partial class ControllerWindow : Window
             && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement shot && OpenScreenshotFromCard(shot))
         { e.Handled = true; return; }
         if (_searchOpen && HandleInlineSearchKey(e)) return;
+        if (_achievementPage && _modal is null && e.Key is Key.Return or Key.Space
+            && TryOpenAchievementDetail(System.Windows.Input.Keyboard.FocusedElement as FrameworkElement))
+        {
+            e.Handled = true;
+            return;
+        }
         if (_achievementPage && _modal is null && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
             Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down,
@@ -2190,6 +2196,7 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Confirm)
         {
             if (_modal is null && focused is not null && OpenScreenshotFromCard(focused)) return;
+            if (_modal is null && TryOpenAchievementDetail(focused)) return;
             if (focused is Button { Tag: "console-play" } && !physicalConfirm) return;
             if (focused is Button button && button.IsEnabled) button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             else if (focused is CheckBox check) { check.IsChecked = !check.IsChecked; check.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }

@@ -186,12 +186,50 @@ public sealed partial class ControllerWindow
         return root;
     }
 
+    private static ListBoxItem? ParentListItem(DependencyObject? element)
+    {
+        for (var current = element; current is not null;
+             current = current is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current))
+            if (current is ListBoxItem item) return item;
+        return null;
+    }
+
+    private bool TryOpenAchievementDetail(FrameworkElement? focused)
+    {
+        if (!_achievementPage || _modal is not null || _detail is not { } game) return false;
+        if (_achievementListScroll.Content is not ListBox list) return false;
+        var item = ParentListItem(focused);
+        if (item is not null)
+        {
+            if (!ReferenceEquals(ItemsControl.ItemsControlFromItemContainer(item), list)) return false;
+        }
+        else if (ReferenceEquals(focused, list) && list.SelectedItem is not null)
+        {
+            list.UpdateLayout();
+            item = list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem) as ListBoxItem;
+        }
+        if (item is null) return false;
+        var achievement = item.Content as GameAchievement ?? item.DataContext as GameAchievement;
+        if (achievement is null) return false;
+        list.SelectedItem = achievement;
+        item.Focus();
+        PlayConsoleSound(Services.Media.UiSound.Confirm);
+        ShowRareTrophy(game.Title, achievement, item);
+        return true;
+    }
+
     private void ShowRareTrophy(string gameTitle, GameAchievement achievement, IInputElement? origin = null)
     {
         Dismiss();
         _rareTrophyClosing = false;
-        _returnFocus = System.Windows.Input.Keyboard.FocusedElement ?? origin;
-        var content = new StackPanel { MaxWidth = 760, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        _returnFocus = origin ?? System.Windows.Input.Keyboard.FocusedElement;
+        var content = new StackPanel
+        {
+            MaxWidth = 760,
+            Margin = new Thickness(40, 24, 40, 24),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
         content.Children.Add(TrophyArtwork(achievement, 128));
         void Line(string value, int size, bool muted = false)
         {
@@ -201,12 +239,32 @@ public sealed partial class ControllerWindow
             content.Children.Add(text);
         }
         Line(achievement.Name, 30);
-        Line(gameTitle + " · " + achievement.Provider, 18, true);
-        Line(achievement.Description, 21);
-        Line(ConsoleTrophies.GradeLabel(ConsoleTrophies.Grade(achievement)) + $" · {achievement.RarityPercent:0.#}%", 19);
-        if (achievement.UnlockedAtUtc is { } date)
+        Line(string.IsNullOrWhiteSpace(achievement.Provider) ? gameTitle : gameTitle + " · " + achievement.Provider, 18, true);
+        if (!string.IsNullOrWhiteSpace(achievement.Description))
+            Line(achievement.Description, 21);
+        var gradeSummary = ConsoleTrophies.GradeSummary(achievement);
+        if (gradeSummary.Length > 0)
+            Line(gradeSummary, 19);
+        if (achievement.IsUnlocked && achievement.UnlockedAtUtc is { } date)
             Line(LocalizationService.Translate("Conseguido") + " " + date.ToLocalTime().ToString("g", CultureInfo.CurrentCulture), 18, true);
+        else if (!string.IsNullOrWhiteSpace(achievement.StateLabel))
+        {
+            var status = !achievement.IsUnlocked && achievement.ProgressValue is { } current && achievement.ProgressTarget is > 0
+                ? $"{achievement.StateLabel} · {current:N0} / {achievement.ProgressTarget.Value:N0}"
+                : achievement.StateLabel;
+            Line(status, 18, true);
+        }
         var scrim = new Grid { Background = new SolidColorBrush(Color.FromArgb(235, 0, 0, 0)), Tag = "rare-trophy-detail", Focusable = true };
+        AutomationProperties.SetName(scrim, achievement.Name);
+        var scrimPressed = false;
+        scrim.MouseLeftButtonDown += (_, e) => { scrimPressed = true; e.Handled = true; };
+        scrim.MouseLeftButtonUp += (_, e) =>
+        {
+            if (!scrimPressed) return;
+            scrimPressed = false;
+            CloseRareTrophy();
+            e.Handled = true;
+        };
         var backHint = new StackPanel
         {
             Tag = "rare-trophy-back-hint", Orientation = Orientation.Horizontal,

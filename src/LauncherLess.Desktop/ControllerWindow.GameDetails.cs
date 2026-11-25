@@ -1149,6 +1149,16 @@ public sealed partial class ControllerWindow
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleAchievementList(list, UsesModernConsolePresentation);
         AutomationProperties.SetName(list, LocalizationService.Translate("Lista de logros"));
+        ListBoxItem? pressedAchievementItem = null;
+        list.PreviewMouseLeftButtonDown += (_, e) => pressedAchievementItem = ParentListItem(e.OriginalSource as DependencyObject);
+        list.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            var releasedItem = ParentListItem(e.OriginalSource as DependencyObject);
+            var pressed = pressedAchievementItem;
+            pressedAchievementItem = null;
+            if (releasedItem is null || !ReferenceEquals(releasedItem, pressed) || _modal is not null) return;
+            if (TryOpenAchievementDetail(releasedItem)) e.Handled = true;
+        };
         NotifyCollectionChangedEventHandler visibleChanged = (_, _) => ScheduleAccessibilityAppearance();
         _vm.VisibleAchievements.CollectionChanged += visibleChanged;
         _unwire.Add(() => _vm.VisibleAchievements.CollectionChanged -= visibleChanged);
