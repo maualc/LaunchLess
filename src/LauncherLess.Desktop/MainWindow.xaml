@@ -148,38 +148,6 @@
         </Setter.Value>
       </Setter>
     </Style>
-    <Style x:Key="RecommendationCardButton" TargetType="Button">
-      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Padding" Value="8" />
-      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-      <Setter Property="VerticalContentAlignment" Value="Top" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="CardSurface" Background="{TemplateBinding Background}"
-                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                    CornerRadius="8" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="CardSurface" Property="Background" Value="{DynamicResource HoverBrush}" />
-                <Setter TargetName="CardSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-              </Trigger>
-              <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="CardSurface" Property="Background" Value="{DynamicResource SelectedBrush}" />
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
     <Style x:Key="ProfileAvatarButton" TargetType="Button">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
@@ -1840,76 +1808,6 @@
                             <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataRatings, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
 
                           </Grid>
-                        </Expander>
-                        <Expander x:Name="DesktopGameRecommendationsExpander" Header="{loc:Loc Key=DesktopGameRecommendations}" Margin="0,12,0,0">
-                          <StackPanel>
-                            <ItemsControl ItemsSource="{Binding DataContext.SimilarGames, RelativeSource={RelativeSource AncestorType=Window}}">
-                              <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                  <WrapPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                              </ItemsControl.ItemsPanel>
-                              <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type models:SimilarGameRecommendation}">
-                                  <Button Style="{StaticResource RecommendationCardButton}" Tag="{Binding Game}" Click="SimilarGame_Click"
-                                          Width="156" Margin="0,0,12,12" ToolTip="{Binding Reason}"
-                                          AutomationProperties.Name="{Binding Game.Title}">
-                                    <StackPanel>
-                                      <Border Height="196" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource RaisedBrush}">
-                                        <Grid>
-                                          <TextBlock Text="{Binding Game.Initials}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                     Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="22" />
-                                          <Image Source="{Binding Game.ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=240}"
-                                                 Stretch="UniformToFill" />
-                                        </Grid>
-                                      </Border>
-                                      <DockPanel LastChildFill="True" Margin="0,8,0,0">
-                                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding StoreIcons}" Margin="6,0,0,0"
-                                                      VerticalAlignment="Center" Focusable="False"
-                                                      Visibility="{Binding HasStoreIcons, Converter={StaticResource BooleanToVisibility}}">
-                                          <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                          </ItemsControl.ItemsPanel>
-                                          <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                              <Path Data="{Binding Converter={StaticResource FriendProviderLogo}}" Width="13" Height="13"
-                                                    Stretch="Uniform" Margin="4,0,0,0" Fill="{DynamicResource MutedBrush}" ToolTip="{Binding}" />
-                                            </DataTemplate>
-                                          </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Game.SourcesLabel}" FontSize="10.5"
-                                                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="6,0,0,0"
-                                                   Visibility="{Binding HasStoreIcons, Converter={StaticResource InverseBooleanToVisibility}}" />
-                                        <TextBlock Text="{Binding Game.Title}" FontSize="13" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"
-                                                   VerticalAlignment="Center" />
-                                      </DockPanel>
-                                      <ItemsControl ItemsSource="{Binding DisplayGenres}" Margin="0,6,0,0" Focusable="False"
-                                                    Visibility="{Binding HasMatchedGenres, Converter={StaticResource BooleanToVisibility}}">
-                                        <ItemsControl.ItemsPanel>
-                                          <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                          <DataTemplate>
-                                            <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
-                                                    BorderThickness="1" CornerRadius="4" Padding="5,2" Margin="0,0,4,4">
-                                              <TextBlock Text="{Binding}" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" />
-                                            </Border>
-                                          </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                      </ItemsControl>
-                                      <TextBlock Text="{Binding Reason}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
-                                                 FontSize="11" Margin="0,5,0,0"
-                                                 Visibility="{Binding HasMatchedGenres, Converter={StaticResource InverseBooleanToVisibility}}" />
-                                    </StackPanel>
-                                  </Button>
-                                </DataTemplate>
-                              </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="{loc:Loc Key=SimilarGamesEmpty}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
-                                       Margin="0,6,0,0"
-                                       Visibility="{Binding DataContext.SimilarGames.Count, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" />
-                          </StackPanel>
                         </Expander>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Margin="20,0,0,0" Loaded="DesktopGameSidebar_Loaded" Unloaded="DesktopGameSidebar_Unloaded">

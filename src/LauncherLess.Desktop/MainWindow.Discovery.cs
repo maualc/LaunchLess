@@ -53,12 +53,6 @@ public partial class MainWindow
             _viewModel.SelectLibraryGameCommand.Execute(target);
     }
 
-    private void SimilarGame_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is System.Windows.Controls.Button { Tag: Game game })
-            _viewModel.SelectLibraryGameCommand.Execute(_viewModel.FindLibraryGame(game.Id) ?? game);
-    }
-
     private void NewsFeedSettingsPanel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is true && IsLoaded) RefreshDesktopNewsFeeds();

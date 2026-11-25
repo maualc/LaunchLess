@@ -75,6 +75,11 @@ internal static partial class Program
             vm.SelectLibraryGameCommand.Execute(vm.Games.Single());
             window.UpdateLayout();
             var content = (ContentControl)window.FindName("SelectedGameContent");
+            var expanders = VisualDescendants<Expander>(content).ToArray();
+            Check(expanders.Any(expander => Equals(expander.Header, LocalizationService.TranslateKey("DesktopGameDetails")))
+                && expanders.All(expander => expander.Name != "DesktopGameRecommendationsExpander"
+                    && !Equals(expander.Header, LocalizationService.TranslateKey("DesktopGameRecommendations"))),
+                "Desktop game details retain the Details expander without Recommendations");
             await WaitUntilAsync(() =>
             {
                 window.UpdateLayout();
