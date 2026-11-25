@@ -257,7 +257,9 @@ public partial class MainWindow
             .FirstOrDefault();
         if (game is null || game.IsHidden || copy is null)
         {
-            _viewModel.SetStatusMessage(LocalizationService.Translate("No available copy"));
+            var message = LocalizationService.Translate("No available copy");
+            _viewModel.SetStatusMessage(message);
+            ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"), message);
             return;
         }
 

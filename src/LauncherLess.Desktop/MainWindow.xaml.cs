@@ -2100,7 +2100,9 @@ public partial class MainWindow : Window
             .FirstOrDefault();
         if (current is null || copy is null)
         {
-            _viewModel.SetStatusMessage(LocalizationService.Translate("No available copy"));
+            var message = LocalizationService.Translate("No available copy");
+            _viewModel.SetStatusMessage(message);
+            ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"), message);
             return;
         }
         _viewModel.SelectedGame = current;

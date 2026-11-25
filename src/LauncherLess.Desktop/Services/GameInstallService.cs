@@ -1,5 +1,4 @@
 using LauncherLess.Desktop.Models;
-using Microsoft.Win32;
 using System.Diagnostics;
 using System.Globalization;
 using LauncherLess.Desktop.Services.Downloads;
@@ -7,9 +6,11 @@ using LauncherLess.Desktop.Services.Downloads;
 namespace LauncherLess.Desktop.Services;
 
 public sealed record GameInstallCapability(bool Available, string Label, string Reason, Uri? Target, bool IsInstallRequest,
-    bool OpensStorePage = false, string ActionId = "unavailable", string Destination = "none", string? RequiredFile = null);
+    bool OpensStorePage = false, string ActionId = "unavailable", string Destination = "none", string? RequiredFile = null,
+    string? MissingClientStore = null);
 
-public sealed record LibraryCoverAction(string Kind, string Label, Uri? Target = null, string? Provider = null);
+public sealed record LibraryCoverAction(string Kind, string Label, Uri? Target = null, string? Provider = null,
+    string? MissingClientStore = null);
 
 public interface IGameInstallEnvironment
 {
@@ -39,9 +40,13 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
 
         if (copy.Store == "Steam" && uint.TryParse(copy.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) && appId > 0)
         {
-            if (!OwnershipCannotBeInstalled(copy.OwnershipStatus) && _environment.IsProtocolAvailable("steam"))
-                return new("external", "Install in Steam", new Uri($"steam://install/{appId}"));
-            return new("external", "Open game in Steam", new Uri($"https://store.steampowered.com/app/{appId}/"));
+            if (!OwnershipCannotBeInstalled(copy.OwnershipStatus))
+            {
+                if (_environment.IsProtocolAvailable("steam"))
+                    return new("external", "Install in Steam", new Uri($"steam://install/{appId}"), Provider: "Steam");
+                return new("external", "Open game in Steam", new Uri($"https://store.steampowered.com/app/{appId}/"), Provider: "Steam", MissingClientStore: "Steam");
+            }
+            return new("external", "Open game in Steam", new Uri($"https://store.steampowered.com/app/{appId}/"), Provider: "Steam");
         }
 
         if (copy.Store == "GOG" && !string.IsNullOrWhiteSpace(copy.ExternalId) && Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var gog)
@@ -55,9 +60,13 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
         if (ClientInstallTarget(copy) is { } client)
         {
             if (!OwnershipCannotBeInstalled(copy.OwnershipStatus) && _environment.IsProtocolAvailable(client.Target.Scheme))
-                return new("external", client.Label, client.Target);
-            return new("client", "Open platform library", Provider: provider);
+                return new("external", client.Label, client.Target, Provider: provider);
+            var missing = !OwnershipCannotBeInstalled(copy.OwnershipStatus) && !_environment.IsProtocolAvailable(client.Target.Scheme)
+                ? copy.Store : null;
+            return new("client", "Open platform library", Provider: provider, MissingClientStore: missing);
         }
+        var epicClientMissing = copy.Store == "Epic" && copy.OwnershipStatus == "CurrentAccount"
+            && !_environment.IsProtocolAvailable("com.epicgames.launcher");
         var query = Uri.EscapeDataString(title);
         var search = provider switch
         {
@@ -67,8 +76,9 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
             "Ubisoft" or "Ubisoft Connect" => $"https://store.ubisoft.com/us/search?q={query}",
             _ => null
         };
-        return search is not null ? new("external", "Search for game", new Uri(search))
-            : new("client", "Open platform library", Provider: provider);
+        return search is not null
+            ? new("external", "Search for game", new Uri(search), Provider: provider, MissingClientStore: epicClientMissing ? "Epic" : null)
+            : new("client", "Open platform library", Provider: provider, MissingClientStore: epicClientMissing ? "Epic" : null);
     }
 
     public Task OpenLibraryCoverTargetAsync(LibraryCoverAction action, CancellationToken cancellationToken = default)
@@ -90,7 +100,7 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
                     return Unavailable("Jugar", "El identificador de Steam no es válido. Actualiza la biblioteca.");
                 return _environment.IsProtocolAvailable("steam")
                     ? new(true, "Jugar", "", new Uri($"steam://rungameid/{appId}"), false, ActionId: "launch.client", Destination: "Steam")
-                    : Unavailable("Jugar", "Instala o abre el cliente oficial de Steam para iniciar este juego.");
+                    : Unavailable("Jugar", "Instala o abre el cliente oficial de Steam para iniciar este juego.", missingClientStore: "Steam");
             }
             if (copy.Store == "Epic")
             {
@@ -98,13 +108,17 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
                     return Unavailable("Jugar", "La dirección de inicio de Epic no es válida. Actualiza la biblioteca.");
                 return _environment.IsProtocolAvailable("com.epicgames.launcher")
                     ? new(true, "Jugar", "", epicUri, false, ActionId: "launch.client", Destination: "Epic Games")
-                    : Unavailable("Jugar", "Instala o abre el cliente oficial de Epic Games para iniciar este juego.");
+                    : Unavailable("Jugar", "Instala o abre el cliente oficial de Epic Games para iniciar este juego.", missingClientStore: "Epic");
             }
             if (copy.Store == "GOG" && File.Exists(copy.LaunchTarget))
                 return new(true, "Jugar", "", null, false, ActionId: "launch.local", Destination: "GOG", RequiredFile: copy.LaunchTarget);
             if (copy.Store == "GOG" && Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var gogUri)
-                && gogUri.Scheme == "goggalaxy" && _environment.IsProtocolAvailable("goggalaxy"))
-                return new(true, "Abrir GOG", "", gogUri, false, ActionId: "open.client", Destination: "GOG Galaxy");
+                && gogUri.Scheme == "goggalaxy")
+            {
+                return _environment.IsProtocolAvailable("goggalaxy")
+                    ? new(true, "Abrir GOG", "", gogUri, false, ActionId: "open.client", Destination: "GOG Galaxy")
+                    : Unavailable("Abrir GOG", "Instala o abre el cliente oficial de GOG Galaxy para iniciar este juego.", missingClientStore: "GOG");
+            }
             if (copy.Store == "Emulador")
             {
                 if (!File.Exists(copy.ExternalId)) return Unavailable("Jugar", "No encuentro la ROM. Edita el juego para seleccionar su ubicación actual.", copy.ExternalId);
@@ -119,6 +133,8 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
             return new(true, "Abrir tienda", "", new Uri("https://www.gog.com/"), false, true, "open.store", "Web");
 
         var install = GetCapabilityAsync(copy).GetAwaiter().GetResult();
+        if (!install.Available)
+            return install with { ActionId = "unavailable", Destination = "none" };
         if (install.OpensStorePage)
             return install with { ActionId = "open.store", Destination = "Web" };
         if (install.IsInstallRequest)
@@ -130,9 +146,7 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
                 Destination = managedInstall ? "LauncherLess" : copy.Store
             };
         }
-        if (install.Available)
-            return install with { ActionId = "open.client", Destination = copy.Store };
-        return install with { ActionId = "unavailable", Destination = "none" };
+        return install with { ActionId = "open.client", Destination = copy.Store };
     }
 
     public Task<GameInstallCapability> GetCapabilityAsync(GameCopy copy, CancellationToken cancellationToken = default)
@@ -148,7 +162,7 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
             if (OwnershipCannotBeInstalled(copy.OwnershipStatus))
                 return Task.FromResult(new GameInstallCapability(true, "Abrir tienda", "No se ha confirmado que esta copia pertenezca a la cuenta conectada. Consulta la página del juego en Steam.", new Uri($"https://store.steampowered.com/app/{appId}/"), false, true));
             if (!_environment.IsProtocolAvailable("steam"))
-                return Task.FromResult(new GameInstallCapability(false, "Abrir Steam", "Instala o abre el cliente oficial de Steam para instalar este juego.", null, true));
+                return Task.FromResult(new GameInstallCapability(false, "Abrir Steam", "Instala o abre el cliente oficial de Steam para instalar este juego.", null, true, MissingClientStore: "Steam"));
             return Task.FromResult(new GameInstallCapability(true, "Instalar en Steam", "", new Uri($"steam://install/{appId}"), true));
         }
 
@@ -160,7 +174,7 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
             if (copy.OwnershipStatus != "CurrentAccount")
                 return Task.FromResult(new GameInstallCapability(true, "Abrir tienda", "No se ha confirmado que esta copia pertenezca a la cuenta conectada. Abre la tienda de Epic para revisar el juego.", new Uri("https://store.epicgames.com/"), false, true));
             if (!_environment.IsProtocolAvailable("com.epicgames.launcher"))
-                return Task.FromResult(new GameInstallCapability(false, "Abrir Epic", "Instala o abre Epic Games Launcher para instalar este juego.", null, true));
+                return Task.FromResult(new GameInstallCapability(false, "Abrir Epic", "Instala o abre Epic Games Launcher para instalar este juego.", null, true, MissingClientStore: "Epic"));
 
             if (!string.IsNullOrWhiteSpace(copy.ManagedBy))
                 return Task.FromResult(new GameInstallCapability(true, "Abrir Epic", "Esta copia se gestiona mediante " + copy.ManagedBy + ".", null, false));
@@ -180,8 +194,14 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
         if (copy.Store == "Amazon" && downloads is not null && copy.OwnershipStatus == "CurrentAccount")
             return Task.FromResult(new GameInstallCapability(true, "Descargar con LauncherLess", "", null, true));
 
-        if (ClientInstallTarget(copy) is { } client && _environment.IsProtocolAvailable(client.Target.Scheme))
-            return Task.FromResult(new GameInstallCapability(true, client.Label, "", client.Target, true));
+        if (ClientInstallTarget(copy) is { } client)
+        {
+            if (_environment.IsProtocolAvailable(client.Target.Scheme))
+                return Task.FromResult(new GameInstallCapability(true, client.Label, "", client.Target, true));
+            var displayName = ExternalClientAvailability.TryGetClientInfo(copy.Store)?.DisplayName ?? copy.DisplayLabel;
+            return Task.FromResult(new GameInstallCapability(false, client.Label,
+                $"Instala o abre el cliente oficial de {displayName} para iniciar o instalar el juego.", null, true, MissingClientStore: copy.Store));
+        }
 
         return Task.FromResult(new GameInstallCapability(false, "Abrir tienda", "Este origen instala el juego desde su cliente.", null, false));
     }
@@ -234,19 +254,15 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
         await _runner.OpenAsync(capability.Target, cancellationToken);
     }
 
-    private static GameInstallCapability Unavailable(string label, string reason, string? requiredFile = null) =>
-        new(false, label, reason, null, false, ActionId: "unavailable", Destination: "none", RequiredFile: requiredFile);
+    private static GameInstallCapability Unavailable(string label, string reason, string? requiredFile = null, string? missingClientStore = null) =>
+        new(false, label, reason, null, false, ActionId: "unavailable", Destination: "none", RequiredFile: requiredFile, MissingClientStore: missingClientStore);
 
     private static bool OwnershipCannotBeInstalled(string status) => status is "Missing" or "OtherAccount" or "Disconnected";
 }
 
 internal sealed class WindowsGameInstallEnvironment : IGameInstallEnvironment
 {
-    public bool IsProtocolAvailable(string scheme)
-    {
-        try { using var key = Registry.ClassesRoot.OpenSubKey(scheme); return key is not null; }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { return false; }
-    }
+    public bool IsProtocolAvailable(string scheme) => ExternalClientAvailability.IsProtocolClientInstalled(scheme);
 }
 
 internal sealed class WindowsGameInstallRunner : IGameInstallRunner

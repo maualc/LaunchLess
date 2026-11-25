@@ -121,5 +121,27 @@ internal static partial class Program
         vm.SelectedGameCopy = epic with { InstallState = "Installed", WorkingDirectory = library.Root };
         Check(!vm.IsEpicInstallAction && vm.SelectedLaunchLabel == LocalizationService.Translate("Jugar"),
             "Una copia Epic instalada ofrece jugar");
+
+        // Missing client: action remains clickable, exposes tooltip, and raises ActionWarningRequested with MissingClientStore
+        var steamGame = vm.Games.First(item => item.Copies.Any(copy => copy.Store == "Steam"));
+        var steamCopy = steamGame.Copies.First(copy => copy.Store == "Steam");
+        vm.SetGameInstallEnvironmentForTests(new FixtureInstallEnvironment(false));
+        vm.SelectedGame = steamGame;
+        vm.SelectedGameCopy = steamCopy;
+        ActionWarningEventArgs? warning = null;
+        EventHandler<ActionWarningEventArgs> onWarning = (_, args) => warning = args;
+        vm.ActionWarningRequested += onWarning;
+        try
+        {
+            Check(vm.LaunchGameCommand.CanExecute(null) && !string.IsNullOrWhiteSpace(vm.SelectedLaunchToolTip),
+                "Sin Steam instalado el botón principal sigue interactivo y expone el motivo en el tooltip");
+            await vm.LaunchGameCommand.ExecuteAsync();
+            Check(warning is { MissingClientStore: "Steam" } && !string.IsNullOrWhiteSpace(warning.Message),
+                "Pulsar el botón sin Steam instalado emite una advertencia dirigida al cliente ausente");
+        }
+        finally
+        {
+            vm.ActionWarningRequested -= onWarning;
+        }
     }
 }

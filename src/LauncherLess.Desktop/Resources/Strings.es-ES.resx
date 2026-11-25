@@ -5376,4 +5376,17 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="DeleteUserGameNotAllowed" xml:space="preserve"><value>Solo se pueden eliminar los juegos añadidos manualmente por el usuario.</value></data>
   <data name="DeleteUserGameRunning" xml:space="preserve"><value>Cierra el juego antes de eliminarlo.</value></data>
   <data name="DeleteUserGameDownloadActive" xml:space="preserve"><value>Resuelve o cancela la descarga activa antes de eliminar este juego.</value></data>
+  <data name="T_9a16a28e45fcd8b6c79a" xml:space="preserve"><value>Instala o abre el cliente oficial de Steam para iniciar este juego.</value></data>
+  <data name="T_b11c3461d8c36a83ad9c" xml:space="preserve"><value>Instala o abre el cliente oficial de Epic Games para iniciar este juego.</value></data>
+  <data name="T_d3bd3e12c21822edd36f" xml:space="preserve"><value>Instala o abre el cliente oficial de Epic Games para iniciar o instalar este juego.</value></data>
+  <data name="T_e7de333108571205ca2e" xml:space="preserve"><value>Instala o abre el cliente oficial de GOG Galaxy para iniciar este juego.</value></data>
+  <data name="ExternalClientMissingTitle" xml:space="preserve"><value>{0} no está instalado</value></data>
+  <data name="ExternalClientDownloadAction" xml:space="preserve"><value>Descargar {0}</value></data>
+  <data name="ExternalClientMissingDownloadPrompt" xml:space="preserve"><value>{0}
+
+¿Quieres abrir la página oficial de descarga de {1}?</value></data>
+  <data name="ExternalClientMissingCoverMessage" xml:space="preserve"><value>{0} no está instalado en este equipo, así que LauncherLess no puede iniciar la instalación automáticamente.</value></data>
+  <data name="ExternalClientLaunchUnavailableTitle" xml:space="preserve"><value>Acción no disponible</value></data>
+  <data name="ExternalClientUninstallUnavailableTitle" xml:space="preserve"><value>No se puede desinstalar</value></data>
+  <data name="ExternalClientDownloadOpenFailed" xml:space="preserve"><value>No se pudo abrir la página de descarga de {0}.</value></data>
 </root>

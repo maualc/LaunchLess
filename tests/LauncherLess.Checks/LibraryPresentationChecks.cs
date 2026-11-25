@@ -76,6 +76,11 @@ internal static partial class Program
         var service = new GameUninstallService(library.Store, environment, runner);
         var steam = new GameCopy(1,1,"Steam","100","steam://run/100","","",0,null);
         Check((await service.GetCapabilityAsync(steam)).Available, "Steam usa instalación por AppID y protocolo verificado");
+        environment.SteamProtocol = false;
+        var missingSteamUninstall = await service.GetCapabilityAsync(steam);
+        Check(!missingSteamUninstall.Available && missingSteamUninstall.MissingClientStore == "Steam",
+            "Desinstalar una copia Steam sin cliente expone MissingClientStore para advertir al usuario");
+        environment.SteamProtocol = true;
         environment.Running = true;
         Check(!(await service.GetCapabilityAsync(steam)).Available, "Desinstalación rechaza una copia en ejecución"); environment.Running = false;
         using (var cancellation = new CancellationTokenSource())
@@ -159,11 +164,12 @@ internal static partial class Program
     private sealed class UninstallFixtureEnvironment(string root, string executable) : IUninstallEnvironment
     {
         public bool Running { get; set; }
+        public bool SteamProtocol { get; set; } = true;
         public IReadOnlyList<RegisteredGameUninstaller> Entries { get; set; } = [new(root, '"' + executable + "\" /uninstall \"two words\"")];
         public IReadOnlyDictionary<string,string> SteamInstallations() => new Dictionary<string,string> { ["100"] = root };
         public IReadOnlyList<RegisteredGameUninstaller> RegisteredUninstallers() => Entries;
         public bool IsRunning(string directory) => Running;
-        public bool SteamProtocolAvailable() => true;
+        public bool SteamProtocolAvailable() => SteamProtocol;
     }
     private sealed class UninstallFixtureRunner : IUninstallRunner
     {

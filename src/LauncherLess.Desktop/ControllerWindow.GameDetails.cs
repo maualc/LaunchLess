@@ -207,7 +207,7 @@ public sealed partial class ControllerWindow
         {
             var play = AsyncButton(InitialActionLabel(playCopy), () => RunPrimaryActionAsync(game, playCopy));
             var playCapability = _gameInstall.GetActionCapability(playCopy);
-            play.IsEnabled = playCapability.Available;
+            play.IsEnabled = playCapability.Available || !string.IsNullOrWhiteSpace(playCapability.Reason);
             play.ToolTip = LocalizationService.Translate(playCapability.Reason);
             play.Tag = "console-play";
             play.SetResourceReference(StyleProperty, "PrimaryButton");
@@ -585,7 +585,7 @@ public sealed partial class ControllerWindow
         if (_closed || _detail?.Id != game.Id || generation != _detailsRenderGeneration
             || _detailPlayCopyId != copy.Id || _detailPrimaryButton is null) return;
         _detailPrimaryButton.Content = LocalizationService.Translate(capability.Label);
-        _detailPrimaryButton.IsEnabled = capability.Available;
+        _detailPrimaryButton.IsEnabled = capability.Available || !string.IsNullOrWhiteSpace(capability.Reason);
         _detailPrimaryButton.ToolTip = LocalizationService.Translate(capability.Reason);
         AutomationProperties.SetName(_detailPrimaryButton, LocalizationService.Translate(capability.Label));
     }
@@ -607,7 +607,7 @@ public sealed partial class ControllerWindow
         var capability = _gameInstall.GetActionCapability(copy);
         if (_closed || _screen != "Inicio" || _detail is not null || _focusedGame != game.Id || !button.IsVisible) return;
         button.Content = LocalizationService.Translate(capability.Label);
-        button.IsEnabled = capability.Available;
+        button.IsEnabled = capability.Available || !string.IsNullOrWhiteSpace(capability.Reason);
         button.ToolTip = LocalizationService.Translate(capability.Reason);
         AutomationProperties.SetName(button, LocalizationService.Translate(capability.Label));
     }
@@ -688,10 +688,57 @@ public sealed partial class ControllerWindow
 
     private string InitialActionLabel(GameCopy copy) => _gameInstall.GetActionCapability(copy).Label;
 
+    private void ShowConsoleActionWarning(string reason, string? missingClientStore = null, string? fallbackTitle = null)
+    {
+        var translatedMessage = LocalizationService.Translate(reason);
+        _notice.Text = translatedMessage;
+        PlayConsoleSound(Services.Media.UiSound.Alert);
+
+        var client = ExternalClientAvailability.TryGetClientInfo(missingClientStore);
+        var title = client is not null
+            ? LocalizationService.FormatKey("ExternalClientMissingTitle", client.DisplayName)
+            : string.IsNullOrWhiteSpace(fallbackTitle)
+                ? LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle")
+                : LocalizationService.Translate(fallbackTitle);
+
+        var panel = new StackPanel();
+        panel.Children.Add(RawText(title, 30));
+        var messageText = RawText(
+            client is not null
+                ? LocalizationService.FormatKey("ExternalClientMissingDownloadPrompt", translatedMessage, client.DisplayName)
+                : translatedMessage,
+            20);
+        messageText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        panel.Children.Add(messageText);
+
+        if (client is not null)
+        {
+            var downloadButton = Button(
+                LocalizationService.FormatKey("ExternalClientDownloadAction", client.DisplayName),
+                () =>
+                {
+                    if (!ExternalClientAvailability.TryOpenDownloadPage(client.Store, out var openError)
+                        && !string.IsNullOrWhiteSpace(openError))
+                    {
+                        _notice.Text = openError;
+                    }
+                    Dismiss();
+                },
+                translate: false);
+            panel.Children.Add(downloadButton);
+        }
+
+        ShowModal(panel, width: 780);
+    }
+
     private async Task RunPrimaryActionAsync(Game game, GameCopy copy)
     {
         var capability = _gameInstall.GetActionCapability(copy);
-        if (!capability.Available) throw new InvalidOperationException(capability.Reason);
+        if (!capability.Available)
+        {
+            ShowConsoleActionWarning(capability.Reason, capability.MissingClientStore);
+            return;
+        }
         if (capability.ActionId == "install.managed")
         {
             // Console's own setup (drive, folder, options, schedule), not the window of the desktop
@@ -700,8 +747,15 @@ public sealed partial class ControllerWindow
         }
         if (capability.ActionId == "install.client")
         {
-            await _gameInstall.RequestInstallAsync(copy);
-            _notice.Text = LocalizationService.Format("Instalación solicitada en {0}. Vuelve a LauncherLess al terminar para actualizar el estado.", copy.Store);
+            try
+            {
+                await _gameInstall.RequestInstallAsync(copy);
+                _notice.Text = LocalizationService.Format("Instalación solicitada en {0}. Vuelve a LauncherLess al terminar para actualizar el estado.", copy.Store);
+            }
+            catch (Exception error)
+            {
+                ShowConsoleActionWarning(error.Message, ExternalClientAvailability.InferMissingClientStore(copy, error));
+            }
             return;
         }
         if (capability.ActionId == "open.store")

@@ -206,6 +206,14 @@ public partial class MainWindow
             _viewModel.SelectedGame = game;
             _viewModel.SelectedGameCopy = copy;
             var action = _viewModel.GetLibraryCoverAction(copy, game.Title);
+            if (action.MissingClientStore is { } missingStore && ExternalClientAvailability.TryGetClientInfo(missingStore) is { } missingClient)
+            {
+                ShowClientOrActionWarning(
+                    LocalizationService.FormatKey("ExternalClientMissingTitle", missingClient.DisplayName),
+                    LocalizationService.FormatKey("ExternalClientMissingCoverMessage", missingClient.DisplayName),
+                    missingStore);
+                return;
+            }
             switch (action.Kind)
             {
                 case "managed": _viewModel.RequestDownload(game, copy); break;
@@ -215,7 +223,7 @@ public partial class MainWindow
                     _viewModel.SetStatusMessage(LocalizationService.Translate("Reconnect the account to install this game."));
                     break;
                 case "edit": _viewModel.EditGameCommand.Execute(null); break;
-                case "client" when action.Provider is "EA" or "EA app" or "Ubisoft" or "Rockstar" or "Rockstar Games" or "BattleNet":
+                case "client" when action.Provider is "Steam" or "Epic" or "EA" or "EA app" or "Ubisoft" or "Rockstar" or "Rockstar Games" or "BattleNet":
                     DialogService.Show(this, LocalizationService.Format("Find {0} in the platform library.", game.Title), LocalizationService.Translate("Open platform library"), AppDialogButtons.OK, AppDialogKind.Information);
                     await OpenOfficialStoreClientAsync(action.Provider switch { "Rockstar Games" => "Rockstar", "EA app" => "EA", _ => action.Provider });
                     break;
@@ -230,7 +238,11 @@ public partial class MainWindow
             }
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error) { DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Descargas"), AppDialogButtons.OK, AppDialogKind.Warning); }
+        catch (Exception error)
+        {
+            var inferredMissing = ExternalClientAvailability.InferMissingClientStore(copy, error);
+            ShowClientOrActionWarning(LocalizationService.Translate("Descargas"), LocalizationService.Translate(error.Message), inferredMissing);
+        }
     }
 
     private async void LibraryListGameMenu_Click(object sender, RoutedEventArgs e)
@@ -283,7 +295,7 @@ public partial class MainWindow
                 {
                     Header = copy.DisplayLabel + " · " + CopyActionLabel(copy),
                     Icon = CreateLibraryContextMenuIcon(CopyActionIcon(capability.ActionId)),
-                    IsEnabled = capability.Available,
+                    IsEnabled = capability.Available || !string.IsNullOrWhiteSpace(capability.Reason),
                     ToolTip = string.IsNullOrWhiteSpace(capability.Reason) ? null : LocalizationService.Translate(capability.Reason)
                 };
                 ToolTipService.SetShowOnDisabled(item, true);
@@ -307,7 +319,7 @@ public partial class MainWindow
             {
                 Header = CopyActionLabel(copy),
                 Icon = CreateLibraryContextMenuIcon(CopyActionIcon(capability.ActionId)),
-                IsEnabled = capability.Available,
+                IsEnabled = capability.Available || !string.IsNullOrWhiteSpace(capability.Reason),
                 ToolTip = string.IsNullOrWhiteSpace(capability.Reason) ? null : LocalizationService.Translate(capability.Reason)
             };
             ToolTipService.SetShowOnDisabled(item, true);
@@ -376,7 +388,7 @@ public partial class MainWindow
                 {
                     Header = copy.DisplayLabel + " · " + (string.IsNullOrWhiteSpace(capability.Location) ? LocalizationService.Translate("Sin instalación") : capability.Location),
                     Icon = CreateLibraryContextMenuIcon("Limpiar"),
-                    IsEnabled = capability.Available && !_uninstalling.Contains(copy.Id),
+                    IsEnabled = (capability.Available || capability.MissingClientStore is not null) && !_uninstalling.Contains(copy.Id),
                     ToolTip = reason
                 };
                 ToolTipService.SetShowOnDisabled(item, true);
@@ -489,16 +501,30 @@ public partial class MainWindow
             if (_viewModel.SelectedGame?.Id != game.Id || _viewModel.SelectedGameCopy?.Id != copy.Id) return;
             if (!capability.Available)
             {
-                _viewModel.SetStatusMessage(LocalizationService.Translate(capability.Reason));
+                var translated = LocalizationService.Translate(capability.Reason);
+                _viewModel.SetStatusMessage(translated);
+                ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientUninstallUnavailableTitle"), translated, capability.MissingClientStore);
                 return;
             }
             await UninstallCopyAsync(game, copy, capability);
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
+        catch (Exception error)
+        {
+            var translated = LocalizationService.Translate(error.Message);
+            _viewModel.SetStatusMessage(translated);
+            ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientUninstallUnavailableTitle"), translated, ExternalClientAvailability.InferMissingClientStore(copy, error));
+        }
     }
     private async Task UninstallCopyAsync(Game game, GameCopy copy, UninstallCapability capability)
     {
+        if (!capability.Available)
+        {
+            var translated = LocalizationService.Translate(capability.Reason);
+            _viewModel.SetStatusMessage(translated);
+            ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientUninstallUnavailableTitle"), translated, capability.MissingClientStore);
+            return;
+        }
         if (!_uninstalling.Add(copy.Id)) return;
         try
         {
@@ -511,7 +537,12 @@ public partial class MainWindow
             await CheckPendingInstallationAsync();
         }
         catch (OperationCanceledException) { }
-        catch (Exception error) { _viewModel.SetStatusMessage("No se pudo desinstalar: " + error.Message); }
+        catch (Exception error)
+        {
+            var translated = LocalizationService.Translate(error.Message);
+            _viewModel.SetStatusMessage("No se pudo desinstalar: " + translated);
+            ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientUninstallUnavailableTitle"), translated, ExternalClientAvailability.InferMissingClientStore(copy, error));
+        }
         finally { _uninstalling.Remove(copy.Id); }
     }
     private async Task CheckPendingInstallationAsync()

@@ -41,10 +41,17 @@ public sealed partial class MainViewModel
     public bool IsSteamInstallAction => SelectedGameCopy is { Store: "Steam" } steam
         && GetCopyActionCapability(steam).ActionId == "install.client";
     public bool IsLauncherOpenAction => SelectedGameCopy is { } copy
-        && GetCopyActionCapability(copy).ActionId is "install.managed" or "install.client" or "open.client" or "open.store";
+        && GetCopyActionCapability(copy) is { } capability
+        && (capability.ActionId is "install.managed" or "install.client" or "open.client" or "open.store"
+            || (!copy.IsInstalled && capability.MissingClientStore is not null));
     public string SelectedLaunchLabel => SelectedGameCopy is { } copy
         ? LocalizationService.Translate(GetCopyActionCapability(copy).Label)
         : LocalizationService.Translate("No available copy");
+    public string? SelectedLaunchToolTip => SelectedGameCopy is { } copy
+        && GetCopyActionCapability(copy) is { Available: false } capability
+        && !string.IsNullOrWhiteSpace(capability.Reason)
+        ? LocalizationService.Translate(capability.Reason)
+        : null;
     public string? SelectedHeroArtwork => SelectedGame?.HeroArtworkCandidates.ElementAtOrDefault(_selectedHeroArtworkCandidateIndex);
     public Point SelectedHeroImageRenderOrigin => new(SelectedHeroPresentation.FocusX, SelectedHeroPresentation.FocusY);
     public ScaleTransform SelectedHeroImageScale => new(SelectedHeroPresentation.Zoom, SelectedHeroPresentation.Zoom);

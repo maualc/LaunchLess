@@ -160,6 +160,8 @@ public partial class MainWindow
     {
         var launcher = provider switch
         {
+            "Steam" => ExternalClientAvailability.FindProtocolExecutable("steam"),
+            "Epic" => ExternalClientAvailability.FindProtocolExecutable("com.epicgames.launcher"),
             "EA" => Services.AccountLibraries.InstalledLauncherScanner.FindEaClient(),
             "Ubisoft" => Services.AccountLibraries.UbisoftInstalledGameScanner.FindClient(),
             "Rockstar" => Services.AccountLibraries.InstalledLauncherScanner.FindRockstarLauncher(),
@@ -176,14 +178,8 @@ public partial class MainWindow
             return Task.CompletedTask;
         }
 
-        var downloadPage = provider switch
-        {
-            "EA" => "https://www.ea.com/ea-app",
-            "Ubisoft" => "https://ubisoftconnect.com/",
-            "Rockstar" => "https://www.rockstargames.com/launcher",
-            "BattleNet" => "https://download.battle.net/",
-            _ => throw new ArgumentException("Cliente oficial no compatible.", nameof(provider))
-        };
+        var downloadPage = ExternalClientAvailability.TryGetClientInfo(provider)?.DownloadUrl.AbsoluteUri
+            ?? throw new ArgumentException("Cliente oficial no compatible.", nameof(provider));
         Process.Start(new ProcessStartInfo(downloadPage) { UseShellExecute = true })?.Dispose();
         return Task.CompletedTask;
     }

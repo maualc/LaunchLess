@@ -269,7 +269,7 @@ public sealed partial class ControllerWindow
         {
             _detailPrimaryButton = AsyncButton(InitialActionLabel(selectedCopy), () => RunDetailPrimaryActionAsync(game, generation));
             var capability = _gameInstall.GetActionCapability(selectedCopy);
-            _detailPrimaryButton.IsEnabled = capability.Available;
+            _detailPrimaryButton.IsEnabled = capability.Available || !string.IsNullOrWhiteSpace(capability.Reason);
             _detailPrimaryButton.ToolTip = LocalizationService.Translate(capability.Reason);
             _detailPrimaryButton.Tag = "console-play";
             StyleGamePageButton(_detailPrimaryButton, primary: true);

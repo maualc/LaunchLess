@@ -341,6 +341,7 @@ public sealed partial class ControllerWindow : Window
             });
         };
         _vm.PropertyChanged += VmChanged;
+        _vm.ActionWarningRequested += VmActionWarningRequested;
         _vm.SimilarGames.CollectionChanged += SimilarGames_CollectionChanged;
         _vm.NewsArticles.CollectionChanged += NewsArticles_CollectionChanged;
         InitializeHomeTiles();
@@ -372,7 +373,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; CancelSurpriseSpin(); _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; CancelSurpriseSpin(); _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.ActionWarningRequested -= VmActionWarningRequested; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -1692,7 +1693,11 @@ public sealed partial class ControllerWindow : Window
     {
         var service = new GameUninstallService(_store, downloads: _vm.Downloads);
         var capability = await service.GetCapabilityAsync(copy);
-        if (!capability.Available) throw new InvalidOperationException(capability.Reason);
+        if (!capability.Available)
+        {
+            ShowConsoleActionWarning(capability.Reason, capability.MissingClientStore, "ExternalClientUninstallUnavailableTitle");
+            return;
+        }
         var confirm = new StackPanel(); confirm.Children.Add(RawText(LocalizationService.Format("Uninstall {0}?", game.Title), 32));
         confirm.Children.Add(RawText(copy.DisplayLabel, 19));
         confirm.Children.Add(Text("Installation folder", 18));
@@ -1701,9 +1706,16 @@ public sealed partial class ControllerWindow : Window
         confirm.Children.Add(Text("Your LauncherLess token and history will be preserved.", 18));
         confirm.Children.Add(AsyncButton("Confirmar desinstalación", async () =>
         {
-            await service.UninstallAsync(copy);
-            Dismiss();
-            _notice.Text = LocalizationService.Translate("Se ha solicitado la desinstalación. Actualiza las instalaciones al terminar.");
+            try
+            {
+                await service.UninstallAsync(copy);
+                Dismiss();
+                _notice.Text = LocalizationService.Translate("Se ha solicitado la desinstalación. Actualiza las instalaciones al terminar.");
+            }
+            catch (Exception error)
+            {
+                ShowConsoleActionWarning(error.Message, ExternalClientAvailability.InferMissingClientStore(copy, error), "ExternalClientUninstallUnavailableTitle");
+            }
         }));
         ShowModal(confirm);
     }
@@ -2340,6 +2352,18 @@ public sealed partial class ControllerWindow : Window
                 or nameof(MainViewModel.DownloadQueueSummary) or nameof(MainViewModel.DownloadRateLimitInput)
                 or nameof(MainViewModel.HasDownloadStorageIssue) or nameof(MainViewModel.DownloadStorageIssueMessage))
         { RememberDownloadFocus(); Render(); }
+    }
+
+    private void VmActionWarningRequested(object? sender, ViewModels.ActionWarningEventArgs e)
+    {
+        if (_closed) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => VmActionWarningRequested(sender, e)));
+            return;
+        }
+        if (!IsVisible) return;
+        ShowConsoleActionWarning(e.Message, e.MissingClientStore, e.Title);
     }
 
     private void DownloadJobs_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)

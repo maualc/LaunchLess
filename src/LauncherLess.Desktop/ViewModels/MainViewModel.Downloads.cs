@@ -74,8 +74,22 @@ public sealed partial class MainViewModel
     public GameInstallCapability GetCopyActionCapability(GameCopy copy) => _gameActions.GetActionCapability(copy);
     public LibraryCoverAction GetLibraryCoverAction(GameCopy copy, string title) => _gameActions.GetLibraryCoverAction(copy, title);
     public Task OpenLibraryCoverTargetAsync(LibraryCoverAction action, CancellationToken cancellationToken = default) => _gameActions.OpenLibraryCoverTargetAsync(action, cancellationToken);
-    private bool CanLaunchSelectedAction() => SelectedGame is not null && SelectedGameCopy is { } copy
-        && _gameActions.GetActionCapability(copy).Available;
+    internal void SetGameInstallEnvironmentForTests(IGameInstallEnvironment environment)
+    {
+        _gameActions = new GameInstallService(environment, downloads: _downloads);
+        OnPropertyChanged(nameof(SelectedLaunchLabel));
+        OnPropertyChanged(nameof(SelectedLaunchToolTip));
+        OnPropertyChanged(nameof(IsEpicInstallAction));
+        OnPropertyChanged(nameof(IsSteamInstallAction));
+        OnPropertyChanged(nameof(IsLauncherOpenAction));
+        (LaunchGameCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
+    }
+    private bool CanLaunchSelectedAction()
+    {
+        if (SelectedGame is null || SelectedGameCopy is not { } copy) return false;
+        var capability = _gameActions.GetActionCapability(copy);
+        return capability.Available || !string.IsNullOrWhiteSpace(capability.Reason);
+    }
     public ObservableCollection<DownloadJob> DownloadJobs { get; } = [];
     public ObservableCollection<DownloadJob> QueuedDownloadJobs { get; } = [];
     public ObservableCollection<DownloadJob> ScheduledDownloadJobs { get; } = [];

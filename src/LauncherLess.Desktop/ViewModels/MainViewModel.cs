@@ -187,6 +187,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public event Action<string>? DensityChanged;
     public event Action<OfferFeedSnapshot>? OffersFeedUpdated;
     public event EventHandler? GameLaunchStarting;
+    public event EventHandler<ActionWarningEventArgs>? ActionWarningRequested;
     public GameLaunchService GameLauncher => _launcher;
     public GameSaveSnapshotService GameSaveSnapshots { get; }
     public LudusaviToolService LudusaviTools { get; }
@@ -426,6 +427,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedCopyStatus));
             OnPropertyChanged(nameof(SelectedLaunchLabel));
+            OnPropertyChanged(nameof(SelectedLaunchToolTip));
             OnPropertyChanged(nameof(IsEpicInstallAction));
             OnPropertyChanged(nameof(IsSteamInstallAction));
             OnPropertyChanged(nameof(IsLauncherOpenAction));
@@ -1175,6 +1177,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(SelectedGameStorePlaytimeLabel));
         OnPropertyChanged(nameof(SelectedGameTagsLabel));
         OnPropertyChanged(nameof(SelectedLaunchLabel));
+        OnPropertyChanged(nameof(SelectedLaunchToolTip));
         OnPropertyChanged(nameof(ActivityPeriodOptions));
         OnPropertyChanged(nameof(SelectedActivityPeriod));
         OnPropertyChanged(nameof(SelectedActivityPeriodId));
@@ -2022,14 +2025,21 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             if (SelectedGame is not { } game || SelectedGameCopy is not { } copy)
             {
-                StatusMessage = LocalizationService.Translate("No available copy");
+                var message = LocalizationService.Translate("No available copy");
+                StatusMessage = message;
+                ActionWarningRequested?.Invoke(this, new(LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"), message));
                 return;
             }
 
             var capability = _gameActions.GetActionCapability(copy);
             if (!capability.Available)
             {
-                StatusMessage = LocalizationService.Translate(capability.Reason);
+                var reason = LocalizationService.Translate(capability.Reason.Length > 0 ? capability.Reason : "This action is not available.");
+                StatusMessage = reason;
+                ActionWarningRequested?.Invoke(this, new(
+                    LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"),
+                    reason,
+                    capability.MissingClientStore));
                 return;
             }
 
@@ -2067,13 +2077,23 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     };
                     return;
                 default:
-                    StatusMessage = LocalizationService.Translate(capability.Reason.Length > 0 ? capability.Reason : "This action is not available.");
+                    var fallback = LocalizationService.Translate(capability.Reason.Length > 0 ? capability.Reason : "This action is not available.");
+                    StatusMessage = fallback;
+                    ActionWarningRequested?.Invoke(this, new(
+                        LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"),
+                        fallback,
+                        capability.MissingClientStore));
                     return;
             }
         }
         catch (Exception exception)
         {
-            StatusMessage = LocalizationService.Format("No se pudo iniciar el juego: {0}", LocalizationService.Translate(exception.Message));
+            var reason = LocalizationService.Translate(exception.Message);
+            StatusMessage = LocalizationService.Format("No se pudo iniciar el juego: {0}", reason);
+            ActionWarningRequested?.Invoke(this, new(
+                LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"),
+                reason,
+                ExternalClientAvailability.InferMissingClientStore(SelectedGameCopy, exception)));
         }
     }
 
@@ -2376,4 +2396,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 return option.Id;
         return value;
     }
+}
+
+public sealed class ActionWarningEventArgs(string title, string message, string? missingClientStore = null) : EventArgs
+{
+    public string Title { get; } = title;
+    public string Message { get; } = message;
+    public string? MissingClientStore { get; } = missingClientStore;
 }

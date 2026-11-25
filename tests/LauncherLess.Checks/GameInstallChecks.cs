@@ -85,6 +85,61 @@ internal static partial class Program
         Check(service.GetLibraryCoverAction(steam with { Store = "EA" }, "A & B").Kind == "client", "EA abre el cliente si no hay búsqueda de juego verificada");
         Check(service.GetLibraryCoverAction(steam with { Store = "Ubisoft" }, "A & B").Target?.Host == "store.ubisoft.com", "Ubisoft ofrece búsqueda en su tienda oficial");
         Check(service.GetLibraryCoverAction(steam with { Store = "Rockstar" }, "Game").Kind == "client", "Rockstar ofrece abrir el cliente cuando no hay ficha verificada");
+
+        // ExternalClientAvailability: protocol command must resolve to an existing non-interpreter .exe on disk
+        var fakeExisting = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            @"C:\Program Files (x86)\Steam\steam.exe",
+            @"C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win32\EpicGamesLauncher.exe"
+        };
+        Check(ExternalClientAvailability.TryResolveProtocolExecutable(
+                "\"C:\\Program Files (x86)\\Steam\\steam.exe\" -- \"%1\"", fakeExisting.Contains, out var steamExe)
+            && string.Equals(steamExe, @"C:\Program Files (x86)\Steam\steam.exe", StringComparison.OrdinalIgnoreCase),
+            "La detección unificada resuelve rutas entrecomilladas cuyo ejecutable existe en disco");
+        Check(ExternalClientAvailability.TryResolveProtocolExecutable(
+                "C:\\Program Files (x86)\\Steam\\steam.exe \"%1\"", fakeExisting.Contains, out var unquotedSteamExe)
+            && string.Equals(unquotedSteamExe, @"C:\Program Files (x86)\Steam\steam.exe", StringComparison.OrdinalIgnoreCase),
+            "La detección unificada resuelve rutas sin comillas con espacios cuando el ejecutable existe");
+        Check(!ExternalClientAvailability.TryResolveProtocolExecutable(
+                "\"C:\\Removed\\Steam\\steam.exe\" \"%1\"", fakeExisting.Contains, out _),
+            "Una clave huérfana cuyo ejecutable ya no existe en disco se trata como cliente no instalado");
+        Check(!ExternalClientAvailability.TryResolveProtocolExecutable(
+                "\"C:\\Windows\\System32\\cmd.exe\" /c \"%1\"", _ => true, out _)
+            && !ExternalClientAvailability.TryResolveProtocolExecutable(
+                "\"C:\\Windows\\System32\\powershell.exe\" -Command \"%1\"", _ => true, out _),
+            "Los intérpretes del sistema se rechazan como clientes oficiales de tienda");
+        Check(!ExternalClientAvailability.TryResolveProtocolExecutable(
+                "\"C:\\Program Files (x86)\\Steam\\steam.bat\" \"%1\"", _ => true, out _),
+            "Un destino que no es un ejecutable .exe no se acepta como cliente instalado");
+
+        // Missing Steam / Epic client capability and cover metadata
+        var missingSteamInstall = noClient.GetActionCapability(steam);
+        Check(!missingSteamInstall.Available && missingSteamInstall.ActionId == "unavailable"
+            && missingSteamInstall.MissingClientStore == "Steam" && !string.IsNullOrWhiteSpace(missingSteamInstall.Reason),
+            "Un juego de Steam no instalado sin cliente marca ActionId unavailable, motivo y cliente ausente");
+        var missingSteamPlay = noClient.GetActionCapability(steam with { InstallState = "Installed" });
+        Check(!missingSteamPlay.Available && missingSteamPlay.ActionId == "unavailable"
+            && missingSteamPlay.MissingClientStore == "Steam" && !string.IsNullOrWhiteSpace(missingSteamPlay.Reason),
+            "Un juego de Steam marcado como instalado sin cliente marca ActionId unavailable y cliente ausente");
+        Check(coverSteamWithoutClient.MissingClientStore == "Steam",
+            "La acción de carátula de Steam sin cliente expone que falta Steam para mostrar advertencia");
+
+        var missingEpicInstall = noClient.GetActionCapability(epic);
+        Check(!missingEpicInstall.Available && missingEpicInstall.ActionId == "unavailable"
+            && missingEpicInstall.MissingClientStore == "Epic" && !string.IsNullOrWhiteSpace(missingEpicInstall.Reason),
+            "Un juego de Epic sin descarga integrada y sin cliente marca ActionId unavailable y cliente Epic ausente");
+        var missingEpicPlay = noClient.GetActionCapability(epic with { InstallState = "Installed" });
+        Check(!missingEpicPlay.Available && missingEpicPlay.ActionId == "unavailable"
+            && missingEpicPlay.MissingClientStore == "Epic" && !string.IsNullOrWhiteSpace(missingEpicPlay.Reason),
+            "Un juego de Epic no gestionado marcado como instalado sin cliente marca cliente Epic ausente");
+        var managedWithoutEpicClient = new GameInstallService(new FixtureInstallEnvironment(false), runner, downloads);
+        var managedEpicAction = managedWithoutEpicClient.GetActionCapability(epic);
+        Check(managedEpicAction.Available && managedEpicAction.ActionId == "install.managed"
+            && managedEpicAction.MissingClientStore is null,
+            "Epic descargable por LauncherLess sigue disponible aunque Epic Games Launcher no esté instalado");
+        var managedByThirdPartyEpicCover = managedWithoutEpicClient.GetLibraryCoverAction(managedEpic, "112 Operator");
+        Check(managedByThirdPartyEpicCover.MissingClientStore == "Epic",
+            "Una copia de Epic que no puede usar descarga integrada marca Epic ausente en la carátula cuando falta el cliente");
     }
 
     private sealed class FixtureInstallEnvironment(bool available) : IGameInstallEnvironment

@@ -8,6 +8,7 @@ namespace LauncherLess.Desktop.Services;
 public sealed partial class GameLaunchService(LibraryStore store)
 {
     internal Func<ProcessStartInfo, Process?> StartProtocolProcess { get; set; } = Process.Start;
+    internal Func<string, bool> IsProtocolAvailable { get; set; } = ExternalClientAvailability.IsProtocolClientInstalled;
     // Steam can sit on its account chooser with the game request pending. These seams let the checks fake the client.
     internal Func<SteamClientSnapshot> ReadSteamClient { get; set; } = SteamClientProbe.Read;
     internal Func<bool> SteamExpectsAccountChooser { get; set; } = SteamClientProbe.ExpectsAccountChooser;
@@ -304,8 +305,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             if (!uint.TryParse(copy.ExternalId, System.Globalization.NumberStyles.None,
                     System.Globalization.CultureInfo.InvariantCulture, out var appId) || appId == 0)
                 throw new InvalidOperationException("El identificador de Steam no es válido. Vuelve a sincronizar la biblioteca.");
-            using var protocol = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"steam\shell\open\command");
-            if (protocol is null) throw new InvalidOperationException("Instala o abre el cliente oficial de Steam para instalar este juego.");
+            if (!IsProtocolAvailable("steam")) throw new InvalidOperationException("Instala o abre el cliente oficial de Steam para instalar este juego.");
             Process.Start(new ProcessStartInfo($"steam://install/{appId}") { UseShellExecute = true })?.Dispose();
             reservation.SetDeadline(DateTimeOffset.UtcNow + ProtocolHandoffTimeout);
             Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
@@ -317,8 +317,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             var scheme = Infrastructure.LibraryStore.LaunchScheme(copy.Store)!;
             if (!Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var uri) || uri.Scheme != scheme)
                 throw new InvalidOperationException("La dirección de la tienda no es válida. Vuelve a sincronizar la cuenta.");
-            using var protocol = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(scheme + @"\shell\open\command");
-            if (protocol is null) throw new InvalidOperationException($"Instala o abre el cliente oficial de {copy.DisplayLabel} para iniciar o instalar el juego.");
+            if (!IsProtocolAvailable(scheme)) throw new InvalidOperationException($"Instala o abre el cliente oficial de {copy.DisplayLabel} para iniciar o instalar el juego.");
             Process.Start(new ProcessStartInfo(copy.LaunchTarget) { UseShellExecute = true })?.Dispose();
             reservation.SetDeadline(DateTimeOffset.UtcNow + ProtocolHandoffTimeout);
             Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
@@ -349,15 +348,23 @@ public sealed partial class GameLaunchService(LibraryStore store)
         }
         if (copy.Store is "Steam" or "Epic" || IsBattleNetClientLaunch(copy))
         {
-            if(copy.Store=="Epic")
+            string? steamExecutable = null;
+            if (copy.Store == "Steam")
             {
-                if(!Uri.TryCreate(copy.LaunchTarget,UriKind.Absolute,out var uri) || uri.Scheme!="com.epicgames.launcher") throw new InvalidOperationException("La dirección de inicio de Epic no es válida. Vuelve a sincronizar el juego.");
-                using var protocol=Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"com.epicgames.launcher\shell\open\command");
-                if(protocol is null) throw new InvalidOperationException("Instala o abre el cliente oficial de Epic Games para iniciar o instalar este juego.");
+                var steamClient = ReadSteamClient();
+                steamExecutable = steamClient.ExecutablePath;
+                var steamExecutableReady = !string.IsNullOrWhiteSpace(steamExecutable) && File.Exists(steamExecutable);
+                if (!steamExecutableReady && !steamClient.IsRunning && !IsProtocolAvailable("steam"))
+                    throw new InvalidOperationException("Instala o abre el cliente oficial de Steam para iniciar este juego.");
+            }
+            if (copy.Store == "Epic")
+            {
+                if (!IsProtocolAvailable("com.epicgames.launcher")) throw new InvalidOperationException("Instala o abre el cliente oficial de Epic Games para iniciar o instalar este juego.");
+                if (copy.IsInstalled && (!Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var uri) || uri.Scheme != "com.epicgames.launcher")) throw new InvalidOperationException("La dirección de inicio de Epic no es válida. Vuelve a sincronizar el juego.");
             }
             Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
             var launcherProcess = StartProtocolProcess(copy.Store == "Steam"
-                ? SteamClientProbe.CreateLaunch(copy.LaunchTarget, ReadSteamClient().ExecutablePath)
+                ? SteamClientProbe.CreateLaunch(copy.LaunchTarget, steamExecutable)
                 : copy.Store == "BattleNet"
                 ? new ProcessStartInfo(copy.LaunchTarget, copy.Arguments)
                 {

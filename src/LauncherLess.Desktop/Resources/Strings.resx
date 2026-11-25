@@ -5376,4 +5376,17 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="DeleteUserGameNotAllowed" xml:space="preserve"><value>Only games added manually by the user can be deleted.</value></data>
   <data name="DeleteUserGameRunning" xml:space="preserve"><value>Close the game before deleting it.</value></data>
   <data name="DeleteUserGameDownloadActive" xml:space="preserve"><value>Resolve or cancel the active download before deleting this game.</value></data>
+  <data name="T_9a16a28e45fcd8b6c79a" xml:space="preserve"><value>Install or open the official Steam client to launch this game.</value></data>
+  <data name="T_b11c3461d8c36a83ad9c" xml:space="preserve"><value>Install or open the official Epic Games client to launch this game.</value></data>
+  <data name="T_d3bd3e12c21822edd36f" xml:space="preserve"><value>Install or open the official Epic Games client to launch or install this game.</value></data>
+  <data name="T_e7de333108571205ca2e" xml:space="preserve"><value>Install or open the official GOG Galaxy client to launch this game.</value></data>
+  <data name="ExternalClientMissingTitle" xml:space="preserve"><value>{0} is not installed</value></data>
+  <data name="ExternalClientDownloadAction" xml:space="preserve"><value>Download {0}</value></data>
+  <data name="ExternalClientMissingDownloadPrompt" xml:space="preserve"><value>{0}
+
+Do you want to open the official {1} download page?</value></data>
+  <data name="ExternalClientMissingCoverMessage" xml:space="preserve"><value>{0} is not installed on this computer, so LauncherLess cannot start the installation automatically.</value></data>
+  <data name="ExternalClientLaunchUnavailableTitle" xml:space="preserve"><value>Action unavailable</value></data>
+  <data name="ExternalClientUninstallUnavailableTitle" xml:space="preserve"><value>Cannot uninstall</value></data>
+  <data name="ExternalClientDownloadOpenFailed" xml:space="preserve"><value>Could not open the {0} download page.</value></data>
 </root>
