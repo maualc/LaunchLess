@@ -288,6 +288,9 @@ internal static partial class Program
         var profiles = await store.GetLocalProfilesAsync();
         Check(profiles.Count == 1, "La biblioteca de prueba comienza con un solo perfil");
         var singleProfile = profiles[0];
+        await store.SetPreferenceAsync("sync.paused", "true");
+        await store.SetPreferenceAsync("offers.country", "JP");
+        await store.SetPreferenceAsync("offers.autoRefresh", "false");
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
 
         var loader = new StartupProfileWindow(store, directProfile: singleProfile, reducedMotion: false);
@@ -316,6 +319,9 @@ internal static partial class Program
             await App.PrepareStartupDestinationAsync(destination, token);
             Check(loader.IsVisible && destination.StartupReady.IsCompletedSuccessfully && destination.DesktopLoaded.IsCompleted,
                 "La carga directa mantiene la pantalla de carga hasta que el escritorio esta listo");
+            var syncPause = (CheckBox)destination.FindName("SyncPauseToggle");
+            Check(destination.IsEnabled && syncPause.IsChecked == true && vm.CurrentOfferCountry == "JP" && !vm.OffersAutoRefreshEnabled,
+                "El escritorio recibe los ajustes y el catalogo local antes de que se cierre la carga");
             var friends = (ItemsControl)destination.FindName("DesktopFriendsCollapsedList");
             Check(friends.Items.OfType<FriendEntry>().Any(friend => friend.Name == "Startup friend" && friend.IsOnline),
                 "La carga directa entrega el escritorio con los amigos ya cargados");

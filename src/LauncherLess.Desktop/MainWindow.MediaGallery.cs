@@ -20,7 +20,7 @@ public partial class MainWindow
 {
     private MediaGalleryService? _mediaGalleryService;
     private readonly DispatcherTimer _mediaGalleryDebounce = new() { Interval = TimeSpan.FromMilliseconds(450) };
-    private readonly DispatcherTimer _steamArtworkTimer = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private readonly DispatcherTimer _steamArtworkTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(600) };
     private readonly HashSet<(long Id, string? StableId, string Title)> _searchedSteamArtwork = [];
     private bool _loadingSteamArtwork;
     private readonly MediaGallerySelectionGate _mediaGallerySelectionGate = new();
@@ -55,7 +55,7 @@ public partial class MainWindow
 
     private void StartSteamArtworkTimer()
     {
-        if (!_exitCancellation.IsCancellationRequested) _steamArtworkTimer.Start();
+        if (_desktopLoaded.Task.IsCompletedSuccessfully && !_exitCancellation.IsCancellationRequested) _steamArtworkTimer.Start();
     }
 
     private void DisposeMediaGallery()
@@ -262,7 +262,7 @@ public partial class MainWindow
     }
 
     private void SteamArtworkLibraryChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
-        _steamArtworkTimer.Start();
+        StartSteamArtworkTimer();
 
     private static bool NeedsBackgroundArtworkLookup(Game game) =>
         game.ArtworkSource is null

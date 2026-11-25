@@ -190,8 +190,11 @@ public sealed partial class MainViewModel
         {
             var saved = await _store.GetEpicSessionAsync(cancellationToken);
             if (saved is null) return 0;
-            var games = await Task.Run(() => EpicRecentGamesReader.Read(saved.Value.Account.ExternalId), cancellationToken);
-            return await _store.ApplyEpicRecentGamesAsync(saved.Value.Account.ExternalId, games, cancellationToken);
+            return await Task.Run(() =>
+            {
+                var games = EpicRecentGamesReader.Read(saved.Value.Account.ExternalId);
+                return _store.ApplyEpicRecentGamesAsync(saved.Value.Account.ExternalId, games, cancellationToken);
+            }, cancellationToken);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { return 0; }
         finally { _epicRecentImport.Release(); }

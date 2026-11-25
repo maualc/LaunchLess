@@ -72,7 +72,7 @@ public partial class MainWindow : Window
     private readonly TaskCompletionSource _startupReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task StartupReady => _startupReady.Task;
     private readonly TaskCompletionSource _startupPresentationDelivered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    // The desktop chosen from the profile picker is finished loading before it is shown (see InitializeWindowAsync).
+    // The desktop can be shown once its local startup work is complete.
     private readonly TaskCompletionSource _desktopLoaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task DesktopLoaded => _desktopLoaded.Task;
     internal bool DeferStartupPresentation { get; set; }
@@ -286,19 +286,22 @@ public partial class MainWindow : Window
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         try { await (Initialization = InitializeWindowAsync()); }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { _startupReady.TrySetCanceled(); }
-        catch (Exception error) { _startupReady.TrySetException(error); if (!DeferStartupPresentation) StartupDiagnostics.ReportFailure(error); }
-    }
-
-    private async Task InitializeWindowAsync()
-    {
-        try { await InitializeWindowCoreAsync(); }
-        finally { _desktopLoaded.TrySetResult(); }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested)
+        {
+            if (!_startupReady.TrySetCanceled() && DeferStartupPresentation && !StartInConsole)
+                _desktopLoaded.TrySetCanceled();
+        }
+        catch (Exception error)
+        {
+            if (!_startupReady.TrySetException(error) && DeferStartupPresentation && !StartInConsole)
+                _desktopLoaded.TrySetException(error);
+            if (!DeferStartupPresentation) StartupDiagnostics.ReportFailure(error);
+        }
     }
 
     private static readonly TimeSpan DesktopStartupFriendsWaitBudget = TimeSpan.FromMilliseconds(1500);
 
-    private async Task InitializeWindowCoreAsync()
+    private async Task InitializeWindowAsync()
     {
         var ct = _exitCancellation.Token;
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
@@ -326,14 +329,7 @@ public partial class MainWindow : Window
         _startupReady.TrySetResult();
         if (!DeferStartupPresentation && StartInConsole && IsVisible) OpenControllerMode(playEntryAnimation: false);
 
-        if (loadBeforePresenting)
-        {
-            if (startupFriendsTask is not null) await startupFriendsTask;
-            ct.ThrowIfCancellationRequested();
-            _desktopLoaded.TrySetResult();
-            await _startupPresentationDelivered.Task.WaitAsync(ct);
-        }
-        else
+        if (!loadBeforePresenting)
         {
             if (DeferStartupPresentation) await _startupPresentationDelivered.Task.WaitAsync(ct);
             if (_controllerWindow is { } initialController) await initialController.FirstHomeReady.WaitAsync(ct);
@@ -341,7 +337,7 @@ public partial class MainWindow : Window
             await Task.Delay(1200, ct);
         }
 
-        // Secondary tabs & services (Downloads, Settings controls, Storefronts, Offers catalog, Connections, JumpList, Artwork).
+        // Restore local state for the pages the user can open as soon as the desktop appears.
         await _viewModel.InitializeDownloadsAsync(ct);
         ct.ThrowIfCancellationRequested();
         await LoadSettingsControlsAsync(startupPreferences, chromeAlreadyLoaded: true);
@@ -350,16 +346,23 @@ public partial class MainWindow : Window
         if (!loadBeforePresenting)
             await StartFriendsAsync(ct, waitForInitialRefresh: false, prefetchedPreferences: startupPreferences);
         await _viewModel.CompleteStartupServicesAsync(ct, startupPreferences);
-        if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapOfferCatalogAsync();
+        if (startupFriendsTask is not null) await startupFriendsTask;
         ct.ThrowIfCancellationRequested();
         EnableTaskbarJumpListRefresh();
+        UpdateOffersHeroLayout();
+        UpdateSyncPresentation(_syncCoordinator.Status);
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background, ct);
+        _desktopLoaded.TrySetResult();
+        if (loadBeforePresenting) await _startupPresentationDelivered.Task.WaitAsync(ct);
+
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background, ct);
+        if (_viewModel.HasNewsFeeds) _ = _viewModel.RefreshNewsAsync(ct);
+        if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapOfferCatalogAsync();
         StartSteamArtworkTimer();
         await DeliverPendingOfferNotificationsAsync(ct);
         ct.ThrowIfCancellationRequested();
         _syncTimer.Start();
-        UpdateOffersHeroLayout();
         UpdateOfferCarouselTimer();
-        UpdateSyncPresentation(_syncCoordinator.Status);
         _ = _syncCoordinator.TickAsync();
         RequestTrayMemoryTrim();
     }
@@ -647,7 +650,7 @@ public partial class MainWindow : Window
     {
         if (!IsLoaded) return;
         if (_mediaGalleryService is not null && settings.Images.NetworkMode == MediaNetworkMode.OnSelection)
-            _steamArtworkTimer.Start();
+            StartSteamArtworkTimer();
         RefreshFeaturedOfferMedia(force: true);
     }));
 

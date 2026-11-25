@@ -912,7 +912,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         await EnsureOffersLoadedAsync(cancellationToken, prefetchedPreferences);
         var libraryChanged = await LoadStartupConnectionsAsync(cancellationToken, prefetchedPreferences);
         if (libraryChanged) await RefreshAsync(cancellationToken);
-        if (HasNewsFeeds) _ = RefreshNewsAsync();
     }
 
     private async Task<bool> LoadStartupConnectionsAsync(CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? prefetchedPreferences = null)

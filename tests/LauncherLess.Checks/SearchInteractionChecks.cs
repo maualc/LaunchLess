@@ -286,9 +286,14 @@ internal static partial class Program
         Check(window.FeaturedMedia.Artwork.First().Contains("/1174180/capsule_616x353.jpg", StringComparison.Ordinal),
             "La portada usa la cápsula de escaparate de Steam como arte inicial");
 
+        var preferredBanner = window.FeaturedMedia.Artwork[0];
         var fixtureUrl = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1174180/ss_fixture.jpg";
+        var fallbackBanner = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1174180/capsule_fixture.jpg";
         window.FeaturedMedia.SetSteamMedia(new SteamStoreSearchMatch(1174180, first.Title,
-            StoreScreenshotUrls: [fixtureUrl], ReviewSummary: new SteamStoreReviewSummary("Positive", 58)));
+            StoreCapsuleUrls: [fallbackBanner], StoreScreenshotUrls: [fixtureUrl],
+            ReviewSummary: new SteamStoreReviewSummary("Positive", 58)));
+        Check(window.FeaturedMedia.HasResolvedArtwork && window.FeaturedMedia.Artwork.Take(2).SequenceEqual([preferredBanner, fallbackBanner]),
+            "Los recursos de Steam amplian las alternativas sin reemplazar el banner inicial");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         var grid = (ItemsControl)window.FindName("FeaturedScreenshotStrip");
         var item = Descendants(grid).OfType<Button>().Single();

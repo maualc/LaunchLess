@@ -73,23 +73,18 @@ public partial class MainWindow
     {
         await StartupReady.WaitAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        IsEnabled = true;
         if (StartInConsole)
         {
+            IsEnabled = true;
             OpenControllerMode(playEntryAnimation: false);
             if (_controllerWindow is { } controller)
                 await controller.LoadingPresented.WaitAsync(cancellationToken);
         }
         else
         {
-            // From the profile picker: the desktop is shown once its services, lists and settings have loaded (the picker keeps
-            // saying it is preparing until then), with a limit so a slow service never leaves the picker waiting.
             if (DeferStartupPresentation)
-            {
-                await Task.WhenAny(DesktopLoaded, Task.Delay(DesktopLoadLimit, cancellationToken));
-                cancellationToken.ThrowIfCancellationRequested();
-                await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded, cancellationToken);
-            }
+                await DesktopLoaded.WaitAsync(DesktopLoadLimit, cancellationToken);
+            IsEnabled = true;
             Opacity = 1; Show();
             // still cloaked: the desktop paints its first frames out of sight and is uncovered complete
             if (_startupCloaked)

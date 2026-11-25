@@ -17,7 +17,7 @@ public sealed class OfferArtworkImage : Image
 {
     public static readonly DependencyProperty SourcesProperty = DependencyProperty.Register(
         nameof(Sources), typeof(IReadOnlyList<string>), typeof(OfferArtworkImage),
-        new FrameworkPropertyMetadata(null, OnSourcesChanged));
+        new FrameworkPropertyMetadata(null, OnSourceListChanged));
 
     public static readonly DependencyProperty SourceConverterProperty = DependencyProperty.Register(
         nameof(SourceConverter), typeof(FileImageConverter), typeof(OfferArtworkImage),
@@ -39,6 +39,10 @@ public sealed class OfferArtworkImage : Image
     private static readonly DependencyPropertyKey HasLoadedImagePropertyKey = DependencyProperty.RegisterReadOnly(
         nameof(HasLoadedImage), typeof(bool), typeof(OfferArtworkImage), new FrameworkPropertyMetadata(false));
     public static readonly DependencyProperty HasLoadedImageProperty = HasLoadedImagePropertyKey.DependencyProperty;
+
+    private static readonly DependencyPropertyKey AreSourcesExhaustedPropertyKey = DependencyProperty.RegisterReadOnly(
+        nameof(AreSourcesExhausted), typeof(bool), typeof(OfferArtworkImage), new FrameworkPropertyMetadata(false));
+    public static readonly DependencyProperty AreSourcesExhaustedProperty = AreSourcesExhaustedPropertyKey.DependencyProperty;
 
     private static readonly FileImageConverter DefaultConverter = new();
     private int _generation;
@@ -85,6 +89,7 @@ public sealed class OfferArtworkImage : Image
     }
 
     public bool HasLoadedImage => (bool)GetValue(HasLoadedImageProperty);
+    public bool AreSourcesExhausted => (bool)GetValue(AreSourcesExhaustedProperty);
 
     // A panoramic background may be cropped or scaled to the viewport, but a store
     // thumbnail must never be promoted to a full-screen background.
@@ -93,6 +98,25 @@ public sealed class OfferArtworkImage : Image
 
     public event EventHandler? ImageLoaded;
     public event EventHandler? SourcesExhausted;
+
+    internal static BitmapImage? PreloadRemoteImage(string url, int decodePixelWidth) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? DefaultConverter.Convert(url, typeof(ImageSource), decodePixelWidth, CultureInfo.InvariantCulture) as BitmapImage
+            : null;
+
+    private static void OnSourceListChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    {
+        var image = (OfferArtworkImage)sender;
+        // Updating untried fallbacks leaves the current candidate and its download in place.
+        var tried = image._nextSource;
+        if (tried > 0 && !image.AreSourcesExhausted
+            && args.OldValue is IReadOnlyList<string> previous && args.NewValue is IReadOnlyList<string> current
+            && current.Count != previous.Count && current.Count >= tried
+            && previous.Take(tried).SequenceEqual(current.Take(tried), StringComparer.Ordinal))
+            return;
+
+        image.ResetSources();
+    }
 
     private static void OnSourcesChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) =>
         ((OfferArtworkImage)sender).ResetSources();
@@ -105,6 +129,7 @@ public sealed class OfferArtworkImage : Image
         _activeBitmap = null;
         Source = null;
         SetValue(HasLoadedImagePropertyKey, false);
+        SetValue(AreSourcesExhaustedPropertyKey, false);
         LoadNextSource(_generation);
     }
 
@@ -158,6 +183,7 @@ public sealed class OfferArtworkImage : Image
 
         if (_sourcesExhaustedGeneration == generation) return;
         _sourcesExhaustedGeneration = generation;
+        SetValue(AreSourcesExhaustedPropertyKey, true);
         SourcesExhausted?.Invoke(this, EventArgs.Empty);
     }
 

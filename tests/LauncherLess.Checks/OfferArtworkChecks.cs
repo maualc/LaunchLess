@@ -22,14 +22,20 @@ internal static partial class Program
                 ExpectedOrientation = OfferArtworkOrientation.Landscape,
                 AllowUpscaling = true
             };
+            var loadCount = 0;
+            image.ImageLoaded += (_, _) => loadCount++;
             image.Sources = new[] { fifth };
             Check(image.Source is BitmapImage { IsFrozen: true } && image.HasLoadedImage,
                 "Local frozen artwork loads without subscribing to mutable download events");
             var fifthBitmap = image.Source;
+            image.Sources = new[] { fifth, sixth };
+            Check(ReferenceEquals(image.Source, fifthBitmap) && loadCount == 1 && !image.AreSourcesExhausted,
+                "Adding a fallback keeps the loaded landscape banner in place");
             image.Sources = new[] { missing };
-            Check(image.Source is null && !image.HasLoadedImage, "Missing sixth artwork clears the fifth image and loaded state");
+            Check(image.Source is null && !image.HasLoadedImage && image.AreSourcesExhausted,
+                "Missing sixth artwork clears the fifth image and marks the sources exhausted");
             image.Sources = new[] { missing, portrait, sixth };
-            Check(image.Source is BitmapImage && !ReferenceEquals(image.Source, fifthBitmap) && image.HasLoadedImage,
+            Check(image.Source is BitmapImage && !ReferenceEquals(image.Source, fifthBitmap) && image.HasLoadedImage && !image.AreSourcesExhausted,
                 "Missing and portrait candidates are skipped before loading sixth landscape artwork");
             var sixthBitmap = image.Source;
             for (var index = 0; index < 10; index++)

@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Media;
 using LauncherLess.Desktop.ViewModels;
@@ -11,7 +13,10 @@ namespace LauncherLess.Desktop;
 
 public partial class MainWindow
 {
+    public const int FeaturedBannerDecodeWidth = 1200;
+
     private readonly SteamStoreAppSearchService _featuredSteamStore = new();
+    private readonly Dictionary<string, BitmapImage> _featuredBanners = new(StringComparer.Ordinal);
     private readonly Dictionary<(uint AppId, string Country, string Language), (SteamStoreSearchMatch Media, DateTimeOffset LoadedAt)> _featuredSteamMedia = [];
     private CancellationTokenSource? _featuredMediaCancellation;
     private OfferListing? _featuredMediaOffer;
@@ -37,10 +42,32 @@ public partial class MainWindow
         _featuredMediaOffer = offer;
         _featuredMediaLanguage = language;
         FeaturedMedia.SetOffer(offer);
-        if (offer is not { SteamMediaAppId: > 0 }) return;
+        if (offer is not { SteamMediaAppId: > 0 })
+        {
+            _featuredBanners.Clear();
+            return;
+        }
 
         _featuredMediaCancellation = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
         _ = LoadFeaturedSteamMediaAsync((offer.SteamMediaAppId, offer.Offer.CountryCode, language), _featuredMediaCancellation.Token);
+    }
+
+    private void PreloadFeaturedBanners()
+    {
+        // The selected banner starts through its binding. Keep the other Steam banners decoded
+        // at the same size so the arrows and dots can reuse them when the selection moves.
+        var banners = _viewModel.FeaturedOfferListings
+            .Where(offer => offer.SteamMediaAppId > 0)
+            .Select(offer => offer.FeaturedCapsuleSources[0])
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var obsolete in _featuredBanners.Keys.Where(url => !banners.Contains(url)).ToArray())
+            _featuredBanners.Remove(obsolete);
+        foreach (var url in banners)
+        {
+            if (!_featuredBanners.ContainsKey(url)
+                && OfferArtworkImage.PreloadRemoteImage(url, FeaturedBannerDecodeWidth) is { } banner)
+                _featuredBanners.Add(url, banner);
+        }
     }
 
     private async Task LoadFeaturedSteamMediaAsync((uint AppId, string Country, string Language) key, CancellationToken token)
@@ -50,16 +77,18 @@ public partial class MainWindow
             var settings = await _viewModel.MediaPolicy.LoadAsync(token);
             token.ThrowIfCancellationRequested();
             if (!MediaPolicyService.Evaluate(settings, GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.Streaming, MediaRequestTrigger.Selection).Allowed)
+            {
+                _featuredBanners.Clear();
                 return;
+            }
 
+            PreloadFeaturedBanners();
             if (_featuredSteamMedia.TryGetValue(key, out var cached) && DateTimeOffset.UtcNow - cached.LoadedAt < TimeSpan.FromMinutes(30))
             {
                 FeaturedMedia.SetSteamMedia(cached.Media);
                 return;
             }
 
-            // Keyboard navigation can pass through several featured games in one movement.
-            await Task.Delay(160, token);
             var media = await _featuredSteamStore.GetFeaturedOfferMediaAsync(key.AppId, key.Country, token);
             token.ThrowIfCancellationRequested();
             if (media is null) return;
@@ -73,6 +102,10 @@ public partial class MainWindow
         catch (Exception error) when (error is HttpRequestException or IOException or System.Data.Common.DbException)
         {
             System.Diagnostics.Debug.WriteLine(error);
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested) FeaturedMedia.CompleteArtwork();
         }
     }
 
@@ -113,6 +146,7 @@ public sealed class FeaturedOfferMedia : INotifyPropertyChanged
     private FeaturedOfferScreenshot? _selected;
 
     public IReadOnlyList<string> Artwork { get; private set; } = [];
+    public bool HasResolvedArtwork { get; private set; } = true;
     public IReadOnlyList<FeaturedOfferScreenshot> Screenshots { get; private set; } = [];
     public bool HasScreenshots => Screenshots.Count > 0;
     public IReadOnlyList<string>? PreviewArtwork => (_previewed ?? _selected)?.Sources;
@@ -124,7 +158,9 @@ public sealed class FeaturedOfferMedia : INotifyPropertyChanged
     {
         _fallbackArtwork = offer?.FeaturedCapsuleSources ?? [];
         _selected = _previewed = null;
-        Artwork = _fallbackArtwork;
+        HasResolvedArtwork = offer is not { SteamMediaAppId: > 0 };
+        var artwork = HasResolvedArtwork ? _fallbackArtwork : _fallbackArtwork.Take(1).ToArray();
+        if (!Artwork.SequenceEqual(artwork, StringComparer.Ordinal)) Artwork = artwork;
         Screenshots = [];
         Reviews = null;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
@@ -133,13 +169,28 @@ public sealed class FeaturedOfferMedia : INotifyPropertyChanged
     internal void SetSteamMedia(SteamStoreSearchMatch media)
     {
         _selected = _previewed = null;
-        Artwork = (media.StoreCapsuleUrls ?? []).Concat(_fallbackArtwork).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        ResolveArtwork(media.StoreCapsuleUrls);
         Screenshots = (media.StoreScreenshotUrls ?? []).Take(4)
             .Select((url, index) => new FeaturedOfferScreenshot([url], LocalizationService.FormatKey("OfferFeaturedScreenshot", index + 1))).ToArray();
         Reviews = media.ReviewSummary is { } reviews
             ? LocalizationService.FormatKey("OfferFeaturedReviews", reviews.Label, reviews.Count.ToString("N0", CultureInfo.CurrentCulture))
             : null;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+
+    internal void CompleteArtwork()
+    {
+        if (HasResolvedArtwork) return;
+        ResolveArtwork(null);
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+
+    private void ResolveArtwork(IReadOnlyList<string>? steamCapsules)
+    {
+        var artwork = _fallbackArtwork.Take(1).Concat(steamCapsules ?? []).Concat(_fallbackArtwork)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (!Artwork.SequenceEqual(artwork, StringComparer.Ordinal)) Artwork = artwork;
+        HasResolvedArtwork = true;
     }
 
     internal void Preview(FeaturedOfferScreenshot? screenshot)

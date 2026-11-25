@@ -4122,7 +4122,7 @@
                               ToolTip="{Binding PreviousFeaturedOffer.Offer.Title}" AutomationProperties.Name="{loc:Loc Key=OfferFeaturedPrevious}">
                         <Grid ClipToBounds="True">
                           <layout:OfferArtworkImage x:Name="FeaturedPreviousArtwork" Sources="{Binding PreviousFeaturedOffer.FeaturedCapsuleSources}"
-                                                    DecodePixelWidth="360" ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="UniformToFill" Opacity="0.34" />
+                                                    DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedBannerDecodeWidth}" ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="UniformToFill" Opacity="0.34" />
                           <Path Data="M10,2 L3,9 L10,16" Width="11" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
                                 Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeLineJoin="Round" />
                         </Grid>
@@ -4131,12 +4131,19 @@
                         <Grid>
                           <TextBlock Text="{Binding SelectedFeaturedOffer.Offer.Title}" Foreground="{DynamicResource MutedBrush}" FontSize="23" FontWeight="SemiBold"
                                      TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="14" />
-                          <layout:OfferArtworkImage x:Name="FeaturedHeroImage" Sources="{Binding FeaturedMedia.Artwork, ElementName=AppWindow}" DecodePixelWidth="1600"
+                          <layout:OfferArtworkImage x:Name="FeaturedHeroImage" Sources="{Binding FeaturedMedia.Artwork, ElementName=AppWindow}" DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedBannerDecodeWidth}"
                                                     ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="Uniform" />
-                          <layout:OfferArtworkImage Sources="{Binding SelectedFeaturedOffer.CoverImageSources}" DecodePixelWidth="384" ExpectedOrientation="PortraitOrSquare"
+                          <layout:OfferArtworkImage DecodePixelWidth="384" ExpectedOrientation="PortraitOrSquare"
                                                     AllowUpscaling="True" Stretch="Uniform" Width="174" Margin="0,12">
                             <Image.Style><Style TargetType="Image"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers>
-                              <DataTrigger Binding="{Binding HasLoadedImage, ElementName=FeaturedHeroImage}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                              <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                  <Condition Binding="{Binding FeaturedMedia.HasResolvedArtwork, ElementName=AppWindow}" Value="True" />
+                                  <Condition Binding="{Binding AreSourcesExhausted, ElementName=FeaturedHeroImage}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="layout:OfferArtworkImage.Sources" Value="{Binding SelectedFeaturedOffer.CoverImageSources}" />
+                                <Setter Property="Visibility" Value="Visible" />
+                              </MultiDataTrigger>
                             </Style.Triggers></Style></Image.Style>
                           </layout:OfferArtworkImage>
                           <Border Background="{DynamicResource CanvasBrush}" IsHitTestVisible="False"
@@ -4229,7 +4236,7 @@
                               ToolTip="{Binding NextFeaturedOffer.Offer.Title}" AutomationProperties.Name="{loc:Loc Key=OfferFeaturedNext}">
                         <Grid ClipToBounds="True">
                           <layout:OfferArtworkImage x:Name="FeaturedNextArtwork" Sources="{Binding NextFeaturedOffer.FeaturedCapsuleSources}"
-                                                    DecodePixelWidth="360" ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="UniformToFill" Opacity="0.34" />
+                                                    DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedBannerDecodeWidth}" ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="UniformToFill" Opacity="0.34" />
                           <Path Data="M3,2 L10,9 L3,16" Width="11" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
                                 Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeLineJoin="Round" />
                         </Grid>
