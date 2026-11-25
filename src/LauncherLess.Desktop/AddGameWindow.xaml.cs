@@ -86,6 +86,8 @@ public partial class AddGameWindow : Window
 
     public SteamStoreMetadata? SelectedSteamMetadata { get; private set; }
 
+    public SteamAutofillMedia? SelectedSteamMedia { get; private set; }
+
     protected override void OnClosed(EventArgs e)
     {
         _searchDebounce.Stop();
@@ -215,7 +217,7 @@ public partial class AddGameWindow : Window
                 var match = matches[index];
                 var item = new SteamMatchItem(match, index)
                 {
-                    IsSelected = SelectedSteamMetadata?.AppId == match.AppId
+                    IsSelected = (SelectedSteamMedia?.AppId ?? SelectedSteamMetadata?.AppId) == match.AppId
                 };
                 _steamMatches.Add(item);
             }
@@ -273,12 +275,20 @@ public partial class AddGameWindow : Window
         _autofillCts = cts;
         var token = cts.Token;
 
+        if (SelectedSteamMedia?.AppId != selected.Match.AppId
+            && SelectedSteamMedia?.LocalCoverPath is { } previousCover
+            && string.Equals(CoverInput.Text, previousCover, StringComparison.OrdinalIgnoreCase))
+            CoverInput.Clear();
+        var coverBeforeAutofill = CoverInput.Text;
+
         _applyingSteamAutofill = true;
         try
         {
             TitleInput.Text = selected.Name;
             if (GameTypeInput.SelectedIndex == 0 && string.IsNullOrWhiteSpace(PlatformInput.Text))
                 PlatformInput.Text = "Windows";
+            SelectedSteamMetadata = null;
+            SelectedSteamMedia = new SteamAutofillMedia(selected.Match.AppId, null, null, null, null);
             _selectedSteamTitle = selected.Name;
         }
         finally
@@ -299,11 +309,13 @@ public partial class AddGameWindow : Window
                 TitleInput.Text = result.Title;
                 if (GameTypeInput.SelectedIndex == 0 && !string.IsNullOrWhiteSpace(result.Platform))
                     PlatformInput.Text = result.Platform;
-                if (!string.IsNullOrWhiteSpace(result.LocalCoverPath) && File.Exists(result.LocalCoverPath))
+                if (string.Equals(CoverInput.Text, coverBeforeAutofill, StringComparison.Ordinal)
+                    && File.Exists(result.LocalCoverPath))
                     CoverInput.Text = result.LocalCoverPath;
                 if (!string.IsNullOrWhiteSpace(result.Tags))
                     TagsInput.Text = result.Tags;
                 SelectedSteamMetadata = result.Metadata;
+                SelectedSteamMedia = result.ToMedia();
                 _selectedSteamTitle = result.Title;
             }
             finally
@@ -414,7 +426,12 @@ public partial class AddGameWindow : Window
         if (_applyingSteamAutofill || _selectedSteamTitle is null) return;
         if (!string.Equals(TitleInput.Text.Trim(), _selectedSteamTitle, StringComparison.OrdinalIgnoreCase))
         {
+            CancelAndDispose(ref _autofillCts);
+            if (SelectedSteamMedia?.LocalCoverPath is { } cover
+                && string.Equals(CoverInput.Text, cover, StringComparison.OrdinalIgnoreCase))
+                CoverInput.Clear();
             SelectedSteamMetadata = null;
+            SelectedSteamMedia = null;
             _selectedSteamTitle = null;
         }
     }

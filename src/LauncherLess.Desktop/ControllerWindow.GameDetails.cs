@@ -2,8 +2,11 @@ using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Achievements;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Media;
 using System.Globalization;
 using System.Collections.Specialized;
+using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -72,12 +75,7 @@ public sealed partial class ControllerWindow
             game = game with { PromotionalBackgroundPath = promotionalBackground };
         _focusedGame = game.Id;
         var home = _screen == "Inicio" && _detail is null;
-        _previewGame = game;
-        _previewArtworkCandidates = game.HeroArtworkCandidates
-            .Where(source => !string.IsNullOrWhiteSpace(source)).Select(source => source!)
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        _previewArtworkCandidateIndex = -1;
-        SetNextPreviewArtwork();
+        ApplyPreviewArtwork(game);
         _notice.Text = "";
 
         if (!home) { CancelHomeScreenshots(); return; }
@@ -92,7 +90,7 @@ public sealed partial class ControllerWindow
         // upwards and to the right and what is under it does not move.
         var logoHeight = baseLogoHeight * HomeTitleScale;
         var titleWidth = Width * .48 * HomeTitleScale;
-        var logoSource = game.LogoSource ?? _mediaGalleryService?.GetCachedTitleLogoPath(game);
+        var logoSource = GetPreviewLogoSource(game);
         var gameLogo = logoSource is not null && _homeLogos.TryGetValue(logoSource, out var preparedLogo)
             ? preparedLogo : ResolveArtwork(logoSource, 700);
         var titleSlot = new Grid
@@ -165,6 +163,33 @@ public sealed partial class ControllerWindow
                 }
             }));
         }
+    }
+
+    private string? GetPreviewLogoSource(Game game)
+    {
+        var source = game.LogoSource;
+        return (!game.IsUserAdded || File.Exists(source) ? source : null)
+            ?? _mediaGalleryService?.GetCachedTitleLogoPath(game);
+    }
+
+    private void ApplyPreviewArtwork(Game game, bool force = true)
+    {
+        _previewGame = game;
+        var candidates = game.HeroArtworkCandidates.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (!force && candidates.SequenceEqual(_previewArtworkCandidates, StringComparer.OrdinalIgnoreCase)) return;
+        _previewArtworkCandidates = candidates;
+        _previewArtworkCandidateIndex = -1;
+        SetNextPreviewArtwork();
+    }
+
+    private async Task<Game> LoadConsoleUserAddedSteamArtworkAsync(Game game, GameCopy? copy, CancellationToken token)
+    {
+        if (_mediaGalleryService is not { } gallery) return game;
+        try { return await gallery.EnsureUserAddedSteamArtworkAsync(game, copy, token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return game; }
+        catch (Exception error) when (error is MediaPolicyDeniedException or HttpRequestException
+            or IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException
+            or OperationCanceledException) { return game; }
     }
 
     // The buttons of the game in focus and its achievements. A game on more than one platform has a button with the logo of

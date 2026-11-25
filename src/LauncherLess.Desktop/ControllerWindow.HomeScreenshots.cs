@@ -260,13 +260,7 @@ public sealed partial class ControllerWindow
             || string.Equals(preview.PromotionalBackgroundPath, path, StringComparison.OrdinalIgnoreCase)) return;
         _homePromotionalBackgrounds[preview.Id] = path;
         var enriched = preview with { PromotionalBackgroundPath = path };
-        var candidates = enriched.HeroArtworkCandidates.Where(source => !string.IsNullOrWhiteSpace(source))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        _previewGame = enriched;
-        if (candidates.SequenceEqual(_previewArtworkCandidates, StringComparer.OrdinalIgnoreCase)) return;
-        _previewArtworkCandidates = candidates;
-        _previewArtworkCandidateIndex = -1;
-        SetNextPreviewArtwork();
+        ApplyPreviewArtwork(enriched, force: false);
     }
 
     private void CancelHomeScreenshots()
@@ -306,43 +300,53 @@ public sealed partial class ControllerWindow
         bool Current() => !token.IsCancellationRequested && !_closed && _screen == "Inicio"
             && _detail is null && _previewGame?.Id == game.Id && ReferenceEquals(_homeScreenshotsCancellation, cancellation);
         var logoUpdated = false;
+        void ShowLogo(string? logoSource)
+        {
+            if (ResolveArtwork(logoSource, 700) is { } logo && _homeInfo.Children.Count > 0 && _homeInfo.Children[0] is Grid titleSlot)
+            {
+                var fallbackTitle = titleSlot.Children.OfType<TextBlock>().FirstOrDefault();
+                var previousLogos = titleSlot.Children.OfType<Image>().ToArray();
+                var logoImage = new Image { Stretch = Stretch.Uniform, Height = Math.Max(1, titleSlot.Height - 8),
+                    MaxWidth = titleSlot.MaxWidth, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
+                titleSlot.Children.Add(logoImage);
+                void Show(bool animate)
+                {
+                    foreach (var previous in previousLogos) titleSlot.Children.Remove(previous);
+                    logoImage.Source = PrepareHomeLogo(logoSource!, logo);
+                    if (fallbackTitle is not null) fallbackTitle.Visibility = Visibility.Collapsed;
+                    if (animate) AnimateHomeGameLogo(logoImage);
+                }
+                if (logo is System.Windows.Media.Imaging.BitmapImage { IsDownloading: true } downloading)
+                    downloading.DownloadCompleted += (_, _) =>
+                    {
+                        if (_closed || _previewGame?.Id != game.Id || !titleSlot.IsVisible) return;
+                        if (logo is not System.Windows.Media.Imaging.BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
+                        Show(animate: true);
+                    };
+                else if (logo.Width > 1) Show(animate: false);
+            }
+        }
         async Task UpdateLogoAsync()
         {
-            if (logoUpdated || !Current()) return;
+            if (game.IsUserAdded || logoUpdated || !Current()) return;
             var sources = await _store.GetMediaSourcesAsync(game.Id, token);
             if (Current() && sources.FirstOrDefault(source => source.Provider == "Steam") is { } steamSource)
             {
                 logoUpdated = true;
-                var enriched = game with { MediaSteamAppId = steamSource.ExternalProductId };
+                var enriched = (_previewGame ?? game) with { MediaSteamAppId = steamSource.ExternalProductId };
                 _previewGame = enriched;
                 _homeMediaSteamIds[game.Id] = steamSource.ExternalProductId;
-                // the Steam logo goes into the title slot of the game, at the size of any other title: the block keeps its height
-                // and what is under it (the buttons and the screenshots) stays where it is for every game
-                if (ResolveArtwork(enriched.LogoSource, 700) is { } logo && _homeInfo.Children.Count > 0 && _homeInfo.Children[0] is Grid titleSlot)
-                {
-                    var fallbackTitle = titleSlot.Children.OfType<TextBlock>().FirstOrDefault();
-                    var previousLogos = titleSlot.Children.OfType<Image>().ToArray();
-                    var logoImage = new Image { Stretch = Stretch.Uniform, Height = Math.Max(1, titleSlot.Height - 8),
-                        MaxWidth = titleSlot.MaxWidth, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
-                    titleSlot.Children.Add(logoImage);
-                    // (the logo shown until now stays until the new one is ready)
-                    void Show(bool animate)
-                    {
-                        foreach (var previous in previousLogos) titleSlot.Children.Remove(previous);
-                        logoImage.Source = PrepareHomeLogo(enriched.LogoSource!, logo);
-                        if (fallbackTitle is not null) fallbackTitle.Visibility = Visibility.Collapsed;
-                        if (animate) AnimateHomeGameLogo(logoImage);
-                    }
-                    if (logo is System.Windows.Media.Imaging.BitmapImage { IsDownloading: true } downloading)
-                        downloading.DownloadCompleted += (_, _) =>
-                        {
-                            if (_closed || _previewGame?.Id != game.Id) return;
-                            if (logo is not System.Windows.Media.Imaging.BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
-                            Show(animate: true);
-                        };
-                    else if (logo.Width > 1) Show(animate: false);
-                }
+                ShowLogo(enriched.LogoSource);
             }
+        }
+        async Task UpdateManualGameArtworkAsync(GameCopy? copy)
+        {
+            var enriched = await LoadConsoleUserAddedSteamArtworkAsync(game, copy, token);
+            if (!Current() || ReferenceEquals(enriched, game)) return;
+            ApplyPreviewArtwork(enriched with { PromotionalBackgroundPath = _previewGame?.PromotionalBackgroundPath }, force: false);
+            if (enriched.MediaSteamAppId is { } appId) _homeMediaSteamIds[game.Id] = appId;
+            var logoSource = GetPreviewLogoSource(enriched);
+            if (logoSource != GetPreviewLogoSource(game)) ShowLogo(logoSource);
         }
         async Task PublishAsync(MediaGalleryLoadResult partial)
         {
@@ -367,7 +371,11 @@ public sealed partial class ControllerWindow
                 await Task.Delay(HomePreviewDelayMilliseconds, token);
                 var copy = game.SourceCopies.FirstOrDefault(item => item.Store == "Steam" && !item.IsRetired)
                     ?? game.SourceCopies.FirstOrDefault(item => !item.IsRetired);
-                var loaded = await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, PublishAsync, includeEpicStore: true);
+                var artworkTask = MediaGalleryService.NeedsUserAddedSteamArtwork(game)
+                    ? UpdateManualGameArtworkAsync(copy) : Task.CompletedTask;
+                var screenshotsTask = service.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, PublishAsync, includeEpicStore: true);
+                await Task.WhenAll(artworkTask, screenshotsTask);
+                var loaded = await screenshotsTask;
                 if (Current())
                 {
                     await RenderHomeScreenshotsAsync(loaded, service, Current, token, showLoadingPlaceholders: false);

@@ -1270,7 +1270,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedOfferStoreOption));
     }
 
-    public async Task SaveGameAsync(GameDraft draft, long? id = null, CancellationToken cancellationToken = default, SteamStoreMetadata? steamMetadata = null)
+    public async Task SaveGameAsync(
+        GameDraft draft,
+        long? id = null,
+        CancellationToken cancellationToken = default,
+        SteamStoreMetadata? steamMetadata = null,
+        SteamAutofillMedia? steamMedia = null)
     {
         try
         {
@@ -1278,6 +1283,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (steamMetadata is not null)
             {
                 await _store.SaveSteamStoreMetadataAsync(savedGameId, steamMetadata, cancellationToken, requireSteamCopy: false);
+            }
+            if ((steamMedia ?? (steamMetadata is { } selected
+                ? new SteamAutofillMedia(selected.AppId, null, null, null, null) : null)) is { } selectedMedia)
+            {
+                await _store.SaveSteamMetadataMediaAsync(savedGameId, selectedMedia, cancellationToken, explicitMatch: true);
             }
             SearchText = string.Empty;
             SelectedFilter = "Todos";

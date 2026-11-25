@@ -185,11 +185,38 @@ internal static partial class Program
                 pngEncoder.Save(ms);
                 staleLandscapePng = ms.ToArray();
             }
+            byte[] sampleHeroPng;
+            {
+                var wb = new WriteableBitmap(160, 64, 96, 96, PixelFormats.Bgra32, null);
+                var pixels = new byte[160 * 64 * 4];
+                for (var i = 0; i < pixels.Length; i += 4) { pixels[i] = 30; pixels[i + 1] = 120; pixels[i + 2] = 70; pixels[i + 3] = 255; }
+                wb.WritePixels(new Int32Rect(0, 0, 160, 64), pixels, 160 * 4, 0);
+                var pngEncoder = new PngBitmapEncoder();
+                pngEncoder.Frames.Add(BitmapFrame.Create(wb));
+                using var ms = new MemoryStream();
+                pngEncoder.Save(ms);
+                sampleHeroPng = ms.ToArray();
+            }
+            byte[] sampleLogoPng;
+            {
+                var wb = new WriteableBitmap(128, 48, 96, 96, PixelFormats.Bgra32, null);
+                var pixels = new byte[128 * 48 * 4];
+                for (var i = 0; i < pixels.Length; i += 4) { pixels[i] = 240; pixels[i + 1] = 240; pixels[i + 2] = 255; pixels[i + 3] = 255; }
+                wb.WritePixels(new Int32Rect(0, 0, 128, 48), pixels, 128 * 4, 0);
+                var pngEncoder = new PngBitmapEncoder();
+                pngEncoder.Frames.Add(BitmapFrame.Create(wb));
+                using var ms = new MemoryStream();
+                pngEncoder.Save(ms);
+                sampleLogoPng = ms.ToArray();
+            }
             var coversDir = Path.Combine(library.Root, "Media", "Covers");
             Directory.CreateDirectory(coversDir);
             await File.WriteAllBytesAsync(Path.Combine(coversDir, "steam-367520.png"), staleLandscapePng);
 
             var requestedHashedPortrait = false;
+            var requestedHashedHero = false;
+            var requestedSteamCmdLogoLookup = false;
+            var requestedHashedLogo = false;
             var requestedGamesOnlyFilter = false;
             using var fakeSteamHttp = new HttpClient(new FakeHandler((request, _) =>
             {
@@ -212,6 +239,8 @@ internal static partial class Program
                             "assets": {
                               "asset_url_format": "steam/apps/367520/${FILENAME}?t=1700000000",
                               "library_capsule": "1eebc7e077ee345f126df35cd99c124273c4e4e3/library_capsule.jpg",
+                              "library_hero_2x": "136e92ac58ef98f53885421391c0f1c08c899cdf/library_hero_2x.jpg",
+                              "library_hero": "136e92ac58ef98f53885421391c0f1c08c899cdf/library_hero.jpg",
                               "header": "3c3489495136b26b34f8a9543c7f5645b99d388c/header.jpg"
                             }
                           },
@@ -287,6 +316,31 @@ internal static partial class Program
                     response.RequestMessage = request;
                     return response;
                 }
+                if (uri.IdnHost.Equals("api.steamcmd.net", StringComparison.OrdinalIgnoreCase)
+                    && uri.AbsolutePath.Equals("/v1/info/367520", StringComparison.OrdinalIgnoreCase))
+                {
+                    requestedSteamCmdLogoLookup = true;
+                    var response = Json("""
+                    {
+                      "status": "success",
+                      "data": {
+                        "367520": {
+                          "common": {
+                            "library_assets_full": {
+                              "library_logo": {
+                                "image2x": {
+                                  "english": "1732e84de3c1dd757c550ba64dcba98e03c8b0e1/logo_2x.png"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                    """);
+                    response.RequestMessage = request;
+                    return response;
+                }
                 if (uri.IdnHost.Equals("shared.fastly.steamstatic.com", StringComparison.OrdinalIgnoreCase)
                     && uri.AbsolutePath.Contains("/library_capsule.jpg", StringComparison.OrdinalIgnoreCase))
                 {
@@ -294,6 +348,30 @@ internal static partial class Program
                     var imageResponse = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
                     {
                         Content = new ByteArrayContent(sampleCoverPng),
+                        RequestMessage = request
+                    };
+                    imageResponse.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+                    return imageResponse;
+                }
+                if (uri.IdnHost.Equals("shared.fastly.steamstatic.com", StringComparison.OrdinalIgnoreCase)
+                    && uri.AbsolutePath.Contains("/136e92ac58ef98f53885421391c0f1c08c899cdf/library_hero_2x.jpg", StringComparison.OrdinalIgnoreCase))
+                {
+                    requestedHashedHero = true;
+                    var imageResponse = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new ByteArrayContent(sampleHeroPng),
+                        RequestMessage = request
+                    };
+                    imageResponse.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+                    return imageResponse;
+                }
+                if (uri.IdnHost.Equals("shared.fastly.steamstatic.com", StringComparison.OrdinalIgnoreCase)
+                    && uri.AbsolutePath.Equals("/store_item_assets/steam/apps/367520/1732e84de3c1dd757c550ba64dcba98e03c8b0e1/logo_2x.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    requestedHashedLogo = true;
+                    var imageResponse = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new ByteArrayContent(sampleLogoPng),
                         RequestMessage = request
                     };
                     imageResponse.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
@@ -345,18 +423,62 @@ internal static partial class Program
                 var firstCard = VisualDescendants<Button>(resultsList).First();
                 firstCard.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, firstCard));
                 deadline = DateTime.UtcNow.AddSeconds(5);
-                while (DateTime.UtcNow < deadline && (string.IsNullOrWhiteSpace(coverInput.Text) || addGameDialog.SelectedSteamMetadata is null))
+                while (DateTime.UtcNow < deadline && (string.IsNullOrWhiteSpace(coverInput.Text)
+                    || addGameDialog.SelectedSteamMetadata is null
+                    || addGameDialog.SelectedSteamMedia is not { LocalBackgroundPath: not null, LocalLogoPath: not null }))
                     await addGameDialog.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
                 var savedCoverInfo = File.Exists(coverInput.Text)
                     ? LauncherLess.Desktop.Services.Media.MediaImageValidator.Validate(coverInput.Text, CancellationToken.None)
                     : default;
+                var savedHeroPath = addGameDialog.SelectedSteamMedia?.LocalBackgroundPath;
+                var savedLogoPath = addGameDialog.SelectedSteamMedia?.LocalLogoPath;
+                var savedHeroInfo = !string.IsNullOrWhiteSpace(savedHeroPath) && File.Exists(savedHeroPath)
+                    ? LauncherLess.Desktop.Services.Media.MediaImageValidator.Validate(savedHeroPath, CancellationToken.None)
+                    : default;
+                var savedLogoInfo = !string.IsNullOrWhiteSpace(savedLogoPath) && File.Exists(savedLogoPath)
+                    ? LauncherLess.Desktop.Services.Media.MediaImageValidator.Validate(savedLogoPath, CancellationToken.None)
+                    : default;
                 Check(requestedHashedPortrait
+                    && requestedHashedHero
+                    && requestedSteamCmdLogoLookup
+                    && requestedHashedLogo
                     && titleInput.Text == "Hollow Knight"
                     && File.Exists(coverInput.Text)
                     && savedCoverInfo.Width == 64 && savedCoverInfo.Height == 96
+                    && !string.IsNullOrWhiteSpace(savedHeroPath) && File.Exists(savedHeroPath)
+                    && savedHeroInfo.Width == 160 && savedHeroInfo.Height == 64
+                    && !string.IsNullOrWhiteSpace(savedLogoPath) && File.Exists(savedLogoPath)
+                    && savedLogoInfo.Width == 128 && savedLogoInfo.Height == 48
                     && tagsInput.Text == "Action, Adventure, Indie"
                     && addGameDialog.SelectedSteamMetadata is { AppId: 367520, ControllerSupport: ControllerSupport.Full },
-                    "Selecting a Steam match downloads the hashed portrait cover (replacing stale landscape cache), tags, and Steam store metadata");
+                    "Selecting a Steam match downloads the hashed portrait cover, hero banner, hashed title logo, tags, and Steam store metadata");
+
+                var dummyExePath = Path.Combine(library.Root, "hollow-knight-fixture.exe");
+                await File.WriteAllBytesAsync(dummyExePath, [0x4D, 0x5A]);
+                await vm.SaveGameAsync(
+                    new LauncherLess.Desktop.Models.GameDraft(titleInput.Text, "Windows", dummyExePath, string.Empty, library.Root, coverInput.Text, tagsInput.Text, string.Empty),
+                    null,
+                    CancellationToken.None,
+                    addGameDialog.SelectedSteamMetadata,
+                    addGameDialog.SelectedSteamMedia);
+                var addedGame = vm.Games.Single(game => game.Title == "Hollow Knight");
+                vm.SelectLibraryGameCommand.Execute(addedGame);
+                window.UpdateLayout();
+                var addedHeroLogo = VisualDescendants<Image>(content).Single(image => image.Name == "SelectedGameLogoImage");
+                var addedHeroTitle = VisualDescendants<TextBlock>(content).Single(text => text.Name == "SelectedGameTitleText");
+                var addedMediaSources = await library.Store.GetMediaSourcesAsync(addedGame.Id);
+                Check(string.Equals(addedGame.MetadataBackgroundPath, savedHeroPath, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(addedGame.MetadataLogoPath, savedLogoPath, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(vm.SelectedHeroArtwork, savedHeroPath, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(vm.SelectedGameLogoSource, savedLogoPath, StringComparison.OrdinalIgnoreCase)
+                    && vm.HasSelectedGameLogo
+                    && addedHeroLogo.Visibility == Visibility.Visible && addedHeroLogo.Source is BitmapSource
+                    && addedHeroTitle.Visibility == Visibility.Collapsed
+                    && addedMediaSources.Any(source => source.Provider == "Steam" && source.ExternalProductId == "367520"),
+                    "Saving a Steam-matched user-added game persists its hero banner, title logo, and Steam media binding for the detail view");
+                await vm.DeleteUserAddedGameAsync(addedGame);
+                vm.SelectLibraryGameCommand.Execute(vm.Games.Single(game => game.Id == 1));
+                window.UpdateLayout();
 
                 var clearButton = (Button)addGameDialog.FindName("SteamSearchClearButton");
                 clearButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, clearButton));

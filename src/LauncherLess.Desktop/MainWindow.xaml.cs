@@ -2277,7 +2277,7 @@ public partial class MainWindow : Window
         try
         {
             await using var library = await _libraryOperationGate.EnterAsync(_exitCancellation.Token);
-            await _viewModel.SaveGameAsync(dialog.Draft!, dialog.GameId, _exitCancellation.Token, dialog.SelectedSteamMetadata);
+            await _viewModel.SaveGameAsync(dialog.Draft!, dialog.GameId, _exitCancellation.Token, dialog.SelectedSteamMetadata, dialog.SelectedSteamMedia);
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception exception)

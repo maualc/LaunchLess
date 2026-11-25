@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Media;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
@@ -180,7 +181,8 @@ public sealed partial class ControllerWindow
         initials.HorizontalAlignment = HorizontalAlignment.Center;
         initials.VerticalAlignment = VerticalAlignment.Center;
         coverContent.Children.Add(initials);
-        coverContent.Children.Add(new Image { Source = ResolveArtwork(game.ArtworkSource, 512), Stretch = Stretch.UniformToFill });
+        var coverImage = new Image { Source = ResolveArtwork(game.ArtworkSource, 512), Stretch = Stretch.UniformToFill };
+        coverContent.Children.Add(coverImage);
         cover.Child = coverContent;
         coverBlock.Children.Add(cover);
         var title = GameText(game.Title, 36, weight: FontWeights.SemiBold);
@@ -191,10 +193,10 @@ public sealed partial class ControllerWindow
         coverBlock.Children.Add(title);
         identity.Children.Add(coverBlock);
 
-        var logoSource = game.LogoSource;
+        var logoSource = GetPreviewLogoSource(game);
         if (logoSource is null && _homeMediaSteamIds.TryGetValue(game.Id, out var steamId))
-            logoSource = (game with { MediaSteamAppId = steamId }).LogoSource;
-        logoSource ??= _mediaGalleryService?.GetCachedTitleLogoPath(game);
+            logoSource = GetPreviewLogoSource(game with { MediaSteamAppId = steamId });
+        Image? activeLogo = null;
         void AttachLogo(string resolvedLogoSource, ImageSource resolvedArtwork)
         {
             var logo = new Image
@@ -206,6 +208,8 @@ public sealed partial class ControllerWindow
             void ShowLogo()
             {
                 if (!current() || resolvedArtwork is not BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
+                if (activeLogo is not null) identity.Children.Remove(activeLogo);
+                activeLogo = logo;
                 logo.Source = PrepareHomeLogo(resolvedLogoSource, resolvedArtwork);
                 coverBlock.Visibility = Visibility.Collapsed;
                 logo.Visibility = Visibility.Visible;
@@ -216,8 +220,22 @@ public sealed partial class ControllerWindow
         }
         if (logoSource is not null && ResolveArtwork(logoSource, 700) is { } artwork)
             AttachLogo(logoSource, artwork);
-        else if (logoSource is null && _mediaGalleryService is { } logoGallery && !logoGallery.IsTitleLogoKnownAbsent(game))
+        else if (!game.IsUserAdded && logoSource is null && _mediaGalleryService is { } logoGallery && !logoGallery.IsTitleLogoKnownAbsent(game))
             _ = LoadGamePageTitleLogoAsync(game, logoGallery, AttachLogo, current, token);
+        if (MediaGalleryService.NeedsUserAddedSteamArtwork(game))
+        {
+            async Task UpdateArtworkAsync()
+            {
+                var updated = await LoadConsoleUserAddedSteamArtworkAsync(game, selectedCopy, token);
+                if (!current() || ReferenceEquals(updated, game)) return;
+                ApplyPreviewArtwork(updated with { PromotionalBackgroundPath = _previewGame?.PromotionalBackgroundPath }, force: false);
+                coverImage.Source = ResolveArtwork(updated.ArtworkSource, 512);
+                var updatedLogo = GetPreviewLogoSource(updated);
+                if (updatedLogo != logoSource && updatedLogo is not null && ResolveArtwork(updatedLogo, 700) is { } logo)
+                    AttachLogo(updatedLogo, logo);
+            }
+            _ = Safe(UpdateArtworkAsync);
+        }
         slot.Children.Add(identity);
 
         var host = new Border

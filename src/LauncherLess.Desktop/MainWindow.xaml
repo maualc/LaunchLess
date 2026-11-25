@@ -1735,38 +1735,53 @@
                           <Border Background="{Binding DataContext.HeroScrimBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
                           <Border Background="#FF000000" Opacity="{Binding DataContext.SelectedHeroScrimOpacity, RelativeSource={RelativeSource AncestorType=Window}}" />
                           <Button x:Name="DesktopGameReturnButton" Content="{loc:Loc Key=T_183b5a7e673384d9c87e}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ShowLibraryHomeCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="24" />
-                          <StackPanel VerticalAlignment="Bottom" Margin="30,0,30,25">
-                            <Grid Width="520" MinHeight="76" HorizontalAlignment="Left">
-                              <Image x:Name="SelectedGameLogoImage" Source="{Binding DataContext.SelectedGameLogoSource, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource FileImage}, ConverterParameter=600}" MaxWidth="520" MaxHeight="76" HorizontalAlignment="Left" Stretch="Uniform"
+                          <Grid MaxWidth="520" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="30,0,30,12">
+                              <Image x:Name="SelectedGameLogoImage" Source="{Binding DataContext.SelectedGameLogoSource, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource FileImage}, ConverterParameter=600}" Height="120" HorizontalAlignment="Left" Stretch="Uniform"
                                      Visibility="{Binding DataContext.HasSelectedGameLogo, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}"
                                      ImageFailed="SelectedGameLogoFailed" />
-                              <TextBlock x:Name="SelectedGameTitleText" Text="{Binding Title}" FontSize="36" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#FFFFFF"
+                              <TextBlock x:Name="SelectedGameTitleText" Text="{Binding Title}" FontSize="36" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#FFFFFF" Margin="0,0,0,13"
                                          Visibility="{Binding DataContext.HasSelectedGameLogo, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" />
-                            </Grid>
-                            <TextBlock Text="{Binding DataContext.SelectedGameSourcesLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#B3B3B3" Margin="0,7,0,0" />
-                            <!-- the friends playing this game right now -->
-                            <StackPanel x:Name="SelectedGameFriendsStrip" Orientation="Horizontal" Margin="0,10,0,0"
-                                        Visibility="{Binding DataContext.SelectedGameFriendsPlaying.Count, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}, ConverterParameter=invert}">
-                              <ItemsControl ItemsSource="{Binding DataContext.SelectedGameFriendsPlaying, RelativeSource={RelativeSource AncestorType=Window}}" Focusable="False" VerticalAlignment="Center">
-                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                  <DataTemplate DataType="{x:Type friends:FriendEntry}">
-                                    <Viewbox Width="28" Height="28" Margin="0,0,4,0" ToolTip="{Binding ActivityText}">
-                                      <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FriendAvatar}" />
-                                    </Viewbox>
-                                  </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                              </ItemsControl>
-                              <TextBlock Text="{Binding DataContext.SelectedGameFriendsLabel, RelativeSource={RelativeSource AncestorType=Window}}"
-                                         Foreground="{x:Static converters:FriendAvailabilityBrushConverter.Playing}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,0,0" />
-                            </StackPanel>
-                          </StackPanel>
+                          </Grid>
                         </Grid>
                       </Border>
                       <Border Background="{DynamicResource SurfaceBrush}" Padding="30,20">
                         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                           <Button Style="{StaticResource LaunchActionButton}" VerticalAlignment="Top" Margin="0,6,0,0" Command="{Binding DataContext.LaunchGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"><StackPanel Orientation="Horizontal"><Path Data="M0,0 L0,16 13,8 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="16" Margin="0,0,14,0" VerticalAlignment="Center" Visibility="{Binding DataContext.IsLauncherOpenAction, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" /><TextBlock Text="{Binding DataContext.SelectedLaunchLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="18" FontWeight="SemiBold" /></StackPanel></Button>
-                          <StackPanel Grid.Column="1" VerticalAlignment="Top" Margin="26,6,18,0" Visibility="{Binding DataContext.ShowDetailPlaytime, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="{loc:Loc Key=T_98d91383048664a3b628}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding DataContext.SelectedGamePlaytimeLabel, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="20" Margin="0,5,0,0" /><TextBlock Text="{Binding DataContext.SelectedCopyPlaytimeStatus, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0" /></StackPanel>
+                          <WrapPanel Grid.Column="1" VerticalAlignment="Top" Margin="18,6,18,0">
+                            <ItemsControl ItemsSource="{Binding SourcePlatforms}" Focusable="False" VerticalAlignment="Center" Margin="0,0,14,0"
+                                          AutomationProperties.Name="{Binding DataContext.SelectedGameSourcesLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                          Visibility="{Binding HasItems, RelativeSource={RelativeSource Self}, Converter={StaticResource BooleanToVisibility}}">
+                              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type models:GameCopy}">
+                                  <Grid Width="24" Height="24" Margin="0,0,4,0" ToolTip="{Binding DisplayLabel}">
+                                    <Path x:Name="PlatformLogo" Data="{Binding Store, Converter={StaticResource FriendProviderLogo}}"
+                                          Stretch="Uniform" Fill="{DynamicResource TextBrush}" />
+                                    <Image x:Name="AmazonPlatformLogo" Source="/LauncherLess;component/Assets/Connections/amazon-games.png"
+                                           Stretch="Uniform" Visibility="Collapsed" />
+                                  </Grid>
+                                  <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Store}" Value="Equipo">
+                                      <Setter TargetName="PlatformLogo" Property="Data" Value="M0,0 H11 V11 H0 Z M13,0 H24 V11 H13 Z M0,13 H11 V24 H0 Z M13,13 H24 V24 H13 Z" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Store}" Value="Emulador">
+                                      <Setter TargetName="PlatformLogo" Property="Data" Value="M5,5 H19 L23,17 L19,20 L15,16 H9 L5,20 L1,17 Z M5,9 V11 H3 V13 H5 V15 H7 V13 H9 V11 H7 V9 Z M15,10 A1,1 0 1 0 17,10 A1,1 0 1 0 15,10 Z M18,13 A1,1 0 1 0 20,13 A1,1 0 1 0 18,13 Z" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Store}" Value="Amazon">
+                                      <Setter TargetName="PlatformLogo" Property="Visibility" Value="Collapsed" />
+                                      <Setter TargetName="AmazonPlatformLogo" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                  </DataTemplate.Triggers>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <StackPanel VerticalAlignment="Center"
+                                        Visibility="{Binding DataContext.ShowDetailPlaytime, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}">
+                              <TextBlock Text="{loc:Loc Key=T_98d91383048664a3b628}" Style="{StaticResource SectionLabel}" />
+                              <TextBlock Text="{Binding DataContext.SelectedGamePlaytimeLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                         FontSize="20" TextWrapping="Wrap" Margin="0,5,0,0" />
+                            </StackPanel>
+                          </WrapPanel>
                           <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Text="{loc:Loc Key=T_9bcd8f7ba714e27f68d7}" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" /><ComboBox Width="200" ItemsSource="{Binding Copies}" SelectedItem="{Binding DataContext.SelectedGameCopy, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_0b3536fc2c81c1cbee9b}"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayLabel}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox><TextBlock Text="{Binding DataContext.SelectedCopyStatus, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Width="200" TextWrapping="Wrap" Margin="0,6,0,0" /></StackPanel>
                         </Grid>
                       </Border>
@@ -1898,6 +1913,23 @@
                         </Expander>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Margin="20,0,0,0" Loaded="DesktopGameSidebar_Loaded" Unloaded="DesktopGameSidebar_Unloaded">
+                        <DockPanel x:Name="SelectedGameFriendsStrip" Margin="0,0,0,10"
+                                   Visibility="{Binding DataContext.SelectedGameFriendsPlaying.Count, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}, ConverterParameter=invert}">
+                          <ItemsControl DockPanel.Dock="Left" MaxWidth="96"
+                                        ItemsSource="{Binding DataContext.SelectedGameFriendsPlaying, RelativeSource={RelativeSource AncestorType=Window}}" Focusable="False" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate DataType="{x:Type friends:FriendEntry}">
+                                <Viewbox Width="28" Height="28" Margin="0,0,4,0" ToolTip="{Binding ActivityText}">
+                                  <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FriendAvatar}" />
+                                </Viewbox>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <TextBlock Text="{Binding DataContext.SelectedGameFriendsLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                     Foreground="{x:Static converters:FriendAvailabilityBrushConverter.Playing}" FontWeight="SemiBold"
+                                     TextWrapping="Wrap" VerticalAlignment="Center" Margin="6,0,0,0" />
+                        </DockPanel>
                         <Border x:Name="DesktopGameAchievementsCard" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                                 BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,18">
                           <StackPanel>
@@ -2072,10 +2104,6 @@
                         </StackPanel>
                         <StackPanel Margin="0,0,0,18">
                           <TextBlock Text="{loc:Loc Key=DesktopGameFriends}" FontSize="17" FontWeight="SemiBold" />
-                          <TextBlock Text="{Binding DataContext.SelectedGameFriendsLabel, RelativeSource={RelativeSource AncestorType=Window}}"
-                                     Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,4,0,2">
-                            <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding DataContext.SelectedGameFriendsLabel, RelativeSource={RelativeSource AncestorType=Window}}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                          </TextBlock>
                           <ItemsControl ItemsSource="{Binding DataContext.SelectedGameFriendsPlaying, RelativeSource={RelativeSource AncestorType=Window}}">
                             <ItemsControl.ItemTemplate>
                               <DataTemplate>

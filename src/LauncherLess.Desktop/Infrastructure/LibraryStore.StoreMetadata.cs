@@ -282,6 +282,146 @@ public sealed partial class LibraryStore
         return changedFields > 0;
     }
 
+    public async Task<bool> SaveSteamMetadataMediaAsync(
+        long gameId,
+        Services.SteamAutofillMedia media,
+        CancellationToken cancellationToken = default,
+        bool explicitMatch = false)
+    {
+        ArgumentNullException.ThrowIfNull(media);
+        var coverPath = File.Exists(media.LocalCoverPath) ? Path.GetFullPath(media.LocalCoverPath!) : null;
+        var backgroundPath = File.Exists(media.LocalBackgroundPath) ? Path.GetFullPath(media.LocalBackgroundPath!) : null;
+        var logoPath = File.Exists(media.LocalLogoPath) ? Path.GetFullPath(media.LocalLogoPath!) : null;
+        if (media.AppId == 0 || (!explicitMatch && coverPath is null && backgroundPath is null && logoPath is null)) return false;
+
+        var appId = media.AppId.ToString(CultureInfo.InvariantCulture);
+        var nowText = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        await using (var exists = connection.CreateCommand())
+        {
+            exists.Transaction = transaction;
+            exists.CommandText = "SELECT COUNT(*) FROM Games WHERE Id=$game;";
+            exists.Parameters.AddWithValue("$game", gameId);
+            if (Convert.ToInt32(await exists.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture) == 0)
+                return false;
+        }
+
+        var boundAppId = await ScalarAsync(connection, transaction,
+            "SELECT ExternalProductId FROM MediaSourceBindings WHERE GameId=$game AND Provider='Steam';",
+            cancellationToken, ("$game", gameId)) as string;
+        if (boundAppId != appId && !explicitMatch) return false;
+
+        var changed = 0;
+        if (boundAppId != appId)
+        {
+            await using var bind = connection.CreateCommand();
+            bind.Transaction = transaction;
+            bind.CommandText = """
+                INSERT INTO MediaSourceBindings(GameId,Provider,ExternalProductId,Revision,ConfirmedAtUtc)
+                VALUES($game,'Steam',$app,1,$now)
+                ON CONFLICT(GameId,Provider) DO UPDATE SET ExternalProductId=excluded.ExternalProductId,
+                    Revision=MediaSourceBindings.Revision+1,ConfirmedAtUtc=excluded.ConfirmedAtUtc;
+                """;
+            if (boundAppId is not null)
+            {
+                bind.CommandText += """
+
+                    DELETE FROM GameMetadataMedia WHERE GameId=$game AND Source='Steam' AND IsManual=0;
+                    DELETE FROM GameMediaLinks WHERE GameId=$game AND Provider='Steam' AND GameCopyId IS NULL
+                        AND ExternalProductId<>$app AND IsPinned=0;
+                    """;
+            }
+            bind.Parameters.AddWithValue("$game", gameId);
+            bind.Parameters.AddWithValue("$app", appId);
+            bind.Parameters.AddWithValue("$now", nowText);
+            changed += await bind.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var ensure = connection.CreateCommand())
+        {
+            ensure.Transaction = transaction;
+            ensure.CommandText = "INSERT OR IGNORE INTO GameMetadata(GameId,Revision,UpdatedAtUtc) VALUES($game,0,$now);";
+            ensure.Parameters.AddWithValue("$game", gameId);
+            ensure.Parameters.AddWithValue("$now", nowText);
+            await ensure.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        if (coverPath is not null)
+        {
+            changed += await UpsertSteamMetadataMediaAsync(
+                connection, transaction, gameId, MetadataImageRole.Cover,
+                coverPath, null, nowText, scrim: MetadataImagePresentation.Standard.Scrim, cancellationToken);
+        }
+
+        if (backgroundPath is not null)
+        {
+            changed += await UpsertSteamMetadataMediaAsync(
+                connection, transaction, gameId, MetadataImageRole.Background,
+                backgroundPath, media.BackgroundSourceUrl, nowText, scrim: 0.0, cancellationToken);
+        }
+
+        if (logoPath is not null)
+        {
+            changed += await UpsertSteamMetadataMediaAsync(
+                connection, transaction, gameId, MetadataImageRole.Logo,
+                logoPath, media.LogoSourceUrl, nowText, scrim: MetadataImagePresentation.Standard.Scrim, cancellationToken);
+        }
+
+        if (changed > 0)
+        {
+            await using var revision = connection.CreateCommand();
+            revision.Transaction = transaction;
+            revision.CommandText = "UPDATE GameMetadata SET Revision=Revision+1,UpdatedAtUtc=$now WHERE GameId=$game;";
+            revision.Parameters.AddWithValue("$game", gameId);
+            revision.Parameters.AddWithValue("$now", nowText);
+            await revision.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return changed > 0;
+    }
+
+    private static async Task<int> UpsertSteamMetadataMediaAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        long gameId,
+        MetadataImageRole role,
+        string localPath,
+        string? providerUrl,
+        string nowText,
+        double scrim,
+        CancellationToken cancellationToken)
+    {
+        await using var save = connection.CreateCommand();
+        save.Transaction = transaction;
+        save.CommandText = """
+            INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim)
+            VALUES($game,$role,$path,'Steam',$url,0,$now,0.5,0.5,1.0,$scrim)
+            ON CONFLICT(GameId,Role) DO UPDATE SET
+                LocalPath=excluded.LocalPath,
+                Source=excluded.Source,
+                ProviderUrl=excluded.ProviderUrl,
+                IsManual=0,
+                UpdatedAtUtc=excluded.UpdatedAtUtc,
+                FocusX=excluded.FocusX,
+                FocusY=excluded.FocusY,
+                Zoom=excluded.Zoom,
+                Scrim=excluded.Scrim
+            WHERE GameMetadataMedia.IsManual=0
+                AND (GameMetadataMedia.LocalPath IS NOT excluded.LocalPath
+                     OR GameMetadataMedia.Source<>'Steam'
+                     OR (excluded.ProviderUrl IS NOT NULL AND GameMetadataMedia.ProviderUrl IS NOT excluded.ProviderUrl));
+            """;
+        save.Parameters.AddWithValue("$game", gameId);
+        save.Parameters.AddWithValue("$role", role.ToString());
+        save.Parameters.AddWithValue("$path", localPath);
+        save.Parameters.AddWithValue("$url", (object?)providerUrl ?? DBNull.Value);
+        save.Parameters.AddWithValue("$now", nowText);
+        save.Parameters.AddWithValue("$scrim", scrim);
+        return await save.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     public async Task RecordStoreMetadataImportAttemptAsync(long gameId, string store, string externalId,
         string? errorCategory, TimeSpan retryAfter, CancellationToken cancellationToken = default)
     {

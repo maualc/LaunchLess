@@ -2,6 +2,7 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services.AccountLibraries;
 using LauncherLess.Desktop.Services.Metadata;
+using System.Globalization;
 using System.Net.Http;
 
 namespace LauncherLess.Desktop.Services.Media;
@@ -91,6 +92,7 @@ public sealed class MediaGalleryService : IDisposable
     private readonly Func<string, CancellationToken, Task<GogProductArtwork?>>? _gogArtworkLookup;
     private readonly Func<HttpMessageHandler>? _downloadHandler;
     private readonly Lazy<GameTitleLogos> _titleLogos;
+    private readonly Lazy<SteamAddGameLookupService> _steamArtwork;
 
     public MediaGalleryService(LibraryStore store, MediaPolicyService policy, MediaWorkQueue jobs,
         SteamStoreScreenshotProvider steam, IgdbMetadataProvider igdb)
@@ -100,7 +102,8 @@ public sealed class MediaGalleryService : IDisposable
     internal MediaGalleryService(LibraryStore store, MediaPolicyService policy, MediaWorkQueue jobs,
         SteamStoreScreenshotProvider steam, IgdbMetadataProvider igdb, EpicStoreScreenshotProvider? epic,
         Func<string, CancellationToken, Task<uint?>>? steamTitleSearch, Func<HttpMessageHandler>? downloadHandler,
-        Func<string, CancellationToken, Task<GogProductArtwork?>>? gogArtworkLookup = null)
+        Func<string, CancellationToken, Task<GogProductArtwork?>>? gogArtworkLookup = null,
+        SteamAddGameLookupService? steamArtwork = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
@@ -118,6 +121,8 @@ public sealed class MediaGalleryService : IDisposable
         _titleLogos = new Lazy<GameTitleLogos>(() => new GameTitleLogos(_store, _policy,
             Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!, "Media", "Logos"),
             FindSteamAppIdForTitleLogoAsync, _downloadHandler?.Invoke()));
+        _steamArtwork = new Lazy<SteamAddGameLookupService>(() => steamArtwork
+            ?? new SteamAddGameLookupService(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!));
     }
 
     public string? GetCachedTitleLogoPath(Game game) => _titleLogos.Value.TryGetCached(game);
@@ -132,6 +137,43 @@ public sealed class MediaGalleryService : IDisposable
     internal Task<string?> ResolveSteamArtworkAsync(Game game, GameCopy? copy, CancellationToken cancellationToken) =>
         _catalog.ResolveSteamTitleSourceAsync(game, copy, GameMediaKind.PromotionalScreenshot,
             MediaRequestTrigger.Selection, FindSteamAppIdByTitleAsync, cancellationToken);
+
+    internal static bool NeedsUserAddedSteamArtwork(Game game) => game.IsUserAdded
+        && ((!File.Exists(game.CoverPath) && !File.Exists(game.MetadataCoverPath))
+            || !File.Exists(game.MetadataBackgroundPath) || !File.Exists(game.MetadataLogoPath));
+
+    internal async Task<Game> EnsureUserAddedSteamArtworkAsync(Game game, GameCopy? copy, CancellationToken cancellationToken)
+    {
+        if (!NeedsUserAddedSteamArtwork(game)) return game;
+        var cover = !File.Exists(game.CoverPath) && !File.Exists(game.MetadataCoverPath);
+        var background = !File.Exists(game.MetadataBackgroundPath);
+        var logo = !File.Exists(game.MetadataLogoPath);
+        const GameMediaKind kind = GameMediaKind.PromotionalScreenshot;
+        const MediaRequestTrigger trigger = MediaRequestTrigger.Selection;
+        await _policy.EnsureAllowedAsync(kind, MediaNetworkOperation.PersistentDownload, trigger, cancellationToken);
+        var productId = await ResolveSteamArtworkAsync(game, copy, cancellationToken);
+        if (!uint.TryParse(productId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId == 0) return game;
+
+        var ticket = await _jobs.EnqueueAsync($"Steam · {game.Title}", kind, MediaNetworkOperation.PersistentDownload,
+            trigger, MediaWorkClass.ImageTransfer,
+            (_, token) => _steamArtwork.Value.FetchArtworkAsync(appId, cover, background, logo, token), cancellationToken);
+        var artwork = await ticket.Completion;
+        if (!artwork.HasArtwork) return game;
+        await _store.SaveSteamMetadataMediaAsync(game.Id, artwork, cancellationToken);
+        var sources = await _store.GetMediaSourcesAsync(game.Id, cancellationToken);
+        if (!sources.Any(source => source.Provider == "Steam" && source.ExternalProductId == productId)) return game;
+        var snapshot = await _store.GetMetadataSnapshotAsync(game.Id, cancellationToken);
+        var updated = game with
+        {
+            MediaSteamAppId = productId,
+            MetadataCoverPath = snapshot.Images.GetValueOrDefault(MetadataImageRole.Cover)?.LocalPath,
+            MetadataBackgroundPath = snapshot.Images.GetValueOrDefault(MetadataImageRole.Background)?.LocalPath,
+            MetadataLogoPath = snapshot.Images.GetValueOrDefault(MetadataImageRole.Logo)?.LocalPath,
+            MetadataBackgroundPresentation = snapshot.Images.GetValueOrDefault(MetadataImageRole.Background)?.Presentation
+                ?? MetadataImagePresentation.Standard
+        };
+        return updated == game ? game : updated;
+    }
 
     internal async Task<string?> ResolveGogArtworkAsync(GameCopy copy, CancellationToken cancellationToken)
     {
@@ -184,7 +226,7 @@ public sealed class MediaGalleryService : IDisposable
         if (trigger == MediaRequestTrigger.Selection && existing.Any(entry =>
             entry.Asset.Kind == GameMediaKind.PromotionalScreenshot
             && entry.Asset.Availability == MediaAvailability.LocalReady
-            && (!(preferSteam && game.CanUseSteamMediaFallback) || entry.Link.Provider == "Steam")))
+            && (!((preferSteam && game.CanUseSteamMediaFallback) || game.IsUserAdded) || entry.Link.Provider == "Steam")))
             return new MediaGalleryLoadResult(existing, MediaGalleryLoadState.Ready);
         MediaQueryContext? context = null;
         IGameMediaProvider? provider = null;
@@ -358,7 +400,7 @@ public sealed class MediaGalleryService : IDisposable
         using var transfer = provider switch
         {
             SteamStoreScreenshotProvider => Transfer("Steam",
-                ["shared.akamai.steamstatic.com", "cdn.akamai.steamstatic.com"], SteamStoreScreenshotProvider.IsApprovedScreenshotUri),
+                SteamStoreScreenshotProvider.ScreenshotHosts, SteamStoreScreenshotProvider.IsApprovedScreenshotUri),
             IgdbMetadataProvider => Transfer("IGDB",
                 ["images.igdb.com"], uri => uri.IsAbsoluteUri && uri.Scheme == Uri.UriSchemeHttps
                     && uri.Port == 443 && uri.IdnHost.Equals("images.igdb.com", StringComparison.OrdinalIgnoreCase)),
@@ -375,11 +417,19 @@ public sealed class MediaGalleryService : IDisposable
                 && entry.Asset.Availability == MediaAvailability.LocalReady)
             .Select(entry => entry.Link.ProviderMediaId).Where(id => id is not null).ToHashSet(StringComparer.Ordinal);
 
+        Exception? steamImageError = null;
         foreach (var candidate in candidates)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (candidate.ProviderMediaId is { } mediaId && storedIds.Contains(mediaId)) continue;
-            var asset = await transfer.PrepareAsync(candidate, trigger, cancellationToken);
+            MediaAsset asset;
+            try { asset = await transfer.PrepareAsync(candidate, trigger, cancellationToken); }
+            catch (Exception error) when (provider is SteamStoreScreenshotProvider && !cancellationToken.IsCancellationRequested
+                && error is HttpRequestException or InvalidDataException or NotSupportedException or TaskCanceledException)
+            {
+                steamImageError ??= error;
+                continue;
+            }
             var duplicate = knownEntries.FirstOrDefault(entry => entry.Asset.Kind == asset.Kind
                 && entry.Asset.Availability == MediaAvailability.LocalReady
                 && !string.IsNullOrWhiteSpace(asset.ContentHash)
@@ -395,6 +445,8 @@ public sealed class MediaGalleryService : IDisposable
             if (updated is not null)
                 await updated(new MediaGalleryLoadResult(await GetGameEntriesAsync(context.GameId, cancellationToken), MediaGalleryLoadState.Ready));
         }
+        if (steamImageError is not null && storedIds.Count == 0)
+            throw new InvalidDataException("No se pudieron descargar las capturas de Steam.", steamImageError);
     }
 
     private Task<uint?> FindSteamAppIdByTitleAsync(string title, CancellationToken cancellationToken) =>
@@ -423,6 +475,7 @@ public sealed class MediaGalleryService : IDisposable
         _igdb.Dispose();
         if (_epic.IsValueCreated) _epic.Value.Dispose();
         if (_titleLogos.IsValueCreated) _titleLogos.Value.Dispose();
+        if (_steamArtwork.IsValueCreated) _steamArtwork.Value.Dispose();
     }
 
     private sealed class IgdbGameVideoProvider(IgdbMetadataProvider provider) : IGameMediaProvider

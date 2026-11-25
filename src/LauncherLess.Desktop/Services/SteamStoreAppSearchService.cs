@@ -11,7 +11,10 @@ public sealed record SteamStoreSearchMatch(
     string Name,
     string? TinyImageUrl = null,
     IReadOnlyList<string>? PortraitCoverUrls = null,
-    string? ResolvedHeaderImageUrl = null)
+    string? ResolvedHeaderImageUrl = null,
+    IReadOnlyList<string>? HeroBannerUrls = null,
+    IReadOnlyList<string>? BackgroundFallbackUrls = null,
+    IReadOnlyList<string>? LogoUrls = null)
 {
     public string PortraitCoverUrl =>
         PortraitCoverUrls is { Count: > 0 }
@@ -41,6 +44,71 @@ public sealed record SteamStoreSearchMatch(
 
         var akamaiDefault = $"https://cdn.akamai.steamstatic.com/steam/apps/{appIdText}/library_600x900.jpg";
         if (seen.Add(akamaiDefault)) yield return akamaiDefault;
+    }
+
+    public IEnumerable<string> EnumerateHeroBannerUrls()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (HeroBannerUrls is not null)
+        {
+            foreach (var url in HeroBannerUrls)
+            {
+                if (!string.IsNullOrWhiteSpace(url) && seen.Add(url))
+                    yield return url;
+            }
+        }
+
+        var appIdText = AppId.ToString(CultureInfo.InvariantCulture);
+        foreach (var fallback in new[]
+        {
+            $"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appIdText}/library_hero_2x.jpg",
+            $"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appIdText}/library_hero.jpg",
+            $"https://cdn.akamai.steamstatic.com/steam/apps/{appIdText}/library_hero.jpg"
+        })
+        {
+            if (seen.Add(fallback)) yield return fallback;
+        }
+    }
+
+    public IEnumerable<string> EnumerateHeroFallbackUrls()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (BackgroundFallbackUrls is not null)
+        {
+            foreach (var url in BackgroundFallbackUrls)
+            {
+                if (!string.IsNullOrWhiteSpace(url) && seen.Add(url))
+                    yield return url;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(HeaderImageUrl) && seen.Add(HeaderImageUrl))
+            yield return HeaderImageUrl;
+    }
+
+    public IEnumerable<string> EnumerateLogoUrls()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (LogoUrls is not null)
+        {
+            foreach (var url in LogoUrls)
+            {
+                if (!string.IsNullOrWhiteSpace(url) && seen.Add(url))
+                    yield return url;
+            }
+        }
+
+        var appIdText = AppId.ToString(CultureInfo.InvariantCulture);
+        foreach (var fallback in new[]
+        {
+            $"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appIdText}/logo_2x.png",
+            $"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{appIdText}/logo.png",
+            $"https://cdn.akamai.steamstatic.com/steam/apps/{appIdText}/logo_2x.png",
+            $"https://cdn.akamai.steamstatic.com/steam/apps/{appIdText}/logo.png"
+        })
+        {
+            if (seen.Add(fallback)) yield return fallback;
+        }
     }
 }
 
@@ -287,6 +355,29 @@ public sealed class SteamStoreAppSearchService : IDisposable
         });
 
         var endpoint = new Uri($"https://api.steampowered.com/IStoreQueryService/SearchSuggestions/v1/?input_json={Uri.EscapeDataString(inputJson)}");
+        return await FetchStoreItemsAsync(endpoint, requireGame: true, cancellationToken);
+    }
+
+    internal async Task<SteamStoreSearchMatch?> GetAppArtworkAsync(uint appId, CancellationToken cancellationToken)
+    {
+        var inputJson = JsonSerializer.Serialize(new
+        {
+            ids = new[] { new { appid = appId } },
+            context = new
+            {
+                language = LocalizationService.SteamLanguage,
+                country_code = LocalizationService.ProviderRegion.TwoLetterISORegionName.ToUpperInvariant()
+            },
+            data_request = new { include_assets = true, include_assets_without_overrides = true }
+        });
+        var endpoint = new Uri($"https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={Uri.EscapeDataString(inputJson)}");
+        var items = await FetchStoreItemsAsync(endpoint, requireGame: false, cancellationToken);
+        return items.FirstOrDefault(item => item.AppId == appId);
+    }
+
+    private async Task<IReadOnlyList<SteamStoreSearchMatch>> FetchStoreItemsAsync(
+        Uri endpoint, bool requireGame, CancellationToken cancellationToken)
+    {
         using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Redirect or HttpStatusCode.SeeOther
@@ -315,8 +406,8 @@ public sealed class SteamStoreAppSearchService : IDisposable
                 if (item.ValueKind != JsonValueKind.Object) continue;
 
                 // Strictly keep full games only: EStoreItemType.App (0) and EStoreAppType.Game (0).
-                if (!TryReadInt32(item, "item_type", out var itemType) || itemType != 0) continue;
-                if (!TryReadInt32(item, "type", out var appType) || appType != 0) continue;
+                if (requireGame && (!TryReadInt32(item, "item_type", out var itemType) || itemType != 0
+                    || !TryReadInt32(item, "type", out var appType) || appType != 0)) continue;
 
                 if (!item.TryGetProperty("appid", out var appIdElement) || !TryReadAppId(appIdElement, out var appId)) continue;
                 if (!item.TryGetProperty("name", out var nameElement) || nameElement.ValueKind != JsonValueKind.String) continue;
@@ -324,18 +415,24 @@ public sealed class SteamStoreAppSearchService : IDisposable
                 if (string.IsNullOrWhiteSpace(itemName)) continue;
 
                 var portraitUrls = new List<string>();
+                var heroBannerUrls = new List<string>();
+                var backgroundFallbackUrls = new List<string>();
+                var logoUrls = new List<string>();
                 string? headerUrl = null;
                 string? smallCapsuleUrl = null;
 
-                CollectStoreItemAssets(item, "assets", portraitUrls, ref headerUrl, ref smallCapsuleUrl);
-                CollectStoreItemAssets(item, "assets_without_overrides", portraitUrls, ref headerUrl, ref smallCapsuleUrl);
+                CollectStoreItemAssets(item, "assets", portraitUrls, heroBannerUrls, backgroundFallbackUrls, logoUrls, ref headerUrl, ref smallCapsuleUrl);
+                CollectStoreItemAssets(item, "assets_without_overrides", portraitUrls, heroBannerUrls, backgroundFallbackUrls, logoUrls, ref headerUrl, ref smallCapsuleUrl);
 
                 results.Add(new SteamStoreSearchMatch(
                     appId,
                     itemName,
                     TinyImageUrl: smallCapsuleUrl,
                     PortraitCoverUrls: portraitUrls.Count > 0 ? portraitUrls : null,
-                    ResolvedHeaderImageUrl: headerUrl));
+                    ResolvedHeaderImageUrl: headerUrl,
+                    HeroBannerUrls: heroBannerUrls.Count > 0 ? heroBannerUrls : null,
+                    BackgroundFallbackUrls: backgroundFallbackUrls.Count > 0 ? backgroundFallbackUrls : null,
+                    LogoUrls: logoUrls.Count > 0 ? logoUrls : null));
             }
 
             return results;
@@ -350,6 +447,9 @@ public sealed class SteamStoreAppSearchService : IDisposable
         JsonElement item,
         string propertyName,
         List<string> portraitUrls,
+        List<string> heroBannerUrls,
+        List<string> backgroundFallbackUrls,
+        List<string> logoUrls,
         ref string? headerUrl,
         ref string? smallCapsuleUrl)
     {
@@ -361,6 +461,17 @@ public sealed class SteamStoreAppSearchService : IDisposable
         AddResolvedAsset(assets, format, "library_capsule", portraitUrls);
         AddResolvedAsset(assets, format, "library_capsule_2x", portraitUrls);
         AddResolvedAsset(assets, format, "hero_capsule", portraitUrls);
+
+        AddResolvedAsset(assets, format, "library_hero_2x", heroBannerUrls);
+        AddResolvedAsset(assets, format, "library_hero", heroBannerUrls);
+
+        AddResolvedAsset(assets, format, "raw_page_background", backgroundFallbackUrls);
+        AddResolvedAsset(assets, format, "page_background", backgroundFallbackUrls);
+
+        AddResolvedAsset(assets, format, "library_logo_2x", logoUrls);
+        AddResolvedAsset(assets, format, "library_logo", logoUrls);
+        AddResolvedAsset(assets, format, "logo_2x", logoUrls);
+        AddResolvedAsset(assets, format, "logo", logoUrls);
 
         headerUrl ??= ResolveStoreAssetUrl(format, ReadStringProperty(assets, "header"))
             ?? ResolveStoreAssetUrl(format, ReadStringProperty(assets, "main_capsule"));

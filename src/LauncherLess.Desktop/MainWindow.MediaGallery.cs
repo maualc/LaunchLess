@@ -97,14 +97,22 @@ public partial class MainWindow
     {
         CancelSelectedGameTitleLogoLoad();
         if (_viewModel.IsLibraryHome || _viewModel.SelectedGame is not { } game
-            || _mediaGalleryService is not { } service || !string.IsNullOrWhiteSpace(game.LogoSource))
+            || _controllerWindow is not null || _mediaGalleryService is not { } service)
             return;
-        if (service.GetCachedTitleLogoPath(game) is { } cachedPath)
+        if (game.IsUserAdded)
         {
-            _viewModel.SetSelectedGameResolvedLogo(game.Id, cachedPath);
-            return;
+            if (!MediaGalleryService.NeedsUserAddedSteamArtwork(game)) return;
         }
-        if (service.IsTitleLogoKnownAbsent(game)) return;
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(game.LogoSource)) return;
+            if (service.GetCachedTitleLogoPath(game) is { } cachedPath)
+            {
+                _viewModel.SetSelectedGameResolvedLogo(game.Id, cachedPath);
+                return;
+            }
+            if (service.IsTitleLogoKnownAbsent(game)) return;
+        }
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
         _selectedTitleLogoCancellation = cts;
         _ = LoadSelectedGameTitleLogoAsync(game, cts);
@@ -118,6 +126,13 @@ public partial class MainWindow
             await Task.Delay(150, token);
             if (token.IsCancellationRequested || _viewModel.IsLibraryHome || _viewModel.SelectedGame?.Id != game.Id
                 || _mediaGalleryService is not { } service) return;
+            if (game.IsUserAdded)
+            {
+                var updated = await service.EnsureUserAddedSteamArtworkAsync(game, _viewModel.SelectedGameCopy, token);
+                if (!token.IsCancellationRequested && _viewModel.SelectedGame?.Id == game.Id && !ReferenceEquals(updated, game))
+                    await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
+                return;
+            }
             var logoPath = await service.FindTitleLogoAsync(game, token);
             if (token.IsCancellationRequested || _viewModel.IsLibraryHome || _viewModel.SelectedGame?.Id != game.Id
                 || string.IsNullOrWhiteSpace(logoPath)) return;
@@ -240,7 +255,7 @@ public partial class MainWindow
     private async Task RefreshSelectedSteamArtworkAsync(Game game, CancellationToken cancellationToken)
     {
         if (game.MediaSteamAppId is not null || game.HasSteamCopy || !game.CanUseSteamMediaFallback
-            || !IsCurrentGallerySelection(game.Id, cancellationToken)) return;
+            || MediaGalleryService.NeedsUserAddedSteamArtwork(game) || !IsCurrentGallerySelection(game.Id, cancellationToken)) return;
         var sources = await _store.GetMediaSourcesAsync(game.Id, cancellationToken);
         if (sources.Any(source => source.Provider == "Steam") && IsCurrentGallerySelection(game.Id, cancellationToken))
             await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);

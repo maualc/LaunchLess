@@ -136,6 +136,7 @@ public partial class MainWindow
             if (!StorefrontsTab.IsSelected) _storefrontView.ReleaseBrowserViews();
             if (_allowExit || await LeaveRemovedProfileAsync(console: false) || _allowExit) return;
             EndStartupCloak(); Opacity = 1; Show(); Activate();
+            ScheduleSelectedGameTitleLogoLoad();
             if (_viewModel.SelectedPageIndex == 9 && _desktopBrowserView is not null)
                 _ = _desktopBrowserView.OnNavigatedToAsync(_exitCancellation.Token);
         };

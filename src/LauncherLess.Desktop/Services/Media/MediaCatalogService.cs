@@ -42,6 +42,8 @@ public sealed class MediaCatalogService
         var sourceTitle = copy is { IsRetired: false } ? copy.SourceTitle : null;
         async Task<uint?> FindAsync(CancellationToken token)
         {
+            if (game.IsUserAdded && await store.GetResolvedSteamAppIdAsync(game.Id, token) is { } knownAppId)
+                return knownAppId;
             if (!string.IsNullOrWhiteSpace(sourceTitle) && !string.Equals(sourceTitle, game.Title, StringComparison.OrdinalIgnoreCase)
                 && await findAppId(sourceTitle, token) is { } sourceId)
                 return sourceId;

@@ -42,7 +42,8 @@ public sealed record Game(
         ?? SourceCopies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon))
         ?? MetadataCoverPath ?? SourceCopies.Select(GameArtworkResolver.StoreCover).FirstOrDefault(path => path is not null);
 
-    public IEnumerable<string> ArtworkCandidates => new string?[] { CoverPath, MetadataCoverPath }
+    public IEnumerable<string> ArtworkCandidates => new string?[]
+        { IsUserAdded && File.Exists(MetadataCoverPath) && !File.Exists(CoverPath) ? null : CoverPath, MetadataCoverPath }
         .Concat(SourceCopies.Select(GameArtworkResolver.StoreCover))
         .Append(GameArtworkResolver.ForSteamApp(SteamAppId, "library_600x900.jpg"))
         .Append(GameArtworkResolver.ForSteamApp(SteamAppId, "header.jpg"))
@@ -73,6 +74,8 @@ public sealed record Game(
     public string? HeroArtworkSource => HeroArtworkCandidates.FirstOrDefault();
 
     public string SourcesLabel => string.Join(" · ", SourceCopies.Select(copy => copy.DisplayLabel).Distinct());
+
+    public IEnumerable<GameCopy> SourcePlatforms => SourceCopies.DistinctBy(copy => copy.Store, StringComparer.OrdinalIgnoreCase);
 
     public string CopiesLabel => SourceCopies.Count > 1 ? LocalizationService.Format("{0} copias disponibles", SourceCopies.Count) : SourcesLabel;
 

@@ -493,7 +493,22 @@ internal static partial class Program
             window.UpdateLayout();
             Check(viewModel.SelectedGameFriendsPlaying.SequenceEqual([lucia]) && viewModel.SelectedGameFriendsLabel == "Lucía está jugando ahora",
                 "La página de Counter-Strike 2 dice qué amigo está jugando ahora");
+            var gameContent = (ContentControl)window.FindName("SelectedGameContent");
+            FrameworkElement FindGameElement(string name) =>
+                Descendants(gameContent).OfType<FrameworkElement>().Single(element => element.Name == name);
+            var notice = FindGameElement("SelectedGameFriendsStrip");
+            var achievements = FindGameElement("DesktopGameAchievementsCard");
+            Check(notice.IsVisible && ReferenceEquals(notice.Parent, achievements.Parent)
+                && notice.TranslatePoint(new Point(0, notice.ActualHeight), achievements).Y < 0
+                && Descendants(gameContent).OfType<TextBlock>().Count(text => text.Text == viewModel.SelectedGameFriendsLabel) == 1,
+                "El aviso de amigos aparece una vez encima de Logros y lo desplaza hacia abajo");
             CaptureFriends(window, null, "friends-5-game");
+
+            viewModel.SelectLibraryGameCommand.Execute(viewModel.FindLibraryGame(3));
+            window.UpdateLayout();
+            notice = FindGameElement("SelectedGameFriendsStrip");
+            Check(viewModel.SelectedGame?.Id == 3 && notice.Visibility == Visibility.Collapsed && notice.ActualHeight == 0,
+                "El aviso no ocupa espacio cuando no hay amigos jugando");
         }
         finally { window.Close(); SqliteConnection.ClearAllPools(); }
     }
