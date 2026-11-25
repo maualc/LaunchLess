@@ -365,6 +365,7 @@ public sealed partial class ControllerWindow : Window
             PageTransitions.Reset(_screenTransitionGhost);
             _screenTransitionGhost.Source = null;
             DiscardControllerAppearanceDraft();
+            CancelActiveConsoleSpeedTests();
             FinishEntryAnimation();
             _input.Sampled -= StorefrontSampled;
             if (_storefrontView is not null)
@@ -698,6 +699,8 @@ public sealed partial class ControllerWindow : Window
         if (_screen is ("Inicio" or "Biblioteca") && (!preserveFilter || sameScreen)) _screenFilters[_screen] = _filter;
         if (_screen == "Ajustes" && _settingsCategory == "personalization" && screen != "Ajustes")
             DiscardControllerAppearanceDraft();
+        if (_screen == "Ajustes" && screen != "Ajustes")
+            CancelActiveConsoleSpeedTests();
         CancelSteamTrailerPreview(stopAnyTrailer: true);
         _trophyLibraryGames = null; _trophyLibraryProgress = null;
         if (_searchOpen) Dismiss();

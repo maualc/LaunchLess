@@ -3205,6 +3205,7 @@
                   <ListBoxItem Tag="console" Content="{loc:Loc Key=T_0f29e9feb7469fa64640}" />
                   <ListBoxItem Tag="accessibility" Content="{loc:Loc Key=T_d3368cbffe23c98da887}" />
                   <ListBoxItem Tag="notifications" Content="{loc:Loc Key=T_788011833a5a0f22db90}" />
+                  <ListBoxItem Tag="speedtest" Content="{loc:Loc Key=SpeedTestSettingsTitle}" />
                 </ListBox>
               </DockPanel>
             </Border>
@@ -3905,6 +3906,11 @@
                       <CheckBox x:Name="NotifyDownloadsFailedToggle" Content="{loc:Loc Key=T_2ab52c322c1a4e182696}" Margin="0,12,0,0" Checked="NotificationToggle_Changed" Unchecked="NotificationToggle_Changed" />
                     </StackPanel>
                   </Border>
+                </StackPanel>
+                <StackPanel Tag="speedtest" Visibility="Collapsed">
+                  <TextBlock Text="{loc:Loc Key=SpeedTestSettingsTitle}" FontSize="26" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=SpeedTestSettingsDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
+                  <layout:InternetSpeedTestView x:Name="DesktopSpeedTestView" HorizontalAlignment="Left" Margin="0,4,0,0" />
                 </StackPanel>
               </StackPanel>
             </ScrollViewer>

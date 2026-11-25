@@ -28,6 +28,7 @@ public sealed partial class ControllerWindow
         ["notifications"] = "NotificationsSettingsTitle",
         ["media"] = "MediaCategoryConsoleTitle",
         ["audio"] = "AudioMusicSettingsTitle",
+        ["speedtest"] = "SpeedTestSettingsTitle",
         ["general"] = "General"
     };
 
@@ -67,6 +68,7 @@ public sealed partial class ControllerWindow
         AddCategory(page, "media", "MediaCategoryConsoleTitle", "Film", "MediaCategoryConsoleDescription");
         AddCategory(page, "audio", "AudioMusicSettingsTitle", "Music", "AudioMusicSettingsDescription");
         AddCategory(page, "notifications", "NotificationsSettingsTitle", "Bell", "NotificationsSettingsDescription");
+        AddCategory(page, "speedtest", "SpeedTestSettingsTitle", "Speedtest", "SpeedTestSettingsDescription");
         AddCategory(page, "general", "General", "Ajustes", "Idioma e inicio del modo consola.");
     }
 
@@ -83,8 +85,27 @@ public sealed partial class ControllerWindow
             case "media": BuildMediaSettings(page); break;
             case "audio": BuildAudioSettings(page); break;
             case "notifications": BuildNotificationSettings(page); break;
+            case "speedtest": BuildSpeedTestSettings(page); break;
             case "general": BuildGeneralSettings(page); break;
         }
+    }
+
+    private void BuildSpeedTestSettings(Panel page)
+    {
+        var view = new InternetSpeedTestView(consoleMode: true, reducedMotion: !MotionEnabled)
+        {
+            Margin = new Thickness(0)
+        };
+        var action = view.PrimaryActionButton;
+        action.GotKeyboardFocus += (_, _) => { _settingsFocusId = "speedtest-action"; MoveConsoleFocus(action); };
+        action.PreviewMouseDown += (_, _) => _settingsFocusId = "speedtest-action";
+        page.Children.Add(view);
+    }
+
+    private void CancelActiveConsoleSpeedTests()
+    {
+        foreach (var speedTest in Descendants(_body).OfType<InternetSpeedTestView>())
+            speedTest.CancelActiveTest();
     }
 
     private void BuildMediaSettings(Panel page)
@@ -1311,6 +1332,7 @@ public sealed partial class ControllerWindow
             "media" => "media-mode-Images",
             "personalization" => "personalization-save",
             "home" => "home-tile-activity",
+            "speedtest" => "speedtest-action",
             _ => "startup"
         };
         Render();
@@ -1319,6 +1341,7 @@ public sealed partial class ControllerWindow
     private bool BackSettings()
     {
         if (string.IsNullOrEmpty(_settingsCategory)) return false;
+        CancelActiveConsoleSpeedTests();
         var previousCategory = _settingsCategory;
         _settingsScrollOffsets[previousCategory] = _bodyScroll.VerticalOffset;
         _settingsCategory = "";

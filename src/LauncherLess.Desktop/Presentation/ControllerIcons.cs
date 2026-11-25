@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
@@ -57,6 +57,7 @@ public static class ControllerIcons
                 "Music" => "M9,18 V5 L21,2 V15 M9,9 L21,6 M9,18 C9,21 3,23 3,19 C3,17 7,16 9,18 Z M21,15 C21,18 15,20 15,16 C15,14 19,13 21,15 Z",
                 "Bell" => "M9,20 C9,23 15,23 15,20 M3,17 H21 C18,15 18,12 18,9 A6,6 0 0 0 6,9 C6,12 6,15 3,17 Z M12,2 V3",
                 "Streaming" => "M3,17 A5,5 0 0 1 8,22 M3,11 A11,11 0 0 1 14,22 M3,5 A17,17 0 0 1 20,22 M3,22 H3.1",
+                "Speedtest" => "M4,18 A10,10 0 1 1 20,18 M12,14 L17,9 M12,14 A1.5,1.5 0 1 1 12,17 A1.5,1.5 0 1 1 12,14",
                 "Pause" => "M7,4 H10 V20 H7 Z M14,4 H17 V20 H14 Z",
                 "Drive" => "M2,13 L5,5 H19 L22,13 V20 H2 Z M2,13 H22 M6,16 H6.1 M10,16 H10.1",
                 "Folder" => "M2,5 H9 L11,8 H22 V20 H2 Z",

@@ -5424,4 +5424,27 @@ Do you want to open the official {1} download page?</value></data>
   <data name="OfferFeaturedStale" xml:space="preserve"><value>The saved catalog is out of date. Update offers to load the carousel.</value></data>
   <data name="OfferFeaturedEmpty" xml:space="preserve"><value>There are no featured offers for the current selection.</value></data>
   <data name="OfferActionView" xml:space="preserve"><value>View</value></data>
+  <data name="SpeedTestSettingsTitle" xml:space="preserve"><value>Internet speed</value></data>
+  <data name="SpeedTestSettingsDescription" xml:space="preserve"><value>Measure your connection's download (12 s), upload (12 s), and latency.</value></data>
+  <data name="SpeedTestDownloadLabel" xml:space="preserve"><value>DOWNLOAD</value></data>
+  <data name="SpeedTestUploadLabel" xml:space="preserve"><value>UPLOAD</value></data>
+  <data name="SpeedTestPingLabel" xml:space="preserve"><value>Ping ms</value></data>
+  <data name="SpeedTestIdlePingTooltip" xml:space="preserve"><value>Idle latency</value></data>
+  <data name="SpeedTestDownloadPingTooltip" xml:space="preserve"><value>Download latency</value></data>
+  <data name="SpeedTestUploadPingTooltip" xml:space="preserve"><value>Upload latency</value></data>
+  <data name="SpeedTestStartButton" xml:space="preserve"><value>Start test</value></data>
+  <data name="SpeedTestRetryButton" xml:space="preserve"><value>Test again</value></data>
+  <data name="SpeedTestStopButton" xml:space="preserve"><value>Stop</value></data>
+  <data name="SpeedTestReadyStatus" xml:space="preserve"><value>Press Start test to measure 12 s of download and 12 s of upload.</value></data>
+  <data name="SpeedTestPhasePing" xml:space="preserve"><value>Measuring latency…</value></data>
+  <data name="SpeedTestPhaseDownload" xml:space="preserve"><value>Measuring download… {0} s / {1} s</value></data>
+  <data name="SpeedTestPhaseUpload" xml:space="preserve"><value>Measuring upload… {0} s / {1} s</value></data>
+  <data name="SpeedTestCompletedStatus" xml:space="preserve"><value>Test completed</value></data>
+  <data name="SpeedTestCanceledStatus" xml:space="preserve"><value>Test stopped</value></data>
+  <data name="SpeedTestErrorStatus" xml:space="preserve"><value>Could not complete the test. Check your internet connection.</value></data>
+  <data name="SpeedTestQualityWeb" xml:space="preserve"><value>Web browsing</value></data>
+  <data name="SpeedTestQualityGaming" xml:space="preserve"><value>Online gaming</value></data>
+  <data name="SpeedTestQualityVideo" xml:space="preserve"><value>Video streaming</value></data>
+  <data name="SpeedTestQualityVideoCall" xml:space="preserve"><value>Video calls</value></data>
+  <data name="SpeedTestQualityScore" xml:space="preserve"><value>{0}: {1} / 5</value></data>
 </root>

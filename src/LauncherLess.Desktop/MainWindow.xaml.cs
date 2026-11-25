@@ -235,6 +235,7 @@ public partial class MainWindow : Window
                 _exitCancellation.Cancel();
                 _controllerWindow?.Close();
                 _storefrontView.Dispose();
+                DesktopSpeedTestView.Dispose();
                 _syncTimer.Stop();
                 _offerCarouselTimer.Stop();
                 _offerCarouselElapsed.Stop();
@@ -642,6 +643,7 @@ public partial class MainWindow : Window
             page.Visibility = string.Equals(page.Tag as string, selectedTag, StringComparison.Ordinal)
                 ? Visibility.Visible : Visibility.Collapsed;
         SettingsScroll?.ScrollToTop();
+        if (selectedTag != "speedtest") DesktopSpeedTestView?.CancelActiveTest();
         if (selectedTag == "storage") _ = RefreshStorageInventoryAsync();
         else if (selectedTag == "media") _ = RefreshMediaInventoryAsync();
     }
@@ -1724,6 +1726,7 @@ public partial class MainWindow : Window
         _viewModel.RefreshLocalizedPresentation();
         RefreshFeaturedOfferMedia();
         _storefrontView.RefreshLocalization();
+        DesktopSpeedTestView?.RefreshLocalization();
         if (NewsFeedSettingsPanel.IsVisible) RefreshDesktopNewsFeeds();
         if (IsLoaded) RefreshMediaJobsPresentation();
         if (IsLoaded && SettingsCategoryList.SelectedItem is ListBoxItem { Tag: "media" })
