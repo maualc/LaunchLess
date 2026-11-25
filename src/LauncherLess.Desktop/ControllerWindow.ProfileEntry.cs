@@ -26,7 +26,7 @@ public sealed partial class ControllerWindow
 
     /// <summary>Opens the session of another profile (its own library, connections and settings) in place of this one.</summary>
     internal Func<string, Task>? SwitchProfileSessionAsync { get; set; }
-    internal static readonly string[] ConsoleAvatarStyles = ["pixel-art", "lorelei", "notionists"];
+    internal const string ConsoleAvatarStyle = "pixel-art";
     internal static readonly string[] ConsoleAvatarSeeds = ["orbit", "nova", "comet", "luna", "atlas", "vega"];
 
     private void AddConsoleProfileActions(Grid overlay)
@@ -253,12 +253,11 @@ public sealed partial class ControllerWindow
         addIcon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
         own.Content = new Border { Tag = "console-profile-avatar", Width = 64, Height = 64, CornerRadius = new CornerRadius(32), Child = addIcon };
         choices.Children.Add(own);
-        foreach (var style in ConsoleAvatarStyles)
         foreach (var seed in ConsoleAvatarSeeds)
         {
-            var bitmap = new BitmapImage(new Uri($"pack://application:,,,/LauncherLess;component/Assets/Avatars/{style}-{seed}.png"));
+            var bitmap = new BitmapImage(new Uri($"pack://application:,,,/LauncherLess;component/Assets/Avatars/{ConsoleAvatarStyle}-{seed}.png"));
             bitmap.Freeze();
-            var button = RawButton(style + " · " + seed, () => { });
+            var button = RawButton(ConsoleAvatarStyle + " · " + seed, () => { });
             button.Tag = "console-avatar-choice";
             button.MinHeight = 76;
             button.Margin = new Thickness(4);

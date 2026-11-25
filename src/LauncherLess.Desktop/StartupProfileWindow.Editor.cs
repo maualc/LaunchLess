@@ -172,10 +172,9 @@ internal sealed partial class StartupProfileWindow
         left.Children.Add(choose);
         left.Children.Add(pictureStatus);
         var avatarNumber = 0;
-        foreach (var style in ControllerWindow.ConsoleAvatarStyles)
         foreach (var seed in ControllerWindow.ConsoleAvatarSeeds)
         {
-            var bitmap = new BitmapImage(new Uri($"pack://application:,,,/LauncherLess;component/Assets/Avatars/{style}-{seed}.png"));
+            var bitmap = new BitmapImage(new Uri($"pack://application:,,,/LauncherLess;component/Assets/Avatars/{ControllerWindow.ConsoleAvatarStyle}-{seed}.png"));
             bitmap.Freeze();
             var label = string.Format(LocalizationService.TranslateKey("ProfileEditorBuiltInAvatar"), ++avatarNumber);
             var option = CreateAvatarOption(label, out var face);

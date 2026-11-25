@@ -430,23 +430,31 @@ public sealed partial class ControllerWindow
 
         // a slanted card with the background drawn in it and optionally its name under it
         Button BackgroundTile(string style, double scale, List<(string Style, Button Button, Polygon Outline)> list,
-            bool showCaption = true, bool keepPreviewOnBlur = false)
+            bool showCaption = true, bool keepPreviewOnBlur = false,
+            Queue<(string Style, Image Thumbnail)>? pendingWallpapers = null)
         {
             var (outline, card) = SlantedCard(scale);
-            ConsoleAmbientBackground? ambient = null;
             if (style == "solid")
             {
                 var solid = new Border();
                 solid.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
                 card.Children.Add(solid);
+                thumbnails.Add((card, null));
             }
             else if (style == "local") card.Children.Add(new Image { Stretch = Stretch.UniformToFill, Source = localImage });
+            else if (pendingWallpapers is not null && ConsoleWallpapers.IsWallpaperStyle(style))
+            {
+                card.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
+                var image = new Image { Width = card.Width, Height = card.Height, Stretch = Stretch.UniformToFill };
+                card.Children.Add(image);
+                pendingWallpapers.Enqueue((style, image));
+            }
             else
             {
-                ambient = new ConsoleAmbientBackground { StyleId = style, ParticleDensity = 1, Width = card.Width, Height = card.Height };
+                var ambient = new ConsoleAmbientBackground { StyleId = style, ParticleDensity = 1, Width = card.Width, Height = card.Height };
                 card.Children.Add(ambient);
+                thumbnails.Add((card, ambient));
             }
-            thumbnails.Add((card, ambient));
             var fullLabel = ProfileLookBackgroundLabel(style);
             var cardLabel = showCaption && fullLabel.IndexOf(" · ", StringComparison.Ordinal) is > 0 and var sep ? fullLabel[(sep + 3)..] : fullLabel;
             var tile = SlantedButton(card, outline, cardLabel, "profile-look-background:" + style, scale, showCaption);
@@ -546,8 +554,6 @@ public sealed partial class ControllerWindow
                 UpdateScrollCue();
                 args.Handled = true;
             };
-            gridScroll.ScrollChanged += (_, _) => UpdateScrollCue();
-            gridScroll.Loaded += (_, _) => UpdateScrollCue();
             var gridContainer = new Grid();
             gridContainer.Children.Add(gridScroll);
             gridContainer.Children.Add(scrollCue);
@@ -590,21 +596,27 @@ public sealed partial class ControllerWindow
             if (localImage is not null) styles.Insert(0, "local");
             const int columnsPerRow = 6;
             const double gridScale = .94;
+            const double rowSpacing = 12;
+            const double rowStep = LookTileHeight * gridScale + rowSpacing;
             var lastRowStart = styles.Count > 0 ? ((styles.Count - 1) / columnsPerRow) * columnsPerRow : 0;
+            var pendingRows = new List<Queue<(string Style, Image Thumbnail)>>();
             string? lastFocused = null;
             for (var startIndex = 0; startIndex < styles.Count; startIndex += columnsPerRow)
             {
+                var pendingWallpapers = new Queue<(string Style, Image Thumbnail)>();
+                pendingRows.Add(pendingWallpapers);
                 var rowPanel = new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
-                    Margin = new Thickness(0, 0, 0, startIndex + columnsPerRow < styles.Count ? 12 : 0)
+                    Margin = new Thickness(0, 0, 0, startIndex + columnsPerRow < styles.Count ? rowSpacing : 0)
                 };
                 var endIndex = Math.Min(startIndex + columnsPerRow, styles.Count);
                 for (var index = startIndex; index < endIndex; index++)
                 {
                     var cardIndex = index;
                     var style = styles[index];
-                    var tile = BackgroundTile(style, gridScale, stripTiles, showCaption: false, keepPreviewOnBlur: true);
+                    var tile = BackgroundTile(style, gridScale, stripTiles, showCaption: false, keepPreviewOnBlur: true,
+                        pendingWallpapers: pendingWallpapers);
                     if (index == endIndex - 1) tile.Margin = new Thickness(0);
                     tile.GotKeyboardFocus += (_, _) =>
                     {
@@ -630,6 +642,47 @@ public sealed partial class ControllerWindow
                 rowsPanel.Children.Add(rowPanel);
             }
             backgroundTiles.AddRange(stripTiles);
+
+            (string Style, Image Thumbnail)? TakeVisibleWallpaper()
+            {
+                var top = gridScroll.VerticalOffset - rowsPanel.Margin.Top;
+                var bottom = top + gridScroll.ViewportHeight;
+                var firstRow = Math.Max(0, (int)Math.Floor(top / rowStep));
+                var lastRow = Math.Min(pendingRows.Count - 1, (int)Math.Ceiling(bottom / rowStep) - 1);
+                for (var row = firstRow; row <= lastRow; row++)
+                    if (pendingRows[row].TryDequeue(out var wallpaper)) return wallpaper;
+                return null;
+            }
+
+            var loadingWallpapers = false;
+            async Task LoadVisibleWallpapersAsync()
+            {
+                if (loadingWallpapers || gridScroll.ViewportHeight <= 0) return;
+                loadingWallpapers = true;
+                try
+                {
+                    var dpi = VisualTreeHelper.GetDpi(gridScroll).DpiScaleX;
+                    // Recheck the viewport after each decode in case navigation has already scrolled to another row.
+                    while (!_closed && gridScroll.IsVisible && moreRoot.IsDescendantOf(panel)
+                        && TakeVisibleWallpaper() is { } next)
+                        next.Thumbnail.Source = await ConsoleWallpapers.ImageAsync(next.Style, next.Thumbnail.Width * dpi);
+                }
+                finally
+                {
+                    loadingWallpapers = false;
+                }
+            }
+
+            gridScroll.ScrollChanged += (_, _) =>
+            {
+                UpdateScrollCue();
+                _ = LoadVisibleWallpapersAsync();
+            };
+            gridScroll.Loaded += (_, _) =>
+            {
+                UpdateScrollCue();
+                _ = LoadVisibleWallpapersAsync();
+            };
 
             var use = RawButton(LocalizationService.TranslateKey("ProfileLookUseBackground"), () =>
             {

@@ -1743,18 +1743,22 @@
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <StackPanel VerticalAlignment="Center"
-                                        Visibility="{Binding DataContext.ShowDetailPlaytime, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}">
-                              <TextBlock Text="{loc:Loc Key=T_98d91383048664a3b628}" Style="{StaticResource SectionLabel}" />
-                              <TextBlock Text="{Binding DataContext.SelectedGamePlaytimeLabel, RelativeSource={RelativeSource AncestorType=Window}}"
-                                         FontSize="20" TextWrapping="Wrap" Margin="0,5,0,0" />
+                            <StackPanel VerticalAlignment="Center">
+                              <StackPanel Visibility="{Binding DataContext.ShowDetailPlaytime, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}">
+                                <TextBlock Text="{loc:Loc Key=T_98d91383048664a3b628}" Style="{StaticResource SectionLabel}" />
+                                <TextBlock Text="{Binding DataContext.SelectedGamePlaytimeLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           FontSize="20" TextWrapping="Wrap" Margin="0,5,0,0" />
+                              </StackPanel>
+                              <TextBlock Text="{Binding DataContext.SelectedGameLastPlayedLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                         Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                         Visibility="{Binding DataContext.ShowDetailLastPlayed, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
                             </StackPanel>
                           </WrapPanel>
                           <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Text="{loc:Loc Key=T_9bcd8f7ba714e27f68d7}" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" /><ComboBox Width="200" ItemsSource="{Binding Copies}" SelectedItem="{Binding DataContext.SelectedGameCopy, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_0b3536fc2c81c1cbee9b}"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayLabel}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox><TextBlock Text="{Binding DataContext.SelectedCopyStatus, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Width="200" TextWrapping="Wrap" Margin="0,6,0,0" /></StackPanel>
                         </Grid>
                       </Border>
                     </StackPanel>
-                    <DockPanel Margin="30,17,30,8">
+                    <DockPanel Margin="30,17,30,8" LastChildFill="False">
                       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <ToggleButton IsChecked="{Binding IsFavorite, Mode=OneWay}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}" ToolTip="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" AutomationProperties.Name="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" Width="38" Height="38" Margin="6,0,0,0">
                           <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent" Padding="7"><Path x:Name="FavoriteHeart" Data="{x:Static converters:ControllerIcons.FavoriteGeometry}" Stretch="Uniform" Stroke="{x:Static converters:ControllerIcons.FavoriteBrush}" StrokeThickness="1.7" Fill="Transparent" /></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="FavoriteHeart" Property="Fill" Value="{x:Static converters:ControllerIcons.FavoriteBrush}" /></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
@@ -1778,9 +1782,8 @@
                                 AutomationProperties.Name="{loc:Loc Key=DeleteUserGameAction}"
                                 Margin="6,0,0,0" />
                       </StackPanel>
-                      <TextBlock Text="{Binding DataContext.SelectedGameLastPlayedLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" Visibility="{Binding DataContext.ShowDetailLastPlayed, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
                     </DockPanel>
-                    <Grid Margin="30,14,30,26" SizeChanged="DesktopGameInformation_SizeChanged">
+                    <Grid Margin="30,6,30,26" SizeChanged="DesktopGameInformation_SizeChanged">
                       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                       <StackPanel>

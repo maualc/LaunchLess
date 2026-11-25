@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using LauncherLess.Desktop.Services;
@@ -52,7 +53,7 @@ internal static class ConsoleWallpapers
     ];
 
     private static readonly HashSet<string> AllIds = new(All, StringComparer.Ordinal);
-    private static readonly Dictionary<(string Id, int Width), BitmapSource> Cache = new();
+    private static readonly ConcurrentDictionary<(string Id, int Width), BitmapSource> Cache = new();
 
     public static string Style(string id) => Prefix + id;
 
@@ -71,12 +72,24 @@ internal static class ConsoleWallpapers
     public static string Name(string style) => LocalizationService.TranslateKey(ResourceKey(style));
 
     /// <summary>The picture of a wallpaper style decoded no larger than needed for <paramref name="width"/> pixels.</summary>
-    public static BitmapSource? Image(string style, double width)
+    public static BitmapSource? Image(string style, double width) =>
+        IsWallpaperStyle(style) ? GetImage(style[Prefix.Length..], DecodeWidth(width)) : null;
+
+    public static Task<BitmapSource?> ImageAsync(string style, double width)
     {
-        if (!IsWallpaperStyle(style)) return null;
+        if (!IsWallpaperStyle(style)) return Task.FromResult<BitmapSource?>(null);
         var id = style[Prefix.Length..];
-        // a few sizes only, so strip cards, featured cards, previews and the full screen each decode once
-        var decode = width <= 220 ? 220 : width <= 400 ? 360 : width <= 1300 ? 1280 : 0;
+        var decode = DecodeWidth(width);
+        return Cache.TryGetValue((id, decode), out var cached)
+            ? Task.FromResult<BitmapSource?>(cached)
+            : Task.Run(() => GetImage(id, decode));
+    }
+
+    // Reuse a few decoded sizes across the cards, previews and full screen.
+    private static int DecodeWidth(double width) => width <= 220 ? 220 : width <= 400 ? 360 : width <= 1300 ? 1280 : 0;
+
+    private static BitmapSource? GetImage(string id, int decode)
+    {
         if (Cache.TryGetValue((id, decode), out var cached)) return cached;
         try
         {
@@ -87,9 +100,8 @@ internal static class ConsoleWallpapers
             if (decode > 0) image.DecodePixelWidth = decode;
             image.EndInit();
             image.Freeze();
-            Cache[(id, decode)] = image;
-            return image;
+            return Cache.GetOrAdd((id, decode), image);
         }
-        catch (Exception error) when (error is IOException or NotSupportedException or InvalidOperationException) { return null; }
+        catch (Exception error) when (error is IOException or NotSupportedException or InvalidOperationException or FileFormatException) { return null; }
     }
 }

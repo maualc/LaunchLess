@@ -19,8 +19,8 @@ public sealed partial class XboxGamerpicCatalog : IDisposable
     // the packs of gamer pictures offered and how many pictures of each one, in the order they are shown
     private static readonly (int Pack, int Count)[] Packs =
     [
-        (0, 20), (1, 13), (2, 15), (3, 40), (4, 30), (5, 42), (6, 63), (7, 55), (9, 54), (11, 12),
-        (16, 10), (22, 8), (23, 10), (30, 15), (33, 1), (39, 12), (67, 5), (72, 2), (111, 3), (113, 5),
+        (11, 12), (16, 10), (22, 8), (23, 10), (39, 12), (67, 5), (72, 2), (111, 3), (113, 5),
+        (0, 20), (1, 13), (2, 15), (3, 40), (4, 30), (5, 42), (6, 63), (7, 55), (9, 54), (30, 15), (33, 1),
     ];
 
     /// <summary>The pictures offered, named as the server names them (<c>&lt;pack&gt;-&lt;number&gt;</c>).</summary>

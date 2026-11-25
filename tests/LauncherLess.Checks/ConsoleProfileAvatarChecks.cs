@@ -73,7 +73,7 @@ internal static partial class Program
 
     private static async Task CheckConsoleProfileAvatarsAsync()
     {
-        Check(XboxGamerpicCatalog.Ids.Count == 415 && XboxGamerpicCatalog.Ids.Distinct().Count() == 415 && XboxGamerpicCatalog.Ids[0] == "00000-00000"
+        Check(XboxGamerpicCatalog.Ids.Count == 415 && XboxGamerpicCatalog.Ids.Distinct().Count() == 415
             && XboxGamerpicCatalog.ImageUri("00006-00010", large: false)?.AbsoluteUri == "https://dlassets-ssl.xboxlive.com/public/content/ppl/gamerpics/00006-00010-md.png"
             && XboxGamerpicCatalog.ImageUri("00006-00010", large: true)?.AbsoluteUri.EndsWith("/00006-00010-xl.png", StringComparison.Ordinal) == true
             && XboxGamerpicCatalog.ImageUri("../x", large: true) is null && XboxGamerpicCatalog.ImageUri("6-10", large: false) is null,
@@ -143,9 +143,18 @@ internal static partial class Program
             // (the third answer of the fixture lacks pictures; the one the account wears is not repeated)
             await WaitUntilAsync(() => Task.FromResult(Tiles().Count == presets + XboxGamerpicCatalog.Ids.Count + 2), TimeSpan.FromSeconds(15));
             var tiles = Tiles();
-            Check(tiles.Skip(presets).Take(XboxGamerpicCatalog.Ids.Count).All(IsXbox) && !tiles.Skip(presets + XboxGamerpicCatalog.Ids.Count).Any(IsXbox)
+            Check(presets == 8 && tiles.Skip(2).Take(6).All(tile =>
+                    System.Windows.Automation.AutomationProperties.GetName(tile).StartsWith("pixel-art · ", StringComparison.Ordinal)),
+                "El selector incluye los seis avatares Pixel Art como únicos predeterminados");
+            var xboxTiles = tiles.Skip(presets).Take(XboxGamerpicCatalog.Ids.Count).ToArray();
+            var xboxLabels = xboxTiles.Select(System.Windows.Automation.AutomationProperties.GetName).ToArray();
+            Check(xboxLabels.Take(67).Select(label => label[5..10]).Distinct()
+                    .SequenceEqual(["00011", "00016", "00022", "00023", "00039", "00067", "00072", "00111", "00113"])
+                && xboxLabels[66] == "Xbox 00113-00004" && xboxLabels[67] == "Xbox 00000-00000",
+                "Los avatares seleccionados de Xbox salen justo después de Pixel Art, delante del resto de Xbox");
+            Check(xboxTiles.All(IsXbox) && !tiles.Skip(presets + XboxGamerpicCatalog.Ids.Count).Any(IsXbox)
                 && tiles.All(tile => tile.Parent == ownGrid),
-                "Las imágenes de Xbox y después los avatares de Steam se cargan solos y siguen a los predeterminados en la misma cuadrícula");
+                "Los avatares de Steam siguen después de todos los de Xbox en la misma cuadrícula");
             Check(!ControllerDescendants(window).OfType<Button>().Any(button => Equals(button.Tag, "console-steam-avatars") || Equals(button.Tag, "console-xbox-gamerpics")),
                 "No quedan botones para cargar avatares");
             Check(requests.Any(address => address.Contains("GetProfileItemsEquipped", StringComparison.Ordinal) && address.Contains("76561198000000000", StringComparison.Ordinal))
@@ -167,7 +176,7 @@ internal static partial class Program
 
             var firstXbox = Tiles()[presets];
             firstXbox.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            await WaitUntilAsync(() => Task.FromResult(requests.Any(address => address.EndsWith("/00000-00000-xl.png", StringComparison.Ordinal))), TimeSpan.FromSeconds(15));
+            await WaitUntilAsync(() => Task.FromResult(requests.Any(address => address.EndsWith("/00011-00000-xl.png", StringComparison.Ordinal))), TimeSpan.FromSeconds(15));
             await Task.Delay(300);
             Check(firstXbox.Content is System.Windows.Shapes.Ellipse { StrokeThickness: 3 }, "Elegir una imagen de Xbox descarga la grande y la marca como elegida");
 
@@ -242,8 +251,14 @@ internal static partial class Program
                 && Tagged("profile-look-save") is null && Tagged("profile-look-background:wallpaper-kanagawa") is null
                 && Tagged("profile-look-background:blue-waves") is null && Tagged("profile-look-background:solid") is null,
                 "Más fondos muestra solo los fondos que no están en la apariencia del perfil");
+            var firstWallpaper = Tagged("profile-look-background:wallpaper-catppuccin-waves")!;
+            var lastWallpaper = Tagged("profile-look-background:wallpaper-" + ConsoleWallpapers.All[^1])!;
+            Image Thumbnail(Button tile) => ControllerDescendants(tile).OfType<Image>().Single();
+            await WaitUntilAsync(() => Task.FromResult(Thumbnail(firstWallpaper).Source is BitmapSource { IsFrozen: true }), TimeSpan.FromSeconds(5));
+            Check(Thumbnail(lastWallpaper).Source is null,
+                "Más fondos carga las miniaturas visibles y deja las filas fuera de pantalla pendientes");
             TextBlock? MoreTitle() { window.UpdateLayout(); return ControllerDescendants(window).OfType<TextBlock>().FirstOrDefault(text => Equals(text.Tag, "profile-look-background-name")); }
-            Tagged("profile-look-background:wallpaper-catppuccin-waves")!.Focus();
+            firstWallpaper.Focus();
             await Task.Delay(500);
             var wavesTitle = MoreTitle()?.Text;
             Check(!string.IsNullOrWhiteSpace(wavesTitle) && wavesTitle.Contains("Catppuccin", StringComparison.Ordinal),
@@ -263,7 +278,6 @@ internal static partial class Program
                 "En la primera fila de más fondos, pulsar arriba mantiene el foco en la primera fila");
             // From Back, Up goes directly to the last wallpaper and hides the downward scroll arrow
             var moreBack = Tagged("profile-look-more-back")!;
-            var lastWallpaper = Tagged("profile-look-background:wallpaper-" + ConsoleWallpapers.All[^1])!;
             moreBack.Focus();
             await Task.Delay(150);
             sendDirection.Invoke(window, [ControllerAction.Up]);
@@ -273,6 +287,7 @@ internal static partial class Program
                 "Desde Volver en más fondos, pulsar arriba lleva al último fondo de pantalla");
             Check(scrollCue is { Visibility: Visibility.Collapsed },
                 "Al llegar al final de más fondos, la flecha inferior desaparece");
+            await WaitUntilAsync(() => Task.FromResult(Thumbnail(lastWallpaper).Source is BitmapSource { IsFrozen: true }), TimeSpan.FromSeconds(5));
             Shoot("LL_PROFILE_LOOK_MORE_BOTTOM_SHOT");
             Tagged("profile-look-background:theme-default")!.Focus();
             await Task.Delay(300);

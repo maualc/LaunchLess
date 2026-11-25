@@ -1,4 +1,4 @@
-# Bundled profile avatars
+# Profile and test avatars
 
 Pixel Art and Notionists by DiceBear; Lorelei by Lisa Wischofsky, distributed by DiceBear.
 All three artwork styles are licensed under CC0 1.0.
@@ -11,4 +11,4 @@ All three artwork styles are licensed under CC0 1.0.
 
 PNG presets generated with DiceBear HTTP API 9.x, size 256, seeds LauncherLess-Orbit,
 LauncherLess-Nova, LauncherLess-Comet, LauncherLess-Luna, LauncherLess-Atlas, LauncherLess-Vega.
-These files ship with LauncherLess; the application makes no avatar API requests.
+LauncherLess ships the six Pixel Art avatars. The Lorelei and Notionists PNGs serve as test fixtures in the source tree.
