@@ -122,6 +122,7 @@ public sealed class YouTubeTrailerEmbedService : IDisposable
         _startup = startup;
         var view = new WebView2CompositionControl { Focusable = true, HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch };
+        view.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
         _view = view;
         _host = host;
         host.Child = view;

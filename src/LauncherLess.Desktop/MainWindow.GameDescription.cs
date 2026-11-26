@@ -191,6 +191,7 @@ public partial class MainWindow
                 Margin = new Thickness(0, 10, 0, 0),
                 DefaultBackgroundColor = System.Drawing.Color.Transparent
             };
+            view.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
             _desktopDescriptionView = view;
             _desktopDescriptionRenderedKey = (game.Id, appId, language, country, allowVideos);
             host.Children.Add(view);

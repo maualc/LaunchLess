@@ -1276,8 +1276,12 @@ internal static partial class Program
             .Where(button => button.Tag is string tag && tag.StartsWith("quick-menu-icon:", StringComparison.Ordinal)).ToArray();
         var quickFocusRoot = (FrameworkElement)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
         var quickRootBounds = new Rect(quickFocusRoot.RenderSize);
-        Check(quickMenuButtons.Length == 7,
-            "El menú rápido presenta su raíl vertical de siete iconos");
+        var quickMenuTags = quickMenuButtons.Select(button => (string)button.Tag!).ToArray();
+        var soundIndex = Array.IndexOf(quickMenuTags, "quick-menu-icon:QuickSound");
+        var musicIndex = Array.IndexOf(quickMenuTags, "quick-menu-icon:QuickMusic");
+        var desktopIndex = Array.IndexOf(quickMenuTags, "quick-menu-icon:QuickDesktop");
+        Check(quickMenuButtons.Length == 8 && soundIndex >= 0 && musicIndex == soundIndex + 1 && desktopIndex == musicIndex + 1,
+            "El menú rápido presenta su raíl vertical de ocho iconos con Música entre Sonido y Escritorio");
         var quickMenuFocus = (FrameworkElement)System.Windows.Input.Keyboard.FocusedElement!;
         var quickOutline = quickMenuFocus.TransformToAncestor(quickFocusRoot).TransformBounds(new Rect(quickMenuFocus.RenderSize));
         quickOutline.Inflate(3, 3);
@@ -1960,6 +1964,31 @@ internal static partial class Program
                             && Math.Abs(focusScale.ScaleX - 1) < .001 && Math.Abs(focusScale.ScaleY - 1) < .001,
                         "Con movimiento reducido y transición desactivada el selector aparece al instante sin animaciones");
 
+                    stage = "webview focus suppression";
+                    var webViewProbe = new Microsoft.Web.WebView2.Wpf.WebView2CompositionControl { Focusable = true, Width = 320, Height = 200 };
+                    webViewProbe.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
+                    var probeRoot = (System.Windows.Controls.Grid)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
+                    probeRoot.Children.Add(webViewProbe);
+                    try
+                    {
+                        window.UpdateLayout();
+                        webViewProbe.Focus();
+                        window.UpdateLayout();
+                        updateFocusMethod.Invoke(window, [false]);
+                        Check(webViewProbe.FocusVisualStyle is null && focusFrame.Visibility != Visibility.Visible,
+                            "Enfocar una vista WebView2 oculta el marco de foco exterior y el estilo de foco WPF");
+                        secondNav.Focus();
+                        window.UpdateLayout();
+                        updateFocusMethod.Invoke(window, [false]);
+                        Check(focusFrame.Visibility == Visibility.Visible,
+                            "Salir de una vista WebView2 hacia un botón vuelve a mostrar el marco de foco exterior");
+                    }
+                    finally
+                    {
+                        probeRoot.Children.Remove(webViewProbe);
+                        webViewProbe.Dispose();
+                    }
+
                     stage = "open quick menu";
                     var focusRoot = (FrameworkElement)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
                     var output = Path.Combine(Path.GetTempPath(), "LauncherLess-controller-focus-outline-" + Guid.NewGuid().ToString("N"));
@@ -1975,8 +2004,8 @@ internal static partial class Program
                             var menu = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
                             var buttons = ControllerDescendants(menu).OfType<System.Windows.Controls.Button>()
                                 .Where(button => button.Tag is string tag && tag.StartsWith("quick-menu-icon:", StringComparison.Ordinal)).ToArray();
-                            Check(buttons.Length == 7, $"Los siete iconos del menú rápido son comprobables ({buttons.Length} encontrados)");
-                            if (buttons.Length != 7) throw new InvalidOperationException("No se encontraron los siete iconos del menú rápido.");
+                            Check(buttons.Length == 8, $"Los ocho iconos del menú rápido son comprobables ({buttons.Length} encontrados)");
+                            if (buttons.Length != 8) throw new InvalidOperationException("No se encontraron los ocho iconos del menú rápido.");
                             var rootBounds = new Rect(focusRoot.RenderSize);
                             foreach (var index in new[] { 0, buttons.Length / 2, buttons.Length - 1 })
                             {

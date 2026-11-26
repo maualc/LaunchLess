@@ -32,6 +32,7 @@ internal sealed class GameLaunchScene : Grid
         Background = Brushes.Black;
         ClipToBounds = true;
         Focusable = true;
+        FocusVisualStyle = null;
         _motion = motion && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
         KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
         AutomationProperties.SetName(this, title);

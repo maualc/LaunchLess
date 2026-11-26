@@ -150,6 +150,7 @@ public sealed partial class VideoPlayerWindow : Window
     {
         _consoleMode = consoleMode;
         _cinema = (cinemaMode ?? consoleMode) && !previewMode;
+        _webView.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
         Title = T("Video player");
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
