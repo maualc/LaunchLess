@@ -119,7 +119,6 @@ public sealed partial class ControllerWindow : Window
     private const string HomeBackgroundPreferenceKey = "controller.background.homeMode";
     private const string LibraryCompatibleOnlyPreferenceKey = "controller.library.compatibleOnly";
     private string _homeBackgroundMode = "game";
-    private bool ControllerCompatibilityFilterForCurrentScreen => _libraryCompatibleOnly;
     private ConsoleAccessibilitySettings _accessibilitySettings = new();
     private MediaSettingsSnapshot _mediaPolicySettings = MediaSettingsSnapshot.Defaults;
     private MediaStorageUsage? _mediaStorageUsage;
@@ -344,7 +343,7 @@ public sealed partial class ControllerWindow : Window
                 if (_detail is { } previous)
                 {
                     await _vm.RefreshAsync();
-                    _detail = (await _library.LoadAsync(_partial, _filter, ControllerCompatibilityFilterForCurrentScreen)).FirstOrDefault(g => g.Id == previous.Id);
+                    _detail = (await _library.LoadForConsoleAsync(_partial, _filter, _libraryCompatibleOnly)).FirstOrDefault(g => g.Id == previous.Id);
                     Render();
                 }
                 else await ReloadAsync();
@@ -805,7 +804,7 @@ public sealed partial class ControllerWindow : Window
                     .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToList()
                 : result.ToList();
             RestorePendingViewPosition();
-            var signature = ControllerCompatibilityFilterForCurrentScreen + "|" + string.Join("|", result.Select(g =>
+            var signature = _libraryCompatibleOnly + "|" + string.Join("|", result.Select(g =>
                 $"{g.Id}:{g.Title}:{g.IsFavorite}:{g.PlaytimeSeconds}:{g.ArtworkSource}:{g.IconSource}:{g.HeroArtworkSource}:{g.LogoSource}:"
                 + string.Join(',', g.SourceCopies.Select(c => $"{c.Id}:{c.InstallState}:{c.IconUrl}:{c.CoverCachePath}:{c.BackgroundCachePath}"))));
             if (_games.Count > 0 && signature == _lastSignature && _body.Children.Count > 0) return;
@@ -1567,8 +1566,7 @@ public sealed partial class ControllerWindow : Window
     private async Task LaunchAsync(Game game, GameCopy copy)
     {
         if (_launching) return;
-        if (!ControllerLibraryService.Eligible(await _library.SupportAsync(copy), _partial)) throw new InvalidOperationException("Esta copia ya no tiene compatibilidad confirmada.");
-        var current = (await _library.LoadAsync(_partial, _filter, ControllerCompatibilityFilterForCurrentScreen)).FirstOrDefault(g => g.Id == game.Id);
+        var current = (await _library.LoadForConsoleAsync(_partial, _filter, _libraryCompatibleOnly)).FirstOrDefault(g => g.Id == game.Id);
         var target = current?.Copies.FirstOrDefault(c => c.Id == copy.Id);
         if (current is null || target is null) throw new InvalidOperationException("La copia ha cambiado. Actualiza la biblioteca.");
         CancelSteamTrailerPreview(stopAnyTrailer: true);

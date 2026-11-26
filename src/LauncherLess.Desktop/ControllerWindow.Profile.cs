@@ -1073,6 +1073,7 @@ public sealed partial class ControllerWindow
         _vm.SelectedGame = null;
         await AppearancePaletteService.LoadAsync(_store);
         _partial = await _store.GetPreferenceAsync("controller.partial") != "false";
+        _libraryCompatibleOnly = await _store.GetPreferenceAsync(LibraryCompatibleOnlyPreferenceKey) == "true";
         _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
         await LoadNotificationPreferencesAsync();
         _accessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);

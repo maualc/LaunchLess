@@ -76,6 +76,7 @@ internal static partial class Program
         }
         if (screenshotsOnly)
         {
+            await CheckConsoleManualGamesAsync();
             await CheckConsoleHomeScreenshotsAsync(library, vm);
             await CheckConsoleEpicScreenshotsAsync(library, vm);
             await CheckConsoleHomeRailAsync(library, vm);

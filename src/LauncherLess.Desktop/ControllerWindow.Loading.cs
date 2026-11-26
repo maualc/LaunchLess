@@ -91,7 +91,7 @@ public sealed partial class ControllerWindow
             ReportLoading("ConsoleLoadingLibrary", 20);
             var profile = await Task.Run(() => _store.GetActiveLocalProfileIdAsync(), token).WaitAsync(token);
             var revision = _libraryRevision;
-            var games = await _library.LoadAsync(_partial, _filter, _libraryCompatibleOnly).WaitAsync(token);
+            var games = await _library.LoadForConsoleAsync(_partial, _filter, _libraryCompatibleOnly).WaitAsync(token);
             token.ThrowIfCancellationRequested();
             var prepared = new PreparedLibrary(profile, _filter, _partial, _libraryCompatibleOnly, revision, games);
             _preparedLibraries["Inicio"] = prepared; _preparedLibraries["Biblioteca"] = prepared;
@@ -262,7 +262,7 @@ public sealed partial class ControllerWindow
         if (_preparedLibraries.Remove(_screen, out var prepared) && prepared.Profile == profile && prepared.Filter == _filter
             && prepared.Partial == _partial && prepared.Compatible == _libraryCompatibleOnly && prepared.Revision == _libraryRevision)
             return prepared.Games;
-        return await _library.LoadAsync(_partial, _filter, _libraryCompatibleOnly);
+        return await _library.LoadForConsoleAsync(_partial, _filter, _libraryCompatibleOnly);
     }
 
     private async Task ConfigureConsoleEntryAsync(CancellationToken token)

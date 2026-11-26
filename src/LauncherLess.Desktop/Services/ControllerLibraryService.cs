@@ -41,9 +41,13 @@ public sealed class ControllerLibraryService(LibraryStore store)
     }
     public static bool Eligible(ControllerSupport support, bool partial) => support == ControllerSupport.Full || partial && support == ControllerSupport.Partial;
     public Task<IReadOnlyList<Game>> LoadAsync(bool partial, ControllerFilter filter, bool compatibleOnly = true) =>
-        Task.Run(() => LoadCoreAsync(partial, filter, compatibleOnly));
+        Task.Run(() => LoadCoreAsync(partial, filter, compatibleOnly, includeUnverifiedUserGames: false));
 
-    private async Task<IReadOnlyList<Game>> LoadCoreAsync(bool partial, ControllerFilter filter, bool compatibleOnly)
+    internal Task<IReadOnlyList<Game>> LoadForConsoleAsync(bool partial, ControllerFilter filter, bool compatibleOnly) =>
+        Task.Run(() => LoadCoreAsync(partial, filter, compatibleOnly, includeUnverifiedUserGames: true));
+
+    private async Task<IReadOnlyList<Game>> LoadCoreAsync(bool partial, ControllerFilter filter, bool compatibleOnly,
+        bool includeUnverifiedUserGames)
     {
         if (filter.Sort is not ("Title" or "Recent" or "Playtime"))
             throw new InvalidOperationException(LocalizationService.Format("Orden desconocido: {0}", filter.Sort));
@@ -66,6 +70,7 @@ public sealed class ControllerLibraryService(LibraryStore store)
         foreach (var game in games)
         {
             var copies = new List<GameCopy>();
+            var allowUnverifiedCopy = includeUnverifiedUserGames && game.IsUserAdded;
             var matchingCopies = 0;
             foreach (var copy in game.SourceCopies)
             {
@@ -74,7 +79,8 @@ public sealed class ControllerLibraryService(LibraryStore store)
                     || filter.Installed && !copy.IsInstalled) continue;
                 matchingCopies++;
                 var support = VerifiedControllerCatalog.Resolve(copy, preferences);
-                if (Eligible(support, partial)) copies.Add(copy);
+                if (Eligible(support, partial) || allowUnverifiedCopy && support == ControllerSupport.Unknown)
+                    copies.Add(copy);
             }
             if ((compatibleOnly ? copies.Count == 0 : matchingCopies == 0)
                 || filter.Favorites && !game.IsFavorite || collection is not null && !collection.GameIds.Contains(game.Id)

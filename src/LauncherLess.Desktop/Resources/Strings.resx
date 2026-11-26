@@ -4690,7 +4690,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="QuickCancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="QuickProfileNameRequired" xml:space="preserve"><value>Enter a profile name.</value></data>
   <data name="ControllerLibraryGameVisibilityTitle" xml:space="preserve"><value>Games to show</value></data>
-  <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Choose whether Home and Library show all games or only games compatible with a controller.</value></data>
+  <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Choose which games appear in Home and Library. Games you added stay visible if their controller support is unknown.</value></data>
   <data name="ConsoleEditProfile" xml:space="preserve"><value>Edit profile</value></data>
   <data name="ConsoleEditProfileHeading" xml:space="preserve"><value>Edit profile</value></data>
   <data name="ProfileLookGameBackground" xml:space="preserve"><value>When a game is selected</value></data>
