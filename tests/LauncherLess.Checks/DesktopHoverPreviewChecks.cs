@@ -135,10 +135,22 @@ internal static partial class Program
             Check(Field<bool>("_hoverHasTrailer"), "El tráiler del juego se reproduce en la vista previa");
             Check(shots > 0, "La vista previa trae las capturas del juego");
             await Task.Delay(2500);
+            var audioButton = Field<Button>("_hoverAudioButton");
+            var mutedField = typeof(VideoPlayerWindow).GetField("_muted", flags)!;
+            bool TrailerMuted() => Player() is { } player && (bool)mutedField.GetValue(player)!;
+            Check(audioButton.IsVisible && audioButton.HorizontalAlignment == HorizontalAlignment.Right
+                && audioButton.VerticalAlignment == VerticalAlignment.Bottom && TrailerMuted(),
+                "El altavoz aparece abajo a la derecha y el trailer empieza en silencio");
+            audioButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(Player() is not null && !TrailerMuted(), "El altavoz activa el sonido del trailer");
+            audioButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(TrailerMuted(), "El altavoz vuelve a silenciar el trailer");
+            audioButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             CapturePicker(window, "hover-3-trailer");
             typeof(MainWindow).GetMethod("StepGameHoverItem", flags)!.Invoke(window, [1]);
             await Task.Delay(300);
             Check(Field<int>("_hoverIndex") == 1 && ((FrameworkElement)Field<object>("_hoverPicture")).IsVisible, "La flecha pasa del tráiler a las capturas");
+            Check(!audioButton.IsVisible && TrailerMuted(), "Al pasar a una captura, el altavoz se oculta y el trailer se silencia");
             CapturePicker(window, "hover-4-screenshot");
             typeof(MainWindow).GetMethod("CloseGameHoverPreview", flags)!.Invoke(window, []);
             await Task.Delay(300);

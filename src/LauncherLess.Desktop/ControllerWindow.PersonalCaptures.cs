@@ -97,7 +97,7 @@ public partial class ControllerWindow
         _captureCards.Clear(); _captureCardsByElement.Clear(); _captureTypeChips.Clear(); _captureControls.Clear();
 
         var titles = new StackPanel();
-        var title = Text(_screen, 36);
+        var title = Text("MediaSectionTitle", 36);
         title.Margin = new Thickness(0, 8, 0, 2);
         titles.Children.Add(title);
         _captureSummary = new TextBlock { FontSize = 19, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
@@ -124,7 +124,7 @@ public partial class ControllerWindow
         controls.Children.Add(filters);
         var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(16, 0, 0, 0) };
         tools.Children.Add(CaptureChip("Add folder", () => _ = Safe(AddPersonalCaptureFolderAsync), selected: false));
-        tools.Children.Add(CaptureChip("Rescan folders", () => _ = Safe(() => LoadPersonalCapturesAsync(scan: true)), selected: false));
+        tools.Children.Add(CaptureChip("Rescan folders", () => _ = Safe(() => LoadPersonalCapturesAsync(scan: true, removeDeletedClips: true)), selected: false));
         tools.Children.Add(CaptureChip("CapturesFoldersButton", () => _ = Safe(ShowCaptureFoldersAsync), selected: false));
         Grid.SetColumn(tools, 1);
         controls.Children.Add(tools);
@@ -330,7 +330,7 @@ public partial class ControllerWindow
         return new PersonalMediaQuery(_captureType, _captureGame, from, null);
     }
 
-    private async Task LoadPersonalCapturesAsync(bool scan)
+    private async Task LoadPersonalCapturesAsync(bool scan, bool removeDeletedClips = false)
     {
         var catalog = _personalMediaCatalog;
         if (_closed || catalog is null) return;
@@ -341,7 +341,7 @@ public partial class ControllerWindow
             if (scan)
             {
                 if (_screen == "Capturas") UpdateCaptureSummary(scanning: true);
-                await catalog.ScanAllAsync();
+                await catalog.ScanAllAsync(removeDeletedClips: removeDeletedClips);
             }
             var games = await catalog.GetCaptureGamesAsync();
             if (_captureGame is { } wanted && games.All(game => game.Id != wanted)) _captureGame = null;

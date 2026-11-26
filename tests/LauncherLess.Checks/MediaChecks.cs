@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models.Epic;
+using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Epic;
@@ -82,6 +83,7 @@ internal static partial class Program
             "Después de la migración se respeta la opción elegida por el usuario");
         var original = Path.Combine(library.Root, "personal.png");
         await WritePngAsync(original);
+        await CheckManualSteamArtworkAsync();
         var storageRoot = Path.Combine(library.Root, "managed-media");
         var storage = new MediaFileStore(new MediaStorageOptions(storageRoot, 1024 * 1024, 1024 * 1024));
         var reference = await storage.ImportLocalAsync(original, GameMediaKind.PersonalScreenshot, MediaStorageKind.ExternalReference);
@@ -618,6 +620,69 @@ internal static partial class Program
         await RejectAsync(()=>wrongAccount.GetPlaytimeAsync(session),EpicFailure.Protocol);
         await RunPersonalMediaChecksAsync();
         await RunEpicStoreMediaChecksAsync();
+    }
+
+    private static async Task CheckManualSteamArtworkAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        var executable = Path.Combine(library.Root, "manual.exe");
+        await File.WriteAllBytesAsync(executable, [0x4D, 0x5A]);
+        var gameId = await library.Store.SaveGameAsync(new GameDraft("Manual fixture", "Windows", executable,
+            "", library.Root, null, "", ""));
+        const string appId = "4567890";
+        await library.Store.SetMediaSourceAsync(gameId, "Steam", appId, exactSteamTitleMatch: true);
+        var game = (await library.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).Single();
+        var policy = new MediaPolicyService(library.Store);
+        await using var jobs = new MediaWorkQueue(policy);
+
+        static HttpResponseMessage Png(int width, int height)
+        {
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(width, height, 96, 96,
+                System.Windows.Media.PixelFormats.Bgra32, null, new byte[width * height * 4], width * 4)));
+            using var stream = new MemoryStream();
+            encoder.Save(stream);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(stream.ToArray()) };
+        }
+
+        using var http = new HttpClient(new FakeHandler((request, _) =>
+        {
+            var response = request.RequestUri!.AbsolutePath switch
+            {
+                "/IStoreBrowseService/GetItems/v1/" => Json("""
+                    {"response":{"store_items":[{"appid":4567890,"name":"Manual fixture","assets":{
+                    "asset_url_format":"steam/apps/4567890/${FILENAME}?t=1",
+                    "library_capsule":"hash/cover.jpg","library_hero":"hash/banner.jpg","logo":"hash/title.png"}}]}}
+                    """),
+                "/store_item_assets/steam/apps/4567890/hash/cover.jpg" => Png(64, 96),
+                "/store_item_assets/steam/apps/4567890/hash/banner.jpg" => Png(160, 64),
+                "/store_item_assets/steam/apps/4567890/hash/title.png" => Png(96, 48),
+                "/api/appdetails" => Json("""
+                    {"4567890":{"success":true,"data":{"screenshots":[
+                    {"id":1,"path_full":"https://shared.akamai.steamstatic.com/store/missing.jpg"},
+                    {"id":2,"path_full":"https://shared.fastly.steamstatic.com/store/available.jpg"}]}}}
+                    """),
+                _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+            };
+            response.RequestMessage = request;
+            return response;
+        }));
+        using var gallery = new MediaGalleryService(library.Store, policy, jobs,
+            new SteamStoreScreenshotProvider(http), new IgdbMetadataProvider(new IgdbCredentialStore(library.Store), http),
+            null, (_, _) => throw new InvalidOperationException("The game already has a confirmed Steam AppID."),
+            () => new FakeHandler((request, _) => request.RequestUri!.AbsolutePath == "/store/available.jpg"
+                ? Png(128, 72) : new HttpResponseMessage(HttpStatusCode.NotFound)),
+            steamArtwork: new SteamAddGameLookupService(library.Root, http));
+
+        await gallery.EnsureUserAddedSteamArtworkAsync(game, game.Copies.Single(), CancellationToken.None);
+        var reloaded = (await library.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).Single();
+        Check(File.Exists(reloaded.ArtworkSource) && File.Exists(reloaded.HeroArtworkSource) && File.Exists(reloaded.LogoSource),
+            "Un juego añadido anteriormente recupera la portada, el banner y el logo por su AppID de Steam");
+        var result = await gallery.LoadAsync(reloaded, reloaded.Copies.Single(), MediaRequestTrigger.Selection, includeEpicStore: true);
+        Check(result.State == MediaGalleryLoadState.Ready && result.Entries.Single().Link is
+            { Provider: "Steam", ExternalProductId: appId, ProviderMediaId: "2" },
+            "La galería de un juego añadido guarda la captura Fastly que sigue a una imagen de Steam no disponible");
     }
 
     private sealed class CancelOnReadStream(CancellationTokenSource cancellation) : Stream

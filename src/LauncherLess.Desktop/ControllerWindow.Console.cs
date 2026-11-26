@@ -15,7 +15,9 @@ using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Storefronts;
 using LauncherLess.Desktop.ViewModels;
+using Microsoft.Web.WebView2.Wpf;
 
 namespace LauncherLess.Desktop;
 
@@ -109,7 +111,7 @@ public sealed partial class ControllerWindow
             {
                 if (target is FrameworkElement element && element.Focusable)
                 {
-                    if (element is Control control) control.FocusVisualStyle = null;
+                    element.FocusVisualStyle = null;
                     UpdateHomeStripForFocus(element);
                     MoveConsoleFocus(element);
                     return;
@@ -216,10 +218,10 @@ public sealed partial class ControllerWindow
             return;
         }
         var home = _screen == "Inicio" && _detail is null;
-        var gamePage = GamePageActive && _background.Source is not null;
+        var gameDetail = _detail is not null && _background.Source is not null;
         // the pages of the Home panels (Activity, Surprise me, News) show the picture of what they are about
         var tilePage = (IsHomeTileScreen(_screen) || _screen == "Capturas") && _detail is null && _background.Source is not null;
-        var mode = home ? _homeBackgroundMode : gamePage || tilePage ? "game" : _ambientMode;
+        var mode = home ? _homeBackgroundMode : gameDetail || tilePage ? "game" : _ambientMode;
         var offerDetail = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail;
         if (offerDetail && mode == "game") mode = "ambient";
         var showingGameArtwork = (_detail is not null || (home && _focusedGame.HasValue) || tilePage)
@@ -227,7 +229,7 @@ public sealed partial class ControllerWindow
         var showingLocalArtwork = mode == "local" && _localBackground.Source is not null;
         var coveredByBrowser = _screen is "Navegador" or "Tiendas" or "Ofertas";
         var showArtwork = !coveredByBrowser && showingGameArtwork;
-        _gamePageScrim.Visibility = showArtwork && GamePageActive ? Visibility.Visible : Visibility.Collapsed;
+        _gamePageScrim.Visibility = showArtwork && gameDetail ? Visibility.Visible : Visibility.Collapsed;
         _background.Visibility = showArtwork ? Visibility.Visible : Visibility.Collapsed;
         if (!showArtwork)
         {
@@ -241,7 +243,7 @@ public sealed partial class ControllerWindow
         {
             // a screenshot is busy: behind the grid of Captures it only glows
             _background.Opacity = _detail is not null ? .96 : _screen == "Capturas" ? _captureHeroOpacity : 1;
-            _scrim.Opacity = ApplyBackgroundShading(GamePageActive ? .55 : _detail is not null ? .42 : 1);
+            _scrim.Opacity = ApplyBackgroundShading(gameDetail ? .55 : 1);
             _artworkScrim.Opacity = _previewArtworkPresentation.Scrim;
         }
         var showLocalArtwork = !coveredByBrowser && !showArtwork && showingLocalArtwork;
@@ -401,6 +403,13 @@ public sealed partial class ControllerWindow
         return rect;
     }
 
+    private bool IsWebViewFocusTarget(DependencyObject? element)
+    {
+        for (var current = element; current is not null && current != _root; current = VisualTreeHelper.GetParent(current))
+            if (current is WebView2CompositionControl or WebView2 or StorefrontWebViewHost) return true;
+        return false;
+    }
+
     private void UpdateConsoleFocus(bool animateTransition = true)
     {
         if (_consoleProfileSigningIn || _modal?.Tag is "console-quick-menu" or "rare-trophy-detail" or ScreenshotViewerTag)
@@ -413,7 +422,7 @@ public sealed partial class ControllerWindow
         if (target is null || !target.IsDescendantOf(_root)
             || target.IsDescendantOf(_contentHost) && _contentHost.Opacity < .99)
         { HideConsoleFocus(); return; }
-        if (target is ListBox or ScrollViewer or ScrollContentPresenter || target is ConsoleSearchOverlay)
+        if (target is ListBox or ScrollViewer or ScrollContentPresenter || target is ConsoleSearchOverlay || IsWebViewFocusTarget(target))
         { HideConsoleFocus(); return; }
         // the slanted background cards of the profile look draw their own outline along their shape
         if (target.Tag is string lookTag && (lookTag.StartsWith("profile-look-background:", StringComparison.Ordinal) || lookTag == "profile-look-more-backgrounds"))

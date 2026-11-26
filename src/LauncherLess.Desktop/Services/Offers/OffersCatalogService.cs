@@ -57,46 +57,58 @@ public sealed class OffersCatalogService : IDisposable
         await _cache.InitializeAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<OfferFeedSnapshot> ReadCachedAsync(
+    public Task<OfferFeedSnapshot> ReadCachedAsync(
         string countryCode, IReadOnlySet<string> storeIds, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
         var country = IsThereAnyDealOffersProvider.NormalizeCountry(countryCode);
-        var snapshots = await _cache.GetSnapshotsAsync(cancellationToken).ConfigureAwait(false);
-        var partials = await _cache.GetPartialSnapshotsAsync(cancellationToken).ConfigureAwait(false);
-        return CreateSnapshot(country, storeIds, snapshots, partials, null, null, false);
+        var stores = storeIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Task.Run(async () =>
+        {
+            var snapshots = await _cache.GetSnapshotsAsync(cancellationToken).ConfigureAwait(false);
+            var partials = await _cache.GetPartialSnapshotsAsync(cancellationToken).ConfigureAwait(false);
+            return CreateSnapshot(country, stores, snapshots, partials, null, null, false);
+        }, cancellationToken);
     }
 
-    public async Task<bool> HasMissingStoreSourceCacheAsync(
+    public Task<bool> HasMissingStoreSourceCacheAsync(
         string countryCode, IReadOnlySet<string> storeIds, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
         var country = IsThereAnyDealOffersProvider.NormalizeCountry(countryCode);
-        var snapshots = await _cache.GetSnapshotsAsync(cancellationToken).ConfigureAwait(false);
-        var partials = await _cache.GetPartialSnapshotsAsync(cancellationToken).ConfigureAwait(false);
-        return _sources.Any(source =>
+        var stores = storeIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Task.Run(async () =>
         {
-            if (source.StoreId is not { } store || !storeIds.Contains(store)) return false;
-            var scope = ScopeFor(source.Provider.Provider, country, storeIds);
-            var hasComplete = snapshots.Any(snapshot => Matches(snapshot.Provider, source.Provider.Provider) && snapshot.ScopeId == scope);
-            var hasPartial = partials.Any(snapshot => Matches(snapshot.Provider, source.Provider.Provider) && snapshot.ScopeId == scope);
-            return !hasComplete || hasPartial;
-        });
+            var snapshots = await _cache.GetSnapshotMetadataAsync(cancellationToken).ConfigureAwait(false);
+            var partials = await _cache.GetPartialSnapshotMetadataAsync(cancellationToken).ConfigureAwait(false);
+            return _sources.Any(source =>
+            {
+                if (source.StoreId is not { } store || !stores.Contains(store)) return false;
+                var scope = ScopeFor(source.Provider.Provider, country, stores);
+                var hasComplete = snapshots.Any(snapshot => Matches(snapshot.Provider, source.Provider.Provider) && snapshot.ScopeId == scope);
+                var hasPartial = partials.Any(snapshot => Matches(snapshot.Provider, source.Provider.Provider) && snapshot.ScopeId == scope);
+                return !hasComplete || hasPartial;
+            });
+        }, cancellationToken);
     }
 
-    public async Task<bool> HasPendingCatalogsAsync(
+    public Task<bool> HasPendingCatalogsAsync(
         string countryCode, IReadOnlySet<string> storeIds, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
         var country = IsThereAnyDealOffersProvider.NormalizeCountry(countryCode);
-        var partials = await _cache.GetPartialSnapshotsAsync(cancellationToken).ConfigureAwait(false);
-        var now = DateTimeOffset.UtcNow;
-        return _sources.Where(source => IsEnabled(source, storeIds)).Any(source =>
+        var stores = storeIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Task.Run(async () =>
         {
-            var scope = ScopeFor(source.Provider.Provider, country, storeIds);
-            return partials.Any(snapshot => Matches(snapshot.Provider, source.Provider.Provider)
-                && snapshot.ScopeId == scope && now - snapshot.FetchedAtUtc <= ResumeWindow);
-        });
+            var partials = await _cache.GetPartialSnapshotMetadataAsync(cancellationToken).ConfigureAwait(false);
+            var now = DateTimeOffset.UtcNow;
+            return _sources.Where(source => IsEnabled(source, stores)).Any(source =>
+            {
+                var scope = ScopeFor(source.Provider.Provider, country, stores);
+                return partials.Any(snapshot => Matches(snapshot.Provider, source.Provider.Provider)
+                    && snapshot.ScopeId == scope && now - snapshot.FetchedAtUtc <= ResumeWindow);
+            });
+        }, cancellationToken);
     }
 
     public async Task<OfferRefreshResult> RefreshAsync(

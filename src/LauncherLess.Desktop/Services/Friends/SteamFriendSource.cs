@@ -97,11 +97,26 @@ public sealed class SteamFriendSource(
 
     private async Task NameGamesAsync(List<FriendPresence> presence, CancellationToken ct)
     {
-        foreach (var appId in presence.Where(state => state.GameTitle is null && state.GameId is not null).Select(state => state.GameId!)
-            .Distinct(StringComparer.Ordinal).Where(appId => !_gameNames.ContainsKey(appId)).Take(12).ToArray())
+        var missing = presence.Where(state => state.GameTitle is null && state.GameId is not null).Select(state => state.GameId!)
+            .Distinct(StringComparer.Ordinal).Where(appId => !_gameNames.ContainsKey(appId)).Take(12).ToArray();
+        if (missing.Length > 0)
         {
-            try { _gameNames[appId] = await api.GetAppNameAsync(appId, ct); }
-            catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException or InvalidOperationException) { }
+            using var gate = new SemaphoreSlim(6, 6);
+            var lookups = missing.Select(async appId =>
+            {
+                await gate.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    return (AppId: appId, Found: true, Name: await api.GetAppNameAsync(appId, ct).ConfigureAwait(false));
+                }
+                catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException or InvalidOperationException)
+                {
+                    return (AppId: appId, Found: false, Name: (string?)null);
+                }
+                finally { gate.Release(); }
+            }).ToArray();
+            foreach (var result in await Task.WhenAll(lookups))
+                if (result.Found) _gameNames[result.AppId] = result.Name;
         }
         for (var index = 0; index < presence.Count; index++)
             if (presence[index] is { GameTitle: null, GameId: { } appId } state && _gameNames.GetValueOrDefault(appId) is { } name)

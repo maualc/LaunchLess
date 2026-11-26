@@ -17,7 +17,7 @@ public sealed class OfferArtworkImage : Image
 {
     public static readonly DependencyProperty SourcesProperty = DependencyProperty.Register(
         nameof(Sources), typeof(IReadOnlyList<string>), typeof(OfferArtworkImage),
-        new FrameworkPropertyMetadata(null, OnSourcesChanged));
+        new FrameworkPropertyMetadata(null, OnSourceListChanged));
 
     public static readonly DependencyProperty SourceConverterProperty = DependencyProperty.Register(
         nameof(SourceConverter), typeof(FileImageConverter), typeof(OfferArtworkImage),
@@ -39,6 +39,10 @@ public sealed class OfferArtworkImage : Image
     private static readonly DependencyPropertyKey HasLoadedImagePropertyKey = DependencyProperty.RegisterReadOnly(
         nameof(HasLoadedImage), typeof(bool), typeof(OfferArtworkImage), new FrameworkPropertyMetadata(false));
     public static readonly DependencyProperty HasLoadedImageProperty = HasLoadedImagePropertyKey.DependencyProperty;
+
+    private static readonly DependencyPropertyKey AreSourcesExhaustedPropertyKey = DependencyProperty.RegisterReadOnly(
+        nameof(AreSourcesExhausted), typeof(bool), typeof(OfferArtworkImage), new FrameworkPropertyMetadata(false));
+    public static readonly DependencyProperty AreSourcesExhaustedProperty = AreSourcesExhaustedPropertyKey.DependencyProperty;
 
     private static readonly FileImageConverter DefaultConverter = new();
     private int _generation;
@@ -85,6 +89,7 @@ public sealed class OfferArtworkImage : Image
     }
 
     public bool HasLoadedImage => (bool)GetValue(HasLoadedImageProperty);
+    public bool AreSourcesExhausted => (bool)GetValue(AreSourcesExhaustedProperty);
 
     // A panoramic background may be cropped or scaled to the viewport, but a store
     // thumbnail must never be promoted to a full-screen background.
@@ -93,6 +98,25 @@ public sealed class OfferArtworkImage : Image
 
     public event EventHandler? ImageLoaded;
     public event EventHandler? SourcesExhausted;
+
+    internal static BitmapImage? PreloadRemoteImage(string url, int decodePixelWidth) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? DefaultConverter.Convert(url, typeof(ImageSource), decodePixelWidth, CultureInfo.InvariantCulture) as BitmapImage
+            : null;
+
+    private static void OnSourceListChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    {
+        var image = (OfferArtworkImage)sender;
+        // Updating untried fallbacks leaves the current candidate and its download in place.
+        var tried = image._nextSource;
+        if (tried > 0 && !image.AreSourcesExhausted
+            && args.OldValue is IReadOnlyList<string> previous && args.NewValue is IReadOnlyList<string> current
+            && current.Count != previous.Count && current.Count >= tried
+            && previous.Take(tried).SequenceEqual(current.Take(tried), StringComparer.Ordinal))
+            return;
+
+        image.ResetSources();
+    }
 
     private static void OnSourcesChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) =>
         ((OfferArtworkImage)sender).ResetSources();
@@ -105,6 +129,7 @@ public sealed class OfferArtworkImage : Image
         _activeBitmap = null;
         Source = null;
         SetValue(HasLoadedImagePropertyKey, false);
+        SetValue(AreSourcesExhaustedPropertyKey, false);
         LoadNextSource(_generation);
     }
 
@@ -158,6 +183,7 @@ public sealed class OfferArtworkImage : Image
 
         if (_sourcesExhaustedGeneration == generation) return;
         _sourcesExhaustedGeneration = generation;
+        SetValue(AreSourcesExhaustedPropertyKey, true);
         SourcesExhausted?.Invoke(this, EventArgs.Empty);
     }
 
@@ -230,16 +256,32 @@ public sealed class OfferArtworkImage : Image
         LoadNextSource(generation);
     }
 
-    private bool IsSuitableImage(BitmapSource bitmap) =>
-        bitmap.PixelWidth > 0 && bitmap.PixelHeight > 0
-        && bitmap.PixelWidth >= MinimumSourcePixelWidth && bitmap.PixelHeight >= MinimumSourcePixelHeight
-        && MatchesExpectedOrientation(bitmap) && (AllowUpscaling || HasEnoughResolution(bitmap));
-
-    private bool MatchesExpectedOrientation(BitmapSource bitmap)
+    internal static bool TryGetPixelSize(BitmapSource bitmap, out int width, out int height)
     {
-        if (ExpectedOrientation == OfferArtworkOrientation.Any || bitmap.PixelWidth <= 0 || bitmap.PixelHeight <= 0) return true;
+        try
+        {
+            width = bitmap.PixelWidth;
+            height = bitmap.PixelHeight;
+            return width > 0 && height > 0;
+        }
+        catch
+        {
+            width = 0;
+            height = 0;
+            return false;
+        }
+    }
 
-        var isLandscape = (double)bitmap.PixelWidth / bitmap.PixelHeight >= 1.2;
+    private bool IsSuitableImage(BitmapSource bitmap) =>
+        TryGetPixelSize(bitmap, out var width, out var height)
+        && width >= MinimumSourcePixelWidth && height >= MinimumSourcePixelHeight
+        && MatchesExpectedOrientation(width, height) && (AllowUpscaling || HasEnoughResolution(width, height));
+
+    private bool MatchesExpectedOrientation(int pixelWidth, int pixelHeight)
+    {
+        if (ExpectedOrientation == OfferArtworkOrientation.Any || pixelWidth <= 0 || pixelHeight <= 0) return true;
+
+        var isLandscape = (double)pixelWidth / pixelHeight >= 1.2;
         return ExpectedOrientation switch
         {
             OfferArtworkOrientation.Landscape => isLandscape,
@@ -248,15 +290,15 @@ public sealed class OfferArtworkImage : Image
         };
     }
 
-    private bool HasEnoughResolution(BitmapSource bitmap)
+    private bool HasEnoughResolution(int pixelWidth, int pixelHeight)
     {
-        if (ActualWidth <= 0 || ActualHeight <= 0 || bitmap.PixelWidth <= 0 || bitmap.PixelHeight <= 0) return true;
+        if (ActualWidth <= 0 || ActualHeight <= 0 || pixelWidth <= 0 || pixelHeight <= 0) return true;
 
         var dpi = VisualTreeHelper.GetDpi(this);
         var targetWidth = ActualWidth * dpi.DpiScaleX;
         var targetHeight = ActualHeight * dpi.DpiScaleY;
-        var horizontalScale = targetWidth / bitmap.PixelWidth;
-        var verticalScale = targetHeight / bitmap.PixelHeight;
+        var horizontalScale = targetWidth / pixelWidth;
+        var verticalScale = targetHeight / pixelHeight;
         var scale = Stretch switch
         {
             Stretch.Uniform => Math.Min(horizontalScale, verticalScale),

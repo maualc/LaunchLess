@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services.Media;
 
 namespace LauncherLess.Desktop;
@@ -31,7 +32,8 @@ public partial class MainWindow : ITrailerPreviewHost
     private Image _hoverPicture = null!, _hoverBackdrop = null!;
     private TextBlock _hoverTitle = null!, _hoverCaption = null!, _hoverStatus = null!;
     private StackPanel _hoverDots = null!;
-    private Button _hoverPrevious = null!, _hoverNext = null!;
+    private Button _hoverPrevious = null!, _hoverNext = null!, _hoverAudioButton = null!;
+    private bool _hoverTrailerAudioEnabled;
     private FrameworkElement? _hoverPendingTarget, _hoverTarget;
     private Game? _hoverPendingGame, _hoverGame;
     private CancellationTokenSource? _hoverCancellation;
@@ -130,6 +132,7 @@ public partial class MainWindow : ITrailerPreviewHost
 
     private void PrepareGameHoverPreview(FrameworkElement target, Game game)
     {
+        StopDesktopMediaStageTrailer();
         CloseGameHoverCard();
         if (Content is not Grid root) return;
         if (_hoverLayer is null)
@@ -143,7 +146,7 @@ public partial class MainWindow : ITrailerPreviewHost
         _hoverTarget = target;
         _hoverGame = game;
         _hoverShots.Clear();
-        _hoverHasTrailer = _hoverNavigated = _hoverYouTube = false;
+        _hoverHasTrailer = _hoverNavigated = _hoverYouTube = _hoverTrailerAudioEnabled = false;
         _hoverIndex = 0;
         var card = _hoverCard = BuildGameHoverCard(game);
         card.Opacity = 0;
@@ -236,16 +239,24 @@ public partial class MainWindow : ITrailerPreviewHost
 
     void ITrailerPreviewHost.AttachTrailerBackground(UIElement surface)
     {
-        // the preview trailer of the desktop only plays inside the hover preview
-        if (_hoverCard is null) return;
-        _hoverTrailerSurface = surface;
-        _hoverTrailerHost.Child = surface;
+        if (_hoverCard is not null)
+        {
+            _hoverTrailerSurface = surface;
+            _hoverTrailerHost.Child = surface;
+            return;
+        }
+        if (_desktopMediaTrailerHost is { } stageHost && _desktopMediaStage is { IsLoaded: true })
+        {
+            _desktopMediaTrailerSurface = surface;
+            stageHost.Child = surface;
+        }
     }
 
     void ITrailerPreviewHost.DetachTrailerBackground(UIElement surface)
     {
         if (surface is FrameworkElement { Parent: Border host } && ReferenceEquals(host.Child, surface)) host.Child = null;
         if (ReferenceEquals(_hoverTrailerSurface, surface)) _hoverTrailerSurface = null;
+        if (ReferenceEquals(_desktopMediaTrailerSurface, surface)) _desktopMediaTrailerSurface = null;
     }
 
     private void HoverTrailerVisibilityChanged(bool visible)
@@ -375,6 +386,14 @@ public partial class MainWindow : ITrailerPreviewHost
         _hoverIndex = count == 0 ? 0 : Math.Clamp(_hoverIndex, 0, count - 1);
         var onTrailer = _hoverHasTrailer && _hoverIndex == 0;
         _hoverTrailerHost.Visibility = onTrailer ? Visibility.Visible : Visibility.Hidden;
+        _hoverAudioButton.Visibility = onTrailer ? Visibility.Visible : Visibility.Collapsed;
+        if (!onTrailer && _hoverTrailerAudioEnabled)
+        {
+            if (_hoverYouTube) _youtubeTrailerEmbedService?.MutePreviewAudio(_hoverTrailerHost);
+            else _steamTrailerPlaybackService?.SetPreviewAudioEnabled(false);
+            _hoverTrailerAudioEnabled = false;
+            UpdateHoverTrailerAudioButton();
+        }
         var shot = onTrailer || _hoverShots.Count == 0 ? -1 : _hoverIndex - (_hoverHasTrailer ? 1 : 0);
         _hoverPicture.Source = shot >= 0 ? _hoverShots[shot].Picture : null;
         _hoverPicture.Visibility = shot >= 0 ? Visibility.Visible : Visibility.Hidden;
@@ -431,6 +450,23 @@ public partial class MainWindow : ITrailerPreviewHost
         _hoverNext = HoverArrow("M9,4 L17,12 L9,20", "GameHoverNext", HorizontalAlignment.Right, 1);
         media.Children.Add(_hoverPrevious);
         media.Children.Add(_hoverNext);
+        _hoverAudioButton = new Button
+        {
+            Width = 36, Height = 36, Padding = new Thickness(0), Margin = new Thickness(8),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+            Cursor = Cursors.Hand, Visibility = Visibility.Collapsed,
+            Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("""
+                <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Button">
+                    <Border Background="Transparent">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+                """)
+        };
+        _hoverAudioButton.SetResourceReference(FocusVisualStyleProperty, "KeyboardFocus");
+        _hoverAudioButton.Click += ToggleHoverTrailerAudio;
+        UpdateHoverTrailerAudioButton();
+        media.Children.Add(_hoverAudioButton);
         layout.Children.Add(media);
 
         var footer = new Grid { Margin = new Thickness(14, 10, 14, 12) };
@@ -449,6 +485,43 @@ public partial class MainWindow : ITrailerPreviewHost
         footer.Children.Add(_hoverDots);
         layout.Children.Add(footer);
         return card;
+    }
+
+    private async void ToggleHoverTrailerAudio(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_hoverCard is not { } card || !_hoverHasTrailer || _hoverIndex != 0) return;
+        var enabled = !_hoverTrailerAudioEnabled;
+        if (_hoverYouTube)
+        {
+            if (_youtubeTrailerEmbedService is not { } embed) return;
+            var button = _hoverAudioButton;
+            button.IsEnabled = false;
+            try
+            {
+                if (enabled)
+                {
+                    if (!await embed.EnablePreviewAudioAsync(_hoverTrailerHost, _viewModel.Audio)) return;
+                    if (!ReferenceEquals(_hoverCard, card)) return;
+                }
+                else embed.MutePreviewAudio(_hoverTrailerHost);
+            }
+            finally { button.IsEnabled = true; }
+        }
+        else _steamTrailerPlaybackService?.SetPreviewAudioEnabled(enabled);
+
+        _hoverTrailerAudioEnabled = enabled;
+        UpdateHoverTrailerAudioButton();
+    }
+
+    private void UpdateHoverTrailerAudioButton()
+    {
+        var icon = ControllerIcons.Create(_hoverTrailerAudioEnabled ? "Unmuted" : "Muted", 18);
+        icon.Stroke = Brushes.White;
+        _hoverAudioButton.Content = icon;
+        var label = LocalizationService.Translate(_hoverTrailerAudioEnabled ? "Mute" : "Unmute");
+        _hoverAudioButton.ToolTip = label;
+        AutomationProperties.SetName(_hoverAudioButton, label);
     }
 
     private Button HoverArrow(string geometry, string labelKey, HorizontalAlignment side, int step)

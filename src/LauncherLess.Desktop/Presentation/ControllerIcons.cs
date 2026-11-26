@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
@@ -57,6 +57,7 @@ public static class ControllerIcons
                 "Music" => "M9,18 V5 L21,2 V15 M9,9 L21,6 M9,18 C9,21 3,23 3,19 C3,17 7,16 9,18 Z M21,15 C21,18 15,20 15,16 C15,14 19,13 21,15 Z",
                 "Bell" => "M9,20 C9,23 15,23 15,20 M3,17 H21 C18,15 18,12 18,9 A6,6 0 0 0 6,9 C6,12 6,15 3,17 Z M12,2 V3",
                 "Streaming" => "M3,17 A5,5 0 0 1 8,22 M3,11 A11,11 0 0 1 14,22 M3,5 A17,17 0 0 1 20,22 M3,22 H3.1",
+                "Speedtest" => "M4,18 A10,10 0 1 1 20,18 M12,14 L17,9 M12,14 A1.5,1.5 0 1 1 12,17 A1.5,1.5 0 1 1 12,14",
                 "Pause" => "M7,4 H10 V20 H7 Z M14,4 H17 V20 H14 Z",
                 "Drive" => "M2,13 L5,5 H19 L22,13 V20 H2 Z M2,13 H22 M6,16 H6.1 M10,16 H10.1",
                 "Folder" => "M2,5 H9 L11,8 H22 V20 H2 Z",
@@ -129,6 +130,10 @@ public static class ControllerIcons
                 "Muted" => "M3,9 H7 L12,5 V19 L7,15 H3 Z M16,9 L21,15 M21,9 L16,15",
                 "Unmuted" => "M3,9 H7 L12,5 V19 L7,15 H3 Z M16,9 C18,10 18,14 16,15 M18,6 C22,9 22,15 18,18",
                 "Informacion" => "M12,2 A10,10 0 1 1 12,22 A10,10 0 1 1 12,2 Z M12,11 V17 M12,7 H12.1",
+                "Temporizador" => "M9,2 H15 M12,2 V5 M12,5 A8,8 0 1 1 12,21 A8,8 0 1 1 12,5 Z M12,9 V13 L15,15",
+                "SteamChat" => "M4,4 H20 A2,2 0 0 1 22,6 V15 A2,2 0 0 1 20,17 H10 L5,21 V17 H4 A2,2 0 0 1 2,15 V6 A2,2 0 0 1 4,4 Z M7,9 H17 M7,13 H13",
+                "MinimizarVentanas" => "M12,5 V19 M6,13 L12,19 L18,13",
+                "RestaurarVentanas" => "M12,19 V5 M6,11 L12,5 L18,11",
                 _ => "M1,1 H23 V23 H1 Z"
             })
         };

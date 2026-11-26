@@ -18,7 +18,7 @@ public sealed record MediaSettingsSnapshot(
 {
     public static MediaSettingsSnapshot Defaults { get; } = new(
         new MediaContentPolicy(MediaNetworkMode.OnSelection, AllowStreaming: true, AllowPersistentDownloads: true),
-        new MediaContentPolicy(MediaNetworkMode.OnSelection, AllowStreaming: true, AllowPersistentDownloads: false),
+        new MediaContentPolicy(MediaNetworkMode.OnSelection, AllowStreaming: true, AllowPersistentDownloads: true),
         new MediaContentPolicy(MediaNetworkMode.OnSelection, AllowStreaming: true, AllowPersistentDownloads: false),
         true);
 
@@ -263,21 +263,20 @@ public sealed class MediaPolicyService(LibraryStore store)
     private async Task<MediaSettingsSnapshot> LoadCoreAsync(CancellationToken cancellationToken)
     {
         if (_state.Loaded) return _state.Snapshot;
-        const string imageMigrationKey = "media.policy.images.selectionDefaultMigrated";
+        const string defaultsMigrationKey = "media.policy.defaultsEnabledMigrated";
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var key in PreferenceKeys)
         {
             var value = await store.GetPreferenceAsync(key, cancellationToken);
             if (value is not null) values[key] = value;
         }
-        if (await store.GetPreferenceAsync(imageMigrationKey, cancellationToken) is null)
+        if (await store.GetPreferenceAsync(defaultsMigrationKey, cancellationToken) is null)
         {
-            var imageDefaults = MediaSettingsSnapshot.Defaults.ToPreferences()
-                .Where(entry => entry.Key.StartsWith("media.policy.images.", StringComparison.Ordinal))
+            var defaults = MediaSettingsSnapshot.Defaults.ToPreferences()
                 .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-            imageDefaults[imageMigrationKey] = "true";
-            await store.SetPreferencesAsync(imageDefaults, cancellationToken);
-            foreach (var entry in imageDefaults) values[entry.Key] = entry.Value;
+            defaults[defaultsMigrationKey] = "true";
+            await store.SetPreferencesAsync(defaults, cancellationToken);
+            foreach (var entry in defaults) values[entry.Key] = entry.Value;
         }
         _state.Snapshot = MediaSettingsSnapshot.FromPreferences(values);
         _state.Loaded = true;

@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Media;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
@@ -87,7 +88,7 @@ public sealed partial class ControllerWindow
 
         page.Children.Add(BuildGameHero(game, actionCopies, selectedCopy, generation, Current, cancellation.Token));
         AddGameScreenshotsBand(page, game, Current, cancellation.Token);
-        AddGameProgressBand(page, game);
+        AddGameAchievementsBand(page, game);
         AddGameNewsBand(page, game, Current, cancellation.Token);
         AddGameSimilarLibraryBand(page, game);
         AddGameSimilarOffersBand(page, game, Current, cancellation.Token);
@@ -180,7 +181,8 @@ public sealed partial class ControllerWindow
         initials.HorizontalAlignment = HorizontalAlignment.Center;
         initials.VerticalAlignment = VerticalAlignment.Center;
         coverContent.Children.Add(initials);
-        coverContent.Children.Add(new Image { Source = ResolveArtwork(game.ArtworkSource, 512), Stretch = Stretch.UniformToFill });
+        var coverImage = CreateConsoleCover(512, game);
+        coverContent.Children.Add(coverImage);
         cover.Child = coverContent;
         coverBlock.Children.Add(cover);
         var title = GameText(game.Title, 36, weight: FontWeights.SemiBold);
@@ -191,10 +193,11 @@ public sealed partial class ControllerWindow
         coverBlock.Children.Add(title);
         identity.Children.Add(coverBlock);
 
-        var logoSource = game.LogoSource;
+        var logoSource = GetPreviewLogoSource(game);
         if (logoSource is null && _homeMediaSteamIds.TryGetValue(game.Id, out var steamId))
-            logoSource = (game with { MediaSteamAppId = steamId }).LogoSource;
-        if (ResolveArtwork(logoSource, 700) is { } artwork)
+            logoSource = GetPreviewLogoSource(game with { MediaSteamAppId = steamId });
+        Image? activeLogo = null;
+        void AttachLogo(string resolvedLogoSource, ImageSource resolvedArtwork)
         {
             var logo = new Image
             {
@@ -204,14 +207,34 @@ public sealed partial class ControllerWindow
             identity.Children.Add(logo);
             void ShowLogo()
             {
-                if (!current() || artwork is not BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
-                logo.Source = PrepareHomeLogo(logoSource!, artwork);
+                if (!current() || resolvedArtwork is not BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
+                if (activeLogo is not null) identity.Children.Remove(activeLogo);
+                activeLogo = logo;
+                logo.Source = PrepareHomeLogo(resolvedLogoSource, resolvedArtwork);
                 coverBlock.Visibility = Visibility.Collapsed;
                 logo.Visibility = Visibility.Visible;
                 AnimateHomeGameLogo(logo);
             }
-            if (artwork is BitmapImage { IsDownloading: true } downloading) downloading.DownloadCompleted += (_, _) => ShowLogo();
+            if (resolvedArtwork is BitmapImage { IsDownloading: true } downloading) downloading.DownloadCompleted += (_, _) => ShowLogo();
             else ShowLogo();
+        }
+        if (logoSource is not null && ResolveArtwork(logoSource, 700) is { } artwork)
+            AttachLogo(logoSource, artwork);
+        else if (!game.IsUserAdded && logoSource is null && _mediaGalleryService is { } logoGallery && !logoGallery.IsTitleLogoKnownAbsent(game))
+            _ = LoadGamePageTitleLogoAsync(game, logoGallery, AttachLogo, current, token);
+        if (MediaGalleryService.NeedsUserAddedSteamArtwork(game))
+        {
+            async Task UpdateArtworkAsync()
+            {
+                var updated = await LoadConsoleUserAddedSteamArtworkAsync(game, selectedCopy, token);
+                if (!current() || ReferenceEquals(updated, game)) return;
+                updated = ApplyResolvedConsoleArtwork(updated);
+                coverImage.Sources = updated.ArtworkCandidates.ToArray();
+                var updatedLogo = GetPreviewLogoSource(updated);
+                if (updatedLogo != logoSource && updatedLogo is not null && ResolveArtwork(updatedLogo, 700) is { } logo)
+                    AttachLogo(updatedLogo, logo);
+            }
+            _ = Safe(UpdateArtworkAsync);
         }
         slot.Children.Add(identity);
 
@@ -246,7 +269,7 @@ public sealed partial class ControllerWindow
         {
             _detailPrimaryButton = AsyncButton(InitialActionLabel(selectedCopy), () => RunDetailPrimaryActionAsync(game, generation));
             var capability = _gameInstall.GetActionCapability(selectedCopy);
-            _detailPrimaryButton.IsEnabled = capability.Available;
+            _detailPrimaryButton.IsEnabled = capability.Available || !string.IsNullOrWhiteSpace(capability.Reason);
             _detailPrimaryButton.ToolTip = LocalizationService.Translate(capability.Reason);
             _detailPrimaryButton.Tag = "console-play";
             StyleGamePageButton(_detailPrimaryButton, primary: true);
@@ -331,7 +354,7 @@ public sealed partial class ControllerWindow
         var description = GameText(LocalizationService.Translate("Cargando descripción…"), 18);
         hero.Children.Add(CreateGameDescription(description, _bodyScroll));
 
-        _ = LoadGamePageMetadataAsync(game.Id, company, release, genres, description, generation, current);
+        _ = LoadGamePageMetadataAsync(game, selectedCopy, company, release, genres, description, generation, current, token);
         return hero;
     }
 
@@ -442,13 +465,11 @@ public sealed partial class ControllerWindow
         return line;
     }
 
-    private async Task LoadGamePageMetadataAsync(long gameId, TextBlock company, TextBlock release, WrapPanel genres,
-        TextBlock description, int generation, Func<bool> current)
+    private async Task LoadGamePageMetadataAsync(Game game, GameCopy? selectedCopy, TextBlock company, TextBlock release, WrapPanel genres,
+        TextBlock description, int generation, Func<bool> current, CancellationToken token)
     {
-        try
+        void Apply(GameMetadataSnapshot metadata)
         {
-            var metadata = await Task.Run(() => _store.GetMetadataSnapshotAsync(gameId));
-            if (!current()) return;
             var value = metadata.GetDisplayValue(GameMetadataField.Description);
             description.Text = value.Length > 0 ? value : LocalizationService.Translate("Descripción no disponible.");
             var companies = new[] { metadata.GetDisplayValue(GameMetadataField.Developers), metadata.GetDisplayValue(GameMetadataField.Publishers) }
@@ -460,6 +481,22 @@ public sealed partial class ControllerWindow
             genres.Children.Clear();
             foreach (var genre in Services.Offers.GameOfferSimilarity.ReadList(metadata.GetValue(GameMetadataField.Genres)).Take(6))
                 genres.Children.Add(GameChip(genre));
+        }
+
+        try
+        {
+            var metadata = await Task.Run(() => _store.GetMetadataSnapshotAsync(game.Id, token), token);
+            if (!current()) return;
+            Apply(metadata);
+
+            if (_offersMediaHandler is null && _mediaPolicySettings.Images.NetworkMode != Services.Media.MediaNetworkMode.Off)
+            {
+                var (_, updated) = await _vm.EnsureSteamStoreMetadataForGameAsync(game, selectedCopy, token);
+                if (!updated || !current()) return;
+                metadata = await Task.Run(() => _store.GetMetadataSnapshotAsync(game.Id, token), token);
+                if (!current()) return;
+                Apply(metadata);
+            }
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -595,5 +632,18 @@ public sealed partial class ControllerWindow
             e.Handled = true;
         };
         return scroller;
+    }
+
+    private async Task LoadGamePageTitleLogoAsync(Game game, Services.Media.MediaGalleryService gallery,
+        Action<string, ImageSource> attachLogo, Func<bool> current, CancellationToken token)
+    {
+        try
+        {
+            var path = await gallery.FindTitleLogoAsync(game, token);
+            if (!current() || string.IsNullOrWhiteSpace(path)) return;
+            if (ResolveArtwork(path, 700) is { } artwork) attachLogo(path, artwork);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception) { }
     }
 }

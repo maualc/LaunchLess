@@ -8,7 +8,7 @@ using LauncherLess.Desktop.Services.Downloads;
 namespace LauncherLess.Desktop.Services;
 
 public sealed record RegisteredGameUninstaller(string InstallDirectory, string Command);
-public sealed record UninstallCapability(bool Available, string Reason, string Location, string? Executable = null, IReadOnlyList<string>? Arguments = null, bool IsProtocol = false);
+public sealed record UninstallCapability(bool Available, string Reason, string Location, string? Executable = null, IReadOnlyList<string>? Arguments = null, bool IsProtocol = false, string? MissingClientStore = null);
 public sealed record UninstallLaunchResult(bool Requested, int? ExitCode);
 public interface IUninstallEnvironment
 {
@@ -31,7 +31,7 @@ public sealed class GameUninstallService(LibraryStore store, IUninstallEnvironme
     {
         ct.ThrowIfCancellationRequested();
         var location = copy.WorkingDirectory;
-        UninstallCapability Unavailable(string reason) => new(false, reason, location ?? "");
+        UninstallCapability Unavailable(string reason, string? missingClientStore = null) => new(false, reason, location ?? "", MissingClientStore: missingClientStore);
         if (copy.IsRetired) return Unavailable("Restaura la copia antes de desinstalarla.");
         if (copy.Store == "Emulador") return Unavailable("Las ROM y los emuladores no tienen desinstalación automática.");
         if (copy.IsManagedInstallation)
@@ -43,9 +43,9 @@ public sealed class GameUninstallService(LibraryStore store, IUninstallEnvironme
         }
         if (copy.Store == "Steam")
         {
+            if (!_environment.SteamProtocolAvailable()) return Unavailable("No se encuentra el cliente Steam.", missingClientStore: "Steam");
             if (!_environment.SteamInstallations().TryGetValue(copy.ExternalId, out var detectedLocation)) return Unavailable("El juego no está instalado en una biblioteca de Steam detectada.");
             location = detectedLocation;
-            if (!_environment.SteamProtocolAvailable()) return Unavailable("No se encuentra el cliente Steam.");
         }
         if (string.IsNullOrWhiteSpace(location) || !Directory.Exists(location)) return Unavailable("No se encuentra una instalación local verificable.");
         if (copy.Store == "Epic" && !_environment.EpicInstallationMatches(copy))
@@ -100,7 +100,7 @@ internal sealed class WindowsUninstallEnvironment : IUninstallEnvironment
     public bool EpicInstallationMatches(GameCopy copy) => new Epic.EpicInstalledGameScanner().Scan().Games.Any(installed =>
         installed.ExternalId == copy.ExternalId && string.Equals(Path.GetFullPath(installed.WorkingDirectory).TrimEnd('\\'), Path.GetFullPath(copy.WorkingDirectory).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
     public IReadOnlyDictionary<string, string> SteamInstallations() => SteamInstallationScanner.Scan();
-    public bool SteamProtocolAvailable() { using var key = Registry.ClassesRoot.OpenSubKey(@"steam\shell\open\command"); return key is not null; }
+    public bool SteamProtocolAvailable() => ExternalClientAvailability.IsProtocolClientInstalled("steam");
     public IReadOnlyList<RegisteredGameUninstaller> RegisteredUninstallers()
     {
         var entries = new List<RegisteredGameUninstaller>();

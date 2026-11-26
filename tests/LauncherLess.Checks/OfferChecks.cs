@@ -16,6 +16,7 @@ internal static partial class Program
 {
     private static async Task RunOfferChecksAsync()
     {
+        await CheckSteamFeaturedMediaAsync();
         using (var document = JsonDocument.Parse("{\"amount\":0,\"amountInt\":0,\"currency\":\"EUR\"}"))
         {
             var zero = OfferMoney.FromApi(document.RootElement);
@@ -215,6 +216,18 @@ internal static partial class Program
             await library.SetOfferTrackedAsync(offer, true);
             var tracked = (await library.GetTrackedOffersAsync()).Single();
             Check(tracked.IsWatched && !tracked.NotificationsEnabled && tracked.TargetPrice is null, "El seguimiento se crea con notificaciones desactivadas y sin precio objetivo");
+            Check(tracked.Presentation is { } presentation && presentation.Url == offer.Url && presentation.ImageUrl == offer.ImageUrl,
+                "La lista guarda el enlace y el arte original al seguir una oferta");
+            using (var legacyWishlist = new TemporaryLibrary())
+            {
+                await legacyWishlist.Store.InitializeAsync();
+                await legacyWishlist.Store.SetOfferTrackedAsync(offer, true);
+                await legacyWishlist.SqlAsync("ALTER TABLE OfferTrackedProducts DROP COLUMN PresentationJson; PRAGMA user_version=32;");
+                await legacyWishlist.Store.InitializeAsync();
+                var savedBeforeWishlist = (await legacyWishlist.Store.GetTrackedOffersAsync()).Single();
+                Check(savedBeforeWishlist.ProductId == offer.OfferId && savedBeforeWishlist.Presentation is null && savedBeforeWishlist.IsWatched,
+                    "La migración desde v32 conserva los artículos y reglas de seguimiento anteriores");
+            }
             var target = new OfferMoney(1500, "EUR", 2);
             await library.SaveOfferWatchSettingsAsync("IsThereAnyDeal", offer.OfferId, "ES", target, notificationsEnabled: true);
             var rule = (await library.GetOfferWatchRulesAsync()).Single();
@@ -414,6 +427,8 @@ internal static partial class Program
         var shelf = new LauncherLess.Desktop.ViewModels.OfferEditorialShelf("Review", "Descuentos", () => { });
         var shelfOffers = Enumerable.Range(0, 40).Select(index =>
             new LauncherLess.Desktop.ViewModels.OfferListing(EditorialDiscount($"Shelf {index}", 50, now), false, null, null)).ToArray();
+        var editorialPageChanges = 0;
+        shelf.PageChanged += (_, _) => editorialPageChanges++;
         shelf.SetOffers(shelfOffers);
         foreach (var columns in new[] { 5, 4, 3, 5 })
         {
@@ -421,15 +436,50 @@ internal static partial class Program
             Check(shelf.Columns == columns && shelf.Items.Count == columns * 2,
                 $"La sección muestra dos filas de {columns} columnas");
         }
+        Check(shelf.PreviousPageSnapshot.Spotlight is null && shelf.PreviousPageSnapshot.Items.Count == 0
+            && ReferenceEquals(shelf.NextPageSnapshot.Spotlight, shelfOffers[11])
+            && shelf.NextPageSnapshot.Items.SequenceEqual(shelfOffers.Skip(12).Take(10)),
+            "En la primera página editorial solo expone la página siguiente para precarga");
         shelf.NextPageCommand.Execute(null);
+        Check(ReferenceEquals(shelf.PreviousPageSnapshot.Spotlight, shelfOffers[0])
+            && shelf.PreviousPageSnapshot.Items.SequenceEqual(shelfOffers.Skip(1).Take(10))
+            && ReferenceEquals(shelf.NextPageSnapshot.Spotlight, shelfOffers[22])
+            && shelf.NextPageSnapshot.Items.SequenceEqual(shelfOffers.Skip(23).Take(10))
+            && editorialPageChanges > 0,
+            "En una página editorial intermedia expone tanto la página anterior como la siguiente para precarga");
         var previousFirst = Array.IndexOf(shelfOffers, shelf.SpotlightOffer);
         shelf.SetResponsiveLayout(3);
         var resizedFirst = Array.IndexOf(shelfOffers, shelf.SpotlightOffer);
         Check(resizedFirst <= previousFirst && previousFirst < resizedFirst + 7,
             "Redimensionar conserva el primer juego anterior dentro de la nueva página");
         shelf.SetOffers(shelfOffers.Take(2));
-        Check(shelf.Items.Count == 1 && shelf.PageCount == 1 && !shelf.NextPageCommand.CanExecute(null),
+        Check(shelf.Items.Count == 1 && shelf.PageCount == 1 && !shelf.NextPageCommand.CanExecute(null)
+            && shelf.PreviousPageSnapshot.Spotlight is null && shelf.NextPageSnapshot.Spotlight is null,
             "Una sección incompleta muestra únicamente juegos reales y limita la paginación");
+
+        var storeShelf = new LauncherLess.Desktop.ViewModels.OfferStoreShelf("GOG.com");
+        var storePageChanges = 0;
+        storeShelf.PageChanged += (_, _) => storePageChanges++;
+        storeShelf.SetOffers(shelfOffers.Take(7).ToArray());
+        storeShelf.SetWidth(1000);
+        Check(storeShelf.Items.SequenceEqual(shelfOffers.Take(4)) && !storeShelf.HasPrevious && storeShelf.HasNext
+            && storeShelf.PreviousPageItems.Count == 0 && storeShelf.NextPageItems.SequenceEqual(shelfOffers.Skip(4).Take(3)),
+            "La fila por tienda muestra cuatro tarjetas completas y prepara la página siguiente");
+        storeShelf.NextCommand.Execute(null);
+        Check(storeShelf.Items.SequenceEqual(shelfOffers.Skip(4).Take(3)) && storeShelf.HasPrevious && !storeShelf.HasNext
+            && storeShelf.PreviousPageItems.SequenceEqual(shelfOffers.Take(4)) && storeShelf.NextPageItems.Count == 0,
+            "La última página de tienda muestra las ofertas restantes y conserva la página anterior para precarga");
+        storeShelf.SetWidth(750);
+        Check(storeShelf.Items.SequenceEqual(shelfOffers.Skip(3).Take(3)) && storeShelf.HasNext
+            && storeShelf.PreviousPageItems.SequenceEqual(shelfOffers.Take(3))
+            && storeShelf.NextPageItems.SequenceEqual(shelfOffers.Skip(6).Take(1)),
+            "La fila por tienda en una página intermedia expone las páginas anterior y siguiente");
+        storeShelf.PreviousCommand.Execute(null);
+        Check(storeShelf.Items.SequenceEqual(shelfOffers.Take(3)) && !storeShelf.HasPrevious
+            && storeShelf.PreviousPageItems.Count == 0
+            && storeShelf.NextPageItems.SequenceEqual(shelfOffers.Skip(3).Take(3))
+            && storePageChanges >= 4,
+            "La flecha izquierda vuelve al inicio de la fila y notifica el cambio de página");
     }
 
     private static void RunControllerStoreBannerSelectionChecks()
@@ -746,6 +796,46 @@ internal static partial class Program
         {
             foreach (var disposable in providers.OfType<IDisposable>()) disposable.Dispose();
         }
+    }
+
+    private static async Task CheckSteamFeaturedMediaAsync()
+    {
+        using var http = new HttpClient(new OfferFakeHandler((request, _) =>
+        {
+            var query = Uri.UnescapeDataString(request.RequestUri!.Query["?input_json=".Length..]);
+            using var parameters = JsonDocument.Parse(query);
+            var data = parameters.RootElement.GetProperty("data_request");
+            Check(data.GetProperty("include_assets").GetBoolean() && data.GetProperty("include_screenshots").GetBoolean()
+                && data.GetProperty("include_reviews").GetBoolean(), "El carrusel solicita arte, capturas y reseñas para el App ID de Steam");
+            var result = JsonResponse("""
+                {"response":{"store_items":[{"appid":620,"name":"Portal 2",
+                "assets":{"asset_url_format":"steam/apps/620/hash/${FILENAME}?t=1",
+                    "main_capsule":"capsule_616x353.jpg","main_capsule_2x":"capsule_1232x706.jpg","header":"header.jpg"},
+                "reviews":{"summary_language_specific":{"review_count":58,"review_score_label":"Excellent"},
+                    "summary_filtered":{"review_count":100,"review_score_label":"Positive"}},
+                "screenshots":{"all_ages_screenshots":[
+                    {"filename":"steam/apps/620/ss_four.jpg","ordinal":4},
+                    {"filename":"steam/apps/620/ss_two.jpg","ordinal":2},
+                    {"filename":"steam/apps/620/ss_five.jpg","ordinal":5},
+                    {"filename":"steam/apps/620/ss_first.jpg","ordinal":1},
+                    {"filename":"steam/apps/621/ss_other.jpg","ordinal":0},
+                    {"filename":"steam/apps/620/ss_third.jpg","ordinal":3}],
+                    "mature_content_screenshots":[{"filename":"steam/apps/620/ss_mature.jpg","ordinal":0}]}
+                }]}}
+                """);
+            result.RequestMessage = request;
+            return result;
+        }));
+        using var steam = new SteamStoreAppSearchService(http);
+        var media = await steam.GetFeaturedOfferMediaAsync(620, "ES", CancellationToken.None);
+        Check(media?.StoreCapsuleUrls is { Count: 2 } capsules
+            && capsules[0] == "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/620/hash/capsule_1232x706.jpg?t=1"
+            && capsules[1].EndsWith("/capsule_616x353.jpg?t=1", StringComparison.Ordinal),
+            "Las cápsulas de escaparate se resuelven antes que las imágenes de biblioteca");
+        Check(media?.StoreScreenshotUrls?.Select(url => new Uri(url).Segments[^1]).SequenceEqual(
+            new[] { "ss_first.jpg", "ss_two.jpg", "ss_third.jpg", "ss_four.jpg" }) == true,
+            "Las cuatro capturas corresponden al juego, siguen el orden de Steam y proceden de su galería pública general");
+        Check(media?.ReviewSummary is { Count: 58, Label: "Excellent" }, "Se usa el resumen de reseñas del idioma de la interfaz");
     }
 
     private sealed class OfferFakeHandler(Func<HttpRequestMessage, int, HttpResponseMessage> respond) : HttpMessageHandler

@@ -100,15 +100,15 @@ public sealed class ConnectionLogoGeometryConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
-/// <summary>The mark of a friend's platform (Steam, Epic, GOG, Xbox, PlayStation) as a geometry.</summary>
+/// <summary>The mark of a platform or store as a geometry.</summary>
 public sealed class FriendProviderLogoConverter : IValueConverter
 {
     private static readonly ConnectionLogoGeometryConverter Geometries = new();
 
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
         value is string provider && StoreLogos.AssetFor(provider) is { } asset
-            ? Geometries.Convert(asset, typeof(Geometry), parameter, culture)
-            : Binding.DoNothing;
+            ? Geometries.Convert(asset, typeof(Geometry), parameter, culture) as Geometry
+            : null;
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
@@ -169,17 +169,41 @@ public sealed class FileImageConverter : IValueConverter
 {
     internal bool LocalOnly { get; set; }
     private readonly Dictionary<string, WeakReference<BitmapImage>> _images = new();
+    private readonly Dictionary<string, DateTimeOffset> _failedRemoteKeys = new(StringComparer.Ordinal);
+
+    private const int CacheCapacity = 512;
+    private static readonly TimeSpan FailedRemoteTtl = TimeSpan.FromMinutes(5);
 
     private void Remember(string key, BitmapImage image)
     {
         // Weak references release pixels, but their path strings also need a bound.
-        if (_images.Count >= 256)
+        if (_images.Count >= CacheCapacity)
         {
             foreach (var expired in _images.Where(pair => !pair.Value.TryGetTarget(out _)).Select(pair => pair.Key).ToArray())
                 _images.Remove(expired);
-            if (_images.Count >= 256) _images.Remove(_images.Keys.First());
+            if (_images.Count >= CacheCapacity) _images.Remove(_images.Keys.First());
         }
         _images[key] = new WeakReference<BitmapImage>(image);
+    }
+
+    private bool IsRecentlyFailedRemote(string key)
+    {
+        if (!_failedRemoteKeys.TryGetValue(key, out var failedAt)) return false;
+        if (DateTimeOffset.UtcNow - failedAt < FailedRemoteTtl) return true;
+        _failedRemoteKeys.Remove(key);
+        return false;
+    }
+
+    private void RememberFailedRemote(string key)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (_failedRemoteKeys.Count >= CacheCapacity)
+        {
+            foreach (var expired in _failedRemoteKeys.Where(pair => now - pair.Value >= FailedRemoteTtl).Select(pair => pair.Key).ToArray())
+                _failedRemoteKeys.Remove(expired);
+            if (_failedRemoteKeys.Count >= CacheCapacity) _failedRemoteKeys.Remove(_failedRemoteKeys.Keys.First());
+        }
+        _failedRemoteKeys[key] = now;
     }
 
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
@@ -198,9 +222,11 @@ public sealed class FileImageConverter : IValueConverter
             if (!isRemote && PreparedImageCache.Get(path, decodeWidth) is { } prepared) return prepared;
             if (LocalOnly) return null;
             var cacheKey = $"{decodeWidth}:{path}";
-            if (isRemote && _images.TryGetValue(cacheKey, out var cached) && cached.TryGetTarget(out var existing))
+            if (isRemote)
             {
-                return existing;
+                if (IsRecentlyFailedRemote(cacheKey)) return null;
+                if (_images.TryGetValue(cacheKey, out var cached) && cached.TryGetTarget(out var existing))
+                    return existing;
             }
 
             if (Uri.TryCreate(path, UriKind.Absolute, out var uri)
@@ -213,6 +239,31 @@ public sealed class FileImageConverter : IValueConverter
                 remoteImage.DecodePixelWidth = decodeWidth;
                 remoteImage.EndInit();
                 Remember(cacheKey, remoteImage);
+                if (!remoteImage.IsFrozen && remoteImage.IsDownloading)
+                {
+                    EventHandler? completed = null;
+                    EventHandler<ExceptionEventArgs>? failed = null;
+                    void Detach()
+                    {
+                        if (completed is not null) remoteImage.DownloadCompleted -= completed;
+                        if (failed is not null)
+                        {
+                            remoteImage.DownloadFailed -= failed;
+                            remoteImage.DecodeFailed -= failed;
+                        }
+                    }
+                    completed = (_, _) => Detach();
+                    failed = (_, _) =>
+                    {
+                        Detach();
+                        if (_images.TryGetValue(cacheKey, out var entry) && entry.TryGetTarget(out var current) && ReferenceEquals(current, remoteImage))
+                            _images.Remove(cacheKey);
+                        RememberFailedRemote(cacheKey);
+                    };
+                    remoteImage.DownloadCompleted += completed;
+                    remoteImage.DownloadFailed += failed;
+                    remoteImage.DecodeFailed += failed;
+                }
                 return remoteImage;
             }
 

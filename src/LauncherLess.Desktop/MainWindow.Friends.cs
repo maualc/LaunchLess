@@ -44,13 +44,20 @@ public partial class MainWindow
         SetDesktopFriendsExpanded(false);
     }
 
-    private async Task StartFriendsAsync(CancellationToken ct, bool waitForInitialRefresh)
+    private async Task StartFriendsAsync(
+        CancellationToken ct,
+        bool waitForInitialRefresh,
+        TimeSpan? initialRefreshTimeout = null,
+        IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
-        _friendsNotify = await _store.GetPreferenceAsync(FriendsNotificationPreference, ct) == "true";
+        var notifyValue = prefetchedPreferences is not null
+            ? prefetchedPreferences.GetValueOrDefault(FriendsNotificationPreference)
+            : await _store.GetPreferenceAsync(FriendsNotificationPreference, ct);
+        _friendsNotify = notifyValue == "true";
         _loadingFriendsSettings = true;
         FriendsNotificationsToggle.IsChecked = _friendsNotify;
         _loadingFriendsSettings = false;
-        await _viewModel.Friends.StartAsync(ct, waitForInitialRefresh);
+        await _viewModel.Friends.StartAsync(ct, waitForInitialRefresh, initialRefreshTimeout, prefetchedPreferences);
         UpdateFriendsActivity();
     }
 
@@ -156,7 +163,7 @@ public partial class MainWindow
         if (_viewModel?.Friends is not { } friends) return;
         var desktopShown = IsVisible && WindowState != WindowState.Minimized;
         var consoleShown = _controllerWindow is { IsVisible: true } console && console.WindowState != WindowState.Minimized;
-        friends.SetActive(desktopShown || consoleShown);
+        friends.SetActive(desktopShown || consoleShown || _gameOverlay?.ShowsFriends == true);
     }
 
     // ---- collapsed and expanded ----

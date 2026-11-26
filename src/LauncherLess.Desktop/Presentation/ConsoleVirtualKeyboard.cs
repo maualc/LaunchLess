@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using LauncherLess.Desktop.Services;
@@ -17,14 +18,16 @@ internal sealed class ConsoleVirtualKeyboard : Border
     private static readonly string[] LetterRows = ["1234567890", "qwertyuiop", "asdfghjkl'", "/zxcvbnm-."];
     private static readonly string[] SymbolRows = ["!\"·$%&/()=", "?¿¡^*¨Çç@#", "áéíóúñü€[]", "/{}<>|\\_+~"];
 
-    private sealed record Key(ConsoleSearchOverlay.SearchTile Tile, int Row, double Center, Action Press);
+    private sealed record KeyboardKey(ConsoleSearchOverlay.SearchTile Tile, double Center, Action Press);
 
     private readonly TextBlock _context = new() { FontSize = 16, Margin = new Thickness(4, 0, 4, 10), TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly StackPanel _board = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private readonly ContentControl _field = new() { Focusable = false, IsTabStop = false, Visibility = Visibility.Collapsed, Margin = new Thickness(4, 0, 4, 12) };
-    private readonly List<List<Key>> _rows = [];
+    private readonly List<List<KeyboardKey>> _rows = [];
+    private readonly List<(ConsoleSearchOverlay.SearchTile Tile, ConsoleControl Control)> _badgedKeys = [];
     private int _row = 1, _column;
     private bool _shifted, _symbols, _playStation, _showBadges = true;
+    private bool _selectKeyWithEnter;
     private Brush _focusBrush = Brushes.White;
     private string _contextSource = "", _submitSource = "Search", _submitLabel = "";
 
@@ -42,14 +45,14 @@ internal sealed class ConsoleVirtualKeyboard : Border
     public bool PlayStation
     {
         get => _playStation;
-        set { if (_playStation == value) return; _playStation = value; RenderKeyboard(); }
+        set { if (_playStation == value) return; _playStation = value; UpdateBadges(); }
     }
 
     // The buttons of the pad on the keys: left out when the keys are pressed with a mouse or a keyboard.
     public bool ShowBadges
     {
         get => _showBadges;
-        set { if (_showBadges == value) return; _showBadges = value; RenderKeyboard(); }
+        set { if (_showBadges == value) return; _showBadges = value; UpdateBadges(); }
     }
 
     public ConsoleVirtualKeyboard()
@@ -77,6 +80,7 @@ internal sealed class ConsoleVirtualKeyboard : Border
     {
         _shifted = false;
         _symbols = false;
+        _selectKeyWithEnter = false;
         _row = 1; _column = 0;
         Visibility = Visibility.Visible;
         SetLabels(context, submitLabel, playStation);
@@ -111,8 +115,6 @@ internal sealed class ConsoleVirtualKeyboard : Border
         foreach (var key in _rows.SelectMany(row => row)) key.Tile.SetRingBrush(brush);
     }
 
-    public void Submit() => SubmitRequested?.Invoke();
-
     public void ToggleShift()
     {
         _shifted = !_shifted;
@@ -122,6 +124,16 @@ internal sealed class ConsoleVirtualKeyboard : Border
     // The panel is as wide as its keys; only a page narrower than that shrinks it (and the keys with it).
     public void FitToViewport(double viewportWidth) =>
         MaxWidth = Math.Min(940, Math.Max(1, viewportWidth - 24));
+
+    public void SetCompactLayout(double maxWidth)
+    {
+        MaxWidth = Math.Max(220, maxWidth);
+        Padding = new Thickness(10, 7, 10, 5);
+        _context.FontSize = 12;
+        _context.Margin = new Thickness(4, 0, 4, 6);
+        CornerRadius = new CornerRadius(10);
+        BorderThickness = new Thickness(1.5);
+    }
 
     public bool HandleAction(ControllerAction action, bool leftTriggerHeld, bool searchButtonHeld)
     {
@@ -148,12 +160,55 @@ internal sealed class ConsoleVirtualKeyboard : Border
 
     public bool HandleAction(ControllerAction action) => HandleAction(action, false, false);
 
+    public void UsePhysicalTyping() => _selectKeyWithEnter = false;
+
+    public void TrackPhysicalTyping(TextBox input)
+    {
+        input.PreviewTextInput += (_, e) =>
+        {
+            if (e.Text.Any(character => !char.IsControl(character))) UsePhysicalTyping();
+        };
+        DataObject.AddPastingHandler(input, (_, _) => UsePhysicalTyping());
+    }
+
+    public bool HandleNavigationKey(KeyEventArgs e, bool submitInHost = true)
+    {
+        switch (e.Key)
+        {
+            case Key.Up or Key.Down or Key.Left or Key.Right:
+                e.Handled = true;
+                _selectKeyWithEnter = true;
+                Move(e.Key switch
+                {
+                    Key.Up => ControllerAction.Up,
+                    Key.Down => ControllerAction.Down,
+                    Key.Left => ControllerAction.Left,
+                    _ => ControllerAction.Right
+                });
+                return true;
+            case Key.Enter when _selectKeyWithEnter:
+                e.Handled = true;
+                Press();
+                return true;
+            case Key.Enter when submitInHost:
+                e.Handled = true;
+                SubmitRequested?.Invoke();
+                return true;
+            case Key.Back or Key.Delete when submitInHost:
+                UsePhysicalTyping();
+                return false;
+            default:
+                return false;
+        }
+    }
+
     // ---- the keys ----
 
     private void RenderKeyboard()
     {
         _board.Children.Clear();
         _rows.Clear();
+        _badgedKeys.Clear();
         var widest = 10 * (KeySize + KeyGap);
         foreach (var characters in _symbols ? SymbolRows : LetterRows)
             AddRow(widest, characters.Select(character =>
@@ -170,33 +225,41 @@ internal sealed class ConsoleVirtualKeyboard : Border
         ]);
         _row = Math.Clamp(_row, 0, _rows.Count - 1);
         _column = Math.Clamp(_column, 0, _rows[_row].Count - 1);
+        UpdateBadges();
         ShowFocus();
+    }
+
+    private void UpdateBadges()
+    {
+        var family = _playStation ? ControllerFamily.PlayStation : ControllerFamily.Xbox;
+        foreach (var (tile, control) in _badgedKeys)
+            tile.SetBadge(_showBadges ? ConsoleButtonGlyphs.Create(control, ConsoleInputMode.Gamepad, family, 18) : null);
     }
 
     private void AddRow(double widest, (string Label, double Span, ConsoleControl? Badge, Action Press)[] keys)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, KeyGap) };
-        var row = new List<Key>();
+        var row = new List<KeyboardKey>();
         static double WidthOf(double span) => span * KeySize + (span - 1) * KeyGap;
         var x = (widest - keys.Sum(key => WidthOf(key.Span) + KeyGap)) / 2;
-        var family = _playStation ? ControllerFamily.PlayStation : ControllerFamily.Xbox;
         foreach (var (label, span, badge, press) in keys)
         {
             var width = WidthOf(span);
             var tile = new ConsoleSearchOverlay.SearchTile(width, KeySize - 6, 1.1, _focusBrush) { Margin = new Thickness(KeyGap / 2, 0, KeyGap / 2, 0) };
             tile.Face.Child = KeyLabel(label, span > 1);
             AutomationProperties.SetName(tile, label == "erase" ? LocalizationService.TranslateKey("ConsoleSearchKeyErase") : label);
-            if (_showBadges && badge is { } control) tile.SetBadge(ConsoleButtonGlyphs.Create(control, ConsoleInputMode.Gamepad, family, 18));
+            if (badge is { } control) _badgedKeys.Add((tile, control));
             int rowIndex = _rows.Count, columnIndex = row.Count;
             tile.MouseLeftButtonUp += (_, e) =>
             {
                 e.Handled = true;
+                _selectKeyWithEnter = true;
                 _row = rowIndex; _column = columnIndex;
                 ShowFocus();
                 Press();
             };
             panel.Children.Add(tile);
-            row.Add(new Key(tile, rowIndex, x + width / 2, press));
+            row.Add(new KeyboardKey(tile, x + width / 2, press));
             x += width + KeyGap;
         }
         _board.Children.Add(panel);

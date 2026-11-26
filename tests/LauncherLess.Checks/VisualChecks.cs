@@ -71,7 +71,12 @@ internal static partial class Program
                         throw new Exception("Un control de ventana no recibe entrada en la cabecera");
                 for (var attempt = 0; (!vm.HasGames || vm.IsLoading) && attempt < 100; attempt++) await Task.Delay(100);
                 if (!sidebarOnly) await RunSearchInteractionChecksAsync(window, vm, offersSearchOnly);
-                if (offersSearchOnly) return;
+                if (offersSearchOnly)
+                {
+                    await CheckOfferWishlistAsync(window, vm, library);
+                    await CheckFeaturedOffersAsync(window, vm);
+                    return;
+                }
                 if (!sidebarOnly) await RunLocalSessionUiChecksAsync(window, vm, library);
                 vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id == 1));
                 vm.SelectedGameCopy = vm.SelectedGame!.Copies.First(copy => copy.Store == "Steam");

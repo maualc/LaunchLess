@@ -107,7 +107,7 @@ internal static partial class Program
             await Task.Delay(900);
             window.UpdateLayout();
             var cards = HomeRailField<List<Button>>(window, "_homeTileCards");
-            Check(cards.Count == 7, $"Bajo el carril aparecen los amigos en línea ({cards.Count})");
+            Check(cards.Count == 4, $"La vista previa muestra cuatro amigos ({cards.Count})");
             var panelTexts = ControllerDescendants(HomeRailField<StackPanel>(window, "_homeTilePanel")).OfType<TextBlock>().Select(text => text.Text).ToArray();
             Check(panelTexts.Contains("4 amigos jugando") && panelTexts.Any(text => text.Contains("Lucía juega a Counter-Strike 2")),
                 "El panel dice quién juega y a qué");
@@ -117,8 +117,14 @@ internal static partial class Program
 
             await Press(ControllerAction.Up, 400);
             tile.Focus();
+            var rail = HomeRailField<List<Button>>(window, "_homeRailItems").ToArray();
             await Press(ControllerAction.Confirm, 1200);
             Check(HomeRailField<string>(window, "_screen") == "Amigos", "Abrir la tarjeta lleva a la página de amigos");
+            await Press(ControllerAction.Back);
+            Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, tile)
+                && rail.SequenceEqual(HomeRailField<List<Button>>(window, "_homeRailItems")),
+                "Volver desde Amigos restaura su tarjeta y el carril que ya estaba cargado");
+            await Press(ControllerAction.Confirm, 1200);
             var pageCards = ControllerDescendants(window).OfType<Button>().Where(button => (button.Tag as string)?.StartsWith("friend:") == true).ToArray();
             Check(pageCards.Length == SyntheticFriends.Length - 0, $"La página muestra a todos los amigos ({pageCards.Length})");
             Check(System.Windows.Input.Keyboard.FocusedElement is Button { Tag: string focusTag } && focusTag.StartsWith("friend:"), "La página empieza en el primer amigo");

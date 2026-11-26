@@ -279,12 +279,15 @@ public sealed class SyncCoordinator : IAsyncDisposable
         var offersSetting = await _store.GetPreferenceAsync("offers.autoRefresh", ct).ConfigureAwait(false);
         var offersEnabled = !bool.TryParse(offersSetting ?? "true", out var autoRefresh) || autoRefresh;
         var providersForPass = librarySyncEnabled ? Providers.Where(provider => _canSync(provider) || _canSyncAchievements(provider)).ToArray() : [];
-        lock (_stateGate) { _syncWorkFinished = 0; _syncWorkTotal = providersForPass.Sum(provider => (_canSync(provider) ? 1 : 0) + (_canSyncAchievements(provider) ? force ? 1 : 2 : 0) + (provider == "Steam" && _canSync(provider) && _syncSteamMetadata is not null ? 1 : 0)) + (offersEnabled && _syncOffers is not null ? 1 : 0); }
+        var standaloneSteamMetadata = librarySyncEnabled && _syncSteamMetadata is not null && !_canSync("Steam");
+        lock (_stateGate) { _syncWorkFinished = 0; _syncWorkTotal = providersForPass.Sum(provider => (_canSync(provider) ? 1 : 0) + (_canSyncAchievements(provider) ? force ? 1 : 2 : 0) + (provider == "Steam" && _canSync(provider) && _syncSteamMetadata is not null ? 1 : 0)) + (standaloneSteamMetadata ? 1 : 0) + (offersEnabled && _syncOffers is not null ? 1 : 0); }
         var jobs = new List<Task>();
         if (librarySyncEnabled)
         {
             var providers = providersForPass;
             jobs.AddRange(providers.Select(provider => RunProviderAsync(provider, force, ct, networkToken, callerToken)));
+            if (standaloneSteamMetadata)
+                jobs.Add(RunSteamMetadataIfDueAsync(ct, networkToken, callerToken));
         }
 
         if (offersEnabled && _syncOffers is not null)
@@ -292,6 +295,31 @@ public sealed class SyncCoordinator : IAsyncDisposable
         if (jobs.Count > 0) await Task.WhenAll(jobs).ConfigureAwait(false);
         lock (_stateGate) { _syncWorkFinished = _syncWorkTotal; }
         RaiseStatus(Status);
+    }
+
+    private async Task RunSteamMetadataIfDueAsync(CancellationToken ct, CancellationToken networkToken, CancellationToken callerToken)
+    {
+        const string provider = "Steam";
+        var acquiredSlot = false;
+        var acquiredProvider = false;
+        SemaphoreSlim? gate = null;
+        try
+        {
+            await _providerSlots.WaitAsync(ct).ConfigureAwait(false);
+            acquiredSlot = true;
+            gate = _providerGates.GetOrAdd(provider, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync(ct).ConfigureAwait(false);
+            acquiredProvider = true;
+            SetActiveProvider(provider);
+            await RunTrackedJobAsync("metadata", provider, TimeSpan.FromMinutes(1), false,
+                _syncSteamMetadata!, ct, networkToken, callerToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (acquiredProvider) gate!.Release();
+            if (acquiredSlot) _providerSlots.Release();
+            SetActiveProvider(null);
+        }
     }
 
     private async Task RunOffersIfDueAsync(CancellationToken ct, CancellationToken networkToken, CancellationToken callerToken)

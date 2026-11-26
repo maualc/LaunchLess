@@ -343,6 +343,7 @@ internal static partial class Program
         }));
         typeof(MainViewModel).GetField("_newsFeedService", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, new NewsFeedService(newsHttp));
         await vm.LoadNewsConfigurationAsync();
+        await library.Store.SetPreferenceAsync(ControllerWindow.HomeTilePreferenceKey(HomeTileKind.Friends), "false");
         // Console only finishes preparing its first Home view once an offers catalog is available
         vm.ApplyOffersFeed(new OfferFeedSnapshot([], DateTimeOffset.UtcNow, false, "Fixture"));
 
@@ -494,6 +495,7 @@ internal static partial class Program
                 var tile = Tiles().First(item => (string)item.Tag == tag);
                 tile.Focus();
                 await Task.Delay(400);
+                var loadedRail = Rail();
                 await Press(ControllerAction.Confirm, 1200);
                 Check(Screen() == screen, $"Aceptar el panel de {kind} abre su página");
                 if (screen == "Sorpresa")
@@ -530,6 +532,7 @@ internal static partial class Program
                 SaveTileShot(window, "5-page-" + screen.ToLowerInvariant());
                 await Press(ControllerAction.Back, 1200);
                 Check(Screen() == "Inicio" && TileTag() == tag && PanelVisible(), $"Volver desde {kind} regresa a su panel en Inicio");
+                Check(loadedRail.SequenceEqual(Rail()), $"Volver desde {kind} conserva las tarjetas ya cargadas de Inicio");
                 Check(HomeRailField<Grid>(window, "_headerOverlayHost").Visibility == Visibility.Visible, "Inicio vuelve a mostrar la barra superior de secciones");
             }
 

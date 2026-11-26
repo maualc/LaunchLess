@@ -49,6 +49,43 @@ internal static partial class Program
         await outside.WaitForExitAsync();
 
         await RunSteamAccountChooserChecksAsync(library, game, copy);
+
+        // Missing Steam / Epic client must fail immediately before trying to start any protocol process
+        var dispatchedWhenMissing = 0;
+        var missingClientLauncher = new GameLaunchService(library.Store)
+        {
+            ReadSteamClient = () => new SteamClientSnapshot(null, false, 0),
+            IsProtocolAvailable = _ => false,
+            StartProtocolProcess = _ => { dispatchedWhenMissing++; return null; }
+        };
+        try
+        {
+            await missingClientLauncher.LaunchAsync(game, copy);
+            throw new Exception("Se permitió iniciar un juego de Steam instalado sin cliente");
+        }
+        catch (InvalidOperationException ex)
+        {
+            Check(dispatchedWhenMissing == 0 && ex.Message.Contains("Steam", StringComparison.OrdinalIgnoreCase),
+                "Un juego de Steam marcado como instalado falla al instante con aviso claro si falta Steam");
+        }
+
+        var installedEpic = copy with
+        {
+            Store = "Epic",
+            ExternalId = "artifact",
+            InstallState = "Installed",
+            LaunchTarget = "com.epicgames.launcher://apps/artifact?action=launch"
+        };
+        try
+        {
+            await missingClientLauncher.LaunchAsync(game, installedEpic);
+            throw new Exception("Se permitió iniciar un juego de Epic instalado sin cliente");
+        }
+        catch (InvalidOperationException ex)
+        {
+            Check(dispatchedWhenMissing == 0 && ex.Message.Contains("Epic", StringComparison.OrdinalIgnoreCase),
+                "Un juego de Epic no gestionado falla al instante con aviso claro si falta Epic Games Launcher");
+        }
     }
 
     // Steam open on its account chooser with the game request pending: LauncherLess must say so, wait without timing out,

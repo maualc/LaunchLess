@@ -211,6 +211,40 @@ internal static partial class Program
             Check(nameBox.Text == "Beto", "El editor muestra el nombre del perfil");
             var tiles = Descendants(editor).OfType<DesktopPaletteTile>().ToArray();
             Check(tiles.Length >= 27, "El editor ofrece las paletas predeterminadas del escritorio y los temas");
+            picker.UpdateLayout();
+            var avatarScroll = Descendants(editor).OfType<ScrollViewer>().Single(viewer => viewer.Content is WrapPanel);
+            var paletteScroll = Descendants(editor).OfType<ScrollViewer>().Single(viewer => viewer.Content is StackPanel);
+            var avatarBottom = avatarScroll.TranslatePoint(new Point(0, avatarScroll.ActualHeight), editor).Y;
+            var paletteBottom = paletteScroll.TranslatePoint(new Point(0, paletteScroll.ActualHeight), editor).Y;
+            Check(avatarScroll.ScrollableHeight > 0 && Math.Abs(avatarBottom - paletteBottom) < 1,
+                "The avatar catalog scrolls within the same lower edge as the palettes");
+            if (picker.Height == 570)
+            {
+                var firstThreeRows = ((WrapPanel)avatarScroll.Content).Children.OfType<Button>().Take(12).ToArray();
+                Check(firstThreeRows.Length == 12 && firstThreeRows.All(button =>
+                    button.TranslatePoint(new Point(0, button.ActualHeight), avatarScroll).Y <= avatarScroll.ViewportHeight),
+                    "Three complete rows of avatars are visible when opening the profile editor");
+            }
+            paletteScroll.ScrollToEnd();
+            picker.UpdateLayout();
+            var paletteOffset = paletteScroll.VerticalOffset;
+            avatarScroll.ScrollToEnd();
+            picker.UpdateLayout();
+            Check(avatarScroll.VerticalOffset > 0 && paletteScroll.VerticalOffset == paletteOffset,
+                "Scrolling the avatars leaves the palettes in place");
+            avatarScroll.ScrollToTop();
+            paletteScroll.ScrollToTop();
+            picker.UpdateLayout();
+            Check(picker.ResizeMode == ResizeMode.NoResize && picker.MinWidth == picker.MaxWidth && picker.MinHeight == picker.MaxHeight
+                && System.Windows.Shell.WindowChrome.GetWindowChrome(picker).ResizeBorderThickness == new Thickness(0),
+                "The profile picker has no resize edges and keeps a fixed width and height");
+            if (picker.Width == 960)
+            {
+                var palettePanel = (Panel)tiles[0].Parent;
+                var rows = tiles.Take(5).Select(tile => tile.TranslatePoint(new Point(), palettePanel).Y).ToArray();
+                Check(rows.Take(4).All(y => y == rows[0]) && rows[4] > rows[0],
+                    "The profile editor fits exactly four palette tiles per row at its standard width");
+            }
             var nord = tiles.First(tile => tile.Palette.Surface == "theme:nord");
             nord.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             await Task.Delay(100);

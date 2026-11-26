@@ -20,6 +20,11 @@ public partial class MainWindow
         if (_audioIntegrationInitialized) return;
         _audioIntegrationInitialized = true;
         _viewModel.Audio.SetApplicationFocusProbe(ApplicationAudioFocus.IsApplicationFocused);
+        AudioControlsPopup.CustomPopupPlacementCallback = PlaceAudioControlsPopup;
+        _viewModel.Audio.PropertyChanged += AudioPresentation_PropertyChanged;
+        SystemParameters.StaticPropertyChanged += AudioMotionPreference_Changed;
+        IsVisibleChanged += AudioPresentation_VisibilityChanged;
+        UpdateAudioAnimations();
         Activated += AudioWindow_Activated;
         Deactivated += AudioWindow_Deactivated;
         StateChanged += AudioWindow_StateChanged;
@@ -34,6 +39,12 @@ public partial class MainWindow
     {
         if (!_audioIntegrationInitialized) return;
         _audioIntegrationInitialized = false;
+        _viewModel.Audio.PropertyChanged -= AudioPresentation_PropertyChanged;
+        SystemParameters.StaticPropertyChanged -= AudioMotionPreference_Changed;
+        IsVisibleChanged -= AudioPresentation_VisibilityChanged;
+        _audioProgressTimer?.Stop();
+        CancelAudioArtwork();
+        UpdateAudioAnimations();
         Activated -= AudioWindow_Activated;
         Deactivated -= AudioWindow_Deactivated;
         StateChanged -= AudioWindow_StateChanged;
@@ -79,6 +90,7 @@ public partial class MainWindow
 
     private void AudioWindow_StateChanged(object? sender, EventArgs e)
     {
+        UpdateAudioAnimations();
         if (WindowState == WindowState.Minimized && !ApplicationAudioFocus.IsApplicationFocused())
             _viewModel.Audio.SetApplicationFocused(false);
         ScheduleAudioFocusRefresh();
@@ -127,6 +139,19 @@ public partial class MainWindow
         catch { _viewModel.SetStatusMessage(LocalizationService.TranslateKey("AudioSettingsSaveFailed")); }
     }
 
+    private async void AudioEditMusicTrackName_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.Audio.SelectedTrack is not { IsAmbient: false } track) return;
+        var dialog = new MusicTrackNameWindow(this, track);
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            await _viewModel.Audio.UpdateTrackDisplayNameAsync(track, dialog.SelectedMode, dialog.CustomTitle, _exitCancellation.Token);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch { _viewModel.SetStatusMessage(LocalizationService.TranslateKey("AudioSettingsSaveFailed")); }
+    }
+
     private async void AudioRemoveMusicTrack_Click(object sender, RoutedEventArgs e)
     {
         try { await _viewModel.Audio.RemoveMusicTrackAsync(_viewModel.Audio.SelectedTrack, _exitCancellation.Token); }
@@ -136,8 +161,26 @@ public partial class MainWindow
 
     private void AudioToggleControls_Click(object sender, RoutedEventArgs e) => AudioControlsPopup.IsOpen = !AudioControlsPopup.IsOpen;
 
+    private static CustomPopupPlacement[] PlaceAudioControlsPopup(Size popupSize, Size targetSize, Point offset)
+    {
+        const double gap = 4;
+        var left = targetSize.Width - popupSize.Width;
+        return
+        [
+            new CustomPopupPlacement(new Point(left, targetSize.Height + gap), PopupPrimaryAxis.Horizontal),
+            new CustomPopupPlacement(new Point(left, -popupSize.Height - gap), PopupPrimaryAxis.Horizontal)
+        ];
+    }
+
     private void AudioControlsPopup_Opened(object? sender, EventArgs e)
     {
+        var workArea = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;
+        AudioPopupSurface.Width = Math.Clamp(workArea.Width / VisualTreeHelper.GetDpi(this).DpiScaleX - 16, 260, 425);
+        UpdateAudioAnimations();
+        UpdateAudioTitle();
+        StartAudioProgress();
+        ScrollToCurrentAudioTrack();
+        RefreshAudioArtwork();
         Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
         {
             if (AudioControlsPopup.IsOpen) AudioPlayPauseButton.Focus();

@@ -9,7 +9,7 @@ namespace LauncherLess.Desktop.Services;
 
 public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : IDisposable
 {
-    private readonly SteamStoreAppSearchService _storeAppSearch = new();
+    private readonly SteamStoreAppSearchService _storeAppSearch = new(httpClient);
     private readonly HttpClient _httpClient = httpClient ?? new HttpClient
     {
         Timeout = TimeSpan.FromSeconds(30)
@@ -143,7 +143,9 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
         if (!string.Equals(ReadString(data, "type"), "game", StringComparison.OrdinalIgnoreCase)) return null;
 
         var fields = new Dictionary<GameMetadataField, string?>();
-        var description = HtmlToPlainText(ReadString(data, "about_the_game"));
+        var descriptionHtml = ReadString(data, "about_the_game");
+        if (string.IsNullOrWhiteSpace(descriptionHtml)) descriptionHtml = ReadString(data, "detailed_description");
+        var description = HtmlToPlainText(descriptionHtml);
         if (description.Length == 0) description = HtmlToPlainText(ReadString(data, "short_description"));
         if (description.Length > 20_000) description = description[..20_000].TrimEnd();
         if (description.Length > 0) fields[GameMetadataField.Description] = description;
@@ -169,11 +171,14 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
             var ids = categories.EnumerateArray().Where(c => c.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number).Select(c => c.GetProperty("id").GetInt32()).ToArray();
             support = ids.Contains(28) ? ControllerSupport.Full : ids.Contains(18) ? ControllerSupport.Partial : ControllerSupport.Unknown;
         }
-        return new SteamStoreMetadata(appId, fields, support, locale);
+        return new SteamStoreMetadata(appId, fields, support, locale, descriptionHtml);
     }
 
     public Task<uint?> FindExactAppIdByTitleAsync(string title, CancellationToken cancellationToken = default) =>
         _storeAppSearch.FindExactAppIdByTitleAsync(title, cancellationToken);
+
+    public Task<uint?> FindAppIdByTitlesAsync(IEnumerable<string> titles, CancellationToken cancellationToken = default) =>
+        _storeAppSearch.FindAppIdByTitlesAsync(titles, cancellationToken);
 
     private static string? ReadReleaseDate(JsonElement data)
     {
@@ -208,9 +213,9 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
         text = Regex.Replace(text, "<[^>]+>", " ");
         text = WebUtility.HtmlDecode(text).Replace('\u00a0', ' ').Replace("\r", string.Empty);
         text = Regex.Replace(text, "[ \\t]+", " ");
-        text = Regex.Replace(text, " *\\n *", Environment.NewLine);
-        text = Regex.Replace(text, "\\n{3,}", Environment.NewLine + Environment.NewLine);
-        return text.Trim();
+        text = Regex.Replace(text, " *\\n *", "\n");
+        text = Regex.Replace(text, "\\n{3,}", "\n\n");
+        return text.Replace("\n", Environment.NewLine, StringComparison.Ordinal).Trim();
     }
 
     public async Task<IReadOnlyList<SteamAchievementDefinition>> GetAchievementsAsync(

@@ -25,7 +25,6 @@ public sealed partial class ControllerWindow
     private readonly Grid _browserPages = new();
     private readonly StackPanel _browserTabStrip = new() { Orientation = Orientation.Horizontal };
     private Button _browserNewTabButton = null!;
-    private Button _browserReloadButton = null!;
     private readonly StackPanel _browserControls = new() { Orientation = Orientation.Horizontal };
     private readonly TextBox _browserAddress = new() { FontSize = 15, MinHeight = 32, Padding = new Thickness(8, 3, 8, 3), VerticalContentAlignment = VerticalAlignment.Center };
     private ConsoleAddressBar? _browserAddressBar;
@@ -61,6 +60,13 @@ public sealed partial class ControllerWindow
         public required WebView2CompositionControl View { get; init; }
         public required Button Selector { get; set; }
         public TextBlock Label { get; } = new();
+        public System.Windows.Shapes.Path LoadingIndicator { get; } = new()
+        {
+            Data = Geometry.Parse("M8,1 A7,7 0 1 1 1,8"),
+            Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0),
+            StrokeThickness = 2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Visibility = Visibility.Collapsed
+        };
         public string Title { get; set; } = LocalizationService.Translate("Nueva pestaña");
         public bool UsesDefaultTitle { get; set; } = true;
         public bool IsInitialized { get; set; }
@@ -89,8 +95,7 @@ public sealed partial class ControllerWindow
         var toolbar = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 4, 0, 8) };
         _browserControls.Children.Add(BrowserToolbarButton("Atrás", () => BrowserBack()));
         _browserControls.Children.Add(BrowserToolbarButton("Adelante", () => BrowserForward()));
-        _browserReloadButton = BrowserToolbarButton("Recargar", BrowserReload);
-        _browserControls.Children.Add(_browserReloadButton);
+        _browserControls.Children.Add(BrowserToolbarButton("Recargar", BrowserReload));
         DockPanel.SetDock(_browserControls, Dock.Left); toolbar.Children.Add(_browserControls);
         _browserAddress.SetResourceReference(BackgroundProperty, "RaisedBrush"); _browserAddress.SetResourceReference(ForegroundProperty, "TextBrush");
         AutomationProperties.SetName(_browserAddress, LocalizationService.Translate("Dirección o búsqueda web"));
@@ -100,15 +105,20 @@ public sealed partial class ControllerWindow
             if (e.ChangedButton == MouseButton.Left) _browserAddress.SelectAll();
         };
         _browserAddress.TextChanged += (_, _) => UpdateBrowserAddressPlaceholder();
+        _browserKeyboard.TrackPhysicalTyping(_browserAddress);
         // Reaching the bar only selects it; pressing it (confirm, Enter or a click) starts typing and opens the keyboard.
         _browserAddressBar = new ConsoleAddressBar(_browserAddress);
         _browserAddressBar.EditingStarted += () =>
         {
-            _browserToolbarMode = true; _browserAddressOwnsTyping = true;
-            if (_screen == "Navegador" && _browserKeyboard.Visibility != Visibility.Visible) ShowBrowserKeyboard(true);
+            _browserToolbarMode = true;
+            if (_screen == "Navegador") ShowBrowserKeyboard(true);
         };
         _browserAddress.GotKeyboardFocus += (_, _) => { _browserToolbarMode = true; UpdateBrowserAddressPlaceholder(); };
-        _browserAddress.LostKeyboardFocus += (_, _) => { _browserAddressOwnsTyping = false; UpdateBrowserAddressPlaceholder(); };
+        _browserAddress.LostKeyboardFocus += (_, _) =>
+        {
+            if (_browserAddressOwnsTyping) HideBrowserKeyboard();
+            UpdateBrowserAddressPlaceholder();
+        };
         _browserKeyboard.TextEntered += SendBrowserText;
         _browserKeyboard.BackspaceRequested += () => SendBrowserKeyboardKey(0x08);
         _browserKeyboard.CursorLeftRequested += () => SendBrowserKeyboardKey(0x25);
@@ -121,6 +131,7 @@ public sealed partial class ControllerWindow
         var addressHost = new Grid(); addressHost.Children.Add(_browserAddress); addressHost.Children.Add(_browserAddressPlaceholder);
         toolbar.Children.Add(addressHost); Grid.SetRow(toolbar, 1); _browserRoot.Children.Add(toolbar);
         _browserPages.ClipToBounds = true;
+        _browserPages.PreviewMouseLeftButtonDown += (_, _) => _browserToolbarMode = false;
         Grid.SetRow(_browserPages, 2); _browserRoot.Children.Add(_browserPages);
         _browserPointerShape.Fill = Brushes.White;
         _browserPointerShape.Stroke = Brushes.Black;
@@ -431,6 +442,7 @@ public sealed partial class ControllerWindow
         var id = Guid.NewGuid();
         var page = new Grid { Visibility = Visibility.Collapsed, ClipToBounds = true };
         var view = new WebView2CompositionControl { Focusable = true };
+        view.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
         page.Children.Add(view); _browserPages.Children.Add(page);
         var tab = new BrowserTab { Id = id, Url = address?.AbsoluteUri ?? "https://www.google.com/", Page = page, View = view, Selector = null! };
         var selector = new Button { Content = LocalizationService.Translate("Nueva pestaña"), MinHeight = 48, MinWidth = 120, FontSize = 16, Margin = new Thickness(0, 0, 5, 0), Padding = new Thickness(12, 6, 12, 6), Focusable = true, IsEnabled = _browserReady, Tag = id };
@@ -447,10 +459,13 @@ public sealed partial class ControllerWindow
         AutomationProperties.SetName(closeTab, LocalizationService.Translate("Cerrar pestaña"));
         closeTab.Click += (_, e) => { e.Handled = true; CloseBrowserTab(tab); };
         DockPanel.SetDock(closeTab, Dock.Right); tabContent.Children.Add(closeTab);
+        tab.LoadingIndicator.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,
+            new System.Windows.Data.Binding(nameof(Control.Foreground)) { Source = selector });
+        DockPanel.SetDock(tab.LoadingIndicator, Dock.Left);
+        tabContent.Children.Add(tab.LoadingIndicator);
         tab.Label.VerticalAlignment = VerticalAlignment.Center; tabContent.Children.Add(tab.Label); selector.Content = tabContent;
         _browserTabs.Add(tab); _browserTabStrip.Children.Insert(_browserTabStrip.Children.Count - 1, selector);
         _browserNewTabButton.IsEnabled = _browserReady && _browserTabs.Count < BrowserTabLimit;
-        view.LostKeyboardFocus += (_, _) => { if (_browserAddressOwnsTyping) _browserAddressOwnsTyping = false; };
         if (activate) SelectBrowserTab(tab, initializeIfNeeded: false);
         try
         {
@@ -529,7 +544,7 @@ public sealed partial class ControllerWindow
         core.SourceChanged += (_, _) =>
         {
             if (!IsBrowserTabLive(tab)) return;
-            if (_activeBrowserTab == tab) _browserAddress.Text = core.Source;
+            if (_activeBrowserTab == tab && !_browserAddressOwnsTyping) _browserAddress.Text = core.Source;
             if (TryNormalizeBrowserUri(core.Source, out var uri)) tab.Url = uri.AbsoluteUri;
             SaveBrowserSession();
         };
@@ -545,7 +560,7 @@ public sealed partial class ControllerWindow
             if (!IsBrowserTabLive(tab) || args.NavigationId != tab.NavigationId) return;
             tab.IsLoading = false;
             tab.HasLoadError = !args.IsSuccess && args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled;
-            if (_activeBrowserTab == tab) _browserAddress.Text = core.Source;
+            if (_activeBrowserTab == tab && !_browserAddressOwnsTyping) _browserAddress.Text = core.Source;
             UpdateBrowserStatus();
             if (tab.HasLoadError && _activeBrowserTab == tab) FocusBrowserRetry();
             SaveBrowserSession();
@@ -558,7 +573,7 @@ public sealed partial class ControllerWindow
             else _notice.Text = LocalizationService.Translate("Se bloqueó la ventana emergente porque no era una dirección web.");
         };
         core.WebMessageReceived += (_, args) => HandleBrowserWebMessage(tab, args);
-        core.FrameCreated += (_, args) => args.Frame.WebMessageReceived += (_, message) => HandleBrowserFrameMessage(tab, message);
+        core.FrameCreated += (_, args) => args.Frame.WebMessageReceived += (_, message) => HandleBrowserWebMessage(tab, message);
         await core.AddScriptToExecuteOnDocumentCreatedAsync(WebViewInput.TextFieldFocusScript);
         if (generation != _browserInitializationGeneration || !IsBrowserTabLive(tab)) return;
         tab.IsInitialized = true;
@@ -578,26 +593,13 @@ public sealed partial class ControllerWindow
         try
         {
             using var json = JsonDocument.Parse(args.TryGetWebMessageAsString());
-            if (json.RootElement.ValueKind != JsonValueKind.Object || json.RootElement.GetProperty("type").GetString() != "textFieldFocus") return;
+            if (json.RootElement.ValueKind != JsonValueKind.Object) return;
+            var type = json.RootElement.GetProperty("type").GetString();
+            if (type == "textFieldTyping" && !_browserAddressOwnsTyping) _browserKeyboard.UsePhysicalTyping();
+            if (type != "textFieldFocus") return;
             var textFieldFocused = json.RootElement.GetProperty("value").GetBoolean();
             if (textFieldFocused && !_browserToolbarMode) ShowBrowserKeyboard(false);
             else if (!textFieldFocused && !_browserAddressOwnsTyping) HideBrowserKeyboard();
-        }
-        catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or COMException or ArgumentException) { }
-    }
-
-    private void HandleBrowserFrameMessage(BrowserTab tab, CoreWebView2WebMessageReceivedEventArgs args)
-    {
-        if (_closed || _screen != "Navegador" || _activeBrowserTab != tab || !TryNormalizeBrowserUri(args.Source, out _)) return;
-        try
-        {
-            using var json = JsonDocument.Parse(args.TryGetWebMessageAsString());
-            if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.GetProperty("type").GetString() == "textFieldFocus")
-            {
-                var textFieldFocused = json.RootElement.GetProperty("value").GetBoolean();
-                if (textFieldFocused && !_browserToolbarMode) ShowBrowserKeyboard(false);
-                else if (!textFieldFocused && !_browserAddressOwnsTyping) HideBrowserKeyboard();
-            }
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or COMException or ArgumentException) { }
     }
@@ -639,10 +641,11 @@ public sealed partial class ControllerWindow
         }
         catch (Exception error)
         {
-            if (_closed || _activeBrowserTab != tab) return;
+            if (!IsBrowserTabLive(tab)) return;
             tab.IsLoading = false;
             tab.HasLoadError = true;
             UpdateBrowserStatus();
+            if (_activeBrowserTab != tab) return;
             FocusBrowserRetry();
             Fail(error);
         }
@@ -767,8 +770,12 @@ public sealed partial class ControllerWindow
 
     private void UpdateBrowserStatus()
     {
-        LoadingRotation.SetIsActive((FrameworkElement)_browserReloadButton.Content,
-            !_browserStartupFailed && _activeBrowserTab?.IsLoading == true);
+        foreach (var tab in _browserTabs)
+        {
+            var loading = !_browserStartupFailed && tab.IsLoading;
+            tab.LoadingIndicator.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+            LoadingRotation.SetIsActive(tab.LoadingIndicator, loading);
+        }
         if (_browserStartupFailed)
         {
             _browserRetryButton!.Visibility = Visibility.Visible; _browserStatusCard.Visibility = Visibility.Visible; return;
@@ -784,12 +791,6 @@ public sealed partial class ControllerWindow
         {
             _browserStatusText.Text = LocalizationService.Translate("No se pudo cargar esta página. Comprueba tu conexión y vuelve a intentarlo.");
             _browserRetryButton.Visibility = Visibility.Visible;
-            _browserStatusCard.Visibility = Visibility.Visible;
-            return;
-        }
-        if (_activeBrowserTab is { IsLoading: true })
-        {
-            _browserStatusText.Text = LocalizationService.Translate("Cargando página…");
             _browserStatusCard.Visibility = Visibility.Visible;
             return;
         }
@@ -1049,6 +1050,7 @@ public sealed partial class ControllerWindow
 
     private void HideBrowserKeyboard()
     {
+        _browserAddressOwnsTyping = false;
         _browserAddressBar?.EndEditing();
         _browserKeyboard.Visibility = Visibility.Collapsed; UpdateBrowserStatus(); UpdateControllerHints(browser: _screen == "Navegador");
     }
@@ -1056,7 +1058,11 @@ public sealed partial class ControllerWindow
     private void SubmitBrowserKeyboard()
     {
         if (_browserAddressOwnsTyping) NavigateBrowserAddress();
-        else SendBrowserKey(0x0D);
+        else
+        {
+            HideBrowserKeyboard();
+            SendBrowserKeyboardKey(0x0D);
+        }
     }
 
     private void SendBrowserText(string value)
@@ -1068,7 +1074,11 @@ public sealed partial class ControllerWindow
             _browserAddress.CaretIndex = start + value.Length;
             _browserAddress.SelectionLength = 0;
         }
-        else WebViewInput.SendText(value);
+        else
+        {
+            _activeBrowserTab?.View.Focus();
+            WebViewInput.SendText(value);
+        }
     }
 
     private void SendBrowserKeyboardKey(ushort key)
@@ -1116,9 +1126,7 @@ public sealed partial class ControllerWindow
         {
             if (e.Key == Key.CapsLock) { _browserKeyboard.ToggleShift(); e.Handled = true; return true; }
             if (e.Key == Key.Escape) { HideBrowserKeyboard(); e.Handled = true; return true; }
-            var direction = e.Key switch { Key.Left => ControllerAction.Left, Key.Right => ControllerAction.Right, Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, _ => (ControllerAction?)null };
-            if (direction is { } action) { _browserKeyboard.HandleAction(action); e.Handled = true; return true; }
-            if (e.Key == Key.Enter) { _browserKeyboard.Submit(); e.Handled = true; return true; }
+            return _browserKeyboard.HandleNavigationKey(e, submitInHost: _browserAddressOwnsTyping);
         }
         return false;
     }

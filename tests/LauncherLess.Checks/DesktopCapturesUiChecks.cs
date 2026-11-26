@@ -146,6 +146,19 @@ internal static partial class Program
                 SaveVisualPng(host, Path.Combine(shotsDir, "captures-1220-collapsed.png"));
             }
 
+            host.Height = 700;
+            host.UpdateLayout();
+            var scroll = (ScrollViewer)cardsGrid.Parent;
+            var presenter = (ScrollContentPresenter)scroll.Template.FindName("PART_ScrollContentPresenter", scroll);
+            Check(scroll.ComputedVerticalScrollBarVisibility == Visibility.Visible,
+                "La barra vertical aparece cuando no caben todas las filas de Media");
+            Check(cardsGrid.Children.OfType<Button>().All(card =>
+            {
+                var right = card.TransformToAncestor(presenter).Transform(new Point(card.ActualWidth, 0)).X;
+                return right <= presenter.ActualWidth - 11;
+            }), "Los bordes derechos de las tarjetas dejan margen dentro del area visible");
+            host.Height = 860;
+
             // Expand watched folders and verify expanded view renders cleanly
             var toggleButton = (Button)typeof(PersonalCapturesView).GetField("_foldersToggle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
             toggleButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -221,6 +234,28 @@ internal static partial class Program
             Check(lbImg.Source is not null, "El visor Cinema de capturas carga la imagen correctamente");
             if (shotsDir is not null) SaveVisualPng(lightbox, Path.Combine(shotsDir, "captures-lightbox.png"));
             lightbox.Close();
+
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var previous = (Button)typeof(PersonalCapturesView).GetField("_previous", flags)!.GetValue(view)!;
+            var next = (Button)typeof(PersonalCapturesView).GetField("_next", flags)!.GetValue(view)!;
+            Check(Equals(previous.Content, "Página anterior") && Equals(next.Content, "Página siguiente"),
+                "La paginacion de Capturas usa el idioma seleccionado en espanol");
+            LocalizationService.SetLanguage("en-US");
+            Check(Equals(previous.Content, "Previous page") && Equals(next.Content, "Next page"),
+                "Los dos botones de paginacion cambian a ingles");
+
+            var deletedClip = ((PersonalMediaCatalogEntry)clipCard.Tag).Asset;
+            File.Delete(deletedClip.LocalPath!);
+            await catalog.ScanAllAsync();
+            Check((await catalog.GetPageAsync(new PersonalMediaQuery(), 0, 20)).Items
+                .Any(item => item.Asset.Id == deletedClip.Id && item.Asset.Availability == MediaAvailability.Missing),
+                "El escaneo automatico conserva el clip marcado como Missing");
+            var rescan = (Button)typeof(PersonalCapturesView).GetField("_rescan", flags)!.GetValue(view)!;
+            rescan.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await WaitUntilAsync(() => Task.FromResult(view.VisibleCardCount == 11 && rescan.IsEnabled), TimeSpan.FromSeconds(10));
+            Check(view.VisibleCardCount == 11 && (await catalog.GetPageAsync(new PersonalMediaQuery(), 0, 20)).Items
+                .All(item => item.Asset.Id != deletedClip.Id),
+                "Reescanear carpetas retira el clip borrado del indice y de la vista");
         }
         finally
         {

@@ -6,7 +6,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 32;
+    public const int CurrentVersion = 33;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1101,6 +1101,18 @@ public static class DatabaseMigrations
                     PRAGMA user_version=32;
                     """;
                 await friends.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 33)
+            {
+                await using var wishlist = Command(connection, transaction);
+                wishlist.CommandText = "SELECT COUNT(*) FROM pragma_table_info('OfferTrackedProducts') WHERE name='PresentationJson';";
+                if (Convert.ToInt32(await wishlist.ExecuteScalarAsync(ct)) == 0)
+                {
+                    wishlist.CommandText = "ALTER TABLE OfferTrackedProducts ADD COLUMN PresentationJson TEXT;";
+                    await wishlist.ExecuteNonQueryAsync(ct);
+                }
+                wishlist.CommandText = "PRAGMA user_version=33;";
+                await wishlist.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

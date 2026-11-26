@@ -72,7 +72,7 @@ public sealed class CaptureLightboxWindow : Window
     public CaptureLightboxWindow(MediaAsset initial)
     {
         _current = initial ?? throw new ArgumentNullException(nameof(initial));
-        Title = LocalizationService.Translate("Captures");
+        Title = LocalizationService.TranslateKey("MediaSectionTitle");
         ShowInTaskbar = false;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;

@@ -76,6 +76,7 @@ internal static partial class Program
         }
         if (screenshotsOnly)
         {
+            await CheckConsoleManualGamesAsync();
             await CheckConsoleHomeScreenshotsAsync(library, vm);
             await CheckConsoleEpicScreenshotsAsync(library, vm);
             await CheckConsoleHomeRailAsync(library, vm);
@@ -339,6 +340,19 @@ internal static partial class Program
 
                 if (destination == "Perfil")
                 {
+                    if (round == 0 && scroll.ScrollableHeight > 0)
+                    {
+                        var wheelPreview = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, -120)
+                        { RoutedEvent = UIElement.PreviewMouseWheelEvent, Source = scroll };
+                        scroll.RaiseEvent(wheelPreview);
+                        if (!wheelPreview.Handled)
+                            scroll.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, -120)
+                            { RoutedEvent = UIElement.MouseWheelEvent, Source = scroll });
+                        window.UpdateLayout();
+                        Check(!wheelPreview.Handled && scroll.VerticalOffset > 0, "La rueda del ratón desplaza el contenido de Perfil");
+                        scroll.ScrollToTop();
+                        window.UpdateLayout();
+                    }
                     var search = (Button)typeof(ControllerWindow).GetField("_searchButton", flags)!.GetValue(window)!;
                     Check(search.Focus(), "Buscar recibe foco fuera del contenido desplazable de Perfil");
                 }

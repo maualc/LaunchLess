@@ -76,6 +76,11 @@ internal static partial class Program
         var service = new GameUninstallService(library.Store, environment, runner);
         var steam = new GameCopy(1,1,"Steam","100","steam://run/100","","",0,null);
         Check((await service.GetCapabilityAsync(steam)).Available, "Steam usa instalación por AppID y protocolo verificado");
+        environment.SteamProtocol = false;
+        var missingSteamUninstall = await service.GetCapabilityAsync(steam);
+        Check(!missingSteamUninstall.Available && missingSteamUninstall.MissingClientStore == "Steam",
+            "Desinstalar una copia Steam sin cliente expone MissingClientStore para advertir al usuario");
+        environment.SteamProtocol = true;
         environment.Running = true;
         Check(!(await service.GetCapabilityAsync(steam)).Available, "Desinstalación rechaza una copia en ejecución"); environment.Running = false;
         using (var cancellation = new CancellationTokenSource())
@@ -108,15 +113,63 @@ internal static partial class Program
         await File.WriteAllTextAsync(Path.Combine(apps,"appmanifest_200.acf"),"\"AppState\" { \"StateFlags\" \"4\" \"appid\" \"200\" \"installdir\" \"..\" }");
         var installations = SteamInstallationScanner.Scan(steamRoot);
         Check(installations.ContainsKey("100") && !installations.ContainsKey("200"), "Escáner Steam identifica manifiestos y rechaza rutas que escapan de common");
+
+        // User-added game deletion rules
+        var romFile = Path.Combine(root, "retro.sfc");
+        await File.WriteAllTextAsync(romFile, "rom-fixture");
+        var manualGameId = await library.Store.SaveGameAsync(new GameDraft("Manual Windows", "Windows", executable, "", root, null, "indie", "A, B"));
+        var emuGameId = await library.Store.SaveGameAsync(new GameDraft("Manual Retro", "SNES", executable, "{rom}", root, null, "retro", "", IsEmulated: true, RomPath: romFile));
+        var loadedGames = await library.Store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId);
+        var loadedRemote = loadedGames.Single(game => game.Id == 1);
+        var loadedManual = loadedGames.Single(game => game.Id == manualGameId);
+        var loadedEmu = loadedGames.Single(game => game.Id == emuGameId);
+        Check(!loadedRemote.IsUserAdded && loadedManual.IsUserAdded && loadedEmu.IsUserAdded,
+            "Solo los juegos con copias Equipo o Emulador se identifican como añadidos por el usuario");
+        try { await library.Store.DeleteUserAddedGameAsync(loadedRemote.Id); throw new Exception("Se eliminó un juego de tienda"); }
+        catch (InvalidOperationException) { Check(await library.ScalarAsync("SELECT COUNT(*) FROM Games WHERE Id=1;") == 1, "No se puede eliminar un juego de tienda"); }
+
+        await library.SqlAsync($"""
+            INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,DurationSeconds,State,ProfileId)
+            VALUES({manualGameId},{loadedManual.Copies.Single().Id},'2026-01-02T10:00:00Z',60,'Running','{profileId}');
+            """);
+        try { await library.Store.DeleteUserAddedGameAsync(manualGameId); throw new Exception("Se eliminó un juego con sesión activa"); }
+        catch (InvalidOperationException) { Check(await library.ScalarAsync($"SELECT COUNT(*) FROM Games WHERE Id={manualGameId};") == 1, "No se puede eliminar un juego en ejecución"); }
+
+        await library.SqlAsync($"UPDATE PlaySessions SET State='Finished',EndedAtUtc='2026-01-02T10:01:00Z' WHERE GameId={manualGameId};");
+        var overrideKey = ControllerLibraryService.OverrideKey(loadedManual.Copies.Single());
+        await library.Store.SetPreferenceAsync(overrideKey, "Full");
+        await library.Store.DeleteUserAddedGameAsync(manualGameId);
+        Check(await library.ScalarAsync($"SELECT COUNT(*) FROM Games WHERE Id={manualGameId};") == 0
+            && await library.ScalarAsync($"SELECT COUNT(*) FROM GameCopies WHERE GameId={manualGameId};") == 0
+            && await library.ScalarAsync($"SELECT COUNT(*) FROM PlaySessions WHERE GameId={manualGameId};") == 0
+            && await library.Store.GetPreferenceAsync(overrideKey) is null
+            && File.Exists(executable),
+            "Eliminar un juego añadido por el usuario borra la ficha, sesiones y preferencias sin borrar el ejecutable");
+
+        await library.Store.DeleteUserAddedGameAsync(emuGameId);
+        Check(await library.ScalarAsync($"SELECT COUNT(*) FROM Games WHERE Id={emuGameId};") == 0
+            && File.Exists(romFile) && File.Exists(executable),
+            "Eliminar un juego emulado añadido por el usuario borra la ficha sin borrar el emulador ni la ROM");
+
+        // A game combining a store copy and a local copy is not purely user-added and cannot be deleted
+        await library.SqlAsync($"""
+            INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,WorkingDirectory)
+            VALUES(1,'Equipo','{executable.Replace("'", "''")}','{executable.Replace("'", "''")}','{root.Replace("'", "''")}');
+            """);
+        var mixedGame = (await library.Store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId)).Single(game => game.Id == 1);
+        Check(!mixedGame.IsUserAdded, "Un juego que combina copia de tienda y copia local no se trata como solo añadido por el usuario");
+        try { await library.Store.DeleteUserAddedGameAsync(1); throw new Exception("Se eliminó un juego combinado con tienda"); }
+        catch (InvalidOperationException) { Check(await library.ScalarAsync("SELECT COUNT(*) FROM Games WHERE Id=1;") == 1, "No se puede eliminar un juego combinado con una tienda"); }
     }
     private sealed class UninstallFixtureEnvironment(string root, string executable) : IUninstallEnvironment
     {
         public bool Running { get; set; }
+        public bool SteamProtocol { get; set; } = true;
         public IReadOnlyList<RegisteredGameUninstaller> Entries { get; set; } = [new(root, '"' + executable + "\" /uninstall \"two words\"")];
         public IReadOnlyDictionary<string,string> SteamInstallations() => new Dictionary<string,string> { ["100"] = root };
         public IReadOnlyList<RegisteredGameUninstaller> RegisteredUninstallers() => Entries;
         public bool IsRunning(string directory) => Running;
-        public bool SteamProtocolAvailable() => true;
+        public bool SteamProtocolAvailable() => SteamProtocol;
     }
     private sealed class UninstallFixtureRunner : IUninstallRunner
     {

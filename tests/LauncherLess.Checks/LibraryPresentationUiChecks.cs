@@ -60,6 +60,56 @@ internal static partial class Program
             await window.Initialization.WaitAsync(TimeSpan.FromSeconds(20));
             var vm = (MainViewModel)window.DataContext;
             await WaitUntilAsync(() => Task.FromResult(!vm.IsLoading && vm.Games.Count == 1), TimeSpan.FromSeconds(20));
+            var collectionCombo = Descendants(window).OfType<ComboBox>().First(combo => ReferenceEquals(combo.ItemsSource, vm.CollectionFilters));
+            string CollectionComboText()
+            {
+                window.UpdateLayout();
+                var presenter = Descendants(collectionCombo).OfType<ContentPresenter>().FirstOrDefault();
+                return presenter is null ? "" : Descendants(presenter).OfType<TextBlock>().FirstOrDefault()?.Text ?? "";
+            }
+            var allCollectionsLabel = LocalizationService.Translate("Todas las colecciones");
+            Check(collectionCombo.SelectedIndex == 0 && CollectionComboText() == allCollectionsLabel,
+                "El selector de categorías muestra el texto de la opción seleccionada al iniciar");
+            await vm.RefreshAsync();
+            Check(collectionCombo.SelectedIndex == 0 && CollectionComboText() == allCollectionsLabel,
+                "Refrescar la biblioteca conserva el texto visible del selector de categorías");
+            collectionCombo.SelectedIndex = 1;
+            var steamLabel = LocalizationService.Translate("Steam");
+            Check(vm.SelectedCollection == MainViewModel.SteamSourceFilter && CollectionComboText() == steamLabel,
+                "Seleccionar una categoría muestra su texto en el selector");
+            await vm.RefreshAsync();
+            Check(collectionCombo.SelectedIndex == 1 && CollectionComboText() == steamLabel,
+                "Refrescar la biblioteca mantiene visible la categoría seleccionada");
+            await library.Store.CreateCollectionAsync("Zeta");
+            var zetaId = (await library.Store.GetSidebarCollectionsAsync()).Single(c => c.Name == "Zeta").Id;
+            await vm.RefreshAsync();
+            vm.SelectedCollection = "Zeta";
+            Check(collectionCombo.SelectedIndex >= 0 && CollectionComboText() == "Zeta",
+                "Seleccionar una categoría personalizada muestra su nombre");
+            await library.Store.CreateCollectionAsync("Alpha");
+            var alphaId = (await library.Store.GetSidebarCollectionsAsync()).Single(c => c.Name == "Alpha").Id;
+            await vm.RefreshAsync();
+            Check(collectionCombo.SelectedIndex >= 0 && CollectionComboText() == "Zeta",
+                "Insertar una categoría anterior conserva el texto visible de la categoría seleccionada");
+            await library.Store.DeleteCollectionAsync(zetaId);
+            await vm.RefreshAsync();
+            Check(vm.SelectedCollection == LauncherLess.Desktop.Infrastructure.LibraryStore.AllCollectionsId
+                && collectionCombo.SelectedIndex == 0 && CollectionComboText() == allCollectionsLabel,
+                "Eliminar la categoría seleccionada vuelve a Todas las colecciones con texto visible");
+            var previousLanguage = LocalizationService.CurrentCode;
+            try
+            {
+                var alternateLanguage = string.Equals(previousLanguage, "es-ES", StringComparison.OrdinalIgnoreCase) ? "en-US" : "es-ES";
+                LocalizationService.SetLanguage(alternateLanguage);
+                Check(collectionCombo.SelectedIndex == 0 && CollectionComboText() == LocalizationService.Translate("Todas las colecciones"),
+                    "Cambiar el idioma actualiza el texto visible del selector de categorías");
+            }
+            finally
+            {
+                LocalizationService.SetLanguage(previousLanguage);
+                await library.Store.DeleteCollectionAsync(alphaId);
+                await vm.RefreshAsync();
+            }
             var game = vm.Games.Single();
             await library.Store.CreateCollectionAsync("Sidebar destination");
             await vm.RefreshAsync();
@@ -125,6 +175,60 @@ internal static partial class Program
                 "El menú contextual reduce el espacio vertical de las filas en acciones principales y submenús");
             Check(menu.Items.OfType<Separator>().All(item => item.Margin == new Thickness(8,0.5,8,0.5)),
                 "El separador reduce también el espacio vertical entre grupos");
+            var deleteLabel = LocalizationService.TranslateKey("DeleteUserGameAction");
+            Check(items.All(item => !Equals(item.Header, deleteLabel)),
+                "El menú contextual de un juego de tienda no muestra Eliminar juego");
+
+            vm.SelectLibraryGameCommand.Execute(game);
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            window.UpdateLayout();
+            Button FindDeleteButton() => Descendants(window).OfType<Button>().Single(b => b.Name == "DeleteUserGameButton");
+            Check(!vm.CanDeleteSelectedGame && !vm.DeleteGameCommand.CanExecute(null) && FindDeleteButton().Visibility == Visibility.Collapsed,
+                "La ficha de un juego de tienda oculta y deshabilita Eliminar juego");
+
+            var tempRoot = Path.GetDirectoryName(library.DatabasePath)!;
+            var userExe = Path.Combine(tempRoot, "manual-ui.exe");
+            var userRom = Path.Combine(tempRoot, "manual-ui.sfc");
+            await File.WriteAllTextAsync(userExe, "exe");
+            await File.WriteAllTextAsync(userRom, "rom");
+            var manualId = await library.Store.SaveGameAsync(new GameDraft("Manual UI Game", "Windows", userExe, "", tempRoot, null, "", ""));
+            var emuId = await library.Store.SaveGameAsync(new GameDraft("Emulated UI Game", "SNES", userExe, "{rom}", tempRoot, null, "", "", IsEmulated: true, RomPath: userRom));
+            await vm.RefreshAsync();
+
+            var manualGame = vm.Games.Single(g => g.Id == manualId);
+            var emuGame = vm.Games.Single(g => g.Id == emuId);
+            var buildMenuMethod = typeof(MainWindow).GetMethod("BuildGameContextMenuAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var userMenu = await (Task<ContextMenu>)buildMenuMethod.Invoke(window, [manualGame])!;
+            var userMenuItems = userMenu.Items.OfType<MenuItem>().SelectMany(FlattenMenuItems).ToArray();
+            var deleteMenuItem = userMenuItems.SingleOrDefault(item => Equals(item.Header, deleteLabel));
+            Check(deleteMenuItem is not null
+                    && deleteMenuItem.Padding == new Thickness(4, 0, 4, 0)
+                    && deleteMenuItem.Margin == new Thickness(0)
+                    && deleteMenuItem.MinHeight == 18,
+                "El menú contextual de un juego añadido por el usuario muestra Eliminar juego con estilo compacto");
+
+            vm.SelectLibraryGameCommand.Execute(manualGame);
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            window.UpdateLayout();
+            Check(vm.CanDeleteSelectedGame && vm.DeleteGameCommand.CanExecute(null) && FindDeleteButton().Visibility == Visibility.Visible,
+                "La ficha de un juego añadido por el usuario muestra y habilita Eliminar juego");
+
+            await vm.DeleteUserAddedGameAsync(emuGame);
+            window.UpdateLayout();
+            Check(vm.Games.All(g => g.Id != emuId)
+                    && vm.DesktopSidebarGames.All(g => g.Id != emuId)
+                    && await library.ScalarAsync($"SELECT COUNT(*) FROM Games WHERE Id={emuId};") == 0
+                    && vm.SelectedGame?.Id == manualId && !vm.IsLibraryHome,
+                "Eliminar un juego añadido no seleccionado lo borra de la lista, barra lateral y base de datos sin cerrar la ficha abierta");
+
+            await vm.DeleteUserAddedGameAsync(manualGame);
+            window.UpdateLayout();
+            Check(vm.Games.All(g => g.Id != manualId)
+                    && vm.DesktopSidebarGames.All(g => g.Id != manualId)
+                    && await library.ScalarAsync($"SELECT COUNT(*) FROM Games WHERE Id={manualId};") == 0
+                    && vm.IsLibraryHome,
+                "Eliminar el juego añadido seleccionado lo borra por completo y vuelve al inicio de la biblioteca");
+
             static IEnumerable<MenuItem> FlattenMenuItems(MenuItem parent)
             {
                 yield return parent;
@@ -380,8 +484,8 @@ internal static partial class Program
         }
         finally { spanishEditor.Close(); LocalizationService.SetLanguage(previousLanguage); }
         await VerifySavedFilterEditorAsync(window, vm, library);
-        vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id==1)); vm.SelectedGameTabIndex=1;
-        Console.WriteLine("PASS: desktop sidebar, library navigation, activity, selected tabs and individual editor; DPI render matrix.");
+        vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id==1));
+        Console.WriteLine("PASS: desktop sidebar, library navigation, activity, game information and individual editor; DPI render matrix.");
     }
     private static async Task VerifySavedFilterEditorAsync(Window owner, MainViewModel vm, TemporaryLibrary library)
     {

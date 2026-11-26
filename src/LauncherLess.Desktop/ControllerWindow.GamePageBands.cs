@@ -9,6 +9,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -125,75 +126,36 @@ public sealed partial class ControllerWindow
         return card;
     }
 
-    // ---- logros and activity ----
+    // ---- achievements ----
 
-    private void AddGameProgressBand(StackPanel page, Game game)
+    private void AddGameAchievementsBand(StackPanel page, Game game)
     {
-        var hasAchievements = game.SourceCopies.Any(copy => copy.Store is "Steam" or "Epic");
-        var layout = new Grid();
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) });
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (!game.SourceCopies.Any(copy => copy.Store is "Steam" or "Epic")) return;
         var heading = GameBandHeading("Logros");
         var band = new GameBand("progress", heading);
-        var activityPanel = new StackPanel();
-        Action<bool>? progressArrange = null;
-        if (hasAchievements)
-        {
-            var left = new StackPanel();
-            Button? summaryCard = null;
-            void ArrangeProgress(bool showAchievements)
-            {
-                var hadFocus = !showAchievements && summaryCard?.IsKeyboardFocused == true;
-                left.Visibility = showAchievements ? Visibility.Visible : Visibility.Collapsed;
-                Grid.SetColumn(activityPanel, showAchievements ? 2 : 0);
-                Grid.SetColumnSpan(activityPanel, showAchievements ? 1 : 3);
-                // a hidden button cannot keep the focus: the band above takes it
-                if (hadFocus && _gameBands.IndexOf(band) is > 0 and var index
-                    && _gameBands.Take(index).Reverse().Select(previous => (Band: previous, Item: previous.Items.FirstOrDefault(IsUsableGameItem)))
-                        .FirstOrDefault(candidate => candidate.Item is not null) is { Item: { } rescue } target)
-                    FocusGameItem(target.Band, rescue);
-            }
-            left.Children.Add(heading);
-            var summary = CreateAchievementSummary(game, false, ArrangeProgress);
-            summary.Margin = new Thickness(0, 8, 0, 0);
-            left.Children.Add(summary);
-            if (summary.Children.OfType<Button>().FirstOrDefault() is { } card)
-            {
-                summaryCard = card;
-                card.SetResourceReference(StyleProperty, "ConsoleKeyboardKey");
-                card.Padding = new Thickness(16, 12, 16, 12);
-                card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                band.Items.Add(card);
-            }
-            left.Visibility = Visibility.Collapsed;
-            layout.Children.Add(left);
-            progressArrange = ArrangeProgress;
-        }
-
-        var activity = activityPanel;
-        var activityHeading = GameBandHeading("Tu actividad");
-        activity.Children.Add(activityHeading);
-        var facts = new WrapPanel { Margin = new Thickness(4, 12, 0, 0) };
-        var storeSeconds = game.SourceCopies.Where(copy => copy.PlaytimeState is "Available" or "Stale").Sum(copy => copy.PlaytimeSeconds);
-        facts.Children.Add(GameFact("Tiempo de juego", GameText(game.PlaytimeLabel, 18)));
-        if (_vm.LocalGameActivityById.TryGetValue(game.Id, out var local))
-        {
-            facts.Children.Add(GameFact("Sesiones", GameText(local.SessionCount.ToString(System.Globalization.CultureInfo.CurrentCulture), 18)));
-            facts.Children.Add(GameFact("Tiempo en LauncherLess", GameText(Game.FormatDuration(local.TrackedSeconds), 18)));
-        }
-        else if (storeSeconds > 0)
-            facts.Children.Add(GameFact("Tiempo en las tiendas", GameText(Game.FormatDuration(storeSeconds), 18)));
-        else
-            facts.Children.Add(GameFact("Sesiones", GameText(LocalizationService.TranslateKey("ActivityNoLocalSessions"), 18)));
-        activity.Children.Add(facts);
-        layout.Children.Add(activity);
-        // until the achievements have loaded the activity has the whole width
-        Grid.SetColumnSpan(activity, 3);
-        if (hasAchievements) progressArrange?.Invoke(false);
-
         var section = CreateGameBandSection();
-        section.Child = layout;
+        section.HorizontalAlignment = HorizontalAlignment.Left;
+        section.MaxWidth = 820;
+        section.Visibility = Visibility.Collapsed;
+        var summary = CreateAchievementSummary(game, false, showAchievements =>
+        {
+            var hadFocus = !showAchievements && section.IsKeyboardFocusWithin;
+            section.Visibility = showAchievements ? Visibility.Visible : Visibility.Collapsed;
+            if (hadFocus && _gameBands.IndexOf(band) is > 0 and var index
+                && _gameBands.Take(index).Reverse().Select(previous => (Band: previous, Item: previous.Items.FirstOrDefault(IsUsableGameItem)))
+                    .FirstOrDefault(candidate => candidate.Item is not null) is { Item: { } rescue } target)
+                FocusGameItem(target.Band, rescue);
+        });
+        summary.Margin = new Thickness(0, 8, 0, 0);
+        if (summary.Children.OfType<Button>().FirstOrDefault() is { } card)
+        {
+            card.SetResourceReference(StyleProperty, "ConsoleKeyboardKey");
+            card.Padding = new Thickness(16, 12, 16, 12);
+            card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            band.Items.Add(card);
+        }
+
+        section.Child = new StackPanel { Children = { heading, summary } };
         page.Children.Add(section);
         _gameBands.Add(band);
     }
@@ -244,7 +206,8 @@ public sealed partial class ControllerWindow
             section.Visibility = Visibility.Visible;
             if (!NewsImagesAllowed) return;
             // the pictures arrive one by one, as they are downloaded
-            await Task.WhenAll(pictures.Where(item => item.Article.ImageUrl is not null && item.Image.Source is null).Select(async item =>
+            await Task.WhenAll(pictures.Where(item => item.Article.ImageUrl is not null
+                && BindingOperations.IsDataBound(item.Image, Image.SourceProperty)).Select(async item =>
             {
                 var path = await GetNewsImageCache().GetOrDownloadAsync(item.Article.ImageUrl, token);
                 if (path is null || !current() || LoadLocalBitmap(path, 640) is not { } source) return;
@@ -278,8 +241,9 @@ public sealed partial class ControllerWindow
         glyph.VerticalAlignment = VerticalAlignment.Center;
         glyph.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
         card.Children.Add(glyph);
-        image = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        image = new Image { Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
         if (NewsImagesAllowed && NewsArticleImage(article, 640) is { } cached) SetHomeTileCardImage(image, cached);
+        else image.SetBinding(Image.SourceProperty, new Binding(nameof(Image.Source)) { Source = _background, Mode = BindingMode.OneWay });
         card.Children.Add(image);
         var foot = new Border
         {

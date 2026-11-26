@@ -11,17 +11,19 @@ internal static class StoreLogos
     private static readonly ConnectionLogoGeometryConverter Geometries = new();
 
     // The file (without extension) that holds a store's mark; the stores without one are written out by name.
-    public static string? AssetFor(string store) => store switch
+    public static string? AssetFor(string? store) => store?.Trim().ToLowerInvariant() switch
     {
-        "Steam" => "steam",
-        "Epic" => "epicgames",
-        "GOG" => "gogdotcom",
-        "EA" => "ea",
-        "Ubisoft" => "ubisoft",
-        "Rockstar" => "rockstargames",
-        "BattleNet" => "battledotnet",
-        "Xbox" => "xbox",
-        "PlayStation" => "playstation",
+        "steam" => "steam",
+        "epic" or "epic games" or "epic games store" => "epicgames",
+        "gog" or "gog.com" => "gogdotcom",
+        "ea" => "ea",
+        "ubisoft" => "ubisoft",
+        "rockstar" => "rockstargames",
+        "battlenet" => "battledotnet",
+        "xbox" or "microsoft store" or "pc game pass" => "xbox",
+        "playstation" or "playstation store" => "playstation",
+        "humble" or "humble store" or "humble bundle" => "humblebundle",
+        "green man gaming" or "gmg" => "greenmangaming",
         _ => null
     };
 

@@ -8,6 +8,7 @@ namespace LauncherLess.Desktop.Services;
 public sealed partial class GameLaunchService(LibraryStore store)
 {
     internal Func<ProcessStartInfo, Process?> StartProtocolProcess { get; set; } = Process.Start;
+    internal Func<string, bool> IsProtocolAvailable { get; set; } = ExternalClientAvailability.IsProtocolClientInstalled;
     // Steam can sit on its account chooser with the game request pending. These seams let the checks fake the client.
     internal Func<SteamClientSnapshot> ReadSteamClient { get; set; } = SteamClientProbe.Read;
     internal Func<bool> SteamExpectsAccountChooser { get; set; } = SteamClientProbe.ExpectsAccountChooser;
@@ -47,6 +48,64 @@ public sealed partial class GameLaunchService(LibraryStore store)
         .Where(launch => launch.Process is { } process && IsSameProcess(process))
         .OrderByDescending(launch => launch.UpdatedAtUtc).FirstOrDefault();
 
+    internal bool HasOverlayTarget => _launches.Values.Any(CanShowOverlay);
+
+    internal void SetLaunchForTesting(GameLaunchSnapshot snapshot)
+    {
+        _launches[snapshot.LaunchId] = snapshot;
+        if (LaunchChanged is { } handlers)
+            foreach (Action<GameLaunchSnapshot> handler in handlers.GetInvocationList())
+                try { handler(snapshot); }
+                catch { }
+    }
+
+    internal bool IsOverlayWindow(nint window)
+    {
+        if (window == 0) return false;
+        foreach (var (_, launch) in _launches)
+            if (CanShowOverlay(launch) && launch.Process is { } process
+                && MatchesOverlayWindow(process, window, verifyProcess: false))
+                return true;
+        return false;
+    }
+
+    internal GameLaunchSnapshot? FindOverlayTarget(nint foregroundWindow)
+    {
+        if (foregroundWindow == 0) return null;
+        foreach (var (_, launch) in _launches)
+        {
+            if (!CanShowOverlay(launch) || launch.Process is not { } process) continue;
+            if (!MatchesOverlayWindow(process, foregroundWindow, verifyProcess: true)) continue;
+            if (process.WindowHandle != foregroundWindow && IsWindow(foregroundWindow) && IsWindowVisible(foregroundWindow))
+                return launch with { Process = process with { WindowHandle = foregroundWindow } };
+            return launch;
+        }
+        return null;
+    }
+
+    private static bool MatchesOverlayWindow(GameProcessEvidence process, nint window, bool verifyProcess)
+    {
+        if (window == 0) return false;
+        if (process.WindowHandle == window)
+            return !verifyProcess || IsWindowOwnedBy(process);
+
+        const uint getOwner = 4;
+        for (var current = GetWindow(window, getOwner); current != 0; current = GetWindow(current, getOwner))
+        {
+            if (current == process.WindowHandle)
+                return IsWindowVisible(window) && (!verifyProcess || IsWindowOwnedBy(process));
+        }
+
+        if (process.ProcessId == 0 || process.ProcessId == Environment.ProcessId) return false;
+        if (!IsWindow(window) || !IsWindowVisible(window)) return false;
+        _ = GetWindowThreadProcessId(window, out var windowPid);
+        return windowPid == process.ProcessId && (!verifyProcess || IsSameProcess(process));
+    }
+
+    private static bool CanShowOverlay(GameLaunchSnapshot launch) =>
+        launch.State is GameLaunchState.WindowAvailable or GameLaunchState.Running
+        && launch.Process is { WindowHandle: not 0 };
+
     public Task WhenIdleAsync() => Task.WhenAll(_tracking.Values.ToArray());
     public async Task StopTrackingAsync() { _shutdown.Cancel(); await WhenIdleAsync(); }
 
@@ -71,8 +130,13 @@ public sealed partial class GameLaunchService(LibraryStore store)
     private void Publish(LaunchReservation reservation, GameLaunchState state, string? detail = null,
         GameProcessEvidence? process = null)
     {
+        var now = DateTimeOffset.UtcNow;
+        _launches.TryGetValue(reservation.Id, out var previous);
         var snapshot = new GameLaunchSnapshot(reservation.Id, reservation.GameId, reservation.CopyId,
-            reservation.ProfileId, reservation.GameTitle, state, DateTimeOffset.UtcNow, detail, process);
+            reservation.ProfileId, reservation.GameTitle, state, now, detail, process)
+        {
+            ObservedAtUtc = previous?.ObservedAtUtc ?? (process is null ? null : now)
+        };
         _launches[reservation.Id] = snapshot;
         if (_launches.Count > 64)
             foreach (var old in _launches.Values.Where(item => item.IsTerminal)
@@ -157,9 +221,12 @@ public sealed partial class GameLaunchService(LibraryStore store)
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
 
-    public async Task<GameCloseResult> RequestNormalCloseActiveGameAsync(CancellationToken cancellationToken = default)
+    public Task<GameCloseResult> RequestNormalCloseActiveGameAsync(CancellationToken cancellationToken = default) =>
+        RequestNormalCloseGameAsync(ActiveGameLaunch?.LaunchId ?? "", cancellationToken);
+
+    internal async Task<GameCloseResult> RequestNormalCloseGameAsync(string launchId, CancellationToken cancellationToken = default)
     {
-        var evidence = ActiveGameLaunch?.Process;
+        var evidence = _launches.TryGetValue(launchId, out var launch) && !launch.IsTerminal ? launch.Process : null;
         if (evidence is null || !IsSameProcess(evidence)) return GameCloseResult.ProcessNotIdentified;
         if (evidence.IsElevated) return GameCloseResult.Elevated;
         if (!IsWindowOwnedBy(evidence)) return GameCloseResult.WindowUnavailable;
@@ -174,9 +241,12 @@ public sealed partial class GameLaunchService(LibraryStore store)
         return IsSameProcess(evidence) ? GameCloseResult.StillRunning : GameCloseResult.Closed;
     }
 
-    public GameCloseResult ForceCloseActiveGame()
+    public GameCloseResult ForceCloseActiveGame() =>
+        ForceCloseGame(ActiveGameLaunch?.LaunchId ?? "");
+
+    internal GameCloseResult ForceCloseGame(string launchId)
     {
-        var evidence = ActiveGameLaunch?.Process;
+        var evidence = _launches.TryGetValue(launchId, out var launch) && !launch.IsTerminal ? launch.Process : null;
         if (evidence is null || !IsSameProcess(evidence)) return GameCloseResult.ProcessNotIdentified;
         if (evidence.IsElevated) return GameCloseResult.Elevated;
         try
@@ -304,8 +374,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             if (!uint.TryParse(copy.ExternalId, System.Globalization.NumberStyles.None,
                     System.Globalization.CultureInfo.InvariantCulture, out var appId) || appId == 0)
                 throw new InvalidOperationException("El identificador de Steam no es válido. Vuelve a sincronizar la biblioteca.");
-            using var protocol = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"steam\shell\open\command");
-            if (protocol is null) throw new InvalidOperationException("Instala o abre el cliente oficial de Steam para instalar este juego.");
+            if (!IsProtocolAvailable("steam")) throw new InvalidOperationException("Instala o abre el cliente oficial de Steam para instalar este juego.");
             Process.Start(new ProcessStartInfo($"steam://install/{appId}") { UseShellExecute = true })?.Dispose();
             reservation.SetDeadline(DateTimeOffset.UtcNow + ProtocolHandoffTimeout);
             Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
@@ -317,8 +386,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             var scheme = Infrastructure.LibraryStore.LaunchScheme(copy.Store)!;
             if (!Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var uri) || uri.Scheme != scheme)
                 throw new InvalidOperationException("La dirección de la tienda no es válida. Vuelve a sincronizar la cuenta.");
-            using var protocol = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(scheme + @"\shell\open\command");
-            if (protocol is null) throw new InvalidOperationException($"Instala o abre el cliente oficial de {copy.DisplayLabel} para iniciar o instalar el juego.");
+            if (!IsProtocolAvailable(scheme)) throw new InvalidOperationException($"Instala o abre el cliente oficial de {copy.DisplayLabel} para iniciar o instalar el juego.");
             Process.Start(new ProcessStartInfo(copy.LaunchTarget) { UseShellExecute = true })?.Dispose();
             reservation.SetDeadline(DateTimeOffset.UtcNow + ProtocolHandoffTimeout);
             Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
@@ -349,15 +417,23 @@ public sealed partial class GameLaunchService(LibraryStore store)
         }
         if (copy.Store is "Steam" or "Epic" || IsBattleNetClientLaunch(copy))
         {
-            if(copy.Store=="Epic")
+            string? steamExecutable = null;
+            if (copy.Store == "Steam")
             {
-                if(!Uri.TryCreate(copy.LaunchTarget,UriKind.Absolute,out var uri) || uri.Scheme!="com.epicgames.launcher") throw new InvalidOperationException("La dirección de inicio de Epic no es válida. Vuelve a sincronizar el juego.");
-                using var protocol=Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"com.epicgames.launcher\shell\open\command");
-                if(protocol is null) throw new InvalidOperationException("Instala o abre el cliente oficial de Epic Games para iniciar o instalar este juego.");
+                var steamClient = ReadSteamClient();
+                steamExecutable = steamClient.ExecutablePath;
+                var steamExecutableReady = !string.IsNullOrWhiteSpace(steamExecutable) && File.Exists(steamExecutable);
+                if (!steamExecutableReady && !steamClient.IsRunning && !IsProtocolAvailable("steam"))
+                    throw new InvalidOperationException("Instala o abre el cliente oficial de Steam para iniciar este juego.");
+            }
+            if (copy.Store == "Epic")
+            {
+                if (!IsProtocolAvailable("com.epicgames.launcher")) throw new InvalidOperationException("Instala o abre el cliente oficial de Epic Games para iniciar o instalar este juego.");
+                if (copy.IsInstalled && (!Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var uri) || uri.Scheme != "com.epicgames.launcher")) throw new InvalidOperationException("La dirección de inicio de Epic no es válida. Vuelve a sincronizar el juego.");
             }
             Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
             var launcherProcess = StartProtocolProcess(copy.Store == "Steam"
-                ? SteamClientProbe.CreateLaunch(copy.LaunchTarget, ReadSteamClient().ExecutablePath)
+                ? SteamClientProbe.CreateLaunch(copy.LaunchTarget, steamExecutable)
                 : copy.Store == "BattleNet"
                 ? new ProcessStartInfo(copy.LaunchTarget, copy.Arguments)
                 {
@@ -723,4 +799,6 @@ public sealed partial class GameLaunchService(LibraryStore store)
     private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+    [DllImport("user32.dll")]
+    private static extern nint GetWindow(nint window, uint command);
 }

@@ -60,6 +60,10 @@ internal static partial class Program
             """);
 
         var jpeg = SolidJpeg();
+        var wallpaperPath = Path.Combine(library.Root, "game-wallpaper.png");
+        WriteSolidPng(wallpaperPath, 640, 360, 24, 82, 168);
+        var feed = SteamNewsFeed(3).Replace(
+            """&lt;img src="https://clan.fastly.steamstatic.com/images/2.jpg"&gt; """, "", StringComparison.Ordinal);
         var feedRequests = new List<string>();
         using var newsHttp = new HttpClient(new FakeHandler((request, _) =>
         {
@@ -67,9 +71,9 @@ internal static partial class Program
             if (address.Contains("/feeds/news/app/", StringComparison.Ordinal))
             {
                 lock (feedRequests) feedRequests.Add(address);
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(SteamNewsFeed(3), System.Text.Encoding.UTF8, "application/rss+xml") };
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(feed, System.Text.Encoding.UTF8, "application/rss+xml") };
             }
-            return address.EndsWith(".jpg", StringComparison.Ordinal)
+            return address.EndsWith("/1.jpg", StringComparison.Ordinal)
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(jpeg) }
                 : new HttpResponseMessage(HttpStatusCode.NotFound);
         }));
@@ -104,7 +108,7 @@ internal static partial class Program
             Check(!BandKeys().Contains("news") && feedRequests.Count == 0,
                 "La ficha de un juego que no es de Steam no tiene banda de parches y noticias ni pide ningún canal");
 
-            open.Invoke(window, [games.First(item => item.Id == 1)]);
+            open.Invoke(window, [games.First(item => item.Id == 1) with { MetadataBackgroundPath = wallpaperPath }]);
             await WaitUntilAsync(() => Task.FromResult(NewsCards().Count == 3), TimeSpan.FromSeconds(15));
             List<Button> NewsCards() => ControllerDescendants(window).OfType<Button>().Where(button => button.Content is Grid { Children.Count: 3 }
                 && button.Width is 320 && (AutomationProperties.GetName(button) ?? "").StartsWith("Patch ", StringComparison.Ordinal)).ToList();
@@ -115,9 +119,14 @@ internal static partial class Program
                 "Se pide el canal de noticias del juego de Steam de la ficha");
             var cards = NewsCards();
             Check(cards.Count == 3 && cards.All(card => card.IsVisible), "La banda muestra una tarjeta por artículo");
-            await WaitUntilAsync(() => Task.FromResult(NewsCards().All(card => ((Grid)card.Content).Children.OfType<Image>().Any(image => image.Source is not null && image.IsVisible))),
-                TimeSpan.FromSeconds(15));
-            Check(true, "Las imágenes de los artículos se descargan y se pintan en sus tarjetas");
+            Image CardImage(int patch) => ((Grid)cards.Single(card => AutomationProperties.GetName(card)
+                .StartsWith($"Patch {patch}.", StringComparison.Ordinal)).Content).Children.OfType<Image>().Single();
+            var wallpaper = HomeRailField<Image>(window, "_background").Source;
+            await WaitUntilAsync(() => Task.FromResult(CardImage(1).Source is { } image && !ReferenceEquals(image, wallpaper)), TimeSpan.FromSeconds(15));
+            Check(wallpaper is not null && ReferenceEquals(CardImage(2).Source, wallpaper) && ReferenceEquals(CardImage(3).Source, wallpaper),
+                "Las notas sin imagen o cuya descarga falla muestran el fondo del juego");
+            Check(!ControllerDescendants(window).OfType<TextBlock>().Any(text => text.Text == LocalizationService.Translate("Tu actividad")),
+                "La ficha ya no incluye la sección Tu actividad");
 
             cards[0].Focus();
             await Task.Delay(700);

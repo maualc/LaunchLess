@@ -20,16 +20,51 @@ public static class WebViewInput
                 return element.isContentEditable
                     && (element.contentEditable === 'true' || element.contentEditable === 'plaintext-only');
             };
+            const post = message => {
+                try { chrome.webview.postMessage(JSON.stringify(message)); } catch {}
+            };
             const report = focused => {
                 if (focused === wasFocused) return;
                 wasFocused = focused;
-                try { chrome.webview.postMessage(JSON.stringify({ type: 'textFieldFocus', value: focused })); } catch {}
+                post({ type: 'textFieldFocus', value: focused });
             };
             const probe = () => report(document.hasFocus() && isTextField(document.activeElement));
+            const reportTyping = event => {
+                if (event.isTrusted && document.hasFocus() && isTextField(document.activeElement))
+                    post({ type: 'textFieldTyping' });
+            };
+            document.addEventListener('keydown', event => {
+                // Unicode input sent by the virtual keyboard has no physical key code.
+                if (event.key.length === 1 && event.code && event.code !== 'Unidentified' &&
+                    !event.metaKey && ((!event.ctrlKey && !event.altKey) || event.getModifierState('AltGraph')))
+                    reportTyping(event);
+            }, true);
+            document.addEventListener('compositionend', reportTyping, true);
+            document.addEventListener('paste', reportTyping, true);
             document.addEventListener('focusin', probe, true);
             document.addEventListener('focusout', () => setTimeout(probe, 0), true);
             window.addEventListener('blur', () => report(false));
             window.addEventListener('focus', () => setTimeout(probe, 0));
+        })();
+        """;
+
+    public const string TextFieldClickScript = """
+        (() => {
+            const isTextField = element => {
+                if (!element || element.disabled || element.readOnly) return false;
+                if (element instanceof HTMLTextAreaElement) return true;
+                if (element instanceof HTMLInputElement)
+                    return /^(text|search|email|password|tel|url|number)$/i.test(element.type || 'text');
+                return element.isContentEditable
+                    && (element.contentEditable === 'true' || element.contentEditable === 'plaintext-only');
+            };
+            document.addEventListener('click', () => {
+                setTimeout(() => {
+                    if (document.hasFocus() && isTextField(document.activeElement)) {
+                        try { chrome.webview.postMessage(JSON.stringify({ type: 'textFieldFocus', value: true })); } catch {}
+                    }
+                }, 0);
+            }, true);
         })();
         """;
 

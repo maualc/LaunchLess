@@ -145,7 +145,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _achievementRead = achievementProviders.ReadService;
         _retroAchievements = achievementProviders.RetroAchievements;
         _guildWars2 = achievementProviders.GuildWars2;
-        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 7); if (page == 0) IsLibraryHome = true; });
+        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 9); if (page == 0) IsLibraryHome = true; });
         ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
         SelectLibraryGameCommand = new RelayCommand<Game>(game =>
         {
@@ -159,6 +159,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         EditGameCommand = new RelayCommand(
             () => EditGameRequested?.Invoke(this, EventArgs.Empty),
             () => SelectedGame is not null);
+        DeleteGameCommand = new RelayCommand(
+            () => DeleteGameRequested?.Invoke(this, EventArgs.Empty),
+            () => CanDeleteSelectedGame);
         LaunchGameCommand = new AsyncRelayCommand(LaunchSelectedAsync, CanLaunchSelectedAction, ReportAsyncCommandFailure);
         ToggleFavoriteCommand = new AsyncRelayCommand(ToggleFavoriteAsync, () => SelectedGame is not null, ReportAsyncCommandFailure);
         ToggleHiddenCommand = new AsyncRelayCommand(ToggleHiddenAsync, () => SelectedGame is not null, ReportAsyncCommandFailure);
@@ -178,11 +181,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? AddGameRequested;
     public event EventHandler? EditGameRequested;
+    public event EventHandler? DeleteGameRequested;
     public event EventHandler? ManageGroupsRequested;
     public event Action<string>? CoverSizeChanged;
     public event Action<string>? DensityChanged;
     public event Action<OfferFeedSnapshot>? OffersFeedUpdated;
     public event EventHandler? GameLaunchStarting;
+    public event EventHandler<ActionWarningEventArgs>? ActionWarningRequested;
     public GameLaunchService GameLauncher => _launcher;
     public GameSaveSnapshotService GameSaveSnapshots { get; }
     public LudusaviToolService LudusaviTools { get; }
@@ -250,6 +255,29 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ActivityGameSummary> MostPlayed { get; } = new ResettableObservableCollection<ActivityGameSummary>();
     public ObservableCollection<ActivityBar> ActivityWeeks { get; } = new ResettableObservableCollection<ActivityBar>();
     public ObservableCollection<GameAchievement> SelectedAchievements { get; } = new ResettableObservableCollection<GameAchievement>();
+    private int _desktopAchievementPreviewCount = 4;
+    public int DesktopAchievementPreviewCount
+    {
+        get => _desktopAchievementPreviewCount;
+        set
+        {
+            if (_desktopAchievementPreviewCount == value) return;
+            _desktopAchievementPreviewCount = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(DesktopAchievementPreview));
+        }
+    }
+
+    public IReadOnlyList<GameAchievement> DesktopAchievementPreview =>
+        SelectedAchievements
+            .OrderByDescending(item => item.IsUnlocked)
+            .ThenByDescending(item => item.UnlockedAtUtc)
+            .Take(DesktopAchievementPreviewCount)
+            .ToArray();
+    public bool HasSelectedAchievements => SelectedAchievements.Count > 0;
+    public string DesktopAchievementSeeAllLabel => SelectedAchievements.Count > 0
+        ? LocalizationService.FormatKey("DesktopGameSeeAllAchievementsCount", SelectedAchievements.Count)
+        : LocalizationService.TranslateKey("DesktopGameSeeAllAchievementsShort");
     public ObservableCollection<GameAchievement> VisibleAchievements { get; } = new ResettableObservableCollection<GameAchievement>();
     public ObservableCollection<AchievementTitleHistoryItem> AchievementTitleHistory { get; } = new ResettableObservableCollection<AchievementTitleHistoryItem>();
     public ObservableCollection<GameAchievement> SelectedAchievementTitleAchievements { get; } = new ResettableObservableCollection<GameAchievement>();
@@ -327,6 +355,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             _profile = value;
             OnPropertyChanged();
+            NotifyProfileInsightsChanged();
         }
     }
 
@@ -341,9 +370,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 return;
             }
 
+            var sameGameIdentity = _selectedGame?.Id == value?.Id
+                && string.Equals(_selectedGame?.Title, value?.Title, StringComparison.Ordinal);
             var preserveCopyId = _selectedGame?.Id == value?.Id ? _selectedCopy?.Id : null;
-            if (_selectedGame?.Id != value?.Id) SelectedGameTabIndex = 0;
             _selectedGame = value;
+            if (!sameGameIdentity || !string.IsNullOrWhiteSpace(value?.LogoSource))
+            {
+                _selectedGameResolvedLogoPath = null;
+            }
+            _selectedGameLogoFailed = false;
             Audio.SelectGame(value?.Id);
             YouTubeTrailers.SelectGame(value?.Id);
             _selectedHeroArtworkCandidateIndex = 0;
@@ -359,8 +394,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(SelectedGameTagsLabel));
             OnPropertyChanged(nameof(HasSelection));
             OnPropertyChanged(nameof(HasSteamCopy));
+            OnPropertyChanged(nameof(CanDeleteSelectedGame));
             BindAchievementTitleToSelectedGameCommand.NotifyCanExecuteChanged();
             (EditGameCommand as RelayCommand)?.NotifyCanExecuteChanged();
+            (DeleteGameCommand as RelayCommand)?.NotifyCanExecuteChanged();
             (LaunchGameCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
             (ToggleFavoriteCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
             (ToggleHiddenCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
@@ -390,6 +427,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedCopyStatus));
             OnPropertyChanged(nameof(SelectedLaunchLabel));
+            OnPropertyChanged(nameof(SelectedLaunchToolTip));
             OnPropertyChanged(nameof(IsEpicInstallAction));
             OnPropertyChanged(nameof(IsSteamInstallAction));
             OnPropertyChanged(nameof(IsLauncherOpenAction));
@@ -411,6 +449,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string SelectedGameLastPlayedLabel => SelectedGame?.LastPlayedLabel ?? "";
     public string SelectedGameTagsLabel => string.IsNullOrWhiteSpace(SelectedGame?.Tags) ? LocalizationService.Translate("Sin etiquetas") : SelectedGame.Tags;
     public bool HasSteamCopy => SelectedGame?.HasSteamCopy == true;
+    public bool CanDeleteSelectedGame => SelectedGame?.IsUserAdded == true;
     public bool CanSyncSelectedCopy => SelectedGameCopy?.Store switch
     {
         "Steam" => IsSteamConnected,
@@ -730,6 +769,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public RelayCommand AddGameCommand { get; }
     public RelayCommand EditGameCommand { get; }
+    public RelayCommand DeleteGameCommand { get; }
     public RelayCommand ManageGroupsCommand { get; }
     public AsyncRelayCommand LaunchGameCommand { get; }
     public AsyncRelayCommand ToggleFavoriteCommand { get; }
@@ -797,35 +837,43 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         private set { if (_achievementQueueStatus == value) return; _achievementQueueStatus = value; OnPropertyChanged(); }
     }
 
-    public Task LoadAsync(CancellationToken cancellationToken = default) => LoadCoreAsync(cancellationToken, false);
-    internal Task LoadForStartupAsync(CancellationToken cancellationToken) => LoadCoreAsync(cancellationToken, true);
-    private async Task LoadCoreAsync(CancellationToken cancellationToken, bool deferSecondary)
+    public Task LoadAsync(CancellationToken cancellationToken = default) => LoadCoreAsync(cancellationToken, false, null);
+    internal Task LoadForStartupAsync(CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
+        => LoadCoreAsync(cancellationToken, true, prefetchedPreferences);
+    private async Task LoadCoreAsync(CancellationToken cancellationToken, bool deferSecondary, IReadOnlyDictionary<string, string>? prefetchedPreferences)
     {
         IsLoading = true;
         try
         {
-            await Task.Run(() => _store.InitializeAsync(cancellationToken), cancellationToken);
+            if (prefetchedPreferences is null)
+            {
+                await Task.Run(() => _store.InitializeAsync(cancellationToken), cancellationToken);
+                prefetchedPreferences = await Task.Run(() => _store.GetAllPreferencesAsync(cancellationToken), cancellationToken);
+            }
+            string? Pref(string key) => prefetchedPreferences.GetValueOrDefault(key);
+
             try { await Audio.LoadAsync(cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch { }
-            if (!deferSecondary) await LoadOffersAsync(cancellationToken);
-            _coverSizePreference = ResolveOption(await _store.GetPreferenceAsync("library.coverSize", cancellationToken) ?? _coverSizePreference, CoverSizeOptions, "medium");
-            _densityPreference = ResolveOption(await _store.GetPreferenceAsync("library.density", cancellationToken) ?? _densityPreference, DensityOptions, "comfortable");
-            _selectedSort = ResolveOption(await _store.GetPreferenceAsync("library.defaultSort", cancellationToken) ?? _selectedSort, SortOptions, "alphabetical");
-            _isLibraryListView = string.Equals(await _store.GetPreferenceAsync("library.viewMode", cancellationToken), "list", StringComparison.OrdinalIgnoreCase);
-            _showRecent = !string.Equals(await _store.GetPreferenceAsync("library.showRecent", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showShelf = !string.Equals(await _store.GetPreferenceAsync("library.showShelf", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showStats = !string.Equals(await _store.GetPreferenceAsync("library.showStats", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showCardTitles = !string.Equals(await _store.GetPreferenceAsync("library.cards.showTitles", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showCardStores = !string.Equals(await _store.GetPreferenceAsync("library.cards.showStores", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showCardPlaytime = string.Equals(await _store.GetPreferenceAsync("library.cards.showPlaytime", cancellationToken), "true", StringComparison.OrdinalIgnoreCase);
-            _showInstalledBadge = !string.Equals(await _store.GetPreferenceAsync("library.cards.showInstalled", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showFavoriteBadge = !string.Equals(await _store.GetPreferenceAsync("library.cards.showFavorite", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _coverImageFit = await _store.GetPreferenceAsync("library.cards.imageFit", cancellationToken) == "cover" ? "cover" : "contain";
-            _showDetailPlaytime = !string.Equals(await _store.GetPreferenceAsync("gameDetails.showPlaytime", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showDetailLastPlayed = !string.Equals(await _store.GetPreferenceAsync("gameDetails.showLastPlayed", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _showDetailAchievements = !string.Equals(await _store.GetPreferenceAsync("gameDetails.showAchievements", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            _heroDimming = await _store.GetPreferenceAsync("gameDetails.heroDimming", cancellationToken) switch { "soft" => "soft", "intense" => "intense", _ => "standard" };
+            if (!deferSecondary) await LoadOffersAsync(cancellationToken, prefetchedPreferences);
+            _coverSizePreference = ResolveOption(Pref("library.coverSize") ?? _coverSizePreference, CoverSizeOptions, "medium");
+            _densityPreference = ResolveOption(Pref("library.density") ?? _densityPreference, DensityOptions, "comfortable");
+            _selectedSort = ResolveOption(Pref("library.defaultSort") ?? _selectedSort, SortOptions, "alphabetical");
+            _isLibraryListView = string.Equals(Pref("library.viewMode"), "list", StringComparison.OrdinalIgnoreCase);
+            _showRecent = !string.Equals(Pref("library.showRecent"), "false", StringComparison.OrdinalIgnoreCase);
+            _showShelf = !string.Equals(Pref("library.showShelf"), "false", StringComparison.OrdinalIgnoreCase);
+            _showStats = !string.Equals(Pref("library.showStats"), "false", StringComparison.OrdinalIgnoreCase);
+            _showCardTitles = !string.Equals(Pref("library.cards.showTitles"), "false", StringComparison.OrdinalIgnoreCase);
+            _showCardStores = !string.Equals(Pref("library.cards.showStores"), "false", StringComparison.OrdinalIgnoreCase);
+            _showCardPlaytime = string.Equals(Pref("library.cards.showPlaytime"), "true", StringComparison.OrdinalIgnoreCase);
+            _showInstalledBadge = !string.Equals(Pref("library.cards.showInstalled"), "false", StringComparison.OrdinalIgnoreCase);
+            _showFavoriteBadge = !string.Equals(Pref("library.cards.showFavorite"), "false", StringComparison.OrdinalIgnoreCase);
+            _coverImageFit = Pref("library.cards.imageFit") == "cover" ? "cover" : "contain";
+            _showDetailPlaytime = !string.Equals(Pref("gameDetails.showPlaytime"), "false", StringComparison.OrdinalIgnoreCase);
+            _showDetailLastPlayed = !string.Equals(Pref("gameDetails.showLastPlayed"), "false", StringComparison.OrdinalIgnoreCase);
+            _showDetailAchievements = !string.Equals(Pref("gameDetails.showAchievements"), "false", StringComparison.OrdinalIgnoreCase);
+            _heroDimming = Pref("gameDetails.heroDimming") switch { "soft" => "soft", "intense" => "intense", _ => "standard" };
+            LoadActivityPeriod(Pref("profile.activityPeriod"));
             OnPropertyChanged(nameof(CoverSizePreference));
             OnPropertyChanged(nameof(DensityPreference)); OnPropertyChanged(nameof(SelectedSort)); OnPropertyChanged(nameof(IsLibraryListView)); OnPropertyChanged(nameof(IsLibraryGridView)); OnPropertyChanged(nameof(ShowRecent));
             OnPropertyChanged(nameof(ShowShelf)); OnPropertyChanged(nameof(ShowStats));
@@ -836,8 +884,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(HeroDimming)); OnPropertyChanged(nameof(HeroScrimBrush));
             CoverSizeChanged?.Invoke(CoverSizePreference); DensityChanged?.Invoke(DensityPreference);
 
-            if (!deferSecondary) await LoadStartupConnectionsAsync(cancellationToken);
-            if (!await RefreshAsync(cancellationToken, throwOnFailure: deferSecondary))
+            if (!deferSecondary) await LoadStartupConnectionsAsync(cancellationToken, prefetchedPreferences);
+            if (!await RefreshCoreAsync(cancellationToken, preserveGallery: false, throwOnFailure: deferSecondary, prefetchedPreferences))
             {
                 return;
             }
@@ -859,55 +907,72 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    internal async Task CompleteStartupServicesAsync(CancellationToken cancellationToken)
+    internal async Task CompleteStartupServicesAsync(CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
-        if (_lastOfferFeed is null) await LoadOffersAsync(cancellationToken);
-        await LoadStartupConnectionsAsync(cancellationToken);
-        await RefreshAsync(cancellationToken);
-        if (HasNewsFeeds) _ = RefreshNewsAsync();
+        await EnsureOffersLoadedAsync(cancellationToken, prefetchedPreferences);
+        var libraryChanged = await LoadStartupConnectionsAsync(cancellationToken, prefetchedPreferences);
+        if (libraryChanged) await RefreshAsync(cancellationToken);
     }
 
-    private async Task LoadStartupConnectionsAsync(CancellationToken cancellationToken)
+    private async Task<bool> LoadStartupConnectionsAsync(CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
         await LoadSteamConnectionStateAsync(cancellationToken);
-        _retroAchievementsMode = await _store.GetPreferenceAsync("achievements.retroachievements.mode", cancellationToken)
-            is AchievementMode.Hardcore ? AchievementMode.Hardcore : AchievementMode.Softcore;
+        var raMode = prefetchedPreferences is not null
+            ? prefetchedPreferences.GetValueOrDefault("achievements.retroachievements.mode")
+            : await _store.GetPreferenceAsync("achievements.retroachievements.mode", cancellationToken);
+        _retroAchievementsMode = raMode is AchievementMode.Hardcore ? AchievementMode.Hardcore : AchievementMode.Softcore;
         OnPropertyChanged(nameof(RetroAchievementsMode));
-        await LoadRetroAchievementsConnectionStateAsync(cancellationToken);
-        await LoadGuildWars2ConnectionStateAsync(cancellationToken);
-        LoadActivityPeriod(await _store.GetPreferenceAsync("profile.activityPeriod", cancellationToken));
+        await LoadRetroAchievementsConnectionStateAsync(cancellationToken, refreshHistory: false);
+        await LoadGuildWars2ConnectionStateAsync(cancellationToken, refreshHistory: false);
+        await RefreshAchievementTitleHistoryAsync(cancellationToken);
+        if (prefetchedPreferences is null)
+            LoadActivityPeriod(await _store.GetPreferenceAsync("profile.activityPeriod", cancellationToken));
         await LoadEpicConnectionAsync(cancellationToken);
-        if (IsEpicConnected) await ImportEpicRecentGamesAsync(cancellationToken);
+        var importedEpic = IsEpicConnected ? await ImportEpicRecentGamesAsync(cancellationToken) : 0;
         await LoadAccountLibrariesAsync(cancellationToken);
         await RefreshConnectionCardsAsync(cancellationToken);
         try { await LoadNewsConfigurationAsync(cancellationToken); }
         catch { SetNewsStatus("NewsRefreshFailed"); }
+        return importedEpic > 0;
     }
 
-    public async Task<bool> RefreshAsync(CancellationToken cancellationToken = default, bool preserveGallery = false, bool throwOnFailure = false)
+    public Task<bool> RefreshAsync(CancellationToken cancellationToken = default, bool preserveGallery = false, bool throwOnFailure = false)
+        => RefreshCoreAsync(cancellationToken, preserveGallery, throwOnFailure, null);
+
+    private async Task<bool> RefreshCoreAsync(
+        CancellationToken cancellationToken,
+        bool preserveGallery,
+        bool throwOnFailure,
+        IReadOnlyDictionary<string, string>? prefetchedPreferences)
     {
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is not null && !dispatcher.CheckAccess())
-            return await dispatcher.InvokeAsync(() => RefreshAsync(cancellationToken, preserveGallery, throwOnFailure)).Task.Unwrap();
+            return await dispatcher.InvokeAsync(() => RefreshCoreAsync(cancellationToken, preserveGallery, throwOnFailure, prefetchedPreferences)).Task.Unwrap();
         var generation = Interlocked.Increment(ref _refreshGeneration);
         IsLoading = true;
         try
         {
             var snapshot = await Task.Run(async () =>
             {
+                async Task<string?> ReadPrefAsync(string key) =>
+                    prefetchedPreferences is not null
+                        ? prefetchedPreferences.GetValueOrDefault(key)
+                        : await _store.GetPreferenceAsync(key, cancellationToken);
+
                 var games = await _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId, cancellationToken);
                 var collections = await _store.GetCollectionsAsync(cancellationToken);
-                var resumeDaysText = await _store.GetPreferenceAsync(ActivityResumeAfterDaysKey, cancellationToken);
+                var resumeDaysText = await ReadPrefAsync(ActivityResumeAfterDaysKey);
                 var resumeDays = ParseActivityResumeAfterDays(resumeDaysText);
+                var activeProfile = await _store.GetActiveLocalProfileAsync(cancellationToken);
                 var profile = await _store.GetProfileAsync(cancellationToken, resumeDays);
                 var localActivity = await _store.GetLocalGameActivityAsync(cancellationToken);
                 var memberships = await _store.GetCollectionMembershipsAsync(cancellationToken);
                 var groups = await _store.GetSidebarCollectionsAsync(cancellationToken);
-                var collapsed = await _store.GetPreferenceAsync("library.collapsedGroups", cancellationToken);
-                var sidebarOrder = await _store.GetPreferenceAsync("library.sidebarOrder", cancellationToken);
-                var sidebarGroupNames = await _store.GetPreferenceAsync("library.sidebarGroupNames", cancellationToken);
-                var hiddenSidebarGroups = await _store.GetPreferenceAsync("library.hiddenSidebarGroups", cancellationToken);
-                return (Games: games.ToArray(), Collections: collections, Profile: profile, LocalActivity: localActivity,
+                var collapsed = await ReadPrefAsync("library.collapsedGroups");
+                var sidebarOrder = await ReadPrefAsync("library.sidebarOrder");
+                var sidebarGroupNames = await ReadPrefAsync("library.sidebarGroupNames");
+                var hiddenSidebarGroups = await ReadPrefAsync("library.hiddenSidebarGroups");
+                return (Games: games.ToArray(), Collections: collections, ActiveProfile: activeProfile, Profile: profile, LocalActivity: localActivity,
                     ResumeDays: resumeDays, Memberships: memberships, Groups: groups, Collapsed: collapsed,
                     SidebarOrder: sidebarOrder, SidebarGroupNames: sidebarGroupNames, HiddenSidebarGroups: hiddenSidebarGroups);
             }, cancellationToken);
@@ -935,29 +1000,26 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             LoadSidebarOrder(snapshot.SidebarOrder);
             LoadSidebarGroupCustomization(snapshot.SidebarGroupNames, snapshot.HiddenSidebarGroups);
             RebuildDesktopSidebarGroups(DesktopSidebarGames.ToArray());
+            _activeLocalProfile = snapshot.ActiveProfile;
             Profile = snapshot.Profile;
             _applyingLibrary = true;
             try
             {
-                var collections = new[]
+                var collections = new (string Id, string Label)[]
                 {
-                    new LocalizedOption(LibraryStore.AllCollectionsId, LocalizationService.Translate("Todas las colecciones")),
-                    new LocalizedOption(SteamSourceFilter, LocalizationService.Translate("Steam")),
-                    new LocalizedOption(EpicSourceFilter, LocalizationService.Translate("Epic Games")),
-                    new LocalizedOption(GogSourceFilter, LocalizationService.Translate("GOG")),
-                    new LocalizedOption(EaSourceFilter, LocalizationService.Translate("EA")),
-                    new LocalizedOption(UbisoftSourceFilter, LocalizationService.Translate("Ubisoft Connect")),
-                    new LocalizedOption(RockstarSourceFilter, LocalizationService.Translate("Rockstar")),
-                    new LocalizedOption(AmazonSourceFilter, LocalizationService.Translate("Amazon Games")),
-                    new LocalizedOption(BattleNetSourceFilter, LocalizationService.Translate("Battle.net"))
-                }.Concat(snapshot.Collections.Select(name => new LocalizedOption(name, name))).ToArray();
-                if (!collections.Any(option => string.Equals(option.Id, SelectedCollection, StringComparison.Ordinal))) _selectedCollection = LibraryStore.AllCollectionsId;
-                Replace(CollectionFilters, collections);
+                    (LibraryStore.AllCollectionsId, LocalizationService.Translate("Todas las colecciones")),
+                    (SteamSourceFilter, LocalizationService.Translate("Steam")),
+                    (EpicSourceFilter, LocalizationService.Translate("Epic Games")),
+                    (GogSourceFilter, LocalizationService.Translate("GOG")),
+                    (EaSourceFilter, LocalizationService.Translate("EA")),
+                    (UbisoftSourceFilter, LocalizationService.Translate("Ubisoft Connect")),
+                    (RockstarSourceFilter, LocalizationService.Translate("Rockstar")),
+                    (AmazonSourceFilter, LocalizationService.Translate("Amazon Games")),
+                    (BattleNetSourceFilter, LocalizationService.Translate("Battle.net"))
+                }.Concat(snapshot.Collections.Select(name => (name, name))).ToArray();
+                SyncCollectionFilters(collections);
                 OnPropertyChanged(nameof(SelectedCollection));
                 OnPropertyChanged(nameof(SelectedCollectionOption));
-                // Reapply after WPF has processed the collection reset; otherwise
-                // the selected filter can remain active while its display text is blank.
-                ScheduleLocalizedOptionSelectionRefresh();
             }
             finally { _applyingLibrary = false; }
             Replace(RecentlyPlayed, Profile.RecentlyPlayed);
@@ -1114,6 +1176,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(SelectedGameStorePlaytimeLabel));
         OnPropertyChanged(nameof(SelectedGameTagsLabel));
         OnPropertyChanged(nameof(SelectedLaunchLabel));
+        OnPropertyChanged(nameof(SelectedLaunchToolTip));
         OnPropertyChanged(nameof(ActivityPeriodOptions));
         OnPropertyChanged(nameof(SelectedActivityPeriod));
         OnPropertyChanged(nameof(SelectedActivityPeriodId));
@@ -1161,6 +1224,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         foreach (var job in DownloadJobs) job.RefreshLocalization();
         if (SelectedGame is not null) { OnPropertyChanged(nameof(SelectedGame)); OnPropertyChanged(nameof(SelectedGameCopy)); }
         OnPropertyChanged(nameof(Profile));
+        NotifyProfileInsightsChanged();
         OnPropertyChanged(nameof(OfferKindFilters)); OnPropertyChanged(nameof(OfferStoreFilters)); OnPropertyChanged(nameof(OfferCountries));
         // WPF may clear ComboBox selection while localized item sources are replaced.
         // Reapply stable IDs after the binding engine has processed those replacements.
@@ -1208,16 +1272,32 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedOfferStoreOption));
     }
 
-    public async Task SaveGameAsync(GameDraft draft, long? id = null, CancellationToken cancellationToken = default)
+    public async Task SaveGameAsync(
+        GameDraft draft,
+        long? id = null,
+        CancellationToken cancellationToken = default,
+        SteamStoreMetadata? steamMetadata = null,
+        SteamAutofillMedia? steamMedia = null)
     {
         try
         {
-            await _store.SaveGameAsync(draft, id, cancellationToken);
+            var savedGameId = await _store.SaveGameAsync(draft, id, cancellationToken);
+            if (steamMetadata is not null)
+            {
+                await _store.SaveSteamStoreMetadataAsync(savedGameId, steamMetadata, cancellationToken, requireSteamCopy: false);
+            }
+            if ((steamMedia ?? (steamMetadata is { } selected
+                ? new SteamAutofillMedia(selected.AppId, null, null, null, null) : null)) is { } selectedMedia)
+            {
+                await _store.SaveSteamMetadataMediaAsync(savedGameId, selectedMedia, cancellationToken, explicitMatch: true);
+            }
             SearchText = string.Empty;
             SelectedFilter = "Todos";
             SelectedCollection = LibraryStore.AllCollectionsId;
             await RefreshAsync(cancellationToken);
-            SelectedGame = Games.FirstOrDefault(game => string.Equals(game.Title, draft.Title.Trim(), StringComparison.OrdinalIgnoreCase)) ?? SelectedGame;
+            SelectedGame = Games.FirstOrDefault(game => game.Id == savedGameId)
+                ?? Games.FirstOrDefault(game => string.Equals(game.Title, draft.Title.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? SelectedGame;
             StatusMessage = id is null
                 ? LocalizationService.Format("{0} se añadió a tu biblioteca.", draft.Title.Trim())
                 : LocalizationService.Format("{0} se ha actualizado.", draft.Title.Trim());
@@ -1227,6 +1307,23 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             StatusMessage = exception.Message;
             throw;
         }
+    }
+
+    public async Task DeleteUserAddedGameAsync(Game game, CancellationToken cancellationToken = default)
+    {
+        var wasSelected = SelectedGame?.Id == game.Id;
+        await _store.DeleteUserAddedGameAsync(game.Id, cancellationToken);
+        if (wasSelected)
+        {
+            SelectedGame = null;
+            IsLibraryHome = true;
+        }
+        await RefreshAsync(cancellationToken, preserveGallery: !wasSelected);
+        if (wasSelected)
+        {
+            IsLibraryHome = true;
+        }
+        StatusMessage = LocalizationService.FormatKey("DeleteUserGameSuccess", game.Title);
     }
 
     public async Task RefreshAfterGroupChangeAsync(CancellationToken ct = default)
@@ -1517,7 +1614,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         await RefreshAchievementTitleHistoryAsync();
     }
 
-    private async Task LoadRetroAchievementsConnectionStateAsync(CancellationToken ct)
+    private async Task LoadRetroAchievementsConnectionStateAsync(CancellationToken ct, bool refreshHistory = true)
     {
         try
         {
@@ -1525,7 +1622,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             IsRetroAchievementsConnected = account is not null;
             RetroAchievementsUserName = account?.DisplayName ?? "";
             RetroAchievementsStatus = account is null ? "Sin conexión" : $"Conectada como {account.DisplayName}.";
-            await RefreshAchievementTitleHistoryAsync(ct);
+            if (refreshHistory) await RefreshAchievementTitleHistoryAsync(ct);
         }
         catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or FormatException)
         {
@@ -1611,7 +1708,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         await RefreshAchievementTitleHistoryAsync();
     }
 
-    private async Task LoadGuildWars2ConnectionStateAsync(CancellationToken ct)
+    private async Task LoadGuildWars2ConnectionStateAsync(CancellationToken ct, bool refreshHistory = true)
     {
         try
         {
@@ -1619,7 +1716,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             IsGuildWars2Connected = account is not null;
             GuildWars2AccountName = account?.DisplayName ?? "";
             GuildWars2Status = account is null ? "Sin conexión" : $"Conectada como {account.DisplayName}.";
-            await RefreshAchievementTitleHistoryAsync(ct);
+            if (refreshHistory) await RefreshAchievementTitleHistoryAsync(ct);
         }
         catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or FormatException)
         {
@@ -1834,6 +1931,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             Replace(SelectedAchievements, []);
             Replace(VisibleAchievements, []);
+            OnPropertyChanged(nameof(DesktopAchievementPreview));
             _selectedAchievementCatalogComplete = false;
             _selectedAchievementProgressComplete = false;
             _selectedAchievementAwards = [];
@@ -1891,6 +1989,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedPlatinumLabel));
         OnPropertyChanged(nameof(SelectedAchievementAwards));
         OnPropertyChanged(nameof(SelectedOfficialAwardLabel));
+        OnPropertyChanged(nameof(DesktopAchievementPreview));
+        OnPropertyChanged(nameof(HasSelectedAchievements));
+        OnPropertyChanged(nameof(DesktopAchievementSeeAllLabel));
     }
 
     private void ApplyAchievementFilters()
@@ -1914,6 +2015,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _ => filtered.OrderByDescending(item => item.IsUnlocked).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
         };
         Replace(VisibleAchievements, filtered);
+        OnPropertyChanged(nameof(DesktopAchievementPreview));
     }
 
     private async Task LaunchSelectedAsync()
@@ -1922,14 +2024,21 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             if (SelectedGame is not { } game || SelectedGameCopy is not { } copy)
             {
-                StatusMessage = LocalizationService.Translate("No available copy");
+                var message = LocalizationService.Translate("No available copy");
+                StatusMessage = message;
+                ActionWarningRequested?.Invoke(this, new(LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"), message));
                 return;
             }
 
             var capability = _gameActions.GetActionCapability(copy);
             if (!capability.Available)
             {
-                StatusMessage = LocalizationService.Translate(capability.Reason);
+                var reason = LocalizationService.Translate(capability.Reason.Length > 0 ? capability.Reason : "This action is not available.");
+                StatusMessage = reason;
+                ActionWarningRequested?.Invoke(this, new(
+                    LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"),
+                    reason,
+                    capability.MissingClientStore));
                 return;
             }
 
@@ -1967,13 +2076,23 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     };
                     return;
                 default:
-                    StatusMessage = LocalizationService.Translate(capability.Reason.Length > 0 ? capability.Reason : "This action is not available.");
+                    var fallback = LocalizationService.Translate(capability.Reason.Length > 0 ? capability.Reason : "This action is not available.");
+                    StatusMessage = fallback;
+                    ActionWarningRequested?.Invoke(this, new(
+                        LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"),
+                        fallback,
+                        capability.MissingClientStore));
                     return;
             }
         }
         catch (Exception exception)
         {
-            StatusMessage = LocalizationService.Format("No se pudo iniciar el juego: {0}", LocalizationService.Translate(exception.Message));
+            var reason = LocalizationService.Translate(exception.Message);
+            StatusMessage = LocalizationService.Format("No se pudo iniciar el juego: {0}", reason);
+            ActionWarningRequested?.Invoke(this, new(
+                LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"),
+                reason,
+                ExternalClientAvailability.InferMissingClientStore(SelectedGameCopy, exception)));
         }
     }
 
@@ -2176,6 +2295,53 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    private void SyncCollectionFilters(IReadOnlyList<(string Id, string Label)> desired)
+    {
+        var unique = new List<(string Id, string Label)>(desired.Count);
+        var desiredIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in desired)
+            if (desiredIds.Add(entry.Id)) unique.Add(entry);
+
+        // Move selection away before removing its option so WPF never sees an orphaned SelectedItem.
+        if (!desiredIds.Contains(_selectedCollection))
+        {
+            _selectedCollection = LibraryStore.AllCollectionsId;
+            OnPropertyChanged(nameof(SelectedCollection));
+            OnPropertyChanged(nameof(SelectedCollectionOption));
+        }
+
+        for (var i = CollectionFilters.Count - 1; i >= 0; i--)
+        {
+            if (!desiredIds.Contains(CollectionFilters[i].Id))
+                CollectionFilters.RemoveAt(i);
+        }
+
+        for (var targetIndex = 0; targetIndex < unique.Count; targetIndex++)
+        {
+            var (id, label) = unique[targetIndex];
+            var existingIndex = -1;
+            for (var i = targetIndex; i < CollectionFilters.Count; i++)
+            {
+                if (string.Equals(CollectionFilters[i].Id, id, StringComparison.Ordinal))
+                {
+                    existingIndex = i;
+                    break;
+                }
+            }
+
+            if (existingIndex >= 0)
+            {
+                CollectionFilters[existingIndex].RefreshLabel(label);
+                if (existingIndex != targetIndex)
+                    CollectionFilters.Move(existingIndex, targetIndex);
+            }
+            else
+            {
+                CollectionFilters.Insert(targetIndex, new LocalizedOption(id, label));
+            }
+        }
+    }
+
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
@@ -2229,4 +2395,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 return option.Id;
         return value;
     }
+}
+
+public sealed class ActionWarningEventArgs(string title, string message, string? missingClientStore = null) : EventArgs
+{
+    public string Title { get; } = title;
+    public string Message { get; } = message;
+    public string? MissingClientStore { get; } = missingClientStore;
 }

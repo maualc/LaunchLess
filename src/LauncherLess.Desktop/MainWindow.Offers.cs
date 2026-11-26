@@ -1,18 +1,259 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models.Offers;
+using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Offers;
+using LauncherLess.Desktop.ViewModels;
 using Forms = System.Windows.Forms;
 
 namespace LauncherLess.Desktop;
 
 public partial class MainWindow
 {
+    private const int OfferStoreCardDecodeWidth = 640;
+    private const int OfferEditorialSpotlightDecodeWidth = 640;
+    private const int OfferEditorialCompactDecodeWidth = 320;
+    private const int OfferCatalogGridDecodeWidth = 480;
+    private const int OfferCatalogListDecodeWidth = 320;
+
+    private OfferPageArtworkPreloader? _offerPagePreloader;
+    private OfferStoreShelf[] _subscribedOfferStoreShelves = [];
+    private DispatcherTimer? _offerScrollPreloadTimer;
+    private bool _offerPreloadQueued;
+    private bool _offerPreloadDisposed;
+
+    private void InitializeOfferPagePreloading()
+    {
+        var converter = Resources["FileImage"] as FileImageConverter ?? new FileImageConverter();
+        _offerPagePreloader = new OfferPageArtworkPreloader(converter);
+        _offerScrollPreloadTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) };
+        _offerScrollPreloadTimer.Tick += (_, _) =>
+        {
+            _offerScrollPreloadTimer.Stop();
+            RefreshOfferAdjacentPagePreload();
+        };
+        _viewModel.PopularOfferShelf.PageChanged += OfferShelf_PageChanged;
+        _viewModel.HighDiscountOfferShelf.PageChanged += OfferShelf_PageChanged;
+        _viewModel.FreeOfferShelf.PageChanged += OfferShelf_PageChanged;
+        _viewModel.OfferCatalogPageChanged += OfferShelf_PageChanged;
+        OffersContentScroller.IsVisibleChanged += OffersContentScroller_IsVisibleChanged;
+        SyncOfferStoreShelfSubscriptions();
+    }
+
+    private void DisposeOfferPagePreloading()
+    {
+        _offerPreloadDisposed = true;
+        _offerScrollPreloadTimer?.Stop();
+        OffersContentScroller.IsVisibleChanged -= OffersContentScroller_IsVisibleChanged;
+        _viewModel.PopularOfferShelf.PageChanged -= OfferShelf_PageChanged;
+        _viewModel.HighDiscountOfferShelf.PageChanged -= OfferShelf_PageChanged;
+        _viewModel.FreeOfferShelf.PageChanged -= OfferShelf_PageChanged;
+        _viewModel.OfferCatalogPageChanged -= OfferShelf_PageChanged;
+        foreach (var shelf in _subscribedOfferStoreShelves)
+            shelf.PageChanged -= OfferShelf_PageChanged;
+        _subscribedOfferStoreShelves = [];
+        _offerPagePreloader?.Clear();
+    }
+
+    private void OffersContentScroller_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) =>
+        ScheduleOfferAdjacentPagePreload();
+
+    private void SyncOfferStoreShelfSubscriptions()
+    {
+        foreach (var shelf in _subscribedOfferStoreShelves)
+            shelf.PageChanged -= OfferShelf_PageChanged;
+        _subscribedOfferStoreShelves = _offerPreloadDisposed ? [] : _viewModel.OfferStoreShelves.ToArray();
+        foreach (var shelf in _subscribedOfferStoreShelves)
+            shelf.PageChanged += OfferShelf_PageChanged;
+    }
+
+    private void OfferShelf_PageChanged(object? sender, EventArgs e) => ScheduleOfferAdjacentPagePreload();
+
+    private void ScheduleOfferAdjacentPagePreload(bool throttled = false)
+    {
+        if (_offerPreloadDisposed || _offerPagePreloader is null || !IsInitialized || _exitCancellation.IsCancellationRequested) return;
+        if (!OffersContentScroller.IsVisible || !OffersTab.IsSelected || _viewModel.IsOfferWishlistOpen)
+        {
+            _offerScrollPreloadTimer?.Stop();
+            _offerPagePreloader.Clear();
+            return;
+        }
+
+        if (throttled && _offerScrollPreloadTimer is not null)
+        {
+            _offerScrollPreloadTimer.Stop();
+            _offerScrollPreloadTimer.Start();
+            return;
+        }
+
+        _offerScrollPreloadTimer?.Stop();
+        if (_offerPreloadQueued) return;
+        _offerPreloadQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            _offerPreloadQueued = false;
+            RefreshOfferAdjacentPagePreload();
+        }));
+    }
+
+    private void RefreshOfferAdjacentPagePreload()
+    {
+        if (_offerPreloadDisposed || _offerPagePreloader is null || !IsInitialized || _exitCancellation.IsCancellationRequested) return;
+        if (!OffersContentScroller.IsVisible || !OffersTab.IsSelected || _viewModel.IsOfferWishlistOpen)
+        {
+            _offerPagePreloader.Clear();
+            return;
+        }
+
+        var targets = new List<OfferArtworkPreloadTarget>();
+        if (_viewModel.HasEditorialContent)
+        {
+            var storeShelves = _viewModel.OfferStoreShelves;
+            for (var index = 0; index < storeShelves.Count; index++)
+            {
+                var shelf = storeShelves[index];
+                var container = OfferStoreShelvesList.ItemContainerGenerator.ContainerFromItem(shelf) as FrameworkElement;
+                var nearViewport = container is { ActualHeight: > 0 }
+                    ? IsNearOffersViewport(container)
+                    : OfferStoreShelvesList.ActualHeight <= 0 && index < 4;
+                if (!nearViewport) continue;
+
+                AddHeroTargets(targets, shelf.Items, OfferStoreCardDecodeWidth);
+                AddHeroTargets(targets, shelf.NextPageItems, OfferStoreCardDecodeWidth);
+                AddHeroTargets(targets, shelf.PreviousPageItems, OfferStoreCardDecodeWidth);
+            }
+
+            AddEditorialShelfTargets(targets, PopularOfferShelfHost, _viewModel.PopularOfferShelf);
+            AddEditorialShelfTargets(targets, HighDiscountOfferShelfHost, _viewModel.HighDiscountOfferShelf);
+            AddEditorialShelfTargets(targets, FreeOfferShelfHost, _viewModel.FreeOfferShelf);
+        }
+
+        if (_viewModel.HasVisibleOffers && (!_viewModel.HasEditorialContent || IsNearOffersViewport(OffersCatalogSection)))
+        {
+            var decodeWidth = _viewModel.IsOfferListView ? OfferCatalogListDecodeWidth : OfferCatalogGridDecodeWidth;
+            AddCoverTargets(targets, _viewModel.VisibleOfferListings, decodeWidth);
+            AddCoverTargets(targets, _viewModel.NextOfferPageListings, decodeWidth);
+            AddCoverTargets(targets, _viewModel.PreviousOfferPageListings, decodeWidth);
+        }
+
+        _offerPagePreloader.UpdateTargets(targets);
+    }
+
+    private void AddEditorialShelfTargets(List<OfferArtworkPreloadTarget> targets, FrameworkElement host, OfferEditorialShelf shelf)
+    {
+        if (!shelf.HasItems || !IsNearOffersViewport(host)) return;
+        AddEditorialPageTargets(targets, shelf.SpotlightOffer, shelf.Items);
+        var next = shelf.NextPageSnapshot;
+        AddEditorialPageTargets(targets, next.Spotlight, next.Items);
+        var previous = shelf.PreviousPageSnapshot;
+        AddEditorialPageTargets(targets, previous.Spotlight, previous.Items);
+    }
+
+    private static void AddEditorialPageTargets(List<OfferArtworkPreloadTarget> targets, OfferListing? spotlight, IEnumerable<OfferListing> items)
+    {
+        if (spotlight is not null && spotlight.HeroImageSources.Count > 0)
+            targets.Add(new OfferArtworkPreloadTarget(spotlight.HeroImageSources, OfferEditorialSpotlightDecodeWidth));
+        AddCoverTargets(targets, items, OfferEditorialCompactDecodeWidth);
+    }
+
+    private static void AddHeroTargets(List<OfferArtworkPreloadTarget> targets, IEnumerable<OfferListing> offers, int decodeWidth)
+    {
+        foreach (var offer in offers)
+            if (offer.HeroImageSources.Count > 0)
+                targets.Add(new OfferArtworkPreloadTarget(offer.HeroImageSources, decodeWidth));
+    }
+
+    private static void AddCoverTargets(List<OfferArtworkPreloadTarget> targets, IEnumerable<OfferListing> offers, int decodeWidth)
+    {
+        foreach (var offer in offers)
+            if (offer.CoverImageSources.Count > 0)
+                targets.Add(new OfferArtworkPreloadTarget(offer.CoverImageSources, decodeWidth));
+    }
+
+    private bool IsNearOffersViewport(FrameworkElement? element)
+    {
+        var viewportHeight = OffersContentScroller.ViewportHeight > 0
+            ? OffersContentScroller.ViewportHeight
+            : OffersContentScroller.ActualHeight;
+        if (viewportHeight <= 0) return true;
+        if (element is null || !element.IsVisible || element.ActualHeight <= 0) return false;
+        if (!OffersContentScroller.IsAncestorOf(element)) return false;
+
+        var bounds = element.TransformToAncestor(OffersContentScroller)
+            .TransformBounds(new Rect(element.RenderSize));
+        var margin = Math.Max(480, viewportHeight * 1.15);
+        return bounds.Bottom >= -margin && bounds.Top <= viewportHeight + margin;
+    }
+
+    private void OfferStoreShelf_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: OfferStoreShelf shelf })
+        {
+            shelf.SetWidth(e.NewSize.Width);
+            if (e.PreviousSize.Width <= 0 && e.NewSize.Width > 0)
+                ScheduleOfferAdjacentPagePreload();
+        }
+    }
+
     private readonly OffersCacheStore _offersCache;
     private readonly OfferPriceWatchService _offerPriceWatch;
+
+    private void ClearOffersSearchField_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { TemplatedParent: TextBox search }) return;
+        search.SetCurrentValue(TextBox.TextProperty, string.Empty);
+        search.Focus();
+    }
+
+    private void OpenOfferWishlist_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.OfferWishlistError = null;
+        _viewModel.IsOfferWishlistOpen = true;
+        UpdateOfferCarouselTimer();
+        ScheduleOfferAdjacentPagePreload();
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => OfferWishlistSearchInput.Focus()));
+    }
+
+    private void CloseOfferWishlist_Click(object sender, RoutedEventArgs e) => CloseOfferWishlist();
+
+    private void OfferWishlist_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        CloseOfferWishlist();
+        e.Handled = true;
+    }
+
+    private void CloseOfferWishlist()
+    {
+        _viewModel.IsOfferWishlistOpen = false;
+        UpdateOffersHeroLayout();
+        ScheduleOfferAdjacentPagePreload();
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => OfferWishlistButton.Focus()));
+    }
+
+    private async void RemoveOfferWishlistItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ViewModels.OfferWishlistEntry entry } button) return;
+        var restoreFocus = button.IsKeyboardFocusWithin;
+        button.IsEnabled = false;
+        _viewModel.OfferWishlistError = null;
+        try
+        {
+            await _viewModel.SetOfferTrackingAsync(entry.Offer, false, _exitCancellation.Token);
+            if (restoreFocus && _viewModel.IsOfferWishlistOpen) OfferWishlistSearchInput.Focus();
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            _viewModel.OfferWishlistError = LocalizationService.FormatKey("OfferWishlistRemoveError", LocalizationService.Translate(error.Message));
+        }
+        finally { button.IsEnabled = true; }
+    }
 
     private async void SaveIsThereAnyDealKey_Click(object sender, RoutedEventArgs e)
     {
@@ -147,10 +388,7 @@ public partial class MainWindow
             if (dialog.ShowDialog() != true) return;
 
             if (!listing.IsTracked)
-            {
-                await _store.SetOfferTrackedAsync(listing.Offer, true, _exitCancellation.Token);
-                _viewModel.SetOfferTrackedState(listing, true);
-            }
+                await _viewModel.SetOfferTrackingAsync(listing.Offer, true, _exitCancellation.Token);
             await _store.SaveOfferWatchSettingsAsync(listing.Offer.Provider, listing.Offer.CanonicalGameId!, listing.Offer.CountryCode,
                 dialog.TargetPrice, dialog.NotificationsEnabled, cancellationToken: _exitCancellation.Token);
             var updated = (await _store.GetOfferWatchRulesAsync(_exitCancellation.Token)).FirstOrDefault(rule => rule.Provider == listing.Offer.Provider

@@ -159,6 +159,37 @@ public sealed partial class SteamWebApiClient
         && app.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
         && ReadString(data, "name") is { Length: > 0 } name ? name : null;
 
+    internal async Task<int?> GetFriendPlaytimeAsync(string? accessToken, string? apiKey, string steamId, uint appId, CancellationToken ct)
+    {
+        if (!ulong.TryParse(steamId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id == 0) return null;
+        var parameters = new Dictionary<string, string>(CredentialParameters(accessToken, apiKey))
+        {
+            ["input_json"] = JsonSerializer.Serialize(new
+            {
+                steamid = id,
+                include_played_free_games = true,
+                appids_filter = new[] { appId }
+            })
+        };
+        var (status, document) = await GetFriendJsonAsync(BuildUri("IPlayerService", "GetOwnedGames", 1, parameters), ct);
+        using (document)
+            return status == HttpStatusCode.OK && document is not null ? ReadFriendPlaytime(document, appId) : null;
+    }
+
+    internal static int? ReadFriendPlaytime(JsonDocument document, uint appId)
+    {
+        if (!document.RootElement.TryGetProperty("response", out var response) || response.ValueKind != JsonValueKind.Object
+            || !response.TryGetProperty("games", out var games) || games.ValueKind != JsonValueKind.Array) return null;
+        foreach (var game in games.EnumerateArray())
+        {
+            if (game.ValueKind == JsonValueKind.Object && game.TryGetProperty("appid", out var id)
+                && id.ValueKind == JsonValueKind.Number && id.TryGetUInt32(out var value) && value == appId
+                && game.TryGetProperty("playtime_forever", out var time) && time.ValueKind == JsonValueKind.Number
+                && time.TryGetInt32(out var minutes) && minutes >= 0) return minutes;
+        }
+        return null;
+    }
+
     /// <summary>How many achievements of a game a player has unlocked, out of how many; null when their profile hides them.</summary>
     public async Task<(int Unlocked, int Total)?> GetPlayerAchievementCountAsync(string? accessToken, string? apiKey, string steamId, uint appId, CancellationToken ct = default)
     {

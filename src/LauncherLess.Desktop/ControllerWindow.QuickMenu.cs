@@ -19,13 +19,14 @@ namespace LauncherLess.Desktop;
 
 public sealed partial class ControllerWindow
 {
-    private enum QuickMenuPanel { Power, Sound }
+    private enum QuickMenuPanel { Power, Sound, Music }
 
     private readonly WindowsAudioEndpointService _systemAudio = new();
     private readonly List<Button> _quickMenuRailButtons = [];
     private Button? _quickMenuButton;
     private Button? _quickMenuPowerButton;
     private Button? _quickMenuSoundButton;
+    private Button? _quickMenuMusicButton;
     private Button? _quickProfileAddButton;
     private Button? _quickProfileCreateButton;
     private Grid? _quickMenuOverlay;
@@ -90,7 +91,7 @@ public sealed partial class ControllerWindow
         var railRight = Math.Max(18, _root.ActualWidth - menuButtonBounds.Left - menuButtonBounds.Width / 2 - railWidth / 2);
         var gameRunning = _vm.GameLauncher.ActiveGameLaunch is { Process.WindowHandle: not 0 };
         var railHeight = Math.Max(1, _root.ActualHeight - railTop - railBottom);
-        var itemHeight = railHeight / (gameRunning ? 9 : 7);
+        var itemHeight = railHeight / (gameRunning ? 10 : 8);
         var rail = new StackPanel
         {
             Orientation = Orientation.Vertical,
@@ -112,6 +113,7 @@ public sealed partial class ControllerWindow
         AddRailButton("QuickSwitchProfile", "Switch Profile", () => _ = Safe(() => OpenQuickProfileSelectorAsync()));
         AddRailButton("QuickSettings", "Ajustes", () => NavigateFromQuickMenu("Ajustes"));
         _quickMenuSoundButton = AddRailButton("QuickSound", "Sound", () => ToggleQuickMenuPanel(QuickMenuPanel.Sound));
+        _quickMenuMusicButton = AddRailButton("QuickMusic", "Music", () => ToggleQuickMenuPanel(QuickMenuPanel.Music));
         AddRailButton("QuickDesktop", "Desktop", () => { Dismiss(); Close(); });
         _quickMenuPowerButton = AddRailButton("QuickPower", "Power", () => ToggleQuickMenuPanel(QuickMenuPanel.Power));
 
@@ -139,7 +141,7 @@ public sealed partial class ControllerWindow
             var button = RawButton(label, action);
             button.Tag = "quick-menu-icon:" + resourceKey;
             var itemWidth = railWidth;
-            var ringSize = Math.Clamp(itemHeight - 24, 44, 66);
+            var ringSize = Math.Clamp(itemHeight - 24, 40, 66);
             button.Width = itemWidth;
             button.Height = itemHeight;
             button.MinHeight = 0;
@@ -298,7 +300,8 @@ public sealed partial class ControllerWindow
 
     private bool IsQuickMenuPanelOpenFor(Button button) =>
         _quickMenuPanel == QuickMenuPanel.Power && ReferenceEquals(button, _quickMenuPowerButton)
-        || _quickMenuPanel == QuickMenuPanel.Sound && ReferenceEquals(button, _quickMenuSoundButton);
+        || _quickMenuPanel == QuickMenuPanel.Sound && ReferenceEquals(button, _quickMenuSoundButton)
+        || _quickMenuPanel == QuickMenuPanel.Music && ReferenceEquals(button, _quickMenuMusicButton);
 
     private void NavigateFromQuickMenu(string screen)
     {
@@ -316,17 +319,39 @@ public sealed partial class ControllerWindow
         CloseQuickMenuPanel();
         if (_quickMenuOverlay is null) return;
 
-        var popupContent = panel == QuickMenuPanel.Power ? BuildQuickPowerPanel() : BuildQuickSoundPanel();
-        var anchor = (panel == QuickMenuPanel.Power ? _quickMenuPowerButton : _quickMenuSoundButton) ?? _quickMenuRailButtons.LastOrDefault();
+        FrameworkElement popupContent = panel switch
+        {
+            QuickMenuPanel.Power => BuildQuickPowerPanel(),
+            QuickMenuPanel.Sound => BuildQuickSoundPanel(),
+            _ => BuildQuickMusicPanel()
+        };
+        var anchor = (panel switch
+        {
+            QuickMenuPanel.Power => _quickMenuPowerButton,
+            QuickMenuPanel.Sound => _quickMenuSoundButton,
+            _ => _quickMenuMusicButton
+        }) ?? _quickMenuRailButtons.LastOrDefault();
         if (anchor is null) return;
         var anchorBounds = anchor.TransformToAncestor(_root)
             .TransformBounds(new Rect(anchor.RenderSize));
-        var popupWidth = Math.Min(390, Math.Max(280, _root.ActualWidth - 48));
-        var popupHeight = Math.Min(Math.Max(300, _root.ActualHeight - 48), 460);
+        var popupWidth = panel == QuickMenuPanel.Music
+            ? Math.Min(470, Math.Max(340, _root.ActualWidth - 180))
+            : Math.Min(390, Math.Max(280, _root.ActualWidth - 48));
+        var popupHeight = panel == QuickMenuPanel.Music
+            ? Math.Min(Math.Max(380, _root.ActualHeight - 64), 540)
+            : Math.Min(Math.Max(300, _root.ActualHeight - 48), 460);
         var top = Math.Clamp(anchorBounds.Top + anchorBounds.Height / 2 - popupHeight / 2,
             20, Math.Max(20, _root.ActualHeight - popupHeight - 20));
         var left = Math.Clamp(anchorBounds.Left - popupWidth - 14,
             20, Math.Max(20, _root.ActualWidth - popupWidth - 20));
+        UIElement popupChild = panel == QuickMenuPanel.Music
+            ? popupContent
+            : new ScrollViewer
+            {
+                Content = popupContent,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
         var popup = new Border
         {
             Tag = "quick-menu-child",
@@ -336,12 +361,7 @@ public sealed partial class ControllerWindow
             Margin = new Thickness(left, top, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
-            Child = new ScrollViewer
-            {
-                Content = popupContent,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
-            }
+            Child = popupChild
         };
         popup.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
         _quickMenuOverlay.Children.Add(popup);
@@ -351,7 +371,11 @@ public sealed partial class ControllerWindow
         KeyboardNavigation.SetDirectionalNavigation(popup, KeyboardNavigationMode.Cycle);
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
-            if (ReferenceEquals(_quickMenuPopup, popup)) FocusFirst(popupContent);
+            if (!ReferenceEquals(_quickMenuPopup, popup)) return;
+            if (panel == QuickMenuPanel.Music && _quickMusicPlayPauseButton is { IsEnabled: true } playPause)
+                playPause.Focus();
+            else
+                FocusFirst(popupContent);
         }));
         ScheduleAccessibilityAppearance();
     }
@@ -359,6 +383,7 @@ public sealed partial class ControllerWindow
     private void CloseQuickMenuPanel()
     {
         SetQuickAudioVolumeEditing(false);
+        DisposeQuickMusicPanel();
         if (_quickMenuPopup is not null) _quickMenuOverlay?.Children.Remove(_quickMenuPopup);
         _quickMenuPopup = null;
         _quickMenuPanel = null;
@@ -546,7 +571,6 @@ public sealed partial class ControllerWindow
             cancellationToken.ThrowIfCancellationRequested();
             if (_closed) return;
             CancelSteamTrailerPreview(stopAnyTrailer: true);
-            CancelHomeScreenshots();
             _consoleSelectedProfile = profiles.FirstOrDefault(profile => profile.Id == activeId);
             Dismiss();
             var overlay = new Grid { Tag = "console-profile-switcher", Background = Brushes.Black };
@@ -873,7 +897,7 @@ public sealed partial class ControllerWindow
         var cancel = RawButton(LocalizationService.TranslateKey("QuickCancel"), CloseQuickProfileCreationDialog);
         cancel.MinHeight = 60; cancel.Height = 60; cancel.MinWidth = 180;
         cancel.Margin = new Thickness(0);
-        cancel.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDetailButton");
+        cancel.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleProfileActionButton");
         actions.Children.Add(cancel);
         // Next: the look of the profile (background, palette and a preview of Home); the profile is saved from there
         Button? next = null;
@@ -915,7 +939,7 @@ public sealed partial class ControllerWindow
         }));
         _quickProfileCreateButton = next;
         _quickProfileCreateButton.MinHeight = 60; _quickProfileCreateButton.Height = 60; _quickProfileCreateButton.MinWidth = 180;
-        _quickProfileCreateButton.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDetailButton");
+        _quickProfileCreateButton.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleProfileActionButton");
         // the same line as Cancel (the console buttons carry a bottom margin of their own)
         _quickProfileCreateButton.Margin = new Thickness(10, 0, 0, 0);
         actions.Children.Add(_quickProfileCreateButton);
@@ -1036,9 +1060,20 @@ public sealed partial class ControllerWindow
                 SetQuickAudioVolumeEditing(false);
                 return;
             }
+            if (_quickMusicEditingSlider is not null)
+            {
+                SetQuickMusicEditingSlider(null);
+                return;
+            }
             if (_quickMenuPanel is not null)
             {
-                var focus = _quickMenuPanel == QuickMenuPanel.Power ? _quickMenuPowerButton : _quickMenuSoundButton;
+                var focus = _quickMenuPanel switch
+                {
+                    QuickMenuPanel.Power => _quickMenuPowerButton,
+                    QuickMenuPanel.Sound => _quickMenuSoundButton,
+                    QuickMenuPanel.Music => _quickMenuMusicButton,
+                    _ => null
+                };
                 CloseQuickMenuPanel();
                 focus?.Focus();
             }
@@ -1057,6 +1092,7 @@ public sealed partial class ControllerWindow
     private bool HandleQuickMenuDirectionalInput(ControllerAction action, FrameworkElement? focused)
     {
         if (_modal?.Tag is not string tag || tag != "console-quick-menu") return false;
+        if (HandleQuickMusicDirectionalInput(action, focused)) return true;
         if (_quickMenuPanel == QuickMenuPanel.Sound && _quickAudioVolumeSlider is { } volume)
         {
             if (ReferenceEquals(focused, volume) && action == ControllerAction.Confirm)
@@ -1100,6 +1136,8 @@ public sealed partial class ControllerWindow
                 ToggleQuickMenuPanel(QuickMenuPanel.Power);
             else if (action == ControllerAction.Left && ReferenceEquals(focused, _quickMenuSoundButton))
                 ToggleQuickMenuPanel(QuickMenuPanel.Sound);
+            else if (action == ControllerAction.Left && ReferenceEquals(focused, _quickMenuMusicButton))
+                ToggleQuickMenuPanel(QuickMenuPanel.Music);
             return true;
         }
         if (action is ControllerAction.Up or ControllerAction.Down)

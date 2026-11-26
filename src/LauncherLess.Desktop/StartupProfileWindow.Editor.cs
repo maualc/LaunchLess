@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -16,7 +17,7 @@ namespace LauncherLess.Desktop;
 /// <summary>The profile editor (name, picture and desktop palette) and the confirmation before deleting a profile.</summary>
 internal sealed partial class StartupProfileWindow
 {
-    private const double EditorAvatarSize = 112, BuiltInAvatarSize = 38;
+    private const double EditorAvatarSize = 104, BuiltInAvatarSize = 38;
     private LocalProfileInfo? _screenProfile;
 
     /// <summary>True when the name, picture or palette of the profile whose session is open here changed.</summary>
@@ -35,6 +36,7 @@ internal sealed partial class StartupProfileWindow
     private void CloseScreen()
     {
         if (_busy) return;
+        if (_editActiveProfile) { Close(); return; }
         _screens.Visibility = Visibility.Collapsed;
         _screens.Children.Clear();
         _body.Visibility = Visibility.Visible;
@@ -93,17 +95,16 @@ internal sealed partial class StartupProfileWindow
         var columns = new Grid();
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) });
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var scroll = new ScrollViewer { Content = columns, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Grid.SetRow(scroll, 1);
-        layout.Children.Add(scroll);
+        Grid.SetRow(columns, 1);
+        layout.Children.Add(columns);
 
         // ---- left: the picture ----
-        var left = new StackPanel { Margin = new Thickness(0, 0, 26, 0) };
+        var left = new StackPanel();
         left.Children.Add(Label(LocalizationService.TranslateKey("ProfileEditorPicture")));
         var avatarFrame = new Border
         {
             Width = EditorAvatarSize, Height = EditorAvatarSize, CornerRadius = new CornerRadius(EditorAvatarSize / 2),
-            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 12), ClipToBounds = true
+            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 6), ClipToBounds = true
         };
         avatarFrame.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
         avatarFrame.Child = profile is null ? Initial("?", EditorAvatarSize) : Avatar(profile, EditorAvatarSize);
@@ -135,8 +136,15 @@ internal sealed partial class StartupProfileWindow
 
         var choose = Button(LocalizationService.TranslateKey("ProfileEditorChoosePicture"), "SecondaryButton");
         choose.HorizontalAlignment = HorizontalAlignment.Left;
-        choose.Margin = new Thickness(0, 0, 0, 10);
-        var pictureStatus = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+        choose.Margin = new Thickness(0, 0, 0, 4);
+        var pictureStatus = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
+        var hideEmptyStatus = new DataTrigger
+        {
+            Binding = new Binding(nameof(TextBlock.Text)) { RelativeSource = RelativeSource.Self },
+            Value = string.Empty
+        };
+        hideEmptyStatus.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed));
+        pictureStatus.Style = new Style(typeof(TextBlock)) { Triggers = { hideEmptyStatus } };
         pictureStatus.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         choose.Click += (_, _) =>
         {
@@ -164,10 +172,9 @@ internal sealed partial class StartupProfileWindow
         left.Children.Add(choose);
         left.Children.Add(pictureStatus);
         var avatarNumber = 0;
-        foreach (var style in ControllerWindow.ConsoleAvatarStyles)
         foreach (var seed in ControllerWindow.ConsoleAvatarSeeds)
         {
-            var bitmap = new BitmapImage(new Uri($"pack://application:,,,/LauncherLess;component/Assets/Avatars/{style}-{seed}.png"));
+            var bitmap = new BitmapImage(new Uri($"pack://application:,,,/LauncherLess;component/Assets/Avatars/{ControllerWindow.ConsoleAvatarStyle}-{seed}.png"));
             bitmap.Freeze();
             var label = string.Format(LocalizationService.TranslateKey("ProfileEditorBuiltInAvatar"), ++avatarNumber);
             var option = CreateAvatarOption(label, out var face);
@@ -185,8 +192,19 @@ internal sealed partial class StartupProfileWindow
             };
             builtIns.Children.Add(option);
         }
-        left.Children.Add(builtIns);
-        columns.Children.Add(left);
+        var avatarScroll = new ScrollViewer
+        {
+            Content = builtIns,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        var pictureColumn = new Grid { Margin = new Thickness(0, 0, 26, 0) };
+        pictureColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        pictureColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        pictureColumn.Children.Add(left);
+        Grid.SetRow(avatarScroll, 1);
+        pictureColumn.Children.Add(avatarScroll);
+        columns.Children.Add(pictureColumn);
 
         var avatarLifetime = new CancellationTokenSource();
         var avatarToken = avatarLifetime.Token;
@@ -206,7 +224,7 @@ internal sealed partial class StartupProfileWindow
         var thumbnailLayoutPending = false;
         void LoadAvatarThumbnails()
         {
-            if (avatarToken.IsCancellationRequested || scroll.ViewportHeight <= 0) return;
+            if (avatarToken.IsCancellationRequested || avatarScroll.ViewportHeight <= 0) return;
             thumbnailLayoutPending = false;
             for (var index = thumbnails.Count - 1; index >= 0; index--)
             {
@@ -216,8 +234,8 @@ internal sealed partial class StartupProfileWindow
                     thumbnailLayoutPending = true;
                     continue;
                 }
-                var top = face.TranslatePoint(new Point(), scroll).Y;
-                if (top + face.ActualHeight < 0 || top >= scroll.ViewportHeight) continue;
+                var top = face.TranslatePoint(new Point(), avatarScroll).Y;
+                if (top + face.ActualHeight < 0 || top >= avatarScroll.ViewportHeight) continue;
                 thumbnails.RemoveAt(index);
                 _ = LoadThumbnailAsync(face, download);
             }
@@ -344,11 +362,10 @@ internal sealed partial class StartupProfileWindow
         }
 
         builtIns.LayoutUpdated += (_, _) => { if (thumbnailLayoutPending) LoadAvatarThumbnails(); };
-        scroll.ScrollChanged += (_, _) => LoadAvatarThumbnails();
+        avatarScroll.ScrollChanged += (_, _) => LoadAvatarThumbnails();
 
         // ---- right: name and palette ----
         var right = new StackPanel();
-        Grid.SetColumn(right, 1);
         right.Children.Add(Label(LocalizationService.TranslateKey("StartupProfileName")));
         name.Margin = new Thickness(0, 6, 0, 18);
         right.Children.Add(name);
@@ -361,7 +378,14 @@ internal sealed partial class StartupProfileWindow
         right.Children.Add(hint);
         var palettes = new WrapPanel();
         right.Children.Add(palettes);
-        columns.Children.Add(right);
+        var paletteScroll = new ScrollViewer
+        {
+            Content = right,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        Grid.SetColumn(paletteScroll, 1);
+        columns.Children.Add(paletteScroll);
 
         var choices = DesktopPaletteCatalog.All(userPalettes).ToList();
         // a combination that is not one of the palettes stays available as it is

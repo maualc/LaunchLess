@@ -54,8 +54,6 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private double _particleDensity = 1;
     private readonly Point[] _ribbonUpper = new Point[RibbonSegments + 1];
     private readonly Point[] _ribbonLower = new Point[RibbonSegments + 1];
-    private ConsoleThemeBackdrop? _themeBackdrop;
-    private string? _themeBackdropKey;
     private BitmapSource? _starBackdrop;
     private static BitmapSource[]? _starDots, _starHalos, _starFlares;
     private readonly Dictionary<string, BitmapSource> _waveBackdrops = new(StringComparer.Ordinal);
@@ -74,15 +72,15 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     }
 
     public static string NormalizeStyle(string? value) => value is "black-waves" or "blue-waves" or "pink-waves" or "red-waves" or "black-stars" or ThemeDefaultStyle
-        || ConsoleThemeBackdrop.IsThemeStyle(value) || ConsoleWallpapers.IsWallpaperStyle(value) ? value! : DefaultStyle;
+        || ConsoleWallpapers.IsWallpaperStyle(value) ? value! : DefaultStyle;
 
     /// <summary>The style actually drawn: the theme's own background for <see cref="ThemeDefaultStyle"/>, else the style itself.</summary>
     public static string ResolveStyle(string? style, string? themeStyle) => NormalizeStyle(style) is var normalized && normalized == ThemeDefaultStyle
         ? NormalizeStyle(themeStyle) is var proposed && proposed != ThemeDefaultStyle ? proposed : DefaultStyle
         : normalized;
 
-    /// <summary>Redraws the theme-coloured styles after the colours of the window changed.</summary>
-    public void RefreshTheme() { _themeBackdropKey = null; InvalidateVisual(); }
+    /// <summary>Redraws theme-linked styles and adjusts animation playback after the window palette changes.</summary>
+    public void RefreshTheme() => UpdatePlayback();
 
     public ConsoleAmbientBackground()
     {
@@ -104,8 +102,9 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private void UpdatePlayback()
     {
         if (_disposed) return;
-        // a picture does not move, so it is drawn once
-        if (_playbackEnabled && IsVisible && IsLoaded && !ConsoleWallpapers.IsWallpaperStyle(_styleId))
+        // a picture does not move, so it is drawn once (including when ThemeDefaultStyle resolves to a wallpaper)
+        var resolved = ResolveStyle(_styleId, TryFindResource(ThemeStyleResourceKey) as string);
+        if (_playbackEnabled && IsVisible && IsLoaded && !ConsoleWallpapers.IsWallpaperStyle(resolved))
         {
             _clock.Start();
             if (!_renderingSubscribed)
@@ -160,11 +159,6 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         if (ConsoleWallpapers.IsWallpaperStyle(_drawStyle))
         {
             DrawWallpaper(dc);
-            return;
-        }
-        if (ConsoleThemeBackdrop.IsThemeStyle(_drawStyle))
-        {
-            DrawThemeFrame(dc, t);
             return;
         }
         var stars = _drawStyle == "black-stars";
@@ -235,25 +229,6 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         var scale = Math.Max(RenderSize.Width / image.Width, RenderSize.Height / image.Height);
         var size = new Size(image.Width * scale, image.Height * scale);
         dc.DrawImage(image, new Rect(new Point((RenderSize.Width - size.Width) / 2, (RenderSize.Height - size.Height) / 2), size));
-    }
-
-    // the style takes the colours of the window it is in, so the backdrop changes with the theme
-    private void DrawThemeFrame(DrawingContext dc, double t)
-    {
-        Color Read(string key, Color fallback) => TryFindResource(key) is SolidColorBrush brush ? brush.Color : fallback;
-        var canvas = Read("CanvasBrush", Color.FromRgb(16, 16, 16));
-        var raised = Read("RaisedBrush", Color.FromRgb(40, 40, 40));
-        var line = Read("LineBrush", Color.FromRgb(69, 69, 69));
-        var accent = Read("AccentBrush", Color.FromRgb(230, 230, 230));
-        var key = $"{_drawStyle}|{canvas}|{raised}|{line}|{accent}";
-        if (_themeBackdrop is null || _themeBackdropKey != key)
-        {
-            _themeBackdrop = new ConsoleThemeBackdrop(_drawStyle, canvas, raised, line, accent);
-            _themeBackdropKey = key;
-        }
-        dc.PushTransform(new ScaleTransform(RenderSize.Width / ConsoleThemeBackdrop.Width, RenderSize.Height / ConsoleThemeBackdrop.Height));
-        _themeBackdrop.Draw(dc, t, _particleDensity);
-        dc.Pop();
     }
 
     private BitmapSource GetWaveBackdrop(WavePalette palette)

@@ -34,7 +34,13 @@ internal static partial class Program
         if (args.Contains("--console-home-tiles")) return RunConsoleHomeTileChecks();
         if (args.Contains("--console-captures")) return RunConsoleCaptureChecks();
         if (args.Contains("--profile-picker")) return RunProfilePickerChecks();
+        if (args.Contains("--desktop-profile-ui")) return RunDesktopProfileUiChecks();
         if (args.Contains("--news-settings-ui")) return RunDesktopSettingsChecks(CheckDesktopNewsFeedSettingsAsync, "desktop news settings");
+        if (args.Contains("--game-overlay")) return RunDesktopSettingsChecks(CheckGameOverlayAsync, "game overlay");
+        if (args.Contains("--desktop-news-ui")) return RunDesktopSettingsChecks(CheckDesktopNewsPageAndMoreMenuAsync, "desktop news page and more menu");
+        if (args.Contains("--desktop-browser-ui")) return RunDesktopSettingsChecks(CheckDesktopBrowserAsync, "desktop embedded browser");
+        if (args.Contains("--speedtest")) return RunSpeedTestChecks(args.FirstOrDefault(a => a.StartsWith("--capture-dir=", StringComparison.Ordinal))?["--capture-dir=".Length..]);
+        if (args.Contains("--speedtest-live")) return RunSpeedTestLiveChecks();
         if (args.Contains("--desktop-hover")) return RunDesktopHoverPreviewChecks();
         if (args.Contains("--friends")) return RunFriendsChecks();
         if (args.Contains("--friends-ui")) return RunFriendsUiChecks();

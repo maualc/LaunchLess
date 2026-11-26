@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -374,30 +374,49 @@ public sealed partial class ControllerWindow
         while (content.Children.Count > 1) content.Children.RemoveAt(1);
         AddProfileMetrics(content, data);
         AddProfileActivity(content, data);
+        var mostPlayedItems = data.MostPlayedOverall.Count > 0
+            ? data.MostPlayedOverall.Select(entry => (entry.Game, string.IsNullOrWhiteSpace(entry.SubtitleLabel)
+                ? entry.PlaytimeLabel : entry.PlaytimeLabel + " · " + entry.SubtitleLabel))
+            : data.MostPlayed.Select(summary => (summary.Game, summary.TrackedTimeLabel + " · " + summary.LastPlayedLabel));
+        var recentlyPlayedItems = data.RecentlyPlayedOverall.Count > 0
+            ? data.RecentlyPlayedOverall.Select(game => (game, game.PlaytimeSeconds > 0
+                ? game.PlaytimeLabel + " · " + game.LastPlayedLabel : game.LastPlayedLabel))
+            : data.RecentlyPlayed.Select(summary => (summary.Game, summary.TrackedTimeLabel + " · " + summary.LastPlayedLabel));
         if (sideBySide)
         {
             var games = new Grid { Margin = new Thickness(0, 0, 0, 5) };
             games.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             games.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var mostPlayed = AddProfileGames(games, LocalizationService.Translate("Más jugados"), data.MostPlayed);
-            var recentlyPlayed = AddProfileGames(games, LocalizationService.Translate("Jugados recientemente"), data.RecentlyPlayed);
+            var mostPlayed = AddProfileGameRows(games, LocalizationService.Translate("Más jugados"), mostPlayedItems, maxItems: 5);
+            var recentlyPlayed = AddProfileGameRows(games, LocalizationService.Translate("Jugados recientemente"), recentlyPlayedItems, maxItems: 5);
             Grid.SetColumn(mostPlayed, 0);
             Grid.SetColumn(recentlyPlayed, 1);
             mostPlayed.Margin = new Thickness(0, 0, 6, 5);
             recentlyPlayed.Margin = new Thickness(6, 0, 0, 5);
             content.Children.Add(games);
+
+            var followUp = new Grid { Margin = new Thickness(0, 0, 0, 5) };
+            followUp.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            followUp.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var pending = AddPendingProfileGames(followUp, LocalizationService.TranslateKey("ProfilePendingInProfileTitle"), data.PendingLocalGames);
+            var toResume = AddProfileGames(followUp, LocalizationService.TranslateKey("ActivityResumeTitle"), data.GamesToResume);
+            Grid.SetColumn(pending, 0);
+            Grid.SetColumn(toResume, 1);
+            pending.Margin = new Thickness(0, 0, 6, 5);
+            toResume.Margin = new Thickness(6, 0, 0, 5);
+            content.Children.Add(followUp);
         }
         else
         {
-            AddProfileGames(content, LocalizationService.Translate("Más jugados"), data.MostPlayed);
-            AddProfileGames(content, LocalizationService.Translate("Jugados recientemente"), data.RecentlyPlayed);
+            AddProfileGameRows(content, LocalizationService.Translate("Más jugados"), mostPlayedItems, maxItems: 5);
+            AddProfileGameRows(content, LocalizationService.Translate("Jugados recientemente"), recentlyPlayedItems, maxItems: 5);
+            AddPendingProfileGames(content, LocalizationService.TranslateKey("ProfilePendingInProfileTitle"), data.PendingLocalGames);
+            AddProfileGames(content, LocalizationService.TranslateKey("ActivityResumeTitle"), data.GamesToResume);
         }
-        AddProfileGames(content, LocalizationService.Translate("Para retomar"), data.GamesToResume);
-        AddPendingProfileGames(content, LocalizationService.Translate("Pendientes en este perfil"), data.PendingLocalGames);
-        content.Children.Add(ProfileMessage("La ausencia de sesiones locales no confirma que no se haya jugado en otra plataforma."));
-        AddProfileAchievements(content, data);
+        content.Children.Add(ProfileMessage(LocalizationService.TranslateKey("ProfileLocalSessionsDisclaimer")));
+        AddProfileAchievements(content, data, sideBySide);
         if (scope == "controller" && data.GamesTotal == 0)
-            content.Children.Add(ProfileMessage("No hay juegos con compatibilidad verificada para este mando."));
+            content.Children.Add(ProfileMessage(LocalizationService.Translate("No hay juegos con compatibilidad verificada para este mando.")));
         ScheduleAccessibilityAppearance();
     }
 
@@ -409,8 +428,8 @@ public sealed partial class ControllerWindow
         metrics.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         metrics.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var metricIndex = 0;
-        AddMetric(LocalizationService.Translate("Tiempo registrado por LauncherLess"), data.LocalSessionTimeLabel);
-        AddMetric(LocalizationService.Translate("Horas informadas por tiendas"), data.RemoteProviderTimeLabel);
+        AddMetric(LocalizationService.TranslateKey("ActivityTrackedTime"), data.LocalSessionTimeLabel);
+        AddMetric(LocalizationService.TranslateKey("ActivityStoreTime"), data.RemoteProviderTimeLabel);
         AddMetric(LocalizationService.Translate("Juegos en la biblioteca"), data.GamesTotal.ToString("N0", System.Globalization.CultureInfo.CurrentCulture));
         AddMetric(LocalizationService.Translate("Logros desbloqueados"), data.AchievementsTotal == 0
             ? data.AchievementsUnlocked.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)
@@ -478,20 +497,20 @@ public sealed partial class ControllerWindow
         AddProfileGameRows(panel, title, games.Select(summary => (summary.Game, summary.TrackedTimeLabel + " · " + summary.LastPlayedLabel)));
 
     private Border AddPendingProfileGames(Panel panel, string title, IReadOnlyList<Game> games) =>
-        AddProfileGameRows(panel, title, games.Select(game => (game, LocalizationService.Translate("Sin sesiones locales en este perfil"))));
+        AddProfileGameRows(panel, title, games.Select(game => (game, LocalizationService.TranslateKey("ActivityNoLocalSessions"))));
 
-    private Border AddProfileGameRows(Panel panel, string title, IEnumerable<(Game Game, string Detail)> source)
+    private Border AddProfileGameRows(Panel panel, string title, IEnumerable<(Game Game, string Detail)> source, int maxItems = 6)
     {
         var games = source.ToArray();
         var section = new StackPanel();
-        section.Children.Add(Text(title, 22));
+        section.Children.Add(RawText(title, 22));
         if (games.Length == 0)
         {
-            section.Children.Add(Text("Todavía no hay juegos para mostrar.", 16));
+            section.Children.Add(RawText(LocalizationService.TranslateKey("ProfileNoGamesToShow"), 16));
         }
         else
         {
-            foreach (var (game, detail) in games.Take(6))
+            foreach (var (game, detail) in games.Take(maxItems))
             {
                 var row = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 5), MinHeight = 50 };
                 var cover = new Grid { Width = 36, Height = 48, Margin = new Thickness(0, 0, 10, 0), ClipToBounds = true };
@@ -527,10 +546,14 @@ public sealed partial class ControllerWindow
                     BorderThickness = new Thickness(0),
                     Padding = new Thickness(4),
                     HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                    MinHeight = 50
+                    MinHeight = 50,
+                    FocusVisualStyle = null
                 };
+                ConsoleComponents.StyleButton(action, UsesModernConsolePresentation);
+                action.SetResourceReference(ForegroundProperty, "TextBrush");
                 AutomationProperties.SetName(action, game.Title + " · " + detail);
                 action.Click += (_, _) => OpenProfileGame(game);
+                action.GotKeyboardFocus += (_, _) => { BringConsoleFocusIntoView(action); MoveConsoleFocus(action); };
                 section.Children.Add(action);
             }
         }
@@ -545,36 +568,405 @@ public sealed partial class ControllerWindow
         Render();
     }
 
-    private void AddProfileAchievements(Panel panel, ProfileData data)
+    private void OpenProfileGameById(long gameId)
     {
-        var section = new StackPanel();
-        section.Children.Add(Text("Logros recientes", 22));
-        if (data.RecentAchievements.Count == 0)
+        if (gameId <= 0) return;
+        if (_vm.FindLibraryGame(gameId) is { } game) OpenProfileGame(game);
+    }
+
+    private void AddProfileAchievements(Panel panel, ProfileData data, bool sideBySide)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        var summary = new StackPanel();
+
+        var header = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var heading = Text("Logros", 22);
+        heading.Margin = new Thickness(0, 4, 0, 2);
+        titleStack.Children.Add(heading);
+        if (data.GamesWithAchievementsCount > 0)
         {
-            section.Children.Add(Text("No hay logros verificados recientes.", 16));
+            var meta = LocalizationService.FormatKey("ProfileAchievementGamesTracked",
+                data.GamesWithAchievementsCount, data.AchievementsHundredPercentGames, data.AverageAchievementCompletionPercent);
+            if (data.EpicAchievementXp > 0) meta += " · " + data.EpicXpLabel;
+            var subtitle = RawText(meta, 13);
+            subtitle.Opacity = .72;
+            subtitle.Margin = new Thickness(0);
+            titleStack.Children.Add(subtitle);
+        }
+        else if (data.AchievementsTotal == 0)
+        {
+            var empty = RawText(LocalizationService.TranslateKey("ProfileAchievementsEmptyMost"), 14);
+            empty.Opacity = .72;
+            empty.Margin = new Thickness(0, 2, 0, 0);
+            titleStack.Children.Add(empty);
+        }
+        Grid.SetColumn(titleStack, 0);
+        header.Children.Add(titleStack);
+
+        var statsStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12, 0, 0, 0) };
+        var percentText = RawText($"{data.OverallAchievementPercent}%", 24);
+        percentText.FontWeight = FontWeights.SemiBold;
+        percentText.HorizontalAlignment = HorizontalAlignment.Right;
+        percentText.Margin = new Thickness(0);
+        var countText = RawText(data.AchievementsTotal == 0
+            ? data.AchievementsUnlocked.ToString("N0", culture)
+            : data.AchievementCountLabel, 13);
+        countText.Opacity = .72;
+        countText.HorizontalAlignment = HorizontalAlignment.Right;
+        countText.Margin = new Thickness(0, 1, 0, 0);
+        statsStack.Children.Add(percentText);
+        statsStack.Children.Add(countText);
+        Grid.SetColumn(statsStack, 1);
+        header.Children.Add(statsStack);
+        summary.Children.Add(header);
+
+        summary.Children.Add(CreateProfileProgressBar(data.OverallAchievementRatio, height: 10, new Thickness(0, 8, 0, 12)));
+
+        var trophies = new UniformGrid { Columns = sideBySide ? 4 : 2, Margin = new Thickness(0, 2, 0, 4) };
+        var trophyRows = new (string Grade, int Unlocked, int Total)[]
+        {
+            ("Platinum", data.AchievementsHundredPercentGames, data.GamesWithAchievementsCount),
+            ("Gold", data.TrophyGoldUnlocked, data.TrophyGoldTotal),
+            ("Silver", data.TrophySilverUnlocked, data.TrophySilverTotal),
+            ("Bronze", data.TrophyBronzeUnlocked, data.TrophyBronzeTotal)
+        };
+        foreach (var (grade, unlocked, total) in trophyRows)
+        {
+            var cell = new DockPanel { Margin = new Thickness(0, 2, 12, 6) };
+            var icon = ControllerIcons.Create("Logros", 22);
+            icon.Stroke = TrophyBrush(grade);
+            icon.Margin = new Thickness(0, 2, 8, 0);
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(icon, Dock.Left);
+            cell.Children.Add(icon);
+            var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var valueText = RawText($"{unlocked:N0} / {total:N0}", 17);
+            valueText.FontWeight = FontWeights.SemiBold;
+            valueText.Margin = new Thickness(0);
+            var gradeLabel = RawText(ConsoleTrophies.GradeLabel(grade), 13);
+            gradeLabel.Opacity = .72;
+            gradeLabel.Margin = new Thickness(0, 1, 0, 0);
+            labels.Children.Add(valueText);
+            labels.Children.Add(gradeLabel);
+            cell.Children.Add(labels);
+            AutomationProperties.SetName(cell, $"{ConsoleTrophies.GradeLabel(grade)} {unlocked:N0} / {total:N0}");
+            trophies.Children.Add(cell);
+        }
+        summary.Children.Add(trophies);
+        AddSectionCard(panel, summary, LocalizationService.Translate("Logros"));
+
+        if (sideBySide)
+        {
+            var feed = new Grid { Margin = new Thickness(0, 0, 0, 5) };
+            feed.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            feed.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var recentCard = AddProfileAchievementFeed(feed, LocalizationService.Translate("Logros recientes"),
+                data.RecentAchievements, LocalizationService.Translate("No hay logros verificados recientes."), rarest: false);
+            var rarestCard = AddProfileAchievementFeed(feed, LocalizationService.TranslateKey("ProfileRarestAchievementsTitle"),
+                data.RarestAchievements, LocalizationService.TranslateKey("ProfileRarestAchievementsEmpty"), rarest: true);
+            Grid.SetColumn(recentCard, 0);
+            Grid.SetColumn(rarestCard, 1);
+            recentCard.Margin = new Thickness(0, 0, 6, 5);
+            rarestCard.Margin = new Thickness(6, 0, 0, 5);
+            panel.Children.Add(feed);
         }
         else
         {
-            foreach (var achievement in data.RecentAchievements.Take(6))
+            AddProfileAchievementFeed(panel, LocalizationService.Translate("Logros recientes"),
+                data.RecentAchievements, LocalizationService.Translate("No hay logros verificados recientes."), rarest: false);
+            AddProfileAchievementFeed(panel, LocalizationService.TranslateKey("ProfileRarestAchievementsTitle"),
+                data.RarestAchievements, LocalizationService.TranslateKey("ProfileRarestAchievementsEmpty"), rarest: true);
+        }
+
+        if (data.TopAchievementGames.Count > 0)
+            AddProfileAchievementGames(panel, data.TopAchievementGames);
+    }
+
+    private Border AddProfileAchievementFeed(Panel panel, string title, IReadOnlyList<AchievementRecentUnlock> items, string emptyMessage, bool rarest)
+    {
+        var section = new StackPanel();
+        var heading = RawText(title, 20);
+        heading.Margin = new Thickness(0, 4, 0, 10);
+        section.Children.Add(heading);
+        if (items.Count == 0)
+        {
+            var empty = RawText(emptyMessage, 15);
+            empty.Opacity = .72;
+            section.Children.Add(empty);
+        }
+        else
+        {
+            foreach (var achievement in items.Take(5))
             {
-                var title = RawText(achievement.AchievementName, 16);
-                title.FontWeight = FontWeights.SemiBold;
-                title.Margin = new Thickness(0, 2, 0, 0);
-                var game = RawText(achievement.GameTitle + " · " + achievement.DetailLabel, 13);
-                game.Opacity = .75;
-                game.Margin = new Thickness(0, 0, 0, 6);
-                section.Children.Add(title);
-                section.Children.Add(game);
+                var grade = ProfileAchievementGrade(achievement.RarityPercent);
                 if (UsesModernConsolePresentation)
                 {
-                    var divider = new Border { Height = 1, Margin = new Thickness(0, 0, 0, 4) };
+                    var divider = new Border { Height = 1, Margin = new Thickness(0, 3, 0, 0) };
                     divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
                     section.Children.Add(divider);
                 }
+
+                var row = new Grid { Margin = new Thickness(0, 2, 0, 2), MinHeight = 46 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var artFrame = new Border
+                {
+                    Width = 40,
+                    Height = 40,
+                    CornerRadius = new CornerRadius(6),
+                    BorderThickness = new Thickness(1),
+                    Margin = new Thickness(0, 0, 10, 0),
+                    ClipToBounds = true,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                artFrame.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
+                if (rarest && grade.Length > 0) artFrame.BorderBrush = TrophyBrush(grade);
+                else artFrame.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+                var artGrid = new Grid();
+                var fallbackIcon = ControllerIcons.Create("Logros", 18);
+                fallbackIcon.Stroke = TrophyBrush(grade);
+                fallbackIcon.HorizontalAlignment = HorizontalAlignment.Center;
+                fallbackIcon.VerticalAlignment = VerticalAlignment.Center;
+                artGrid.Children.Add(fallbackIcon);
+                if (achievement.IconUrl is { } iconUrl
+                    && _images.Convert(iconUrl, typeof(ImageSource), 72, System.Globalization.CultureInfo.CurrentCulture) is ImageSource iconSource)
+                {
+                    artGrid.Children.Add(new Image { Source = iconSource, Stretch = Stretch.UniformToFill });
+                }
+                artFrame.Child = artGrid;
+                Grid.SetColumn(artFrame, 0);
+                row.Children.Add(artFrame);
+
+                var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+                var nameText = RawText(achievement.AchievementName, 15);
+                nameText.FontWeight = FontWeights.SemiBold;
+                nameText.TextWrapping = TextWrapping.NoWrap;
+                nameText.TextTrimming = TextTrimming.CharacterEllipsis;
+                nameText.Margin = new Thickness(0, 0, 0, 2);
+                labels.Children.Add(nameText);
+
+                var metaRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                var storeLogo = CreateThemedStoreLogo(achievement.Provider, 13);
+                if (storeLogo is not null)
+                {
+                    storeLogo.Margin = new Thickness(0, 0, 6, 0);
+                    storeLogo.Opacity = .82;
+                    metaRow.Children.Add(storeLogo);
+                }
+                var detailText = rarest
+                    ? (storeLogo is null ? achievement.GameTitle + " · " + achievement.ProviderLabel : achievement.GameTitle)
+                    : (storeLogo is null
+                        ? achievement.GameTitle + " · " + achievement.DetailLabel
+                        : $"{achievement.GameTitle} · {achievement.UnlockedAtUtc.ToLocalTime():d MMM yyyy}");
+                var metaText = RawText(detailText, 12);
+                metaText.Opacity = .72;
+                metaText.TextWrapping = TextWrapping.NoWrap;
+                metaText.TextTrimming = TextTrimming.CharacterEllipsis;
+                metaText.Margin = new Thickness(0);
+                metaRow.Children.Add(metaText);
+                labels.Children.Add(metaRow);
+                Grid.SetColumn(labels, 1);
+                row.Children.Add(labels);
+
+                if (achievement.HasRarity)
+                {
+                    var badgeHost = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        HorizontalAlignment = HorizontalAlignment.Right
+                    };
+                    if (rarest && grade.Length > 0)
+                    {
+                        var gradeIcon = ControllerIcons.Create("Logros", 15);
+                        gradeIcon.Stroke = TrophyBrush(grade);
+                        gradeIcon.Margin = new Thickness(0, 0, 6, 0);
+                        gradeIcon.VerticalAlignment = VerticalAlignment.Center;
+                        badgeHost.Children.Add(gradeIcon);
+                    }
+                    var badge = new Border
+                    {
+                        CornerRadius = new CornerRadius(5),
+                        Padding = new Thickness(8, 3, 8, 3),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    var badgeText = new TextBlock
+                    {
+                        Text = achievement.RarityLabel,
+                        FontSize = 12,
+                        FontWeight = rarest ? FontWeights.Bold : FontWeights.SemiBold
+                    };
+                    if (rarest)
+                    {
+                        badge.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+                        badgeText.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush");
+                    }
+                    else
+                    {
+                        badge.Background = Brushes.Transparent;
+                        badge.BorderThickness = new Thickness(1);
+                        badge.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+                        badgeText.Opacity = .86;
+                    }
+                    badge.Child = badgeText;
+                    badgeHost.Children.Add(badge);
+                    Grid.SetColumn(badgeHost, 2);
+                    row.Children.Add(badgeHost);
+                }
+
+                var action = new Button
+                {
+                    Content = row,
+                    Background = Brushes.Transparent,
+                    BorderThickness = new Thickness(0),
+                    Padding = new Thickness(4),
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    MinHeight = 50,
+                    FocusVisualStyle = null
+                };
+                ConsoleComponents.StyleButton(action, UsesModernConsolePresentation);
+                action.SetResourceReference(ForegroundProperty, "TextBrush");
+                AutomationProperties.SetName(action, achievement.HasRarity
+                    ? $"{achievement.AchievementName} · {achievement.GameTitle} · {achievement.RarityLabel}"
+                    : $"{achievement.AchievementName} · {achievement.GameTitle}");
+                var targetGameId = achievement.GameId;
+                action.Click += (_, _) => OpenProfileGameById(targetGameId);
+                action.GotKeyboardFocus += (_, _) => { BringConsoleFocusIntoView(action); MoveConsoleFocus(action); };
+                section.Children.Add(action);
             }
         }
-        AddSectionCard(panel, section);
+        return AddSectionCard(panel, section, title);
     }
+
+    private void AddProfileAchievementGames(Panel panel, IReadOnlyList<ProfileAchievementGameSummary> games)
+    {
+        var section = new StackPanel();
+        var title = LocalizationService.TranslateKey("ProfileAchievementsShowcaseTitle");
+        var heading = RawText(title, 20);
+        heading.Margin = new Thickness(0, 4, 0, 10);
+        section.Children.Add(heading);
+        foreach (var entry in games.Take(5))
+        {
+            if (UsesModernConsolePresentation)
+            {
+                var divider = new Border { Height = 1, Margin = new Thickness(0, 3, 0, 0) };
+                divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+                section.Children.Add(divider);
+            }
+            var row = new Grid { Margin = new Thickness(0, 2, 0, 2), MinHeight = 50 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var cover = new Grid { Width = 36, Height = 48, Margin = new Thickness(0, 0, 10, 0), ClipToBounds = true };
+            cover.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
+            cover.Children.Add(new Image
+            {
+                Source = entry.Game.ArtworkSource is { } artwork
+                    ? _images.Convert(artwork, typeof(ImageSource), 120, System.Globalization.CultureInfo.CurrentCulture) as ImageSource
+                    : null,
+                Stretch = Stretch.UniformToFill
+            });
+            Grid.SetColumn(cover, 0);
+            row.Children.Add(cover);
+
+            var middle = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+            var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var storeLogo = CreateThemedStoreLogo(entry.Provider, 13);
+            if (storeLogo is not null)
+            {
+                storeLogo.Margin = new Thickness(0, 0, 6, 0);
+                storeLogo.Opacity = .82;
+                titleRow.Children.Add(storeLogo);
+            }
+            var name = RawText(entry.Game.Title, 15);
+            name.FontWeight = FontWeights.SemiBold;
+            name.TextWrapping = TextWrapping.NoWrap;
+            name.TextTrimming = TextTrimming.CharacterEllipsis;
+            name.Margin = new Thickness(0);
+            titleRow.Children.Add(name);
+            middle.Children.Add(titleRow);
+            middle.Children.Add(CreateProfileProgressBar(entry.CompletionRatio, height: 6, new Thickness(0, 7, 0, 0)));
+            Grid.SetColumn(middle, 1);
+            row.Children.Add(middle);
+
+            var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+            var pct = RawText(entry.PercentLabel, 15);
+            pct.FontWeight = FontWeights.SemiBold;
+            pct.HorizontalAlignment = HorizontalAlignment.Right;
+            pct.Margin = new Thickness(0);
+            var counts = RawText(entry.CountLabel, 12);
+            counts.Opacity = .72;
+            counts.HorizontalAlignment = HorizontalAlignment.Right;
+            counts.Margin = new Thickness(0, 1, 0, 0);
+            right.Children.Add(pct);
+            right.Children.Add(counts);
+            Grid.SetColumn(right, 2);
+            row.Children.Add(right);
+
+            var action = new Button
+            {
+                Content = row,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(4),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                MinHeight = 52,
+                FocusVisualStyle = null
+            };
+            ConsoleComponents.StyleButton(action, UsesModernConsolePresentation);
+            action.SetResourceReference(ForegroundProperty, "TextBrush");
+            AutomationProperties.SetName(action, $"{entry.Game.Title} · {entry.CountLabel} · {entry.PercentLabel}");
+            var targetGame = entry.Game;
+            action.Click += (_, _) => OpenProfileGame(targetGame);
+            action.GotKeyboardFocus += (_, _) => { BringConsoleFocusIntoView(action); MoveConsoleFocus(action); };
+            section.Children.Add(action);
+        }
+        AddSectionCard(panel, section, title);
+    }
+
+    private static Grid CreateProfileProgressBar(double ratio, double height, Thickness margin)
+    {
+        var clamped = Math.Clamp(ratio, 0d, 1d);
+        var host = new Grid { Height = height, Margin = margin };
+        var track = new Border { CornerRadius = new CornerRadius(height / 2), Opacity = .45 };
+        track.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+        host.Children.Add(track);
+        if (clamped > 0d)
+        {
+            var fillGrid = new Grid();
+            fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.01, clamped), GridUnitType.Star) });
+            fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0d, 1d - clamped), GridUnitType.Star) });
+            var fill = new Border { CornerRadius = new CornerRadius(height / 2) };
+            fill.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+            Grid.SetColumn(fill, 0);
+            fillGrid.Children.Add(fill);
+            host.Children.Add(fillGrid);
+        }
+        return host;
+    }
+
+    private static FrameworkElement? CreateThemedStoreLogo(string provider, double size)
+    {
+        var logo = StoreLogos.Create(provider, size, Brushes.White);
+        if (logo is Viewbox { Child: System.Windows.Shapes.Path path })
+            path.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "TextBrush");
+        return logo;
+    }
+
+    private static string ProfileAchievementGrade(double? rarityPercent) => rarityPercent switch
+    {
+        >= 0 and < 5 => "Gold",
+        >= 5 and < 25 => "Silver",
+        >= 25 and <= 100 => "Bronze",
+        _ => ""
+    };
 
     private Border AddSectionCard(Panel panel, Panel content, string? accessibleName = null)
     {
@@ -605,7 +997,7 @@ public sealed partial class ControllerWindow
 
     private Border ProfileMessage(string message)
     {
-        var text = Text(message, 18);
+        var text = RawText(message, 18);
         text.Margin = new Thickness(0);
         var card = new Border { Child = text, Padding = new Thickness(8, 10, 8, 10), Margin = new Thickness(0, 0, 0, 8) };
         card.Background = Brushes.Transparent;
@@ -660,6 +1052,14 @@ public sealed partial class ControllerWindow
     private async Task ReloadAfterLocalProfileSwitchAsync()
     {
         CancelSteamTrailerPreview(stopAnyTrailer: true);
+        ++_generation;
+        _refreshing = false;
+        _preparedLibraries.Clear();
+        InvalidateHome();
+        _homeLogos.Clear();
+        _homeMediaSteamIds.Clear();
+        _homePromotionalBackgrounds.Clear();
+        _homeChosenCopies.Clear();
         _focusedGame = null;
         _detail = null;
         _achievementPage = false;
@@ -673,6 +1073,7 @@ public sealed partial class ControllerWindow
         _vm.SelectedGame = null;
         await AppearancePaletteService.LoadAsync(_store);
         _partial = await _store.GetPreferenceAsync("controller.partial") != "false";
+        _libraryCompatibleOnly = await _store.GetPreferenceAsync(LibraryCompatibleOnlyPreferenceKey) == "true";
         _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
         await LoadNotificationPreferencesAsync();
         _accessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);

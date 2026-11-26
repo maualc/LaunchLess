@@ -31,6 +31,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     public event Action<string>? Notice;
     public event Action? PageCompleted;
     public event Action<bool>? TextFieldFocusChanged;
+    public event Action? TextFieldTyping;
     public bool Failed { get; private set; }
     public bool Loading { get; private set; }
     public bool IsDisposed => _disposed;
@@ -64,6 +65,8 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     public StorefrontWebViewHost(StorefrontSessionManager sessions, string provider, string profile)
     {
         _sessions = sessions; Store = StorefrontDefinition.Get(provider); ProfileId = profile;
+        FocusVisualStyle = null;
+        View.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
         _profileLease = WebProfileLifetime.AcquirePath(_sessions.GetProfilePath(provider, profile));
         Children.Add(View);
     }
@@ -193,8 +196,11 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
             var value = e.TryGetWebMessageAsString();
             if (value.Length > 128) return;
             using var json = JsonDocument.Parse(value);
-            if (json.RootElement.TryGetProperty("type", out var type) && type.GetString() == "textFieldFocus"
-                && json.RootElement.TryGetProperty("value", out var editable) && editable.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            if (!json.RootElement.TryGetProperty("type", out var messageType)) return;
+            var type = messageType.GetString();
+            if (type == "textFieldTyping") TextFieldTyping?.Invoke();
+            else if (type == "textFieldFocus" && json.RootElement.TryGetProperty("value", out var editable)
+                && editable.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 TextFieldFocusChanged?.Invoke(editable.GetBoolean());
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException) { }
@@ -211,6 +217,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
         try
         {
             view = new WebView2CompositionControl();
+            view.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
             var popup = view;
             var panel = new Grid(); panel.SetResourceReference(BackgroundProperty, "CanvasBrush");
             panel.RowDefinitions.Add(new() { Height = GridLength.Auto }); panel.RowDefinitions.Add(new());
@@ -290,6 +297,6 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
         _disposed = true; _readyCore = null; _lifetime.Cancel();
         foreach (var popup in _popups) { popup.Window.Close(); popup.View.Dispose(); }
         _popups.Clear(); View.Dispose(); Children.Clear(); _profileLease.Dispose(); _lifetime.Dispose();
-        Changed = null; Notice = null; PageCompleted = null; TextFieldFocusChanged = null;
+        Changed = null; Notice = null; PageCompleted = null; TextFieldFocusChanged = null; TextFieldTyping = null;
     }
 }

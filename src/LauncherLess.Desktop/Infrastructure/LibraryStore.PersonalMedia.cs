@@ -240,9 +240,10 @@ public sealed partial class LibraryStore
     }
 
     public async Task CompletePersonalMediaScanAsync(long folderId, string rootPath, DateTimeOffset scanStartedAtUtc,
-        bool complete, bool rootMissing, CancellationToken ct = default)
+        bool complete, bool rootMissing, CancellationToken ct = default, bool removeDeletedClips = false)
     {
         var root = NormalizeCatalogPath(rootPath);
+        var prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
         var stamp = scanStartedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
         var status = rootMissing ? "Missing" : complete ? "Ready" : "Partial";
         await using var connection = await OpenAsync(ct);
@@ -266,18 +267,61 @@ public sealed partial class LibraryStore
             missing.CommandText = """
                 UPDATE MediaAssets SET Availability='Missing'
                 WHERE Kind IN ('PersonalScreenshot','PersonalClip') AND LocalPath IS NOT NULL
-                  AND (LocalPath=$root OR (substr(LocalPath,1,length($root))=$root AND substr(LocalPath,length($root)+1,1) IN ('\','/')))
+                  AND substr(LocalPath,1,length($prefix))=$prefix COLLATE NOCASE
                   AND ($missing=1 OR LastSeenAtUtc IS NULL OR LastSeenAtUtc<$scanStarted);
                 """;
-            missing.Parameters.AddWithValue("$root", root); missing.Parameters.AddWithValue("$missing", rootMissing ? 1 : 0); missing.Parameters.AddWithValue("$scanStarted", stamp);
+            missing.Parameters.AddWithValue("$prefix", prefix); missing.Parameters.AddWithValue("$missing", rootMissing ? 1 : 0); missing.Parameters.AddWithValue("$scanStarted", stamp);
             await missing.ExecuteNonQueryAsync(ct);
         }
+        if (complete && !rootMissing && removeDeletedClips && Directory.Exists(root))
+            await RemoveDeletedPersonalClipsAsync(connection, tx, root, prefix, ct);
         await using var folder = connection.CreateCommand(); folder.Transaction = tx;
         folder.CommandText = "UPDATE MediaWatchedFolders SET LastScannedAtUtc=$at,LastScanStatus=$status WHERE Id=$id;";
         folder.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
         folder.Parameters.AddWithValue("$status", status); folder.Parameters.AddWithValue("$id", folderId);
         await folder.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);
+    }
+
+    private static async Task RemoveDeletedPersonalClipsAsync(SqliteConnection connection, SqliteTransaction tx,
+        string root, string prefix, CancellationToken ct)
+    {
+        // An unseen file may be excluded or inaccessible. Only prune clips confirmed absent.
+        var deletedIds = new List<string>();
+        await using (var candidates = connection.CreateCommand())
+        {
+            candidates.Transaction = tx;
+            candidates.CommandText = """
+                SELECT Id, LocalPath FROM MediaAssets
+                WHERE Kind='PersonalClip' AND StorageKind='ExternalReference' AND Availability='Missing'
+                  AND substr(LocalPath,1,length($prefix))=$prefix COLLATE NOCASE;
+                """;
+            candidates.Parameters.AddWithValue("$prefix", prefix);
+            await using var reader = await candidates.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                try { _ = File.GetAttributes(reader.GetString(1)); }
+                catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    deletedIds.Add(reader.GetString(0));
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+            }
+        }
+        if (deletedIds.Count == 0 || !Directory.Exists(root)) return;
+
+        await using var remove = connection.CreateCommand();
+        remove.Transaction = tx;
+        remove.CommandText = """
+            DELETE FROM GameMediaLinks WHERE AssetId=$id;
+            DELETE FROM MediaAssets WHERE Id=$id;
+            """;
+        var id = remove.Parameters.AddWithValue("$id", "");
+        foreach (var deletedId in deletedIds)
+        {
+            id.Value = deletedId;
+            await remove.ExecuteNonQueryAsync(ct);
+        }
     }
 
     public async Task AssociatePersonalMediaAsync(string assetId, long? gameId, long? gameCopyId = null, CancellationToken ct = default)

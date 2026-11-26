@@ -124,12 +124,19 @@ internal static partial class Program
         var settingsCategories = (System.Windows.Controls.ListBox)window.FindName("SettingsCategoryList");
         settingsCategories.SelectedItem = settingsCategories.Items.OfType<System.Windows.Controls.ListBoxItem>()
             .Single(item => Equals(item.Tag, "media"));
-        var imageMode = (System.Windows.Controls.ComboBox)window.FindName("MediaImageNetworkModeCombo");
-        var trailerMode = (System.Windows.Controls.ComboBox)window.FindName("MediaTrailerNetworkModeCombo");
-        var musicMode = (System.Windows.Controls.ComboBox)window.FindName("MediaMusicNetworkModeCombo");
-        var imageStreaming = (System.Windows.Controls.CheckBox)window.FindName("MediaImageStreamingToggle");
-        var trailerPersistent = (System.Windows.Controls.CheckBox)window.FindName("MediaTrailerPersistentToggle");
-        var pauseHeavy = (System.Windows.Controls.CheckBox)window.FindName("MediaPauseHeavyDuringGameToggle");
+        Check(window.FindName("MediaImageNetworkModeCombo") is null
+            && window.FindName("MediaTrailerNetworkModeCombo") is null
+            && window.FindName("MediaMusicNetworkModeCombo") is null
+            && window.FindName("MediaPauseHeavyDuringGameToggle") is null,
+            "La página de medios omite los controles innecesarios de red y música");
+        var defaultMediaPolicy = await vm.MediaPolicy.LoadAsync();
+        Check(defaultMediaPolicy.Images.NetworkMode == MediaNetworkMode.OnSelection
+            && defaultMediaPolicy.Images.AllowPersistentDownloads
+            && defaultMediaPolicy.Trailers.NetworkMode == MediaNetworkMode.OnSelection
+            && defaultMediaPolicy.Trailers.AllowStreaming
+            && defaultMediaPolicy.Trailers.AllowPersistentDownloads
+            && defaultMediaPolicy.PauseHeavyWorkWhileGameRuns,
+            "Imágenes y tráilers quedan habilitados de base con pausa automática durante el juego");
         var mediaUsage = (System.Windows.Controls.TextBlock)window.FindName("MediaStorageUsageText");
         var mediaJobsEmpty = (System.Windows.Controls.TextBlock)window.FindName("MediaJobsEmptyText");
         foreach (var (language, width, height) in new[] { ("en-US", 1080, 700), ("es-ES", 1440, 900) })
@@ -151,11 +158,6 @@ internal static partial class Program
                 && !mediaUsage.Text.Contains("Calculando", StringComparison.OrdinalIgnoreCase)
                 && mediaJobsEmpty.IsVisible && mediaJobsEmpty.Text.Length > 0,
                 "La página de medios muestra el almacenamiento y la cola vacía en " + language);
-            Check(imageMode.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: "OnSelection" }
-                && trailerMode.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: "OnSelection" }
-                && musicMode.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: "OnSelection" }
-                && imageStreaming.IsChecked == true && trailerPersistent.IsChecked == false && pauseHeavy.IsChecked == true,
-                "Los permisos multimedia empiezan en selección con streaming y conservan la pausa de trabajo pesado en " + language);
             var mediaImage = new System.Windows.Media.Imaging.RenderTargetBitmap((int)((FrameworkElement)window.Content).ActualWidth,
                 (int)((FrameworkElement)window.Content).ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
             mediaImage.Render((FrameworkElement)window.Content);
@@ -270,6 +272,8 @@ internal static partial class Program
         var volume = (Slider)window.FindName("AudioMusicVolumeSlider");
         var mute = (ToggleButton)window.FindName("AudioMuteButton");
         var video = (Border)window.FindName("AudioExternalVideoPanel");
+        var shuffle = (ToggleButton)window.FindName("AudioShuffleButton");
+        var queue = (ListBox)window.FindName("AudioQueueList");
         var keyboardFocus = (Style)window.FindResource("KeyboardFocus");
         var systemFocus = (Style)window.FindResource(SystemParameters.FocusVisualStyleKey);
         var focusTemplate = (ControlTemplate)keyboardFocus.Setters.OfType<Setter>().Single(setter => setter.Property == Control.TemplateProperty).Value;
@@ -291,15 +295,39 @@ internal static partial class Program
         panel.UpdateLayout();
         Check(popup.IsOpen && Equals(opener.Foreground, accent) && play.IsKeyboardFocused && video.Visibility == Visibility.Collapsed,
             "Al abrir música se enfoca reproducir y se ocultan los controles de vídeo inactivos");
-        ButtonBase[] actions = [opener, (Button)window.FindName("AudioPreviousButton"), play, next, stop, mute, (Button)video.Child];
+        ButtonBase[] actions = [(Button)window.FindName("AudioPreviousButton"), play, next, stop, mute, (Button)video.Child];
         Check(actions.All(action => action.Content is System.Windows.Shapes.Path { Data: not null } && action.ToolTip is null
             && !string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(action))),
             "Las acciones de música solo muestran iconos y conservan sus nombres accesibles");
+        Check(opener.Content is Grid && Math.Abs(panel.ActualWidth - 425) < 1 && Math.Abs(panel.ActualHeight - 260) < 1
+            && queue.TranslatePoint(new Point(), panel).Y > stop.TranslatePoint(new Point(), panel).Y
+            && shuffle.Content is System.Windows.Shapes.Path
+            && shuffle.IsEnabled == vm.Audio.CanShuffle,
+            "The music panel shows the equalizer host, shuffle and a queue below the controls");
+        var equalizer = (StackPanel)window.FindName("AudioEqualizer");
+        var note = (FrameworkElement)window.FindName("AudioNoteIcon");
+        var vinyl = (FrameworkElement)window.FindName("AudioVinyl");
+        var playing = vm.Audio.GetType().GetProperty(nameof(vm.Audio.IsPlaying))!;
+        playing.SetValue(vm.Audio, true);
+        Check(equalizer.IsVisible && note.Visibility == Visibility.Collapsed
+            && ((System.Windows.Media.RotateTransform)vinyl.RenderTransform).HasAnimatedProperties == SystemParameters.ClientAreaAnimation,
+            "Playback switches the toolbar icon to an equalizer and rotates the record if motion is enabled");
+        playing.SetValue(vm.Audio, false);
+        Check(equalizer.Visibility == Visibility.Collapsed && note.IsVisible
+            && !((System.Windows.Media.RotateTransform)vinyl.RenderTransform).HasAnimatedProperties,
+            "Pausing restores the note and stops the record");
         Check(stop.TranslatePoint(new Point(), panel).Y == play.TranslatePoint(new Point(), panel).Y,
             "Detener y reproducir están en la misma fila");
         Check(play.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)) && next.IsKeyboardFocused,
             "Tab recorre los controles de música");
 
+        var seek = (Slider)window.FindName("AudioSeekSlider");
+        var elapsed = (TextBlock)window.FindName("AudioElapsedText");
+        var duration = (TextBlock)window.FindName("AudioDurationText");
+        Check(!seek.IsEnabled && elapsed.Text == "0:00" && duration.Text == "--:--",
+            "La barra indica que aun no hay una duracion disponible");
+        Check(volume.LayoutTransform is System.Windows.Media.RotateTransform { Angle: -90 } && !volume.Focusable,
+            "El volumen se despliega en vertical y el foco de teclado permanece en el boton de silencio");
         var originalVolume = vm.Audio.MusicVolume;
         volume.Value = 55;
         Check(vm.Audio.MusicVolume == 55, "El control integrado aplica los cambios de volumen");

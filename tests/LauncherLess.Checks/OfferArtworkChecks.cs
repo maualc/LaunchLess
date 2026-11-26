@@ -22,14 +22,20 @@ internal static partial class Program
                 ExpectedOrientation = OfferArtworkOrientation.Landscape,
                 AllowUpscaling = true
             };
+            var loadCount = 0;
+            image.ImageLoaded += (_, _) => loadCount++;
             image.Sources = new[] { fifth };
             Check(image.Source is BitmapImage { IsFrozen: true } && image.HasLoadedImage,
                 "Local frozen artwork loads without subscribing to mutable download events");
             var fifthBitmap = image.Source;
+            image.Sources = new[] { fifth, sixth };
+            Check(ReferenceEquals(image.Source, fifthBitmap) && loadCount == 1 && !image.AreSourcesExhausted,
+                "Adding a fallback keeps the loaded landscape banner in place");
             image.Sources = new[] { missing };
-            Check(image.Source is null && !image.HasLoadedImage, "Missing sixth artwork clears the fifth image and loaded state");
+            Check(image.Source is null && !image.HasLoadedImage && image.AreSourcesExhausted,
+                "Missing sixth artwork clears the fifth image and marks the sources exhausted");
             image.Sources = new[] { missing, portrait, sixth };
-            Check(image.Source is BitmapImage && !ReferenceEquals(image.Source, fifthBitmap) && image.HasLoadedImage,
+            Check(image.Source is BitmapImage && !ReferenceEquals(image.Source, fifthBitmap) && image.HasLoadedImage && !image.AreSourcesExhausted,
                 "Missing and portrait candidates are skipped before loading sixth landscape artwork");
             var sixthBitmap = image.Source;
             for (var index = 0; index < 10; index++)
@@ -63,6 +69,61 @@ internal static partial class Program
             backdrop.Sources = new[] { thumbnail };
             Check(!backdrop.HasLoadedImage && backdrop.Source is null,
                 "A low-resolution header cannot be enlarged into a background or retain the previous panorama");
+
+            // Adjacent page artwork preloader: preloads through the shared converter, resolves fallbacks, and bounds its window.
+            var preloader = new OfferPageArtworkPreloader(converter);
+            var page1Art = new[] { fifth };
+            var page2Art = new[] { missing, sixth };
+            var page3Art = new[] { panorama };
+
+            preloader.UpdateTargets(
+            [
+                new OfferArtworkPreloadTarget(page1Art, 640),
+                new OfferArtworkPreloadTarget(page2Art, 640)
+            ]);
+            Check(preloader.ActiveEntryCount == 2
+                && preloader.HasLoadedTarget(page1Art, 640)
+                && preloader.HasLoadedTarget(page2Art, 640),
+                "Preloader loads current and next page artwork and skips missing primary sources to preload working fallbacks");
+
+            var pinnedPage2 = preloader.GetPinnedBitmap(page2Art, 640);
+            var cardImage = new OfferArtworkImage
+            {
+                SourceConverter = converter,
+                DecodePixelWidth = 640,
+                AllowUpscaling = true
+            };
+            cardImage.Sources = page2Art;
+            Check(pinnedPage2 is not null && ReferenceEquals(cardImage.Source, pinnedPage2) && cardImage.HasLoadedImage,
+                "Switching to the preloaded next page reuses the exact cached BitmapImage synchronously");
+
+            // Moving forward to page 2 keeps page 1 (previous) and page 2 (current) and preloads page 3 (next).
+            preloader.UpdateTargets(
+            [
+                new OfferArtworkPreloadTarget(page2Art, 640),
+                new OfferArtworkPreloadTarget(page3Art, 640),
+                new OfferArtworkPreloadTarget(page1Art, 640)
+            ]);
+            Check(preloader.ActiveEntryCount == 3
+                && preloader.HasLoadedTarget(page1Art, 640)
+                && preloader.HasLoadedTarget(page2Art, 640)
+                && preloader.HasLoadedTarget(page3Art, 640),
+                "Moving to a middle page keeps previous and current pages pinned and preloads the next page");
+
+            // Moving to page 3 drops page 1 outside the previous/current/next window.
+            preloader.UpdateTargets(
+            [
+                new OfferArtworkPreloadTarget(page3Art, 640),
+                new OfferArtworkPreloadTarget(page2Art, 640)
+            ]);
+            Check(preloader.ActiveEntryCount == 2
+                && !preloader.HasLoadedTarget(page1Art, 640)
+                && preloader.HasLoadedTarget(page2Art, 640)
+                && preloader.HasLoadedTarget(page3Art, 640),
+                "Pages outside the previous/current/next window are released cleanly");
+
+            preloader.Clear();
+            Check(preloader.ActiveEntryCount == 0, "Clearing the preloader releases all pinned artwork entries");
 
             string CreateArtwork(string name, int width, int height, Color color)
             {

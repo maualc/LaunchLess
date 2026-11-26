@@ -19,8 +19,11 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".aac", ".flac", ".m4a", ".mid", ".midi", ".mp3", ".wav", ".wma" };
     private const string TracksPreference = "audio.music.tracks";
+    private const string TrackDisplayNamesPreference = "audio.music.trackNames";
     private const string GameTracksPreference = "audio.music.gameTracks";
     private const string MusicVolumePreference = "audio.music.volume";
+    private const string ShufflePreference = "audio.music.shuffle";
+    private const string OnlineArtworkPreference = "audio.music.onlineArtwork";
     private const string MusicMutedPreference = "audio.music.muted";
     private const string DesktopPauseOnFocusPreference = "audio.music.desktop.pauseOnFocusLoss";
     private const string ConsolePauseOnFocusPreference = "audio.music.pauseOnFocusLoss";
@@ -32,11 +35,14 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     private readonly Dispatcher _dispatcher;
     private readonly AudioPlaybackStateMachine _stateMachine = new();
     private readonly Dictionary<long, string> _gameTrackPaths = [];
+    private readonly Dictionary<string, TrackDisplayNamePreference> _trackDisplayNames = new(StringComparer.OrdinalIgnoreCase);
     private MediaPlayer? _player;
     private string? _pendingTrackPath;
     private string? _resumeTrackPath;
     private TimeSpan _resumePosition;
     private TimeSpan _pendingPosition;
+    private string? _pausedTrackPath;
+    private TimeSpan _pausedPosition;
     private long _playbackGeneration;
     private int _profileLoadGeneration;
     private long? _selectedGameId;
@@ -49,6 +55,9 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     public const double DefaultUiSoundVolume = 40;
     private double _uiSoundVolume = DefaultUiSoundVolume;
     private bool _isMuted;
+    private bool _shuffleEnabled;
+    private bool _onlineArtworkEnabled;
+    private readonly MusicShuffleQueue _shuffle = new();
     private bool _isPlaying;
     private bool _desktopPauseOnFocusLoss;
     private bool _consolePauseOnFocusLoss = true;
@@ -105,6 +114,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             if (Equals(_selectedTrack, value)) return;
             _selectedTrack = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedTrack));
             OnPropertyChanged(nameof(CanPlaySelectedTrack));
         }
     }
@@ -124,8 +134,43 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             OnPropertyChanged(nameof(MusicStatus));
         }
     }
+    public bool HasSelectedTrack => SelectedTrack is not null && !SelectedTrack.IsAmbient;
     public bool CanPlaySelectedTrack => SelectedTrack?.IsAvailable == true;
     public bool HasMusicTracks => MusicTracks.Count > 0;
+    public IReadOnlyList<LocalMusicTrack> ActiveQueue => GetActiveQueue();
+    public bool CanShuffle => ActiveQueue.Count > 1;
+
+    public bool ShuffleEnabled
+    {
+        get => _shuffleEnabled;
+        set
+        {
+            if (_shuffleEnabled == value) return;
+            _shuffleEnabled = value;
+            _shuffle.Reset();
+            OnPropertyChanged();
+            _ = SavePreferenceAsync(ShufflePreference, value ? "true" : "false");
+        }
+    }
+
+    public bool OnlineArtworkEnabled
+    {
+        get => _onlineArtworkEnabled;
+        set
+        {
+            if (_onlineArtworkEnabled == value) return;
+            _onlineArtworkEnabled = value;
+            OnPropertyChanged();
+            _ = SavePreferenceAsync(OnlineArtworkPreference, value ? "true" : "false");
+        }
+    }
+
+    private void NotifyQueueChanged()
+    {
+        OnPropertyChanged(nameof(ActiveQueue));
+        OnPropertyChanged(nameof(CanShuffle));
+    }
+
     public bool IsMuted
     {
         get => _isMuted;
@@ -230,6 +275,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         {
             if (_ambientEnabled == value) return;
             _ambientEnabled = value;
+            NotifyQueueChanged();
             OnPropertyChanged();
             _ = SavePreferenceAsync(AmbientEnabledPreference, value ? "true" : "false");
             if (value)
@@ -249,6 +295,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             var option = value ?? AmbientMusicCatalog.Options[0];
             if (Equals(_ambientOption, option)) return;
             _ambientOption = option;
+            NotifyQueueChanged();
             OnPropertyChanged();
             _ = SavePreferenceAsync(AmbientTrackPreference, option.Id);
             ApplyAmbientSelection();
@@ -261,14 +308,16 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         var loadGeneration = Interlocked.Increment(ref _profileLoadGeneration);
         var profileId = await _store.GetActiveLocalProfileIdAsync(cancellationToken);
         var preferences = await _store.GetProfilePreferencesAsync(profileId,
-            [TracksPreference, GameTracksPreference, MusicVolumePreference, MusicMutedPreference,
+            [TracksPreference, TrackDisplayNamesPreference, GameTracksPreference, MusicVolumePreference, MusicMutedPreference,
                 DesktopPauseOnFocusPreference, ConsolePauseOnFocusPreference, UiSoundsEnabledPreference, UiSoundsVolumePreference,
-                AmbientEnabledPreference, AmbientTrackPreference], cancellationToken);
+                AmbientEnabledPreference, AmbientTrackPreference, ShufflePreference, OnlineArtworkPreference], cancellationToken);
         string? Read(string key) => preferences.TryGetValue(key, out var value) ? value : null;
         if (loadGeneration != Volatile.Read(ref _profileLoadGeneration)) return;
         if (!string.Equals(profileId, await _store.GetActiveLocalProfileIdAsync(cancellationToken), StringComparison.Ordinal)) return;
 
-        var tracks = ReadTracks(Read(TracksPreference));
+        var rawTracks = Read(TracksPreference);
+        var trackNames = ReadTrackDisplayNames(Read(TrackDisplayNamesPreference));
+        var tracks = await Task.Run(() => ReadTracks(rawTracks, trackNames), cancellationToken);
         var gameTracks = ReadGameTracks(Read(GameTracksPreference));
         await _dispatcher.InvokeAsync(() =>
         {
@@ -283,11 +332,19 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
                 ClosePlayer();
                 IsPlaying = false;
                 SetCurrentTrack(null);
+                _pausedTrackPath = null;
                 _resumeTrackPath = null;
                 _resumePosition = TimeSpan.Zero;
             }
             _profileId = profileId;
             _hasLoadedProfile = true;
+            _shuffle.Reset();
+            _shuffleEnabled = string.Equals(Read(ShufflePreference), "true", StringComparison.OrdinalIgnoreCase);
+            _onlineArtworkEnabled = string.Equals(Read(OnlineArtworkPreference), "true", StringComparison.OrdinalIgnoreCase);
+            OnPropertyChanged(nameof(ShuffleEnabled));
+            OnPropertyChanged(nameof(OnlineArtworkEnabled));
+            _trackDisplayNames.Clear();
+            foreach (var (path, preference) in trackNames) _trackDisplayNames[path] = preference;
             MusicTracks.Clear();
             foreach (var track in tracks) MusicTracks.Add(track);
             _gameTrackPaths.Clear();
@@ -313,6 +370,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             UpdateFocusInterruption();
             if (profileChanged && keepPlaying) PlaySelectedGameOrPlaylist(continuePlaying: true);
             TryAutoStartAmbient();
+            NotifyQueueChanged();
         }, DispatcherPriority.DataBind, cancellationToken);
     }
 
@@ -320,30 +378,82 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     {
         ArgumentNullException.ThrowIfNull(paths);
         var incoming = paths.Select(path => NormalizeTrackPath(path)).Where(path => path is not null).Cast<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (incoming.Length == 0) return;
+
+        var prepared = await Task.Run(() =>
+            incoming.Select(path => CreateTrack(path, null)).ToArray(), cancellationToken);
+
         await _dispatcher.InvokeAsync(() =>
         {
-            foreach (var path in incoming)
+            foreach (var track in prepared)
             {
-                if (MusicTracks.Any(track => PathsEqual(track.Path, path))) continue;
+                if (MusicTracks.Any(existing => PathsEqual(existing.Path, track.Path))) continue;
                 if (MusicTracks.Count >= MaximumMusicTracks) break;
-                var track = CreateTrack(path);
-                MusicTracks.Add(track);
-                SelectedTrack ??= track;
+                var effectiveTrack = _trackDisplayNames.TryGetValue(track.Path, out var saved)
+                    ? ApplyDisplayNamePreference(track, saved.Mode, saved.CustomTitle)
+                    : track;
+                MusicTracks.Add(effectiveTrack);
+                SelectedTrack ??= effectiveTrack;
             }
             OnPropertyChanged(nameof(HasMusicTracks));
             if (CurrentTrack is null) SetCurrentTrack(SelectedTrack);
+            NotifyQueueChanged();
         }, DispatcherPriority.DataBind, cancellationToken);
         await SaveTracksAsync(cancellationToken);
+    }
+
+    public async Task<LocalMusicTrack?> UpdateTrackDisplayNameAsync(
+        LocalMusicTrack? track,
+        MusicTrackDisplayNameMode mode,
+        string? customTitle = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (track is null || track.IsAmbient) return null;
+        var normalizedCustom = MusicTrackTitleCleaner.NormalizeCustomTitle(customTitle);
+        if (mode == MusicTrackDisplayNameMode.Custom && normalizedCustom is null) return null;
+
+        LocalMusicTrack? updated = null;
+        await _dispatcher.InvokeAsync(() =>
+        {
+            var index = -1;
+            for (var i = 0; i < MusicTracks.Count; i++)
+            {
+                if (PathsEqual(MusicTracks[i].Path, track.Path)) { index = i; break; }
+            }
+            if (index < 0) return;
+
+            var existing = MusicTracks[index];
+            var nextCustom = mode == MusicTrackDisplayNameMode.Custom ? normalizedCustom : existing.CustomTitle;
+            updated = ApplyDisplayNamePreference(existing, mode, nextCustom);
+            if (mode == MusicTrackDisplayNameMode.Clean && nextCustom is null)
+                _trackDisplayNames.Remove(existing.Path);
+            else
+                _trackDisplayNames[existing.Path] = new TrackDisplayNamePreference(mode, nextCustom);
+
+            var wasSelected = SelectedTrack is not null && PathsEqual(SelectedTrack.Path, existing.Path);
+            var wasCurrent = CurrentTrack is not null && PathsEqual(CurrentTrack.Path, existing.Path);
+            MusicTracks[index] = updated;
+            if (wasSelected) SelectedTrack = updated;
+            if (wasCurrent) SetCurrentTrack(updated);
+            else OnPropertyChanged(nameof(SelectedGameMusicLabel));
+            NotifyQueueChanged();
+        }, DispatcherPriority.DataBind, cancellationToken);
+
+        if (updated is not null)
+            await SaveTrackDisplayNamesAsync(cancellationToken);
+        return updated;
     }
 
     public async Task RemoveMusicTrackAsync(LocalMusicTrack? track, CancellationToken cancellationToken = default)
     {
         if (track is null) return;
+        var removedDisplayName = false;
         await _dispatcher.InvokeAsync(() =>
         {
             var wasCurrent = CurrentTrack is not null && PathsEqual(CurrentTrack.Path, track.Path);
             var wasSelected = SelectedTrack is not null && PathsEqual(SelectedTrack.Path, track.Path);
             MusicTracks.Remove(track);
+            removedDisplayName = _trackDisplayNames.Remove(track.Path);
             foreach (var key in _gameTrackPaths.Where(pair => PathsEqual(pair.Value, track.Path)).Select(pair => pair.Key).ToArray())
                 _gameTrackPaths.Remove(key);
             if (wasSelected) SelectedTrack = MusicTracks.FirstOrDefault();
@@ -359,8 +469,10 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             OnPropertyChanged(nameof(HasMusicTracks));
             OnPropertyChanged(nameof(SelectedGameMusicLabel));
             OnPropertyChanged(nameof(HasSelectedGameTrack));
+            NotifyQueueChanged();
         }, DispatcherPriority.DataBind, cancellationToken);
         await SaveTracksAsync(cancellationToken);
+        if (removedDisplayName) await SaveTrackDisplayNamesAsync(cancellationToken);
         await SaveGameTracksAsync(cancellationToken);
     }
 
@@ -370,13 +482,34 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         else PlayByUser();
     }
 
-    public void PlayByUser()
+    public void PlayByUser(bool resumePaused = true)
     {
         _userSilencedMusic = false;
         _stateMachine.CancelAutomaticResume();
         if (IsFocusBlocked() || _stateMachine.IsInterrupted)
         {
             SetStatus("AudioPausedUntilReturn");
+            return;
+        }
+        if (resumePaused && _pausedTrackPath is { } path
+            && GetActiveQueue().FirstOrDefault(track => PathsEqual(track.Path, path)) is { } pausedTrack)
+        {
+            if (_player is { Source: { IsFile: true } source } player && PathsEqual(source.LocalPath, path)
+                && GetPlaybackProgress().Duration > TimeSpan.Zero)
+            {
+                try
+                {
+                    player.Play();
+                    _pausedTrackPath = null;
+                    IsPlaying = true;
+                    SetStatus("AudioMusicPlaying");
+                    if (pausedTrack.IsAmbient) StartLoopWatch();
+                    return;
+                }
+                catch (InvalidOperationException) { }
+            }
+
+            OpenTrack(pausedTrack, _pausedPosition, play: true);
             return;
         }
         if (SelectedTrack?.IsAvailable == true && (_selectedGameId is null || !_gameTrackPaths.ContainsKey(_selectedGameId.Value)))
@@ -389,6 +522,12 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         _userSilencedMusic = true;
         _ambientAutoStartPending = false;
         _stateMachine.CancelAutomaticResume();
+        if (_player is not null && CurrentTrack is { } track)
+        {
+            _pausedTrackPath = track.Path;
+            var position = CurrentPosition;
+            _pausedPosition = position > TimeSpan.Zero ? position : _pendingPosition;
+        }
         _playWhenOpened = false;
         CancelLoop();
         if (_player is not null)
@@ -409,6 +548,8 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         CancelLoop();
         try { _player?.Stop(); }
         catch (InvalidOperationException) { }
+        _pausedTrackPath = null;
+        _pendingPosition = TimeSpan.Zero;
         _resumeTrackPath = null;
         _resumePosition = TimeSpan.Zero;
         IsPlaying = false;
@@ -445,6 +586,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     {
         if (_selectedGameId == gameId) return;
         _selectedGameId = gameId;
+        NotifyQueueChanged();
         OnPropertyChanged(nameof(SelectedGameMusicLabel));
         OnPropertyChanged(nameof(HasSelectedGameTrack));
         if (_stateMachine.IsInterrupted)
@@ -460,6 +602,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         var track = CurrentTrack ?? SelectedTrack;
         if (track is null || !MusicTracks.Any(item => PathsEqual(item.Path, track.Path))) return;
         _gameTrackPaths[gameId] = track.Path;
+        NotifyQueueChanged();
         OnPropertyChanged(nameof(SelectedGameMusicLabel));
         OnPropertyChanged(nameof(HasSelectedGameTrack));
         await SaveGameTracksAsync(cancellationToken);
@@ -474,6 +617,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     public async Task ClearGameTrackForSelectedGameAsync(CancellationToken cancellationToken = default)
     {
         if (_selectedGameId is not { } gameId || !_gameTrackPaths.Remove(gameId)) return;
+        NotifyQueueChanged();
         OnPropertyChanged(nameof(SelectedGameMusicLabel));
         OnPropertyChanged(nameof(HasSelectedGameTrack));
         await SaveGameTracksAsync(cancellationToken);
@@ -504,7 +648,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             EndInterruption(AudioInterruptionReason.GameLaunch);
     }
 
-    /// <summary>Console opened: its music and interface sounds may play from now on.</summary>
+    /// <summary>Console opened: desktop music stops cleanly, and Console's own music and interface sounds may play from now on.</summary>
     public void EnterConsole()
     {
         if (!_dispatcher.CheckAccess())
@@ -512,9 +656,30 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             if (!_dispatcher.HasShutdownStarted) _dispatcher.BeginInvoke(new Action(EnterConsole));
             return;
         }
+        var enteringFromDesktop = !_consoleActive;
+        if (enteringFromDesktop) StopDesktopMusicOnConsoleEntry();
         _consoleActive = true;
+        NotifyQueueChanged();
         UpdateFocusInterruption();
         _ = PrepareUiSoundsAsync();
+    }
+
+    private void StopDesktopMusicOnConsoleEntry()
+    {
+        if (!IsPlaying && _player is null && !_playWhenOpened && _pausedTrackPath is null && _resumeTrackPath is null)
+            return;
+        Interlocked.Increment(ref _playbackGeneration);
+        _playWhenOpened = false;
+        _ambientAutoStartPending = false;
+        _stateMachine.CancelAutomaticResume();
+        ClosePlayer();
+        _pausedTrackPath = null;
+        _pendingTrackPath = null;
+        _pendingPosition = TimeSpan.Zero;
+        _resumeTrackPath = null;
+        _resumePosition = TimeSpan.Zero;
+        IsPlaying = false;
+        SetStatus("AudioMusicStopped");
     }
 
     /// <summary>
@@ -692,16 +857,46 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         else if (_selectedGameId is not null || MusicTracks.Count > 0) PlaySelectedGameOrPlaylist(continuePlaying: true);
     }
 
-    private void Skip(int direction)
+    public void PlayQueueTrack(LocalMusicTrack track)
     {
-        if (_stateMachine.IsInterrupted) return;
+        if (_stateMachine.IsInterrupted || IsFocusBlocked()) return;
         var queue = GetActiveQueue();
-        if (queue.Count == 0) { SetStatus("AudioNoAvailableTracks"); return; }
-        var currentIndex = CurrentTrack is null ? -1 : queue.ToList().FindIndex(item => PathsEqual(item.Path, CurrentTrack.Path));
-        var nextIndex = currentIndex < 0 ? 0 : (currentIndex + direction + queue.Count) % queue.Count;
+        var match = queue.FirstOrDefault(item => PathsEqual(item.Path, track.Path));
+        if (match is null) { NotifyQueueChanged(); return; }
+        _userSilencedMusic = false;
         _stateMachine.CancelAutomaticResume();
-        SelectedTrack = queue[nextIndex];
-        OpenTrack(queue[nextIndex], TimeSpan.Zero, play: true);
+        SelectedTrack = match;
+        OpenTrack(match, TimeSpan.Zero, play: true);
+    }
+
+    private void Skip(int direction, bool automatic = false)
+    {
+        if (_stateMachine.IsInterrupted || IsFocusBlocked()) return;
+        var queue = GetActiveQueue();
+        if (queue.Length == 0)
+        {
+            if (automatic) IsPlaying = false;
+            SetStatus(automatic ? "AudioMusicStopped" : "AudioNoAvailableTracks");
+            NotifyQueueChanged();
+            return;
+        }
+
+        LocalMusicTrack next;
+        if (ShuffleEnabled && queue.Length > 1)
+        {
+            var path = _shuffle.Move(queue, CurrentTrack?.Path, direction);
+            if (path is null) return;
+            next = queue.First(item => PathsEqual(item.Path, path));
+        }
+        else
+        {
+            var index = CurrentTrack is null ? -1 : Array.FindIndex(queue, item => PathsEqual(item.Path, CurrentTrack.Path));
+            next = queue[index < 0 ? 0 : (index + direction + queue.Length) % queue.Length];
+        }
+
+        if (!automatic) _stateMachine.CancelAutomaticResume();
+        SelectedTrack = next;
+        OpenTrack(next, TimeSpan.Zero, play: true);
     }
 
     private void PlaySelectedGameOrPlaylist(bool continuePlaying = false)
@@ -721,8 +916,13 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             SetStatus(MusicTracks.Count == 0 ? "AudioNoTracks" : "AudioNoAvailableTracks");
             return;
         }
-        if (continuePlaying && IsPlaying && track == previousTrack && _player is not null) return;
-        if (continuePlaying) OpenTrack(track, track == previousTrack ? previousPosition : TimeSpan.Zero, play: true);
+        var sameTrack = previousTrack is not null && PathsEqual(track.Path, previousTrack.Path);
+        if (continuePlaying && IsPlaying && sameTrack && _player is not null)
+        {
+            SetCurrentTrack(track);
+            return;
+        }
+        if (continuePlaying) OpenTrack(track, sameTrack ? previousPosition : TimeSpan.Zero, play: true);
         else SetCurrentTrack(track);
     }
 
@@ -766,6 +966,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             return;
         }
         _consoleActive = false;
+        NotifyQueueChanged();
         foreach (var player in _uiPlayers.Values)
         {
             try { player.Stop(); } catch (InvalidOperationException) { }
@@ -981,7 +1182,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         SetCurrentTrack(candidate);
     }
 
-    private IReadOnlyList<LocalMusicTrack> GetActiveQueue()
+    private LocalMusicTrack[] GetActiveQueue()
     {
         if (_selectedGameId is { } gameId && _gameTrackPaths.TryGetValue(gameId, out var path)
             && MusicTracks.FirstOrDefault(track => PathsEqual(track.Path, path) && track.IsAvailable) is { } assigned)
@@ -1003,11 +1204,13 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         var queue = GetActiveQueue();
         if (!queue.Any(item => PathsEqual(item.Path, track.Path)) && _selectedGameId is null)
             queue = MusicTracks.Where(item => item.IsAvailable).ToArray();
+        _pausedTrackPath = null;
         var generation = Interlocked.Increment(ref _playbackGeneration);
         EnsurePlayer(generation);
         _playWhenOpened = play;
         _pendingTrackPath = track.Path;
         _pendingPosition = position;
+        if (ShuffleEnabled && queue.Length > 1) _shuffle.Record(queue, CurrentTrack?.Path, track.Path);
         SetCurrentTrack(track);
         _player!.Volume = EffectiveVolume;
         _suppressPlayerEvents = true;
@@ -1023,6 +1226,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             _playWhenOpened = false;
             IsPlaying = false;
             SetStatus("AudioTrackUnavailable");
+            return;
         }
         finally { _suppressPlayerEvents = false; }
         if (play)
@@ -1072,11 +1276,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     {
         if (_disposed || generation != Volatile.Read(ref _playbackGeneration) || _suppressPlayerEvents
             || !ReferenceEquals(sender, _player) || _stateMachine.IsInterrupted) return;
-        var queue = GetActiveQueue();
-        if (queue.Count == 0) { IsPlaying = false; SetStatus("AudioMusicStopped"); return; }
-        var index = CurrentTrack is null ? -1 : queue.ToList().FindIndex(item => PathsEqual(item.Path, CurrentTrack.Path));
-        var next = queue[(index + 1 + queue.Count) % queue.Count];
-        OpenTrack(next, TimeSpan.Zero, play: true);
+        Skip(1, automatic: true);
     }
 
     private void Player_MediaFailed(object? sender, ExceptionEventArgs e, long generation)
@@ -1086,6 +1286,32 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         _playWhenOpened = false;
         IsPlaying = false;
         SetStatus("AudioTrackPlaybackFailed");
+    }
+
+    public (TimeSpan Position, TimeSpan Duration) GetPlaybackProgress()
+    {
+        try
+        {
+            if (_player?.NaturalDuration is { HasTimeSpan: true } duration)
+                return (CurrentPosition, duration.TimeSpan);
+        }
+        catch (InvalidOperationException) { }
+        return (TimeSpan.Zero, TimeSpan.Zero);
+    }
+
+    public void Seek(TimeSpan position)
+    {
+        var (_, duration) = GetPlaybackProgress();
+        if (_stateMachine.IsInterrupted || _player is null || duration <= TimeSpan.Zero) return;
+        var target = TimeSpan.FromTicks(Math.Clamp(position.Ticks, 0, duration.Ticks));
+        try
+        {
+            CancelLoop();
+            _player.Position = target;
+            if (_pausedTrackPath is not null) _pausedPosition = target;
+            if (IsPlaying && CurrentTrack?.IsAmbient == true) StartLoopWatch();
+        }
+        catch (InvalidOperationException) { }
     }
 
     private TimeSpan CurrentPosition
@@ -1100,6 +1326,8 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     private void SetCurrentTrack(LocalMusicTrack? track)
     {
         if (Equals(_currentTrack, track)) return;
+        if (_pausedTrackPath is { } pausedPath && (track is null || !PathsEqual(pausedPath, track.Path)))
+            _pausedTrackPath = null;
         _currentTrack = track;
         OnPropertyChanged(nameof(CurrentTrack));
         OnPropertyChanged(nameof(CurrentTrackLabel));
@@ -1157,6 +1385,14 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         await SaveAudioPreferenceAsync(TracksPreference, JsonSerializer.Serialize(tracks), cancellationToken);
     }
 
+    private async Task SaveTrackDisplayNamesAsync(CancellationToken cancellationToken)
+    {
+        var payload = _trackDisplayNames.ToDictionary(
+            pair => pair.Key,
+            pair => new StoredTrackDisplayName(FormatDisplayNameMode(pair.Value.Mode), pair.Value.CustomTitle));
+        await SaveAudioPreferenceAsync(TrackDisplayNamesPreference, JsonSerializer.Serialize(payload), cancellationToken);
+    }
+
     private async Task SaveGameTracksAsync(CancellationToken cancellationToken)
     {
         var tracks = _gameTrackPaths.ToDictionary(pair => pair.Key.ToString(System.Globalization.CultureInfo.InvariantCulture), pair => pair.Value);
@@ -1205,16 +1441,43 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         await _store.SetProfilePreferenceAsync(profileId, key, value, cancellationToken);
     }
 
-    private static IReadOnlyList<LocalMusicTrack> ReadTracks(string? value)
+    private static IReadOnlyList<LocalMusicTrack> ReadTracks(string? value, IReadOnlyDictionary<string, TrackDisplayNamePreference> displayNames)
     {
         if (string.IsNullOrWhiteSpace(value)) return [];
         try
         {
             var paths = JsonSerializer.Deserialize<string[]>(value) ?? [];
             return paths.Select(path => NormalizeTrackPath(path, requireExists: false)).Where(path => path is not null).Cast<string>()
-                .Distinct(StringComparer.OrdinalIgnoreCase).Take(MaximumMusicTracks).Select(CreateTrack).ToArray();
+                .Distinct(StringComparer.OrdinalIgnoreCase).Take(MaximumMusicTracks)
+                .Select(path => CreateTrack(path, displayNames.TryGetValue(path, out var pref) ? pref : null))
+                .ToArray();
         }
         catch (JsonException) { return []; }
+    }
+
+    private static Dictionary<string, TrackDisplayNamePreference> ReadTrackDisplayNames(string? value)
+    {
+        var result = new Dictionary<string, TrackDisplayNamePreference>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(value)) return result;
+        try
+        {
+            var raw = JsonSerializer.Deserialize<Dictionary<string, StoredTrackDisplayName>>(value);
+            if (raw is null) return result;
+            foreach (var (rawPath, stored) in raw)
+            {
+                if (stored is null) continue;
+                var path = NormalizeTrackPath(rawPath, requireExists: false);
+                if (path is null) continue;
+                var mode = ParseDisplayNameMode(stored.Mode);
+                var customTitle = MusicTrackTitleCleaner.NormalizeCustomTitle(stored.CustomTitle);
+                if (mode == MusicTrackDisplayNameMode.Custom && customTitle is null)
+                    mode = MusicTrackDisplayNameMode.Clean;
+                if (mode == MusicTrackDisplayNameMode.Clean && customTitle is null) continue;
+                result[path] = new TrackDisplayNamePreference(mode, customTitle);
+            }
+        }
+        catch (Exception error) when (error is JsonException or ArgumentException or NotSupportedException) { }
+        return result;
     }
 
     private static Dictionary<long, string> ReadGameTracks(string? value)
@@ -1243,12 +1506,51 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         { return null; }
     }
 
-    private static LocalMusicTrack CreateTrack(string path)
+    private static LocalMusicTrack CreateTrack(string path, TrackDisplayNamePreference? preference)
     {
-        var title = Path.GetFileNameWithoutExtension(path);
-        if (title.Length > 180) title = title[..180];
-        return new LocalMusicTrack(path, title);
+        var fileNameTitle = MusicTrackTitleCleaner.GetFileNameTitle(path);
+        var cleanTitle = MusicTrackTitleCleaner.ResolveCleanTitle(path);
+        var mode = preference?.Mode ?? MusicTrackDisplayNameMode.Clean;
+        var customTitle = MusicTrackTitleCleaner.NormalizeCustomTitle(preference?.CustomTitle);
+        if (mode == MusicTrackDisplayNameMode.Custom && customTitle is null)
+            mode = MusicTrackDisplayNameMode.Clean;
+        var displayTitle = MusicTrackTitleCleaner.ResolveDisplayTitle(mode, cleanTitle, fileNameTitle, customTitle);
+        return new LocalMusicTrack(path, displayTitle, IsAmbient: false, DisplayNameMode: mode,
+            CustomTitle: customTitle, CleanTitle: cleanTitle, FileNameTitle: fileNameTitle);
     }
+
+    private static LocalMusicTrack ApplyDisplayNamePreference(LocalMusicTrack track, MusicTrackDisplayNameMode mode, string? customTitle)
+    {
+        var normalizedCustom = MusicTrackTitleCleaner.NormalizeCustomTitle(customTitle);
+        var effectiveMode = mode == MusicTrackDisplayNameMode.Custom && normalizedCustom is null
+            ? MusicTrackDisplayNameMode.Clean
+            : mode;
+        var cleanTitle = track.ResolvedCleanTitle;
+        var fileNameTitle = track.ResolvedFileNameTitle;
+        var displayTitle = MusicTrackTitleCleaner.ResolveDisplayTitle(effectiveMode, cleanTitle, fileNameTitle, normalizedCustom);
+        return track with
+        {
+            Title = displayTitle,
+            DisplayNameMode = effectiveMode,
+            CustomTitle = normalizedCustom,
+            CleanTitle = cleanTitle,
+            FileNameTitle = fileNameTitle
+        };
+    }
+
+    private static string FormatDisplayNameMode(MusicTrackDisplayNameMode mode) => mode switch
+    {
+        MusicTrackDisplayNameMode.FileName => "fileName",
+        MusicTrackDisplayNameMode.Custom => "custom",
+        _ => "clean"
+    };
+
+    private static MusicTrackDisplayNameMode ParseDisplayNameMode(string? mode) => mode?.Trim().ToLowerInvariant() switch
+    {
+        "filename" or "file" => MusicTrackDisplayNameMode.FileName,
+        "custom" => MusicTrackDisplayNameMode.Custom,
+        _ => MusicTrackDisplayNameMode.Clean
+    };
 
     private static bool PathsEqual(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
@@ -1257,6 +1559,9 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             ? NormalizeVolume(parsed) : fallback;
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+
+    private sealed record TrackDisplayNamePreference(MusicTrackDisplayNameMode Mode, string? CustomTitle);
+    private sealed record StoredTrackDisplayName(string? Mode, string? CustomTitle);
 
     private sealed class InterruptionLease(AudioPlaybackCoordinator owner, AudioInterruptionReason reason) : IDisposable
     {

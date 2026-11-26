@@ -125,20 +125,22 @@ public sealed partial class ControllerWindow
         PreviewTextInput += (_, e) =>
         {
             if (string.IsNullOrEmpty(e.Text)) return;
-            if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag })
+            if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag } newsKeyboard)
             {
+                newsKeyboard.UsePhysicalTyping();
                 TypeNewsAddress(e.Text);
                 e.Handled = true;
                 return;
             }
-            if (_modal is ConsoleVirtualKeyboard { Tag: FriendNicknameKeyboardTag })
+            if (_modal is ConsoleVirtualKeyboard { Tag: FriendNicknameKeyboardTag } nicknameKeyboard)
             {
+                nicknameKeyboard.UsePhysicalTyping();
                 TypeFriendNickname(e.Text);
                 e.Handled = true;
                 return;
             }
             if (!_searchOpen || _searchOverlay is not { } overlay) return;
-            overlay.Type(e.Text); e.Handled = true;
+            overlay.TypeFromKeyboard(e.Text); e.Handled = true;
         };
         _root.PreviewMouseDown += (_, e) =>
         {
@@ -313,7 +315,7 @@ public sealed partial class ControllerWindow
             if (!Current()) return;
             _recentSearches = ParseRecentSearches(recent);
             _searchOverlay?.Refresh();
-            var games = await _library.LoadAsync(_partial, new ControllerFilter("search", ""), _libraryCompatibleOnly);
+            var games = await _library.LoadForConsoleAsync(_partial, new ControllerFilter("search", ""), _libraryCompatibleOnly);
             if (!Current()) return;
             _searchGames = games;
             _searchOverlay?.Refresh();
@@ -445,11 +447,9 @@ public sealed partial class ControllerWindow
 
     private FrameworkElement SearchGameCover(Game game)
     {
-        if (ResolveArtwork(game.ArtworkSource, 280) is { } cover)
-            return new Image { Source = cover, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var title = new TextBlock { Text = game.Title, FontSize = 15, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(10), VerticalAlignment = VerticalAlignment.Center };
         title.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        return title;
+        return new Grid { Children = { title, CreateConsoleCover(280, game) } };
     }
 
     private void OpenSearchedGame(Game game)

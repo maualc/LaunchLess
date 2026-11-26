@@ -76,17 +76,29 @@ public partial class App : Application
         var activeProfileId = await Task.Run(async () =>
         {
             await profiles.InitializeAsync();
-            await profiles.PurgeRemovedProfilesAsync(null);
             return await profiles.GetActiveProfileIdAsync();
+        });
+        _ = Task.Run(async () =>
+        {
+            try { await profiles.PurgeRemovedProfilesAsync(activeProfileId); }
+            catch { }
         });
         var store = await OpenProfileStoreAsync(activeProfileId, CancellationToken.None);
         var launchToTray = e.Args.Any(argument => string.Equals(argument, "--tray", StringComparison.OrdinalIgnoreCase));
         var startConsole = !launchToTray && await store.GetPreferenceAsync("controller.startup") == "true";
+        var localProfiles = await store.GetLocalProfilesAsync();
+        var chooseProfilePreference = string.Equals(await store.GetPreferenceAsync(LibraryStore.ChooseProfileAtStartupPreference), "true", StringComparison.OrdinalIgnoreCase);
+        var chooseProfileAtStartup = ShouldShowProfilePicker(chooseProfilePreference, localProfiles.Count);
+        var directProfile = chooseProfileAtStartup
+            ? null
+            : localProfiles.FirstOrDefault(profile => profile.Id == activeProfileId) ?? localProfiles.FirstOrDefault();
         MainWindow? preparedWindow = null;
-        if (string.Equals(await store.GetPreferenceAsync(LibraryStore.ChooseProfileAtStartupPreference), "true", StringComparison.OrdinalIgnoreCase)
-            && (await store.GetLocalProfilesAsync()).Count > 1)
+        if (ShouldShowStartupLoadingWindow(chooseProfilePreference, localProfiles.Count, launchToTray, startConsole)
+            && (chooseProfileAtStartup || directProfile is not null))
         {
-            var picker = new StartupProfileWindow(store);
+            var reducedMotion = directProfile is not null
+                && string.Equals(await store.GetPreferenceAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
+            var picker = new StartupProfileWindow(store, directProfile: directProfile, reducedMotion: directProfile is not null ? reducedMotion : null);
             picker.PrepareDestinationAsync = async (profileId, cancellationToken) =>
             {
                 var destinationStore = profileId == activeProfileId ? store : await OpenProfileStoreAsync(profileId, cancellationToken);
@@ -105,7 +117,9 @@ public partial class App : Application
                 }
             };
             MainWindow = picker;
-            if (picker.ShowDialog() != true)
+            var accepted = picker.ShowDialog();
+            picker.StartupFailure?.Throw();
+            if (accepted != true)
             {
                 Shutdown();
                 return;
@@ -131,6 +145,12 @@ public partial class App : Application
             else if (startConsole) await window.RevealStartupPresentationAsync(_taskbarCommandCancellation.Token);
         }
     }
+
+    internal static bool ShouldShowProfilePicker(bool chooseProfileAtStartupPreference, int profileCount) =>
+        chooseProfileAtStartupPreference && profileCount > 1;
+
+    internal static bool ShouldShowStartupLoadingWindow(bool chooseProfileAtStartupPreference, int profileCount, bool launchToTray, bool startConsole) =>
+        ShouldShowProfilePicker(chooseProfileAtStartupPreference, profileCount) || (!launchToTray && !startConsole);
 
     internal static async Task PrepareStartupDestinationAsync(MainWindow destination, CancellationToken cancellationToken)
     {

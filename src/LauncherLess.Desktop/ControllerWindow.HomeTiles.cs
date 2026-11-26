@@ -117,6 +117,7 @@ public sealed partial class ControllerWindow
             await _store.SetPreferenceAsync(SurprisePoolPreferenceKey, SurprisePoolSelector.Serialize(pool));
             _surprisePoolSaved = pool;
             _surpriseIdeas = [];
+            if (_homeTilePanelKind == HomeTileKind.Surprise) RefreshHomeTilePanel();
             return true;
         }
         catch (Exception error) { Fail(error); return false; }
@@ -198,22 +199,12 @@ public sealed partial class ControllerWindow
 
     private bool FocusHomeRailSelection()
     {
-        if (_screen != "Inicio" || _detail is not null) return false;
-        if (_focusedHomeTile is { } kind
-            && _homeTiles.FirstOrDefault(tile => Equals(tile.Tag, HomeTileTag(kind))) is { IsEnabled: true, IsVisible: true } selectedTile)
-        {
-            selectedTile.Focus();
-            BringConsoleFocusIntoView(selectedTile);
-            return true;
-        }
-        if (_focusedGame is { } gameId
-            && _covers.FirstOrDefault(cover => cover.Tag is long id && id == gameId && cover.IsEnabled && cover.IsVisible) is { } selectedCover)
-        {
-            selectedCover.Focus();
-            BringConsoleFocusIntoView(selectedCover);
-            return true;
-        }
-        return false;
+        if (!ShowingHome || _homeRailItems.Count == 0) return false;
+        var target = ResolveHomeInitialFocus();
+        if (!target.IsVisible || !target.IsEnabled || !target.Focus()) return false;
+        _bodyScroll.ScrollToTop();
+        BringConsoleFocusIntoView(target);
+        return true;
     }
 
     // Home opens on the first game, or on the tile it was left from (a page of a panel, or the details of one of its games).
@@ -221,7 +212,8 @@ public sealed partial class ControllerWindow
     private Button ResolveHomeInitialFocus()
     {
         if (_focusedHomeTile is { } kind && _homeTiles.FirstOrDefault(tile => Equals(tile.Tag, HomeTileTag(kind))) is { } tile) return tile;
-        return _covers.FirstOrDefault(cover => cover.Tag is long id && id == _focusedGame) ?? _covers[0];
+        return _homeCovers.FirstOrDefault(cover => cover.Tag is long id && id == _focusedGame)
+            ?? _homeCovers.FirstOrDefault() ?? _homeRailItems[0];
     }
 
     private void OpenHomeTile(HomeTileKind kind)
@@ -260,7 +252,6 @@ public sealed partial class ControllerWindow
         return _homeTilePanel;
     }
 
-    // The game that was in focus leaves the page, and nothing about it stays on screen or keeps running for it.
     private void ShowHomeTilePanel(HomeTileKind kind)
     {
         if (_screen != "Inicio" || _detail is not null || _closed) return;
@@ -268,13 +259,8 @@ public sealed partial class ControllerWindow
         _notice.Text = "";
         if (_homeTilePanelKind == kind && _homeTilePanel.Visibility == Visibility.Visible) return;
         ++_previewRequest;
-        _homePreviewStale = true;
-        CancelHomeScreenshots();
         CancelSteamTrailerPreview(stopAnyTrailer: true);
-        _previewArtworkCandidates = [];
-        _previewArtworkCandidateIndex = -1;
-        SetNextPreviewArtwork();
-        _homeInfo.Children.Clear();
+        ShowHomePageBackground(null);
         _homeInfo.Visibility = Visibility.Collapsed;
         if (_homeScreenshotsRoot is not null) _homeScreenshotsRoot.Visibility = Visibility.Collapsed;
 
@@ -303,12 +289,14 @@ public sealed partial class ControllerWindow
         _homeTileCardImages.Clear();
         _homeInfo.Visibility = Visibility.Visible;
         if (_homeScreenshotsRoot is not null) _homeScreenshotsRoot.Visibility = Visibility.Visible;
+        RestoreHomeGameBackground();
     }
 
     // The panel follows what changed under it (a feed read, a game played) while the tile stays in focus.
     private void RefreshHomeTilePanel()
     {
         if (_homeTilePanelKind is not { } kind || _focusedHomeTile != kind || _homeTilePanel.Visibility != Visibility.Visible) return;
+        if (!ShowingHome) { _homeTilePanelKind = null; return; }
         var cardHadFocus = System.Windows.Input.Keyboard.FocusedElement is Button focused && _homeTileCards.Contains(focused);
         _homeTilePanelKind = null;
         ShowHomeTilePanel(kind);

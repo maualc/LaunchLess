@@ -14,6 +14,8 @@ public sealed partial class MainViewModel
     private EpicLibrarySyncService _epicSync = null!;
     private readonly SemaphoreSlim _epicRecentImport = new(1, 1);
     private int _selectedHeroArtworkCandidateIndex;
+    private string? _selectedGameResolvedLogoPath;
+    private bool _selectedGameLogoFailed;
     private CancellationTokenSource? _epicCancellation;
     private bool _isEpicBusy;
     private bool _isEpicConnected;
@@ -39,10 +41,17 @@ public sealed partial class MainViewModel
     public bool IsSteamInstallAction => SelectedGameCopy is { Store: "Steam" } steam
         && GetCopyActionCapability(steam).ActionId == "install.client";
     public bool IsLauncherOpenAction => SelectedGameCopy is { } copy
-        && GetCopyActionCapability(copy).ActionId is "install.managed" or "install.client" or "open.client" or "open.store";
+        && GetCopyActionCapability(copy) is { } capability
+        && (capability.ActionId is "install.managed" or "install.client" or "open.client" or "open.store"
+            || (!copy.IsInstalled && capability.MissingClientStore is not null));
     public string SelectedLaunchLabel => SelectedGameCopy is { } copy
         ? LocalizationService.Translate(GetCopyActionCapability(copy).Label)
         : LocalizationService.Translate("No available copy");
+    public string? SelectedLaunchToolTip => SelectedGameCopy is { } copy
+        && GetCopyActionCapability(copy) is { Available: false } capability
+        && !string.IsNullOrWhiteSpace(capability.Reason)
+        ? LocalizationService.Translate(capability.Reason)
+        : null;
     public string? SelectedHeroArtwork => SelectedGame?.HeroArtworkCandidates.ElementAtOrDefault(_selectedHeroArtworkCandidateIndex);
     public Point SelectedHeroImageRenderOrigin => new(SelectedHeroPresentation.FocusX, SelectedHeroPresentation.FocusY);
     public ScaleTransform SelectedHeroImageScale => new(SelectedHeroPresentation.Zoom, SelectedHeroPresentation.Zoom);
@@ -50,7 +59,27 @@ public sealed partial class MainViewModel
         && string.Equals(SelectedHeroArtwork, SelectedGame.MetadataBackgroundPath, StringComparison.OrdinalIgnoreCase)
             ? SelectedHeroPresentation.Scrim
             : 0;
-    public bool HasSelectedGameLogo => !string.IsNullOrWhiteSpace(SelectedGame?.LogoSource);
+    public string? SelectedGameLogoSource => _selectedGameLogoFailed
+        ? null
+        : SelectedGame?.LogoSource ?? _selectedGameResolvedLogoPath;
+    public bool HasSelectedGameLogo => !string.IsNullOrWhiteSpace(SelectedGameLogoSource);
+
+    public void SetSelectedGameResolvedLogo(long gameId, string? logoPath)
+    {
+        if (SelectedGame?.Id != gameId || string.IsNullOrWhiteSpace(logoPath)) return;
+        if (!string.IsNullOrWhiteSpace(SelectedGame.LogoSource)) return;
+        if (string.Equals(_selectedGameResolvedLogoPath, logoPath, StringComparison.Ordinal) && !_selectedGameLogoFailed) return;
+        _selectedGameResolvedLogoPath = logoPath;
+        _selectedGameLogoFailed = false;
+        NotifySelectedGameLogoChanged();
+    }
+
+    public void MarkSelectedGameLogoFailed()
+    {
+        if (_selectedGameLogoFailed) return;
+        _selectedGameLogoFailed = true;
+        NotifySelectedGameLogoChanged();
+    }
 
     public void AdvanceSelectedHeroArtwork()
     {
@@ -61,13 +90,19 @@ public sealed partial class MainViewModel
         NotifySelectedHeroArtworkChanged();
     }
 
+    private void NotifySelectedGameLogoChanged()
+    {
+        OnPropertyChanged(nameof(SelectedGameLogoSource));
+        OnPropertyChanged(nameof(HasSelectedGameLogo));
+    }
+
     private void NotifySelectedHeroArtworkChanged()
     {
         OnPropertyChanged(nameof(SelectedHeroArtwork));
         OnPropertyChanged(nameof(SelectedHeroImageRenderOrigin));
         OnPropertyChanged(nameof(SelectedHeroImageScale));
         OnPropertyChanged(nameof(SelectedHeroScrimOpacity));
-        OnPropertyChanged(nameof(HasSelectedGameLogo));
+        NotifySelectedGameLogoChanged();
     }
 
     private MetadataImagePresentation SelectedHeroPresentation
@@ -155,8 +190,11 @@ public sealed partial class MainViewModel
         {
             var saved = await _store.GetEpicSessionAsync(cancellationToken);
             if (saved is null) return 0;
-            var games = await Task.Run(() => EpicRecentGamesReader.Read(saved.Value.Account.ExternalId), cancellationToken);
-            return await _store.ApplyEpicRecentGamesAsync(saved.Value.Account.ExternalId, games, cancellationToken);
+            return await Task.Run(() =>
+            {
+                var games = EpicRecentGamesReader.Read(saved.Value.Account.ExternalId);
+                return _store.ApplyEpicRecentGamesAsync(saved.Value.Account.ExternalId, games, cancellationToken);
+            }, cancellationToken);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { return 0; }
         finally { _epicRecentImport.Release(); }

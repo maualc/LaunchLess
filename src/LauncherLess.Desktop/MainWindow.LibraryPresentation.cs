@@ -16,6 +16,7 @@ public partial class MainWindow
 {
     private GameUninstallService? _uninstaller;
     private readonly HashSet<long> _uninstalling = [];
+    private readonly HashSet<long> _deletingGames = [];
     private GameCopy? _pendingUninstall;
     private bool _checkingInstallation;
     private long? _detailGameId;
@@ -24,33 +25,77 @@ public partial class MainWindow
     private void SelectedGameScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (sender is not ScrollViewer scroll || e.Delta == 0) return;
+        var wheelLines = SystemParameters.WheelScrollLines == 0 ? 3 : SystemParameters.WheelScrollLines;
         for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, scroll);)
         {
             if (node is ComboBox { IsDropDownOpen: true }) return;
             if (node is TextBox { AcceptsReturn: true } or Slider) return;
+            if (node is ScrollViewer nested && nested.ScrollableHeight > 0.5)
+            {
+                var scrollingDown = e.Delta < 0;
+                var canScrollNested = scrollingDown
+                    ? nested.VerticalOffset < nested.ScrollableHeight - 0.5
+                    : nested.VerticalOffset > 0.5;
+                if (canScrollNested)
+                {
+                    var nestedStep = wheelLines < 0 ? nested.ViewportHeight : 16d * wheelLines;
+                    nested.ScrollToVerticalOffset(nested.VerticalOffset - e.Delta / 120d * nestedStep);
+                    e.Handled = true;
+                    return;
+                }
+            }
             node = node is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
                 ? System.Windows.Media.VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
         }
-        var wheelLines = SystemParameters.WheelScrollLines == 0 ? 3 : SystemParameters.WheelScrollLines;
         var step = wheelLines < 0 ? scroll.ViewportHeight : 16d * wheelLines;
         scroll.ScrollToVerticalOffset(scroll.VerticalOffset - e.Delta / 120d * step);
         e.Handled = true;
     }
+
+    private void SelectedGameScroll_ScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateDesktopGameStickyBar();
+
+    private void UpdateDesktopGameStickyBar()
+    {
+        if (DesktopGameStickyBar is null || SelectedGameScroll is null || _viewModel is null) return;
+        if (_viewModel.IsLibraryHome || _viewModel.SelectedGame is null)
+        {
+            DesktopGameStickyBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var heroSection = FindMediaGalleryControl<FrameworkElement>("DesktopGameHeroSection");
+        var threshold = heroSection is { ActualHeight: > 100 } ? heroSection.ActualHeight - 12d : 320d;
+        DesktopGameStickyBar.Visibility = SelectedGameScroll.VerticalOffset >= threshold
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void ScrollSelectedGameToTop_Click(object sender, RoutedEventArgs e) => SelectedGameScroll.ScrollToTop();
+
     private void InitializeLibraryPresentation()
     {
         _uninstaller = new GameUninstallService(_store, downloads: _viewModel.Downloads);
         PropertyChangedEventHandler selectedGameScrollHandler = (_, e) =>
         {
+            if (e.PropertyName == nameof(_viewModel.IsLibraryHome))
+            {
+                UpdateDesktopGameStickyBar();
+                return;
+            }
             if (e.PropertyName != nameof(_viewModel.SelectedGame)) return;
             var id = _viewModel.SelectedGame?.Id;
             var changedGame = _detailGameId != id;
             var offset = changedGame ? 0 : SelectedGameScroll.VerticalOffset;
+            if (changedGame && DesktopGameStickyBar is not null)
+                DesktopGameStickyBar.Visibility = Visibility.Collapsed;
             _detailGameId = id;
             var generation = ++_detailViewGeneration;
             Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
             {
                 if (generation == _detailViewGeneration && _viewModel.SelectedGame?.Id == id)
+                {
                     SelectedGameScroll.ScrollToVerticalOffset(offset);
+                    UpdateDesktopGameStickyBar();
+                }
             }));
         };
         _viewModel.PropertyChanged += selectedGameScrollHandler;
@@ -161,6 +206,14 @@ public partial class MainWindow
             _viewModel.SelectedGame = game;
             _viewModel.SelectedGameCopy = copy;
             var action = _viewModel.GetLibraryCoverAction(copy, game.Title);
+            if (action.MissingClientStore is { } missingStore && ExternalClientAvailability.TryGetClientInfo(missingStore) is { } missingClient)
+            {
+                ShowClientOrActionWarning(
+                    LocalizationService.FormatKey("ExternalClientMissingTitle", missingClient.DisplayName),
+                    LocalizationService.FormatKey("ExternalClientMissingCoverMessage", missingClient.DisplayName),
+                    missingStore);
+                return;
+            }
             switch (action.Kind)
             {
                 case "managed": _viewModel.RequestDownload(game, copy); break;
@@ -170,7 +223,7 @@ public partial class MainWindow
                     _viewModel.SetStatusMessage(LocalizationService.Translate("Reconnect the account to install this game."));
                     break;
                 case "edit": _viewModel.EditGameCommand.Execute(null); break;
-                case "client" when action.Provider is "EA" or "EA app" or "Ubisoft" or "Rockstar" or "Rockstar Games" or "BattleNet":
+                case "client" when action.Provider is "Steam" or "Epic" or "EA" or "EA app" or "Ubisoft" or "Rockstar" or "Rockstar Games" or "BattleNet":
                     DialogService.Show(this, LocalizationService.Format("Find {0} in the platform library.", game.Title), LocalizationService.Translate("Open platform library"), AppDialogButtons.OK, AppDialogKind.Information);
                     await OpenOfficialStoreClientAsync(action.Provider switch { "Rockstar Games" => "Rockstar", "EA app" => "EA", _ => action.Provider });
                     break;
@@ -185,7 +238,11 @@ public partial class MainWindow
             }
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error) { DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Descargas"), AppDialogButtons.OK, AppDialogKind.Warning); }
+        catch (Exception error)
+        {
+            var inferredMissing = ExternalClientAvailability.InferMissingClientStore(copy, error);
+            ShowClientOrActionWarning(LocalizationService.Translate("Descargas"), LocalizationService.Translate(error.Message), inferredMissing);
+        }
     }
 
     private async void LibraryListGameMenu_Click(object sender, RoutedEventArgs e)
@@ -238,7 +295,7 @@ public partial class MainWindow
                 {
                     Header = copy.DisplayLabel + " · " + CopyActionLabel(copy),
                     Icon = CreateLibraryContextMenuIcon(CopyActionIcon(capability.ActionId)),
-                    IsEnabled = capability.Available,
+                    IsEnabled = capability.Available || !string.IsNullOrWhiteSpace(capability.Reason),
                     ToolTip = string.IsNullOrWhiteSpace(capability.Reason) ? null : LocalizationService.Translate(capability.Reason)
                 };
                 ToolTipService.SetShowOnDisabled(item, true);
@@ -262,7 +319,7 @@ public partial class MainWindow
             {
                 Header = CopyActionLabel(copy),
                 Icon = CreateLibraryContextMenuIcon(CopyActionIcon(capability.ActionId)),
-                IsEnabled = capability.Available,
+                IsEnabled = capability.Available || !string.IsNullOrWhiteSpace(capability.Reason),
                 ToolTip = string.IsNullOrWhiteSpace(capability.Reason) ? null : LocalizationService.Translate(capability.Reason)
             };
             ToolTipService.SetShowOnDisabled(item, true);
@@ -331,7 +388,7 @@ public partial class MainWindow
                 {
                     Header = copy.DisplayLabel + " · " + (string.IsNullOrWhiteSpace(capability.Location) ? LocalizationService.Translate("Sin instalación") : capability.Location),
                     Icon = CreateLibraryContextMenuIcon("Limpiar"),
-                    IsEnabled = capability.Available && !_uninstalling.Contains(copy.Id),
+                    IsEnabled = (capability.Available || capability.MissingClientStore is not null) && !_uninstalling.Contains(copy.Id),
                     ToolTip = reason
                 };
                 ToolTipService.SetShowOnDisabled(item, true);
@@ -353,8 +410,59 @@ public partial class MainWindow
         catch (OperationCanceledException) { menu.IsOpen = false; }
         catch (Exception error) { uninstall.IsEnabled = false; uninstall.ToolTip = error.Message; }
 
+        if (game.IsUserAdded)
+        {
+            var delete = new MenuItem
+            {
+                Header = LocalizationService.TranslateKey("DeleteUserGameAction"),
+                Icon = CreateLibraryContextMenuIcon("Limpiar")
+            };
+            delete.Click += async (_, _) => await DeleteUserAddedGameFromUiAsync(game.Id);
+            menu.Items.Add(delete);
+        }
+
         ApplyCompactSidebarMenuItemStyle(menu);
         return menu;
+    }
+
+    private async Task DeleteUserAddedGameFromUiAsync(long gameId)
+    {
+        if (!_deletingGames.Add(gameId)) return;
+        try
+        {
+            var current = _viewModel.FindLibraryGame(gameId);
+            if (current is null)
+            {
+                _viewModel.SetStatusMessage(LocalizationService.TranslateKey("DeleteUserGameMissing"));
+                return;
+            }
+            if (!current.IsUserAdded)
+            {
+                _viewModel.SetStatusMessage(LocalizationService.TranslateKey("DeleteUserGameNotAllowed"));
+                return;
+            }
+            if (await _store.HasRunningSessionAsync(current.Id, _exitCancellation.Token))
+            {
+                _viewModel.SetStatusMessage(LocalizationService.TranslateKey("DeleteUserGameRunning"));
+                return;
+            }
+
+            var confirmed = DialogService.Confirm(
+                this,
+                LocalizationService.FormatKey("DeleteUserGameConfirmMessage", current.Title),
+                LocalizationService.TranslateKey("DeleteUserGameTitle"),
+                LocalizationService.TranslateKey("DeleteUserGameConfirmAction"),
+                AppDialogKind.Warning);
+            if (!confirmed) return;
+
+            await using var lease = await _libraryOperationGate.EnterAsync(_exitCancellation.Token);
+            current = _viewModel.FindLibraryGame(gameId);
+            if (current is null) return;
+            await _viewModel.DeleteUserAddedGameAsync(current, _exitCancellation.Token);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
+        finally { _deletingGames.Remove(gameId); }
     }
 
     private void ApplyCompactSidebarMenuItemStyle(ItemsControl parent)
@@ -393,16 +501,30 @@ public partial class MainWindow
             if (_viewModel.SelectedGame?.Id != game.Id || _viewModel.SelectedGameCopy?.Id != copy.Id) return;
             if (!capability.Available)
             {
-                _viewModel.SetStatusMessage(LocalizationService.Translate(capability.Reason));
+                var translated = LocalizationService.Translate(capability.Reason);
+                _viewModel.SetStatusMessage(translated);
+                ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientUninstallUnavailableTitle"), translated, capability.MissingClientStore);
                 return;
             }
             await UninstallCopyAsync(game, copy, capability);
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
+        catch (Exception error)
+        {
+            var translated = LocalizationService.Translate(error.Message);
+            _viewModel.SetStatusMessage(translated);
+            ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientUninstallUnavailableTitle"), translated, ExternalClientAvailability.InferMissingClientStore(copy, error));
+        }
     }
     private async Task UninstallCopyAsync(Game game, GameCopy copy, UninstallCapability capability)
     {
+        if (!capability.Available)
+        {
+            var translated = LocalizationService.Translate(capability.Reason);
+            _viewModel.SetStatusMessage(translated);
+            ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientUninstallUnavailableTitle"), translated, capability.MissingClientStore);
+            return;
+        }
         if (!_uninstalling.Add(copy.Id)) return;
         try
         {
@@ -415,7 +537,12 @@ public partial class MainWindow
             await CheckPendingInstallationAsync();
         }
         catch (OperationCanceledException) { }
-        catch (Exception error) { _viewModel.SetStatusMessage("No se pudo desinstalar: " + error.Message); }
+        catch (Exception error)
+        {
+            var translated = LocalizationService.Translate(error.Message);
+            _viewModel.SetStatusMessage("No se pudo desinstalar: " + translated);
+            ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientUninstallUnavailableTitle"), translated, ExternalClientAvailability.InferMissingClientStore(copy, error));
+        }
         finally { _uninstalling.Remove(copy.Id); }
     }
     private async Task CheckPendingInstallationAsync()

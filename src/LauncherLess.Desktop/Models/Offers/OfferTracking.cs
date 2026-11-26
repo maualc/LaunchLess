@@ -10,7 +10,16 @@ public sealed record OfferTrackedProduct(
     DateTimeOffset AddedAtUtc,
     bool IsWatched,
     bool NotificationsEnabled,
-    OfferMoney? TargetPrice);
+    OfferMoney? TargetPrice,
+    OfferTrackedPresentation? Presentation = null);
+
+public sealed record OfferTrackedPresentation(
+    string? Url,
+    string? ImageUrl,
+    string? HeroImageUrl,
+    string? CoverImageUrl,
+    DateTimeOffset? ReleaseDate,
+    OfferProductKind ProductKind);
 
 public sealed record OfferPriceQuote(
     string GameId,

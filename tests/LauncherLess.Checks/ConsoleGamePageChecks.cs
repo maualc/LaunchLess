@@ -83,6 +83,30 @@ internal static partial class Program
             var input = typeof(ControllerWindow).GetMethod("Input", HomeRailFlags)!;
             var game = HomeRailField<List<Game>>(window, "_games").First(item => item.Id == 1);
 
+            var executable = Path.Combine(library.Root, "multiplatform.exe");
+            await File.WriteAllBytesAsync(executable, [0]);
+            var steamCopy = game.Copies.Single(copy => copy.Store == "Steam") with { InstallState = "NotInstalled", WorkingDirectory = "" };
+            var localCopy = new GameCopy(1000, game.Id, "Equipo", executable, executable, "", library.Root, 0, null);
+            var multiplatform = game with { AvailableCopies = [localCopy, steamCopy], AllCopies = [localCopy, steamCopy] };
+
+            typeof(ControllerWindow).GetMethod("PreviewGame", HomeRailFlags)!.Invoke(window, [multiplatform]);
+            Button Platform() => HomeRailField<Button>(window, "_homePlatformButton");
+            string PlatformName() => System.Windows.Automation.AutomationProperties.GetName(Platform());
+            var localLabel = GameCopy.StoreLabel("Equipo");
+            Check(localCopy.IsInstalled && !steamCopy.IsInstalled
+                && PlatformName() == LocalizationService.FormatKey("ConsolePlatformSwitch", "Steam", localLabel),
+                "Inicio selecciona Steam por defecto aunque haya otra copia instalada");
+            Platform().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(PlatformName() == LocalizationService.FormatKey("ConsolePlatformSwitch", localLabel, "Steam"),
+                "El selector de Inicio permite elegir otra plataforma manualmente");
+
+            typeof(ControllerWindow).GetMethod("OpenGameDetails", HomeRailFlags)!.Invoke(window, [multiplatform]);
+            await WaitUntilAsync(() => HomeRailField<Button?>(window, "_detailPrimaryButton") is { IsVisible: true }, TimeSpan.FromSeconds(5));
+            Check(HomeRailField<long?>(window, "_detailPlayCopyId") == steamCopy.Id,
+                "La ficha selecciona Steam por defecto en un juego multiplataforma");
+            typeof(ControllerWindow).GetMethod("Back", HomeRailFlags)!.Invoke(window, null);
+            await WaitUntilAsync(() => HomeRailField<List<Button>>(window, "_covers").Count > 0, TimeSpan.FromSeconds(5));
+
             // Opening a game from Home shows its page over its art.
             typeof(ControllerWindow).GetMethod("OpenGameDetails", HomeRailFlags)!.Invoke(window, [game]);
             await Task.Delay(900);
@@ -259,13 +283,13 @@ internal static partial class Program
             Check(host.Opacity == 1 && identity.Visibility == Visibility.Collapsed && Math.Abs(slot.Height - HomeRailField<double>(window, "_gameVideoHeight")) < .5,
                 "El tráiler vuelve a sustituir al título cuando tiene imagen");
 
-            // The options of the game open over the page, from its button or from the menu button.
-            input.Invoke(window, [ControllerAction.Menu]);
+            // The controller's context action opens the options over the game page.
+            input.Invoke(window, [ControllerAction.Context]);
             await Task.Delay(400);
             var modal = HomeRailField<FrameworkElement?>(window, "_modal");
             Check(Equals(modal?.Tag, "console-selector")
                 && ControllerDescendants(modal!).OfType<Button>().Count(button => (button.Tag as string)?.StartsWith("game-option-") == true) >= 4,
-                "El botón de menú abre las opciones del juego");
+                "La acción contextual abre las opciones del juego");
             input.Invoke(window, [ControllerAction.Back]);
             await Task.Delay(300);
             Check(HomeRailField<FrameworkElement?>(window, "_modal") is null, "Volver cierra las opciones del juego");

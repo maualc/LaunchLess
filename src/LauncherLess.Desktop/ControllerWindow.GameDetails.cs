@@ -2,8 +2,11 @@ using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Achievements;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Media;
 using System.Globalization;
 using System.Collections.Specialized;
+using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -42,6 +45,9 @@ public sealed partial class ControllerWindow
     private int _previewArtworkGeneration;
     private bool _previewArtworkPending;
     private Game? _previewGame;
+    private Game? _homePreviewGame;
+    private sealed record HomePreviewBackground(string Path, ImageSource Source, MetadataImagePresentation Presentation);
+    private HomePreviewBackground? _homePreviewBackground;
     private MetadataImagePresentation _previewArtworkPresentation = MetadataImagePresentation.Standard;
     private double HomeInfoTopMargin => Math.Clamp((Height - 768) * .65, 0, Math.Min(Height * .15, 170));
 
@@ -63,24 +69,30 @@ public sealed partial class ControllerWindow
         return ready;
     }
 
-    private void PreviewGame(Game game)
+    private Game WithCachedPreviewArtwork(Game game)
     {
-        ++_previewRequest;
         if (game.MediaSteamAppId is null && _homeMediaSteamIds.TryGetValue(game.Id, out var mediaId))
             game = game with { MediaSteamAppId = mediaId };
         if (_homePromotionalBackgrounds.TryGetValue(game.Id, out var promotionalBackground) && game.PromotionalBackgroundPath != promotionalBackground)
             game = game with { PromotionalBackgroundPath = promotionalBackground };
+        return game;
+    }
+
+    private void PreviewGame(Game game)
+    {
+        ++_previewRequest;
+        game = WithCachedPreviewArtwork(game);
         _focusedGame = game.Id;
-        var home = _screen == "Inicio" && _detail is null;
-        _previewGame = game;
-        _previewArtworkCandidates = game.HeroArtworkCandidates
-            .Where(source => !string.IsNullOrWhiteSpace(source)).Select(source => source!)
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        _previewArtworkCandidateIndex = -1;
-        SetNextPreviewArtwork();
+        var home = ShowingHome;
+        if (home)
+        {
+            if (_homePreviewGame?.Id != game.Id) _homePreviewBackground = null;
+            _homePreviewGame = game;
+        }
+        ApplyPreviewArtwork(game);
         _notice.Text = "";
 
-        if (!home) { CancelHomeScreenshots(); return; }
+        if (!home) return;
         _homePreviewStale = false;
         _homeInfo.Children.Clear();
         _homePrimaryActionButton = null;
@@ -92,7 +104,7 @@ public sealed partial class ControllerWindow
         // upwards and to the right and what is under it does not move.
         var logoHeight = baseLogoHeight * HomeTitleScale;
         var titleWidth = Width * .48 * HomeTitleScale;
-        var logoSource = game.LogoSource;
+        var logoSource = GetPreviewLogoSource(game);
         var gameLogo = logoSource is not null && _homeLogos.TryGetValue(logoSource, out var preparedLogo)
             ? preparedLogo : ResolveArtwork(logoSource, 700);
         var titleSlot = new Grid
@@ -126,7 +138,7 @@ public sealed partial class ControllerWindow
             {
                 pendingLogo.DownloadCompleted += (_, _) =>
                 {
-                    if (!_closed && _previewGame?.Id == game.Id) Ready();
+                    if (!_closed && ReferenceEquals(titleSlot.Parent, _homeInfo) && _homePreviewGame?.Id == game.Id) Ready();
                 };
             }
             else Ready();
@@ -167,6 +179,84 @@ public sealed partial class ControllerWindow
         }
     }
 
+    private string? GetPreviewLogoSource(Game game)
+    {
+        var source = game.LogoSource;
+        return (!game.IsUserAdded || File.Exists(source) ? source : null)
+            ?? _mediaGalleryService?.GetCachedTitleLogoPath(game);
+    }
+
+    private void ApplyPreviewArtwork(Game game, bool force = true)
+    {
+        _previewGame = game;
+        var candidates = game.HeroArtworkCandidates.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (!force && candidates.SequenceEqual(_previewArtworkCandidates, StringComparer.OrdinalIgnoreCase)) return;
+        _previewArtworkCandidates = candidates;
+        _previewArtworkCandidateIndex = -1;
+        SetNextPreviewArtwork();
+    }
+
+    private void RestoreHomeGameBackground()
+    {
+        if (_homePreviewGame is not { } game)
+        {
+            ShowHomePageBackground(null);
+            return;
+        }
+        if (_homePreviewBackground is not { } background)
+        {
+            ApplyPreviewArtwork(game);
+            return;
+        }
+
+        ++_previewArtworkGeneration;
+        _previewArtworkPending = false;
+        _previewGame = game;
+        _previewArtworkCandidates = game.HeroArtworkCandidates.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        _previewArtworkCandidateIndex = Array.IndexOf(_previewArtworkCandidates, background.Path);
+        var presentation = _previewArtworkPresentation = background.Presentation;
+        ClearOutgoingGameBackground();
+        _background.Source = background.Source;
+        _background.RenderTransformOrigin = new Point(presentation.FocusX, presentation.FocusY);
+        _background.RenderTransform = new ScaleTransform(presentation.Zoom, presentation.Zoom);
+        UpdateAmbientBackground();
+    }
+
+    private OfferArtworkImage CreateConsoleCover(int decodeWidth, Game? game = null) => new()
+    {
+        SourceConverter = _images,
+        DecodePixelWidth = decodeWidth,
+        AllowUpscaling = true,
+        Stretch = Stretch.UniformToFill,
+        Sources = game?.ArtworkCandidates.ToArray()
+    };
+
+    private Game ApplyResolvedConsoleArtwork(Game game, bool fromHome = false)
+    {
+        _preparedLibraries.Clear();
+        if (_homePreviewGame?.Id == game.Id)
+            game = game with { PromotionalBackgroundPath = _homePreviewGame.PromotionalBackgroundPath };
+        var index = _games.FindIndex(item => item.Id == game.Id);
+        if (index >= 0) _games[index] = game;
+        if (!fromHome && _detail?.Id == game.Id) _detail = game;
+        if (_homeCoverArtwork.Values.FirstOrDefault(artwork => artwork.Game.Id == game.Id) is { } tile)
+            UpdateHomeCoverArtwork(tile, game);
+        if (fromHome) _homePreviewGame = game;
+        if (!fromHome || ShowingHome && _focusedHomeTile is null) ApplyPreviewArtwork(game, force: false);
+        else _homePreviewBackground = null;
+        return game;
+    }
+
+    private async Task<Game> LoadConsoleUserAddedSteamArtworkAsync(Game game, GameCopy? copy, CancellationToken token)
+    {
+        if (_mediaGalleryService is not { } gallery) return game;
+        try { return await gallery.EnsureUserAddedSteamArtworkAsync(game, copy, token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return game; }
+        catch (Exception error) when (error is MediaPolicyDeniedException or HttpRequestException
+            or IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException
+            or OperationCanceledException) { return game; }
+    }
+
     // The buttons of the game in focus and its achievements. A game on more than one platform has a button with the logo of
     // the platform in use between the main action and the options: pressing it moves to the next platform, and the main
     // action and the achievements follow it.
@@ -182,7 +272,7 @@ public sealed partial class ControllerWindow
         {
             var play = AsyncButton(InitialActionLabel(playCopy), () => RunPrimaryActionAsync(game, playCopy));
             var playCapability = _gameInstall.GetActionCapability(playCopy);
-            play.IsEnabled = playCapability.Available;
+            play.IsEnabled = playCapability.Available || !string.IsNullOrWhiteSpace(playCapability.Reason);
             play.ToolTip = LocalizationService.Translate(playCapability.Reason);
             play.Tag = "console-play";
             play.SetResourceReference(StyleProperty, "PrimaryButton");
@@ -457,6 +547,8 @@ public sealed partial class ControllerWindow
                 }
                 _background.Source = source;
                 _previewArtworkPresentation = presentation;
+                if (ShowingHome && _focusedHomeTile is null && previewGame?.Id == _homePreviewGame?.Id)
+                    _homePreviewBackground = new(candidatePath, source, presentation);
                 _background.RenderTransformOrigin = new Point(presentation.FocusX, presentation.FocusY);
                 _background.RenderTransform = new ScaleTransform(presentation.Zoom, presentation.Zoom);
                 UpdateAmbientBackground();
@@ -475,6 +567,7 @@ public sealed partial class ControllerWindow
             return;
         }
         _previewArtworkPending = false;
+        if (ShowingHome && _focusedHomeTile is null) _homePreviewBackground = null;
         ClearOutgoingGameBackground();
         _background.Source = null;
         _previewArtworkPresentation = MetadataImagePresentation.Standard with { Scrim = 0 };
@@ -560,7 +653,7 @@ public sealed partial class ControllerWindow
         if (_closed || _detail?.Id != game.Id || generation != _detailsRenderGeneration
             || _detailPlayCopyId != copy.Id || _detailPrimaryButton is null) return;
         _detailPrimaryButton.Content = LocalizationService.Translate(capability.Label);
-        _detailPrimaryButton.IsEnabled = capability.Available;
+        _detailPrimaryButton.IsEnabled = capability.Available || !string.IsNullOrWhiteSpace(capability.Reason);
         _detailPrimaryButton.ToolTip = LocalizationService.Translate(capability.Reason);
         AutomationProperties.SetName(_detailPrimaryButton, LocalizationService.Translate(capability.Label));
     }
@@ -582,7 +675,7 @@ public sealed partial class ControllerWindow
         var capability = _gameInstall.GetActionCapability(copy);
         if (_closed || _screen != "Inicio" || _detail is not null || _focusedGame != game.Id || !button.IsVisible) return;
         button.Content = LocalizationService.Translate(capability.Label);
-        button.IsEnabled = capability.Available;
+        button.IsEnabled = capability.Available || !string.IsNullOrWhiteSpace(capability.Reason);
         button.ToolTip = LocalizationService.Translate(capability.Reason);
         AutomationProperties.SetName(button, LocalizationService.Translate(capability.Label));
     }
@@ -607,7 +700,7 @@ public sealed partial class ControllerWindow
             || cover.Tag is not long gameId || _games.FirstOrDefault(game => game.Id == gameId) is not { } game) return false;
         // The actions describe the previewed game, which follows the focused cover after a short pause: build
         // them now so the focus never lands on the buttons of the game that was previewed before.
-        if (_previewGame?.Id != game.Id || _homeInfo.Children.Count == 0 || _homePreviewStale)
+        if (_homePreviewGame?.Id != game.Id || _homeInfo.Children.Count == 0 || _homePreviewStale)
         {
             PreviewGame(game);
             var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)
@@ -654,6 +747,8 @@ public sealed partial class ControllerWindow
     private GameCopy? ChoosePlayCopy(Game game)
     {
         var copies = GetGameActionCopies(game);
+        var steamCopies = copies.Where(copy => copy.Store == "Steam").ToArray();
+        if (steamCopies.Length > 0) copies = steamCopies;
         var compatibleIds = game.Copies.Select(copy => copy.Id).ToHashSet();
         return copies.FirstOrDefault(copy => compatibleIds.Contains(copy.Id) && copy.IsInstalled)
             ?? copies.FirstOrDefault(copy => compatibleIds.Contains(copy.Id))
@@ -663,10 +758,57 @@ public sealed partial class ControllerWindow
 
     private string InitialActionLabel(GameCopy copy) => _gameInstall.GetActionCapability(copy).Label;
 
+    private void ShowConsoleActionWarning(string reason, string? missingClientStore = null, string? fallbackTitle = null)
+    {
+        var translatedMessage = LocalizationService.Translate(reason);
+        _notice.Text = translatedMessage;
+        PlayConsoleSound(Services.Media.UiSound.Alert);
+
+        var client = ExternalClientAvailability.TryGetClientInfo(missingClientStore);
+        var title = client is not null
+            ? LocalizationService.FormatKey("ExternalClientMissingTitle", client.DisplayName)
+            : string.IsNullOrWhiteSpace(fallbackTitle)
+                ? LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle")
+                : LocalizationService.Translate(fallbackTitle);
+
+        var panel = new StackPanel();
+        panel.Children.Add(RawText(title, 30));
+        var messageText = RawText(
+            client is not null
+                ? LocalizationService.FormatKey("ExternalClientMissingDownloadPrompt", translatedMessage, client.DisplayName)
+                : translatedMessage,
+            20);
+        messageText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        panel.Children.Add(messageText);
+
+        if (client is not null)
+        {
+            var downloadButton = Button(
+                LocalizationService.FormatKey("ExternalClientDownloadAction", client.DisplayName),
+                () =>
+                {
+                    if (!ExternalClientAvailability.TryOpenDownloadPage(client.Store, out var openError)
+                        && !string.IsNullOrWhiteSpace(openError))
+                    {
+                        _notice.Text = openError;
+                    }
+                    Dismiss();
+                },
+                translate: false);
+            panel.Children.Add(downloadButton);
+        }
+
+        ShowModal(panel, width: 780);
+    }
+
     private async Task RunPrimaryActionAsync(Game game, GameCopy copy)
     {
         var capability = _gameInstall.GetActionCapability(copy);
-        if (!capability.Available) throw new InvalidOperationException(capability.Reason);
+        if (!capability.Available)
+        {
+            ShowConsoleActionWarning(capability.Reason, capability.MissingClientStore);
+            return;
+        }
         if (capability.ActionId == "install.managed")
         {
             // Console's own setup (drive, folder, options, schedule), not the window of the desktop
@@ -675,8 +817,15 @@ public sealed partial class ControllerWindow
         }
         if (capability.ActionId == "install.client")
         {
-            await _gameInstall.RequestInstallAsync(copy);
-            _notice.Text = LocalizationService.Format("Instalación solicitada en {0}. Vuelve a LauncherLess al terminar para actualizar el estado.", copy.Store);
+            try
+            {
+                await _gameInstall.RequestInstallAsync(copy);
+                _notice.Text = LocalizationService.Format("Instalación solicitada en {0}. Vuelve a LauncherLess al terminar para actualizar el estado.", copy.Store);
+            }
+            catch (Exception error)
+            {
+                ShowConsoleActionWarning(error.Message, ExternalClientAvailability.InferMissingClientStore(copy, error));
+            }
             return;
         }
         if (capability.ActionId == "open.store")
@@ -975,6 +1124,8 @@ public sealed partial class ControllerWindow
         _achievementSurface.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _achievementSurface.Visibility = Visibility.Visible;
         var game = _detail!;
+        if (_previewGame?.Id != game.Id) _background.Source = null;
+        ApplyPreviewArtwork(WithCachedPreviewArtwork(game));
         _vm.SelectedGame = game;
         var available = game.SourceCopies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
         var chosen = available.FirstOrDefault(copy => copy.Id == _achievementCopyId)
@@ -997,6 +1148,7 @@ public sealed partial class ControllerWindow
         var logoSource = game.LogoSource;
         if (logoSource is null && _homeMediaSteamIds.TryGetValue(game.Id, out var appId))
             logoSource = (game with { MediaSteamAppId = appId }).LogoSource;
+        logoSource ??= _mediaGalleryService?.GetCachedTitleLogoPath(game);
         if (ResolveArtwork(logoSource, 700) is { } artwork)
         {
             var logo = new Image { Stretch = Stretch.Uniform, MaxHeight = 76, MaxWidth = 620,
@@ -1069,6 +1221,16 @@ public sealed partial class ControllerWindow
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleAchievementList(list, UsesModernConsolePresentation);
         AutomationProperties.SetName(list, LocalizationService.Translate("Lista de logros"));
+        ListBoxItem? pressedAchievementItem = null;
+        list.PreviewMouseLeftButtonDown += (_, e) => pressedAchievementItem = ParentListItem(e.OriginalSource as DependencyObject);
+        list.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            var releasedItem = ParentListItem(e.OriginalSource as DependencyObject);
+            var pressed = pressedAchievementItem;
+            pressedAchievementItem = null;
+            if (releasedItem is null || !ReferenceEquals(releasedItem, pressed) || _modal is not null) return;
+            if (TryOpenAchievementDetail(releasedItem)) e.Handled = true;
+        };
         NotifyCollectionChangedEventHandler visibleChanged = (_, _) => ScheduleAccessibilityAppearance();
         _vm.VisibleAchievements.CollectionChanged += visibleChanged;
         _unwire.Add(() => _vm.VisibleAchievements.CollectionChanged -= visibleChanged);

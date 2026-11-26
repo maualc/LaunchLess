@@ -71,6 +71,7 @@ internal sealed partial class ConsoleSearchOverlay : Grid
     private string _query = "";
     private int _row = 1, _column, _result = -1;
     private bool _closing;
+    private bool _selectKeyWithEnter;
 
     public event Action<UiSound>? SoundRequested;
     public event Action? CloseRequested;
@@ -179,6 +180,12 @@ internal sealed partial class ConsoleSearchOverlay : Grid
 
     // ---- typing ----
 
+    public void TypeFromKeyboard(string text)
+    {
+        if (text.Any(character => !char.IsControl(character))) _selectKeyWithEnter = false;
+        Type(text);
+    }
+
     public void Type(string text)
     {
         var typedAny = false;
@@ -272,6 +279,11 @@ internal sealed partial class ConsoleSearchOverlay : Grid
     // Open on the keyboard: the first match of what was typed.
     private void OpenFirst()
     {
+        if (_later.IsEnabled)
+        {
+            _later.Stop();
+            Search();
+        }
         if (Banded) { OpenFirstBandHit(); return; }
         Open(0);
     }
@@ -299,6 +311,7 @@ internal sealed partial class ConsoleSearchOverlay : Grid
                 key.MouseLeftButtonUp += (_, e) =>
                 {
                     e.Handled = true;
+                    _selectKeyWithEnter = true;
                     _result = -1; _zone = Zone.Keys; _row = row; _column = column;
                     ShowFocus();
                     Press();
@@ -456,18 +469,20 @@ internal sealed partial class ConsoleSearchOverlay : Grid
         switch (key)
         {
             case Key.Escape: CloseRequested?.Invoke(); break;
-            case Key.Back: Erase(); break;
+            case Key.Back: _selectKeyWithEnter = false; Erase(); break;
             case Key.Delete when CanForget: ForgetFocused(); break;
-            case Key.Enter:
-                if (Banded && _zone != Zone.Keys) ConfirmBanded();
-                else if (_result >= 0) Open(_result);
-                else OpenFirst();
+            case Key.Enter: HandleAction(_selectKeyWithEnter ? ControllerAction.Confirm : ControllerAction.Menu); break;
+            case Key.Up or Key.Down or Key.Left or Key.Right or Key.Tab:
+                _selectKeyWithEnter = true;
+                Move(key switch
+                {
+                    Key.Up => ControllerAction.Up,
+                    Key.Down => ControllerAction.Down,
+                    Key.Left => ControllerAction.Left,
+                    Key.Tab when System.Windows.Input.Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) => ControllerAction.Left,
+                    _ => ControllerAction.Right
+                });
                 break;
-            case Key.Up: Move(ControllerAction.Up); break;
-            case Key.Down: Move(ControllerAction.Down); break;
-            case Key.Left: Move(ControllerAction.Left); break;
-            case Key.Right: Move(ControllerAction.Right); break;
-            case Key.Tab: Move(System.Windows.Input.Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? ControllerAction.Left : ControllerAction.Right); break;
             default: return false;
         }
         e.Handled = true;

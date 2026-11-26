@@ -1,5 +1,4 @@
 using LauncherLess.Desktop.Models.Offers;
-using Microsoft.Win32;
 using System.Globalization;
 
 namespace LauncherLess.Desktop.Services.Offers;
@@ -48,17 +47,12 @@ internal static class OfferStoreApps
         }
     }
 
-    // Whether the application has registered the scheme of the address, which is what installing it does.
+    // Whether the application has registered the scheme of the address and its executable still exists on disk.
     public static bool IsInstalled(string address)
     {
         var separator = address.IndexOf(':');
         if (separator <= 0) return false;
-        try
-        {
-            using var key = Registry.ClassesRoot.OpenSubKey(address[..separator]);
-            return key?.GetValue("URL Protocol") is not null;
-        }
-        catch (Exception error) when (error is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return false; }
+        return ExternalClientAvailability.IsProtocolClientInstalled(address[..separator]);
     }
 
     // store.epicgames.com/<locale>/p/<slug> (or /product/<slug>)

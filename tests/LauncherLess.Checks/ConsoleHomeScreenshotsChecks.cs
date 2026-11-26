@@ -1,5 +1,8 @@
 using LauncherLess.Desktop;
+using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Presentation;
+using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Media;
 using LauncherLess.Desktop.Services.Metadata;
 using LauncherLess.Desktop.Services.Offers;
@@ -16,6 +19,129 @@ using System.Windows.Media.Imaging;
 
 internal static partial class Program
 {
+    private static async Task CheckConsoleManualGamesAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.Store.SetPreferenceAsync("controller.library.compatibleOnly", "true");
+        await library.Store.SetPreferenceAsync(ConsoleAccessibilitySettings.EntryAnimationKey, "false");
+        await library.Store.SetPreferenceAsync("controller.reducedMotion", "true");
+
+        var executable = Path.Combine(library.Root, "manual.exe");
+        var rom = Path.Combine(library.Root, "example.rom");
+        await File.WriteAllBytesAsync(executable, [0x4d, 0x5a]);
+        await File.WriteAllBytesAsync(rom, [0]);
+        var draft = new GameDraft("Manual fixture", "Windows", executable, "", library.Root, null, "", "");
+        var manualId = await library.Store.SaveGameAsync(draft);
+        await library.Store.SetFavoriteAsync(manualId, true);
+        var emulatorId = await library.Store.SaveGameAsync(draft with { Title = "Emulator fixture", IsEmulated = true, RomPath = rom });
+        await library.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(42,'Unverified store fixture','Windows','','2026-01-01');
+            INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget) VALUES(42,'Steam','123','');
+            """);
+
+        var artwork = new Dictionary<string, byte[]>();
+        void AddImage(string file, int width, int height)
+        {
+            var path = Path.Combine(library.Root, file);
+            WriteSolidPng(path, width, height, 88, 36, 180);
+            artwork[file] = File.ReadAllBytes(path);
+        }
+        AddImage("cover.jpg", 100, 150);
+        AddImage("hero.jpg", 300, 120);
+        AddImage("logo.png", 180, 60);
+        AddImage("screenshot.jpg", 160, 90);
+        HttpResponseMessage Respond(HttpRequestMessage request, int _)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var response = path switch
+            {
+                "/IStoreBrowseService/GetItems/v1/" => Json("""
+                    {"response":{"store_items":[{"appid":4567890,"name":"Manual fixture","assets":{
+                    "asset_url_format":"steam/apps/4567890/${FILENAME}?t=1",
+                    "library_capsule":"fixture/cover.jpg","library_hero":"fixture/hero.jpg","logo":"fixture/logo.png"}}]}}
+                    """),
+                "/api/appdetails" => Json("""
+                    {"4567890":{"success":true,"data":{"screenshots":[
+                    {"id":1,"path_full":"https://shared.fastly.steamstatic.com/store/screenshot.jpg"}]}}}
+                    """),
+                _ when artwork.TryGetValue(Path.GetFileName(path), out var bytes) =>
+                    new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) },
+                _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+            };
+            response.RequestMessage = request;
+            return response;
+        }
+
+        using var http = new HttpClient(new FakeHandler(Respond));
+        using var steam = new SteamWebApiClient(http);
+        var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store),
+            new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
+        vm.ApplyOffersFeed(new OfferFeedSnapshot([], DateTimeOffset.UtcNow, false, "Fixture"));
+        var releaseArtwork = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var gallery = new MediaGalleryService(library.Store, vm.MediaPolicy, vm.MediaJobs,
+            new SteamStoreScreenshotProvider(http), new IgdbMetadataProvider(new IgdbCredentialStore(library.Store), http),
+            null, async (title, token) =>
+            {
+                await releaseArtwork.Task.WaitAsync(token);
+                return title == draft.Title ? 4567890u : null;
+            }, () => new FakeHandler(Respond), steamArtwork: new SteamAddGameLookupService(library.Root, http));
+
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, mediaGalleryService: gallery,
+            offersMediaHandler: new FakeHandler(Respond)) { SkipProfileSelector = true, ShowInTaskbar = false, ShowActivated = false };
+        window.Show();
+        try
+        {
+            await window.FirstHomeReady.WaitAsync(TimeSpan.FromSeconds(20));
+            List<Button> Cards() => HomeRailField<List<Button>>(window, "_covers");
+            var card = Cards().Single(button => Equals(button.Tag, manualId));
+            Check(Cards().Any(button => Equals(button.Tag, emulatorId)) && Cards().All(button => !Equals(button.Tag, 42L)),
+                "Console keeps user-added PC and emulator games visible while filtering unverified store games");
+            var info = HomeRailField<StackPanel>(window, "_homeInfo");
+            var title = ((Grid)info.Children[0]).Children.OfType<TextBlock>().Single();
+            Check(title.Text == draft.Title && title.Visibility == Visibility.Visible
+                && HomeRailField<Button>(window, "_homePrimaryActionButton").IsEnabled,
+                "Home shows the local game's title and Play action before artwork is available");
+            var tile = ControllerDescendants(card).OfType<OfferArtworkImage>().Single();
+            releaseArtwork.TrySetResult();
+
+            var background = HomeRailField<Image>(window, "_background");
+            var strip = HomeRailField<ScrollViewer>(window, "_homeScreenshots");
+            await WaitUntilAsync(() => Task.FromResult(tile.HasLoadedImage
+                && background.Source is BitmapSource && ((Grid)info.Children[0]).Children.OfType<Image>().Any(image => image.Source is BitmapSource)
+                && strip.Content is StackPanel row && row.Children.OfType<Border>().Any(item => item.Child is Image { Source: BitmapSource })),
+                TimeSpan.FromSeconds(15));
+            Check(ReferenceEquals(Cards().Single(button => Equals(button.Tag, manualId)), card),
+                "Home fills the existing local-game card, logo, banner and screenshots as they arrive");
+
+            var go = typeof(ControllerWindow).GetMethod("GoCoreAsync", HomeRailFlags)!;
+            await (Task)go.Invoke(window, ["Biblioteca", false])!;
+            window.UpdateLayout();
+            var libraryCard = Cards().Single(button => Equals(button.Tag, manualId));
+            Check(ControllerDescendants(libraryCard).OfType<OfferArtworkImage>().Single().HasLoadedImage
+                && ControllerDescendants(libraryCard).OfType<TextBlock>().Any(text => text.Text == draft.Title),
+                "Library uses the artwork and title stored for the local game");
+            typeof(ControllerWindow).GetMethod("OpenGameSearch", HomeRailFlags)!.Invoke(window, null);
+            await WaitUntilAsync(() => Task.FromResult(HomeRailField<IReadOnlyList<Game>?>(window, "_searchGames")
+                is { } searchable && searchable.Any(game => game.Id == manualId) && searchable.Any(game => game.Id == emulatorId)),
+                TimeSpan.FromSeconds(8));
+            typeof(ControllerWindow).GetMethod("Dismiss", HomeRailFlags)!.Invoke(window, null);
+            libraryCard.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitUntilAsync(() => Task.FromResult(HomeRailField<Button?>(window, "_detailPrimaryButton")?.IsEnabled == true
+                && HomeRailField<FrameworkElement>(window, "_gameIdentity") is { } identity
+                && ControllerDescendants(identity).OfType<Image>().Any(image => image.IsVisible && image.Source is BitmapSource)
+                && background.Source is BitmapSource), TimeSpan.FromSeconds(8));
+            Check(HomeRailField<Game>(window, "_detail").Id == manualId,
+                "The library card opens the regular game page with its art and Play action");
+        }
+        finally
+        {
+            window.Close();
+            await vm.MediaJobs.DisposeAsync();
+            vm.Dispose();
+        }
+    }
+
     private static async Task CheckConsoleHomeScreenshotsAsync(TemporaryLibrary library, MainViewModel vm)
     {
         // Console only finishes preparing its first Home view once an offers catalog is available.
@@ -35,7 +161,7 @@ internal static partial class Program
         using var gallery = new MediaGalleryService(library.Store, vm.MediaPolicy, vm.MediaJobs,
             new SteamStoreScreenshotProvider(http), new IgdbMetadataProvider(new IgdbCredentialStore(library.Store), http));
         var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, mediaGalleryService: gallery)
-            { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
+            { SkipProfileSelector = true, ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
         window.Show();
         try
         {
@@ -47,10 +173,7 @@ internal static partial class Program
             Check(cropped.PixelWidth == 5 && cropped.PixelHeight == 4, "El logo descarta los márgenes transparentes al mostrarse");
             var gamesField = typeof(ControllerWindow).GetField("_games", flags)!;
             await WaitUntilAsync(() => Task.FromResult(((IEnumerable<Game>)gamesField.GetValue(window)!).Any(game => game.Id == 1)), TimeSpan.FromSeconds(15));
-            // the row is only scheduled once Console has finished preparing and the loading screen and entry animation are gone
-            var shell = (FrameworkElement)typeof(ControllerWindow).GetField("_shell", flags)!.GetValue(window)!;
-            await WaitUntilAsync(() => Task.FromResult(typeof(ControllerWindow).GetField("_loadingScreen", flags)!.GetValue(window) is null
-                && shell.IsVisible), TimeSpan.FromSeconds(30));
+            await window.FirstHomeReady.WaitAsync(TimeSpan.FromSeconds(30));
             var game =((IEnumerable<Game>)gamesField.GetValue(window)!).Single(item => item.Id == 1) with { MetadataLogoPath = path };
             typeof(ControllerWindow).GetMethod("PreviewGame", flags)!.Invoke(window, [game]);
             var strip = (ScrollViewer)typeof(ControllerWindow).GetField("_homeScreenshots", flags)!.GetValue(window)!;
@@ -80,22 +203,24 @@ internal static partial class Program
             Check(strip.Parent is Grid currentPanel && body.Children.Contains(currentPanel),
                 "Inicio conserva la fila de capturas al redibujarse repetidamente");
 
-            // Whatever shows instead of Home leaves its preview stale, so coming back previews the game in focus again and its
-            // pictures are not left as loading cards.
             bool ShowsPictures() => strip.Visibility == Visibility.Visible && strip.Content is StackPanel { Children.Count: > 0 } pictures
                 && pictures.Children[0] is Border { Child: Image };
-            bool Stale() => (bool)typeof(ControllerWindow).GetField("_homePreviewStale", flags)!.GetValue(window)!;
+            var rail = HomeRailField<ScrollViewer>(window, "_homeGamesScrollViewer");
+            var cover = HomeRailField<List<Button>>(window, "_covers").Single(item => Equals(item.Tag, game.Id));
+            cover.Focus();
             typeof(ControllerWindow).GetMethod("PreviewGame", flags)!.Invoke(window, [game]);
             await WaitUntilAsync(() => Task.FromResult(ShowsPictures()), TimeSpan.FromSeconds(15));
-            var go = typeof(ControllerWindow).GetMethod("Go", flags, null, [typeof(string)], null)!;
-            go.Invoke(window, ["Biblioteca"]);
-            await Task.Delay(300);
-            var staleAway = Stale();
-            go.Invoke(window, ["Inicio"]);
-            await Task.Delay(500);
-            typeof(ControllerWindow).GetMethod("PreviewGame", flags)!.Invoke(window, [game]);
-            await WaitUntilAsync(() => Task.FromResult(ShowsPictures()), TimeSpan.FromSeconds(15));
-            Check(staleAway && !Stale() && ShowsPictures(), "Al volver a Inicio desde otra sección el juego en foco vuelve a cargar sus capturas");
+            var loadedPictures = strip.Content;
+            var open = typeof(ControllerWindow).GetMethod("OpenGameDetails", flags)!;
+            var back = typeof(ControllerWindow).GetMethod("Back", flags)!;
+            open.Invoke(window, [game]);
+            Check(!rail.IsDescendantOf(window) && ReferenceEquals(strip.Content, loadedPictures),
+                "Abrir los detalles conserva las capturas de Inicio");
+            back.Invoke(window, null);
+            await WaitUntilAsync(() => Task.FromResult(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, cover)), TimeSpan.FromSeconds(5));
+            Check(ReferenceEquals(HomeRailField<ScrollViewer>(window, "_homeGamesScrollViewer"), rail)
+                && ReferenceEquals(strip.Content, loadedPictures) && ShowsPictures(),
+                "Volver de los detalles recupera la portada seleccionada y las capturas ya cargadas");
         }
         finally { window.Close(); }
     }

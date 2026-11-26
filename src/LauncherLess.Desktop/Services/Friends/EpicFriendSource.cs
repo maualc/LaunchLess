@@ -39,33 +39,17 @@ public sealed class EpicFriendSource(EpicApiClient api, EpicSessionManager sessi
     private async Task<FriendSourceResult> ReadWithAsync(EpicSession session, FriendReadMode mode, IReadOnlyCollection<StoredFriendAccount> known, CancellationToken ct)
     {
         var listIncluded = mode == FriendReadMode.Full || known.Count == 0;
-        var friends = new List<FriendIdentity>();
-        if (listIncluded)
-        {
-            var entries = await api.GetFriendsAsync(session, ct);
-            var names = await api.GetAccountNamesAsync(session, entries.Select(entry => entry.AccountId).ToArray(), ct);
-            foreach (var entry in entries)
-            {
-                names.TryGetValue(entry.AccountId, out var account);
-                var name = !string.IsNullOrWhiteSpace(account.Name) ? account.Name
-                    : !string.IsNullOrWhiteSpace(entry.DisplayName) ? entry.DisplayName : entry.AccountId[..8];
-                friends.Add(new FriendIdentity(Provider, entry.AccountId, name, account.Avatar, null, entry.FriendSinceUtc));
-            }
-        }
+        var friendsTask = listIncluded ? ReadFriendIdentitiesAsync(session, ct) : Task.FromResult<List<FriendIdentity>>([]);
+        var lastOnlineTask = ReadLastOnlineAsync(session, ct);
+        var presenceTask = ReadPresenceStatesAsync(session, ct);
+        await Task.WhenAll(friendsTask, lastOnlineTask, presenceTask);
+
+        var friends = await friendsTask;
+        var lastOnline = await lastOnlineTask;
+        var (states, statesRead) = await presenceTask;
         var ids = listIncluded ? friends.Select(friend => friend.ExternalId).ToHashSet(StringComparer.OrdinalIgnoreCase)
             : known.Select(account => account.ExternalId).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var presence = new List<FriendPresence>();
-        IReadOnlyDictionary<string, DateTimeOffset> lastOnline = new Dictionary<string, DateTimeOffset>();
-        try { lastOnline = await api.GetFriendLastOnlineAsync(session, ct); }
-        catch (EpicApiException) { } // Last-online history is optional when presence is available.
-        var states = new Dictionary<string, EpicFriendPresence>(StringComparer.OrdinalIgnoreCase);
-        var statesRead = false;
-        try
-        {
-            foreach (var state in await api.GetFriendPresenceAsync(session, ct)) states[state.AccountId] = state;
-            statesRead = true;
-        }
-        catch (EpicApiException error) when (error.Failure is not EpicFailure.Authentication) { }
+        var presence = new List<FriendPresence>(ids.Count);
         foreach (var id in ids)
         {
             lastOnline.TryGetValue(id, out var seen);
@@ -75,6 +59,41 @@ public sealed class EpicFriendSource(EpicApiClient api, EpicSessionManager sessi
             else presence.Add(new FriendPresence(Provider, id, statesRead ? FriendAvailability.Offline : FriendAvailability.Unknown, LastOnlineUtc: seenAt));
         }
         return new FriendSourceResult(Provider, session.AccountId, FriendListState.Complete, friends, presence, listIncluded);
+    }
+
+    private async Task<List<FriendIdentity>> ReadFriendIdentitiesAsync(EpicSession session, CancellationToken ct)
+    {
+        var entries = await api.GetFriendsAsync(session, ct);
+        var names = await api.GetAccountNamesAsync(session, entries.Select(entry => entry.AccountId).ToArray(), ct);
+        var friends = new List<FriendIdentity>(entries.Count);
+        foreach (var entry in entries)
+        {
+            names.TryGetValue(entry.AccountId, out var account);
+            var name = !string.IsNullOrWhiteSpace(account.Name) ? account.Name
+                : !string.IsNullOrWhiteSpace(entry.DisplayName) ? entry.DisplayName : entry.AccountId[..8];
+            friends.Add(new FriendIdentity(Provider, entry.AccountId, name, account.Avatar, null, entry.FriendSinceUtc));
+        }
+        return friends;
+    }
+
+    private async Task<IReadOnlyDictionary<string, DateTimeOffset>> ReadLastOnlineAsync(EpicSession session, CancellationToken ct)
+    {
+        try { return await api.GetFriendLastOnlineAsync(session, ct); }
+        catch (EpicApiException) { return new Dictionary<string, DateTimeOffset>(); } // Last-online history is optional when presence is available.
+    }
+
+    private async Task<(Dictionary<string, EpicFriendPresence> States, bool StatesRead)> ReadPresenceStatesAsync(EpicSession session, CancellationToken ct)
+    {
+        var states = new Dictionary<string, EpicFriendPresence>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var state in await api.GetFriendPresenceAsync(session, ct)) states[state.AccountId] = state;
+            return (states, true);
+        }
+        catch (EpicApiException error) when (error.Failure is not EpicFailure.Authentication)
+        {
+            return (states, false);
+        }
     }
 
     internal static FriendPresence ToPresence(EpicFriendPresence state, DateTimeOffset? lastOnline)

@@ -2188,7 +2188,7 @@ Tags: {4} · {5}</value>
     <value>Web session deleted. Sign in with the account you want to import.</value>
   </data>
   <data name="T_909675e2b56571d24bd6" xml:space="preserve">
-    <value>LOGED SESSIONS</value>
+    <value>LOGGED SESSIONS</value>
   </data>
   <data name="T_77fdc3cddba8245b2b8e" xml:space="preserve">
     <value>If Steam indicates that achievements are private, check </value>
@@ -4091,7 +4091,7 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="T_904fc3ddb70284408c7d" xml:space="preserve"><value>The media file could not be downloaded.</value></data>
   <data name="T_7a41651ea1835b1a8df9" xml:space="preserve"><value>The media address does not belong to an authorized server.</value></data>
   <data name="MediaSettingsTitle" xml:space="preserve"><value>Media</value></data>
-  <data name="MediaSettingsDescription" xml:space="preserve"><value>Control what LauncherLess may query, stream, save and remove.</value></data>
+  <data name="MediaSettingsDescription" xml:space="preserve"><value>Manage cached game images and trailers, storage location, and optional YouTube integration.</value></data>
   <data name="MediaPolicyTitle" xml:space="preserve"><value>Network and background work</value></data>
   <data name="MediaPolicyDescription" xml:space="preserve"><value>Catalog queries, streaming and saved downloads have separate permissions. By default, network media is available when you select a game. Steam game images are cached locally; LauncherLess does not scan or download media for the whole library.</value></data>
   <data name="MediaImagesTitle" xml:space="preserve"><value>Images</value></data>
@@ -4108,7 +4108,7 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="MediaStorageLoading" xml:space="preserve"><value>Calculating media storage…</value></data>
   <data name="MediaStorageUnavailable" xml:space="preserve"><value>Media storage could not be calculated. Check the selected folder and access permissions.</value></data>
   <data name="MediaStorageUsageSummary" xml:space="preserve"><value>Current folder: {0} — {1} of the {2} cache limit used, {3} available. All known folders: {4}.</value></data>
-  <data name="MediaStorageUsageByType" xml:space="preserve"><value>Known originals: images {0}, trailers {1}, music {2}. Previous managed folders are included.</value></data>
+  <data name="MediaStorageUsageByType" xml:space="preserve"><value>Known originals: images {0}, trailers {1}. Previous managed folders are included.</value></data>
   <data name="MediaStorageInaccessible" xml:space="preserve"><value>{0} previously used media folder(s) cannot currently be read.</value></data>
   <data name="MediaCleanupTitle" xml:space="preserve"><value>Clear managed media</value></data>
   <data name="MediaCleanupDescription" xml:space="preserve"><value>Review the estimated space first. Cleanup removes only managed promotional files of the chosen type. Pinned or manually selected media and personal originals are preserved.</value></data>
@@ -4142,7 +4142,7 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="MediaSettingsSaveError" xml:space="preserve"><value>Media settings could not be saved</value></data>
   <data name="MediaStoragePageDescription" xml:space="preserve"><value>Network permissions, media activity and managed storage for images, trailers and music.</value></data>
   <data name="MediaCategoryConsoleTitle" xml:space="preserve"><value>Media</value></data>
-  <data name="MediaCategoryConsoleDescription" xml:space="preserve"><value>Choose what may be queried, streamed, saved and cleared.</value></data>
+  <data name="MediaCategoryConsoleDescription" xml:space="preserve"><value>Check media storage, clear cached images or trailers, and review active tasks.</value></data>
   <data name="ConsoleMediaNetworkQueries" xml:space="preserve"><value>Catalog query policy</value></data>
   <data name="ConsoleMediaNetworkQueriesDescription" xml:space="preserve"><value>Choose whether source catalogs can be queried manually or for the currently selected game.</value></data>
   <data name="ConsoleMediaStreaming" xml:space="preserve"><value>Allow streaming for this type of media</value></data>
@@ -4481,6 +4481,16 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="AudioAssignCurrentTrack" xml:space="preserve"><value>Use the selected song for this game</value></data>
   <data name="AudioClearGameTrack" xml:space="preserve"><value>Use the general playlist for this game</value></data>
   <data name="AudioSettingsSaveFailed" xml:space="preserve"><value>Audio settings could not be saved.</value></data>
+  <data name="AudioEditTrackName" xml:space="preserve"><value>Edit display name</value></data>
+  <data name="AudioEditTrackNameDescription" xml:space="preserve"><value>Choose how this song appears in LauncherLess. The file on disk is not renamed.</value></data>
+  <data name="AudioTrackNameModeClean" xml:space="preserve"><value>Clean name</value></data>
+  <data name="AudioTrackNameModeFileName" xml:space="preserve"><value>File name</value></data>
+  <data name="AudioTrackNameModeCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="AudioTrackNameCustomLabel" xml:space="preserve"><value>Custom name</value></data>
+  <data name="AudioTrackNameCustomRequired" xml:space="preserve"><value>Enter a custom name before saving.</value></data>
+  <data name="AudioTrackNamePreviewLabel" xml:space="preserve"><value>Preview</value></data>
+  <data name="AudioTrackNameOpenKeyboard" xml:space="preserve"><value>On-screen keyboard</value></data>
+  <data name="AudioCurrentTrack" xml:space="preserve"><value>Current track</value></data>
   <data name="YouTubeTrailerTitle" xml:space="preserve"><value>YouTube trailer</value></data>
   <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Choose a video link or search YouTube with your own API key. Videos open in your browser and are not downloaded.</value></data>
   <data name="YouTubeSearchButton" xml:space="preserve"><value>Search YouTube</value></data>
@@ -4489,8 +4499,8 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="YouTubeSearchSelect" xml:space="preserve"><value>Open selected video</value></data>
   <data name="YouTubeSearchEmpty" xml:space="preserve"><value>No videos were found.</value></data>
   <data name="YouTubeSearchFailed" xml:space="preserve"><value>YouTube search could not be completed. Check your key, quota and connection.</value></data>
-  <data name="YouTubeKeyTitle" xml:space="preserve"><value>YouTube Data API key</value></data>
-  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Required for YouTube search and for checking whether IGDB videos can be embedded and are not marked Made for Kids. Your key is encrypted for your Windows account and sent to Google only for these checks or a search.</value></data>
+  <data name="YouTubeKeyTitle" xml:space="preserve"><value>YouTube Data API key (optional)</value></data>
+  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Steam trailers and game images work automatically without a key. Only needed if you want to search YouTube trailers or verify and play IGDB YouTube trailers inside LauncherLess. Your key is encrypted for your Windows account and sent to Google only for those checks or a search.</value></data>
   <data name="YouTubeKeyConfigured" xml:space="preserve"><value>A key is saved on this PC.</value></data>
   <data name="YouTubeKeyMissing" xml:space="preserve"><value>No key is saved; direct video links still work, but search and IGDB trailer playback need a key.</value></data>
   <data name="YouTubeKeyMissingPrompt" xml:space="preserve"><value>Save a YouTube Data API key in Media settings to search and verify IGDB trailers. Open settings now?</value></data>
@@ -4664,6 +4674,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="QuickDesktop" xml:space="preserve"><value>Desktop</value></data>
   <data name="QuickPower" xml:space="preserve"><value>Power</value></data>
   <data name="QuickSound" xml:space="preserve"><value>Sound</value></data>
+  <data name="QuickMusic" xml:space="preserve"><value>Music</value></data>
   <data name="QuickSwitchProfile" xml:space="preserve"><value>Switch profile</value></data>
   <data name="QuickShutdown" xml:space="preserve"><value>Shut down</value></data>
   <data name="QuickSleep" xml:space="preserve"><value>Sleep</value></data>
@@ -4679,7 +4690,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="QuickCancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="QuickProfileNameRequired" xml:space="preserve"><value>Enter a profile name.</value></data>
   <data name="ControllerLibraryGameVisibilityTitle" xml:space="preserve"><value>Games to show</value></data>
-  <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Choose whether Home and Library show all games or only games compatible with a controller.</value></data>
+  <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Choose which games appear in Home and Library. Games you added stay visible if their controller support is unknown.</value></data>
   <data name="ConsoleEditProfile" xml:space="preserve"><value>Edit profile</value></data>
   <data name="ConsoleEditProfileHeading" xml:space="preserve"><value>Edit profile</value></data>
   <data name="ProfileLookGameBackground" xml:space="preserve"><value>When a game is selected</value></data>
@@ -4985,11 +4996,6 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ProfileLookPaletteDefault" xml:space="preserve"><value>Default</value></data>
   <data name="ProfileLookPaletteCurrent" xml:space="preserve"><value>Current</value></data>
   <data name="ProfileLookBackgroundTheme" xml:space="preserve"><value>Theme's own</value></data>
-  <data name="ProfileLookBackgroundGradient" xml:space="preserve"><value>Gradient</value></data>
-  <data name="ProfileLookBackgroundDots" xml:space="preserve"><value>Dots</value></data>
-  <data name="ProfileLookBackgroundGrid" xml:space="preserve"><value>Grid</value></data>
-  <data name="ProfileLookBackgroundLines" xml:space="preserve"><value>Diagonals</value></data>
-  <data name="ProfileLookBackgroundGlow" xml:space="preserve"><value>Glow</value></data>
   <data name="ProfileLookBackgroundStars" xml:space="preserve"><value>Stars</value></data>
   <data name="ProfileLookBackgroundBlackWaves" xml:space="preserve"><value>Black waves</value></data>
   <data name="ProfileLookBackgroundBlueWaves" xml:space="preserve"><value>Blue waves</value></data>
@@ -4999,23 +5005,83 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ProfileLookBackgroundLocal" xml:space="preserve"><value>Your picture</value></data>
   <data name="ProfileLookPreviewOptions" xml:space="preserve"><value>Options</value></data>
   <data name="T_4b9dc140ce2a8e0bef24" xml:space="preserve"><value>Theme's background</value></data>
-  <data name="T_f3c33edc110ab83275c3" xml:space="preserve"><value>Theme diagonals</value></data>
-  <data name="T_985d973a3ba533ab443e" xml:space="preserve"><value>Theme glow</value></data>
   <data name="ConsoleSteamAccountAvatar" xml:space="preserve"><value>Your Steam avatar</value></data>
   <data name="ConsoleWallpaperKanagawa" xml:space="preserve"><value>Kanagawa</value></data>
-  <data name="ConsoleWallpaperPinkCamellia" xml:space="preserve"><value>Pink camellia</value></data>
-  <data name="ConsoleWallpaperGlacierFjord" xml:space="preserve"><value>Glacier fjord</value></data>
-  <data name="ConsoleWallpaperMistyForest" xml:space="preserve"><value>Forest in the mist</value></data>
-  <data name="ConsoleWallpaperGreyMountains" xml:space="preserve"><value>Grey mountains</value></data>
-  <data name="ConsoleWallpaperBlackAmber" xml:space="preserve"><value>Black and amber</value></data>
-  <data name="ConsoleWallpaperAlpineNight" xml:space="preserve"><value>Alpine night</value></data>
-  <data name="ConsoleWallpaperCobaltSurf" xml:space="preserve"><value>Cobalt surf</value></data>
-  <data name="ConsoleWallpaperPinkSea" xml:space="preserve"><value>Pink sea</value></data>
-  <data name="ConsoleWallpaperObsidian" xml:space="preserve"><value>Obsidian</value></data>
-  <data name="ConsoleWallpaperFloatingCeramics" xml:space="preserve"><value>Floating ceramics</value></data>
-  <data name="ConsoleWallpaperBasaltCliffs" xml:space="preserve"><value>Basalt cliffs</value></data>
-  <data name="ConsoleWallpaperSunsetDunes" xml:space="preserve"><value>Dunes at sunset</value></data>
-  <data name="ConsoleWallpaperCitrineQuartz" xml:space="preserve"><value>Citrine quartz</value></data>
+  <data name="ConsoleWallpaperTokyoNightLiftoff" xml:space="preserve"><value>Tokyo Night · Liftoff</value></data>
+  <data name="ConsoleWallpaperNordBlackMoon" xml:space="preserve"><value>Nord · Black moon</value></data>
+  <data name="ConsoleWallpaperEtherealCosmic" xml:space="preserve"><value>Ethereal · Cosmic</value></data>
+  <data name="ConsoleWallpaperOsakaJadeGlowingCity" xml:space="preserve"><value>Osaka Jade · Glowing city</value></data>
+  <data name="ConsoleWallpaperMatteBlackShipAtSea" xml:space="preserve"><value>Matte Black · Ship at sea</value></data>
+  <data name="ConsoleWallpaperCatppuccinWaves" xml:space="preserve"><value>Catppuccin · Waves</value></data>
+  <data name="ConsoleWallpaperCatppuccinTotoro" xml:space="preserve"><value>Catppuccin · Totoro</value></data>
+  <data name="ConsoleWallpaperCatppuccinBlueEye" xml:space="preserve"><value>Catppuccin · Blue eye</value></data>
+  <data name="ConsoleWallpaperCatppuccinLatteColorFade" xml:space="preserve"><value>Catppuccin Latte · Colour fade</value></data>
+  <data name="ConsoleWallpaperEtherealMeadow" xml:space="preserve"><value>Ethereal · Meadow</value></data>
+  <data name="ConsoleWallpaperEtherealRoadsterStarlight" xml:space="preserve"><value>Ethereal · Roadster starlight</value></data>
+  <data name="ConsoleWallpaperEverforestTreeTops" xml:space="preserve"><value>Everforest · Tree tops</value></data>
+  <data name="ConsoleWallpaperFlexokiLightOrb" xml:space="preserve"><value>Flexoki Light · Orb</value></data>
+  <data name="ConsoleWallpaperGruvboxTheBackwater" xml:space="preserve"><value>Gruvbox · The backwater</value></data>
+  <data name="ConsoleWallpaperGruvboxFlowerBasket" xml:space="preserve"><value>Gruvbox · Flower basket</value></data>
+  <data name="ConsoleWallpaperGruvboxVillageSquare" xml:space="preserve"><value>Gruvbox · Village square</value></data>
+  <data name="ConsoleWallpaperGruvboxIdyllicProcession" xml:space="preserve"><value>Gruvbox · Idyllic procession</value></data>
+  <data name="ConsoleWallpaperGruvboxLeaves" xml:space="preserve"><value>Gruvbox · Leaves</value></data>
+  <data name="ConsoleWallpaperHackermanSynthScape" xml:space="preserve"><value>Hackerman · Synth scape</value></data>
+  <data name="ConsoleWallpaperHackermanGeometric" xml:space="preserve"><value>Hackerman · Geometric</value></data>
+  <data name="ConsoleWallpaperJadeHorseMountainHorses" xml:space="preserve"><value>Jade Horse · Mountain horses</value></data>
+  <data name="ConsoleWallpaperJadeHorseInkHorse" xml:space="preserve"><value>Jade Horse · Ink horse</value></data>
+  <data name="ConsoleWallpaperJadeHorseCarvedJadeHorse" xml:space="preserve"><value>Jade Horse · Carved jade</value></data>
+  <data name="ConsoleWallpaperLastHorizonNewHorizons" xml:space="preserve"><value>Last Horizon · New horizons</value></data>
+  <data name="ConsoleWallpaperLastHorizonBlink" xml:space="preserve"><value>Last Horizon · Blink</value></data>
+  <data name="ConsoleWallpaperLastHorizonBokeh" xml:space="preserve"><value>Last Horizon · Bokeh</value></data>
+  <data name="ConsoleWallpaperLastHorizonEyesWide" xml:space="preserve"><value>Last Horizon · Eyes wide</value></data>
+  <data name="ConsoleWallpaperLumonUnitedInSeverance" xml:space="preserve"><value>Lumon · Severance</value></data>
+  <data name="ConsoleWallpaperLupineCherryBlossomBokeh" xml:space="preserve"><value>Lupine · Cherry blossom</value></data>
+  <data name="ConsoleWallpaperLupineCherryBlossomWhite" xml:space="preserve"><value>Lupine · White blossom</value></data>
+  <data name="ConsoleWallpaperLupinePastelClouds" xml:space="preserve"><value>Lupine · Pastel clouds</value></data>
+  <data name="ConsoleWallpaperLupineElegantBlueWave" xml:space="preserve"><value>Lupine · Blue wave</value></data>
+  <data name="ConsoleWallpaperLupineAbstractWave" xml:space="preserve"><value>Lupine · Abstract wave</value></data>
+  <data name="ConsoleWallpaperMatteBlackDarkWaters" xml:space="preserve"><value>Matte Black · Dark waters</value></data>
+  <data name="ConsoleWallpaperMatteBlackDotHands" xml:space="preserve"><value>Matte Black · Dot hands</value></data>
+  <data name="ConsoleWallpaperMiasmaCrowned" xml:space="preserve"><value>Miasma · Crowned</value></data>
+  <data name="ConsoleWallpaperMiasmaNatureOfFear" xml:space="preserve"><value>Miasma · Nature of fear</value></data>
+  <data name="ConsoleWallpaperNordCityView" xml:space="preserve"><value>Nord · City view</value></data>
+  <data name="ConsoleWallpaperNordNightHawks" xml:space="preserve"><value>Nord · Nighthawks</value></data>
+  <data name="ConsoleWallpaperOsakaJadeShadedEntrance" xml:space="preserve"><value>Osaka Jade · Shaded entrance</value></data>
+  <data name="ConsoleWallpaperOsakaJadeMountainMoon" xml:space="preserve"><value>Osaka Jade · Mountain moon</value></data>
+  <data name="ConsoleWallpaperRetro82Gateway" xml:space="preserve"><value>Retro 82 · Gateway</value></data>
+  <data name="ConsoleWallpaperRetro82InTheGroove" xml:space="preserve"><value>Retro 82 · In the groove</value></data>
+  <data name="ConsoleWallpaperRetro82DuskGuardian" xml:space="preserve"><value>Retro 82 · Dusk guardian</value></data>
+  <data name="ConsoleWallpaperRetro82GlassyLines" xml:space="preserve"><value>Retro 82 · Glassy lines</value></data>
+  <data name="ConsoleWallpaperRetro82ZenBoat" xml:space="preserve"><value>Retro 82 · Zen boat</value></data>
+  <data name="ConsoleWallpaperRetro82AbstractPyramids" xml:space="preserve"><value>Retro 82 · Abstract pyramids</value></data>
+  <data name="ConsoleWallpaperRetro82TheJourney" xml:space="preserve"><value>Retro 82 · The journey</value></data>
+  <data name="ConsoleWallpaperRetro82GlitterGlass" xml:space="preserve"><value>Retro 82 · Glitter glass</value></data>
+  <data name="ConsoleWallpaperRistrettoColorCurves" xml:space="preserve"><value>Ristretto · Colour curves</value></data>
+  <data name="ConsoleWallpaperRistrettoLaunch" xml:space="preserve"><value>Ristretto · Launch</value></data>
+  <data name="ConsoleWallpaperRistrettoCoffeeBeans" xml:space="preserve"><value>Ristretto · Coffee beans</value></data>
+  <data name="ConsoleWallpaperRistrettoIndustrialMoon" xml:space="preserve"><value>Ristretto · Industrial moon</value></data>
+  <data name="ConsoleWallpaperRosePineFunkyShapes" xml:space="preserve"><value>Rosé Pine · Funky shapes</value></data>
+  <data name="ConsoleWallpaperRosePineDotMap" xml:space="preserve"><value>Rosé Pine · Dot map</value></data>
+  <data name="ConsoleWallpaperSolitudeEther" xml:space="preserve"><value>Solitude · Ether</value></data>
+  <data name="ConsoleWallpaperSolitudeOnPole" xml:space="preserve"><value>Solitude · On pole</value></data>
+  <data name="ConsoleWallpaperSolitudeWreckage" xml:space="preserve"><value>Solitude · Wreckage</value></data>
+  <data name="ConsoleWallpaperSolitudeClimb" xml:space="preserve"><value>Solitude · Climb</value></data>
+  <data name="ConsoleWallpaperSolitudeEyed" xml:space="preserve"><value>Solitude · Eyed</value></data>
+  <data name="ConsoleWallpaperStarshipStarbase" xml:space="preserve"><value>Starship · Starbase</value></data>
+  <data name="ConsoleWallpaperStarshipFlight14Dawn" xml:space="preserve"><value>Starship · Dawn launch</value></data>
+  <data name="ConsoleWallpaperStarshipEngineCluster" xml:space="preserve"><value>Starship · Engine cluster</value></data>
+  <data name="ConsoleWallpaperStarshipMorningPad" xml:space="preserve"><value>Starship · Morning pad</value></data>
+  <data name="ConsoleWallpaperTokyoNightQuattro" xml:space="preserve"><value>Tokyo Night · Quattro</value></data>
+  <data name="ConsoleWallpaperTokyoNightWindingRoad" xml:space="preserve"><value>Tokyo Night · Winding road</value></data>
+  <data name="ConsoleWallpaperTokyoNightSwirlBuck" xml:space="preserve"><value>Tokyo Night · Swirl buck</value></data>
+  <data name="ConsoleWallpaperTokyoNightSunsetLake" xml:space="preserve"><value>Tokyo Night · Sunset lake</value></data>
+  <data name="ConsoleWallpaperTokyoNightSunsetPalms" xml:space="preserve"><value>Tokyo Night · Sunset palms</value></data>
+  <data name="ConsoleWallpaperVantablackTwistedStairs" xml:space="preserve"><value>Vantablack · Twisted stairs</value></data>
+  <data name="ConsoleWallpaperVantablackLayersDeep" xml:space="preserve"><value>Vantablack · Layers deep</value></data>
+  <data name="ConsoleWallpaperVantablackLayersStacked" xml:space="preserve"><value>Vantablack · Layers stacked</value></data>
+  <data name="ConsoleWallpaperWhite1" xml:space="preserve"><value>White · Rings</value></data>
+  <data name="ConsoleWallpaperWhite2" xml:space="preserve"><value>White · Chevrons</value></data>
+  <data name="ConsoleWallpaperWhite3" xml:space="preserve"><value>White · Paper</value></data>
   <data name="ProfileLookMoreBackgrounds" xml:space="preserve"><value>More backgrounds</value></data>
   <data name="ProfileLookUseBackground" xml:space="preserve"><value>Use this background</value></data>
   <data name="ProfileLookMoreTile" xml:space="preserve"><value>More</value></data>
@@ -5171,6 +5237,8 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="CapturesLinkCancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="CapturesFolderOpen" xml:space="preserve"><value>Open in Explorer</value></data>
   <data name="CapturesClipBadge" xml:space="preserve"><value>CLIP</value></data>
+  <data name="CapturesPreviousPage" xml:space="preserve"><value>Previous page</value></data>
+  <data name="CapturesNextPage" xml:space="preserve"><value>Next page</value></data>
   <data name="CapturesStatusScanning" xml:space="preserve"><value>Scanning</value></data>
   <data name="CapturesCloseViewer" xml:space="preserve"><value>Close viewer</value></data>
   <data name="CapturesPreviousItem" xml:space="preserve"><value>Previous capture</value></data>
@@ -5185,4 +5253,281 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsHideAction" xml:space="preserve"><value>Remove from my list</value></data>
   <data name="FriendsHideConfirm" xml:space="preserve"><value>Remove {0} from your LauncherLess friends list? Your friendships on the connected platforms stay active. You can restore the entry in Settings → Friends.</value></data>
   <data name="FriendsRestoreHidden" xml:space="preserve"><value>Restore removed friends</value></data>
+  <data name="AudioShuffle" xml:space="preserve"><value>Shuffle</value></data>
+  <data name="AudioPlaybackQueue" xml:space="preserve"><value>Playback queue</value></data>
+  <data name="AudioOnlineArtwork" xml:space="preserve"><value>Search online for missing album covers (MusicBrainz, iTunes, Deezer)</value></data>
+  <data name="AudioPlaybackPosition" xml:space="preserve"><value>Playback position</value></data>
+  <data name="DesktopGameInformation" xml:space="preserve"><value>Information</value></data>
+  <data name="DesktopGameDetails" xml:space="preserve"><value>Game details</value></data>
+  <data name="DesktopGameMoreOptions" xml:space="preserve"><value>Game options and recommendations</value></data>
+  <data name="DesktopGameAllAchievements" xml:space="preserve"><value>View all achievements</value></data>
+  <data name="DesktopGameNews" xml:space="preserve"><value>Patch notes and news</value></data>
+  <data name="DesktopGameFriends" xml:space="preserve"><value>Friends who play</value></data>
+  <data name="DesktopGameCheckFriendHistory" xml:space="preserve"><value>Check Steam play history</value></data>
+  <data name="DesktopGameNoFriendHistory" xml:space="preserve"><value>No visible play history found.</value></data>
+  <data name="DesktopGameLoadingFriendHistory" xml:space="preserve"><value>Checking Steam play history…</value></data>
+  <data name="DesktopGameFriendHistorySummary" xml:space="preserve"><value>Checked {0} Steam friends with public or accessible data where available.</value></data>
+  <data name="DesktopGamePersonalCaptures" xml:space="preserve"><value>My captures</value></data>
+  <data name="DesktopGameNoPersonalCaptures" xml:space="preserve"><value>No captures are linked to this game.</value></data>
+  <data name="DesktopGameFriendPlaytime" xml:space="preserve"><value>Playtime: {0} h</value></data>
+  <data name="DesktopGameCheckMoreFriends" xml:space="preserve"><value>Check more friends</value></data>
+  <data name="DesktopGameMediaHeading" xml:space="preserve"><value>Media</value></data>
+  <data name="DesktopGameSeeAllAchievementsCount" xml:space="preserve"><value>See all
+({0})</value></data>
+  <data name="DesktopGameSeeAllAchievementsShort" xml:space="preserve"><value>See all</value></data>
+  <data name="DesktopGameScrollToTop" xml:space="preserve"><value>Scroll to top</value></data>
+  <data name="DesktopAchievementsClose" xml:space="preserve"><value>Close achievements</value></data>
+  <data name="DesktopAchievementsGlobalStats" xml:space="preserve"><value>Show global unlock percentages</value></data>
+  <data name="DesktopSidebarMore" xml:space="preserve"><value>MORE</value></data>
+  <data name="DesktopSidebarCaptures" xml:space="preserve"><value>MEDIA</value></data>
+  <data name="MediaSectionTitle" xml:space="preserve"><value>Media</value></data>
+  <data name="DesktopSidebarNews" xml:space="preserve"><value>NEWS</value></data>
+  <data name="DesktopSidebarBrowser" xml:space="preserve"><value>BROWSER</value></data>
+  <data name="DesktopNewsSubtitle" xml:space="preserve"><value>Latest headlines from your followed feeds.</value></data>
+  <data name="DesktopBrowserTitle" xml:space="preserve"><value>Browser</value></data>
+  <data name="DesktopBrowserNewTab" xml:space="preserve"><value>New tab</value></data>
+  <data name="DesktopBrowserCloseTab" xml:space="preserve"><value>Close tab</value></data>
+  <data name="DesktopBrowserAddressLabel" xml:space="preserve"><value>Web address or Google search</value></data>
+  <data name="DesktopBrowserAddressPlaceholder" xml:space="preserve"><value>Search with Google or enter a web address</value></data>
+  <data name="DesktopBrowserBack" xml:space="preserve"><value>Back</value></data>
+  <data name="DesktopBrowserForward" xml:space="preserve"><value>Forward</value></data>
+  <data name="DesktopBrowserReload" xml:space="preserve"><value>Reload</value></data>
+  <data name="DesktopBrowserStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="DesktopBrowserHome" xml:space="preserve"><value>Home</value></data>
+  <data name="DesktopBrowserOpenExternal" xml:space="preserve"><value>Open in system browser</value></data>
+  <data name="DesktopBrowserRetry" xml:space="preserve"><value>Retry</value></data>
+  <data name="DesktopBrowserStarting" xml:space="preserve"><value>Starting browser…</value></data>
+  <data name="DesktopBrowserLoading" xml:space="preserve"><value>Loading page…</value></data>
+  <data name="DesktopBrowserTabLimit" xml:space="preserve"><value>The browser supports up to {0} tabs.</value></data>
+  <data name="DesktopBrowserHttpOnly" xml:space="preserve"><value>Only HTTP and HTTPS web pages are allowed.</value></data>
+  <data name="DesktopBrowserPopupBlocked" xml:space="preserve"><value>Blocked a pop-up because it was not a valid web address.</value></data>
+  <data name="DesktopBrowserStartupTimeout" xml:space="preserve"><value>WebView2 did not respond within 20 seconds. Make sure the runtime is installed and Windows allows access to browser data.</value></data>
+  <data name="DesktopBrowserStartupFailed" xml:space="preserve"><value>Could not start the browser. Make sure WebView2 is installed and Windows allows access to browser data.</value></data>
+  <data name="DesktopBrowserLoadFailed" xml:space="preserve"><value>Could not load this page. You can retry or open it in your system browser.</value></data>
+  <data name="DesktopBrowserTabFormat" xml:space="preserve"><value>Tab: {0}</value></data>
+  <data name="ProfileEditAction" xml:space="preserve"><value>Edit profile</value></data>
+  <data name="ProfileMemberSince" xml:space="preserve"><value>Profile since {0}</value></data>
+  <data name="ProfileSurpriseHeading" xml:space="preserve"><value>Surprise me</value></data>
+  <data name="ProfileTotalPlaytimeMetric" xml:space="preserve"><value>TOTAL PLAYTIME</value></data>
+  <data name="ProfileLibraryMetric" xml:space="preserve"><value>LIBRARY</value></data>
+  <data name="ProfileAchievementsMetric" xml:space="preserve"><value>ACHIEVEMENTS</value></data>
+  <data name="ProfilePlaytimeBreakdown" xml:space="preserve"><value>Stores: {0} · LauncherLess: {1}</value></data>
+  <data name="ProfileLibrarySub" xml:space="preserve"><value>{0:N0} installed · {1:N0} played ({2}%)</value></data>
+  <data name="ProfileAchievementSub" xml:space="preserve"><value>{0}% avg · {1:N0} at 100%</value></data>
+  <data name="ProfileAchievementSubEmpty" xml:space="preserve"><value>Sync your accounts to see achievements</value></data>
+  <data name="ProfileSessionsSubWithAvg" xml:space="preserve"><value>{0:N0} last 365 days · Avg {1}</value></data>
+  <data name="ProfileSessionsSubYearOnly" xml:space="preserve"><value>{0:N0} in the last 365 days</value></data>
+  <data name="ProfileStoreGamesCount" xml:space="preserve"><value>{0:N0} games</value></data>
+  <data name="ProfileStoreInstalledCount" xml:space="preserve"><value>{0:N0} installed</value></data>
+  <data name="ProfileFavoritesCount" xml:space="preserve"><value>{0:N0} favorites</value></data>
+  <data name="ProfileCollectionsCount" xml:space="preserve"><value>{0:N0} collections</value></data>
+  <data name="ProfileModeAllTime" xml:space="preserve"><value>All time</value></data>
+  <data name="ProfileModeLauncherLess" xml:space="preserve"><value>LauncherLess</value></data>
+  <data name="ProfileMostPlayedEmpty" xml:space="preserve"><value>No playtime recorded yet.</value></data>
+  <data name="ProfileAchievementsShowcaseTitle" xml:space="preserve"><value>Games with most achievements</value></data>
+  <data name="ProfileAchievementsTabMost" xml:space="preserve"><value>Most unlocked</value></data>
+  <data name="ProfileAchievementsTabClosest" xml:space="preserve"><value>Close to 100%</value></data>
+  <data name="ProfileAchievementsTabCompleted" xml:space="preserve"><value>100%</value></data>
+  <data name="ProfileAchievementsEmptyMost" xml:space="preserve"><value>No synced achievements yet. Sync Steam, Epic, or RetroAchievements to see your top games.</value></data>
+  <data name="ProfileAchievementsEmptyClosest" xml:space="preserve"><value>No games in progress toward 100% yet.</value></data>
+  <data name="ProfileAchievementsEmptyCompleted" xml:space="preserve"><value>No 100% completed games yet.</value></data>
+  <data name="ProfileAchievementGamesTracked" xml:space="preserve"><value>{0:N0} games with achievements · {1:N0} at 100% · {2}% average</value></data>
+  <data name="ProfileRarestAchievementsTitle" xml:space="preserve"><value>Rarest achievements</value></data>
+  <data name="ProfileRarestAchievementsEmpty" xml:space="preserve"><value>No global rarity data available yet.</value></data>
+  <data name="ProfileActivityPeriodTotals" xml:space="preserve"><value>{0} · {1:N0} active periods</value></data>
+  <data name="ProfileActivityPeriodEmpty" xml:space="preserve"><value>No LauncherLess activity in this period</value></data>
+  <data name="ProfileLongestSessionLabel" xml:space="preserve"><value>LONGEST SESSION</value></data>
+  <data name="ProfileAverageSessionLabel" xml:space="preserve"><value>AVERAGE SESSION</value></data>
+  <data name="ProfileActiveDaysLabel" xml:space="preserve"><value>ACTIVE DAYS (365D)</value></data>
+  <data name="ProfileBestStreakLabel" xml:space="preserve"><value>BEST STREAK</value></data>
+  <data name="ProfileStreakDays" xml:space="preserve"><value>{0:N0} d</value></data>
+  <data name="ProfileStoreBreakdownTitle" xml:space="preserve"><value>Library by store</value></data>
+  <data name="ProfileStoreBreakdownEmpty" xml:space="preserve"><value>Add or sync games to see your library breakdown by store.</value></data>
+  <data name="ProfileLibraryInsightsTitle" xml:space="preserve"><value>Library overview</value></data>
+  <data name="ProfileBacklogLabel" xml:space="preserve"><value>PLAYED VS UNPLAYED</value></data>
+  <data name="ProfileBacklogSummary" xml:space="preserve"><value>{0:N0} played ({1}%) · {2:N0} unplayed</value></data>
+  <data name="ProfileInstalledStatLabel" xml:space="preserve"><value>INSTALLED</value></data>
+  <data name="ProfileFavoritesStatLabel" xml:space="preserve"><value>FAVORITES</value></data>
+  <data name="ProfileCollectionsStatLabel" xml:space="preserve"><value>COLLECTIONS</value></data>
+  <data name="ProfileCapturesStatLabel" xml:space="preserve"><value>CAPTURES</value></data>
+  <data name="ProfileTopGenresHeading" xml:space="preserve"><value>TOP GENRES</value></data>
+  <data name="ProfileTopTagsHeading" xml:space="preserve"><value>TOP TAGS</value></data>
+  <data name="ProfileRecentlyPlayedTitle" xml:space="preserve"><value>Recently played</value></data>
+  <data name="ProfileRecentlyPlayedOverallEmpty" xml:space="preserve"><value>No recent play history yet.</value></data>
+  <data name="ProfilePendingInProfileTitle" xml:space="preserve"><value>Pending in this profile</value></data>
+  <data name="ProfileLocalSessionsDisclaimer" xml:space="preserve"><value>The absence of local sessions does not confirm that a game has not been played on another platform.</value></data>
+  <data name="ProfileNoGamesToShow" xml:space="preserve"><value>No games to show yet.</value></data>
+  <data name="DesktopGameRecommendations" xml:space="preserve"><value>Recommendations</value></data>
+  <data name="AddGameSteamSearchPlaceholder" xml:space="preserve"><value>Search game on Steam to autofill...</value></data>
+  <data name="AddGameSteamSearchLabel" xml:space="preserve"><value>Search game on Steam</value></data>
+  <data name="AddGameSteamSearchAction" xml:space="preserve"><value>Search on Steam</value></data>
+  <data name="AddGameSteamSearchClear" xml:space="preserve"><value>Clear search</value></data>
+  <data name="AddGameSteamSearching" xml:space="preserve"><value>Searching Steam...</value></data>
+  <data name="AddGameSteamNoResults" xml:space="preserve"><value>No matches found on Steam.</value></data>
+  <data name="AddGameSteamSearchError" xml:space="preserve"><value>Could not search Steam right now.</value></data>
+  <data name="AddGameSteamLoadingDetails" xml:space="preserve"><value>Loading info and cover from Steam...</value></data>
+  <data name="AddGameSteamAutofilled" xml:space="preserve"><value>Autofilled from Steam: {0}</value></data>
+  <data name="AddGameSteamMatchesCount" xml:space="preserve"><value>{0} Steam matches — select one to autofill</value></data>
+  <data name="DeleteUserGameAction" xml:space="preserve"><value>Delete game</value></data>
+  <data name="DeleteUserGameTitle" xml:space="preserve"><value>Delete game</value></data>
+  <data name="DeleteUserGameConfirmAction" xml:space="preserve"><value>Delete</value></data>
+  <data name="DeleteUserGameConfirmMessage" xml:space="preserve"><value>Delete “{0}” from your library? This permanently removes the entry, its play history, metadata, and collections from LauncherLess. Your game files on disk will not be deleted.</value></data>
+  <data name="DeleteUserGameSuccess" xml:space="preserve"><value>“{0}” was deleted from your library.</value></data>
+  <data name="DeleteUserGameMissing" xml:space="preserve"><value>The game is no longer in your library.</value></data>
+  <data name="DeleteUserGameNotAllowed" xml:space="preserve"><value>Only games added manually by the user can be deleted.</value></data>
+  <data name="DeleteUserGameRunning" xml:space="preserve"><value>Close the game before deleting it.</value></data>
+  <data name="DeleteUserGameDownloadActive" xml:space="preserve"><value>Resolve or cancel the active download before deleting this game.</value></data>
+  <data name="T_9a16a28e45fcd8b6c79a" xml:space="preserve"><value>Install or open the official Steam client to launch this game.</value></data>
+  <data name="T_b11c3461d8c36a83ad9c" xml:space="preserve"><value>Install or open the official Epic Games client to launch this game.</value></data>
+  <data name="T_d3bd3e12c21822edd36f" xml:space="preserve"><value>Install or open the official Epic Games client to launch or install this game.</value></data>
+  <data name="T_e7de333108571205ca2e" xml:space="preserve"><value>Install or open the official GOG Galaxy client to launch this game.</value></data>
+  <data name="ExternalClientMissingTitle" xml:space="preserve"><value>{0} is not installed</value></data>
+  <data name="ExternalClientDownloadAction" xml:space="preserve"><value>Download {0}</value></data>
+  <data name="ExternalClientMissingDownloadPrompt" xml:space="preserve"><value>{0}
+
+Do you want to open the official {1} download page?</value></data>
+  <data name="ExternalClientMissingCoverMessage" xml:space="preserve"><value>{0} is not installed on this computer, so LauncherLess cannot start the installation automatically.</value></data>
+  <data name="ExternalClientLaunchUnavailableTitle" xml:space="preserve"><value>Action unavailable</value></data>
+  <data name="ExternalClientUninstallUnavailableTitle" xml:space="preserve"><value>Cannot uninstall</value></data>
+  <data name="ExternalClientDownloadOpenFailed" xml:space="preserve"><value>Could not open the {0} download page.</value></data>
+  <data name="OfferToolbarCategories" xml:space="preserve"><value>Categories</value></data>
+  <data name="OfferToolbarAllCategories" xml:space="preserve"><value>All categories</value></data>
+  <data name="OfferWishlistTitle" xml:space="preserve"><value>Wishlist</value></data>
+  <data name="OfferWishlistBack" xml:space="preserve"><value>Back to offers</value></data>
+  <data name="OfferWishlistSearch" xml:space="preserve"><value>Search by game or store</value></data>
+  <data name="OfferWishlistAll" xml:space="preserve"><value>All saved items</value></data>
+  <data name="OfferWishlistDiscounted" xml:space="preserve"><value>On sale</value></data>
+  <data name="OfferWishlistSort" xml:space="preserve"><value>Sort wishlist</value></data>
+  <data name="OfferWishlistSortRecent" xml:space="preserve"><value>Recently added</value></data>
+  <data name="OfferWishlistSortDiscount" xml:space="preserve"><value>Biggest discount</value></data>
+  <data name="OfferWishlistSortName" xml:space="preserve"><value>Name (A–Z)</value></data>
+  <data name="OfferWishlistOpenStore" xml:space="preserve"><value>View in store</value></data>
+  <data name="OfferWishlistAdd" xml:space="preserve"><value>Add to wishlist</value></data>
+  <data name="OfferWishlistRemove" xml:space="preserve"><value>Remove from wishlist</value></data>
+  <data name="OfferWishlistRemoveShort" xml:space="preserve"><value>Remove</value></data>
+  <data name="OfferWishlistAddedDate" xml:space="preserve"><value>Added {0}</value></data>
+  <data name="OfferWishlistReleaseDate" xml:space="preserve"><value>Release date {0}</value></data>
+  <data name="OfferWishlistSingleCount" xml:space="preserve"><value>{0} item</value></data>
+  <data name="OfferWishlistCount" xml:space="preserve"><value>{0} items</value></data>
+  <data name="OfferWishlistFilteredCount" xml:space="preserve"><value>{0} of {1} items</value></data>
+  <data name="OfferWishlistEmpty" xml:space="preserve"><value>Save offers with the star to find them here.</value></data>
+  <data name="OfferWishlistNoMatches" xml:space="preserve"><value>No saved items match these filters.</value></data>
+  <data name="OfferWishlistAddedStatus" xml:space="preserve"><value>{0} was added to your wishlist.</value></data>
+  <data name="OfferWishlistRemovedStatus" xml:space="preserve"><value>{0} was removed from your wishlist.</value></data>
+  <data name="OfferWishlistRemoveError" xml:space="preserve"><value>Could not remove the item. {0}</value></data>
+  <data name="OfferFeaturedHeading" xml:space="preserve"><value>Featured and recommended</value></data>
+  <data name="OfferFeaturedReviews" xml:space="preserve"><value>{0} ({1} reviews)</value></data>
+  <data name="OfferFeaturedScreenshot" xml:space="preserve"><value>Screenshot {0}</value></data>
+  <data name="OfferFeaturedPrevious" xml:space="preserve"><value>Previous featured offer</value></data>
+  <data name="OfferFeaturedNext" xml:space="preserve"><value>Next featured offer</value></data>
+  <data name="OfferFeaturedPopularReviews" xml:space="preserve"><value>Among Steam’s most reviewed games</value></data>
+  <data name="OfferFeaturedUpdating" xml:space="preserve"><value>Checking for recent offers…</value></data>
+  <data name="OfferFeaturedStale" xml:space="preserve"><value>The saved catalog is out of date. Update offers to load the carousel.</value></data>
+  <data name="OfferFeaturedEmpty" xml:space="preserve"><value>There are no featured offers for the current selection.</value></data>
+  <data name="OfferActionView" xml:space="preserve"><value>View</value></data>
+  <data name="SpeedTestSettingsTitle" xml:space="preserve"><value>Internet speed</value></data>
+  <data name="SpeedTestSettingsDescription" xml:space="preserve"><value>Measure your connection's download (12 s), upload (12 s), and latency.</value></data>
+  <data name="SpeedTestDownloadLabel" xml:space="preserve"><value>DOWNLOAD</value></data>
+  <data name="SpeedTestUploadLabel" xml:space="preserve"><value>UPLOAD</value></data>
+  <data name="SpeedTestPingLabel" xml:space="preserve"><value>Ping ms</value></data>
+  <data name="SpeedTestIdlePingTooltip" xml:space="preserve"><value>Idle latency</value></data>
+  <data name="SpeedTestDownloadPingTooltip" xml:space="preserve"><value>Download latency</value></data>
+  <data name="SpeedTestUploadPingTooltip" xml:space="preserve"><value>Upload latency</value></data>
+  <data name="SpeedTestStartButton" xml:space="preserve"><value>Start test</value></data>
+  <data name="SpeedTestRetryButton" xml:space="preserve"><value>Test again</value></data>
+  <data name="SpeedTestStopButton" xml:space="preserve"><value>Stop</value></data>
+  <data name="SpeedTestReadyStatus" xml:space="preserve"><value>Press Start test to measure 12 s of download and 12 s of upload.</value></data>
+  <data name="SpeedTestPhasePing" xml:space="preserve"><value>Measuring latency…</value></data>
+  <data name="SpeedTestPhaseDownload" xml:space="preserve"><value>Measuring download… {0} s / {1} s</value></data>
+  <data name="SpeedTestPhaseUpload" xml:space="preserve"><value>Measuring upload… {0} s / {1} s</value></data>
+  <data name="SpeedTestCompletedStatus" xml:space="preserve"><value>Test completed</value></data>
+  <data name="SpeedTestCanceledStatus" xml:space="preserve"><value>Test stopped</value></data>
+  <data name="SpeedTestErrorStatus" xml:space="preserve"><value>Could not complete the test. Check your internet connection.</value></data>
+  <data name="SpeedTestQualityWeb" xml:space="preserve"><value>Web browsing</value></data>
+  <data name="SpeedTestQualityGaming" xml:space="preserve"><value>Online gaming</value></data>
+  <data name="SpeedTestQualityVideo" xml:space="preserve"><value>Video streaming</value></data>
+  <data name="SpeedTestQualityVideoCall" xml:space="preserve"><value>Video calls</value></data>
+  <data name="SpeedTestQualityScore" xml:space="preserve"><value>{0}: {1} / 5</value></data>
+  <data name="GameOverlayTitle" xml:space="preserve"><value>In-game overlay</value></data>
+  <data name="GameOverlayDescription" xml:space="preserve"><value>Open LauncherLess panels while a game is in the foreground. Use windowed or borderless mode.</value></data>
+  <data name="GameOverlayEnable" xml:space="preserve"><value>Enable keyboard overlay</value></data>
+  <data name="GameOverlayShortcutLabel" xml:space="preserve"><value>Keyboard shortcut</value></data>
+  <data name="GameOverlayRestoreShortcut" xml:space="preserve"><value>Restore default</value></data>
+  <data name="GameOverlayShortcutHelp" xml:space="preserve"><value>Select the shortcut to change it. Use two or more modifiers, or combine Ctrl, left Alt or Shift with a letter, number or function key.</value></data>
+  <data name="GameOverlayCaptureHelp" xml:space="preserve"><value>Press the combination and release it to save. Press Esc to cancel.</value></data>
+  <data name="GameOverlayCapturePrompt" xml:space="preserve"><value>Press a shortcut</value></data>
+  <data name="GameOverlayInvalidShortcut" xml:space="preserve"><value>That combination is unavailable. Try another shortcut or press Esc.</value></data>
+  <data name="GameOverlayEditShortcutName" xml:space="preserve"><value>Change keyboard shortcut ({0})</value></data>
+  <data name="GameOverlaySaveError" xml:space="preserve"><value>The overlay settings could not be saved.</value></data>
+  <data name="GameOverlayShift" xml:space="preserve"><value>Shift</value></data>
+  <data name="GameOverlayReturn" xml:space="preserve"><value>Return to game</value></data>
+  <data name="GameOverlayOverview" xml:space="preserve"><value>Overview</value></data>
+  <data name="GameOverlaySession" xml:space="preserve"><value>This session</value></data>
+  <data name="GameOverlayPlaytime" xml:space="preserve"><value>Playtime in library</value></data>
+  <data name="GameOverlayAchievements" xml:space="preserve"><value>Achievements</value></data>
+  <data name="GameOverlayAchievementsLoading" xml:space="preserve"><value>Loading saved achievements…</value></data>
+  <data name="GameOverlayAchievementsEmpty" xml:space="preserve"><value>There are no saved achievements for this copy.</value></data>
+  <data name="GameOverlayAchievementsCount" xml:space="preserve"><value>Saved achievements · {0} of {1} unlocked</value></data>
+  <data name="GameOverlayAchievementsError" xml:space="preserve"><value>The saved achievements could not be loaded.</value></data>
+  <data name="GameOverlayTimer" xml:space="preserve"><value>Timer</value></data>
+  <data name="GameOverlayTimerCountdown" xml:space="preserve"><value>Countdown</value></data>
+  <data name="GameOverlayTimerStopwatch" xml:space="preserve"><value>Stopwatch</value></data>
+  <data name="GameOverlayTimerHours" xml:space="preserve"><value>Hours</value></data>
+  <data name="GameOverlayTimerMinutes" xml:space="preserve"><value>Minutes</value></data>
+  <data name="GameOverlayTimerSeconds" xml:space="preserve"><value>Seconds</value></data>
+  <data name="GameOverlayTimerHoursShort" xml:space="preserve"><value>H</value></data>
+  <data name="GameOverlayTimerMinutesShort" xml:space="preserve"><value>Min</value></data>
+  <data name="GameOverlayTimerSecondsShort" xml:space="preserve"><value>Sec</value></data>
+  <data name="GameOverlayTimerStart" xml:space="preserve"><value>Start</value></data>
+  <data name="GameOverlayTimerPause" xml:space="preserve"><value>Pause</value></data>
+  <data name="GameOverlayTimerReset" xml:space="preserve"><value>Reset</value></data>
+  <data name="GameOverlayTimerFinished" xml:space="preserve"><value>Time's up!</value></data>
+  <data name="GameOverlayTimerPresetMinutes" xml:space="preserve"><value>{0}m</value></data>
+  <data name="GameOverlayTimerPresetHours" xml:space="preserve"><value>{0}h</value></data>
+  <data name="GameOverlaySteamChat" xml:space="preserve"><value>Steam Chat</value></data>
+  <data name="GameOverlaySteamChatLoading" xml:space="preserve"><value>Opening Steam Chat…</value></data>
+  <data name="GameOverlaySteamChatSignIn" xml:space="preserve"><value>Sign in to Steam from Settings → Connections to use Steam Chat in the overlay.</value></data>
+  <data name="GameOverlaySteamChatUnavailable" xml:space="preserve"><value>Steam Chat could not load. Try again.</value></data>
+  <data name="GameOverlaySteamChatRetry" xml:space="preserve"><value>Retry</value></data>
+  <data name="GameOverlayMinimizeWindows" xml:space="preserve"><value>Minimize windows</value></data>
+  <data name="GameOverlayRestoreWindows" xml:space="preserve"><value>Restore windows</value></data>
+  <data name="GameOverlayAudio" xml:space="preserve"><value>Audio</value></data>
+  <data name="GameOverlayAudioGame" xml:space="preserve"><value>Game audio</value></data>
+  <data name="GameOverlayAudioSystem" xml:space="preserve"><value>PC audio</value></data>
+  <data name="GameOverlayAudioUnavailable" xml:space="preserve"><value>No active audio session yet</value></data>
+  <data name="GameOverlayAudioSystemUnavailable" xml:space="preserve"><value>Audio output unavailable</value></data>
+  <data name="GameOverlayAudioMute" xml:space="preserve"><value>Mute</value></data>
+  <data name="GameOverlayAudioUnmute" xml:space="preserve"><value>Unmute</value></data>
+  <data name="GameOverlayAudioVolume" xml:space="preserve"><value>Volume</value></data>
+  <data name="GameOverlayCloseGame" xml:space="preserve"><value>Close game</value></data>
+  <data name="GameOverlayCloseConfirmTitle" xml:space="preserve"><value>Close {0}?</value></data>
+  <data name="GameOverlayCloseConfirmBody" xml:space="preserve"><value>LauncherLess will ask the game to close normally. Make sure you saved your progress first.</value></data>
+  <data name="GameOverlayCloseConfirmAction" xml:space="preserve"><value>Close game</value></data>
+  <data name="GameOverlayCloseCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="GameOverlayCloseClosing" xml:space="preserve"><value>Closing game…</value></data>
+  <data name="GameOverlayCloseStillRunning" xml:space="preserve"><value>The game did not close in time. Do you want to force close it?</value></data>
+  <data name="GameOverlayCloseForceAction" xml:space="preserve"><value>Force close</value></data>
+  <data name="GameOverlayCloseFailedElevated" xml:space="preserve"><value>This game is running as administrator and cannot be closed from the overlay.</value></data>
+  <data name="GameOverlayCloseFailedGeneric" xml:space="preserve"><value>The game could not be closed automatically.</value></data>
+  <data name="GameOverlayHintSelect" xml:space="preserve"><value>Select</value></data>
+  <data name="GameOverlayHintPanels" xml:space="preserve"><value>Panels</value></data>
+  <data name="GameOverlayHintEnter" xml:space="preserve"><value>Interact</value></data>
+  <data name="GameOverlayHintExitPanel" xml:space="preserve"><value>Switch panel</value></data>
+  <data name="GameOverlayHintClosePanel" xml:space="preserve"><value>Close panel</value></data>
+  <data name="GameOverlayHintCloseOverlay" xml:space="preserve"><value>Close overlay</value></data>
+  <data name="GameOverlayHintBack" xml:space="preserve"><value>Back</value></data>
+  <data name="GameOverlayHintAdjustVolume" xml:space="preserve"><value>Volume</value></data>
+  <data name="GameOverlayHintToggleMute" xml:space="preserve"><value>Mute</value></data>
+  <data name="GameOverlayHintCursorClick" xml:space="preserve"><value>Click</value></data>
+  <data name="GameOverlayGuidePs" xml:space="preserve"><value>PS</value></data>
+  <data name="GameOverlayGuideXbox" xml:space="preserve"><value>Xbox</value></data>
+  <data name="GameOverlayKeyboardAddress" xml:space="preserve"><value>Web address or search</value></data>
+  <data name="GameOverlayKeyboardBrowser" xml:space="preserve"><value>Type on this page</value></data>
+  <data name="GameOverlayKeyboardSteamChat" xml:space="preserve"><value>Type in Steam Chat</value></data>
+  <data name="GameOverlayKeyboardGo" xml:space="preserve"><value>Go</value></data>
+  <data name="GameOverlayKeyboardEnter" xml:space="preserve"><value>Enter</value></data>
+  <data name="GameOverlayKeyboardSend" xml:space="preserve"><value>Send</value></data>
+  <data name="GameOverlayHintKeyboard" xml:space="preserve"><value>Keyboard</value></data>
+  <data name="GameOverlayHintCloseKeyboard" xml:space="preserve"><value>Close keyboard</value></data>
+  <data name="GameOverlayHintType" xml:space="preserve"><value>Type</value></data>
 </root>

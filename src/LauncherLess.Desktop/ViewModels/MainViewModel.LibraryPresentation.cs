@@ -109,8 +109,6 @@ public sealed partial class MainViewModel
     }
     private ActivityPeriod _activityPeriod = ActivityPeriod.Year;
     private int _activityGeneration;
-    private int _selectedGameTabIndex;
-    public int SelectedGameTabIndex { get => _selectedGameTabIndex; set { if (_selectedGameTabIndex == value) return; _selectedGameTabIndex = value; OnPropertyChanged(); } }
     public ObservableCollection<SidebarCategory> SidebarCategories { get; } = new ResettableObservableCollection<SidebarCategory>();
     public ObservableCollection<object> SidebarEntries { get; } = new ResettableObservableCollection<object>();
     public IReadOnlyList<LocalizedOption> ActivityPeriodOptions { get; } = Enum.GetValues<ActivityPeriod>()
@@ -173,7 +171,11 @@ public sealed partial class MainViewModel
         var generation = ++_activityGeneration;
         var period = _activityPeriod;
         var activity = await Task.Run(() => _store.GetActivityAsync(period, ct), ct);
-        if (!_disposed && generation == _activityGeneration) Replace(ActivityWeeks, activity);
+        if (!_disposed && generation == _activityGeneration)
+        {
+            Replace(ActivityWeeks, activity);
+            OnPropertyChanged(nameof(ProfileActivityPeriodSummary));
+        }
     }
     private void LoadCollapsedGroups(string? value)
     {

@@ -72,7 +72,7 @@ public partial class MainWindow : Window
     private readonly TaskCompletionSource _startupReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task StartupReady => _startupReady.Task;
     private readonly TaskCompletionSource _startupPresentationDelivered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    // The desktop chosen from the profile picker is finished loading before it is shown (see InitializeWindowAsync).
+    // The desktop can be shown once its local startup work is complete.
     private readonly TaskCompletionSource _desktopLoaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task DesktopLoaded => _desktopLoaded.Task;
     internal bool DeferStartupPresentation { get; set; }
@@ -139,13 +139,13 @@ public partial class MainWindow : Window
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
         InitializeFriends();
         InitializeGameLaunchPresentation();
+        InitializeGameOverlay();
         InitializeNotifications();
         _viewModel.MediaPolicy.Changed += MediaPolicy_Changed;
         _viewModel.MediaJobs.JobsChanged += MediaJobs_JobsChanged;
         _viewModel.PropertyChanged += NewsFeedConfigurationChanged;
         _taskbarJumpList = new TaskbarJumpListService();
         _viewModel.DesktopQuickLaunchGames.CollectionChanged += DesktopQuickLaunchGames_CollectionChanged;
-        RefreshTaskbarJumpList();
         _viewModel.DownloadJobChanged += Downloads_JobChanged;
         InitializeStorefronts();
         LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
@@ -159,6 +159,7 @@ public partial class MainWindow : Window
         _viewModel.DownloadSetupRequested += ViewModel_DownloadSetupRequested;
         _viewModel.DownloadScheduleRequested += ViewModel_DownloadScheduleRequested;
         _viewModel.EditGameRequested += EditGameRequested;
+        _viewModel.DeleteGameRequested += DeleteGameRequested;
         _viewModel.ManageGroupsRequested += ManageGroupsRequested;
         _viewModel.CoverSizeChanged += CoverSizePreferenceChanged;
         _viewModel.DensityChanged += ApplyDensity;
@@ -199,12 +200,9 @@ public partial class MainWindow : Window
             }
             await _syncCoordinator.TickAsync();
         };
-        _offerCarouselTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+        _offerCarouselTimer = new DispatcherTimer();
         _offerCarouselTimer.Tick += (_, _) =>
         {
-            var elapsed = _offerCarouselElapsed.Elapsed;
-            _viewModel.SetFeaturedRotationProgressPercent(elapsed.TotalMilliseconds / OfferCarouselDuration.TotalMilliseconds * 100d);
-            if (elapsed < OfferCarouselDuration) return;
             _offerCarouselTimer.Stop();
             _offerCarouselElapsed.Reset();
             _viewModel.MoveFeaturedOffer(1);
@@ -212,12 +210,13 @@ public partial class MainWindow : Window
         _viewModel.PropertyChanged += OffersViewModel_PropertyChanged;
         _viewModel.PropertyChanged += LibraryPresentation_PropertyChanged;
         DataContext = _viewModel;
-        // Keep the search controls alive while the game rows are recycled in the same viewport.
         LibraryHomeItems.Items.Clear();
         LibraryHomeItems.ItemsSource = new CompositeCollection { LibraryHomeHeader, _libraryGameRows };
         UpdateLibraryGameRows();
         InitializeMediaGallery();
+        InitializeDesktopNews();
         InitializeGameHoverPreview();
+        InitializeOfferPagePreloading();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; } };
         InitializeLibraryPresentation();
         Loaded += Window_Loaded;
@@ -238,9 +237,13 @@ public partial class MainWindow : Window
                 _exitCancellation.Cancel();
                 _controllerWindow?.Close();
                 _storefrontView.Dispose();
+                DesktopSpeedTestView.Dispose();
                 _syncTimer.Stop();
                 _offerCarouselTimer.Stop();
                 _offerCarouselElapsed.Stop();
+                CancelFeaturedOfferMedia();
+                DisposeOfferPagePreloading();
+                _featuredSteamStore.Dispose();
                 _syncCoordinator.StatusChanged -= SyncCoordinator_StatusChanged;
                 LocalizationService.LanguageChanged -= LocalizationService_LanguageChanged;
                 AppearancePaletteService.Changed -= AppearancePalette_Changed;
@@ -249,10 +252,12 @@ public partial class MainWindow : Window
                 _viewModel.DownloadJobChanged -= Downloads_JobChanged;
                 _viewModel.DownloadSetupRequested -= ViewModel_DownloadSetupRequested;
                 _viewModel.DownloadScheduleRequested -= ViewModel_DownloadScheduleRequested;
+                _viewModel.DeleteGameRequested -= DeleteGameRequested;
                 _viewModel.PropertyChanged -= OffersViewModel_PropertyChanged;
                 _viewModel.PropertyChanged -= LibraryPresentation_PropertyChanged;
                 _viewModel.PropertyChanged -= NewsFeedConfigurationChanged;
                 DisposeGameHoverPreview();
+                DisposeDesktopNews();
                 DisposeMediaGallery();
                 _viewModel.MediaPolicy.Changed -= MediaPolicy_Changed;
                 _viewModel.MediaJobs.JobsChanged -= MediaJobs_JobsChanged;
@@ -285,52 +290,86 @@ public partial class MainWindow : Window
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         try { await (Initialization = InitializeWindowAsync()); }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { _startupReady.TrySetCanceled(); }
-        catch (Exception error) { _startupReady.TrySetException(error); if (!DeferStartupPresentation) StartupDiagnostics.ReportFailure(error); }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested)
+        {
+            if (!_startupReady.TrySetCanceled() && DeferStartupPresentation && !StartInConsole)
+                _desktopLoaded.TrySetCanceled();
+        }
+        catch (Exception error)
+        {
+            if (!_startupReady.TrySetException(error) && DeferStartupPresentation && !StartInConsole)
+                _desktopLoaded.TrySetException(error);
+            if (!DeferStartupPresentation) StartupDiagnostics.ReportFailure(error);
+        }
     }
+
+    private static readonly TimeSpan DesktopStartupFriendsWaitBudget = TimeSpan.FromMilliseconds(1500);
 
     private async Task InitializeWindowAsync()
     {
-        try { await InitializeWindowCoreAsync(); }
-        finally { _desktopLoaded.TrySetResult(); }
-    }
-
-    private async Task InitializeWindowCoreAsync()
-    {
         var ct = _exitCancellation.Token;
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
-        await _viewModel.LoadForStartupAsync(ct);
-        await AppearancePaletteService.LoadAsync(_store);
-        await LoadDesktopAccessibilitySettingsAsync();
-        await LoadDesktopSidebarStateAsync(ct);
+        await Task.Run(() => _store.InitializeAsync(ct), ct);
+        var startupPreferences = await Task.Run(() => _store.GetAllPreferencesAsync(ct), ct);
+        StartInConsole = OpenInConsole ?? string.Equals(startupPreferences.GetValueOrDefault("controller.startup"), "true", StringComparison.OrdinalIgnoreCase);
+        _closeToTrayOnWindowClose = !string.Equals(startupPreferences.GetValueOrDefault("startup.closeToTray"), "false", StringComparison.OrdinalIgnoreCase);
+        SetGameOverlaySettings(
+            !string.Equals(startupPreferences.GetValueOrDefault(GameOverlayShortcut.EnabledPreference), "false", StringComparison.OrdinalIgnoreCase),
+            GameOverlayShortcut.Parse(startupPreferences.GetValueOrDefault(GameOverlayShortcut.ShortcutPreference)));
+        // Chosen from the profile picker or direct loading screen, the desktop stays cloaked until its visible first frame is ready.
+        var loadBeforePresenting = DeferStartupPresentation && !StartInConsole;
+
+        // Start friends immediately so network/provider reads overlap with library load and first-frame chrome.
+        var startupFriendsTask = loadBeforePresenting
+            ? StartFriendsAsync(ct, waitForInitialRefresh: true, DesktopStartupFriendsWaitBudget, startupPreferences)
+            : null;
+
+        await _viewModel.LoadForStartupAsync(ct, startupPreferences);
+        AppearancePaletteService.LoadFromPreferences(startupPreferences);
+        await LoadDesktopAccessibilitySettingsAsync(startupPreferences);
+        await LoadDesktopSidebarStateAsync(ct, startupPreferences);
+        await ApplyLibraryStartupPreferencesAsync(startupPreferences);
         _profileIconReady = true;
-        await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
+        await RefreshProfileAvatarsAsync();
         ct.ThrowIfCancellationRequested();
-        StartInConsole = OpenInConsole ?? await _store.GetPreferenceAsync("controller.startup") == "true";
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded, ct);
         _startupReady.TrySetResult();
         if (!DeferStartupPresentation && StartInConsole && IsVisible) OpenControllerMode(playEntryAnimation: false);
-        // Chosen from the profile picker, the desktop stays hidden behind it until it has loaded everything below.
-        var loadBeforePresenting = DeferStartupPresentation && !StartInConsole;
-        if (DeferStartupPresentation && !loadBeforePresenting) await _startupPresentationDelivered.Task.WaitAsync(ct);
-        if (_controllerWindow is { } initialController) await initialController.FirstHomeReady.WaitAsync(ct);
-        // Let the presentation settle before starting services that are not needed for its first frame.
-        if (!loadBeforePresenting) await Task.Delay(1200, ct);
-        await _viewModel.CompleteStartupServicesAsync(ct);
+
+        if (!loadBeforePresenting)
+        {
+            if (DeferStartupPresentation) await _startupPresentationDelivered.Task.WaitAsync(ct);
+            if (_controllerWindow is { } initialController) await initialController.FirstHomeReady.WaitAsync(ct);
+            // Let the presentation settle before starting services that are not needed for its first frame.
+            await Task.Delay(1200, ct);
+        }
+
+        // Restore local state for the pages the user can open as soon as the desktop appears.
         await _viewModel.InitializeDownloadsAsync(ct);
         ct.ThrowIfCancellationRequested();
-        await _storefrontSessions.InitializeAsync(ct);
-        await StartFriendsAsync(ct, waitForInitialRefresh: loadBeforePresenting);
-        if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapMissingOfferSourcesAsync();
-        await LoadSettingsControlsAsync();
+        await LoadSettingsControlsAsync(startupPreferences, chromeAlreadyLoaded: true);
         ct.ThrowIfCancellationRequested();
-        if (loadBeforePresenting) { _desktopLoaded.TrySetResult(); await _startupPresentationDelivered.Task.WaitAsync(ct); }
+        await _storefrontSessions.InitializeAsync(ct);
+        if (!loadBeforePresenting)
+            await StartFriendsAsync(ct, waitForInitialRefresh: false, prefetchedPreferences: startupPreferences);
+        await _viewModel.CompleteStartupServicesAsync(ct, startupPreferences);
+        if (startupFriendsTask is not null) await startupFriendsTask;
+        ct.ThrowIfCancellationRequested();
+        EnableTaskbarJumpListRefresh();
+        UpdateOffersHeroLayout();
+        UpdateSyncPresentation(_syncCoordinator.Status);
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background, ct);
+        _desktopLoaded.TrySetResult();
+        if (loadBeforePresenting) await _startupPresentationDelivered.Task.WaitAsync(ct);
+
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background, ct);
+        if (_viewModel.HasNewsFeeds) _ = _viewModel.RefreshNewsAsync(ct);
+        if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapOfferCatalogAsync();
+        StartSteamArtworkTimer();
         await DeliverPendingOfferNotificationsAsync(ct);
         ct.ThrowIfCancellationRequested();
         _syncTimer.Start();
-        UpdateOffersHeroLayout();
         UpdateOfferCarouselTimer();
-        UpdateSyncPresentation(_syncCoordinator.Status);
         _ = _syncCoordinator.TickAsync();
         RequestTrayMemoryTrim();
     }
@@ -449,34 +488,49 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task BootstrapMissingOfferSourcesAsync()
+    private async Task BootstrapOfferCatalogAsync()
     {
         try
         {
-            if (!await _offersService.HasMissingStoreSourceCacheAsync(
+            if (!_viewModel.ControllerOfferFeedIsStale && !await _offersService.HasMissingStoreSourceCacheAsync(
                     _viewModel.CurrentOfferCountry, _viewModel.CurrentOfferStoreIds, _exitCancellation.Token)) return;
-            var result = await _viewModel.RefreshOffersInBackgroundAsync(_exitCancellation.Token);
-            await Dispatcher.InvokeAsync(() => _viewModel.ApplyOffersFeed(result.Feed));
+            await _viewModel.RefreshStartupOffersAsync(_exitCancellation.Token);
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception) { }
     }
 
-    private async Task LoadSettingsControlsAsync()
+    private async Task LoadSettingsControlsAsync(
+        IReadOnlyDictionary<string, string>? prefetchedPreferences = null,
+        bool chromeAlreadyLoaded = false)
     {
         _loadingSettings = true;
         try
         {
-            await AppearancePaletteService.LoadAsync(_store);
+            async Task<string?> ReadPrefAsync(string key) =>
+                prefetchedPreferences is not null
+                    ? prefetchedPreferences.GetValueOrDefault(key)
+                    : await _store.GetPreferenceAsync(key);
+
+            async Task<bool> ReadBoolPrefAsync(string key, bool defaultValue)
+            {
+                var value = await ReadPrefAsync(key);
+                return value is null ? defaultValue : string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (!chromeAlreadyLoaded) await AppearancePaletteService.LoadAsync(_store);
             RefreshAppearancePalettePanel();
             DesktopHighContrastToggle.IsChecked = AppearancePaletteService.HighContrast;
-            _desktopTextScale = int.TryParse(await _store.GetPreferenceAsync("desktop.accessibility.textScale"), out var desktopScale) && desktopScale is 125 or 150 ? desktopScale : 100;
-            _desktopBoldText = await ReadBooleanPreferenceAsync("desktop.accessibility.boldText", false);
-            _desktopStrongFocus = await ReadBooleanPreferenceAsync("desktop.accessibility.strongFocus", false);
-            SelectComboItemByTag(DesktopTextScaleCombo, _desktopTextScale.ToString(CultureInfo.InvariantCulture));
-            DesktopBoldTextToggle.IsChecked = _desktopBoldText;
-            DesktopStrongFocusToggle.IsChecked = _desktopStrongFocus;
-            var savedPresentations = await _store.GetPreferenceAsync("library.presentation.saved");
+            if (!chromeAlreadyLoaded)
+            {
+                _desktopTextScale = int.TryParse(await ReadPrefAsync("desktop.accessibility.textScale"), out var desktopScale) && desktopScale is 125 or 150 ? desktopScale : 100;
+                _desktopBoldText = await ReadBoolPrefAsync("desktop.accessibility.boldText", false);
+                _desktopStrongFocus = await ReadBoolPrefAsync("desktop.accessibility.strongFocus", false);
+                SelectComboItemByTag(DesktopTextScaleCombo, _desktopTextScale.ToString(CultureInfo.InvariantCulture));
+                DesktopBoldTextToggle.IsChecked = _desktopBoldText;
+                DesktopStrongFocusToggle.IsChecked = _desktopStrongFocus;
+            }
+            var savedPresentations = await ReadPrefAsync("library.presentation.saved");
             try
             {
                 _savedLibraryPresentations.Clear();
@@ -499,48 +553,53 @@ public partial class MainWindow : Window
             catch (JsonException) { _savedLibraryPresentations.Clear(); }
             SavedLibraryPresentationCombo.ItemsSource = null;
             SavedLibraryPresentationCombo.ItemsSource = _savedLibraryPresentations;
-            var activePresentation = await _store.GetPreferenceAsync("library.presentation.active") ?? "actual";
+            var activePresentation = await ReadPrefAsync("library.presentation.active") ?? "actual";
             if (activePresentation.StartsWith("user:", StringComparison.Ordinal))
                 SavedLibraryPresentationCombo.SelectedItem = _savedLibraryPresentations.FirstOrDefault(item => item.Id == activePresentation[5..]);
             else SelectComboItemByTag(LibraryPresentationPresetCombo, activePresentation);
-            var savedHomeStart = await _store.GetPreferenceAsync("library.homeStart");
-            _libraryHomeStart = savedHomeStart is "recent" or "favorites" or "installed" or "all" ? savedHomeStart : "home";
-            var savedViewOnOpen = await _store.GetPreferenceAsync("library.viewOnOpen");
-            _libraryViewOnOpen = savedViewOnOpen is "grid" or "list" ? savedViewOnOpen : "remember";
-            _rememberLibraryFilters = await ReadBooleanPreferenceAsync("library.rememberFilters", false);
-            _rememberLibrarySearch = await ReadBooleanPreferenceAsync("library.rememberSearch", false);
+            if (!chromeAlreadyLoaded)
+            {
+                var savedHomeStart = await ReadPrefAsync("library.homeStart");
+                _libraryHomeStart = savedHomeStart is "recent" or "favorites" or "installed" or "all" ? savedHomeStart : "home";
+                var savedViewOnOpen = await ReadPrefAsync("library.viewOnOpen");
+                _libraryViewOnOpen = savedViewOnOpen is "grid" or "list" ? savedViewOnOpen : "remember";
+                _rememberLibraryFilters = await ReadBoolPrefAsync("library.rememberFilters", false);
+                _rememberLibrarySearch = await ReadBoolPrefAsync("library.rememberSearch", false);
+            }
             SelectComboItemByTag(LibraryHomeStartCombo, _libraryHomeStart);
             SelectComboItemByTag(LibraryViewOnOpenCombo, _libraryViewOnOpen);
             LibraryRememberFiltersToggle.IsChecked = _rememberLibraryFilters;
             LibraryRememberSearchToggle.IsChecked = _rememberLibrarySearch;
-            _syncCoordinator.IsPaused = string.Equals(await _store.GetPreferenceAsync("sync.paused"), "true", StringComparison.OrdinalIgnoreCase);
+            _syncCoordinator.IsPaused = string.Equals(await ReadPrefAsync("sync.paused"), "true", StringComparison.OrdinalIgnoreCase);
             SyncPauseToggle.IsChecked = _syncCoordinator.IsPaused;
-            AutoSyncToggle.IsChecked = !string.Equals(await _store.GetPreferenceAsync("sync.enabled"), "false", StringComparison.OrdinalIgnoreCase);
-            SyncIntervalCombo.SelectedItem = await _store.GetPreferenceAsync("sync.intervalHours") ?? "4";
-            var savedLanguage = await _store.GetPreferenceAsync(LocalizationService.PreferenceKey);
+            AutoSyncToggle.IsChecked = !string.Equals(await ReadPrefAsync("sync.enabled"), "false", StringComparison.OrdinalIgnoreCase);
+            SyncIntervalCombo.SelectedItem = await ReadPrefAsync("sync.intervalHours") ?? "4";
+            var savedLanguage = await ReadPrefAsync(LocalizationService.PreferenceKey);
             LanguageCombo.SelectedValue = LocalizationService.NormalizeCode(savedLanguage ?? LocalizationService.CurrentCode);
             StartWithWindowsToggle.IsChecked = StartupRegistryService.IsEnabled();
-            StartInTrayToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("startup.tray"), "true", StringComparison.OrdinalIgnoreCase);
-            _closeToTrayOnWindowClose = !string.Equals(await _store.GetPreferenceAsync("startup.closeToTray"), "false", StringComparison.OrdinalIgnoreCase);
+            StartInTrayToggle.IsChecked = string.Equals(await ReadPrefAsync("startup.tray"), "true", StringComparison.OrdinalIgnoreCase);
+            _closeToTrayOnWindowClose = !string.Equals(await ReadPrefAsync("startup.closeToTray"), "false", StringComparison.OrdinalIgnoreCase);
             CloseToTrayToggle.IsChecked = _closeToTrayOnWindowClose;
-            var sidebarContentMode = await _store.GetPreferenceAsync("desktop.sidebarContent");
-            _desktopSidebarContentMode = string.Equals(sidebarContentMode, "quick", StringComparison.OrdinalIgnoreCase) ? "quick" : "all";
+            if (!chromeAlreadyLoaded)
+            {
+                var sidebarContentMode = await ReadPrefAsync("desktop.sidebarContent");
+                _desktopSidebarContentMode = string.Equals(sidebarContentMode, "quick", StringComparison.OrdinalIgnoreCase) ? "quick" : "all";
+                SetDesktopSidebarContentMode(_desktopSidebarContentMode);
+            }
             DesktopSidebarContentModeCombo.SelectedValue = _desktopSidebarContentMode;
-            SetDesktopSidebarContentMode(_desktopSidebarContentMode);
 
-            InstallFolderInput.Text = await _store.GetPreferenceAsync("downloads.installRoot")
+            InstallFolderInput.Text = await ReadPrefAsync("downloads.installRoot")
                 ?? Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
             MediaFolderInput.Text = await MediaStorageSettings.GetRootAsync(_store, _exitCancellation.Token);
-            ApplyMediaPolicyControls(await _viewModel.MediaPolicy.LoadAsync(_exitCancellation.Token));
-            _viewModel.MediaJobs.SetPauseHeavyWorkWhileGameRuns(
-                (await _viewModel.MediaPolicy.LoadAsync(_exitCancellation.Token)).PauseHeavyWorkWhileGameRuns);
+            var mediaPolicy = await _viewModel.MediaPolicy.LoadAsync(_exitCancellation.Token);
+            _viewModel.MediaJobs.SetPauseHeavyWorkWhileGameRuns(mediaPolicy.PauseHeavyWorkWhileGameRuns);
             RefreshMediaJobsPresentation();
             GogContentLanguageCombo.ItemsSource = DownloadContentLanguage.SupportedCodes.OrderBy(code => code, StringComparer.Ordinal).ToArray();
             GogContentLanguageCombo.SelectedItem = DownloadContentLanguage.RequireSupported(
-                await _store.GetPreferenceAsync("downloads.language") ?? DownloadContentLanguage.DefaultCode);
+                await ReadPrefAsync("downloads.language") ?? DownloadContentLanguage.DefaultCode);
 
-            ConsoleStartupToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("controller.startup"), "true", StringComparison.OrdinalIgnoreCase);
-            var labels = await _store.GetPreferenceAsync("controller.labels");
+            ConsoleStartupToggle.IsChecked = string.Equals(await ReadPrefAsync("controller.startup"), "true", StringComparison.OrdinalIgnoreCase);
+            var labels = await ReadPrefAsync("controller.labels");
             SelectComboItemByTag(ControllerLabelsCombo, string.IsNullOrWhiteSpace(labels) ? "automatic" : labels);
             _consoleAccessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
             SelectComboItemByTag(NavigationRepeatCombo, ConsoleAccessibilitySettings.RepeatValue(_consoleAccessibilitySettings.NavigationRepeat));
@@ -554,9 +613,11 @@ public partial class MainWindow : Window
             ConsoleFocusCoverZoomToggle.IsChecked = _consoleAccessibilitySettings.FocusCoverZoom;
             ConsoleAnimateBackgroundToggle.IsChecked = _consoleAccessibilitySettings.AnimateBackground;
             ConsoleEntryAnimationToggle.IsChecked = _consoleAccessibilitySettings.EntryAnimation;
-            ConsoleReducedMotionToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
+            ConsoleReducedMotionToggle.IsChecked = string.Equals(await ReadPrefAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
 
-            LaunchAudioReadinessToggle.IsChecked = await ReadBooleanPreferenceAsync(GameLaunchService.AudioReadinessPreference, true);
+            LaunchAudioReadinessToggle.IsChecked = await ReadBoolPrefAsync(GameLaunchService.AudioReadinessPreference, true);
+            SetGameOverlaySettings(await ReadBoolPrefAsync(GameOverlayShortcut.EnabledPreference, true),
+                GameOverlayShortcut.Parse(await ReadPrefAsync(GameOverlayShortcut.ShortcutPreference)));
             await LoadNotificationSettingsControlsAsync();
             lock (_downloadNotificationGate)
             {
@@ -566,8 +627,11 @@ public partial class MainWindow : Window
             SettingsCategoryList.SelectedIndex = 0;
             UpdateSettingsCategoryPage();
             _libraryPresentationSettingsReady = true;
-            await ApplyLibraryStartupPreferencesAsync();
-            ApplyDesktopAccessibility();
+            if (!chromeAlreadyLoaded)
+            {
+                await ApplyLibraryStartupPreferencesAsync();
+                ApplyDesktopAccessibility();
+            }
         }
         finally { _loadingSettings = false; }
     }
@@ -587,40 +651,17 @@ public partial class MainWindow : Window
             page.Visibility = string.Equals(page.Tag as string, selectedTag, StringComparison.Ordinal)
                 ? Visibility.Visible : Visibility.Collapsed;
         SettingsScroll?.ScrollToTop();
+        if (selectedTag != "speedtest") DesktopSpeedTestView?.CancelActiveTest();
         if (selectedTag == "storage") _ = RefreshStorageInventoryAsync();
         else if (selectedTag == "media") _ = RefreshMediaInventoryAsync();
     }
-
-    private void ApplyMediaPolicyControls(MediaSettingsSnapshot settings)
-    {
-        SelectComboItemByTag(MediaImageNetworkModeCombo, MediaNetworkModeValue(settings.Images.NetworkMode));
-        SelectComboItemByTag(MediaTrailerNetworkModeCombo, MediaNetworkModeValue(settings.Trailers.NetworkMode));
-        SelectComboItemByTag(MediaMusicNetworkModeCombo, MediaNetworkModeValue(settings.Music.NetworkMode));
-        MediaImageStreamingToggle.IsChecked = settings.Images.AllowStreaming;
-        MediaImagePersistentToggle.IsChecked = settings.Images.AllowPersistentDownloads;
-        MediaTrailerStreamingToggle.IsChecked = settings.Trailers.AllowStreaming;
-        MediaTrailerPersistentToggle.IsChecked = settings.Trailers.AllowPersistentDownloads;
-        MediaMusicStreamingToggle.IsChecked = settings.Music.AllowStreaming;
-        MediaMusicPersistentToggle.IsChecked = settings.Music.AllowPersistentDownloads;
-        MediaPauseHeavyDuringGameToggle.IsChecked = settings.PauseHeavyWorkWhileGameRuns;
-    }
-
-    private static string MediaNetworkModeValue(MediaNetworkMode mode) => mode switch
-    {
-        MediaNetworkMode.Manual => "Manual",
-        MediaNetworkMode.OnSelection => "OnSelection",
-        _ => "Off"
-    };
 
     private void MediaPolicy_Changed(MediaSettingsSnapshot settings) => Dispatcher.BeginInvoke(new Action(() =>
     {
         if (!IsLoaded) return;
         if (_mediaGalleryService is not null && settings.Images.NetworkMode == MediaNetworkMode.OnSelection)
-            _steamArtworkTimer.Start();
-        var wasLoading = _loadingSettings;
-        _loadingSettings = true;
-        try { ApplyMediaPolicyControls(settings); }
-        finally { _loadingSettings = wasLoading; }
+            StartSteamArtworkTimer();
+        RefreshFeaturedOfferMedia(force: true);
     }));
 
     private void MediaJobs_JobsChanged() => Dispatcher.BeginInvoke(new Action(RefreshMediaJobsPresentation));
@@ -631,122 +672,6 @@ public partial class MainWindow : Window
         var jobs = _viewModel.MediaJobs.GetJobs();
         MediaJobsList.ItemsSource = jobs;
         MediaJobsEmptyText.Visibility = jobs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private async void MediaNetworkMode_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings || sender is not ComboBox combo
-            || combo.Tag is not string categoryName || combo.SelectedItem is not ComboBoxItem { Tag: string modeTag }) return;
-        if (!Enum.TryParse<MediaContentCategory>(categoryName, out var category)
-            || !Enum.TryParse<MediaNetworkMode>(modeTag, out var mode)) return;
-        var previous = await _viewModel.MediaPolicy.LoadAsync(_exitCancellation.Token);
-        if (previous.Get(category).NetworkMode == mode) return;
-        if (mode == MediaNetworkMode.OnSelection && !await ConfirmMediaNetworkChangeAsync(category,
-            previous.Get(category) with { NetworkMode = mode }))
-        {
-            _loadingSettings = true;
-            try { SelectComboItemByTag(combo, MediaNetworkModeValue(previous.Get(category).NetworkMode)); }
-            finally { _loadingSettings = false; }
-            return;
-        }
-        try
-        {
-            await _viewModel.MediaPolicy.SetCategoryAsync(category, previous.Get(category) with { NetworkMode = mode },
-                _viewModel.MediaJobs, _exitCancellation.Token);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            _loadingSettings = true;
-            try { SelectComboItemByTag(combo, MediaNetworkModeValue(previous.Get(category).NetworkMode)); }
-            finally { _loadingSettings = false; }
-            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.TranslateKey("MediaSettingsSaveError"),
-                AppDialogButtons.OK, AppDialogKind.Warning);
-        }
-    }
-
-    private async void MediaPermission_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings || sender is not CheckBox toggle || toggle.Tag is not string categoryName
-            || !Enum.TryParse<MediaContentCategory>(categoryName, out var category)) return;
-        var previous = await _viewModel.MediaPolicy.LoadAsync(_exitCancellation.Token);
-        var current = previous.Get(category);
-        var enablingStreaming = toggle == MediaImageStreamingToggle || toggle == MediaTrailerStreamingToggle || toggle == MediaMusicStreamingToggle
-            ? toggle.IsChecked == true && !current.AllowStreaming : false;
-        var enablingPersistent = toggle == MediaImagePersistentToggle || toggle == MediaTrailerPersistentToggle || toggle == MediaMusicPersistentToggle
-            ? toggle.IsChecked == true && !current.AllowPersistentDownloads : false;
-        if ((category is MediaContentCategory.Trailers or MediaContentCategory.Music) && (enablingStreaming || enablingPersistent)
-            && !await ConfirmMediaNetworkChangeAsync(category, current))
-        {
-            _loadingSettings = true;
-            try { ApplyMediaPolicyControls(previous); }
-            finally { _loadingSettings = false; }
-            return;
-        }
-        var updated = current with
-        {
-            AllowStreaming = toggle == MediaImageStreamingToggle || toggle == MediaTrailerStreamingToggle || toggle == MediaMusicStreamingToggle
-                ? toggle.IsChecked == true : current.AllowStreaming,
-            AllowPersistentDownloads = toggle == MediaImagePersistentToggle || toggle == MediaTrailerPersistentToggle || toggle == MediaMusicPersistentToggle
-                ? toggle.IsChecked == true : current.AllowPersistentDownloads
-        };
-        try
-        {
-            await _viewModel.MediaPolicy.SetCategoryAsync(category, updated, _viewModel.MediaJobs, _exitCancellation.Token);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            _loadingSettings = true;
-            try { ApplyMediaPolicyControls(previous); }
-            finally { _loadingSettings = false; }
-            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.TranslateKey("MediaSettingsSaveError"),
-                AppDialogButtons.OK, AppDialogKind.Warning);
-        }
-    }
-
-    private async Task<bool> ConfirmMediaNetworkChangeAsync(MediaContentCategory category, MediaContentPolicy policy)
-    {
-        string availableSpace;
-        try { availableSpace = FormatMediaBytes((await new MediaStorageInventoryService(_store).GetUsageAsync(_exitCancellation.Token)).ActiveRootAvailableBytes); }
-        catch (Exception) { availableSpace = LocalizationService.TranslateKey("MediaStorageUnavailable"); }
-        var mediaName = LocalizationService.TranslateKey(category switch
-        {
-            MediaContentCategory.Images => "MediaImagesTitle",
-            MediaContentCategory.Trailers => "MediaTrailersTitle",
-            _ => "MediaMusicTitle"
-        });
-        var mode = LocalizationService.TranslateKey(policy.NetworkMode switch
-        {
-            MediaNetworkMode.OnSelection => "MediaScopeOnSelection",
-            MediaNetworkMode.Manual => "MediaScopeManual",
-            _ => "MediaScopeOff"
-        });
-        var root = MediaFolderInput.Text;
-        var message = LocalizationService.FormatKey("MediaEnableConfirm", mediaName,
-            LocalizationService.TranslateKey("MediaSourceDescription"), mode, root,
-            LocalizationService.TranslateKey("MediaPerAssetLimit"), availableSpace);
-        return DialogService.Confirm(this, message, LocalizationService.TranslateKey("MediaEnableTitle"),
-            LocalizationService.TranslateKey("MediaEnableAction"));
-    }
-
-    private async void MediaPauseHeavy_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings) return;
-        try
-        {
-            await _viewModel.MediaPolicy.SetPauseHeavyWorkAsync(MediaPauseHeavyDuringGameToggle.IsChecked == true,
-                _viewModel.MediaJobs, _exitCancellation.Token);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            _loadingSettings = true;
-            try { MediaPauseHeavyDuringGameToggle.IsChecked = !(MediaPauseHeavyDuringGameToggle.IsChecked == true); }
-            finally { _loadingSettings = false; }
-            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.TranslateKey("MediaSettingsSaveError"),
-                AppDialogButtons.OK, AppDialogKind.Warning);
-        }
     }
 
     private async void ClearMediaCache_Click(object sender, RoutedEventArgs e)
@@ -815,9 +740,8 @@ public partial class MainWindow : Window
                 FormatMediaBytes(usage.ActiveRootAvailableBytes), FormatMediaBytes(usage.AllKnownRootsUsedBytes));
             var imageBytes = usage.Roots.Sum(root => root.OriginalBytesByKind.GetValueOrDefault(GameMediaKind.PromotionalScreenshot));
             var trailerBytes = usage.Roots.Sum(root => root.OriginalBytesByKind.GetValueOrDefault(GameMediaKind.Trailer));
-            var musicBytes = usage.Roots.Sum(root => root.OriginalBytesByKind.GetValueOrDefault(GameMediaKind.Music));
             MediaStorageUsageText.Text = summary + Environment.NewLine + LocalizationService.FormatKey("MediaStorageUsageByType",
-                FormatMediaBytes(imageBytes), FormatMediaBytes(trailerBytes), FormatMediaBytes(musicBytes));
+                FormatMediaBytes(imageBytes), FormatMediaBytes(trailerBytes));
             if (usage.InaccessibleRoots.Count > 0)
                 MediaStorageUsageText.Text += Environment.NewLine + LocalizationService.FormatKey("MediaStorageInaccessible", usage.InaccessibleRoots.Count);
         }
@@ -1038,14 +962,19 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task LoadDesktopAccessibilitySettingsAsync()
+    private async Task LoadDesktopAccessibilitySettingsAsync(IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
         _loadingDesktopAccessibility = true;
         try
         {
-            _desktopTextScale = int.TryParse(await _store.GetPreferenceAsync("desktop.accessibility.textScale"), out var scale) && scale is 125 or 150 ? scale : 100;
-            _desktopBoldText = await ReadBooleanPreferenceAsync("desktop.accessibility.boldText", false);
-            _desktopStrongFocus = await ReadBooleanPreferenceAsync("desktop.accessibility.strongFocus", false);
+            async Task<string?> ReadPrefAsync(string key) =>
+                prefetchedPreferences is not null
+                    ? prefetchedPreferences.GetValueOrDefault(key)
+                    : await _store.GetPreferenceAsync(key);
+
+            _desktopTextScale = int.TryParse(await ReadPrefAsync("desktop.accessibility.textScale"), out var scale) && scale is 125 or 150 ? scale : 100;
+            _desktopBoldText = string.Equals(await ReadPrefAsync("desktop.accessibility.boldText"), "true", StringComparison.OrdinalIgnoreCase);
+            _desktopStrongFocus = string.Equals(await ReadPrefAsync("desktop.accessibility.strongFocus"), "true", StringComparison.OrdinalIgnoreCase);
             SelectComboItemByTag(DesktopTextScaleCombo, _desktopTextScale.ToString(CultureInfo.InvariantCulture));
             DesktopBoldTextToggle.IsChecked = _desktopBoldText;
             DesktopStrongFocusToggle.IsChecked = _desktopStrongFocus;
@@ -1067,8 +996,23 @@ public partial class MainWindow : Window
         return value is null ? defaultValue : string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
     }
 
-    private async Task ApplyLibraryStartupPreferencesAsync()
+    private async Task ApplyLibraryStartupPreferencesAsync(IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
+        async Task<string?> ReadPrefAsync(string key) =>
+            prefetchedPreferences is not null
+                ? prefetchedPreferences.GetValueOrDefault(key)
+                : await _store.GetPreferenceAsync(key);
+
+        if (prefetchedPreferences is not null)
+        {
+            var savedHomeStart = prefetchedPreferences.GetValueOrDefault("library.homeStart");
+            _libraryHomeStart = savedHomeStart is "recent" or "favorites" or "installed" or "all" ? savedHomeStart : "home";
+            var savedViewOnOpen = prefetchedPreferences.GetValueOrDefault("library.viewOnOpen");
+            _libraryViewOnOpen = savedViewOnOpen is "grid" or "list" ? savedViewOnOpen : "remember";
+            _rememberLibraryFilters = string.Equals(prefetchedPreferences.GetValueOrDefault("library.rememberFilters"), "true", StringComparison.OrdinalIgnoreCase);
+            _rememberLibrarySearch = string.Equals(prefetchedPreferences.GetValueOrDefault("library.rememberSearch"), "true", StringComparison.OrdinalIgnoreCase);
+        }
+
         if (_libraryViewOnOpen == "grid") _viewModel.IsLibraryListView = false;
         else if (_libraryViewOnOpen == "list") _viewModel.IsLibraryListView = true;
         if (!_viewModel.IsLibraryHome) return;
@@ -1077,16 +1021,16 @@ public partial class MainWindow : Window
         _viewModel.IsLibraryHome = true;
         if (_rememberLibraryFilters)
         {
-            var savedFilter = await _store.GetPreferenceAsync("library.lastFilter");
+            var savedFilter = await ReadPrefAsync("library.lastFilter");
             if (!_viewModel.IsLibraryHome) return;
             if (_viewModel.Filters.Any(option => option.Id == savedFilter)) _viewModel.SelectedFilter = savedFilter!;
-            var savedCollection = await _store.GetPreferenceAsync("library.lastCollection");
+            var savedCollection = await ReadPrefAsync("library.lastCollection");
             if (!_viewModel.IsLibraryHome) return;
             if (_viewModel.CollectionFilters.Any(option => option.Id == savedCollection)) _viewModel.SelectedCollection = savedCollection!;
         }
         if (_rememberLibrarySearch)
         {
-            var savedSearch = await _store.GetPreferenceAsync("library.lastSearch") ?? string.Empty;
+            var savedSearch = await ReadPrefAsync("library.lastSearch") ?? string.Empty;
             if (!_viewModel.IsLibraryHome) return;
             _viewModel.SearchText = savedSearch;
         }
@@ -1450,22 +1394,40 @@ public partial class MainWindow : Window
 
     private async void Window_Activated(object? sender, EventArgs e)
     {
-        _ = RefreshNotificationSettingsIfProfileChangedAsync();
         UpdateOfferCarouselTimer();
         if (StorefrontsTab.IsSelected)
         {
             _storefrontView.ActivatePresentation();
             _ = _storefrontView.EnsureInitialPageAsync();
         }
+        // The loader already imported recent games and applied this profile's avatars and preferences.
+        if (_firstPreparedDesktopActivation)
+        {
+            _firstPreparedDesktopActivation = false;
+            return;
+        }
+        _ = RefreshNotificationSettingsIfProfileChangedAsync();
         if (_viewModel.IsEpicConnected && !_exitCancellation.IsCancellationRequested)
         {
             var imported = await _viewModel.ImportEpicRecentGamesAsync(_exitCancellation.Token);
             if (imported > 0) await _viewModel.RefreshAsync(_exitCancellation.Token);
         }
-        if (_profileIconReady) await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
+        if (_profileIconReady) await RefreshProfileAvatarsAsync();
     }
 
-    private async void OpenLocalProfiles_Click(object sender, RoutedEventArgs e)
+    private async Task RefreshProfileAvatarsAsync()
+    {
+        await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
+        await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshHeroAsync(ProfileHeroAvatarHost, _store, size: 86);
+    }
+
+    private async void OpenLocalProfiles_Click(object sender, RoutedEventArgs e) =>
+        await OpenLocalProfilesWindowAsync(editActiveProfile: false);
+
+    private async void EditActiveProfile_Click(object sender, RoutedEventArgs e) =>
+        await OpenLocalProfilesWindowAsync(editActiveProfile: true);
+
+    private async Task OpenLocalProfilesWindowAsync(bool editActiveProfile)
     {
         if (_profilePickerOpen) return;
         _profilePickerOpen = true;
@@ -1474,7 +1436,7 @@ public partial class MainWindow : Window
         MainWindow? next = null;
         try
         {
-            var picker = new StartupProfileWindow(_store, this);
+            var picker = new StartupProfileWindow(_store, this, editActiveProfile: editActiveProfile);
             // another profile opens its own session (library, connections, settings) behind the picker
             if (_store.Profiles is not null)
                 picker.PrepareDestinationAsync = async (profileId, cancellationToken) =>
@@ -1489,8 +1451,11 @@ public partial class MainWindow : Window
             if (await LeaveRemovedProfileAsync(console: false)) return;
             if (_store.Profiles is null && picker.ProfileChanged && !_exitCancellation.IsCancellationRequested)
                 await ReloadActiveProfileContextAsync();
-            else if (picker.OpenProfileEdited && _profileIconReady && !_exitCancellation.IsCancellationRequested)
-                await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
+            else if (picker.OpenProfileEdited && !_exitCancellation.IsCancellationRequested)
+            {
+                await _viewModel.RefreshActiveProfileIdentityAsync(_exitCancellation.Token);
+                if (_profileIconReady) await RefreshProfileAvatarsAsync();
+            }
         }
         finally
         {
@@ -1514,7 +1479,7 @@ public partial class MainWindow : Window
         await _viewModel.LoadAsync(ct);
         await LoadDesktopSidebarStateAsync(ct);
         await LoadSettingsControlsAsync();
-        if (_profileIconReady) await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
+        if (_profileIconReady) await RefreshProfileAvatarsAsync();
     }
 
     private void Window_Deactivated(object? sender, EventArgs e)
@@ -1535,13 +1500,22 @@ public partial class MainWindow : Window
         if (!IsInitialized || _viewModel is null || _offerCarouselTimer is null) return;
         if (!ReferenceEquals(e.OriginalSource, MainPages)) return;
         CloseGameHoverPreview();
+        if (_viewModel.SelectedPageIndex != 0) StopDesktopMediaStageTrailer();
+        else QueueDesktopMediaStageRefresh();
+        if (_viewModel.SelectedPageIndex == 1 && !_exitCancellation.IsCancellationRequested)
+        {
+            _ = _viewModel.RefreshActiveProfileIdentityAsync(_exitCancellation.Token);
+            if (_profileIconReady) _ = RefreshProfileAvatarsAsync();
+        }
         if (!StorefrontsTab.IsSelected && _storefrontView is not null)
             _storefrontView.ReleaseBrowserViews();
         if (OffersTab.IsSelected)
         {
+            _ = _viewModel.EnsureOffersLoadedAsync(_exitCancellation.Token);
             _viewModel.RefreshOfferExpiry();
             UpdateOffersHeroLayout();
         }
+        ScheduleOfferAdjacentPagePreload();
         if (StorefrontsTab.IsSelected && _storefrontView is not null)
         {
             _storefrontView.ActivatePresentation();
@@ -1589,62 +1563,58 @@ public partial class MainWindow : Window
         {
             _offerCarouselTimer.Stop();
             _offerCarouselElapsed.Reset();
+            RefreshFeaturedOfferMedia();
+            UpdateOfferCarouselTimer();
         }
-        if (e.PropertyName is nameof(MainViewModel.SelectedFeaturedOffer)
-            or nameof(MainViewModel.HasFeaturedOffers) or nameof(MainViewModel.CanMoveFeaturedOffers))
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                UpdateFeaturedSideItemLayout();
-                UpdateOfferCarouselTimer();
-            }));
+        if (e.PropertyName == nameof(MainViewModel.HasFeaturedOffers))
+            UpdateOffersHeroLayout();
+        if (e.PropertyName == nameof(MainViewModel.OfferStoreShelves))
+        {
+            SyncOfferStoreShelfSubscriptions();
+            ScheduleOfferAdjacentPagePreload();
+        }
+        if (e.PropertyName is nameof(MainViewModel.HasEditorialContent)
+            or nameof(MainViewModel.IsOfferListView)
+            or nameof(MainViewModel.IsOfferWishlistOpen))
+        {
+            ScheduleOfferAdjacentPagePreload();
+        }
     }
 
     private void UpdateOffersHeroLayout()
     {
-        if (!IsInitialized) return;
-        var compact = ActualWidth < 1280;
-        var compactToolbar = ActualWidth < 1320;
-        OffersHeader.RowDefinitions[1].Height = compactToolbar ? GridLength.Auto : new GridLength(0);
-        Grid.SetRow(OffersToolbar, compactToolbar ? 1 : 0);
-        Grid.SetColumn(OffersToolbar, compactToolbar ? 0 : 2);
-        Grid.SetColumnSpan(OffersToolbar, compactToolbar ? 5 : 1);
-        OffersToolbar.Margin = compactToolbar ? new Thickness(0, 8, 0, 0) : new Thickness(0, 0, 10, 0);
-        Grid.SetRow(OffersKindFilter, compactToolbar ? 1 : 0);
-        Grid.SetColumn(OffersKindFilter, compactToolbar ? 5 : 4);
-        OffersHero.ColumnDefinitions[1].Width = compact ? new GridLength(0) : new GridLength(224);
-        HeroSelectorPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        OffersHeroCompactSelector.Height = compact ? 78 : 0;
-        OffersHeroCompactSelector.Margin = compact ? new Thickness(0, 0, 0, 24) : new Thickness(0);
-        OffersHero.Height = Math.Clamp(ActualHeight * (compact ? 0.41 : 0.45), compact ? 325 : 350, 430);
-        UpdateFeaturedSideItemLayout();
+        if (!IsInitialized || _viewModel is null) return;
+        var width = OffersContentScroller.ViewportWidth > 0 ? OffersContentScroller.ViewportWidth : OffersContentScroller.ActualWidth;
+        if (width > 0)
+        {
+            width = Math.Min(width, OffersFeaturedCarousel.MaxWidth);
+            var sidebar = Math.Clamp(width * 0.288, 226, 345);
+            var gutter = _viewModel.CanMoveFeaturedOffers ? Math.Clamp((width - 540) * 0.13, 34, 108) : 0;
+            FeaturedPreviousColumn.Width = FeaturedNextColumn.Width = new GridLength(gutter);
+            FeaturedDetailsColumn.Width = new GridLength(sidebar);
+            var showSideArt = gutter >= 55;
+            FeaturedPreviousArtwork.Visibility = FeaturedNextArtwork.Visibility = showSideArt ? Visibility.Visible : Visibility.Collapsed;
+            FeaturedPreviousButton.VerticalAlignment = FeaturedNextButton.VerticalAlignment = showSideArt ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+            FeaturedPreviousButton.Height = FeaturedNextButton.Height = showSideArt ? double.NaN : 68;
+            OffersHero.Height = Math.Clamp((width - sidebar - 2 * gutter) * 0.57, 310, 492);
+        }
+
         UpdateOfferEditorialLayout();
         UpdateOfferCarouselTimer();
     }
 
-    private void HeroSelectorPanel_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateFeaturedSideItemLayout(e.NewSize.Height);
-
-    private void HeroSelectorPanel_PreviewMouseWheel(object sender, MouseWheelEventArgs e) => e.Handled = true;
-
-    private void UpdateFeaturedSideItemLayout(double? measuredPanelHeight = null)
+    private void OffersContentScroller_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (!IsInitialized) return;
-
-        var count = _viewModel.FeaturedOfferListings.Count;
-        if (count == 0) return;
-
-        const double selectorVerticalPadding = 24; // panel padding, ListBox inset and display-scaling slack
-        const double itemVerticalChrome = 10; // item margin, template padding and border
-        var panelHeight = measuredPanelHeight is > 0 ? measuredPanelHeight.Value : OffersHero.Height;
-        var availableHeight = Math.Max(0, panelHeight - selectorVerticalPadding);
-        _viewModel.SetFeaturedSideItemHeight(availableHeight / count - itemVerticalChrome);
+        UpdateOffersHeroLayout();
+        ScheduleOfferAdjacentPagePreload(throttled: true);
     }
-
-    private void OffersContentScroller_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateOfferEditorialLayout();
 
     private void OffersContentScroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (ReferenceEquals(e.OriginalSource, OffersContentScroller) && e.ViewportWidthChange != 0)
-            UpdateOfferEditorialLayout();
+        if (!ReferenceEquals(e.OriginalSource, OffersContentScroller)) return;
+        if (e.ViewportWidthChange != 0) UpdateOffersHeroLayout();
+        if (e.VerticalChange != 0) UpdateOfferCarouselTimer();
+        if (e.VerticalChange != 0 || e.ViewportHeightChange != 0) ScheduleOfferAdjacentPagePreload(throttled: true);
     }
 
     private void UpdateOfferEditorialLayout()
@@ -1665,12 +1635,14 @@ public partial class MainWindow : Window
     private void UpdateOfferCarouselTimer()
     {
         if (!IsInitialized || _offerCarouselTimer is null || _viewModel is null) return;
-        var mayRotate = IsVisible && IsActive && OffersTab.IsSelected && _viewModel.CanMoveFeaturedOffers
-            && !_offerHeroMouseWithin && !_offerHeroKeyboardFocusWithin && SystemParameters.ClientAreaAnimation;
+        var mayRotate = IsVisible && IsActive && OffersFeaturedCarousel.IsVisible && _viewModel.CanMoveFeaturedOffers
+            && OffersContentScroller.VerticalOffset < 24 && !_offerHeroMouseWithin && !_offerHeroKeyboardFocusWithin && SystemParameters.ClientAreaAnimation;
         if (mayRotate)
         {
             if (!_offerCarouselTimer.IsEnabled)
             {
+                var remaining = OfferCarouselDuration - _offerCarouselElapsed.Elapsed;
+                _offerCarouselTimer.Interval = remaining > TimeSpan.Zero ? remaining : TimeSpan.FromMilliseconds(1);
                 _offerCarouselElapsed.Start();
                 _offerCarouselTimer.Start();
             }
@@ -1783,12 +1755,18 @@ public partial class MainWindow : Window
 
         RefreshTaskbarJumpList();
         _viewModel.RefreshLocalizedPresentation();
+        RefreshFeaturedOfferMedia();
         _storefrontView.RefreshLocalization();
-        RefreshDesktopCapturesNavigationLocalization();
+        DesktopSpeedTestView?.RefreshLocalization();
+        UpdateOverlayShortcutButton();
         if (NewsFeedSettingsPanel.IsVisible) RefreshDesktopNewsFeeds();
         if (IsLoaded) RefreshMediaJobsPresentation();
         if (IsLoaded && SettingsCategoryList.SelectedItem is ListBoxItem { Tag: "media" })
+        {
             _ = RefreshMediaInventoryAsync();
+            UpdateYouTubeKeyStatus();
+            _ = UpdateYouTubeConsentStatusAsync();
+        }
         if (IsLoaded) SetDesktopSidebarCollapsed(_desktopSidebarCollapsed);
         if (LanguageCombo.SelectedValue as string == LocalizationService.CurrentCode) return;
 
@@ -1881,6 +1859,7 @@ public partial class MainWindow : Window
             ConsoleAnimateBackgroundToggle.IsChecked = true;
             ConsoleEntryAnimationToggle.IsChecked = true;
             LaunchAudioReadinessToggle.IsChecked = true;
+            SetGameOverlaySettings(true, GameOverlayShortcut.Default);
             NotifySessionSummaryToggle.IsChecked = true;
             NotifySoundToggle.IsChecked = true;
             NotifyReconnectToggle.IsChecked = true;
@@ -1890,7 +1869,6 @@ public partial class MainWindow : Window
             await _viewModel.RefreshNotificationPreferencesAsync(_exitCancellation.Token);
             InstallFolderInput.Text = Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
             MediaFolderInput.Text = MediaStorageSettings.DefaultRoot(_store);
-            ApplyMediaPolicyControls(MediaSettingsSnapshot.Defaults);
             GogContentLanguageCombo.SelectedItem = DownloadContentLanguage.DefaultCode;
             _savedLibraryPresentations.Clear();
             SavedLibraryPresentationCombo.ItemsSource = null;
@@ -2065,35 +2043,44 @@ public partial class MainWindow : Window
         if (_desktopSidebarCollapsed != _desktopSidebarDragStartCollapsed) await SaveDesktopSidebarCollapsedAsync(_desktopSidebarCollapsed);
     }
 
-    private async Task LoadDesktopSidebarStateAsync(CancellationToken cancellationToken)
+    private async Task LoadDesktopSidebarStateAsync(
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
-        var collapsed = string.Equals(await _store.GetPreferenceAsync("desktop.sidebarCollapsed", cancellationToken), "true", StringComparison.OrdinalIgnoreCase);
-        SetDesktopSidebarCollapsed(collapsed);
+        var collapsedValue = prefetchedPreferences is not null
+            ? prefetchedPreferences.GetValueOrDefault("desktop.sidebarCollapsed")
+            : await _store.GetPreferenceAsync("desktop.sidebarCollapsed", cancellationToken);
+        SetDesktopSidebarCollapsed(string.Equals(collapsedValue, "true", StringComparison.OrdinalIgnoreCase));
+
+        var contentModeValue = prefetchedPreferences is not null
+            ? prefetchedPreferences.GetValueOrDefault("desktop.sidebarContent")
+            : await _store.GetPreferenceAsync("desktop.sidebarContent", cancellationToken);
+        _desktopSidebarContentMode = string.Equals(contentModeValue, "quick", StringComparison.OrdinalIgnoreCase) ? "quick" : "all";
+        SetDesktopSidebarContentMode(_desktopSidebarContentMode);
     }
 
     private void SetDesktopSidebarCollapsed(bool collapsed)
     {
         _desktopSidebarCollapsed = collapsed;
+        DesktopMorePopup.IsOpen = false;
         DesktopSidebarColumn.Width = new GridLength(collapsed ? DesktopSidebarCollapsedWidth : DesktopSidebarExpandedWidth);
         DesktopSidebarToggleIcon.Data = System.Windows.Media.Geometry.Parse(collapsed ? "M9,4 L17,12 L9,20" : "M15,4 L7,12 L15,20");
         DesktopSidebarToggleLabel.Text = LocalizationService.Translate(collapsed ? "Expand navigation" : "Collapse navigation");
         System.Windows.Automation.AutomationProperties.SetName(DesktopSidebarToggleButton, DesktopSidebarToggleLabel.Text);
-        RefreshDesktopCapturesNavigationLocalization();
 
         var items = new List<(Button Button, TextBlock Label)>
         {
             (DesktopSidebarToggleButton, DesktopSidebarToggleLabel), (DesktopLibraryButton, DesktopLibraryLabel), (DesktopOffersButton, DesktopOffersLabel),
             (DesktopStoresButton, DesktopStoresLabel), (DesktopConnectionsButton, DesktopConnectionsLabel),
-            (DesktopConsoleButton, DesktopConsoleLabel), (DesktopAddGameButton, DesktopAddGameLabel)
+            (DesktopConsoleButton, DesktopConsoleLabel), (DesktopMoreButton, DesktopMoreLabel), (DesktopAddGameButton, DesktopAddGameLabel)
         };
-        if (_personalCapturesNavigationButton is not null && _personalCapturesNavigationLabel is not null)
-            items.Add((_personalCapturesNavigationButton, _personalCapturesNavigationLabel));
         foreach (var (button, label) in items)
         {
             label.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
             button.HorizontalContentAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
             button.Padding = collapsed ? new Thickness(0) : new Thickness(11, 0, 11, 0);
         }
+        DesktopMoreChevron.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
 
         DesktopDownloadsLabel.Visibility = Visibility.Collapsed;
         DesktopDownloadsButton.HorizontalContentAlignment = HorizontalAlignment.Center;
@@ -2134,7 +2121,9 @@ public partial class MainWindow : Window
             .FirstOrDefault();
         if (current is null || copy is null)
         {
-            _viewModel.SetStatusMessage(LocalizationService.Translate("No available copy"));
+            var message = LocalizationService.Translate("No available copy");
+            _viewModel.SetStatusMessage(message);
+            ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"), message);
             return;
         }
         _viewModel.SelectedGame = current;
@@ -2142,14 +2131,15 @@ public partial class MainWindow : Window
         await _viewModel.LaunchGameCommand.ExecuteAsync();
     }
 
-    private void ClearOfferSearch_Click(object sender, RoutedEventArgs e)
-    {
-        OfferSearchInput.Clear();
-        OfferSearchInput.Focus();
-    }
-
     private void SearchLibrary_Executed(object sender, ExecutedRoutedEventArgs e)
     {
+        if (OffersTab.IsSelected)
+        {
+            var search = _viewModel.IsOfferWishlistOpen ? OfferWishlistSearchInput : OfferSearchInput;
+            search.Focus();
+            search.SelectAll();
+            return;
+        }
         _viewModel.SelectedPageIndex = 0;
         _viewModel.IsLibraryHome = true;
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
@@ -2180,9 +2170,14 @@ public partial class MainWindow : Window
     private void LibraryHeader_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!e.WidthChanged) return;
-        var compact = e.NewSize.Width < 940;
+        const double titleSpacing = 18;
+        const double minimumInlineToolbarWidth = 460;
+        var minimumInlineHeaderWidth = !_desktopSidebarCollapsed && _desktopFriendsExpanded
+            ? LibraryHomeTitle.ActualWidth + titleSpacing + minimumInlineToolbarWidth
+            : 940;
+        var compact = LibraryHeader.ActualWidth < minimumInlineHeaderWidth;
         Grid.SetColumnSpan(LibraryHomeTitle, compact ? 2 : 1);
-        LibraryHomeTitle.Margin = compact ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 18, 0);
+        LibraryHomeTitle.Margin = compact ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, titleSpacing, 0);
         Grid.SetRow(LibrarySearchToolbar, compact ? 1 : 0);
         Grid.SetColumn(LibrarySearchToolbar, compact ? 0 : 1);
         Grid.SetColumnSpan(LibrarySearchToolbar, compact ? 2 : 1);
@@ -2210,7 +2205,7 @@ public partial class MainWindow : Window
 
     private async void AddGameRequested(object? sender, EventArgs e)
     {
-        var dialog = new AddGameWindow { Owner = this };
+        var dialog = new AddGameWindow(dataRoot: Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Draft is null)
         {
             return;
@@ -2240,6 +2235,12 @@ public partial class MainWindow : Window
             await _viewModel.ReloadDownloadQueueAsync(_exitCancellation.Token);
             await _viewModel.RefreshAfterGroupChangeAsync();
         }
+    }
+
+    private async void DeleteGameRequested(object? sender, EventArgs e)
+    {
+        if (_viewModel.SelectedGame is not { } game) return;
+        await DeleteUserAddedGameFromUiAsync(game.Id);
     }
 
     private async void CreateSidebarCategory_Click(object sender, RoutedEventArgs e)
@@ -2300,7 +2301,7 @@ public partial class MainWindow : Window
         try
         {
             await using var library = await _libraryOperationGate.EnterAsync(_exitCancellation.Token);
-            await _viewModel.SaveGameAsync(dialog.Draft!, dialog.GameId, _exitCancellation.Token);
+            await _viewModel.SaveGameAsync(dialog.Draft!, dialog.GameId, _exitCancellation.Token, dialog.SelectedSteamMetadata, dialog.SelectedSteamMedia);
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception exception)

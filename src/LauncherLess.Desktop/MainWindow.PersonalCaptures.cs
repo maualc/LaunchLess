@@ -18,8 +18,6 @@ public partial class MainWindow
     private YouTubeTrailerEmbedService? _youtubeTrailerEmbedService;
     private PersonalCapturesView? _personalCapturesView;
     private TabItem? _personalCapturesTab;
-    private Button? _personalCapturesNavigationButton;
-    private TextBlock? _personalCapturesNavigationLabel;
     private CaptureLightboxWindow? _captureLightbox;
     private Border? _captureViewerBackdrop;
 
@@ -38,7 +36,6 @@ public partial class MainWindow
         _viewModel.PropertyChanged += PersonalVideoViewModel_PropertyChanged;
         _viewModel.GameLaunchStarting += GameLaunchStarting;
         InitializeAudioIntegration();
-        AddDesktopCapturesNavigation();
     }
 
     private Task OpenPersonalCaptureAsync(PersonalCaptureOpenRequest request)
@@ -192,60 +189,6 @@ public partial class MainWindow
     }
 
     private void GameLaunchStarting(object? sender, EventArgs e) => _steamTrailerPlaybackService?.StopTrailerStream();
-
-    private void AddDesktopCapturesNavigation()
-    {
-        if (DesktopSidebar.Child is not Grid sidebar) return;
-        var sections = sidebar.Children.OfType<StackPanel>().FirstOrDefault();
-        if (sections is null) return;
-        var capturesStyle = new Style(typeof(Button), (Style)FindResource("DesktopSectionButton"));
-        capturesStyle.Triggers.Add(new DataTrigger
-        {
-            Binding = new Binding(nameof(MainViewModel.SelectedPageIndex)),
-            Value = 7,
-            Setters =
-            {
-                new Setter(Control.ForegroundProperty, new DynamicResourceExtension("AccentBrush")),
-                new Setter(Control.BackgroundProperty, new DynamicResourceExtension("SelectedBrush"))
-            }
-        });
-        var button = new Button
-        {
-            Style = capturesStyle,
-            Command = _viewModel.NavigateCommand,
-            CommandParameter = 7
-        };
-        var content = new Grid();
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var icon = new System.Windows.Shapes.Path
-        {
-            Data = Geometry.Parse("M3,3 H21 V21 H3 Z M7,17 L11,12 L14,15 L17,10 L21,16 M8,8 H8.1"),
-            Width = 20, Height = 20, Stretch = Stretch.Uniform, StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round
-        };
-        icon.SetBinding(Shape.StrokeProperty, new Binding(nameof(Control.Foreground)) { Source = button });
-        content.Children.Add(icon);
-        var label = new TextBlock
-        {
-            Text = LocalizationService.Translate("Captures"), VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(9, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis
-        };
-        Grid.SetColumn(label, 1); content.Children.Add(label);
-        button.Content = content;
-        sections.Children.Add(button);
-        _personalCapturesNavigationButton = button;
-        _personalCapturesNavigationLabel = label;
-        RefreshDesktopCapturesNavigationLocalization();
-    }
-
-    private void RefreshDesktopCapturesNavigationLocalization()
-    {
-        if (_personalCapturesNavigationButton is null || _personalCapturesNavigationLabel is null) return;
-        var title = LocalizationService.Translate("Captures");
-        _personalCapturesNavigationLabel.Text = title;
-        AutomationProperties.SetName(_personalCapturesNavigationButton, title);
-        ToolTipService.SetToolTip(_personalCapturesNavigationButton, title);
-    }
 
     private void PersonalCaptures_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

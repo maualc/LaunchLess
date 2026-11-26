@@ -129,20 +129,44 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
     public IFriendSource? Source(string provider) => _sources.GetValueOrDefault(provider);
 
     /// <summary>Loads the saved friends and optionally waits for the first platform refresh before presentation.</summary>
-    public async Task StartAsync(CancellationToken ct = default, bool waitForInitialRefresh = false)
+    public async Task StartAsync(
+        CancellationToken ct = default,
+        bool waitForInitialRefresh = false,
+        TimeSpan? initialRefreshTimeout = null,
+        IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
         if (_started) return;
         _started = true;
         foreach (var status in Providers)
-            status.Enabled = await _store.GetPreferenceAsync(EnabledPreferencePrefix + status.Provider + ".enabled", ct) != "false";
-        _people = await _store.GetFriendPeopleAsync(ct);
-        _links = await _store.GetFriendGameLinksAsync(ct);
+        {
+            var key = EnabledPreferencePrefix + status.Provider + ".enabled";
+            var value = prefetchedPreferences is not null
+                ? prefetchedPreferences.GetValueOrDefault(key)
+                : await _store.GetPreferenceAsync(key, ct);
+            status.Enabled = value != "false";
+        }
+        var initial = await Task.Run(async () => (
+            People: await _store.GetFriendPeopleAsync(ct).ConfigureAwait(false),
+            Links: await _store.GetFriendGameLinksAsync(ct).ConfigureAwait(false)), ct);
+        _people = initial.People;
+        _links = initial.Links;
         Rebuild();
         _timer.Start();
         if (_active || waitForInitialRefresh)
         {
             var refresh = RefreshSafelyAsync(FriendReadMode.Full);
-            if (waitForInitialRefresh) await refresh.WaitAsync(ct);
+            if (waitForInitialRefresh)
+            {
+                if (initialRefreshTimeout is { } timeout)
+                {
+                    await Task.WhenAny(refresh, Task.Delay(timeout, ct));
+                    ct.ThrowIfCancellationRequested();
+                }
+                else
+                {
+                    await refresh.WaitAsync(ct);
+                }
+            }
         }
     }
 
@@ -174,30 +198,41 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
             var known = _people.SelectMany(person => person.Accounts).GroupBy(account => account.Provider)
                 .ToDictionary(group => group.Key, group => (IReadOnlyCollection<StoredFriendAccount>)group.ToArray(), StringComparer.Ordinal);
             var now = DateTimeOffset.UtcNow;
-            var reads = new List<(IFriendSource Source, Task<FriendSourceResult> Read)>();
+            var pending = new List<(IFriendSource Source, Task<FriendSourceResult> Read)>();
             foreach (var status in Providers)
             {
                 if (!_sources.TryGetValue(status.Provider, out var source)) { status.State = FriendListState.NotConnected; continue; }
                 if (!status.Enabled) { status.State = FriendListState.Disabled; ClearPresence(status.Provider); continue; }
                 if (!force && _retryAfter.TryGetValue(status.Provider, out var retry) && retry > now) continue;
                 var providerMode = mode == FriendReadMode.Full || !known.ContainsKey(status.Provider) ? FriendReadMode.Full : FriendReadMode.Presence;
-                reads.Add((source, ReadSourceAsync(source, providerMode, known.GetValueOrDefault(status.Provider) ?? [], ct)));
+                pending.Add((source, ReadSourceAsync(source, providerMode, known.GetValueOrDefault(status.Provider) ?? [], ct)));
             }
-            foreach (var (source, read) in reads)
+            if (mode == FriendReadMode.Full)
+                _links = await Task.Run(() => _store.GetFriendGameLinksAsync(ct), ct);
+            var rebuilt = false;
+            while (pending.Count > 0)
             {
+                var finishedTask = await Task.WhenAny(pending.Select(item => item.Read));
+                var finishedIndex = pending.FindIndex(item => ReferenceEquals(item.Read, finishedTask));
+                var (source, read) = pending[finishedIndex];
+                pending.RemoveAt(finishedIndex);
                 var result = await read;
                 ct.ThrowIfCancellationRequested();
                 await ApplyAsync(source, result, ct);
+                _people = await Task.Run(() => _store.GetFriendPeopleAsync(ct), ct);
+                _lastPresence = DateTimeOffset.UtcNow;
+                Rebuild(notifyPresence: true);
+                Notify(nameof(LastUpdatedUtc));
+                rebuilt = true;
             }
-            if (mode == FriendReadMode.Full)
+            if (mode == FriendReadMode.Full) _lastList = now;
+            if (!rebuilt)
             {
-                _lastList = now;
-                _links = await _store.GetFriendGameLinksAsync(ct);
+                _lastPresence = now;
+                _people = await Task.Run(() => _store.GetFriendPeopleAsync(ct), ct);
+                Rebuild(notifyPresence: true);
+                Notify(nameof(LastUpdatedUtc));
             }
-            _lastPresence = now;
-            _people = await _store.GetFriendPeopleAsync(ct);
-            Rebuild(notifyPresence: true);
-            Notify(nameof(LastUpdatedUtc));
             if (mode == FriendReadMode.Full) _ = DownloadAvatarsAsync(tidy: true);
             else _ = DownloadAvatarsAsync(tidy: false);
         }

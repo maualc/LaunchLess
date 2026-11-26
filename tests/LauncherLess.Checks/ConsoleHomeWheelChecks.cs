@@ -64,17 +64,13 @@ internal static partial class Program
         vm.ApplyOffersFeed(new LauncherLess.Desktop.Services.Offers.OfferFeedSnapshot([], DateTimeOffset.UtcNow, false, "Fixture"));
         var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { },
             offersMediaHandler: new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)))
-            { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
+            { SkipProfileSelector = true, ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         T Field<T>(string name) => (T)typeof(ControllerWindow).GetField(name, flags)!.GetValue(window)!;
         window.Show();
         try
         {
-            await Task.Delay(400);
-            var profileId = await library.Store.GetActiveLocalProfileIdAsync();
-            await (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", flags)!.Invoke(window, [profileId, false])!;
-            await WaitUntilAsync(() => Task.FromResult(Field<object?>("_loadingScreen") is null
-                && Field<List<Button>>("_covers").Count >= 5 && Field<ScrollViewer?>("_homeGamesScrollViewer") is not null), TimeSpan.FromSeconds(30));
+            await window.FirstHomeReady.WaitAsync(TimeSpan.FromSeconds(30));
             await Task.Delay(800);
             var rail = Field<ScrollViewer>("_homeGamesScrollViewer");
             var items = Field<List<Button>>("_homeRailItems");

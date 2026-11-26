@@ -147,8 +147,8 @@ public sealed partial class ControllerWindow
     private void OnNewsChanged()
     {
         if (_closed || _modal is not null) return;
-        if (_screen == "Inicio" && _detail is null) RefreshHomeTilePanel();
-        else if (_screen == NewsScreen && !_newsManaging && _detail is null) Render();
+        if (_homeTilePanelKind == HomeTileKind.News) RefreshHomeTilePanel();
+        if (_screen == NewsScreen && !_newsManaging && _detail is null) Render();
     }
 
     private void PrepareNewsPage()
@@ -932,6 +932,7 @@ public sealed partial class ControllerWindow
                 e.Handled = true;
                 return true;
             case Key.Back:
+                keyboard.UsePhysicalTyping();
                 EraseNewsAddress();
                 e.Handled = true;
                 return true;
@@ -939,32 +940,12 @@ public sealed partial class ControllerWindow
                 string clipboard;
                 try { clipboard = Clipboard.GetText().Trim(); }
                 catch (System.Runtime.InteropServices.ExternalException) { clipboard = ""; }
+                if (clipboard.Length > 0) keyboard.UsePhysicalTyping();
                 TypeNewsAddress(clipboard);
                 e.Handled = true;
                 return true;
-            case Key.Enter:
-                SubmitNewsFeedKeyboard();
-                e.Handled = true;
-                return true;
-            case Key.Up:
-            case Key.Down:
-            case Key.Left:
-            case Key.Right:
-                var action = e.Key switch
-                {
-                    Key.Up => ControllerAction.Up,
-                    Key.Down => ControllerAction.Down,
-                    Key.Left => ControllerAction.Left,
-                    _ => ControllerAction.Right
-                };
-                if (keyboard.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search)))
-                {
-                    e.Handled = true;
-                    return true;
-                }
-                return false;
             default:
-                return false;
+                return keyboard.HandleNavigationKey(e);
         }
     }
 }

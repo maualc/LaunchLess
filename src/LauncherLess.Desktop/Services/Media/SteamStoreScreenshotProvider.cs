@@ -8,10 +8,12 @@ namespace LauncherLess.Desktop.Services.Media;
 public sealed class SteamStoreScreenshotProvider : IGameMediaProvider, IDisposable
 {
     private const int MaximumResponseBytes = 4 * 1024 * 1024;
-    private static readonly HashSet<string> ScreenshotHosts = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly IReadOnlySet<string> ScreenshotHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "shared.akamai.steamstatic.com",
-        "cdn.akamai.steamstatic.com"
+        "cdn.akamai.steamstatic.com",
+        "shared.fastly.steamstatic.com",
+        "cdn.fastly.steamstatic.com"
     };
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
@@ -61,6 +63,7 @@ public sealed class SteamStoreScreenshotProvider : IGameMediaProvider, IDisposab
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var screenshot in screenshots.EnumerateArray())
         {
+            if (screenshot.ValueKind != JsonValueKind.Object) continue;
             var mediaId = screenshot.TryGetProperty("id", out var id)
                 ? id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out var numeric)
                     ? numeric.ToString(CultureInfo.InvariantCulture)
@@ -68,9 +71,8 @@ public sealed class SteamStoreScreenshotProvider : IGameMediaProvider, IDisposab
                 : string.Empty;
             var source = screenshot.TryGetProperty("path_full", out var path) && path.ValueKind == JsonValueKind.String
                 ? path.GetString() : null;
-            if (string.IsNullOrWhiteSpace(mediaId) || !seen.Add(mediaId)
-                || !Uri.TryCreate(source, UriKind.Absolute, out var uri)
-                || !IsApprovedScreenshotUri(uri)) continue;
+            if (string.IsNullOrWhiteSpace(mediaId) || !Uri.TryCreate(source, UriKind.Absolute, out var uri)
+                || !IsApprovedScreenshotUri(uri) || !seen.Add(mediaId)) continue;
             candidates.Add(new MediaCandidate(GameMediaKind.PromotionalScreenshot, "Steam", context.ExternalProductId,
                 mediaId, uri, candidates.Count));
             if (candidates.Count == 6) break;

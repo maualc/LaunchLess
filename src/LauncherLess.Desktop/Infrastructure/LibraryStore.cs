@@ -160,7 +160,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         return values;
     }
 
-    public async Task SaveGameAsync(GameDraft draft, long? gameId = null, CancellationToken cancellationToken = default)
+    public async Task<long> SaveGameAsync(GameDraft draft, long? gameId = null, CancellationToken cancellationToken = default)
     {
         var title = draft.Title.Trim();
         var executable = Path.GetFullPath(draft.ExecutablePath.Trim());
@@ -328,6 +328,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         }
 
         await transaction.CommitAsync(cancellationToken);
+        return gameId.Value;
     }
 
     public Task SetFavoriteAsync(long gameId, bool isFavorite, CancellationToken cancellationToken = default) =>
@@ -669,6 +670,18 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         providerTimeCommand.CommandText = "SELECT COALESCE(SUM(copy.PlaytimeSeconds),0) FROM GameCopies copy WHERE $scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId);";
         providerTimeCommand.Parameters.AddWithValue("$scopeEnabled", scoped ? 1 : 0);
         var providerSeconds = Convert.ToInt64(await providerTimeCommand.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+        var mostPlayedOverall = await GetMostPlayedOverallAsync(connection, profileId, scoped, localActivity, cancellationToken);
+        var recentlyPlayedOverall = await GetRecentlyPlayedOverallAsync(connection, profileId, scoped, cancellationToken);
+        var achievementSummary = await GetAchievementGameSummariesAsync(connection, profileId, scoped, cancellationToken);
+        var rarestAchievements = await GetRarestAchievementUnlocksAsync(connection, cancellationToken, scoped);
+        var trophyCounts = await GetAchievementTrophyCountsAsync(connection, cancellationToken, scoped);
+        var storeBreakdown = await GetStoreBreakdownAsync(connection, profileId, scoped, games, cancellationToken);
+        var (topGenres, topGenresFromTags) = await GetTopGenresAsync(connection, profileId, scoped, cancellationToken);
+        var health = await GetLibraryHealthAndHabitsAsync(connection, profileId, scoped, cancellationToken);
+        var heroBackdrop = mostPlayedOverall.Select(item => item.Game.HeroArtworkSource).FirstOrDefault(path => !string.IsNullOrWhiteSpace(path))
+            ?? mostPlayed.Select(item => item.Game.HeroArtworkSource).FirstOrDefault(path => !string.IsNullOrWhiteSpace(path))
+            ?? recentlyPlayedOverall.Select(game => game.HeroArtworkSource).FirstOrDefault(path => !string.IsNullOrWhiteSpace(path));
+
         return new ProfileData(games, seconds, sessions, yearSessions, recent, mostPlayed, activity,
             achievementsUnlocked, achievementsTotal, hundredPercentGames)
         {
@@ -678,8 +691,36 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             RemoteProviderSeconds = providerSeconds,
             GamesToResume = gamesToResume,
             PendingLocalGames = pendingLocalGames,
+            MostPlayedOverall = mostPlayedOverall,
+            RecentlyPlayedOverall = recentlyPlayedOverall,
+            TopAchievementGames = achievementSummary.TopGames,
+            ClosestToCompletionGames = achievementSummary.ClosestToCompletion,
+            CompletedAchievementGames = achievementSummary.CompletedGames,
+            RarestAchievements = rarestAchievements,
+            StoreBreakdown = storeBreakdown,
+            TopGenres = topGenres,
+            TopGenresFromTags = topGenresFromTags,
+            InstalledGamesCount = health.InstalledGames,
+            FavoriteGamesCount = health.FavoriteGames,
+            PlayedGamesCount = health.PlayedGames,
+            CollectionsCount = health.CollectionsCount,
+            CapturesCount = health.CapturesCount,
+            GamesWithAchievementsCount = achievementSummary.GamesWithAchievementsCount,
+            AverageAchievementCompletion = achievementSummary.AverageCompletion,
+            LongestSessionSeconds = health.LongestSessionSeconds,
+            AverageSessionSeconds = health.AverageSessionSeconds,
+            ActivePlayDaysLastYear = health.ActivePlayDaysLastYear,
+            CurrentPlayStreakDays = health.CurrentStreakDays,
+            BestPlayStreakDays = health.BestStreakDays,
+            HeroBackdropSource = heroBackdrop,
             RecentAchievements = await GetRecentAchievementUnlocksAsync(connection, cancellationToken, scoped),
             AchievementsHundredPercentGames = hundredPercentGames,
+            TrophyGoldUnlocked = trophyCounts.GoldUnlocked,
+            TrophyGoldTotal = trophyCounts.GoldTotal,
+            TrophySilverUnlocked = trophyCounts.SilverUnlocked,
+            TrophySilverTotal = trophyCounts.SilverTotal,
+            TrophyBronzeUnlocked = trophyCounts.BronzeUnlocked,
+            TrophyBronzeTotal = trophyCounts.BronzeTotal,
             EpicAchievementXp = await GetEpicAchievementXpAsync(connection, cancellationToken, scoped),
             EpicOfficialPlatinumAwards = platinumGames,
             AchievementSyncPending = await GetAchievementSyncPendingAsync(connection, cancellationToken, scoped)
@@ -699,6 +740,46 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         command.CommandText = "SELECT Value FROM Preferences WHERE Key = $key;";
         command.Parameters.AddWithValue("$key", key);
         return (string?)await command.ExecuteScalarAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<string, string>> GetAllPreferencesAsync(CancellationToken cancellationToken = default)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        await using (var connection = await OpenAsync(cancellationToken))
+        {
+            var activeProfileId = await GetActiveLocalProfileIdAsync(connection, null, cancellationToken);
+            await using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "SELECT Key, Value FROM Preferences;";
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    var key = reader.GetString(0);
+                    if (ProfilePreferencePolicy.IsProfilePreference(key)) continue;
+                    if (profiles is not null && ProfileDirectory.IsMachinePreference(key)) continue;
+                    values[key] = reader.GetString(1);
+                }
+            }
+            await using (var profileCommand = connection.CreateCommand())
+            {
+                profileCommand.CommandText = "SELECT Key, Value FROM ProfilePreferences WHERE ProfileId = $profile;";
+                profileCommand.Parameters.AddWithValue("$profile", activeProfileId);
+                await using var reader = await profileCommand.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    var key = reader.GetString(0);
+                    if (!ProfilePreferencePolicy.IsProfilePreference(key)) continue;
+                    if (profiles is not null && ProfileDirectory.IsMachinePreference(key)) continue;
+                    values[key] = reader.GetString(1);
+                }
+            }
+        }
+        if (profiles is not null)
+        {
+            foreach (var (key, value) in await profiles.GetAllPreferencesAsync(cancellationToken))
+                if (ProfileDirectory.IsMachinePreference(key)) values[key] = value;
+        }
+        return values;
     }
 
     public async Task SetPreferenceAsync(string key, string value, CancellationToken cancellationToken = default)

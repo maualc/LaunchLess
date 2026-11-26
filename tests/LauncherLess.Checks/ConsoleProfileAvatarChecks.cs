@@ -73,7 +73,7 @@ internal static partial class Program
 
     private static async Task CheckConsoleProfileAvatarsAsync()
     {
-        Check(XboxGamerpicCatalog.Ids.Count == 415 && XboxGamerpicCatalog.Ids.Distinct().Count() == 415 && XboxGamerpicCatalog.Ids[0] == "00000-00000"
+        Check(XboxGamerpicCatalog.Ids.Count == 415 && XboxGamerpicCatalog.Ids.Distinct().Count() == 415
             && XboxGamerpicCatalog.ImageUri("00006-00010", large: false)?.AbsoluteUri == "https://dlassets-ssl.xboxlive.com/public/content/ppl/gamerpics/00006-00010-md.png"
             && XboxGamerpicCatalog.ImageUri("00006-00010", large: true)?.AbsoluteUri.EndsWith("/00006-00010-xl.png", StringComparison.Ordinal) == true
             && XboxGamerpicCatalog.ImageUri("../x", large: true) is null && XboxGamerpicCatalog.ImageUri("6-10", large: false) is null,
@@ -143,9 +143,18 @@ internal static partial class Program
             // (the third answer of the fixture lacks pictures; the one the account wears is not repeated)
             await WaitUntilAsync(() => Task.FromResult(Tiles().Count == presets + XboxGamerpicCatalog.Ids.Count + 2), TimeSpan.FromSeconds(15));
             var tiles = Tiles();
-            Check(tiles.Skip(presets).Take(XboxGamerpicCatalog.Ids.Count).All(IsXbox) && !tiles.Skip(presets + XboxGamerpicCatalog.Ids.Count).Any(IsXbox)
+            Check(presets == 8 && tiles.Skip(2).Take(6).All(tile =>
+                    System.Windows.Automation.AutomationProperties.GetName(tile).StartsWith("pixel-art · ", StringComparison.Ordinal)),
+                "El selector incluye los seis avatares Pixel Art como únicos predeterminados");
+            var xboxTiles = tiles.Skip(presets).Take(XboxGamerpicCatalog.Ids.Count).ToArray();
+            var xboxLabels = xboxTiles.Select(System.Windows.Automation.AutomationProperties.GetName).ToArray();
+            Check(xboxLabels.Take(67).Select(label => label[5..10]).Distinct()
+                    .SequenceEqual(["00011", "00016", "00022", "00023", "00039", "00067", "00072", "00111", "00113"])
+                && xboxLabels[66] == "Xbox 00113-00004" && xboxLabels[67] == "Xbox 00000-00000",
+                "Los avatares seleccionados de Xbox salen justo después de Pixel Art, delante del resto de Xbox");
+            Check(xboxTiles.All(IsXbox) && !tiles.Skip(presets + XboxGamerpicCatalog.Ids.Count).Any(IsXbox)
                 && tiles.All(tile => tile.Parent == ownGrid),
-                "Las imágenes de Xbox y después los avatares de Steam se cargan solos y siguen a los predeterminados en la misma cuadrícula");
+                "Los avatares de Steam siguen después de todos los de Xbox en la misma cuadrícula");
             Check(!ControllerDescendants(window).OfType<Button>().Any(button => Equals(button.Tag, "console-steam-avatars") || Equals(button.Tag, "console-xbox-gamerpics")),
                 "No quedan botones para cargar avatares");
             Check(requests.Any(address => address.Contains("GetProfileItemsEquipped", StringComparison.Ordinal) && address.Contains("76561198000000000", StringComparison.Ordinal))
@@ -167,7 +176,7 @@ internal static partial class Program
 
             var firstXbox = Tiles()[presets];
             firstXbox.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            await WaitUntilAsync(() => Task.FromResult(requests.Any(address => address.EndsWith("/00000-00000-xl.png", StringComparison.Ordinal))), TimeSpan.FromSeconds(15));
+            await WaitUntilAsync(() => Task.FromResult(requests.Any(address => address.EndsWith("/00011-00000-xl.png", StringComparison.Ordinal))), TimeSpan.FromSeconds(15));
             await Task.Delay(300);
             Check(firstXbox.Content is System.Windows.Shapes.Ellipse { StrokeThickness: 3 }, "Elegir una imagen de Xbox descarga la grande y la marca como elegida");
 
@@ -182,11 +191,11 @@ internal static partial class Program
             Button? Tagged(string tag) { window.UpdateLayout(); return ControllerDescendants(window).OfType<Button>().FirstOrDefault(button => Equals(button.Tag, tag)); }
             await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-save") is not null), TimeSpan.FromSeconds(10));
             Check((await library.Store.GetLocalProfilesAsync()).Count == 1
-                && Tagged("profile-look-background:wallpaper-kanagawa") is not null && Tagged("profile-look-background:wallpaper-black-amber") is not null
+                && Tagged("profile-look-background:wallpaper-kanagawa") is not null && Tagged("profile-look-background:wallpaper-matte-black-ship-at-sea") is not null
                 && Tagged("profile-look-more-backgrounds") is not null && Tagged("profile-look-palette:default") is not null
                 && Tagged("profile-look-palette:theme:last-horizon") is not null,
                 "Siguiente abre los fondos y las paletas sin crear todavía el perfil");
-            Check(Tagged("profile-look-background:theme-default") is null && Tagged("profile-look-background:wallpaper-obsidian") is null,
+            Check(Tagged("profile-look-background:theme-default") is null && Tagged("profile-look-background:wallpaper-catppuccin-waves") is null,
                 "Los fondos del tema y el resto de imágenes quedan para la pantalla de más fondos");
             Check(Tagged("profile-look-background:local") is null && Tagged("profile-look-home-art") is null,
                 "El paso de apariencia no abre selectores de archivos ni tiene el interruptor del arte del juego");
@@ -206,6 +215,21 @@ internal static partial class Program
             Check(ChoiceFace("profile-look-chosen-background").BorderThickness.Left == 3 && ChoiceFace("profile-look-game-art").BorderThickness.Left == 0,
                 "Elegir el fondo elegido lo marca");
             Tagged("profile-look-game-art")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await Task.Delay(300);
+            Tagged("profile-look-game-art")!.Focus();
+            await Task.Delay(200);
+            Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, Tagged("profile-look-game-art"))
+                && ChoiceFace("profile-look-game-art").BorderThickness.Left == 0,
+                "Al enfocar un botón de texto seleccionado no se dibuja doble borde");
+            Shoot("LL_PROFILE_LOOK_TEXT_FOCUS_SHOT");
+            saveButton.Focus();
+            await Task.Delay(450);
+            Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, saveButton)
+                && ChoiceFace("profile-look-game-art").BorderThickness.Left == 3
+                && ReferenceEquals(saveButton.BorderBrush, Brushes.Transparent)
+                && !ReferenceEquals(backButton.BorderBrush, Brushes.Transparent),
+                "Al enfocar los botones de texto del pie solo se muestra el selector global");
+            Shoot("LL_PROFILE_LOOK_SAVE_FOCUS_SHOT");
             Tagged("profile-look-palette:theme:nord")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             void Shoot(string variable)
             {
@@ -223,21 +247,54 @@ internal static partial class Program
             await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-use-background") is not null), TimeSpan.FromSeconds(10));
             // (the screen puts the focus on the chosen background once it is laid out)
             await Task.Delay(400);
-            Check(Tagged("profile-look-background:theme-dots") is not null && Tagged("profile-look-background:wallpaper-obsidian") is not null
+            Check(Tagged("profile-look-background:theme-default") is not null && Tagged("profile-look-background:wallpaper-catppuccin-waves") is not null
                 && Tagged("profile-look-save") is null && Tagged("profile-look-background:wallpaper-kanagawa") is null
                 && Tagged("profile-look-background:blue-waves") is null && Tagged("profile-look-background:solid") is null,
                 "Más fondos muestra solo los fondos que no están en la apariencia del perfil");
-            TextBlock? Name(string tag) => Tagged(tag) is { } card ? ControllerDescendants(card).OfType<TextBlock>().FirstOrDefault(text => Equals(text.Tag, "profile-look-background-name")) : null;
-            Tagged("profile-look-background:wallpaper-obsidian")!.Focus();
+            var firstWallpaper = Tagged("profile-look-background:wallpaper-catppuccin-waves")!;
+            var lastWallpaper = Tagged("profile-look-background:wallpaper-" + ConsoleWallpapers.All[^1])!;
+            Image Thumbnail(Button tile) => ControllerDescendants(tile).OfType<Image>().Single();
+            await WaitUntilAsync(() => Task.FromResult(Thumbnail(firstWallpaper).Source is BitmapSource { IsFrozen: true }), TimeSpan.FromSeconds(5));
+            Check(Thumbnail(lastWallpaper).Source is null,
+                "Más fondos carga las miniaturas visibles y deja las filas fuera de pantalla pendientes");
+            TextBlock? MoreTitle() { window.UpdateLayout(); return ControllerDescendants(window).OfType<TextBlock>().FirstOrDefault(text => Equals(text.Tag, "profile-look-background-name")); }
+            firstWallpaper.Focus();
             await Task.Delay(500);
-            Check(Name("profile-look-background:wallpaper-obsidian") is { Opacity: > .9 } && Name("profile-look-background:theme-dots") is { Opacity: < .1 },
-                "En más fondos solo se ve el nombre del fondo enfocado");
-            Tagged("profile-look-background:theme-dots")!.Focus();
+            var wavesTitle = MoreTitle()?.Text;
+            Check(!string.IsNullOrWhiteSpace(wavesTitle) && wavesTitle.Contains("Catppuccin", StringComparison.Ordinal),
+                "En más fondos el título bajo la vista previa muestra el fondo enfocado");
+            Tagged("profile-look-background:theme-default")!.Focus();
             await Task.Delay(500);
+            Check(MoreTitle() is { Text.Length: > 0 } themeTitle && themeTitle.Text != wavesTitle,
+                "Cambiar el fondo enfocado actualiza el título bajo la vista previa");
+            var scrollCue = ControllerDescendants(window).OfType<Border>().FirstOrDefault(border => Equals(border.Tag, "profile-look-more-scroll-cue"));
+            Check(scrollCue is { Visibility: Visibility.Visible, Focusable: false, IsHitTestVisible: false },
+                "La flecha inferior de más fondos indica que hay más elementos abajo sin ser seleccionable");
+            var sendDirection = typeof(ControllerWindow).GetMethod("Input", AvatarUiFlags, [typeof(ControllerAction)])!;
+            // Up on the first row must stay on the first row and never wrap to the bottom
+            sendDirection.Invoke(window, [ControllerAction.Up]);
+            await Task.Delay(150);
+            Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, Tagged("profile-look-background:theme-default")),
+                "En la primera fila de más fondos, pulsar arriba mantiene el foco en la primera fila");
+            // From Back, Up goes directly to the last wallpaper and hides the downward scroll arrow
+            var moreBack = Tagged("profile-look-more-back")!;
+            moreBack.Focus();
+            await Task.Delay(150);
+            sendDirection.Invoke(window, [ControllerAction.Up]);
+            await Task.Delay(250);
+            window.UpdateLayout();
+            Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, lastWallpaper),
+                "Desde Volver en más fondos, pulsar arriba lleva al último fondo de pantalla");
+            Check(scrollCue is { Visibility: Visibility.Collapsed },
+                "Al llegar al final de más fondos, la flecha inferior desaparece");
+            await WaitUntilAsync(() => Task.FromResult(Thumbnail(lastWallpaper).Source is BitmapSource { IsFrozen: true }), TimeSpan.FromSeconds(5));
+            Shoot("LL_PROFILE_LOOK_MORE_BOTTOM_SHOT");
+            Tagged("profile-look-background:theme-default")!.Focus();
+            await Task.Delay(300);
             Shoot("LL_PROFILE_LOOK_MORE_SHOT");
-            Tagged("profile-look-background:theme-dots")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Tagged("profile-look-background:theme-default")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-save") is not null), TimeSpan.FromSeconds(10));
-            Check(Tagged("profile-look-use-background") is null && Tagged("profile-look-background:theme-dots") is null,
+            Check(Tagged("profile-look-use-background") is null && Tagged("profile-look-background:theme-default") is null,
                 "Elegir un fondo en más fondos vuelve a la apariencia del perfil");
             await Task.Delay(700);
             Check(ControllerDescendants(window).OfType<TextBlock>().Any(text => Equals(text.Tag, "profile-look-palette-name") && text.Text == "Nord")

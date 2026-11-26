@@ -9,8 +9,29 @@ namespace LauncherLess.Desktop;
 
 public partial class MainWindow
 {
+    private bool _taskbarJumpListReady;
+    private bool _taskbarJumpListRefreshQueued;
+
     private void DesktopQuickLaunchGames_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
-        RefreshTaskbarJumpList();
+        ScheduleTaskbarJumpListRefresh();
+
+    private void EnableTaskbarJumpListRefresh()
+    {
+        _taskbarJumpListReady = true;
+        ScheduleTaskbarJumpListRefresh();
+    }
+
+    private void ScheduleTaskbarJumpListRefresh()
+    {
+        if (!_taskbarJumpListReady || _taskbarJumpListRefreshQueued || _exitCancellation.IsCancellationRequested) return;
+        _taskbarJumpListRefreshQueued = true;
+        _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+        {
+            _taskbarJumpListRefreshQueued = false;
+            if (_exitCancellation.IsCancellationRequested) return;
+            RefreshTaskbarJumpList();
+        }));
+    }
 
     private void AppearancePalette_Changed(object? sender, EventArgs e)
     {
@@ -19,7 +40,7 @@ public partial class MainWindow
             Dispatcher.BeginInvoke(new Action(() => AppearancePalette_Changed(sender, e)));
             return;
         }
-        RefreshTrayContextMenu();
+        if (_taskbarJumpListReady) RefreshTrayContextMenu();
     }
 
     private void RefreshTaskbarJumpList()
@@ -236,7 +257,9 @@ public partial class MainWindow
             .FirstOrDefault();
         if (game is null || game.IsHidden || copy is null)
         {
-            _viewModel.SetStatusMessage(LocalizationService.Translate("No available copy"));
+            var message = LocalizationService.Translate("No available copy");
+            _viewModel.SetStatusMessage(message);
+            ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"), message);
             return;
         }
 

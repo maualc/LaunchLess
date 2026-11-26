@@ -31,10 +31,12 @@ public partial class MainWindow
     private void InitializeGameLaunchPresentation()
     {
         _viewModel.GameLauncher.LaunchChanged += MainGameLaunchChanged;
+        _viewModel.ActionWarningRequested += ViewModel_ActionWarningRequested;
         InitializeGameReturnShortcut();
         Closed += (_, _) =>
         {
             _viewModel.GameLauncher.LaunchChanged -= MainGameLaunchChanged;
+            _viewModel.ActionWarningRequested -= ViewModel_ActionWarningRequested;
             _launchLifetime?.Dispose();
             CloseGameLaunchStatusWindow();
             if (_gameReturnHotKeyRegistered && _gameReturnHotKeySource is { } source)
@@ -43,6 +45,40 @@ public partial class MainWindow
             _gameReturnHotKeySource?.RemoveHook(GameReturnHotKeyWindowProc);
             _gameReturnHotKeySource = null;
         };
+    }
+
+    private void ViewModel_ActionWarningRequested(object? sender, ViewModels.ActionWarningEventArgs e)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => ViewModel_ActionWarningRequested(sender, e)));
+            return;
+        }
+        ShowClientOrActionWarning(e.Title, e.Message, e.MissingClientStore);
+    }
+
+    internal void ShowClientOrActionWarning(string title, string message, string? missingClientStore = null)
+    {
+        if (_controllerWindow is { IsVisible: true }) return;
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+
+        if (ExternalClientAvailability.TryGetClientInfo(missingClientStore) is { } client)
+        {
+            var dialogTitle = LocalizationService.FormatKey("ExternalClientMissingTitle", client.DisplayName);
+            var prompt = LocalizationService.FormatKey("ExternalClientMissingDownloadPrompt", message, client.DisplayName);
+            var downloadAction = LocalizationService.FormatKey("ExternalClientDownloadAction", client.DisplayName);
+            if (DialogService.Confirm(this, prompt, dialogTitle, downloadAction, AppDialogKind.Warning)
+                && !ExternalClientAvailability.TryOpenDownloadPage(client.Store, out var openError)
+                && !string.IsNullOrWhiteSpace(openError))
+            {
+                DialogService.Show(this, openError, dialogTitle, AppDialogButtons.OK, AppDialogKind.Warning);
+            }
+            return;
+        }
+
+        DialogService.Show(this, message, title, AppDialogButtons.OK, AppDialogKind.Warning);
     }
 
     private void InitializeGameReturnShortcut()
@@ -79,6 +115,12 @@ public partial class MainWindow
         if (snapshot.IsTerminal)
         {
             ReturnHomeAfterGameLaunch();
+            if (snapshot.State == GameLaunchState.Failed
+                && !string.IsNullOrWhiteSpace(snapshot.Detail)
+                && !string.Equals(snapshot.Detail, LocalizationService.TranslateKey("GameLaunchRequestFailed"), StringComparison.Ordinal))
+            {
+                ShowAppNotice(snapshot.GameTitle, snapshot.Detail, System.Windows.Forms.ToolTipIcon.Warning, 5000);
+            }
             return;
         }
         if (_handedOffLaunchId == snapshot.LaunchId && !_keepGameLaunchStatusVisible) return;

@@ -1234,44 +1234,23 @@ internal static partial class Program
         CaptureInteraction("settings-controller");
         SettingsControl("category-media").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await WaitTransitionAsync(); window.UpdateLayout();
         Check(Equals(typeof(ControllerWindow).GetField("_settingsCategory", flags)!.GetValue(window), "media")
-            && SettingsControl("media-mode-Images") is System.Windows.Controls.Button
             && SettingsControl("media-storage-usage") is System.Windows.Controls.ContentControl
-            && SettingsControl("media-clean-PromotionalScreenshot") is System.Windows.Controls.Button,
-            "Console expone políticas, almacenamiento y limpieza de medios en Ajustes");
+            && SettingsControl("media-storage-folder") is System.Windows.Controls.Button
+            && SettingsControl("media-clean-PromotionalScreenshot") is System.Windows.Controls.Button
+            && SettingsControl("media-clean-Trailer") is System.Windows.Controls.Button
+            && !ControllerDescendants(window).OfType<FrameworkElement>().Any(element => Equals(element.Tag, "media-mode-Images") || Equals(element.Tag, "media-clean-Music")),
+            "Console expone almacenamiento y limpieza de imágenes y tráilers sin políticas innecesarias");
         var originalLanguage = LocalizationService.CurrentCode;
         LocalizationService.SetLanguage("es-ES"); await WaitTransitionAsync(); await Task.Delay(80); window.UpdateLayout();
-        Check(System.Windows.Automation.AutomationProperties.GetName(SettingsControl("media-mode-Images")) == "Imágenes",
+        Check(System.Windows.Automation.AutomationProperties.GetName(SettingsControl("media-storage-folder")) == "Carpeta de archivos multimedia",
             "La categoría multimedia de Console localiza su nombre al cambiar el idioma");
         LocalizationService.SetLanguage("en-US"); await WaitTransitionAsync(); await Task.Delay(80); window.UpdateLayout();
         var mediaSettings = await vm.MediaPolicy.LoadAsync();
         Check(mediaSettings.Images.NetworkMode == MediaNetworkMode.OnSelection && mediaSettings.Trailers.NetworkMode == MediaNetworkMode.OnSelection
-            && mediaSettings.Music.NetworkMode == MediaNetworkMode.OnSelection && mediaSettings.Images.AllowStreaming
-            && mediaSettings.Images.AllowPersistentDownloads && mediaSettings.Trailers.AllowStreaming && mediaSettings.Music.AllowStreaming
-            && !mediaSettings.Trailers.AllowPersistentDownloads && !mediaSettings.Music.AllowPersistentDownloads
+            && mediaSettings.Images.AllowStreaming && mediaSettings.Images.AllowPersistentDownloads
+            && mediaSettings.Trailers.AllowStreaming && mediaSettings.Trailers.AllowPersistentDownloads
             && mediaSettings.PauseHeavyWorkWhileGameRuns,
-            "Las políticas multimedia usan el modo al seleccionar y guardan localmente solo las imágenes");
-
-        await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Images, MediaContentPolicy.Disabled, vm.MediaJobs);
-        await Task.Delay(80); window.UpdateLayout();
-        SettingsControl("media-mode-Images").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(60); window.UpdateLayout();
-        var selectMode = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
-            .Single(button => Equals(button.Tag, "selector-option-selection"));
-        selectMode.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); await Task.Delay(160); window.UpdateLayout();
-        var mediaConfirm = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
-        Check(typeof(ControllerWindow).GetField("_mediaConfirmationCompletion", flags)!.GetValue(window) is not null,
-            "Console abre una confirmación antes de habilitar consultas al seleccionar un juego");
-        Check(ControllerDescendants(mediaConfirm).OfType<System.Windows.Controls.TextBlock>()
-                .Any(text => text.Text.Contains("Steam or IGDB", StringComparison.Ordinal)),
-            "La confirmación de Console informa la fuente y el alcance multimedia");
-        var unconfirmedMode = await library.Store.GetPreferenceAsync("media.policy.images.networkMode");
-        Check(unconfirmedMode == "off",
-            "La confirmación no cambia la política antes de aceptar");
-        var continueMedia = ControllerDescendants(mediaConfirm).OfType<System.Windows.Controls.Button>()
-            .Single(button => Equals(button.Content, LocalizationService.Translate("ConsoleMediaConfirmContinue")));
-        continueMedia.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-        await Task.Delay(250); window.UpdateLayout();
-        Check(await library.Store.GetPreferenceAsync("media.policy.images.networkMode") == "selection",
-            "La confirmación de Console guarda la política elegida");
+            "Las políticas multimedia habilitan imágenes y tráilers de base con pausa automática durante el juego");
         await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Images, MediaContentPolicy.Disabled, vm.MediaJobs);
         await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Trailers, MediaContentPolicy.Disabled, vm.MediaJobs);
         await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Music, MediaContentPolicy.Disabled, vm.MediaJobs);
@@ -1297,8 +1276,12 @@ internal static partial class Program
             .Where(button => button.Tag is string tag && tag.StartsWith("quick-menu-icon:", StringComparison.Ordinal)).ToArray();
         var quickFocusRoot = (FrameworkElement)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
         var quickRootBounds = new Rect(quickFocusRoot.RenderSize);
-        Check(quickMenuButtons.Length == 7,
-            "El menú rápido presenta su raíl vertical de siete iconos");
+        var quickMenuTags = quickMenuButtons.Select(button => (string)button.Tag!).ToArray();
+        var soundIndex = Array.IndexOf(quickMenuTags, "quick-menu-icon:QuickSound");
+        var musicIndex = Array.IndexOf(quickMenuTags, "quick-menu-icon:QuickMusic");
+        var desktopIndex = Array.IndexOf(quickMenuTags, "quick-menu-icon:QuickDesktop");
+        Check(quickMenuButtons.Length == 8 && soundIndex >= 0 && musicIndex == soundIndex + 1 && desktopIndex == musicIndex + 1,
+            "El menú rápido presenta su raíl vertical de ocho iconos con Música entre Sonido y Escritorio");
         var quickMenuFocus = (FrameworkElement)System.Windows.Input.Keyboard.FocusedElement!;
         var quickOutline = quickMenuFocus.TransformToAncestor(quickFocusRoot).TransformBounds(new Rect(quickMenuFocus.RenderSize));
         quickOutline.Inflate(3, 3);
@@ -1981,6 +1964,31 @@ internal static partial class Program
                             && Math.Abs(focusScale.ScaleX - 1) < .001 && Math.Abs(focusScale.ScaleY - 1) < .001,
                         "Con movimiento reducido y transición desactivada el selector aparece al instante sin animaciones");
 
+                    stage = "webview focus suppression";
+                    var webViewProbe = new Microsoft.Web.WebView2.Wpf.WebView2CompositionControl { Focusable = true, Width = 320, Height = 200 };
+                    webViewProbe.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
+                    var probeRoot = (System.Windows.Controls.Grid)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
+                    probeRoot.Children.Add(webViewProbe);
+                    try
+                    {
+                        window.UpdateLayout();
+                        webViewProbe.Focus();
+                        window.UpdateLayout();
+                        updateFocusMethod.Invoke(window, [false]);
+                        Check(webViewProbe.FocusVisualStyle is null && focusFrame.Visibility != Visibility.Visible,
+                            "Enfocar una vista WebView2 oculta el marco de foco exterior y el estilo de foco WPF");
+                        secondNav.Focus();
+                        window.UpdateLayout();
+                        updateFocusMethod.Invoke(window, [false]);
+                        Check(focusFrame.Visibility == Visibility.Visible,
+                            "Salir de una vista WebView2 hacia un botón vuelve a mostrar el marco de foco exterior");
+                    }
+                    finally
+                    {
+                        probeRoot.Children.Remove(webViewProbe);
+                        webViewProbe.Dispose();
+                    }
+
                     stage = "open quick menu";
                     var focusRoot = (FrameworkElement)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
                     var output = Path.Combine(Path.GetTempPath(), "LauncherLess-controller-focus-outline-" + Guid.NewGuid().ToString("N"));
@@ -1996,8 +2004,8 @@ internal static partial class Program
                             var menu = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
                             var buttons = ControllerDescendants(menu).OfType<System.Windows.Controls.Button>()
                                 .Where(button => button.Tag is string tag && tag.StartsWith("quick-menu-icon:", StringComparison.Ordinal)).ToArray();
-                            Check(buttons.Length == 7, $"Los siete iconos del menú rápido son comprobables ({buttons.Length} encontrados)");
-                            if (buttons.Length != 7) throw new InvalidOperationException("No se encontraron los siete iconos del menú rápido.");
+                            Check(buttons.Length == 8, $"Los ocho iconos del menú rápido son comprobables ({buttons.Length} encontrados)");
+                            if (buttons.Length != 8) throw new InvalidOperationException("No se encontraron los ocho iconos del menú rápido.");
                             var rootBounds = new Rect(focusRoot.RenderSize);
                             foreach (var index in new[] { 0, buttons.Length / 2, buttons.Length - 1 })
                             {

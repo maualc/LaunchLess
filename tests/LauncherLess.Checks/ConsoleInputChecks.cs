@@ -104,6 +104,65 @@ internal static partial class Program
             "Retroceso y RePág/AvPág son de un cuadro de texto o una página web que tenga el foco");
     }
 
+    private static void CheckOnScreenKeyboardInput(ControllerWindow window)
+    {
+        var source = PresentationSource.FromVisual(window)!;
+        KeyEventArgs KeyPress(Key key) => new(Keyboard.PrimaryDevice, source, Environment.TickCount, key)
+            { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        static void Type(FrameworkElement target, string text) =>
+            target.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, target, text))
+                { RoutedEvent = TextCompositionManager.PreviewTextInputEvent });
+        static ConsoleSearchOverlay.SearchTile FindKey(FrameworkElement keyboard, string label) =>
+            ControllerDescendants(keyboard).OfType<ConsoleSearchOverlay.SearchTile>()
+                .Single(key => System.Windows.Automation.AutomationProperties.GetName(key) == label);
+        static void ClickKey(ConsoleSearchOverlay.SearchTile tile) =>
+            tile.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+
+        const string typedQuery = "hello";
+        string? openedQuery = null;
+        typeof(ControllerWindow).GetMethod("OpenConsoleSearch", InputFlags)!.Invoke(window, [new ConsoleSearchOptions
+        {
+            Find = query => [new ConsoleSearchHit(query, 60, 60, () => new TextBlock(), () => openedQuery = query)]
+        }]);
+        var search = HomeRailField<ConsoleSearchOverlay>(window, "_searchOverlay");
+        search.RaiseEvent(KeyPress(Key.Right));
+        search.RaiseEvent(KeyPress(Key.Enter));
+        ClickKey(FindKey(search, "e"));
+        Check(search.Query == "we", "Intro escribe la tecla seleccionada y el ratón escribe la tecla pulsada en la búsqueda");
+        Type(search, typedQuery);
+        search.RaiseEvent(KeyPress(Key.Enter));
+        Check(openedQuery == "we" + typedQuery, "Intro abre el resultado de todo el texto recién escrito con el teclado físico");
+        typeof(ControllerWindow).GetMethod("Dismiss", InputFlags)!.Invoke(window, null);
+
+        var keyboard = new ConsoleVirtualKeyboard();
+        keyboard.Open("Search", "Go", playStation: false);
+        var text = "";
+        var submitted = 0;
+        keyboard.TextEntered += value => text += value;
+        keyboard.SubmitRequested += () => submitted++;
+        keyboard.HandleNavigationKey(KeyPress(Key.Right));
+        keyboard.HandleNavigationKey(KeyPress(Key.Enter));
+        var clickedKey = FindKey(keyboard, "e");
+        keyboard.ShowBadges = false;
+        Check(ReferenceEquals(clickedKey, FindKey(keyboard, "e")), "Cambiar al ratón conserva las teclas que reciben el clic");
+        ClickKey(clickedKey);
+        keyboard.HandleNavigationKey(KeyPress(Key.Enter));
+        Check(text == "wee", "Intro vuelve a escribir la tecla que seleccionó el ratón");
+        var address = new TextBox();
+        keyboard.TrackPhysicalTyping(address);
+        Type(address, "m");
+        keyboard.HandleNavigationKey(KeyPress(Key.Enter));
+        Check(submitted == 1 && text == "wee", "Al escribir en la barra de direcciones, Intro envía la búsqueda");
+        keyboard.HandleNavigationKey(KeyPress(Key.Left));
+        keyboard.HandleNavigationKey(KeyPress(Key.Enter));
+        Check(submitted == 1 && text == "weew", "Las flechas vuelven a activar la entrada con las teclas en pantalla");
+        keyboard.UsePhysicalTyping();
+        var pageEnter = KeyPress(Key.Enter);
+        Check(!keyboard.HandleNavigationKey(pageEnter, submitInHost: false) && !pageEnter.Handled && submitted == 1,
+            "Si se escribe en una página web, Intro llega al campo web");
+    }
+
     private static async Task CheckConsoleInputWindowAsync()
     {
         LocalizationService.SetLanguage("en-US");
@@ -156,6 +215,7 @@ internal static partial class Program
             }
             Button HomeCover() => HomeRailField<List<Button>>(window, "_covers").First(cover => cover.IsEnabled && cover.IsVisible);
             Check(Screen() == "Inicio", "Console abre en Inicio");
+            CheckOnScreenKeyboardInput(window);
             var trailerVisibility = typeof(ControllerWindow).GetMethod("HomeTrailerPreviewVisibilityChanged", InputFlags)!;
             var trailerFocus = HomeCover();
             trailerFocus.Focus();
@@ -238,6 +298,87 @@ internal static partial class Program
             }
             finally { updating.SetValue(window, false); }
             await PressKey(System.Windows.Input.Key.Escape);
+            var railTags = HomeRailField<List<Button>>(window, "_quickMenuRailButtons")
+                .Select(button => button.Tag as string).ToArray();
+            var soundRailIndex = Array.IndexOf(railTags, "quick-menu-icon:QuickSound");
+            var musicRailIndex = Array.IndexOf(railTags, "quick-menu-icon:QuickMusic");
+            var desktopRailIndex = Array.IndexOf(railTags, "quick-menu-icon:QuickDesktop");
+            Check(soundRailIndex >= 0 && musicRailIndex == soundRailIndex + 1 && desktopRailIndex == musicRailIndex + 1,
+                "El icono de Música aparece en la barra lateral entre Sonido y Escritorio");
+
+            var trackOptions = LauncherLess.Desktop.Services.Media.AmbientMusicCatalog.Options.Select(option => option.Path).ToArray();
+            vm.Audio.SetApplicationFocusProbe(() => true);
+            vm.Audio.SetApplicationFocused(true);
+            await vm.Audio.AddMusicFilesAsync(trackOptions);
+            HomeRailField<Button>(window, "_quickMenuMusicButton").Focus();
+            await Press(ControllerAction.Left);
+            await Task.Delay(120);
+            window.UpdateLayout();
+
+            var musicPopup = HomeRailField<Border>(window, "_quickMenuPopup");
+            var vinyl = HomeRailField<Grid>(window, "_quickMusicVinyl");
+            var prevBtn = HomeRailField<Button>(window, "_quickMusicPreviousButton");
+            var playPauseBtn = HomeRailField<Button>(window, "_quickMusicPlayPauseButton");
+            var nextBtn = HomeRailField<Button>(window, "_quickMusicNextButton");
+            var stopBtn = HomeRailField<Button>(window, "_quickMusicStopButton");
+            var shuffleBtn = HomeRailField<System.Windows.Controls.Primitives.ToggleButton>(window, "_quickMusicShuffleButton");
+            var muteBtn = HomeRailField<System.Windows.Controls.Primitives.ToggleButton>(window, "_quickMusicMuteButton");
+            var musicVolSlider = HomeRailField<Slider>(window, "_quickMusicVolumeSlider");
+            var seekSlider = HomeRailField<Slider>(window, "_quickMusicSeekSlider");
+            var trackButtons = HomeRailField<List<Button>>(window, "_quickMusicTrackButtons");
+
+            Check(musicPopup is not null && vinyl is not null && prevBtn is not null && playPauseBtn is not null
+                    && nextBtn is not null && stopBtn is not null && shuffleBtn is not null && muteBtn is not null
+                    && musicVolSlider is not null && seekSlider is not null && trackButtons.Count == trackOptions.Length,
+                "El panel rápido de Música muestra el disco giratorio, todos los botones de control, barras y selector de canciones");
+
+            // Select second track from the queue selector.
+            trackButtons[1].Focus();
+            await Press(ControllerAction.Confirm);
+            await Task.Delay(150);
+            Check(vm.Audio.IsPlaying && string.Equals(vm.Audio.CurrentTrack?.Path, trackOptions[1], StringComparison.OrdinalIgnoreCase),
+                "Elegir una canción en el selector del modo consola inicia su reproducción");
+            if (SystemParameters.ClientAreaAnimation)
+                Check(((System.Windows.Media.RotateTransform)vinyl!.RenderTransform).HasAnimatedProperties,
+                    "El disco gira mientras suena la música en modo consola");
+
+            // Toggle shuffle and mute via controller confirm.
+            shuffleBtn!.Focus();
+            var initialShuffle = vm.Audio.ShuffleEnabled;
+            await Press(ControllerAction.Confirm);
+            Check(vm.Audio.ShuffleEnabled != initialShuffle && shuffleBtn.IsChecked == vm.Audio.ShuffleEnabled,
+                "El botón de aleatorio alterna el modo aleatorio en consola");
+
+            muteBtn!.Focus();
+            await Press(ControllerAction.Confirm);
+            Check(vm.Audio.IsMuted && muteBtn.IsChecked == true,
+                "El botón de silenciar música alterna el estado de silencio");
+            await Press(ControllerAction.Confirm);
+            Check(!vm.Audio.IsMuted && muteBtn.IsChecked == false,
+                "Volver a pulsar silenciar restaura el audio de la música");
+
+            // Adjust music volume using controller edit mode on the slider.
+            vm.Audio.MusicVolume = 50;
+            musicVolSlider!.Focus();
+            await Press(ControllerAction.Confirm);
+            await Press(ControllerAction.Right);
+            Check(Math.Abs(vm.Audio.MusicVolume - 52) < 0.1,
+                "El deslizador de volumen de música se ajusta con el mando");
+            await Press(ControllerAction.Back);
+
+            // Pause and stop via transport buttons.
+            playPauseBtn!.Focus();
+            await Press(ControllerAction.Confirm);
+            Check(!vm.Audio.IsPlaying, "El botón de pausa detiene temporalmente la reproducción");
+            await Press(ControllerAction.Confirm);
+            Check(vm.Audio.IsPlaying, "El botón de reproducción reanuda la música");
+            stopBtn!.Focus();
+            await Press(ControllerAction.Confirm);
+            Check(!vm.Audio.IsPlaying, "El botón de detener para la música por completo");
+
+            await PressKey(System.Windows.Input.Key.Escape);
+            Check(HomeRailField<Button>(window, "_quickMenuMusicButton").IsKeyboardFocused,
+                "Esc desde el panel de Música devuelve el foco al icono de Música en la barra lateral");
             await PressKey(System.Windows.Input.Key.Escape);
             Check(Modal() is null, "Esc cierra el menú rápido");
 
@@ -251,7 +392,7 @@ internal static partial class Program
             var categoryIcons = ControllerDescendants(window).OfType<Button>()
                 .Where(button => button.Tag is string tag && tag.StartsWith("category-", StringComparison.Ordinal))
                 .Select(button => ControllerDescendants(button).OfType<System.Windows.Shapes.Path>().First().Data.ToString()).ToArray();
-            Check(categoryIcons.Length == 10 && categoryIcons.Distinct().Count() == categoryIcons.Length,
+            Check(categoryIcons.Length == 11 && categoryIcons.Distinct().Count() == categoryIcons.Length,
                 "Cada categoría de Ajustes tiene un icono distinto");
             await Press(ControllerAction.Up);
             Check(Keyboard.FocusedElement is Button { Tag: "settings-search" }, "Arriba desde la primera categoría llega al buscador de Ajustes");

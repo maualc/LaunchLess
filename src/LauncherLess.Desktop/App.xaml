@@ -75,6 +75,25 @@
         </Trigger>
       </Style.Triggers>
     </Style>
+    <Style x:Key="WindowBrandButton" TargetType="Button">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
 
     <Style TargetType="Window">
       <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
@@ -207,6 +226,11 @@
       </Setter>
     </Style>
     <Style x:Key="{x:Static SystemParameters.FocusVisualStyleKey}" TargetType="Control" BasedOn="{StaticResource KeyboardFocus}" />
+    <Style TargetType="ScrollViewer">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="IsTabStop" Value="False" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    </Style>
     <Style x:Key="AudioVolumeSlider" TargetType="Slider">
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
       <Setter Property="Height" Value="44" />
@@ -585,6 +609,9 @@
       </Setter>
     </Style>
     <Style TargetType="TabControl">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="IsTabStop" Value="False" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Template"><Setter.Value>
