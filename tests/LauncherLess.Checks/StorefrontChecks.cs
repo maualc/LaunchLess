@@ -21,10 +21,14 @@ internal static partial class Program
         foreach (var (url, provider) in new[]
         {
             ("https://store.steampowered.com/app/10/", "Steam"), ("https://steamcommunity.com/my/", "Steam"),
-            ("https://store.epicgames.com/es-ES/p/game", "Epic"), ("https://www.gog.com/en/game/test", "GOG")
+            ("https://store.epicgames.com/es-ES/p/game", "Epic"), ("https://www.gog.com/en/game/test", "GOG"),
+            ("https://store.playstation.com/es-es/pages/latest", "PlayStation"), ("https://www.xbox.com/es-ES/games/browse", "Xbox")
         }) Check(StorefrontNavigationService.Resolve(new Uri(url))?.Id == provider, "Enlace oficial se dirige a " + provider);
         foreach (var url in new[] { "https://gog.com.evil.invalid/", "https://epicgames.com@evil.invalid/", "https://user:secret@store.steampowered.com/", "http://www.gog.com/", "https://www.gog.com:444/", "javascript:alert(1)", "https://itad.link/test", "https://gamerpower.com/test" })
             Check(StorefrontNavigationService.Resolve(new Uri(url)) is null, "No asigna enlaces externos o inseguros a una sesión de tienda");
+        Check(StorefrontNavigationService.Resolve(new Uri("https://account.microsoft.com/")) is null
+            && StorefrontNavigationService.Resolve(new Uri("https://www.playstation.com/")) is null,
+            "Los enlaces generales de cuenta y marca no se asignan a las tiendas nuevas");
         Check(StorefrontDefinition.IsWebUri(new Uri("https://payments.example.invalid/")), "El flujo web puede visitar un proveedor de pago HTTPS");
         foreach (var profile in new[] { "../Steam", "a/b", "a\\b", "", "..", new string('x', 65) })
         {
@@ -100,10 +104,17 @@ internal static partial class Program
         {
             var flags = BindingFlags.Instance | BindingFlags.NonPublic;
             var selectors = (StackPanel)typeof(StorefrontBrowserView).GetField("_selectors", flags)!.GetValue(view)!;
+            var stores = selectors.Children.OfType<Button>().ToArray();
+            Check(stores.Select(button => button.Tag).SequenceEqual(["Steam", "Epic", "GOG", "PlayStation", "Xbox", "Amazon"]),
+                "La barra de tiendas coloca PlayStation y Xbox entre GOG y Amazon Games");
             foreach (var controllerMode in new[] { false, true })
             {
                 view.SetControllerMode(controllerMode);
                 window.UpdateLayout();
+                Check(stores.Where(button => button.Tag is "PlayStation" or "Xbox")
+                    .All(button => button.IsVisible && button.IsEnabled
+                        && button.Content is Viewbox { Child: System.Windows.Shapes.Path { Data.Bounds.IsEmpty: false } }),
+                    "Los logos de PlayStation y Xbox se muestran como botones de tienda");
                 var amazon = selectors.Children.OfType<Button>().Single(button => Equals(button.Tag, "Amazon"));
                 var mark = (Border)((Viewbox)amazon.Content).Child;
                 var image = (System.Windows.Media.Imaging.BitmapSource)((ImageBrush)mark.OpacityMask).ImageSource;
