@@ -125,6 +125,17 @@ internal static partial class Program
             preloader.Clear();
             Check(preloader.ActiveEntryCount == 0, "Clearing the preloader releases all pinned artwork entries");
 
+            const string remoteScreenshotUrl = "https://example.invalid/offers/screenshot-4k.jpg";
+            var remoteThumb = converter.Convert(remoteScreenshotUrl, typeof(ImageSource), 312, System.Globalization.CultureInfo.InvariantCulture) as BitmapImage;
+            var remoteThumbAgain = converter.Convert(remoteScreenshotUrl, typeof(ImageSource), 312, System.Globalization.CultureInfo.InvariantCulture) as BitmapImage;
+            var remotePreview = converter.Convert(remoteScreenshotUrl, typeof(ImageSource), 1600, System.Globalization.CultureInfo.InvariantCulture) as BitmapImage;
+            Check(remoteThumb is not null && remotePreview is not null
+                && ReferenceEquals(remoteThumb, remoteThumbAgain)
+                && !ReferenceEquals(remoteThumb, remotePreview)
+                && remoteThumb.CreateOptions.HasFlag(BitmapCreateOptions.IgnoreImageCache)
+                && remotePreview.CreateOptions.HasFlag(BitmapCreateOptions.IgnoreImageCache),
+                "Remote artwork bypasses WPF's URI-only decoder cache across decode widths while reusing per-width bitmaps");
+
             string CreateArtwork(string name, int width, int height, Color color)
             {
                 var pixels = new byte[width * height * 4];
