@@ -76,9 +76,9 @@ internal sealed class GameOverlayChord
             _matched = true;
             return false;
         }
-        if (!_matched) return false;
+        if (!released || !_matched) return false;
 
-        Reset();
+        _matched = false;
         return true;
     }
 }

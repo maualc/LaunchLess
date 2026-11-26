@@ -48,11 +48,11 @@ internal partial class GameOverlayWindow : Window
     private DesktopBrowserView? _browser;
     private int _panelZIndex;
     private bool _achievementsRequested;
+    private bool _focusedOnFirstActivation;
 
     internal string LaunchId => _launch.LaunchId;
     internal nint GameHandle => _launch.Process!.WindowHandle;
     internal nint Handle => new WindowInteropHelper(this).Handle;
-    internal bool WasActivated { get; private set; }
     internal bool ShowsFriends => FriendsPanel.IsVisible;
     internal event Action? FriendsVisibilityChanged;
 
@@ -103,8 +103,8 @@ internal partial class GameOverlayWindow : Window
         _clock.Start();
         Activated += (_, _) =>
         {
-            if (WasActivated) return;
-            WasActivated = true;
+            if (_focusedOnFirstActivation) return;
+            _focusedOnFirstActivation = true;
             ReturnButton.Focus();
         };
         Loaded += (_, _) =>
@@ -286,7 +286,7 @@ internal partial class GameOverlayWindow : Window
 
     internal bool FitToGame(bool force = false)
     {
-        if (IsIconic(GameHandle) || !GetClientRect(GameHandle, out var client)) return false;
+        if (!IsWindowVisible(GameHandle) || IsIconic(GameHandle) || !GetClientRect(GameHandle, out var client)) return false;
         var origin = default(NativePoint);
         if (client.Right <= 0 || client.Bottom <= 0 || !ClientToScreen(GameHandle, ref origin)) return false;
         var bounds = new Int32Rect(origin.X, origin.Y, client.Right, client.Bottom);
@@ -296,6 +296,12 @@ internal partial class GameOverlayWindow : Window
                 bounds.Width, bounds.Height, noZOrderOrActivation)) return false;
         _bounds = bounds;
         return true;
+    }
+
+    internal void RaiseWithoutActivation()
+    {
+        const uint noMoveSizeOrActivation = 0x0013;
+        _ = SetWindowPos(Handle, new nint(-1), 0, 0, 0, 0, noMoveSizeOrActivation);
     }
 
     private void UpdateClock()
@@ -372,6 +378,9 @@ internal partial class GameOverlayWindow : Window
 
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsIconic(nint window);
+
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(nint window);
 
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetClientRect(nint window, out NativeRect rectangle);

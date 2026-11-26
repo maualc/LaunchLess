@@ -35,11 +35,30 @@ internal static partial class Program
         var chord = new GameOverlayChord();
         Check(!chord.Update(false, true, false) && !chord.Update(true, false, false)
             && !chord.Update(false, true, false) && !chord.Update(false, true, false)
-            && chord.Update(false, false, false) && !chord.Update(true, false, false),
-            "The overlay ignores held keys at activation and toggles once per completed chord");
+            && !chord.Update(false, false, false) && chord.Update(true, false, false)
+            && !chord.Update(true, false, false),
+            "The overlay ignores held keys and waits until the entire chord is released before switching focus");
         Check(!chord.Update(false, true, false) && !chord.Update(false, false, true)
             && !chord.Update(false, true, false) && !chord.Update(true, false, false),
             "An extended chord cancels the pending modifier-only shortcut until release");
+
+        var overlayVisibility = new GameOverlayVisibility();
+        Check(!overlayVisibility.ShouldClose(GameOverlayForeground.Overlay, true, 0)
+            && !overlayVisibility.ShouldClose(GameOverlayForeground.None, true, 16)
+            && !overlayVisibility.ShouldClose(GameOverlayForeground.Game, true, 32)
+            && !overlayVisibility.ShouldClose(GameOverlayForeground.Game, true, 1000),
+            "Returning foreground to the game after one frame leaves the overlay open");
+        Check(!overlayVisibility.ShouldClose(GameOverlayForeground.Overlay, false, 1016)
+            && !overlayVisibility.ShouldClose(GameOverlayForeground.None, false, 1450)
+            && !overlayVisibility.ShouldClose(GameOverlayForeground.Overlay, true, 1500),
+            "Briefly losing the foreground and game bounds does not dismiss the overlay");
+        Check(!overlayVisibility.ShouldClose(GameOverlayForeground.Overlay, false, 1516)
+            && overlayVisibility.ShouldClose(GameOverlayForeground.Overlay, false, 2100),
+            "A game window that stays unavailable dismisses the overlay after a grace period");
+        overlayVisibility.Reset();
+        Check(!overlayVisibility.ShouldClose(GameOverlayForeground.Game, true, 2200)
+            && overlayVisibility.ShouldClose(GameOverlayForeground.Other, false, 2216),
+            "Switching to another application dismisses the overlay immediately");
 
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();

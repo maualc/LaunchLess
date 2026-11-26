@@ -14,9 +14,11 @@ internal sealed class GameOverlayController : IDisposable
     private readonly Dictionary<string, GameOverlayLayout> _layouts = new(StringComparer.Ordinal);
     private readonly DispatcherTimer _timer;
     private readonly GameOverlayChord _chord = new();
+    private readonly GameOverlayVisibility _visibility = new();
     private GameOverlayShortcut _shortcut = GameOverlayShortcut.Default;
     private GameOverlayWindow? _overlay;
     private nint _foreground;
+    private long? _retryActivationAt;
     private bool _enabled;
     private bool _disposed;
 
@@ -50,18 +52,18 @@ internal sealed class GameOverlayController : IDisposable
         _ = _launcherWindow.Dispatcher.InvokeAsync(() =>
         {
             if (_disposed) return;
-            if (launch.IsTerminal) _layouts.Remove(launch.LaunchId);
-            if (_overlay is { } overlay && overlay.LaunchId == launch.LaunchId
-                && (launch.State is not (GameLaunchState.WindowAvailable or GameLaunchState.Running)
-                    || launch.Process?.WindowHandle != overlay.GameHandle))
-                CloseOverlay(returnToGame: false);
+            if (launch.IsTerminal)
+            {
+                _layouts.Remove(launch.LaunchId);
+                if (_overlay?.LaunchId == launch.LaunchId) CloseOverlay(returnToGame: false);
+            }
             UpdateTimer();
         });
     }
 
     private void UpdateTimer()
     {
-        if (_enabled && _launcher.HasOverlayTarget)
+        if (!_disposed && _enabled && (_overlay is not null || _launcher.HasOverlayTarget))
         {
             _timer.Start();
             return;
@@ -74,7 +76,8 @@ internal sealed class GameOverlayController : IDisposable
     private void Poll(object? sender, EventArgs e)
     {
         var foreground = GetForegroundWindow();
-        if (_foreground != foreground)
+        var foregroundChanged = _foreground != foreground;
+        if (foregroundChanged)
         {
             _foreground = foreground;
             _chord.Reset();
@@ -82,12 +85,7 @@ internal sealed class GameOverlayController : IDisposable
 
         if (_overlay is { } overlay)
         {
-            if ((foreground != overlay.Handle && (overlay.WasActivated || foreground != overlay.GameHandle))
-                || !overlay.FitToGame())
-            {
-                CloseOverlay(returnToGame: false);
-                return;
-            }
+            if (!KeepOverlayOpen(overlay, foreground, foregroundChanged)) return;
         }
         else if (!_launcher.IsOverlayWindow(foreground))
         {
@@ -112,6 +110,29 @@ internal sealed class GameOverlayController : IDisposable
         else if (_launcher.FindOverlayTarget(foreground) is { } launch) OpenOverlay(launch);
     }
 
+    private bool KeepOverlayOpen(GameOverlayWindow overlay, nint foreground, bool foregroundChanged)
+    {
+        var focus = GetOverlayForeground(foreground, overlay);
+        var hasBounds = focus != GameOverlayForeground.Other && overlay.FitToGame();
+        var now = Environment.TickCount64;
+        if (_visibility.ShouldClose(focus, hasBounds, now))
+        {
+            CloseOverlay(returnToGame: false);
+            return false;
+        }
+        if (!hasBounds || focus == GameOverlayForeground.None) return false;
+        var retryActivation = _retryActivationAt is { } retryAt && now >= retryAt;
+        if (focus == GameOverlayForeground.Game && (foregroundChanged || retryActivation))
+            overlay.RaiseWithoutActivation();
+        if (retryActivation)
+        {
+            _retryActivationAt = null;
+            if (focus == GameOverlayForeground.Game && GetForegroundWindow() == foreground)
+                overlay.Activate();
+        }
+        return true;
+    }
+
     private void OpenOverlay(GameLaunchSnapshot launch)
     {
         if (!_layouts.TryGetValue(launch.LaunchId, out var layout))
@@ -122,29 +143,36 @@ internal sealed class GameOverlayController : IDisposable
             () => new DesktopBrowserView(_viewModel.DatabaseLocation, inGameOverlay: true),
             () => CloseOverlay(returnToGame: true));
         _overlay = overlay;
+        _visibility.Reset();
         overlay.FriendsVisibilityChanged += _launcherWindow.UpdateFriendsActivity;
         overlay.Closed += (_, _) =>
         {
             if (ReferenceEquals(_overlay, overlay)) _overlay = null;
             overlay.FriendsVisibilityChanged -= _launcherWindow.UpdateFriendsActivity;
             _launcherWindow.UpdateFriendsActivity();
+            UpdateTimer();
         };
         DesktopAccessibilityService.ApplyToSecondaryWindow(overlay, _launcherWindow);
-        if (!overlay.FitToGame() || GetForegroundWindow() != overlay.GameHandle)
+        if (!overlay.FitToGame() || GetOverlayForeground(GetForegroundWindow(), overlay) == GameOverlayForeground.Other)
         {
             CloseOverlay(returnToGame: false);
             return;
         }
         overlay.Show();
-        if (overlay.FitToGame(force: true)) overlay.Activate();
-        else CloseOverlay(returnToGame: false);
+        _ = overlay.FitToGame(force: true);
+        overlay.RaiseWithoutActivation();
+        // Retry once after the focus transfer settles, while the tracked game is still in front.
+        _retryActivationAt = Environment.TickCount64 + 150;
+        if (GetOverlayForeground(GetForegroundWindow(), overlay) == GameOverlayForeground.Game)
+            overlay.Activate();
     }
 
     private void CloseOverlay(bool returnToGame)
     {
         if (_overlay is not { } overlay) return;
         _overlay = null;
-        if (returnToGame && GetForegroundWindow() == overlay.Handle)
+        _retryActivationAt = null;
+        if (returnToGame && GetOverlayForeground(GetForegroundWindow(), overlay) == GameOverlayForeground.Overlay)
             _launcher.TryFocusGame(overlay.LaunchId, out _);
         overlay.Close();
     }
@@ -168,6 +196,43 @@ internal sealed class GameOverlayController : IDisposable
 
     private static bool IsDown(int virtualKey) => GetAsyncKeyState(virtualKey) < 0;
 
+    private static GameOverlayForeground GetOverlayForeground(nint foreground, GameOverlayWindow overlay)
+    {
+        if (foreground == 0) return GameOverlayForeground.None;
+        const uint getOwner = 4;
+        for (var window = foreground; window != 0; window = GetWindow(window, getOwner))
+        {
+            if (window == overlay.Handle) return GameOverlayForeground.Overlay;
+            if (window == overlay.GameHandle) return GameOverlayForeground.Game;
+        }
+        return GameOverlayForeground.Other;
+    }
+
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int virtualKey);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint command);
+}
+
+internal enum GameOverlayForeground { None, Game, Overlay, Other }
+
+internal sealed class GameOverlayVisibility
+{
+    private const int TransitionGraceMilliseconds = 500;
+    private long? _unstableSince;
+
+    internal void Reset() => _unstableSince = null;
+
+    internal bool ShouldClose(GameOverlayForeground foreground, bool hasGameBounds, long now)
+    {
+        if (foreground == GameOverlayForeground.Other) return true;
+        if (foreground != GameOverlayForeground.None && hasGameBounds)
+        {
+            Reset();
+            return false;
+        }
+
+        // Win32 can report no foreground window or unusable bounds during the same focus transfer.
+        _unstableSince ??= now;
+        return now - _unstableSince.Value >= TransitionGraceMilliseconds;
+    }
 }
