@@ -35,7 +35,7 @@ internal static partial class Program
         using var gallery = new MediaGalleryService(library.Store, vm.MediaPolicy, vm.MediaJobs,
             new SteamStoreScreenshotProvider(http), new IgdbMetadataProvider(new IgdbCredentialStore(library.Store), http));
         var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, mediaGalleryService: gallery)
-            { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
+            { SkipProfileSelector = true, ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
         window.Show();
         try
         {
@@ -47,10 +47,7 @@ internal static partial class Program
             Check(cropped.PixelWidth == 5 && cropped.PixelHeight == 4, "El logo descarta los márgenes transparentes al mostrarse");
             var gamesField = typeof(ControllerWindow).GetField("_games", flags)!;
             await WaitUntilAsync(() => Task.FromResult(((IEnumerable<Game>)gamesField.GetValue(window)!).Any(game => game.Id == 1)), TimeSpan.FromSeconds(15));
-            // the row is only scheduled once Console has finished preparing and the loading screen and entry animation are gone
-            var shell = (FrameworkElement)typeof(ControllerWindow).GetField("_shell", flags)!.GetValue(window)!;
-            await WaitUntilAsync(() => Task.FromResult(typeof(ControllerWindow).GetField("_loadingScreen", flags)!.GetValue(window) is null
-                && shell.IsVisible), TimeSpan.FromSeconds(30));
+            await window.FirstHomeReady.WaitAsync(TimeSpan.FromSeconds(30));
             var game =((IEnumerable<Game>)gamesField.GetValue(window)!).Single(item => item.Id == 1) with { MetadataLogoPath = path };
             typeof(ControllerWindow).GetMethod("PreviewGame", flags)!.Invoke(window, [game]);
             var strip = (ScrollViewer)typeof(ControllerWindow).GetField("_homeScreenshots", flags)!.GetValue(window)!;
@@ -80,22 +77,24 @@ internal static partial class Program
             Check(strip.Parent is Grid currentPanel && body.Children.Contains(currentPanel),
                 "Inicio conserva la fila de capturas al redibujarse repetidamente");
 
-            // Whatever shows instead of Home leaves its preview stale, so coming back previews the game in focus again and its
-            // pictures are not left as loading cards.
             bool ShowsPictures() => strip.Visibility == Visibility.Visible && strip.Content is StackPanel { Children.Count: > 0 } pictures
                 && pictures.Children[0] is Border { Child: Image };
-            bool Stale() => (bool)typeof(ControllerWindow).GetField("_homePreviewStale", flags)!.GetValue(window)!;
+            var rail = HomeRailField<ScrollViewer>(window, "_homeGamesScrollViewer");
+            var cover = HomeRailField<List<Button>>(window, "_covers").Single(item => Equals(item.Tag, game.Id));
+            cover.Focus();
             typeof(ControllerWindow).GetMethod("PreviewGame", flags)!.Invoke(window, [game]);
             await WaitUntilAsync(() => Task.FromResult(ShowsPictures()), TimeSpan.FromSeconds(15));
-            var go = typeof(ControllerWindow).GetMethod("Go", flags, null, [typeof(string)], null)!;
-            go.Invoke(window, ["Biblioteca"]);
-            await Task.Delay(300);
-            var staleAway = Stale();
-            go.Invoke(window, ["Inicio"]);
-            await Task.Delay(500);
-            typeof(ControllerWindow).GetMethod("PreviewGame", flags)!.Invoke(window, [game]);
-            await WaitUntilAsync(() => Task.FromResult(ShowsPictures()), TimeSpan.FromSeconds(15));
-            Check(staleAway && !Stale() && ShowsPictures(), "Al volver a Inicio desde otra sección el juego en foco vuelve a cargar sus capturas");
+            var loadedPictures = strip.Content;
+            var open = typeof(ControllerWindow).GetMethod("OpenGameDetails", flags)!;
+            var back = typeof(ControllerWindow).GetMethod("Back", flags)!;
+            open.Invoke(window, [game]);
+            Check(!rail.IsDescendantOf(window) && ReferenceEquals(strip.Content, loadedPictures),
+                "Abrir los detalles conserva las capturas de Inicio");
+            back.Invoke(window, null);
+            await WaitUntilAsync(() => Task.FromResult(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, cover)), TimeSpan.FromSeconds(5));
+            Check(ReferenceEquals(HomeRailField<ScrollViewer>(window, "_homeGamesScrollViewer"), rail)
+                && ReferenceEquals(strip.Content, loadedPictures) && ShowsPictures(),
+                "Volver de los detalles recupera la portada seleccionada y las capturas ya cargadas");
         }
         finally { window.Close(); }
     }

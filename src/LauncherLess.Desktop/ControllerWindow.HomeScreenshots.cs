@@ -163,6 +163,7 @@ public sealed partial class ControllerWindow
         _homeScreenshots.PreviewMouseWheel += HomeScreenshots_PreviewMouseWheel;
         _homeScreenshots.ScrollChanged += (_, _) => UpdateHomeScreenshotShimmers();
         _homeScreenshots.SizeChanged += (_, _) => UpdateHomeScreenshotShimmers();
+        _homeScreenshots.IsVisibleChanged += (_, _) => UpdateHomeScreenshotShimmers();
     }
 
     private void HomeScreenshots_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -256,11 +257,13 @@ public sealed partial class ControllerWindow
     // (Game.HeroArtworkCandidates decides whether the picture applies).
     private void UseHomePromotionalBackground(string path)
     {
-        if (_closed || _previewGame is not { } preview
+        if (_closed || _homePreviewGame is not { } preview
             || string.Equals(preview.PromotionalBackgroundPath, path, StringComparison.OrdinalIgnoreCase)) return;
         _homePromotionalBackgrounds[preview.Id] = path;
         var enriched = preview with { PromotionalBackgroundPath = path };
-        ApplyPreviewArtwork(enriched, force: false);
+        _homePreviewGame = enriched;
+        if (ShowingHome && _focusedHomeTile is null) ApplyPreviewArtwork(enriched, force: false);
+        else _homePreviewBackground = null;
     }
 
     private void CancelHomeScreenshots()
@@ -277,16 +280,20 @@ public sealed partial class ControllerWindow
         _homeScreenshots.Visibility = Visibility.Collapsed;
     }
 
-    private void ScheduleHomeScreenshots(Game game)
+    private void ScheduleHomeScreenshots(Game game, bool preserveContent = false)
     {
         if (_loadingScreen is not null || _entryOverlay is not null) return;
         BindHomeScreenshotInput();
-        CancelHomeScreenshots();
+        if (preserveContent) _homeScreenshotsCancellation?.Cancel();
+        else CancelHomeScreenshots();
         if (_mediaGalleryService is null) return;
-        var loading = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6) };
-        for (var index = 0; index < 6; index++) loading.Children.Add(CreateHomeScreenshotLoadingCard(index));
-        _homeScreenshots.Content = loading;
-        _homeScreenshots.Visibility = Visibility.Visible;
+        if (_homeScreenshots.Content is null)
+        {
+            var loading = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6) };
+            for (var index = 0; index < 6; index++) loading.Children.Add(CreateHomeScreenshotLoadingCard(index));
+            _homeScreenshots.Content = loading;
+            _homeScreenshots.Visibility = Visibility.Visible;
+        }
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_discoveryCancellation.Token);
         _homeScreenshotsCancellation = cancellation;
         _ = LoadHomeScreenshotsAsync(game, cancellation);
@@ -297,8 +304,8 @@ public sealed partial class ControllerWindow
         var token = cancellation.Token;
         var service = _mediaGalleryService!;
         MediaGalleryLoadResult? cached = null;
-        bool Current() => !token.IsCancellationRequested && !_closed && _screen == "Inicio"
-            && _detail is null && _previewGame?.Id == game.Id && ReferenceEquals(_homeScreenshotsCancellation, cancellation);
+        bool Current() => !token.IsCancellationRequested && !_closed
+            && _homePreviewGame?.Id == game.Id && ReferenceEquals(_homeScreenshotsCancellation, cancellation);
         var logoUpdated = false;
         void ShowLogo(string? logoSource)
         {
@@ -319,7 +326,7 @@ public sealed partial class ControllerWindow
                 if (logo is System.Windows.Media.Imaging.BitmapImage { IsDownloading: true } downloading)
                     downloading.DownloadCompleted += (_, _) =>
                     {
-                        if (_closed || _previewGame?.Id != game.Id || !titleSlot.IsVisible) return;
+                        if (_closed || _homePreviewGame?.Id != game.Id || !ReferenceEquals(titleSlot.Parent, _homeInfo)) return;
                         if (logo is not System.Windows.Media.Imaging.BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
                         Show(animate: true);
                     };
@@ -333,8 +340,9 @@ public sealed partial class ControllerWindow
             if (Current() && sources.FirstOrDefault(source => source.Provider == "Steam") is { } steamSource)
             {
                 logoUpdated = true;
-                var enriched = (_previewGame ?? game) with { MediaSteamAppId = steamSource.ExternalProductId };
-                _previewGame = enriched;
+                var enriched = (_homePreviewGame ?? game) with { MediaSteamAppId = steamSource.ExternalProductId };
+                _homePreviewGame = enriched;
+                if (ShowingHome && _focusedHomeTile is null) _previewGame = enriched;
                 _homeMediaSteamIds[game.Id] = steamSource.ExternalProductId;
                 ShowLogo(enriched.LogoSource);
             }
@@ -343,7 +351,7 @@ public sealed partial class ControllerWindow
         {
             var enriched = await LoadConsoleUserAddedSteamArtworkAsync(game, copy, token);
             if (!Current() || ReferenceEquals(enriched, game)) return;
-            ApplyPreviewArtwork(enriched with { PromotionalBackgroundPath = _previewGame?.PromotionalBackgroundPath }, force: false);
+            enriched = ApplyResolvedConsoleArtwork(enriched, fromHome: true);
             if (enriched.MediaSteamAppId is { } appId) _homeMediaSteamIds[game.Id] = appId;
             var logoSource = GetPreviewLogoSource(enriched);
             if (logoSource != GetPreviewLogoSource(game)) ShowLogo(logoSource);
@@ -410,15 +418,12 @@ public sealed partial class ControllerWindow
     private async Task RenderHomeScreenshotsAsync(MediaGalleryLoadResult result, MediaGalleryService service,
         Func<bool> current, CancellationToken token, bool showLoadingPlaceholders)
     {
-        var previousFocus = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
-        var previousFocusIndex = previousFocus is null ? -1 : _homeScreenshotCards.IndexOf(previousFocus);
-        var previousOffset = _homeScreenshots.HorizontalOffset;
         var official = result.Entries.Where(item => item.Asset.Kind == GameMediaKind.PromotionalScreenshot
             && MediaGalleryService.IsPromotionalProvider(item.Link.Provider)
             && item.Asset.Availability == MediaAvailability.LocalReady).ToList();
         // The gallery lists the newest download first, which turns a provider's ranking upside down. A game whose background comes
         // from this row shows the pictures in the provider's own order, so its first picture is that background.
-        var backgroundFollowsRow = _previewGame is { BackgroundFollowsPromotionalPictures: true };
+        var backgroundFollowsRow = _homePreviewGame is { BackgroundFollowsPromotionalPictures: true };
         if (backgroundFollowsRow)
             official = [.. official.OrderByDescending(item => item.Link.IsPinned).ThenBy(item => item.Link.SortOrder).ThenBy(item => item.Link.Id)];
 
@@ -435,8 +440,6 @@ public sealed partial class ControllerWindow
             return;
         }
 
-        ClearHomeScreenshotShimmers();
-        _homeScreenshotCards.Clear();
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6) };
         KeyboardNavigation.SetTabNavigation(row, KeyboardNavigationMode.Continue);
         KeyboardNavigation.SetDirectionalNavigation(row, KeyboardNavigationMode.Continue);
@@ -464,7 +467,7 @@ public sealed partial class ControllerWindow
                     Focusable = true, Child = image
                 };
                 KeyboardNavigation.SetIsTabStop(card, true);
-                var description = entry.Link.Provider + " · " + _previewGame?.Title;
+                var description = entry.Link.Provider + " · " + _homePreviewGame?.Title;
                 AutomationProperties.SetName(card, description);
                 card.Tag = new ConsoleViewerPicture(entry.Asset.LocalPath ?? thumbnail, description);
                 card.PreviewMouseDown += (_, _) => { card.Focus(); BringConsoleFocusIntoView(card); };
@@ -477,6 +480,11 @@ public sealed partial class ControllerWindow
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException) { }
         }
         if (!current()) return;
+        var previousFocusIndex = System.Windows.Input.Keyboard.FocusedElement is FrameworkElement focused
+            ? _homeScreenshotCards.IndexOf(focused) : -1;
+        var previousOffset = _homeScreenshots.HorizontalOffset;
+        ClearHomeScreenshotShimmers();
+        _homeScreenshotCards.Clear();
         if (backgroundFollowsRow && official.FirstOrDefault()?.Asset.LocalPath is { } backgroundPath) UseHomePromotionalBackground(backgroundPath);
         _preservingHomeScreenshotFocus = previousFocusIndex >= 0 && preparedCards.Count > 0;
         try
@@ -507,7 +515,8 @@ public sealed partial class ControllerWindow
                 _ = _homeScreenshots.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
                 {
                     _preservingHomeScreenshotFocus = false;
-                    if (!current() || !nextFocus.IsVisible) return;
+                    if (!current() || !ShowingHome || _modal is not null || !nextFocus.IsVisible
+                        || System.Windows.Input.Keyboard.FocusedElement is { } newFocus && !ReferenceEquals(newFocus, this)) return;
                     nextFocus.Focus();
                     BringConsoleFocusIntoView(nextFocus);
                 }));

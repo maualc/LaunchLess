@@ -1052,6 +1052,14 @@ public sealed partial class ControllerWindow
     private async Task ReloadAfterLocalProfileSwitchAsync()
     {
         CancelSteamTrailerPreview(stopAnyTrailer: true);
+        ++_generation;
+        _refreshing = false;
+        _preparedLibraries.Clear();
+        InvalidateHome();
+        _homeLogos.Clear();
+        _homeMediaSteamIds.Clear();
+        _homePromotionalBackgrounds.Clear();
+        _homeChosenCopies.Clear();
         _focusedGame = null;
         _detail = null;
         _achievementPage = false;

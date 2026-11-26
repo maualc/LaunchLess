@@ -259,13 +259,13 @@ internal static partial class Program
             Check(host.Opacity == 1 && identity.Visibility == Visibility.Collapsed && Math.Abs(slot.Height - HomeRailField<double>(window, "_gameVideoHeight")) < .5,
                 "El tráiler vuelve a sustituir al título cuando tiene imagen");
 
-            // The options of the game open over the page, from its button or from the menu button.
-            input.Invoke(window, [ControllerAction.Menu]);
+            // The controller's context action opens the options over the game page.
+            input.Invoke(window, [ControllerAction.Context]);
             await Task.Delay(400);
             var modal = HomeRailField<FrameworkElement?>(window, "_modal");
             Check(Equals(modal?.Tag, "console-selector")
                 && ControllerDescendants(modal!).OfType<Button>().Count(button => (button.Tag as string)?.StartsWith("game-option-") == true) >= 4,
-                "El botón de menú abre las opciones del juego");
+                "La acción contextual abre las opciones del juego");
             input.Invoke(window, [ControllerAction.Back]);
             await Task.Delay(300);
             Check(HomeRailField<FrameworkElement?>(window, "_modal") is null, "Volver cierra las opciones del juego");

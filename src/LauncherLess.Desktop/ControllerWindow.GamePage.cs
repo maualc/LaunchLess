@@ -181,7 +181,7 @@ public sealed partial class ControllerWindow
         initials.HorizontalAlignment = HorizontalAlignment.Center;
         initials.VerticalAlignment = VerticalAlignment.Center;
         coverContent.Children.Add(initials);
-        var coverImage = new Image { Source = ResolveArtwork(game.ArtworkSource, 512), Stretch = Stretch.UniformToFill };
+        var coverImage = CreateConsoleCover(512, game);
         coverContent.Children.Add(coverImage);
         cover.Child = coverContent;
         coverBlock.Children.Add(cover);
@@ -228,8 +228,8 @@ public sealed partial class ControllerWindow
             {
                 var updated = await LoadConsoleUserAddedSteamArtworkAsync(game, selectedCopy, token);
                 if (!current() || ReferenceEquals(updated, game)) return;
-                ApplyPreviewArtwork(updated with { PromotionalBackgroundPath = _previewGame?.PromotionalBackgroundPath }, force: false);
-                coverImage.Source = ResolveArtwork(updated.ArtworkSource, 512);
+                updated = ApplyResolvedConsoleArtwork(updated);
+                coverImage.Sources = updated.ArtworkCandidates.ToArray();
                 var updatedLogo = GetPreviewLogoSource(updated);
                 if (updatedLogo != logoSource && updatedLogo is not null && ResolveArtwork(updatedLogo, 700) is { } logo)
                     AttachLogo(updatedLogo, logo);

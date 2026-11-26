@@ -42,12 +42,18 @@ internal static partial class Program
         host.Children.Remove(markers);
         Call("CaptureOutgoingScreen", false);
 
+        var previous = "Inicio";
         foreach (var destination in new[] { "Biblioteca", "Perfil", "Inicio", "Ajustes", "Inicio" })
         {
             var outgoing = host.Children.Cast<UIElement>().ToArray();
             var clock = Stopwatch.StartNew();
             var navigation = (Task)Call("GoCoreAsync", destination, false)!;
-            if (SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+            if (previous == "Inicio" || destination == "Inicio")
+            {
+                Check(ghost.Source is null && host.Opacity == 1 && !(bool)Field("_screenTransitionPending"),
+                    "Home navigation shows the destination immediately: " + destination);
+            }
+            else if (SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
             {
                 Check(ghost.Source is not null && ghost.HasAnimatedProperties && host.Opacity == 0,
                     "Navigation starts its outgoing animation immediately: " + destination);
@@ -61,6 +67,7 @@ internal static partial class Program
                 && ghost.Source is null && host.Opacity == 1 && !host.HasAnimatedProperties), TimeSpan.FromSeconds(10));
             Console.WriteLine($"Navigation to {destination}: {clock.Elapsed.TotalMilliseconds:F1} ms");
             Check(host.RenderTransform is not ScaleTransform, "Page navigation does not shrink the interface");
+            previous = destination;
         }
         var first = (Task)Call("GoCoreAsync", "Perfil", false)!;
         var second = (Task)Call("GoCoreAsync", "Ajustes", false)!;

@@ -571,7 +571,6 @@ public sealed partial class ControllerWindow
             cancellationToken.ThrowIfCancellationRequested();
             if (_closed) return;
             CancelSteamTrailerPreview(stopAnyTrailer: true);
-            CancelHomeScreenshots();
             _consoleSelectedProfile = profiles.FirstOrDefault(profile => profile.Id == activeId);
             Dismiss();
             var overlay = new Grid { Tag = "console-profile-switcher", Background = Brushes.Black };

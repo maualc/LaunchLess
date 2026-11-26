@@ -78,6 +78,11 @@ internal static partial class Program
             await enter;
 
             Check(window.FirstHomeReady.IsCompletedSuccessfully, "Inicio seÃ±ala que ha terminado su llegada");
+            var homeCovers = HomeRailField<List<Button>>(window, "_covers");
+            Check(homeCovers[0].IsKeyboardFocused, "Al desaparecer el selector, la primera portada ya tiene el foco");
+            System.Windows.Input.Keyboard.ClearFocus();
+            typeof(ControllerWindow).GetMethod("Input", flags)!.Invoke(window, [ControllerAction.Right]);
+            Check(homeCovers[1].IsKeyboardFocused, "La barra recupera el foco y responde al mando si se pierde el foco de teclado");
 
         }
 

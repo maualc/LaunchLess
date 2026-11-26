@@ -147,8 +147,8 @@ public sealed partial class ControllerWindow
     private void OnNewsChanged()
     {
         if (_closed || _modal is not null) return;
-        if (_screen == "Inicio" && _detail is null) RefreshHomeTilePanel();
-        else if (_screen == NewsScreen && !_newsManaging && _detail is null) Render();
+        if (_homeTilePanelKind == HomeTileKind.News) RefreshHomeTilePanel();
+        if (_screen == NewsScreen && !_newsManaging && _detail is null) Render();
     }
 
     private void PrepareNewsPage()

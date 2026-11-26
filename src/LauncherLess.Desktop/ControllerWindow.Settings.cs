@@ -259,6 +259,7 @@ public sealed partial class ControllerWindow
     private void MediaPolicy_Changed(MediaSettingsSnapshot settings) => Dispatcher.BeginInvoke(new Action(() =>
     {
         if (_closed) return;
+        if (_mediaPolicySettings.Images != settings.Images) _homeMediaRefreshRequired = true;
         _mediaPolicySettings = settings;
         if (_screen == "Ajustes" && _settingsCategory == "media" && _modal is null) Render();
     }));
@@ -297,6 +298,13 @@ public sealed partial class ControllerWindow
         {
             Dismiss();
             var result = await service.ClearCachedContentAsync(kind);
+            if (kind == GameMediaKind.PromotionalScreenshot)
+            {
+                CancelHomeScreenshots();
+                _homePromotionalBackgrounds.Clear();
+                _homePreviewBackground = null;
+                _homePreviewStale = true;
+            }
             _notice.Text = LocalizationService.FormatKey("MediaCleanupResult", result.AssetsCleared,
                 FormatMediaBytes(result.BytesFreed), result.FilesRetainedAfterError);
             _mediaStorageUsage = await new MediaStorageInventoryService(_store).GetUsageAsync();

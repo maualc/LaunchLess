@@ -538,12 +538,8 @@ public sealed partial class ControllerWindow
             }
             _shell.Opacity = 0;
             _screen = "Inicio";
-            _previewGame = null;
-            _homeInfo.Children.Clear();
             if (activeId != profileId || _consoleProfileReloadRequired)
             {
-                _homeLogos.Clear();
-                _homeMediaSteamIds.Clear();
                 await _store.SwitchLocalProfileAsync(profileId);
                 await ReloadAfterLocalProfileSwitchAsync();
                 _consoleProfileReloadRequired = false;
@@ -560,12 +556,16 @@ public sealed partial class ControllerWindow
             _viewPositions.Remove("Inicio");
             _viewScrollOffsets[CurrentScrollKey] = 0;
             _returnFocus = null;
-            _focusedHomeTile = null;
+            HideHomeTilePanel();
             Render();
             _bodyScroll.ScrollToTop();
             _homeGamesScrollViewer?.ScrollToLeftEnd();
             // Prepare the first game before revealing Console, avoiding an empty frame.
-            if (initialGame is not null) PreviewGame(initialGame);
+            if (initialGame is not null)
+            {
+                if (_homePreviewGame?.Id != initialGame.Id || _homePreviewStale) PreviewGame(initialGame);
+                else if (_homeScreenshots.Content is null) ScheduleHomeScreenshots(initialGame);
+            }
             if (MotionEnabled && !preselected)
             {
                 // Wait for the rendered animation, not just elapsed loading time.
@@ -577,7 +577,6 @@ public sealed partial class ControllerWindow
             _shell.Opacity = 1;
             _shell.UpdateLayout();
             AnimateConsoleProfileArrival();
-            var arrival = MotionEnabled ? Task.Delay(1050) : Task.CompletedTask;
             if (MotionEnabled)
             {
                 var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -586,11 +585,15 @@ public sealed partial class ControllerWindow
                 fade.Completed += (_, _) => completion.TrySetResult();
                 overlay.BeginAnimation(OpacityProperty, fade);
                 await Task.WhenAny(completion.Task, Task.Delay(950));
-                await arrival;
             }
             if (_closed) return;
+            _consoleProfileSigningIn = false;
             Dismiss();
             _shell.Opacity = 1;
+            _shell.UpdateLayout();
+            if (!FocusHomeRailSelection()) QueueHomeFocus(returningHome: true);
+            if (initialGame is not null && _homeScreenshots.Content is null && _homeScreenshotsCancellation is null)
+                ScheduleHomeScreenshots(initialGame);
             _firstHomeReady.TrySetResult();
         }
         catch (OperationCanceledException) when (_closed) { return; }
@@ -619,7 +622,6 @@ public sealed partial class ControllerWindow
             return;
         }
         finally { _consoleProfileSigningIn = false; }
-        RestoreScreenFocusFallback();
         if (_focusedGame is { } id && _games.FirstOrDefault(game => game.Id == id) is { } game)
         {
             var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)
@@ -651,7 +653,7 @@ public sealed partial class ControllerWindow
             // Expand the complete rail without disturbing each cover's focus transform.
             var expansion = new ScaleTransform(1, 1);
             rail.RenderTransformOrigin = new Point(0, .5);
-            rail.RenderTransform = expansion;
+            rail.RenderTransform = new TransformGroup { Children = { expansion, _homeStripShift } };
             var grow = new DoubleAnimation(.94, 1, TimeSpan.FromMilliseconds(1050))
             {
                 EasingFunction = new ExponentialEase { Exponent = 5, EasingMode = EasingMode.EaseOut },

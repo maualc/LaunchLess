@@ -53,7 +53,7 @@ public sealed partial class ControllerWindow
     {
         if (_closed) return;
         UpdateFriendsTileBadge();
-        if (_screen == "Inicio" && _detail is null && _homeTilePanelKind == HomeTileKind.Friends) RefreshHomeTilePanel();
+        if (_homeTilePanelKind == HomeTileKind.Friends) RefreshHomeTilePanel();
         if (_screen == FriendsScreen && _detail is null && _modal is null && FriendsPageSignature() != _friendsPageSignature)
             Render();
     }

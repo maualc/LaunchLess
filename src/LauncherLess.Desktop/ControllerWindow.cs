@@ -49,7 +49,11 @@ public sealed partial class ControllerWindow : Window
     private FrameworkElement? _headerNavigationBar;
     private Button? _achievementBackButton;
     private readonly DockPanel _shell = new() { Margin = new Thickness(40, 22, 40, 18), Visibility = Visibility.Hidden };
-    private readonly StackPanel _body = new();
+    private readonly Border _bodyViewport = new() { Padding = new Thickness(FocusOutlineClearance) };
+    private readonly StackPanel _pageBody = new();
+    // The viewport can show another page while Home keeps its controls and decoded artwork.
+    private readonly StackPanel _homeBody = new();
+    private StackPanel _body;
     private readonly StackPanel _libraryPager = new() { HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
     private readonly ScrollViewer _bodyScroll = new() { Background = Brushes.Transparent, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly Grid _contentHost = new();
@@ -78,7 +82,9 @@ public sealed partial class ControllerWindow : Window
     private readonly Border _artworkScrim = new() { IsHitTestVisible = false, Background = Brushes.Black };
     private readonly TextBlock _clock = new() { Foreground = Brushes.White, FontSize = 21, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 24, 12) };
     private readonly FileImageConverter _images = new();
-    private readonly List<Button> _covers = [];
+    private readonly List<Button> _pageCovers = [];
+    private readonly List<Button> _homeCovers = [];
+    private List<Button> _covers;
     private readonly Dictionary<Button, Border> _homeCoverDimmers = [];
     private ScrollViewer? _homeGamesScrollViewer;
     private readonly Dictionary<string, Button> _navButtons = [];
@@ -132,10 +138,13 @@ public sealed partial class ControllerWindow : Window
     private IInputElement? _returnFocus;
     private readonly Stack<(FrameworkElement Modal, IInputElement? ReturnFocus)> _modalStack = new();
     private Game? _detail;
+    private bool ShowingHome => _screen == "Inicio" && _detail is null;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly CancellationTokenSource _discoveryCancellation = new();
     public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null, VideoPlaybackService? videoPlayback = null, SteamTrailerPlaybackService? steamTrailerPlayback = null, YouTubeTrailerEmbedService? youtubeTrailerEmbed = null, long entryRequestedAt = 0, HttpMessageHandler? offersMediaHandler = null)
     {
+        _body = _pageBody;
+        _covers = _pageCovers;
         _offersMediaHandler = offersMediaHandler;
         _entryRequestedAt = entryRequestedAt == 0 ? System.Diagnostics.Stopwatch.GetTimestamp() : entryRequestedAt;
         _storefrontView = storefronts;
@@ -258,8 +267,9 @@ public sealed partial class ControllerWindow : Window
         _headerOverlayHost = header;
         InitializeInlineSearch();
         DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
-        _bodyScroll.Content = FocusOutlineViewport(_body);
-        _body.AddHandler(FrameworkElement.RequestBringIntoViewEvent,
+        _bodyViewport.Child = _body;
+        _bodyScroll.Content = _bodyViewport;
+        _bodyViewport.AddHandler(FrameworkElement.RequestBringIntoViewEvent,
             new RequestBringIntoViewEventHandler((_, args) =>
             {
                 if (_screen == "Perfil") args.Handled = true;
@@ -736,6 +746,10 @@ public sealed partial class ControllerWindow : Window
         // Offers chosen again from the page of an offer goes back to the offers, as Back does
         if (sameScreen && screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail) _storeRoute = ControllerStoreRoute.Browse;
         _screen = screen; _detail = null; _page = _pendingViewPosition?.Page ?? 0;
+        if (ShowingHome && !sameScreen && !preserveFilter && _renderedHomeFilter == _filter
+            && _renderedHomeGames is { } preparedHome && _renderedHomeIncludesPartial == _partial
+            && _renderedHomeCompatibility == _libraryCompatibleOnly)
+            _games = [.. preparedHome];
         _lastSignature = "";
         if (screen == "Tiendas") { RenderWithDirection(transitionDirection); _storefrontView?.ActivatePresentation(); if (_storefrontView is not null) await Safe(() => _storefrontView.OpenAsync(_storefrontView.SelectedProvider)); return; }
         if (screen == "Navegador") { ApplyInputCursor(); RenderWithDirection(transitionDirection); ActivateControllerBrowser(); return; }
@@ -800,6 +814,8 @@ public sealed partial class ControllerWindow : Window
         }
         catch (Exception error)
         {
+            if (_closed || generation != _generation) return;
+            if (ShowingHome && _homeGamesScrollViewer is not null) { Fail(error); return; }
             _body.Children.Clear(); _body.Children.Add(RawText(LocalizationService.Translate(error.Message)));
             _body.Children.Add(Button("Limpiar filtros", () => { _filter = new("current", "Biblioteca"); GoWithFilter("Biblioteca"); }));
             _body.Children.Add(Button("Ajustes", () => Go("Ajustes"))); FocusFirst(_body); Fail(error);
@@ -816,7 +832,8 @@ public sealed partial class ControllerWindow : Window
         _presentedScreenKey = key;
         var generation = changed ? ++_screenTransitionGeneration : _screenTransitionGeneration;
         var direction = ScreenTransitionDirection(previousKey, key, transitionDirection);
-        var animate = changed && previousKey is not null && MotionEnabled && !_consoleProfileSigningIn && !_consoleProfileEntryRequired && _modal is null;
+        var animate = changed && previousKey is not null && MotionEnabled && !_consoleProfileSigningIn
+            && !_consoleProfileEntryRequired && _modal is null && !ShowingHome && _body != _homeBody;
         // ReloadAsync can finish during the outgoing animation. Its latest data is
         // consumed by the pending render instead of rebuilding the destination twice.
         if (!changed && _screenTransitionPending) return;
@@ -833,6 +850,7 @@ public sealed partial class ControllerWindow : Window
         {
             if (_closed || generation != _screenTransitionGeneration) return;
             _screenTransitionPending = false;
+            if (ShowingHome) RestorePendingViewPosition();
             var savedOffset = _viewScrollOffsets.GetValueOrDefault(CurrentScrollKey, 0);
             RenderCore();
             ApplyAccessibilityAppearance();
@@ -936,7 +954,10 @@ public sealed partial class ControllerWindow : Window
             if (!_closed && _modal is null && CurrentScrollKey == key)
             {
                 var scroll = _achievementPage ? _achievementListScroll : _bodyScroll;
-                if (scroll.Visibility == Visibility.Visible) scroll.ScrollToVerticalOffset(offset);
+                if (scroll.Visibility != Visibility.Visible) return;
+                if (ShowingHome && IsHomeRailItem(System.Windows.Input.Keyboard.FocusedElement as FrameworkElement))
+                    scroll.ScrollToTop();
+                else scroll.ScrollToVerticalOffset(offset);
             }
         }));
     }
@@ -1004,8 +1025,20 @@ public sealed partial class ControllerWindow : Window
     }
     private void RenderCore()
     {
-        // whatever shows instead of Home takes its background and its pictures away: coming back, the game in focus is previewed again
-        if (_screen != "Inicio" || _detail is not null) _homePreviewStale = true;
+        var home = ShowingHome;
+        var returningHome = home && _body != _homeBody;
+        if (!home && _body == _homeBody)
+        {
+            ++_previewRequest;
+            ++_previewArtworkGeneration;
+            _previewArtworkPending = false;
+            StopHomeCoverScrollAnimation();
+            ResetHomeStrip();
+            CancelSteamTrailerPreview(stopAnyTrailer: true);
+        }
+        _body = home ? _homeBody : _pageBody;
+        _covers = home ? _homeCovers : _pageCovers;
+        if (!ReferenceEquals(_bodyViewport.Child, _body)) _bodyViewport.Child = _body;
         _achievementSummaryCancellation?.Cancel();
         _libraryPager.HorizontalAlignment = HorizontalAlignment.Right;
         // the paged grid of the Library never scrolls, but the page of a game opened from it glides through its bands
@@ -1015,8 +1048,9 @@ public sealed partial class ControllerWindow : Window
         _achievementSurface.Children.Clear();
         _achievementSurface.Visibility = Visibility.Collapsed;
         CancelGamePageWork();
-        ClearBindings(); _body.Children.Clear(); _covers.Clear(); _homeCoverArtwork.Clear(); _homeCoverDimmers.Clear(); StopHomeCoverScrollAnimation(); _homeGamesScrollViewer = null; ClearHomeTiles();
-        ResetHomeStrip();
+        ClearBindings();
+        _pageBody.Children.Clear();
+        _pageCovers.Clear();
         UpdateHomeBottomFade();
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
         _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
@@ -1059,7 +1093,6 @@ public sealed partial class ControllerWindow : Window
             if (_achievementPage) Achievements(); else Details(_detail);
             return;
         }
-        var home = _screen == "Inicio" && _detail is null;
         _background.Opacity = home ? 1 : .12; _scrim.Opacity = home ? 1 : 0; UpdateAmbientBackground();
         if (_screen == "Ajustes") { Settings(); return; }
         if (_screen == "Perfil") { Profile(); return; }
@@ -1075,6 +1108,34 @@ public sealed partial class ControllerWindow : Window
             ? _games.OrderByDescending(game => game.PlaytimeSeconds)
                 .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToList()
             : _games;
+        if (home)
+        {
+            var focusedInHome = System.Windows.Input.Keyboard.FocusedElement is FrameworkElement focused
+                && HasUsableConsoleFocus(focused) && (IsNavigationButton(focused) || focused.IsDescendantOf(_homeBody));
+            if (TryReuseHomeRail(games))
+            {
+                if (returningHome)
+                {
+                    _homeRailSnapNext = true;
+                    if (_focusedHomeTile is null) RestoreHomeGameBackground();
+                    else ShowHomePageBackground(null);
+                    QueueVisibleHomeCoverArtwork();
+                }
+                if (!focusedInHome || returningHome) QueueHomeFocus(returningHome);
+                else if (_homePreviewStale && _focusedHomeTile is null && _homePreviewGame is { } preview && _focusedGame == preview.Id
+                    && _homeCoverArtwork.Values.FirstOrDefault(artwork => artwork.Game.Id == preview.Id) is { } updated)
+                    Preview(updated.Game);
+                return;
+            }
+            if (_renderedHomeSize != new Size(Width, Height)) _homePreviewStale = true;
+            ClearHomeRail();
+            _renderedHomeGames = games;
+            _renderedHomeFilter = _filter;
+            _renderedHomeIncludesPartial = _partial;
+            _renderedHomeCompatibility = _libraryCompatibleOnly;
+            _renderedHomeSize = new Size(Width, Height);
+            if (returningHome && _focusedHomeTile is null) RestoreHomeGameBackground();
+        }
         var pageSize = home ? Math.Max(1, games.Count) : LibraryPageSize;
         var pageCount = Math.Max(1, (games.Count + pageSize - 1) / pageSize);
         _page = Math.Clamp(_page, 0, pageCount - 1);
@@ -1134,10 +1195,11 @@ public sealed partial class ControllerWindow : Window
             _homeInfo.Visibility = Visibility.Visible;
             foreach (var tile in CreateHomeTiles(homeCoverBase)) { row.Children.Add(tile); _homeTiles.Add(tile); }
         }
-        var tileCount = _homeTiles.Count;
+        var tileCount = home ? _homeTiles.Count : 0;
         foreach (var game in games.Skip(_page * pageSize).Take(pageSize))
         {
-            var card = RawButton(game.Title, () => { SaveCurrentViewPosition(); _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Render(); });
+            HomeCoverArtwork? homeArtwork = null;
+            var card = RawButton(game.Title, () => OpenGameDetails(homeArtwork?.Game ?? game));
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleCardButton(card, !home && UsesModernConsolePresentation);
             card.Padding = new Thickness(home ? 5 : 4); card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             if (!home) { card.Margin = new Thickness(4); card.VerticalContentAlignment = VerticalAlignment.Stretch; }
@@ -1154,24 +1216,37 @@ public sealed partial class ControllerWindow : Window
             var art = new Grid { Height = home ? homeCoverBase - 11 : double.NaN, ClipToBounds = true };
             art.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
             var initials = RawText(game.Initials, 40); initials.HorizontalAlignment = HorizontalAlignment.Center; initials.VerticalAlignment = VerticalAlignment.Center; art.Children.Add(initials);
-            var coverImage = new Image { Stretch = Stretch.UniformToFill };
+            var coverImage = CreateConsoleCover(320, home ? null : game);
             art.Children.Add(coverImage);
             if (home)
             {
+                var background = new Image { Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
                 var fallbackScrim = new Border { Background = Brushes.Black, Opacity = .2, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
                 var fallbackLogo = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(8), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+                art.Children.Add(background);
                 art.Children.Add(fallbackScrim);
                 art.Children.Add(fallbackLogo);
-                var artwork = new HomeCoverArtwork(game, coverImage, fallbackScrim, fallbackLogo, initials);
-                coverImage.ImageFailed += (_, _) => ShowHomeCoverFallback(artwork);
+                var artwork = new HomeCoverArtwork(game, coverImage, background, fallbackScrim, fallbackLogo, initials);
+                coverImage.ImageLoaded += (_, _) =>
+                {
+                    if (artwork.Game.IsEpicArtwork && coverImage.Source is { } source)
+                        CoverSquareCrop.Show(coverImage, source);
+                    ShowHomeCoverFallback(artwork);
+                };
+                coverImage.SourcesExhausted += (_, _) => ShowHomeCoverFallback(artwork);
+                background.ImageFailed += (_, _) =>
+                {
+                    background.Source = null;
+                    fallbackScrim.Visibility = Visibility.Collapsed;
+                    if (fallbackLogo.Source is null) initials.Visibility = Visibility.Visible;
+                };
                 fallbackLogo.ImageFailed += (_, _) =>
                 {
                     fallbackLogo.Source = null;
-                    if (coverImage.Source is null) initials.Visibility = Visibility.Visible;
+                    if (background.Source is null) initials.Visibility = Visibility.Visible;
                 };
-                _homeCoverArtwork[card] = artwork;
+                _homeCoverArtwork[card] = homeArtwork = artwork;
             }
-            else coverImage.Source = _images.Convert(game.ArtworkSource!, typeof(ImageSource), 320, System.Globalization.CultureInfo.CurrentCulture) as ImageSource;
             Border? homeCoverDimmer = null;
             if (home)
             {
@@ -1197,7 +1272,7 @@ public sealed partial class ControllerWindow : Window
             card.GotKeyboardFocus += (_, _) =>
             {
                 if (home) HideHomeTilePanel();
-                Preview(game);
+                Preview(homeArtwork?.Game ?? game);
                 if (!home) QueueVisibleHomeCoverArtwork();
             };
             var column = home ? tileCount + _covers.Count : _covers.Count % LibraryColumns;
@@ -1255,10 +1330,16 @@ public sealed partial class ControllerWindow : Window
             _body.Children.Add(_homeScreenshotsRoot);
             _body.Children.Add(CreateHomeTilePanel());
         }
-        var chosen = home ? ResolveHomeInitialFocus() : _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers[0];
+        if (home)
+        {
+            QueueHomeFocus(returningHome);
+            return;
+        }
+        var chosen = _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers[0];
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
-            if (!_closed && _modal is null && _pendingViewPosition is null)
+            if (!_closed && _screen == "Biblioteca" && _detail is null && _modal is null
+                && _pendingViewPosition is null && chosen.IsVisible)
             {
                 var pagingDirection = _libraryPagingFocus;
                 _libraryPagingFocus = 0;
@@ -1301,40 +1382,125 @@ public sealed partial class ControllerWindow : Window
         return filters;
     }
 
-    private sealed class HomeCoverArtwork(Game game, Image image, Border scrim, Image logo, TextBlock initials)
+    private sealed class HomeCoverArtwork(Game game, OfferArtworkImage image, Image background, Border scrim, Image logo, TextBlock initials)
     {
-        public Game Game { get; } = game;
-        public Image Image { get; } = image;
+        public Game Game { get; set; } = game;
+        public OfferArtworkImage Image { get; } = image;
+        public Image Background { get; } = background;
         public Border Scrim { get; } = scrim;
         public Image Logo { get; } = logo;
         public TextBlock Initials { get; } = initials;
-        public bool FallbackAttempted { get; set; }
         public bool PrimaryLoadQueued { get; set; }
     }
 
     private readonly Dictionary<Button, HomeCoverArtwork> _homeCoverArtwork = new();
     private bool _homeCoverArtworkQueued;
+    private List<Game>? _renderedHomeGames;
+    private ControllerFilter? _renderedHomeFilter;
+    private bool _renderedHomeIncludesPartial;
+    private bool _renderedHomeCompatibility;
+    private Size _renderedHomeSize;
+
+    private bool TryReuseHomeRail(List<Game> games)
+    {
+        if (_homeGamesScrollViewer is null || _renderedHomeSize != new Size(Width, Height)
+            || _renderedHomeGames?.Count != games.Count
+            || !_homeTiles.Select(tile => tile.Tag).SequenceEqual(
+                HomeTileOrder.Where(IsHomeTileEnabled).Select(kind => (object)HomeTileTag(kind))))
+            return false;
+
+        for (var index = 0; index < games.Count; index++)
+        {
+            var previous = _renderedHomeGames[index];
+            if (previous.Id != games[index].Id || previous.Title != games[index].Title)
+                return false;
+        }
+        var activityChanged = false;
+        for (var index = 0; index < games.Count; index++)
+        {
+            var game = games[index];
+            var artwork = _homeCoverArtwork[_homeCovers[index]];
+            var previous = artwork.Game;
+            if (ReferenceEquals(previous, game)) continue;
+            activityChanged |= previous.PlaytimeSeconds != game.PlaytimeSeconds || previous.LastPlayedAtUtc != game.LastPlayedAtUtc;
+            if (game.MediaSteamAppId is null && _homeMediaSteamIds.TryGetValue(game.Id, out var mediaId))
+                game = game with { MediaSteamAppId = mediaId };
+            if (_homePromotionalBackgrounds.TryGetValue(game.Id, out var background))
+                game = game with { PromotionalBackgroundPath = background };
+            UpdateHomeCoverArtwork(artwork, game);
+            if (_homePreviewGame?.Id == game.Id)
+                _homePreviewStale |= previous with { AvailableCopies = null, AllCopies = null }
+                    != game with { AvailableCopies = null, AllCopies = null }
+                    || !previous.Copies.SequenceEqual(game.Copies) || !previous.SourceCopies.SequenceEqual(game.SourceCopies);
+        }
+        _renderedHomeGames = games;
+        _renderedHomeFilter = _filter;
+        _renderedHomeIncludesPartial = _partial;
+        _renderedHomeCompatibility = _libraryCompatibleOnly;
+        if (activityChanged && _homeTilePanelKind == HomeTileKind.Activity) RefreshHomeTilePanel();
+        return true;
+    }
+
+    private void ClearHomeRail()
+    {
+        _homeBody.Children.Clear();
+        _homeCovers.Clear();
+        _homeCoverArtwork.Clear();
+        _homeCoverDimmers.Clear();
+        StopHomeCoverScrollAnimation();
+        ResetHomeStrip();
+        _homeGamesScrollViewer = null;
+        _renderedHomeGames = null;
+        ClearHomeTiles();
+    }
+
+    private void InvalidateHome()
+    {
+        ++_previewRequest;
+        _homePreviewGame = null;
+        _homePreviewBackground = null;
+        _homePreviewStale = true;
+        _homeInfo.Children.Clear();
+        CancelHomeScreenshots();
+        ClearHomeRail();
+    }
+
+    private void QueueHomeFocus(bool returningHome)
+    {
+        var previousFocus = System.Windows.Input.Keyboard.FocusedElement;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_closed || !ShowingHome || _modal is not null || _consoleProfileSigningIn) return;
+            if (System.Windows.Input.Keyboard.FocusedElement is FrameworkElement focused && HasUsableConsoleFocus(focused)
+                && (focused.IsDescendantOf(_homeBody)
+                    || IsNavigationButton(focused) && (!returningHome || !ReferenceEquals(focused, previousFocus)))) return;
+            if (!FocusHomeRailSelection()) FocusFirst(_homeBody);
+        }));
+    }
 
     private void ShowHomeCoverFallback(HomeCoverArtwork artwork)
     {
-        if (artwork.FallbackAttempted)
-        {
-            artwork.Image.Source = null;
-            artwork.Scrim.Visibility = Visibility.Collapsed;
-            artwork.Logo.Source = null;
-            artwork.Logo.Visibility = Visibility.Collapsed;
-            artwork.Initials.Visibility = Visibility.Visible;
-            return;
-        }
-
-        artwork.FallbackAttempted = true;
-        var background = ResolveArtwork(artwork.Game.HeroArtworkSource, 320);
-        var logo = ResolveArtwork(artwork.Game.LogoSource, 256);
-        artwork.Image.Source = background;
+        var loaded = artwork.Image.HasLoadedImage;
+        var background = loaded ? null : ResolveArtwork(artwork.Game.HeroArtworkSource, 320);
+        var logo = loaded ? null : ResolveArtwork(GetPreviewLogoSource(artwork.Game), 256);
+        artwork.Background.Source = background;
         artwork.Scrim.Visibility = background is null ? Visibility.Collapsed : Visibility.Visible;
         artwork.Logo.Source = logo;
         artwork.Logo.Visibility = logo is null ? Visibility.Collapsed : Visibility.Visible;
-        artwork.Initials.Visibility = background is null && logo is null ? Visibility.Visible : Visibility.Collapsed;
+        artwork.Initials.Visibility = !loaded && background is null && logo is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UpdateHomeCoverArtwork(HomeCoverArtwork artwork, Game game)
+    {
+        var previous = artwork.Game;
+        artwork.Game = game;
+        if (!artwork.PrimaryLoadQueued) return;
+        var sources = game.ArtworkCandidates.ToArray();
+        if (artwork.Image.Sources is not { } current || !current.SequenceEqual(sources))
+            artwork.Image.Sources = sources;
+        else if (artwork.Image.AreSourcesExhausted
+            && (previous.HeroArtworkSource != game.HeroArtworkSource || previous.LogoSource != game.LogoSource))
+            ShowHomeCoverFallback(artwork);
     }
 
     private void QueueVisibleHomeCoverArtwork()
@@ -1344,25 +1510,20 @@ public sealed partial class ControllerWindow : Window
         Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
         {
             _homeCoverArtworkQueued = false;
-            if (_closed || _screen != "Inicio" || _homeGamesScrollViewer is not { } viewport) return;
+            if (_closed || !ShowingHome || _homeGamesScrollViewer is not { IsVisible: true } viewport) return;
             foreach (var (card, artwork) in _homeCoverArtwork)
             {
                 if (artwork.PrimaryLoadQueued || !card.IsLoaded || !card.IsDescendantOf(viewport)) continue;
                 var bounds = card.TransformToAncestor(viewport).TransformBounds(new Rect(card.RenderSize));
                 if (bounds.Right < -320 || bounds.Left > viewport.ActualWidth + 320) continue;
                 artwork.PrimaryLoadQueued = true;
-                var cover = ResolveArtwork(artwork.Game.ArtworkSource, 320);
-                if (cover is null) { artwork.Image.Source = null; ShowHomeCoverFallback(artwork); }
-                // Epic's covers are tall posters whose title often sits at the bottom, outside the square tile's middle
-                else if (artwork.Game.IsEpicArtwork) CoverSquareCrop.Show(artwork.Image, cover);
-                else artwork.Image.Source = cover;
+                artwork.Image.Sources = artwork.Game.ArtworkCandidates.ToArray();
             }
         }));
     }
 
     private int _previewRequest;
     private bool _homeMediaRefreshRequired;
-    // true from the moment something other than Home is shown until the game in focus on Home has been previewed again
     private bool _homePreviewStale;
     // how long the focus has to rest on a game of Home before its background, pictures and trailer are asked for
     private const int HomePreviewDelayMilliseconds = 250;
@@ -1373,7 +1534,7 @@ public sealed partial class ControllerWindow : Window
         var screen = _screen;
         var homePreview = screen == "Inicio" && _detail is null;
         _focusedGame = game.Id;
-        if (homePreview)
+        if (homePreview && _homePreviewGame?.Id != game.Id)
         {
             ++_previewArtworkGeneration;
             // Retain the displayed media, but prevent further work for it during browsing.
@@ -1388,14 +1549,18 @@ public sealed partial class ControllerWindow : Window
         QueueVisibleHomeCoverArtwork();
         var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)
             ?? game.SourceCopies.FirstOrDefault(copy => !copy.IsRetired);
-        if (homePreview && !_homePreviewStale && _previewGame?.Id == game.Id && _homeInfo.Children.Count > 0 && !_previewArtworkPending)
+        if (homePreview && !_homePreviewStale && _homePreviewGame?.Id == game.Id && _homeInfo.Children.Count > 0)
         {
-            if (_homeMediaRefreshRequired) ScheduleHomeScreenshots(game);
+            if (_previewArtworkPending) ApplyPreviewArtwork(_homePreviewGame);
+            if (_homeMediaRefreshRequired) ScheduleHomeScreenshots(game, preserveContent: true);
             _homeMediaRefreshRequired = false;
             ScheduleSteamTrailerPreview(game, trailerCopy);
             return;
         }
+        var focusWasInHomeInfo = homePreview && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement focused
+            && focused.IsDescendantOf(_homeInfo);
         PreviewGame(game);
+        if (focusWasInHomeInfo) QueueHomeFocus(returningHome: false);
         if (homePreview) ScheduleSteamTrailerPreview(game, trailerCopy);
     }
 
@@ -1439,6 +1604,7 @@ public sealed partial class ControllerWindow : Window
 
         var restoreLanguageFocus = _screen == "Ajustes"
             && System.Windows.Input.Keyboard.FocusedElement is ComboBox { Tag: "application-language" };
+        InvalidateHome();
         _vm.RefreshLocalizedPresentation();
         RefreshControllerStaticLocalization();
         RefreshControllerBrowserLocalization();
@@ -1943,6 +2109,10 @@ public sealed partial class ControllerWindow : Window
             return;
         }
         if (_entryOverlay is not null) { e.Handled = true; return; }
+        if (ShowingHome && _modal is null && !_consoleProfileSigningIn
+            && key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Return or Key.Space
+            && !HasUsableConsoleFocus(System.Windows.Input.Keyboard.FocusedElement))
+            FocusHomeRailSelection();
         if (_launchOverlay is not null)
         {
             if (e.Key == Key.Escape) { DismissLaunchOverlayByUser(); e.Handled = true; }
@@ -2101,6 +2271,10 @@ public sealed partial class ControllerWindow : Window
         return;
         }
         var currentFocus = System.Windows.Input.Keyboard.FocusedElement ?? FocusManager.GetFocusedElement(this);
+        if (ShowingHome && _modal is null
+            && action is ControllerAction.Left or ControllerAction.Right or ControllerAction.Up or ControllerAction.Down or ControllerAction.Confirm
+            && !HasUsableConsoleFocus(currentFocus) && FocusHomeRailSelection())
+            currentFocus = System.Windows.Input.Keyboard.FocusedElement;
         if (_screen == "Tiendas" && _modal is null && _storefrontView is not null
             && !(IsNavigationButton(currentFocus) && _storefrontView.ControllerToolbar))
         { _storefrontView.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search)); return; }
@@ -2236,6 +2410,10 @@ public sealed partial class ControllerWindow : Window
         if (next is not null && (_modal is null || IsInside(next, _modal))) { next.Focus(); BringConsoleFocusIntoView(next); }
     }
     private bool IsNavigationButton(IInputElement? element) => element is Button button && (_navButtons.Values.Contains(button) || _utilities.Children.Contains(button));
+    private bool HasUsableConsoleFocus(IInputElement? element) =>
+        element is FrameworkElement { Focusable: true, IsVisible: true, IsEnabled: true } active
+        && active is not (ScrollViewer or ScrollContentPresenter)
+        && active.IsDescendantOf(_root);
     private bool FocusCurrentSection()
     {
         if (_modal is not null) return false;
@@ -2334,14 +2512,7 @@ public sealed partial class ControllerWindow : Window
     private void FocusFirst(DependencyObject panel)
     {
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (_closed) return;
-            // the first thing on Home is the rail, whose first items are the panels: what Home focuses is the game (or the panel it was left from)
-            if (ReferenceEquals(panel, _body) && _screen == "Inicio" && _detail is null && _homeRailItems.Count > 0)
-            {
-                var start = _focusedHomeTile is { } kind && _homeTiles.FirstOrDefault(tile => Equals(tile.Tag, HomeTileTag(kind))) is { IsEnabled: true, IsVisible: true } homeTile ? homeTile
-                    : _covers.FirstOrDefault(cover => cover.Tag is long id && id == _focusedGame && cover.IsEnabled && cover.IsVisible)
-                        ?? _covers.FirstOrDefault(cover => cover.IsEnabled && cover.IsVisible);
-                if (start is not null && start.Focus()) return;
-            }
+            if (ReferenceEquals(panel, _homeBody) && FocusHomeRailSelection()) return;
             if (ReferenceEquals(panel, _body) && _screen == "Capturas" && _detail is null
                 && _captureCards.FirstOrDefault(card => card.Button.IsEnabled && card.Button.IsVisible) is { } firstCapture && firstCapture.Button.Focus()) return;
             var target = Descendants(panel).OfType<Control>().FirstOrDefault(c => c.Focusable && c.IsEnabled && c.IsVisible

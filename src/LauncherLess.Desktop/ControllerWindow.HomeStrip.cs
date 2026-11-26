@@ -26,6 +26,12 @@ public sealed partial class ControllerWindow
     {
         _homeStripHidden = false;
         StopHomeStripFollow();
+        if (_homeGamesScrollViewer is { } strip)
+        {
+            strip.BeginAnimation(UIElement.OpacityProperty, null);
+            strip.Opacity = 1;
+            strip.IsHitTestVisible = true;
+        }
         foreach (var shift in new[] { _homeLowerShift, _homeStripShift })
         {
             shift.BeginAnimation(TranslateTransform.YProperty, null);
@@ -65,8 +71,9 @@ public sealed partial class ControllerWindow
         if (!hidden)
             _homeStripShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-HomeStripEntryRise, 0,
                 TimeSpan.FromMilliseconds(HomeStripFadeInMilliseconds)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
-        _homeLowerShift.BeginAnimation(TranslateTransform.YProperty,
-            CreateHomeStripGlide(from, glide, hidden ? HomeStripGlideDelayMilliseconds : 0, ease));
+        var lowerGlide = CreateHomeStripGlide(from, glide, hidden ? HomeStripGlideDelayMilliseconds : 0, ease);
+        lowerGlide.Completed += (_, _) => ScheduleConsoleFocusUpdate();
+        _homeLowerShift.BeginAnimation(TranslateTransform.YProperty, lowerGlide);
         BeginHomeStripFollow(HomeStripGlideMilliseconds + HomeStripGlideDelayMilliseconds);
     }
 

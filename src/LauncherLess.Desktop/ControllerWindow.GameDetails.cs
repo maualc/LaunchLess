@@ -45,6 +45,9 @@ public sealed partial class ControllerWindow
     private int _previewArtworkGeneration;
     private bool _previewArtworkPending;
     private Game? _previewGame;
+    private Game? _homePreviewGame;
+    private sealed record HomePreviewBackground(string Path, ImageSource Source, MetadataImagePresentation Presentation);
+    private HomePreviewBackground? _homePreviewBackground;
     private MetadataImagePresentation _previewArtworkPresentation = MetadataImagePresentation.Standard;
     private double HomeInfoTopMargin => Math.Clamp((Height - 768) * .65, 0, Math.Min(Height * .15, 170));
 
@@ -74,11 +77,16 @@ public sealed partial class ControllerWindow
         if (_homePromotionalBackgrounds.TryGetValue(game.Id, out var promotionalBackground) && game.PromotionalBackgroundPath != promotionalBackground)
             game = game with { PromotionalBackgroundPath = promotionalBackground };
         _focusedGame = game.Id;
-        var home = _screen == "Inicio" && _detail is null;
+        var home = ShowingHome;
+        if (home)
+        {
+            if (_homePreviewGame?.Id != game.Id) _homePreviewBackground = null;
+            _homePreviewGame = game;
+        }
         ApplyPreviewArtwork(game);
         _notice.Text = "";
 
-        if (!home) { CancelHomeScreenshots(); return; }
+        if (!home) return;
         _homePreviewStale = false;
         _homeInfo.Children.Clear();
         _homePrimaryActionButton = null;
@@ -124,7 +132,7 @@ public sealed partial class ControllerWindow
             {
                 pendingLogo.DownloadCompleted += (_, _) =>
                 {
-                    if (!_closed && _previewGame?.Id == game.Id) Ready();
+                    if (!_closed && ReferenceEquals(titleSlot.Parent, _homeInfo) && _homePreviewGame?.Id == game.Id) Ready();
                 };
             }
             else Ready();
@@ -180,6 +188,57 @@ public sealed partial class ControllerWindow
         _previewArtworkCandidates = candidates;
         _previewArtworkCandidateIndex = -1;
         SetNextPreviewArtwork();
+    }
+
+    private void RestoreHomeGameBackground()
+    {
+        if (_homePreviewGame is not { } game)
+        {
+            ShowHomePageBackground(null);
+            return;
+        }
+        if (_homePreviewBackground is not { } background)
+        {
+            ApplyPreviewArtwork(game);
+            return;
+        }
+
+        ++_previewArtworkGeneration;
+        _previewArtworkPending = false;
+        _previewGame = game;
+        _previewArtworkCandidates = game.HeroArtworkCandidates.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        _previewArtworkCandidateIndex = Array.IndexOf(_previewArtworkCandidates, background.Path);
+        var presentation = _previewArtworkPresentation = background.Presentation;
+        ClearOutgoingGameBackground();
+        _background.Source = background.Source;
+        _background.RenderTransformOrigin = new Point(presentation.FocusX, presentation.FocusY);
+        _background.RenderTransform = new ScaleTransform(presentation.Zoom, presentation.Zoom);
+        UpdateAmbientBackground();
+    }
+
+    private OfferArtworkImage CreateConsoleCover(int decodeWidth, Game? game = null) => new()
+    {
+        SourceConverter = _images,
+        DecodePixelWidth = decodeWidth,
+        AllowUpscaling = true,
+        Stretch = Stretch.UniformToFill,
+        Sources = game?.ArtworkCandidates.ToArray()
+    };
+
+    private Game ApplyResolvedConsoleArtwork(Game game, bool fromHome = false)
+    {
+        _preparedLibraries.Clear();
+        if (_homePreviewGame?.Id == game.Id)
+            game = game with { PromotionalBackgroundPath = _homePreviewGame.PromotionalBackgroundPath };
+        var index = _games.FindIndex(item => item.Id == game.Id);
+        if (index >= 0) _games[index] = game;
+        if (!fromHome && _detail?.Id == game.Id) _detail = game;
+        if (_homeCoverArtwork.Values.FirstOrDefault(artwork => artwork.Game.Id == game.Id) is { } tile)
+            UpdateHomeCoverArtwork(tile, game);
+        if (fromHome) _homePreviewGame = game;
+        if (!fromHome || ShowingHome && _focusedHomeTile is null) ApplyPreviewArtwork(game, force: false);
+        else _homePreviewBackground = null;
+        return game;
     }
 
     private async Task<Game> LoadConsoleUserAddedSteamArtworkAsync(Game game, GameCopy? copy, CancellationToken token)
@@ -482,6 +541,8 @@ public sealed partial class ControllerWindow
                 }
                 _background.Source = source;
                 _previewArtworkPresentation = presentation;
+                if (ShowingHome && _focusedHomeTile is null && previewGame?.Id == _homePreviewGame?.Id)
+                    _homePreviewBackground = new(candidatePath, source, presentation);
                 _background.RenderTransformOrigin = new Point(presentation.FocusX, presentation.FocusY);
                 _background.RenderTransform = new ScaleTransform(presentation.Zoom, presentation.Zoom);
                 UpdateAmbientBackground();
@@ -500,6 +561,7 @@ public sealed partial class ControllerWindow
             return;
         }
         _previewArtworkPending = false;
+        if (ShowingHome && _focusedHomeTile is null) _homePreviewBackground = null;
         ClearOutgoingGameBackground();
         _background.Source = null;
         _previewArtworkPresentation = MetadataImagePresentation.Standard with { Scrim = 0 };
@@ -632,7 +694,7 @@ public sealed partial class ControllerWindow
             || cover.Tag is not long gameId || _games.FirstOrDefault(game => game.Id == gameId) is not { } game) return false;
         // The actions describe the previewed game, which follows the focused cover after a short pause: build
         // them now so the focus never lands on the buttons of the game that was previewed before.
-        if (_previewGame?.Id != game.Id || _homeInfo.Children.Count == 0 || _homePreviewStale)
+        if (_homePreviewGame?.Id != game.Id || _homeInfo.Children.Count == 0 || _homePreviewStale)
         {
             PreviewGame(game);
             var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)
