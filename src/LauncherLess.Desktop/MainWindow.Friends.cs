@@ -163,7 +163,7 @@ public partial class MainWindow
         if (_viewModel?.Friends is not { } friends) return;
         var desktopShown = IsVisible && WindowState != WindowState.Minimized;
         var consoleShown = _controllerWindow is { IsVisible: true } console && console.WindowState != WindowState.Minimized;
-        friends.SetActive(desktopShown || consoleShown);
+        friends.SetActive(desktopShown || consoleShown || _gameOverlay?.ShowsFriends == true);
     }
 
     // ---- collapsed and expanded ----

@@ -1,0 +1,291 @@
+<Window x:Class="LauncherLess.Desktop.Presentation.GameOverlayWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:LauncherLess.Desktop.Presentation"
+        Title="{ui:Loc Key=GameOverlayTitle}" WindowStyle="None" ResizeMode="NoResize"
+        AllowsTransparency="True" Background="Transparent" Topmost="True" ShowInTaskbar="False"
+        WindowStartupLocation="Manual" Width="1" Height="1" ShowActivated="False"
+        Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI" FontSize="14"
+        UseLayoutRounding="True" PreviewKeyDown="Overlay_KeyDown" KeyDown="Overlay_KeyDown">
+  <Window.Resources>
+    <ui:FileImageConverter x:Key="OverlayImage" />
+    <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
+    <ui:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibility" />
+    <ui:FriendAvailabilityBrushConverter x:Key="FriendPresenceBrush" />
+    <ui:FriendProviderLogoConverter x:Key="FriendStoreLogo" />
+
+    <Style x:Key="OverlayMutedText" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="OverlayList" TargetType="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="IsSynchronizedWithCurrentItem" Value="False" />
+      <Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+      <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
+      <Setter Property="ItemContainerStyle">
+        <Setter.Value>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="4,3" />
+          </Style>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="OverlayCategory" TargetType="ToggleButton">
+      <Setter Property="Width" Value="44" />
+      <Setter Property="Height" Value="42" />
+      <Setter Property="Margin" Value="3,0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
+      <EventSetter Event="Checked" Handler="Category_Toggled" />
+      <EventSetter Event="Unchecked" Handler="Category_Toggled" />
+      <EventSetter Event="MouseEnter" Handler="Category_MouseEnter" />
+      <EventSetter Event="MouseLeave" Handler="Category_MouseLeave" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Surface" CornerRadius="6" Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverBrush}" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SelectedBrush}" />
+                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="OverlayPanel" TargetType="HeaderedContentControl">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Header, RelativeSource={RelativeSource Self}}" />
+      <EventSetter Event="PreviewMouseDown" Handler="Panel_PreviewMouseDown" />
+      <EventSetter Event="GotKeyboardFocus" Handler="Panel_GotKeyboardFocus" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="HeaderedContentControl">
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="1" CornerRadius="8">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Border Background="{DynamicResource RaisedBrush}" CornerRadius="7,7,0,0"
+                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Thumb x:Name="PanelDragHandle" Cursor="SizeAll" Focusable="False" DragDelta="Panel_DragDelta">
+                      <Thumb.Template>
+                        <ControlTemplate TargetType="Thumb">
+                          <Border Background="Transparent" Padding="11,5">
+                            <TextBlock Text="{Binding Header, RelativeSource={RelativeSource AncestorType=HeaderedContentControl}}"
+                                       Foreground="{DynamicResource TextBrush}" FontSize="13" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          </Border>
+                        </ControlTemplate>
+                      </Thumb.Template>
+                    </Thumb>
+                    <Button x:Name="PanelCloseButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" Padding="0"
+                            BorderThickness="0" Background="Transparent" Width="29" Height="27" Margin="0,3,4,3"
+                            AutomationProperties.Name="{ui:Loc Key=CloseWindowLabel}"
+                            AutomationProperties.HelpText="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" Click="PanelClose_Click">
+                      <Path Data="M0,0 L9,9 M9,0 L0,9" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.5" />
+                    </Button>
+                  </Grid>
+                </Border>
+                <ContentPresenter Grid.Row="1" ContentSource="Content" />
+              </Grid>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Border Background="#99000000" Padding="16,13" KeyboardNavigation.TabNavigation="Cycle">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <DockPanel Margin="0,0,0,9">
+        <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0">
+          <Button x:Name="ReturnButton" Click="Return_Click" Style="{StaticResource PrimaryButton}"
+                  HorizontalAlignment="Right" TabIndex="0" AutomationProperties.Name="{ui:Loc Key=GameOverlayReturn}">
+            <StackPanel Orientation="Horizontal">
+              <Path Data="M0,0 L9,9 M9,0 L0,9" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="1.5" Margin="0,0,8,0" VerticalAlignment="Center" />
+              <TextBlock Text="{ui:Loc Key=GameOverlayReturn}" />
+            </StackPanel>
+          </Button>
+          <TextBlock x:Name="ShortcutText" FontSize="11" Margin="0,3,0,0" HorizontalAlignment="Right" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock x:Name="ClockText" FontSize="24" FontWeight="Light" />
+          <TextBlock x:Name="DateText" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+      </DockPanel>
+
+      <Canvas x:Name="PanelArea" Grid.Row="1" Margin="0,0,0,9" ClipToBounds="True" SizeChanged="PanelArea_SizeChanged">
+        <HeaderedContentControl x:Name="OverviewPanel" Style="{StaticResource OverlayPanel}"
+                                Header="{ui:Loc Key=GameOverlayOverview}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="11,9,11,11">
+              <TextBlock x:Name="GameTitleText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <ContentControl x:Name="StoreMark" Margin="0,4,0,0" HorizontalAlignment="Left" Focusable="False" Visibility="Collapsed" />
+              <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,9,0,8" />
+              <TextBlock Text="{ui:Loc Key=GameOverlaySession}" Style="{StaticResource OverlayMutedText}" FontSize="12" />
+              <TextBlock x:Name="SessionText" FontSize="17" FontWeight="SemiBold" />
+              <StackPanel x:Name="PlaytimePanel" Margin="0,6,0,0">
+                <TextBlock Text="{ui:Loc Key=GameOverlayPlaytime}" Style="{StaticResource OverlayMutedText}" FontSize="12" />
+                <TextBlock x:Name="PlaytimeText" TextWrapping="Wrap" FontSize="13" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </HeaderedContentControl>
+
+        <HeaderedContentControl x:Name="AchievementsPanel" Style="{StaticResource OverlayPanel}"
+                                Header="{ui:Loc Key=GameOverlayAchievements}" Visibility="Collapsed">
+          <DockPanel Margin="8,7,8,8">
+            <TextBlock DockPanel.Dock="Top" x:Name="AchievementsStatus" TextWrapping="Wrap" Margin="3,0,3,4"
+                       AutomationProperties.LiveSetting="Polite" FontSize="12" FontWeight="SemiBold" />
+            <ListBox x:Name="AchievementsList" Style="{StaticResource OverlayList}" Visibility="Collapsed"
+                     AutomationProperties.Name="{ui:Loc Key=GameOverlayAchievements}">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="28" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="26" Height="26" VerticalAlignment="Top" HorizontalAlignment="Left"
+                            Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                      <Grid>
+                        <Path Width="14" Height="14" Stretch="Uniform" Data="M7,2 H17 V9 C17,16 7,16 7,9 Z M7,4 H2 V7 C2,11 5,12 8,12 M17,4 H22 V7 C22,11 19,12 16,12 M12,14 V20 M7,22 H17"
+                              Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" />
+                        <Image Source="{Binding IconUrl, Converter={StaticResource OverlayImage}, ConverterParameter=52}" Stretch="UniformToFill" />
+                      </Grid>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                      <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding StateLabel}" Style="{StaticResource OverlayMutedText}" FontSize="10" />
+                      <TextBlock Text="{Binding Description}" Style="{StaticResource OverlayMutedText}" FontSize="11" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </HeaderedContentControl>
+
+        <HeaderedContentControl x:Name="FriendsPanel" Style="{StaticResource OverlayPanel}"
+                                Header="{ui:Loc Key=FriendsTitle}" Visibility="Collapsed">
+          <Grid Margin="8,7,8,8">
+            <StackPanel Margin="4,4">
+              <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding HasFriends}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </StackPanel.Style>
+              <TextBlock Text="{ui:Loc Key=FriendsSummaryNone}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{ui:Loc Key=FriendsEmptyBody}" Style="{StaticResource OverlayMutedText}" FontSize="12" Margin="0,4,0,0">
+                <TextBlock.Visibility>
+                  <Binding Path="HasAnySource" Converter="{StaticResource InverseBooleanToVisibility}" />
+                </TextBlock.Visibility>
+              </TextBlock>
+            </StackPanel>
+            <ListBox x:Name="FriendsList" Style="{StaticResource OverlayList}" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                     AutomationProperties.Name="{ui:Loc Key=FriendsTitle}" Visibility="{Binding HasFriends, Converter={StaticResource BooleanToVisibility}}">
+              <ListBox.GroupStyle>
+                <GroupStyle>
+                  <GroupStyle.HeaderTemplate>
+                    <DataTemplate>
+                      <Border Background="{DynamicResource RaisedBrush}" CornerRadius="3" Margin="0,5,0,2" Padding="6,4">
+                        <TextBlock FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"><Run Text="{Binding Name, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding ItemCount, Mode=OneWay}" /></TextBlock>
+                      </Border>
+                    </DataTemplate>
+                  </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+              </ListBox.GroupStyle>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid MinHeight="34">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="32" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Width="29" Height="29" HorizontalAlignment="Left" VerticalAlignment="Center">
+                      <Ellipse Fill="{DynamicResource RaisedBrush}" Stroke="{DynamicResource LineBrush}" />
+                      <TextBlock Text="{Binding Initials}" VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="11" FontWeight="SemiBold" />
+                      <Ellipse>
+                        <Ellipse.Fill>
+                          <ImageBrush ImageSource="{Binding AvatarPath, Converter={StaticResource OverlayImage}, ConverterParameter=58}" Stretch="UniformToFill" />
+                        </Ellipse.Fill>
+                      </Ellipse>
+                      <Ellipse Width="9" Height="9" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                               Stroke="{DynamicResource SurfaceBrush}" StrokeThickness="1.5"
+                               Fill="{Binding Availability, Converter={StaticResource FriendPresenceBrush}}" />
+                    </Grid>
+                    <StackPanel Grid.Column="1" Margin="4,0,0,0" VerticalAlignment="Center">
+                      <DockPanel>
+                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Providers}" Margin="4,0,0,0"
+                                      Focusable="False" VerticalAlignment="Center">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Path Data="{Binding Converter={StaticResource FriendStoreLogo}}" Width="10" Height="10"
+                                    Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Margin="3,0,0,0" AutomationProperties.Name="{Binding}" />
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
+                      <TextBlock Text="{Binding ActivityText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </HeaderedContentControl>
+        <HeaderedContentControl x:Name="BrowserPanel" Style="{StaticResource OverlayPanel}"
+                                Header="{ui:Loc Key=DesktopBrowserTitle}" Visibility="Collapsed" />
+      </Canvas>
+
+      <StackPanel x:Name="CategoryDock" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center">
+        <ToggleButton x:Name="OverviewCategory" Style="{StaticResource OverlayCategory}" TabIndex="1" AutomationProperties.Name="{ui:Loc Key=GameOverlayOverview}" />
+        <ToggleButton x:Name="AchievementsCategory" Style="{StaticResource OverlayCategory}" TabIndex="2" AutomationProperties.Name="{ui:Loc Key=GameOverlayAchievements}" />
+        <ToggleButton x:Name="FriendsCategory" Style="{StaticResource OverlayCategory}" TabIndex="3" AutomationProperties.Name="{ui:Loc Key=FriendsTitle}" />
+        <ToggleButton x:Name="BrowserCategory" Style="{StaticResource OverlayCategory}" TabIndex="4" AutomationProperties.Name="{ui:Loc Key=DesktopBrowserTitle}" />
+      </StackPanel>
+      <TextBlock x:Name="CategoryHint" Grid.RowSpan="3" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                 Margin="0,0,0,52" FontSize="12" FontWeight="SemiBold" Opacity="0" IsHitTestVisible="False">
+        <TextBlock.RenderTransform><TranslateTransform x:Name="CategoryHintOffset" /></TextBlock.RenderTransform>
+        <TextBlock.Effect><DropShadowEffect Color="Black" Direction="270" ShadowDepth="1" BlurRadius="4" Opacity=".9" /></TextBlock.Effect>
+      </TextBlock>
+    </Grid>
+  </Border>
+</Window>

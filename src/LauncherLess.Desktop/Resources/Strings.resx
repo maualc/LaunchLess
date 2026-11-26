@@ -5448,4 +5448,25 @@ Do you want to open the official {1} download page?</value></data>
   <data name="SpeedTestQualityVideo" xml:space="preserve"><value>Video streaming</value></data>
   <data name="SpeedTestQualityVideoCall" xml:space="preserve"><value>Video calls</value></data>
   <data name="SpeedTestQualityScore" xml:space="preserve"><value>{0}: {1} / 5</value></data>
+  <data name="GameOverlayTitle" xml:space="preserve"><value>In-game overlay</value></data>
+  <data name="GameOverlayDescription" xml:space="preserve"><value>Open LauncherLess panels while a game is in the foreground. Use windowed or borderless mode.</value></data>
+  <data name="GameOverlayEnable" xml:space="preserve"><value>Enable keyboard overlay</value></data>
+  <data name="GameOverlayShortcutLabel" xml:space="preserve"><value>Keyboard shortcut</value></data>
+  <data name="GameOverlayRestoreShortcut" xml:space="preserve"><value>Restore default</value></data>
+  <data name="GameOverlayShortcutHelp" xml:space="preserve"><value>Select the shortcut to change it. Use two or more modifiers, or combine Ctrl, left Alt or Shift with a letter, number or function key.</value></data>
+  <data name="GameOverlayCaptureHelp" xml:space="preserve"><value>Press the combination and release it to save. Press Esc to cancel.</value></data>
+  <data name="GameOverlayCapturePrompt" xml:space="preserve"><value>Press a shortcut</value></data>
+  <data name="GameOverlayInvalidShortcut" xml:space="preserve"><value>That combination is unavailable. Try another shortcut or press Esc.</value></data>
+  <data name="GameOverlayEditShortcutName" xml:space="preserve"><value>Change keyboard shortcut ({0})</value></data>
+  <data name="GameOverlaySaveError" xml:space="preserve"><value>The overlay settings could not be saved.</value></data>
+  <data name="GameOverlayShift" xml:space="preserve"><value>Shift</value></data>
+  <data name="GameOverlayReturn" xml:space="preserve"><value>Return to game</value></data>
+  <data name="GameOverlayOverview" xml:space="preserve"><value>Overview</value></data>
+  <data name="GameOverlaySession" xml:space="preserve"><value>This session</value></data>
+  <data name="GameOverlayPlaytime" xml:space="preserve"><value>Playtime in library</value></data>
+  <data name="GameOverlayAchievements" xml:space="preserve"><value>Achievements</value></data>
+  <data name="GameOverlayAchievementsLoading" xml:space="preserve"><value>Loading saved achievements…</value></data>
+  <data name="GameOverlayAchievementsEmpty" xml:space="preserve"><value>There are no saved achievements for this copy.</value></data>
+  <data name="GameOverlayAchievementsCount" xml:space="preserve"><value>Saved achievements · {0} of {1} unlocked</value></data>
+  <data name="GameOverlayAchievementsError" xml:space="preserve"><value>The saved achievements could not be loaded.</value></data>
 </root>

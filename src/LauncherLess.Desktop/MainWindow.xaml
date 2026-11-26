@@ -3232,6 +3232,7 @@
                   <ListBoxItem Tag="friends" Content="{loc:Loc Key=FriendsTitle}" />
                   <ListBoxItem Tag="storage" Content="{loc:Loc Key=T_1e508fcd84a7f99083e6}" />
                   <ListBoxItem Tag="console" Content="{loc:Loc Key=T_0f29e9feb7469fa64640}" />
+                  <ListBoxItem Tag="gameOverlay" Content="{loc:Loc Key=GameOverlayTitle}" />
                   <ListBoxItem Tag="accessibility" Content="{loc:Loc Key=T_d3368cbffe23c98da887}" />
                   <ListBoxItem Tag="notifications" Content="{loc:Loc Key=T_788011833a5a0f22db90}" />
                   <ListBoxItem Tag="speedtest" Content="{loc:Loc Key=SpeedTestSettingsTitle}" />
@@ -3241,6 +3242,30 @@
             <ScrollViewer Grid.Column="1" x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
               <StackPanel x:Name="SettingsCategoryPages" Margin="0,4,10,20">
+                <StackPanel Tag="gameOverlay" Visibility="Collapsed">
+                  <TextBlock Text="{loc:Loc Key=GameOverlayTitle}" FontSize="26" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=GameOverlayDescription}" Foreground="{DynamicResource MutedBrush}"
+                             TextWrapping="Wrap" Margin="0,4,0,18" />
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18">
+                    <StackPanel>
+                      <CheckBox x:Name="GameOverlayEnabledToggle" Content="{loc:Loc Key=GameOverlayEnable}"
+                                Checked="GameOverlayEnabled_Changed" Unchecked="GameOverlayEnabled_Changed" />
+                      <TextBlock Text="{loc:Loc Key=GameOverlayShortcutLabel}" FontWeight="SemiBold" Margin="0,18,0,6" />
+                      <WrapPanel>
+                        <Button x:Name="GameOverlayShortcutButton" Style="{StaticResource SecondaryButton}" MinWidth="120"
+                                Click="GameOverlayShortcut_Click" PreviewKeyDown="GameOverlayShortcut_PreviewKeyDown"
+                                PreviewKeyUp="GameOverlayShortcut_PreviewKeyUp" LostKeyboardFocus="GameOverlayShortcut_LostKeyboardFocus"
+                                Margin="0,0,8,4" />
+                        <Button Content="{loc:Loc Key=GameOverlayRestoreShortcut}" Style="{StaticResource SecondaryButton}"
+                                Click="GameOverlayRestoreShortcut_Click" Margin="0,0,0,4" />
+                      </WrapPanel>
+                      <TextBlock Text="{loc:Loc Key=GameOverlayShortcutHelp}" Foreground="{DynamicResource MutedBrush}"
+                                 TextWrapping="Wrap" Margin="0,5,0,0" />
+                      <TextBlock x:Name="GameOverlayShortcutStatus" Foreground="{DynamicResource TextBrush}"
+                                 AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Margin="0,5,0,0" Visibility="Collapsed" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
                 <StackPanel Tag="general">
                   <TextBlock Text="{loc:Loc Key=T_f5bb10ae4176532ccb93}" FontSize="26" FontWeight="SemiBold" />
                   <TextBlock Text="{loc:Loc Key=T_8cbab9ea826fbc01a2f2}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />

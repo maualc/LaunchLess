@@ -5448,4 +5448,25 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="SpeedTestQualityVideo" xml:space="preserve"><value>Streaming de vídeo</value></data>
   <data name="SpeedTestQualityVideoCall" xml:space="preserve"><value>Videollamadas</value></data>
   <data name="SpeedTestQualityScore" xml:space="preserve"><value>{0}: {1} / 5</value></data>
+  <data name="GameOverlayTitle" xml:space="preserve"><value>Overlay en el juego</value></data>
+  <data name="GameOverlayDescription" xml:space="preserve"><value>Abre los paneles de LauncherLess mientras el juego está en primer plano. Usa el modo ventana o ventana sin bordes.</value></data>
+  <data name="GameOverlayEnable" xml:space="preserve"><value>Activar el overlay de teclado</value></data>
+  <data name="GameOverlayShortcutLabel" xml:space="preserve"><value>Atajo de teclado</value></data>
+  <data name="GameOverlayRestoreShortcut" xml:space="preserve"><value>Restaurar predeterminado</value></data>
+  <data name="GameOverlayShortcutHelp" xml:space="preserve"><value>Selecciona el atajo para cambiarlo. Usa dos o más modificadores, o combina Ctrl, Alt izquierdo o Mayús con una letra, un número o una tecla de función.</value></data>
+  <data name="GameOverlayCaptureHelp" xml:space="preserve"><value>Pulsa la combinación y suéltala para guardarla. Pulsa Esc para cancelar.</value></data>
+  <data name="GameOverlayCapturePrompt" xml:space="preserve"><value>Pulsa un atajo</value></data>
+  <data name="GameOverlayInvalidShortcut" xml:space="preserve"><value>Esa combinación no está disponible. Prueba otra o pulsa Esc.</value></data>
+  <data name="GameOverlayEditShortcutName" xml:space="preserve"><value>Cambiar atajo de teclado ({0})</value></data>
+  <data name="GameOverlaySaveError" xml:space="preserve"><value>No se pudieron guardar los ajustes del overlay.</value></data>
+  <data name="GameOverlayShift" xml:space="preserve"><value>Mayús</value></data>
+  <data name="GameOverlayReturn" xml:space="preserve"><value>Volver al juego</value></data>
+  <data name="GameOverlayOverview" xml:space="preserve"><value>Resumen</value></data>
+  <data name="GameOverlaySession" xml:space="preserve"><value>Esta sesión</value></data>
+  <data name="GameOverlayPlaytime" xml:space="preserve"><value>Tiempo de juego en la biblioteca</value></data>
+  <data name="GameOverlayAchievements" xml:space="preserve"><value>Logros</value></data>
+  <data name="GameOverlayAchievementsLoading" xml:space="preserve"><value>Cargando los logros guardados…</value></data>
+  <data name="GameOverlayAchievementsEmpty" xml:space="preserve"><value>No hay logros guardados para esta copia.</value></data>
+  <data name="GameOverlayAchievementsCount" xml:space="preserve"><value>Logros guardados · {0} de {1} desbloqueados</value></data>
+  <data name="GameOverlayAchievementsError" xml:space="preserve"><value>No se pudieron cargar los logros guardados.</value></data>
 </root>

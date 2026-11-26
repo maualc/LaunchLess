@@ -139,6 +139,7 @@ public partial class MainWindow : Window
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
         InitializeFriends();
         InitializeGameLaunchPresentation();
+        InitializeGameOverlay();
         InitializeNotifications();
         _viewModel.MediaPolicy.Changed += MediaPolicy_Changed;
         _viewModel.MediaJobs.JobsChanged += MediaJobs_JobsChanged;
@@ -612,6 +613,8 @@ public partial class MainWindow : Window
             ConsoleReducedMotionToggle.IsChecked = string.Equals(await ReadPrefAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
 
             LaunchAudioReadinessToggle.IsChecked = await ReadBoolPrefAsync(GameLaunchService.AudioReadinessPreference, true);
+            SetGameOverlaySettings(await ReadBoolPrefAsync(GameOverlayShortcut.EnabledPreference, true),
+                GameOverlayShortcut.Parse(await ReadPrefAsync(GameOverlayShortcut.ShortcutPreference)));
             await LoadNotificationSettingsControlsAsync();
             lock (_downloadNotificationGate)
             {
@@ -1746,6 +1749,7 @@ public partial class MainWindow : Window
         RefreshFeaturedOfferMedia();
         _storefrontView.RefreshLocalization();
         DesktopSpeedTestView?.RefreshLocalization();
+        UpdateOverlayShortcutButton();
         if (NewsFeedSettingsPanel.IsVisible) RefreshDesktopNewsFeeds();
         if (IsLoaded) RefreshMediaJobsPresentation();
         if (IsLoaded && SettingsCategoryList.SelectedItem is ListBoxItem { Tag: "media" })
@@ -1846,6 +1850,7 @@ public partial class MainWindow : Window
             ConsoleAnimateBackgroundToggle.IsChecked = true;
             ConsoleEntryAnimationToggle.IsChecked = true;
             LaunchAudioReadinessToggle.IsChecked = true;
+            SetGameOverlaySettings(true, GameOverlayShortcut.Default);
             NotifySessionSummaryToggle.IsChecked = true;
             NotifySoundToggle.IsChecked = true;
             NotifyReconnectToggle.IsChecked = true;

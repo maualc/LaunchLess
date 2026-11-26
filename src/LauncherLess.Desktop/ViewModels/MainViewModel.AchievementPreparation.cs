@@ -95,7 +95,7 @@ public sealed partial class MainViewModel
     {
         _displayedAchievementCopyId = copy.Id;
         _displayedAchievementLocale = locale;
-        Replace(SelectedAchievements, view.Achievements.Select(item => item with { IconUrl = _achievementIcons.GetCachedPath(item.IconUrl) }));
+        Replace(SelectedAchievements, view.Achievements.Select(WithCachedAchievementIcon));
         _selectedAchievementCatalogComplete = view.CatalogComplete;
         _selectedAchievementProgressComplete = view.ProgressComplete;
         _selectedAchievementAwards = view.Awards ?? [];
@@ -103,4 +103,13 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(SelectedAchievementAccountLabel));
         SelectedAchievementStatus = view.Status;
     }
+
+    internal async Task<AchievementCopyView> ReadOverlayAchievementsAsync(long copyId, CancellationToken cancellationToken)
+    {
+        var view = await _achievementRead.GetCopyViewAsync(copyId, ct: cancellationToken);
+        return view with { Achievements = view.Achievements.Select(WithCachedAchievementIcon).ToArray() };
+    }
+
+    private GameAchievement WithCachedAchievementIcon(GameAchievement achievement) =>
+        achievement with { IconUrl = _achievementIcons.GetCachedPath(achievement.IconUrl) };
 }

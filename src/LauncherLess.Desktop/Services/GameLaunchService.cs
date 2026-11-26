@@ -48,6 +48,24 @@ public sealed partial class GameLaunchService(LibraryStore store)
         .Where(launch => launch.Process is { } process && IsSameProcess(process))
         .OrderByDescending(launch => launch.UpdatedAtUtc).FirstOrDefault();
 
+    internal bool HasOverlayTarget => _launches.Values.Any(CanShowOverlay);
+
+    internal bool IsOverlayWindow(nint window)
+    {
+        if (window == 0) return false;
+        foreach (var (_, launch) in _launches)
+            if (CanShowOverlay(launch) && launch.Process?.WindowHandle == window) return true;
+        return false;
+    }
+
+    internal GameLaunchSnapshot? FindOverlayTarget(nint foregroundWindow) => _launches.Values
+        .FirstOrDefault(launch => CanShowOverlay(launch) && launch.Process is { } process
+            && process.WindowHandle == foregroundWindow && IsWindowOwnedBy(process));
+
+    private static bool CanShowOverlay(GameLaunchSnapshot launch) =>
+        launch.State is GameLaunchState.WindowAvailable or GameLaunchState.Running
+        && launch.Process is { WindowHandle: not 0 };
+
     public Task WhenIdleAsync() => Task.WhenAll(_tracking.Values.ToArray());
     public async Task StopTrackingAsync() { _shutdown.Cancel(); await WhenIdleAsync(); }
 
@@ -72,8 +90,13 @@ public sealed partial class GameLaunchService(LibraryStore store)
     private void Publish(LaunchReservation reservation, GameLaunchState state, string? detail = null,
         GameProcessEvidence? process = null)
     {
+        var now = DateTimeOffset.UtcNow;
+        _launches.TryGetValue(reservation.Id, out var previous);
         var snapshot = new GameLaunchSnapshot(reservation.Id, reservation.GameId, reservation.CopyId,
-            reservation.ProfileId, reservation.GameTitle, state, DateTimeOffset.UtcNow, detail, process);
+            reservation.ProfileId, reservation.GameTitle, state, now, detail, process)
+        {
+            ObservedAtUtc = previous?.ObservedAtUtc ?? (process is null ? null : now)
+        };
         _launches[reservation.Id] = snapshot;
         if (_launches.Count > 64)
             foreach (var old in _launches.Values.Where(item => item.IsTerminal)

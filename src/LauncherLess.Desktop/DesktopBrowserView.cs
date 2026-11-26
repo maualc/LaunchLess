@@ -33,6 +33,7 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
     private readonly string _profileRoot;
     private readonly string _profilePath;
     private readonly string _sessionPath;
+    private readonly bool _inGameOverlay;
 
     private readonly StackPanel _tabStrip = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     private readonly ScrollViewer _tabsScroll = new()
@@ -104,10 +105,13 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
     private bool _isActivePage;
     private bool _disposed;
 
-    public DesktopBrowserView(string databasePath)
+    public DesktopBrowserView(string databasePath) : this(databasePath, inGameOverlay: false) { }
+
+    internal DesktopBrowserView(string databasePath, bool inGameOverlay)
     {
+        _inGameOverlay = inGameOverlay;
         var dataDirectory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(databasePath))!;
-        _profileRoot = System.IO.Path.Combine(dataDirectory, "WebProfiles", "DesktopBrowser");
+        _profileRoot = System.IO.Path.Combine(dataDirectory, "WebProfiles", inGameOverlay ? "GameOverlayBrowser" : "DesktopBrowser");
         _profilePath = System.IO.Path.Combine(_profileRoot, "Profile");
         _sessionPath = System.IO.Path.Combine(_profileRoot, "session.bin");
 
@@ -319,20 +323,22 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
     {
         SetResourceReference(BackgroundProperty, "CanvasBrush");
 
-        var root = new Grid { Margin = new Thickness(16, 10, 16, 10) };
+        var root = new Grid { Margin = _inGameOverlay ? new Thickness(7) : new Thickness(16, 10, 16, 10) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         // Row 0: Tab strip
-        StyleIconButton(_newTabButton, CreateControllerIcon("Nueva pestaña", 14, _newTabButton), size: 34);
+        var toolbarButtonSize = _inGameOverlay ? 29 : 36;
+        var toolbarButtonGap = _inGameOverlay ? 3 : 6;
+        StyleIconButton(_newTabButton, CreateControllerIcon("Nueva pestaña", 14, _newTabButton), size: toolbarButtonSize - 2);
         _newTabButton.Margin = new Thickness(2, 0, 0, 0);
         _newTabButton.Click += (_, _) => _ = CreateTabAsync(null, activate: true, isUntouchedHome: true);
         _tabStrip.Children.Add(_newTabButton);
 
         _tabsScroll.Content = _tabStrip;
-        _tabsScroll.MinHeight = 36;
+        _tabsScroll.MinHeight = toolbarButtonSize;
         _tabsScroll.Margin = new Thickness(0, 0, 0, 6);
         Grid.SetRow(_tabsScroll, 0);
         root.Children.Add(_tabsScroll);
@@ -341,16 +347,16 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
         var toolbar = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 8) };
 
         var leftControls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        StyleIconButton(_backButton, CreateControllerIcon("Página anterior", 16, _backButton), size: 36);
-        _backButton.Margin = new Thickness(0, 0, 6, 0);
+        StyleIconButton(_backButton, CreateControllerIcon("Página anterior", 16, _backButton), size: toolbarButtonSize);
+        _backButton.Margin = new Thickness(0, 0, toolbarButtonGap, 0);
         _backButton.Click += (_, _) => GoBack();
 
-        StyleIconButton(_forwardButton, CreateControllerIcon("Página siguiente", 16, _forwardButton), size: 36);
-        _forwardButton.Margin = new Thickness(0, 0, 6, 0);
+        StyleIconButton(_forwardButton, CreateControllerIcon("Página siguiente", 16, _forwardButton), size: toolbarButtonSize);
+        _forwardButton.Margin = new Thickness(0, 0, toolbarButtonGap, 0);
         _forwardButton.Click += (_, _) => GoForward();
 
-        StyleIconButton(_reloadButton, CreateControllerIcon("Actualizar", 16, _reloadButton), size: 36);
-        _reloadButton.Margin = new Thickness(0, 0, 6, 0);
+        StyleIconButton(_reloadButton, CreateControllerIcon("Actualizar", 16, _reloadButton), size: toolbarButtonSize);
+        _reloadButton.Margin = new Thickness(0, 0, toolbarButtonGap, 0);
         _reloadButton.Click += (_, _) => ReloadOrStop();
 
         StyleIconButton(_homeButton, CreatePathIcon("M2,11 L12,2 L22,11 M5,9 V22 H10 V15 H14 V22 H19 V9", 16, _homeButton), size: 36);
@@ -360,7 +366,7 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
         leftControls.Children.Add(_backButton);
         leftControls.Children.Add(_forwardButton);
         leftControls.Children.Add(_reloadButton);
-        leftControls.Children.Add(_homeButton);
+        if (!_inGameOverlay) leftControls.Children.Add(_homeButton);
         DockPanel.SetDock(leftControls, Dock.Left);
         toolbar.Children.Add(leftControls);
 
@@ -370,8 +376,10 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
         _openExternalButton.Click += (_, _) => OpenCurrentInSystemBrowser();
         rightControls.Children.Add(_openExternalButton);
         DockPanel.SetDock(rightControls, Dock.Right);
-        toolbar.Children.Add(rightControls);
+        if (!_inGameOverlay) toolbar.Children.Add(rightControls);
 
+        _addressBox.MinHeight = toolbarButtonSize;
+        if (_inGameOverlay) _addressBox.Padding = new Thickness(8, 3, 8, 3);
         _addressBox.SetResourceReference(BackgroundProperty, "RaisedBrush");
         _addressBox.SetResourceReference(ForegroundProperty, "TextBrush");
         _addressBox.SetResourceReference(BorderBrushProperty, "LineBrush");
@@ -421,11 +429,13 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
         _statusOpenExternalButton.Margin = new Thickness(8, 0, 0, 0);
         _statusOpenExternalButton.Click += (_, _) => OpenCurrentInSystemBrowser();
 
-        var statusActions = new StackPanel
+        Panel statusActions = _inGameOverlay ? new WrapPanel() : new StackPanel { Orientation = Orientation.Horizontal };
+        statusActions.HorizontalAlignment = HorizontalAlignment.Center;
+        if (_inGameOverlay)
         {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
+            _statusOverlay.Padding = new Thickness(12);
+            _statusText.Margin = new Thickness(0, 0, 0, 7);
+        }
         statusActions.Children.Add(_retryButton);
         statusActions.Children.Add(_statusOpenExternalButton);
 
@@ -721,9 +731,9 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
 
         var tabButton = new Button
         {
-            MinWidth = 128,
+            MinWidth = _inGameOverlay ? 100 : 128,
             MaxWidth = 230,
-            Height = 34,
+            Height = _inGameOverlay ? 27 : 34,
             Padding = new Thickness(12, 0, 6, 0),
             Margin = new Thickness(0, 0, 4, 0),
             HorizontalContentAlignment = HorizontalAlignment.Stretch,

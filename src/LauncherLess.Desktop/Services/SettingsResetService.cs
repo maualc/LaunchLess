@@ -81,6 +81,8 @@ public sealed class SettingsResetService(LibraryStore store)
         [ConsoleAccessibilitySettings.FocusTransitionKey] = "true",
         ["controller.reducedMotion"] = "false",
         [GameLaunchService.AudioReadinessPreference] = "true",
+        [GameOverlayShortcut.EnabledPreference] = "true",
+        [GameOverlayShortcut.ShortcutPreference] = GameOverlayShortcut.Default.PreferenceValue,
         ["notifications.sessionSummary"] = "true",
         ["notifications.sound"] = "true",
         ["notifications.reconnect"] = "true",

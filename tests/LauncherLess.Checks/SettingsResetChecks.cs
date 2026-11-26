@@ -12,6 +12,8 @@ internal static partial class Program
         {
             ["appearance.surfacePalette"] = "warm",
             ["sync.enabled"] = "false",
+            [GameOverlayShortcut.EnabledPreference] = "false",
+            [GameOverlayShortcut.ShortcutPreference] = "6:F8",
             ["media.policy.images.networkMode"] = "off",
             ["media.policy.images.persistent"] = "false",
             ["media.policy.pauseHeavyDuringGame"] = "false",
@@ -52,5 +54,8 @@ internal static partial class Program
         Check(await library.Store.GetPreferenceAsync("synthetic.preserved") == "keep"
             && await library.ScalarAsync("SELECT COUNT(*) FROM Games;") == 0,
             "El restablecimiento conserva datos ajenos a sus preferencias explícitas");
+        Check(await library.Store.GetPreferenceAsync(GameOverlayShortcut.EnabledPreference) == "true"
+            && GameOverlayShortcut.Parse(await library.Store.GetPreferenceAsync(GameOverlayShortcut.ShortcutPreference)) == GameOverlayShortcut.Default,
+            "Restablecer los ajustes activa el overlay y recupera Ctrl+Alt");
     }
 }
