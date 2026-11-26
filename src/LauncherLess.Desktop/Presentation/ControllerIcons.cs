@@ -130,6 +130,10 @@ public static class ControllerIcons
                 "Muted" => "M3,9 H7 L12,5 V19 L7,15 H3 Z M16,9 L21,15 M21,9 L16,15",
                 "Unmuted" => "M3,9 H7 L12,5 V19 L7,15 H3 Z M16,9 C18,10 18,14 16,15 M18,6 C22,9 22,15 18,18",
                 "Informacion" => "M12,2 A10,10 0 1 1 12,22 A10,10 0 1 1 12,2 Z M12,11 V17 M12,7 H12.1",
+                "Temporizador" => "M9,2 H15 M12,2 V5 M12,5 A8,8 0 1 1 12,21 A8,8 0 1 1 12,5 Z M12,9 V13 L15,15",
+                "SteamChat" => "M4,4 H20 A2,2 0 0 1 22,6 V15 A2,2 0 0 1 20,17 H10 L5,21 V17 H4 A2,2 0 0 1 2,15 V6 A2,2 0 0 1 4,4 Z M7,9 H17 M7,13 H13",
+                "MinimizarVentanas" => "M12,5 V19 M6,13 L12,19 L18,13",
+                "RestaurarVentanas" => "M12,19 V5 M6,11 L12,5 L18,11",
                 _ => "M1,1 H23 V23 H1 Z"
             })
         };

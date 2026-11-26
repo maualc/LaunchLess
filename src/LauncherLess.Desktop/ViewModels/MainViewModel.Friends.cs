@@ -13,6 +13,9 @@ public sealed partial class MainViewModel
 
     public FriendsService Friends { get; private set; } = null!;
 
+    internal Task<SteamWebSessionCandidate?> GetSteamChatSessionAsync(CancellationToken ct) =>
+        _steamWebSessions.GetAsync(ct);
+
     internal async Task<SteamWebSessionCandidate?> GetSteamFriendChatSessionAsync(FriendAccountEntry friend, CancellationToken ct)
     {
         var session = await _steamWebSessions.GetAsync(ct);

@@ -75,6 +75,8 @@ internal sealed class GameOverlayController : IDisposable
 
     private void Poll(object? sender, EventArgs e)
     {
+        AdvanceTimers();
+
         var foreground = GetForegroundWindow();
         var foregroundChanged = _foreground != foreground;
         if (foregroundChanged)
@@ -110,6 +112,24 @@ internal sealed class GameOverlayController : IDisposable
         else if (_launcher.FindOverlayTarget(foreground) is { } launch) OpenOverlay(launch);
     }
 
+    private void AdvanceTimers()
+    {
+        if (_layouts.Count == 0) return;
+        var now = DateTimeOffset.UtcNow;
+        var completed = false;
+        foreach (var layout in _layouts.Values)
+            if (layout.Timer.Advance(now)) completed = true;
+        if (completed) OnTimerCompleted();
+    }
+
+    private void OnTimerCompleted()
+    {
+        _overlay?.RefreshTimerUi();
+        if (!_viewModel.NotificationSoundEnabled) return;
+        try { System.Media.SystemSounds.Exclamation.Play(); }
+        catch (InvalidOperationException) { }
+    }
+
     private bool KeepOverlayOpen(GameOverlayWindow overlay, nint foreground, bool foregroundChanged)
     {
         var focus = GetOverlayForeground(foreground, overlay);
@@ -141,7 +161,9 @@ internal sealed class GameOverlayController : IDisposable
         var overlay = new GameOverlayWindow(launch, game, _shortcut, layout,
             _viewModel.Friends, _viewModel.ReadOverlayAchievementsAsync,
             () => new DesktopBrowserView(_viewModel.DatabaseLocation, inGameOverlay: true),
-            () => CloseOverlay(returnToGame: true));
+            () => new GameOverlaySteamChatView(_viewModel.GetSteamChatSessionAsync, _viewModel.GetSteamFriendChatProfileIdsAsync),
+            () => CloseOverlay(returnToGame: true),
+            OnTimerCompleted);
         _overlay = overlay;
         _visibility.Reset();
         overlay.FriendsVisibilityChanged += _launcherWindow.UpdateFriendsActivity;

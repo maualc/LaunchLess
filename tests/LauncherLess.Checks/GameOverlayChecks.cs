@@ -60,6 +60,49 @@ internal static partial class Program
             && overlayVisibility.ShouldClose(GameOverlayForeground.Other, false, 2216),
             "Switching to another application dismisses the overlay immediately");
 
+        var timerState = new GameOverlayTimerState();
+        var t0 = new DateTimeOffset(2026, 11, 26, 12, 0, 0, TimeSpan.Zero);
+        Check(timerState.CountdownDuration == TimeSpan.FromMinutes(5)
+            && GameOverlayTimerState.FormatCountdown(timerState.GetCountdownRemaining(t0)) == "00:05:00",
+            "The overlay timer starts with a five-minute countdown");
+        timerState.SetCountdownDuration(TimeSpan.FromSeconds(90));
+        timerState.ToggleCountdown(t0);
+        Check(timerState.IsCountdownRunning
+            && GameOverlayTimerState.FormatCountdown(timerState.GetCountdownRemaining(t0.AddSeconds(10.2))) == "00:01:20",
+            "A running countdown tracks remaining time using elapsed wall clock time");
+        timerState.ToggleCountdown(t0.AddSeconds(30));
+        Check(!timerState.IsCountdownRunning && timerState.GetCountdownRemaining(t0.AddSeconds(50)) == TimeSpan.FromSeconds(60),
+            "Pausing the countdown freezes its remaining duration");
+        timerState.ToggleCountdown(t0.AddSeconds(50));
+        Check(!timerState.Advance(t0.AddSeconds(109))
+            && timerState.Advance(t0.AddSeconds(110))
+            && !timerState.Advance(t0.AddSeconds(111))
+            && !timerState.IsCountdownRunning && timerState.IsCountdownCompleted
+            && GameOverlayTimerState.FormatCountdown(timerState.GetCountdownRemaining(t0.AddSeconds(111))) == "00:00:00",
+            "Finishing a countdown raises completion once and stops at zero");
+        timerState.ResetCountdown();
+        Check(!timerState.IsCountdownCompleted && timerState.GetCountdownRemaining(t0.AddSeconds(112)) == TimeSpan.FromSeconds(90),
+            "Resetting the countdown restores the configured duration");
+        timerState.ToggleStopwatch(t0);
+        Check(timerState.IsStopwatchRunning
+            && GameOverlayTimerState.FormatElapsed(timerState.GetStopwatchElapsed(t0.AddSeconds(65.8))) == "00:01:05",
+            "The stopwatch counts elapsed seconds while running");
+        timerState.ToggleStopwatch(t0.AddSeconds(65));
+        Check(!timerState.IsStopwatchRunning && timerState.GetStopwatchElapsed(t0.AddSeconds(90)) == TimeSpan.FromSeconds(65),
+            "Pausing the stopwatch holds its elapsed duration");
+        timerState.ResetStopwatch();
+        Check(timerState.GetStopwatchElapsed(t0.AddSeconds(95)) == TimeSpan.Zero,
+            "Resetting the stopwatch returns to zero");
+
+        Check(GameOverlaySteamChatView.IsAllowedSteamChatUri("https://steamcommunity.com/chat/")
+            && GameOverlaySteamChatView.IsAllowedSteamChatUri("https://steamcommunity.com/chat/invite/abc")
+            && GameOverlaySteamChatView.IsAllowedSteamChatUri("https://login.steampowered.com/jwt/refresh?redir=https%3A%2F%2Fsteamcommunity.com%2Fchat%2F")
+            && GameOverlaySteamChatView.IsAllowedSteamChatUri("about:blank")
+            && !GameOverlaySteamChatView.IsAllowedSteamChatUri("https://steamcommunity.com/login/home/")
+            && !GameOverlaySteamChatView.IsAllowedSteamChatUri("https://example.invalid/chat/")
+            && !GameOverlaySteamChatView.IsAllowedSteamChatUri("http://steamcommunity.com/chat/"),
+            "Overlay Steam Chat only allows official HTTPS Steam Chat and token refresh routes");
+
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
         await library.SqlAsync("""
@@ -106,12 +149,23 @@ internal static partial class Program
             [new GameCopy(1, 1, "Steam", "overlay-fixture", "", "", "", 600, now)]);
         var layout = new GameOverlayLayout();
         var browserCreations = 0;
+        var steamChatCreations = 0;
         GameOverlayWindow CreateOverlay() => new(launch, game, defaultShortcut, layout, friends,
-            model.ReadOverlayAchievementsAsync, () =>
+            model.ReadOverlayAchievementsAsync,
+            () =>
             {
                 browserCreations++;
                 return new DesktopBrowserView(library.DatabasePath, inGameOverlay: true) { DeferWebViewInitializationForTesting = true };
-            }, () => returned = true);
+            },
+            () =>
+            {
+                steamChatCreations++;
+                return new GameOverlaySteamChatView(model.GetSteamChatSessionAsync, model.GetSteamFriendChatProfileIdsAsync)
+                {
+                    DeferWebViewInitializationForTesting = true
+                };
+            },
+            () => returned = true);
         var overlay = CreateOverlay();
         try
         {
@@ -125,9 +179,11 @@ internal static partial class Program
             Check(((TextBlock)overlay.FindName("SessionText")).Text.StartsWith("00:01:", StringComparison.Ordinal),
                 "The elapsed time starts at game observation instead of when the overlay opens");
             Check(overlay.OverviewCategory.IsChecked == true && overlay.AchievementsCategory.IsChecked == false
-                && overlay.FriendsCategory.IsChecked == false && overlay.BrowserCategory.IsChecked == false
-                && browserCreations == 0 && overlay.OverviewPanel.ActualWidth <= 300,
-                "The compact overview opens by default and the browser starts only on demand");
+                && overlay.TimerCategory.IsChecked == false && overlay.FriendsCategory.IsChecked == false
+                && overlay.SteamChatCategory.IsChecked == false && overlay.BrowserCategory.IsChecked == false
+                && overlay.MinimizeCategory.IsChecked == false
+                && browserCreations == 0 && steamChatCreations == 0 && overlay.OverviewPanel.ActualWidth <= 300,
+                "The compact overview opens by default and web panels start only on demand");
             Check(overlay.StoreMark.Content is Viewbox { Child: System.Windows.Shapes.Path }
                 && System.Windows.Automation.AutomationProperties.GetName(overlay.StoreMark) == "Steam",
                 "The overview renders the launched store's logo with an accessible name");
@@ -171,6 +227,37 @@ internal static partial class Program
                 && overlay.OverviewPanel.IsVisible && overlay.AchievementsPanel.IsVisible,
                 "The close control affects only its panel and clears its category");
 
+            overlay.TimerCategory.IsChecked = true;
+            overlay.UpdateLayout();
+            overlay.TimerPreset15Button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(overlay.TimerPanel.IsVisible && overlay.TimerDisplayText.Text == "00:15:00"
+                && overlay.TimerMinutesInput.Text == "15",
+                "The timer panel opens and applies preset countdown durations");
+            overlay.TimerStartPauseButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(layout.Timer.IsCountdownRunning && !overlay.TimerMinutesInput.IsEnabled
+                && Equals(overlay.TimerStartPauseButton.Content, "Pausar"),
+                "Starting the timer locks duration inputs and switches the action to pause");
+            overlay.TimerStopwatchMode.IsChecked = true;
+            Check(overlay.TimerCountdownConfig.Visibility == Visibility.Collapsed
+                && overlay.TimerDisplayText.Text == "00:00:00",
+                "Switching to stopwatch mode hides countdown inputs and displays elapsed time");
+            overlay.TimerCountdownMode.IsChecked = true;
+            Check(overlay.TimerCountdownConfig.Visibility == Visibility.Visible && layout.Timer.IsCountdownRunning,
+                "Returning to countdown mode keeps the running timer intact");
+
+            overlay.SteamChatCategory.IsChecked = true;
+            overlay.UpdateLayout();
+            var steamChat = (GameOverlaySteamChatView)overlay.SteamChatPanel.Content;
+            Check(overlay.SteamChatPanel.IsVisible && steamChatCreations == 1 && !steamChat.IsDisposed,
+                "Steam Chat opens lazily as an independent overlay panel");
+            var closeSteamChat = (Button)overlay.SteamChatPanel.Template.FindName("PanelCloseButton", overlay.SteamChatPanel);
+            closeSteamChat.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(!overlay.SteamChatPanel.IsVisible && overlay.SteamChatCategory.IsChecked == false && !steamChat.IsDisposed,
+                "Closing the Steam Chat panel keeps its view alive for the current overlay");
+            overlay.SteamChatCategory.IsChecked = true;
+            Check(ReferenceEquals(overlay.SteamChatPanel.Content, steamChat) && steamChatCreations == 1,
+                "Reopening Steam Chat reuses the existing chat view");
+
             overlay.BrowserCategory.IsChecked = true;
             overlay.UpdateLayout();
             var browser = (DesktopBrowserView)overlay.BrowserPanel.Content;
@@ -191,6 +278,40 @@ internal static partial class Program
             Check(ReferenceEquals(overlay.BrowserPanel.Content, browser) && browserCreations == 1,
                 "Showing the browser again reuses its open page");
 
+            var minimizeIcon = overlay.MinimizeCategory.Content;
+            overlay.MinimizeCategory.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var restoreIcon = overlay.MinimizeCategory.Content;
+            Check(!overlay.OverviewPanel.IsVisible && !overlay.AchievementsPanel.IsVisible
+                && !overlay.TimerPanel.IsVisible && !overlay.SteamChatPanel.IsVisible && !overlay.BrowserPanel.IsVisible
+                && overlay.MinimizeCategory.IsChecked == true
+                && !ReferenceEquals(minimizeIcon, restoreIcon)
+                && System.Windows.Automation.AutomationProperties.GetName(overlay.MinimizeCategory) == "Restaurar ventanas",
+                "Minimizing windows hides all open panels and toggles the dock button to restore with an up arrow");
+            overlay.MinimizeCategory.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(overlay.OverviewPanel.IsVisible && overlay.AchievementsPanel.IsVisible
+                && overlay.TimerPanel.IsVisible && overlay.SteamChatPanel.IsVisible && overlay.BrowserPanel.IsVisible
+                && overlay.MinimizeCategory.IsChecked == false
+                && ReferenceEquals(overlay.MinimizeCategory.Content, minimizeIcon)
+                && System.Windows.Automation.AutomationProperties.GetName(overlay.MinimizeCategory) == "Minimizar ventanas"
+                && ReferenceEquals(overlay.BrowserPanel.Content, browser) && browserCreations == 1
+                && ReferenceEquals(overlay.SteamChatPanel.Content, steamChat) && steamChatCreations == 1,
+                "Restoring minimized windows brings back the exact open panels and down arrow without recreating web views");
+
+            overlay.MinimizeCategory.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            overlay.TimerCategory.IsChecked = true;
+            Check(overlay.TimerPanel.IsVisible && !overlay.OverviewPanel.IsVisible
+                && overlay.MinimizeCategory.IsChecked == false && layout.MinimizedPanels.Count == 0,
+                "Opening an individual panel while minimized clears the minimized snapshot");
+            overlay.TimerCategory.IsChecked = false;
+            overlay.MinimizeCategory.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(overlay.MinimizeCategory.IsChecked == false,
+                "Clicking minimize with no open or minimized panels leaves it unchecked");
+            overlay.OverviewCategory.IsChecked = true;
+            overlay.AchievementsCategory.IsChecked = true;
+            overlay.TimerCategory.IsChecked = true;
+            overlay.SteamChatCategory.IsChecked = true;
+            overlay.BrowserCategory.IsChecked = true;
+
             overlay.Close();
             overlay = CreateOverlay();
             overlay.FitToGame();
@@ -199,18 +320,56 @@ internal static partial class Program
             overlay.UpdateLayout();
             Check(Math.Abs(Canvas.GetLeft(overlay.OverviewPanel) - 100) < 1
                 && Math.Abs(Canvas.GetTop(overlay.OverviewPanel) - 60) < 1
-                && overlay.AchievementsCategory.IsChecked == true && !overlay.ShowsFriends,
-                "Panel positions and visibility survive reopening during the same launch");
+                && overlay.AchievementsCategory.IsChecked == true && !overlay.ShowsFriends
+                && overlay.TimerCategory.IsChecked == true && layout.Timer.IsCountdownRunning,
+                "Panel positions, visibility, and running timer survive reopening during the same launch");
             var restoredBrowser = (DesktopBrowserView)overlay.BrowserPanel.Content;
             await WaitUntilAsync(() => Task.FromResult(restoredBrowser.ActiveTabUrl == search), TimeSpan.FromSeconds(5));
-            Check(overlay.BrowserPanel.IsVisible && browser.TabCount == 0 && browserCreations == 2,
-                "Closing the overlay disposes the browser and reopening it restores the page");
+            Check(overlay.BrowserPanel.IsVisible && browser.TabCount == 0 && browserCreations == 2
+                && overlay.SteamChatPanel.IsVisible && steamChat.IsDisposed && steamChatCreations == 2,
+                "Closing the overlay disposes web panels and reopening restores them");
+
+            overlay.MinimizeCategory.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            overlay.Close();
+            overlay = CreateOverlay();
+            overlay.FitToGame();
+            overlay.Show();
+            overlay.FitToGame(force: true);
+            overlay.UpdateLayout();
+            Check(overlay.MinimizeCategory.IsChecked == true && !overlay.OverviewPanel.IsVisible,
+                "Minimized windows state survives reopening the overlay during the same launch");
+            overlay.MinimizeCategory.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(overlay.OverviewPanel.IsVisible && overlay.TimerPanel.IsVisible
+                && overlay.SteamChatPanel.IsVisible && overlay.BrowserPanel.IsVisible,
+                "Restoring after reopening the overlay brings back the minimized panels");
+
+            overlay.FriendsCategory.IsChecked = true;
+            gameWindow.Width = 1280;
+            gameWindow.Height = 720;
+            overlay.FitToGame();
+            overlay.UpdateLayout();
+            Check(Canvas.GetLeft(overlay.TimerPanel) == Canvas.GetLeft(overlay.AchievementsPanel)
+                && Canvas.GetTop(overlay.AchievementsPanel) + overlay.AchievementsPanel.Height < Canvas.GetTop(overlay.TimerPanel)
+                && Math.Abs((Canvas.GetLeft(overlay.SteamChatPanel) + overlay.SteamChatPanel.Width)
+                    - (Canvas.GetLeft(overlay.FriendsPanel) + overlay.FriendsPanel.Width)) < 1
+                && Canvas.GetTop(overlay.FriendsPanel) + overlay.FriendsPanel.Height < Canvas.GetTop(overlay.SteamChatPanel),
+                "Timer opens below Achievements in the left column and Steam Chat opens below Friends in the right column");
+
+            gameWindow.Width = 1920;
+            gameWindow.Height = 1080;
+            overlay.FitToGame();
+            overlay.UpdateLayout();
+            Check(Math.Abs(overlay.BrowserPanel.Width - 800) < 1 && Math.Abs(overlay.BrowserPanel.Height - 570) < 1
+                && Math.Abs(overlay.SteamChatPanel.Width - 700) < 1 && overlay.SteamChatPanel.Height >= 450
+                && Canvas.GetLeft(overlay.AchievementsPanel) + overlay.AchievementsPanel.Width < Canvas.GetLeft(overlay.BrowserPanel)
+                && Canvas.GetLeft(overlay.BrowserPanel) + overlay.BrowserPanel.Width < Canvas.GetLeft(overlay.SteamChatPanel),
+                "At 1080p, Browser sizes to 800x570 between Achievements and Steam Chat (700 wide) without overlapping");
 
             gameWindow.Width = 470;
             gameWindow.Height = 320;
             overlay.FitToGame();
             overlay.UpdateLayout();
-            Check(new[] { overlay.OverviewPanel, overlay.AchievementsPanel, overlay.BrowserPanel }.All(panel =>
+            Check(new[] { overlay.OverviewPanel, overlay.AchievementsPanel, overlay.TimerPanel, overlay.SteamChatPanel, overlay.BrowserPanel }.All(panel =>
                 Canvas.GetLeft(panel) >= 0 && Canvas.GetLeft(panel) + panel.Width <= overlay.PanelArea.ActualWidth + 1
                 && Canvas.GetTop(panel) >= 0 && Canvas.GetTop(panel) + panel.Height <= overlay.PanelArea.ActualHeight + 1),
                 "Moved panels stay reachable when the game window shrinks");

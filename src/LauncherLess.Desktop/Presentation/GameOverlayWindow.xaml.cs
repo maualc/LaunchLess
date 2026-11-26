@@ -23,32 +23,48 @@ namespace LauncherLess.Desktop.Presentation;
 internal sealed class GameOverlayLayout
 {
     internal HashSet<string> OpenPanels { get; } = [nameof(GameOverlayWindow.OverviewPanel)];
+    internal HashSet<string> MinimizedPanels { get; } = [];
     internal Dictionary<string, Point> PanelPositions { get; } = [];
+    internal GameOverlayTimerState Timer { get; } = new();
 }
 
 internal partial class GameOverlayWindow : Window
 {
     private const double OverviewHeight = 200;
     private const double AchievementsWidth = 340;
+    private const double AchievementsHeight = 332;
+    private const double TimerHeight = 304;
     private const double FriendsWidth = 285;
+    private const double FriendsHeight = 450;
+    private const double SteamChatWidth = 700;
+    private const double SteamChatHeight = 480;
+    private const double BrowserWidth = 800;
+    private const double BrowserHeight = 570;
     private sealed record PanelControls(HeaderedContentControl Panel, ToggleButton Toggle, double Width, double Height, bool AlignRight = false);
 
     private readonly GameLaunchSnapshot _launch;
     private readonly GameOverlayLayout _layout;
     private readonly Func<long, CancellationToken, Task<AchievementCopyView>> _loadAchievements;
     private readonly Func<DesktopBrowserView> _createBrowser;
+    private readonly Func<GameOverlaySteamChatView> _createSteamChat;
     private readonly Action _returnToGame;
+    private readonly Action? _onTimerCompleted;
     private readonly PanelControls[] _panels;
     private readonly CollectionViewSource _friendsView;
-    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly CancellationTokenSource _lifetime = new();
     private readonly CultureInfo _culture = CultureInfo.GetCultureInfo(LocalizationService.CurrentCode);
+    private readonly System.Windows.Shapes.Path _minimizeArrowIcon;
+    private readonly System.Windows.Shapes.Path _restoreArrowIcon;
     private Int32Rect _bounds;
     private HeaderedContentControl? _frontPanel;
     private DesktopBrowserView? _browser;
+    private GameOverlaySteamChatView? _steamChat;
     private int _panelZIndex;
     private bool _achievementsRequested;
     private bool _focusedOnFirstActivation;
+    private bool _syncingCategories;
+    private bool _syncingTimerUi;
 
     internal string LaunchId => _launch.LaunchId;
     internal nint GameHandle => _launch.Process!.WindowHandle;
@@ -58,39 +74,62 @@ internal partial class GameOverlayWindow : Window
 
     internal GameOverlayWindow(GameLaunchSnapshot launch, Game? game, GameOverlayShortcut shortcut,
         GameOverlayLayout layout, FriendsService friends, Func<long, CancellationToken, Task<AchievementCopyView>> loadAchievements,
-        Func<DesktopBrowserView> createBrowser, Action returnToGame)
+        Func<DesktopBrowserView> createBrowser, Func<GameOverlaySteamChatView> createSteamChat, Action returnToGame,
+        Action? onTimerCompleted = null)
     {
         _launch = launch;
         _layout = layout;
         _loadAchievements = loadAchievements;
         _createBrowser = createBrowser;
+        _createSteamChat = createSteamChat;
         _returnToGame = returnToGame;
+        _onTimerCompleted = onTimerCompleted;
         InitializeComponent();
 
         _panels =
         [
             new(OverviewPanel, OverviewCategory, 300, OverviewHeight),
-            new(AchievementsPanel, AchievementsCategory, AchievementsWidth, 332),
-            new(FriendsPanel, FriendsCategory, FriendsWidth, 450, AlignRight: true),
-            new(BrowserPanel, BrowserCategory, 740, 520)
+            new(AchievementsPanel, AchievementsCategory, AchievementsWidth, AchievementsHeight),
+            new(TimerPanel, TimerCategory, 300, TimerHeight),
+            new(FriendsPanel, FriendsCategory, FriendsWidth, FriendsHeight, AlignRight: true),
+            new(SteamChatPanel, SteamChatCategory, SteamChatWidth, SteamChatHeight, AlignRight: true),
+            new(BrowserPanel, BrowserCategory, BrowserWidth, BrowserHeight)
         ];
         OverviewCategory.Content = CreateIcon("Actividad", 20);
         AchievementsCategory.Content = CreateIcon("Logros", 20);
+        TimerCategory.Content = CreateIcon("Temporizador", 20);
         FriendsCategory.Content = CreateIcon("Amigos", 20);
+        SteamChatCategory.Content = CreateIcon("SteamChat", 20);
         BrowserCategory.Content = CreateIcon("Navegador", 20);
+        _minimizeArrowIcon = CreateIcon("MinimizarVentanas", 20);
+        _restoreArrowIcon = CreateIcon("RestaurarVentanas", 20);
+        MinimizeCategory.Content = _minimizeArrowIcon;
+        TimerPreset5Button.Content = LocalizationService.FormatKey("GameOverlayTimerPresetMinutes", 5);
+        TimerPreset15Button.Content = LocalizationService.FormatKey("GameOverlayTimerPresetMinutes", 15);
+        TimerPreset30Button.Content = LocalizationService.FormatKey("GameOverlayTimerPresetMinutes", 30);
+        TimerPreset60Button.Content = LocalizationService.FormatKey("GameOverlayTimerPresetHours", 1);
+
         FriendsPanel.DataContext = friends;
         _friendsView = new CollectionViewSource { IsLiveGroupingRequested = true };
         _friendsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(FriendEntry.Availability), new FriendGroupLabelConverter()));
         _friendsView.Source = friends.Friends;
         FriendsList.ItemsSource = _friendsView.View;
         FriendsPanel.IsVisibleChanged += (_, _) => FriendsVisibilityChanged?.Invoke();
+        SteamChatPanel.IsVisibleChanged += SteamChatPanel_IsVisibleChanged;
         BrowserPanel.IsVisibleChanged += BrowserPanel_IsVisibleChanged;
-        foreach (var panel in _panels)
+        _syncingCategories = true;
+        try
         {
-            var open = _layout.OpenPanels.Contains(panel.Panel.Name);
-            panel.Toggle.IsChecked = open;
-            panel.Panel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var panel in _panels)
+            {
+                var open = _layout.OpenPanels.Contains(panel.Panel.Name);
+                panel.Toggle.IsChecked = open;
+                panel.Panel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
+        finally { _syncingCategories = false; }
+        UpdateMinimizeButtonState();
+        SyncTimerControlsFromState();
 
         GameTitleText.Text = launch.GameTitle;
         var copy = game?.SourceCopies.FirstOrDefault(copy => copy.Id == launch.GameCopyId);
@@ -116,12 +155,29 @@ internal partial class GameOverlayWindow : Window
             _clock.Stop();
             _lifetime.Cancel();
             _lifetime.Dispose();
+            SteamChatPanel.IsVisibleChanged -= SteamChatPanel_IsVisibleChanged;
+            _steamChat?.Dispose();
+            SteamChatPanel.Content = null;
             BrowserPanel.IsVisibleChanged -= BrowserPanel_IsVisibleChanged;
             _browser?.Dispose();
             BrowserPanel.Content = null;
             FriendsList.ItemsSource = null;
             _friendsView.Source = null;
         };
+    }
+
+    private void SteamChatPanel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true)
+        {
+            if (_steamChat is null)
+            {
+                _steamChat = _createSteamChat();
+                SteamChatPanel.Content = _steamChat;
+            }
+            _ = _steamChat.OnNavigatedToAsync(_lifetime.Token);
+        }
+        else _steamChat?.OnNavigatedFrom();
     }
 
     private void BrowserPanel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -173,8 +229,65 @@ internal partial class GameOverlayWindow : Window
 
     private void Category_Toggled(object sender, RoutedEventArgs e)
     {
+        if (_syncingCategories) return;
         var controls = _panels.First(panel => ReferenceEquals(panel.Toggle, sender));
         SetPanelOpen(controls, controls.Toggle.IsChecked == true);
+    }
+
+    private void MinimizeCategory_Click(object sender, RoutedEventArgs e)
+    {
+        if (_layout.OpenPanels.Count > 0)
+        {
+            _layout.MinimizedPanels.Clear();
+            foreach (var controls in _panels)
+            {
+                if (_layout.OpenPanels.Contains(controls.Panel.Name))
+                    _layout.MinimizedPanels.Add(controls.Panel.Name);
+            }
+
+            _syncingCategories = true;
+            try
+            {
+                foreach (var controls in _panels)
+                {
+                    _layout.OpenPanels.Remove(controls.Panel.Name);
+                    controls.Toggle.IsChecked = false;
+                    controls.Panel.Visibility = Visibility.Collapsed;
+                }
+            }
+            finally { _syncingCategories = false; }
+        }
+        else if (_layout.MinimizedPanels.Count > 0)
+        {
+            var restore = _layout.MinimizedPanels.ToArray();
+            _layout.MinimizedPanels.Clear();
+            _syncingCategories = true;
+            try
+            {
+                foreach (var controls in _panels)
+                {
+                    if (!restore.Contains(controls.Panel.Name, StringComparer.Ordinal)) continue;
+                    _layout.OpenPanels.Add(controls.Panel.Name);
+                    controls.Toggle.IsChecked = true;
+                    controls.Panel.Visibility = Visibility.Visible;
+                    BringPanelForward(controls.Panel);
+                    if (ReferenceEquals(controls.Panel, AchievementsPanel)) _ = LoadAchievementsAsync();
+                }
+            }
+            finally { _syncingCategories = false; }
+        }
+
+        UpdateMinimizeButtonState();
+    }
+
+    private void UpdateMinimizeButtonState()
+    {
+        var minimized = _layout.OpenPanels.Count == 0 && _layout.MinimizedPanels.Count > 0;
+        MinimizeCategory.IsChecked = minimized;
+        MinimizeCategory.Content = minimized ? _restoreArrowIcon : _minimizeArrowIcon;
+        var label = LocalizationService.TranslateKey(minimized ? "GameOverlayRestoreWindows" : "GameOverlayMinimizeWindows");
+        AutomationProperties.SetName(MinimizeCategory, label);
+        if (MinimizeCategory.IsMouseOver) CategoryHint.Text = label;
     }
 
     private void PanelClose_Click(object sender, RoutedEventArgs e)
@@ -187,14 +300,21 @@ internal partial class GameOverlayWindow : Window
 
     private void SetPanelOpen(PanelControls controls, bool open)
     {
-        if (open) _layout.OpenPanels.Add(controls.Panel.Name);
+        if (open)
+        {
+            _layout.MinimizedPanels.Clear();
+            _layout.OpenPanels.Add(controls.Panel.Name);
+        }
         else _layout.OpenPanels.Remove(controls.Panel.Name);
+
         controls.Panel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         if (open)
         {
             BringPanelForward(controls.Panel);
             if (ReferenceEquals(controls.Panel, AchievementsPanel)) _ = LoadAchievementsAsync();
+            if (ReferenceEquals(controls.Panel, TimerPanel)) UpdateTimerDisplay(DateTimeOffset.UtcNow);
         }
+        UpdateMinimizeButtonState();
     }
 
     private void PanelArea_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -205,26 +325,70 @@ internal partial class GameOverlayWindow : Window
         var widthLimit = Math.Max(0, (width - panelGap) / 2);
         var rowGap = Math.Min(panelGap, height / 3);
         var overviewHeight = Math.Min(OverviewHeight, (height - rowGap) / 2);
+        var achievementsTop = overviewHeight + rowGap;
+        var achievementsAvailable = Math.Max(0, height - achievementsTop);
+        var achievementsHeight = achievementsAvailable >= 320
+            ? Math.Min(AchievementsHeight, Math.Max(160, achievementsAvailable - rowGap - Math.Min(TimerHeight, achievementsAvailable / 2)))
+            : Math.Min(AchievementsHeight, achievementsAvailable);
+        var timerTop = achievementsTop + achievementsHeight + rowGap;
+        var timerAvailable = Math.Max(0, height - timerTop);
+        var friendsHeight = Math.Min(FriendsHeight, Math.Max(0, (height - rowGap) / 2));
+        var steamChatTop = friendsHeight + rowGap;
         var leftColumn = Math.Min(AchievementsWidth, widthLimit);
         var rightColumn = Math.Min(FriendsWidth, widthLimit);
+        var steamChatWidth = Math.Min(SteamChatWidth, widthLimit);
         var centerWidth = width - leftColumn - rightColumn - 2 * panelGap;
+        var browserLane = width - leftColumn - steamChatWidth - 2 * panelGap;
         foreach (var controls in _panels)
         {
             var panel = controls.Panel;
-            var topInset = ReferenceEquals(panel, AchievementsPanel) ? overviewHeight + rowGap : 0;
-            var heightLimit = ReferenceEquals(panel, OverviewPanel) ? overviewHeight : height - topInset;
+            double topInset;
             panel.Width = Math.Min(controls.Width, widthLimit);
-            panel.Height = Math.Min(controls.Height, heightLimit);
             var defaultLeft = controls.AlignRight ? width - panel.Width : 0;
-            if (ReferenceEquals(panel, BrowserPanel))
+            if (ReferenceEquals(panel, OverviewPanel))
             {
-                var fitsCenter = centerWidth >= 390;
-                var availableWidth = fitsCenter ? centerWidth : Math.Max(0, width - 2 * panelGap);
+                topInset = 0;
+                panel.Height = overviewHeight;
+            }
+            else if (ReferenceEquals(panel, AchievementsPanel))
+            {
+                topInset = achievementsTop;
+                panel.Height = achievementsHeight;
+            }
+            else if (ReferenceEquals(panel, TimerPanel))
+            {
+                if (timerAvailable >= 140)
+                {
+                    topInset = timerTop;
+                    panel.Height = Math.Min(controls.Height, timerAvailable);
+                }
+                else
+                {
+                    panel.Height = Math.Min(controls.Height, Math.Max(0, height - achievementsTop));
+                    topInset = Math.Max(0, height - panel.Height);
+                }
+            }
+            else if (ReferenceEquals(panel, FriendsPanel))
+            {
+                topInset = 0;
+                panel.Height = friendsHeight;
+            }
+            else if (ReferenceEquals(panel, SteamChatPanel))
+            {
+                topInset = steamChatTop;
+                panel.Height = Math.Min(controls.Height, Math.Max(0, height - steamChatTop));
+            }
+            else
+            {
+                var fitsBesideChat = browserLane >= 520;
+                var fitsCenter = fitsBesideChat || centerWidth >= 390;
+                var laneWidth = fitsBesideChat ? browserLane : centerWidth;
+                var availableWidth = fitsCenter ? laneWidth : Math.Max(0, width - 2 * panelGap);
                 topInset = fitsCenter ? 0 : Math.Min(38, Math.Max(0, height - 175));
                 panel.Width = Math.Min(controls.Width, availableWidth);
                 panel.Height = Math.Min(controls.Height, height - topInset);
                 defaultLeft = fitsCenter
-                    ? leftColumn + panelGap + (centerWidth - panel.Width) / 2
+                    ? leftColumn + panelGap + (laneWidth - panel.Width) / 2
                     : (width - panel.Width) / 2;
             }
             var maxX = Math.Max(0, width - panel.Width);
@@ -236,8 +400,8 @@ internal partial class GameOverlayWindow : Window
             }
             else
             {
-                Canvas.SetLeft(panel, defaultLeft);
-                Canvas.SetTop(panel, topInset);
+                Canvas.SetLeft(panel, Math.Clamp(defaultLeft, 0, maxX));
+                Canvas.SetTop(panel, Math.Clamp(topInset, 0, maxY));
             }
         }
     }
@@ -312,6 +476,135 @@ internal partial class GameOverlayWindow : Window
         var elapsed = now - (_launch.ObservedAtUtc ?? _launch.UpdatedAtUtc);
         if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
         SessionText.Text = FormattableString.Invariant($"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}");
+        var utcNow = now.ToUniversalTime();
+        if (_layout.Timer.Advance(utcNow)) _onTimerCompleted?.Invoke();
+        UpdateTimerDisplay(utcNow);
+    }
+
+    internal void RefreshTimerUi() => UpdateTimerDisplay(DateTimeOffset.UtcNow);
+
+    private void SyncTimerControlsFromState()
+    {
+        _syncingTimerUi = true;
+        try
+        {
+            TimerCountdownMode.IsChecked = _layout.Timer.Mode == GameOverlayTimerMode.Countdown;
+            TimerStopwatchMode.IsChecked = _layout.Timer.Mode == GameOverlayTimerMode.Stopwatch;
+            SyncTimerInputsFromDuration(_layout.Timer.CountdownDuration);
+        }
+        finally { _syncingTimerUi = false; }
+        UpdateTimerDisplay(DateTimeOffset.UtcNow);
+    }
+
+    private void SyncTimerInputsFromDuration(TimeSpan duration)
+    {
+        var totalHours = Math.Min(99, (int)duration.TotalHours);
+        TimerHoursInput.Text = FormattableString.Invariant($"{totalHours:00}");
+        TimerMinutesInput.Text = FormattableString.Invariant($"{duration.Minutes:00}");
+        TimerSecondsInput.Text = FormattableString.Invariant($"{duration.Seconds:00}");
+    }
+
+    private void UpdateTimerDisplay(DateTimeOffset utcNow)
+    {
+        var isCountdown = _layout.Timer.Mode == GameOverlayTimerMode.Countdown;
+        TimerCountdownConfig.Visibility = isCountdown ? Visibility.Visible : Visibility.Collapsed;
+        if (isCountdown)
+        {
+            var remaining = _layout.Timer.GetCountdownRemaining(utcNow);
+            TimerDisplayText.Text = GameOverlayTimerState.FormatCountdown(remaining);
+            var running = _layout.Timer.IsCountdownRunning;
+            TimerHoursInput.IsEnabled = !running;
+            TimerMinutesInput.IsEnabled = !running;
+            TimerSecondsInput.IsEnabled = !running;
+            TimerStartPauseButton.Content = LocalizationService.TranslateKey(running ? "GameOverlayTimerPause" : "GameOverlayTimerStart");
+            TimerStartPauseButton.IsEnabled = running || _layout.Timer.CountdownDuration > TimeSpan.Zero;
+            if (_layout.Timer.IsCountdownCompleted)
+            {
+                TimerStatusText.Text = LocalizationService.TranslateKey("GameOverlayTimerFinished");
+                TimerStatusText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                TimerStatusText.Text = "";
+                TimerStatusText.Visibility = Visibility.Collapsed;
+            }
+        }
+        else
+        {
+            TimerDisplayText.Text = GameOverlayTimerState.FormatElapsed(_layout.Timer.GetStopwatchElapsed(utcNow));
+            var running = _layout.Timer.IsStopwatchRunning;
+            TimerStartPauseButton.Content = LocalizationService.TranslateKey(running ? "GameOverlayTimerPause" : "GameOverlayTimerStart");
+            TimerStartPauseButton.IsEnabled = true;
+            TimerStatusText.Text = "";
+            TimerStatusText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void TimerMode_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_syncingTimerUi) return;
+        _layout.Timer.Mode = ReferenceEquals(sender, TimerStopwatchMode)
+            ? GameOverlayTimerMode.Stopwatch
+            : GameOverlayTimerMode.Countdown;
+        UpdateTimerDisplay(DateTimeOffset.UtcNow);
+    }
+
+    private void TimerPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string raw } || !int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds))
+            return;
+        _layout.Timer.Mode = GameOverlayTimerMode.Countdown;
+        _layout.Timer.SetCountdownDuration(TimeSpan.FromSeconds(seconds));
+        SyncTimerControlsFromState();
+    }
+
+    private void TimerStartPause_Click(object sender, RoutedEventArgs e)
+    {
+        var utcNow = DateTimeOffset.UtcNow;
+        if (_layout.Timer.Mode == GameOverlayTimerMode.Countdown)
+            _layout.Timer.ToggleCountdown(utcNow);
+        else
+            _layout.Timer.ToggleStopwatch(utcNow);
+        UpdateTimerDisplay(utcNow);
+    }
+
+    private void TimerReset_Click(object sender, RoutedEventArgs e)
+    {
+        if (_layout.Timer.Mode == GameOverlayTimerMode.Countdown)
+            _layout.Timer.ResetCountdown();
+        else
+            _layout.Timer.ResetStopwatch();
+        UpdateTimerDisplay(DateTimeOffset.UtcNow);
+    }
+
+    private void TimerInput_PreviewTextInput(object sender, TextCompositionEventArgs e) =>
+        e.Handled = e.Text.Any(ch => ch is < '0' or > '9');
+
+    private void TimerInput_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingTimerUi || _layout.Timer.IsCountdownRunning) return;
+        var hours = ParseTimerField(TimerHoursInput.Text, 99);
+        var minutes = ParseTimerField(TimerMinutesInput.Text, 59);
+        var seconds = ParseTimerField(TimerSecondsInput.Text, 59);
+        _layout.Timer.SetCountdownDuration(new TimeSpan(hours, minutes, seconds));
+        UpdateTimerDisplay(DateTimeOffset.UtcNow);
+    }
+
+    private void TimerInput_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_syncingTimerUi || _layout.Timer.IsCountdownRunning) return;
+        _syncingTimerUi = true;
+        try { SyncTimerInputsFromDuration(_layout.Timer.CountdownDuration); }
+        finally { _syncingTimerUi = false; }
+    }
+
+    private static int ParseTimerField(string text, int max)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return 0;
+        var digits = new string(text.Where(ch => ch is >= '0' and <= '9').ToArray());
+        return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+            ? Math.Clamp(value, 0, max)
+            : 0;
     }
 
     private async Task LoadAchievementsAsync()

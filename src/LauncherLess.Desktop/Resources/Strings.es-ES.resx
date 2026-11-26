@@ -5469,4 +5469,26 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="GameOverlayAchievementsEmpty" xml:space="preserve"><value>No hay logros guardados para esta copia.</value></data>
   <data name="GameOverlayAchievementsCount" xml:space="preserve"><value>Logros guardados · {0} de {1} desbloqueados</value></data>
   <data name="GameOverlayAchievementsError" xml:space="preserve"><value>No se pudieron cargar los logros guardados.</value></data>
+  <data name="GameOverlayTimer" xml:space="preserve"><value>Temporizador</value></data>
+  <data name="GameOverlayTimerCountdown" xml:space="preserve"><value>Cuenta atrás</value></data>
+  <data name="GameOverlayTimerStopwatch" xml:space="preserve"><value>Cronómetro</value></data>
+  <data name="GameOverlayTimerHours" xml:space="preserve"><value>Horas</value></data>
+  <data name="GameOverlayTimerMinutes" xml:space="preserve"><value>Minutos</value></data>
+  <data name="GameOverlayTimerSeconds" xml:space="preserve"><value>Segundos</value></data>
+  <data name="GameOverlayTimerHoursShort" xml:space="preserve"><value>H</value></data>
+  <data name="GameOverlayTimerMinutesShort" xml:space="preserve"><value>Min</value></data>
+  <data name="GameOverlayTimerSecondsShort" xml:space="preserve"><value>Seg</value></data>
+  <data name="GameOverlayTimerStart" xml:space="preserve"><value>Iniciar</value></data>
+  <data name="GameOverlayTimerPause" xml:space="preserve"><value>Pausar</value></data>
+  <data name="GameOverlayTimerReset" xml:space="preserve"><value>Reiniciar</value></data>
+  <data name="GameOverlayTimerFinished" xml:space="preserve"><value>¡Tiempo terminado!</value></data>
+  <data name="GameOverlayTimerPresetMinutes" xml:space="preserve"><value>{0} min</value></data>
+  <data name="GameOverlayTimerPresetHours" xml:space="preserve"><value>{0} h</value></data>
+  <data name="GameOverlaySteamChat" xml:space="preserve"><value>Chats de Steam</value></data>
+  <data name="GameOverlaySteamChatLoading" xml:space="preserve"><value>Abriendo los chats de Steam…</value></data>
+  <data name="GameOverlaySteamChatSignIn" xml:space="preserve"><value>Inicia sesión en Steam desde Ajustes → Conexiones para usar los chats de Steam en el overlay.</value></data>
+  <data name="GameOverlaySteamChatUnavailable" xml:space="preserve"><value>No se pudieron cargar los chats de Steam. Inténtalo de nuevo.</value></data>
+  <data name="GameOverlaySteamChatRetry" xml:space="preserve"><value>Reintentar</value></data>
+  <data name="GameOverlayMinimizeWindows" xml:space="preserve"><value>Minimizar ventanas</value></data>
+  <data name="GameOverlayRestoreWindows" xml:space="preserve"><value>Restaurar ventanas</value></data>
 </root>
