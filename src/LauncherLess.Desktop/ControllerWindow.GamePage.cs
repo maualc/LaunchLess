@@ -88,7 +88,7 @@ public sealed partial class ControllerWindow
 
         page.Children.Add(BuildGameHero(game, actionCopies, selectedCopy, generation, Current, cancellation.Token));
         AddGameScreenshotsBand(page, game, Current, cancellation.Token);
-        AddGameProgressBand(page, game);
+        AddGameAchievementsBand(page, game);
         AddGameNewsBand(page, game, Current, cancellation.Token);
         AddGameSimilarLibraryBand(page, game);
         AddGameSimilarOffersBand(page, game, Current, cancellation.Token);

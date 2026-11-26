@@ -251,9 +251,10 @@ public sealed partial class ControllerWindow : Window
         DockPanel.SetDock(_utilities, Dock.Right); headerLayout.Children.Add(_utilities);
         _achievementBackButton = Button("Volver", Back);
         _achievementBackButton.Tag = "achievement-back";
-        _achievementBackButton.MinWidth = 190;
+        _achievementBackButton.MinWidth = 88;
         _achievementBackButton.MinHeight = 0;
         _achievementBackButton.Height = 48;
+        _achievementBackButton.Padding = new Thickness(14, 0, 14, 0);
         _achievementBackButton.Margin = new Thickness(0, 0, 12, 12);
         _achievementBackButton.VerticalAlignment = VerticalAlignment.Top;
         _achievementBackButton.Visibility = Visibility.Collapsed;
@@ -1080,12 +1081,6 @@ public sealed partial class ControllerWindow : Window
         }
         if (_detail is not null)
         {
-            if (_achievementPage)
-            {
-                _background.Source = null;
-                _previewArtworkCandidates = [];
-                _previewArtworkCandidateIndex = -1;
-            }
             _background.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : .84;
             _scrim.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : .62;
             UpdateAmbientBackground();

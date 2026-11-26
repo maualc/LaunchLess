@@ -69,13 +69,19 @@ public sealed partial class ControllerWindow
         return ready;
     }
 
-    private void PreviewGame(Game game)
+    private Game WithCachedPreviewArtwork(Game game)
     {
-        ++_previewRequest;
         if (game.MediaSteamAppId is null && _homeMediaSteamIds.TryGetValue(game.Id, out var mediaId))
             game = game with { MediaSteamAppId = mediaId };
         if (_homePromotionalBackgrounds.TryGetValue(game.Id, out var promotionalBackground) && game.PromotionalBackgroundPath != promotionalBackground)
             game = game with { PromotionalBackgroundPath = promotionalBackground };
+        return game;
+    }
+
+    private void PreviewGame(Game game)
+    {
+        ++_previewRequest;
+        game = WithCachedPreviewArtwork(game);
         _focusedGame = game.Id;
         var home = ShowingHome;
         if (home)
@@ -741,6 +747,8 @@ public sealed partial class ControllerWindow
     private GameCopy? ChoosePlayCopy(Game game)
     {
         var copies = GetGameActionCopies(game);
+        var steamCopies = copies.Where(copy => copy.Store == "Steam").ToArray();
+        if (steamCopies.Length > 0) copies = steamCopies;
         var compatibleIds = game.Copies.Select(copy => copy.Id).ToHashSet();
         return copies.FirstOrDefault(copy => compatibleIds.Contains(copy.Id) && copy.IsInstalled)
             ?? copies.FirstOrDefault(copy => compatibleIds.Contains(copy.Id))
@@ -1116,6 +1124,8 @@ public sealed partial class ControllerWindow
         _achievementSurface.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _achievementSurface.Visibility = Visibility.Visible;
         var game = _detail!;
+        if (_previewGame?.Id != game.Id) _background.Source = null;
+        ApplyPreviewArtwork(WithCachedPreviewArtwork(game));
         _vm.SelectedGame = game;
         var available = game.SourceCopies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
         var chosen = available.FirstOrDefault(copy => copy.Id == _achievementCopyId)

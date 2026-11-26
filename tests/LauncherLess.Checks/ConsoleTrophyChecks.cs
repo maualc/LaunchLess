@@ -224,10 +224,17 @@ internal static partial class Program
             var titleEncoder = new PngBitmapEncoder(); titleEncoder.Frames.Add(BitmapFrame.Create(titleBitmap));
             var titlePath = Path.Combine(library.Root, "fixture-logo.png");
             using (var titleFile = File.Create(titlePath)) titleEncoder.Save(titleFile);
+            var wallpaperPath = Path.Combine(library.Root, "fixture-wallpaper.png");
+            WriteSolidPng(wallpaperPath, 640, 360, 24, 82, 168);
             var detail = (Game)typeof(ControllerWindow).GetField("_detail", flags)!.GetValue(window)!;
-            typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, detail with { MetadataLogoPath = titlePath });
+            typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window,
+                detail with { MetadataLogoPath = titlePath, MetadataBackgroundPath = wallpaperPath });
+            typeof(ControllerWindow).GetField("_ambientMode", flags)!.SetValue(window, "solid");
             Call("RenderGameAchievements");
             await Task.Delay(500); window.UpdateLayout(); Capture("game-achievements-1920");
+            var wallpaper = HomeRailField<Image>(window, "_background");
+            Check(wallpaper.IsVisible && wallpaper.Source is BitmapImage bitmap && bitmap.UriSource.LocalPath == wallpaperPath,
+                "Game achievements display the selected game's wallpaper over the general Console background");
             var titleHost = Find<Grid>().Single(grid => Equals(grid.Tag, "achievement-game-title"));
             Check(titleHost.Children.OfType<Image>().Single().IsVisible
                 && titleHost.Children.OfType<TextBlock>().Single().Visibility == Visibility.Collapsed,
@@ -246,7 +253,7 @@ internal static partial class Program
             var backBounds = backButton.TransformToAncestor(header).TransformBounds(new Rect(backButton.RenderSize));
             var menuBounds = menu.TransformToAncestor(header).TransformBounds(new Rect(menu.RenderSize));
             Check(backButton.IsVisible && backBounds.Left < menuBounds.Left && Math.Abs(backBounds.Top - menuBounds.Top) < 1
-                && backBounds.Width < 300 && Math.Abs(backBounds.Height - menuBounds.Height) < 1,
+                && backBounds.Width is >= 88 and <= 110 && Math.Abs(backBounds.Height - menuBounds.Height) < 1,
                 "The compact back button shares the top row with the sidebar menu");
             Check(!((Panel)titleHost.Parent).Children.OfType<Button>().Any(),
                 "The achievements content starts with the title without allocating a back-button row");

@@ -26,7 +26,7 @@ public sealed partial class ControllerWindow
     private const string FriendsFilterTag = "friends-filter";
     private const string FriendsRefreshTag = "friends-refresh";
     private const string FriendNicknameKeyboardTag = "friend-nickname-keyboard";
-    private const int FriendsPanelCards = 8;
+    private const int FriendsPanelCards = 4;
     private TextBlock? _friendsTileBadge;
     private string _friendsPageSignature = "";
     private string _friendsSearch = "";

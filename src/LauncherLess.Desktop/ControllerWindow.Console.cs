@@ -218,10 +218,10 @@ public sealed partial class ControllerWindow
             return;
         }
         var home = _screen == "Inicio" && _detail is null;
-        var gamePage = GamePageActive && _background.Source is not null;
+        var gameDetail = _detail is not null && _background.Source is not null;
         // the pages of the Home panels (Activity, Surprise me, News) show the picture of what they are about
         var tilePage = (IsHomeTileScreen(_screen) || _screen == "Capturas") && _detail is null && _background.Source is not null;
-        var mode = home ? _homeBackgroundMode : gamePage || tilePage ? "game" : _ambientMode;
+        var mode = home ? _homeBackgroundMode : gameDetail || tilePage ? "game" : _ambientMode;
         var offerDetail = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail;
         if (offerDetail && mode == "game") mode = "ambient";
         var showingGameArtwork = (_detail is not null || (home && _focusedGame.HasValue) || tilePage)
@@ -229,7 +229,7 @@ public sealed partial class ControllerWindow
         var showingLocalArtwork = mode == "local" && _localBackground.Source is not null;
         var coveredByBrowser = _screen is "Navegador" or "Tiendas" or "Ofertas";
         var showArtwork = !coveredByBrowser && showingGameArtwork;
-        _gamePageScrim.Visibility = showArtwork && GamePageActive ? Visibility.Visible : Visibility.Collapsed;
+        _gamePageScrim.Visibility = showArtwork && gameDetail ? Visibility.Visible : Visibility.Collapsed;
         _background.Visibility = showArtwork ? Visibility.Visible : Visibility.Collapsed;
         if (!showArtwork)
         {
@@ -243,7 +243,7 @@ public sealed partial class ControllerWindow
         {
             // a screenshot is busy: behind the grid of Captures it only glows
             _background.Opacity = _detail is not null ? .96 : _screen == "Capturas" ? _captureHeroOpacity : 1;
-            _scrim.Opacity = ApplyBackgroundShading(GamePageActive ? .55 : _detail is not null ? .42 : 1);
+            _scrim.Opacity = ApplyBackgroundShading(gameDetail ? .55 : 1);
             _artworkScrim.Opacity = _previewArtworkPresentation.Scrim;
         }
         var showLocalArtwork = !coveredByBrowser && !showArtwork && showingLocalArtwork;
