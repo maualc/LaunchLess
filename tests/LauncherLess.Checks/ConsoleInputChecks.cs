@@ -104,6 +104,65 @@ internal static partial class Program
             "Retroceso y RePág/AvPág son de un cuadro de texto o una página web que tenga el foco");
     }
 
+    private static void CheckOnScreenKeyboardInput(ControllerWindow window)
+    {
+        var source = PresentationSource.FromVisual(window)!;
+        KeyEventArgs KeyPress(Key key) => new(Keyboard.PrimaryDevice, source, Environment.TickCount, key)
+            { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        static void Type(FrameworkElement target, string text) =>
+            target.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, target, text))
+                { RoutedEvent = TextCompositionManager.PreviewTextInputEvent });
+        static ConsoleSearchOverlay.SearchTile FindKey(FrameworkElement keyboard, string label) =>
+            ControllerDescendants(keyboard).OfType<ConsoleSearchOverlay.SearchTile>()
+                .Single(key => System.Windows.Automation.AutomationProperties.GetName(key) == label);
+        static void ClickKey(ConsoleSearchOverlay.SearchTile tile) =>
+            tile.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+
+        const string typedQuery = "hello";
+        string? openedQuery = null;
+        typeof(ControllerWindow).GetMethod("OpenConsoleSearch", InputFlags)!.Invoke(window, [new ConsoleSearchOptions
+        {
+            Find = query => [new ConsoleSearchHit(query, 60, 60, () => new TextBlock(), () => openedQuery = query)]
+        }]);
+        var search = HomeRailField<ConsoleSearchOverlay>(window, "_searchOverlay");
+        search.RaiseEvent(KeyPress(Key.Right));
+        search.RaiseEvent(KeyPress(Key.Enter));
+        ClickKey(FindKey(search, "e"));
+        Check(search.Query == "we", "Intro escribe la tecla seleccionada y el ratón escribe la tecla pulsada en la búsqueda");
+        Type(search, typedQuery);
+        search.RaiseEvent(KeyPress(Key.Enter));
+        Check(openedQuery == "we" + typedQuery, "Intro abre el resultado de todo el texto recién escrito con el teclado físico");
+        typeof(ControllerWindow).GetMethod("Dismiss", InputFlags)!.Invoke(window, null);
+
+        var keyboard = new ConsoleVirtualKeyboard();
+        keyboard.Open("Search", "Go", playStation: false);
+        var text = "";
+        var submitted = 0;
+        keyboard.TextEntered += value => text += value;
+        keyboard.SubmitRequested += () => submitted++;
+        keyboard.HandleNavigationKey(KeyPress(Key.Right));
+        keyboard.HandleNavigationKey(KeyPress(Key.Enter));
+        var clickedKey = FindKey(keyboard, "e");
+        keyboard.ShowBadges = false;
+        Check(ReferenceEquals(clickedKey, FindKey(keyboard, "e")), "Cambiar al ratón conserva las teclas que reciben el clic");
+        ClickKey(clickedKey);
+        keyboard.HandleNavigationKey(KeyPress(Key.Enter));
+        Check(text == "wee", "Intro vuelve a escribir la tecla que seleccionó el ratón");
+        var address = new TextBox();
+        keyboard.TrackPhysicalTyping(address);
+        Type(address, "m");
+        keyboard.HandleNavigationKey(KeyPress(Key.Enter));
+        Check(submitted == 1 && text == "wee", "Al escribir en la barra de direcciones, Intro envía la búsqueda");
+        keyboard.HandleNavigationKey(KeyPress(Key.Left));
+        keyboard.HandleNavigationKey(KeyPress(Key.Enter));
+        Check(submitted == 1 && text == "weew", "Las flechas vuelven a activar la entrada con las teclas en pantalla");
+        keyboard.UsePhysicalTyping();
+        var pageEnter = KeyPress(Key.Enter);
+        Check(!keyboard.HandleNavigationKey(pageEnter, submitInHost: false) && !pageEnter.Handled && submitted == 1,
+            "Si se escribe en una página web, Intro llega al campo web");
+    }
+
     private static async Task CheckConsoleInputWindowAsync()
     {
         LocalizationService.SetLanguage("en-US");
@@ -156,6 +215,7 @@ internal static partial class Program
             }
             Button HomeCover() => HomeRailField<List<Button>>(window, "_covers").First(cover => cover.IsEnabled && cover.IsVisible);
             Check(Screen() == "Inicio", "Console abre en Inicio");
+            CheckOnScreenKeyboardInput(window);
             var trailerVisibility = typeof(ControllerWindow).GetMethod("HomeTrailerPreviewVisibilityChanged", InputFlags)!;
             var trailerFocus = HomeCover();
             trailerFocus.Focus();

@@ -624,13 +624,8 @@ public sealed partial class ControllerWindow
         switch (e.Key)
         {
             case Key.Escape: Dismiss(); e.Handled = true; return true;
-            case Key.Back: EraseFriendNickname(); e.Handled = true; return true;
-            case Key.Enter: SubmitFriendNickname(); e.Handled = true; return true;
-            case Key.Up or Key.Down or Key.Left or Key.Right:
-                var action = e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, Key.Left => ControllerAction.Left, _ => ControllerAction.Right };
-                if (keyboard.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search))) { e.Handled = true; return true; }
-                return false;
-            default: return false;
+            case Key.Back: keyboard.UsePhysicalTyping(); EraseFriendNickname(); e.Handled = true; return true;
+            default: return keyboard.HandleNavigationKey(e);
         }
     }
 }

@@ -84,7 +84,8 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         SetRow(navigation, 0); Children.Add(navigation);
         AutomationProperties.SetName(_address, LocalizationService.Translate("Dirección de la tienda"));
         _address.KeyDown += (_, e) => { if (e.Key == Key.Enter) { NavigateAddress(); e.Handled = true; } };
-        _addressBar.EditingStarted += () => { if (_controller && !KeyboardVisible) ShowKeyboard(true); };
+        _keyboard.TrackPhysicalTyping(_address);
+        _addressBar.EditingStarted += () => { if (_controller) ShowKeyboard(true); };
         _viewport.SizeChanged += (_, _) => UpdateKeyboardWidth();
         SetRow(_viewport, 1); Children.Add(_viewport);
         _pointerLayer.Children.Add(_pointerShape); SetRowSpan(_pointerLayer, 3); SetZIndex(_pointerLayer, 50); Children.Add(_pointerLayer);
@@ -331,6 +332,10 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         host.TextFieldFocusChanged += textFieldFocused =>
         {
             if (_controller && _current == host && !_toolbar && textFieldFocused) ShowKeyboard(false);
+        };
+        host.TextFieldTyping += () =>
+        {
+            if (_current == host && KeyboardVisible && !_addressTyping) _keyboard.UsePhysicalTyping();
         };
         return host;
     }
@@ -618,6 +623,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     }
     private void OnKey(object sender, KeyEventArgs e)
     {
+        if (KeyboardVisible && _keyboard.HandleNavigationKey(e, submitInHost: _addressTyping)) return;
         if (e.Key == Key.Escape) { Back(); e.Handled = true; }
         else if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control) { _address.Focus(); if (_controller) _addressBar.BeginEditing(); else _address.SelectAll(); e.Handled = true; }
         else if (e.Key == Key.F5) { if (Core is { } core && _current?.Failed != true) core.Reload(); else Run(RecoverAsync); e.Handled = true; }

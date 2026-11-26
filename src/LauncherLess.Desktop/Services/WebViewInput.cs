@@ -20,12 +20,27 @@ public static class WebViewInput
                 return element.isContentEditable
                     && (element.contentEditable === 'true' || element.contentEditable === 'plaintext-only');
             };
+            const post = message => {
+                try { chrome.webview.postMessage(JSON.stringify(message)); } catch {}
+            };
             const report = focused => {
                 if (focused === wasFocused) return;
                 wasFocused = focused;
-                try { chrome.webview.postMessage(JSON.stringify({ type: 'textFieldFocus', value: focused })); } catch {}
+                post({ type: 'textFieldFocus', value: focused });
             };
             const probe = () => report(document.hasFocus() && isTextField(document.activeElement));
+            const reportTyping = event => {
+                if (event.isTrusted && document.hasFocus() && isTextField(document.activeElement))
+                    post({ type: 'textFieldTyping' });
+            };
+            document.addEventListener('keydown', event => {
+                // Unicode input sent by the virtual keyboard has no physical key code.
+                if (event.key.length === 1 && event.code && event.code !== 'Unidentified' &&
+                    !event.metaKey && ((!event.ctrlKey && !event.altKey) || event.getModifierState('AltGraph')))
+                    reportTyping(event);
+            }, true);
+            document.addEventListener('compositionend', reportTyping, true);
+            document.addEventListener('paste', reportTyping, true);
             document.addEventListener('focusin', probe, true);
             document.addEventListener('focusout', () => setTimeout(probe, 0), true);
             window.addEventListener('blur', () => report(false));

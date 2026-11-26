@@ -125,20 +125,22 @@ public sealed partial class ControllerWindow
         PreviewTextInput += (_, e) =>
         {
             if (string.IsNullOrEmpty(e.Text)) return;
-            if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag })
+            if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag } newsKeyboard)
             {
+                newsKeyboard.UsePhysicalTyping();
                 TypeNewsAddress(e.Text);
                 e.Handled = true;
                 return;
             }
-            if (_modal is ConsoleVirtualKeyboard { Tag: FriendNicknameKeyboardTag })
+            if (_modal is ConsoleVirtualKeyboard { Tag: FriendNicknameKeyboardTag } nicknameKeyboard)
             {
+                nicknameKeyboard.UsePhysicalTyping();
                 TypeFriendNickname(e.Text);
                 e.Handled = true;
                 return;
             }
             if (!_searchOpen || _searchOverlay is not { } overlay) return;
-            overlay.Type(e.Text); e.Handled = true;
+            overlay.TypeFromKeyboard(e.Text); e.Handled = true;
         };
         _root.PreviewMouseDown += (_, e) =>
         {
