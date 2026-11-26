@@ -383,5 +383,566 @@ internal static partial class Program
             gameWindow.Close();
             model.Dispose();
         }
+
+        await CheckControllerGameOverlayAsync();
+        await CheckDesktopControllerOverlayCoexistenceAsync();
+    }
+
+    private static async Task CheckControllerGameOverlayAsync()
+    {
+        var nodes = new List<OverlaySpatialNode>
+        {
+            new("OverviewPanel", new Rect(0, 0, 300, 200)),
+            new("AchievementsPanel", new Rect(0, 212, 340, 330)),
+            new("BrowserPanel", new Rect(360, 0, 800, 570)),
+            new("AudioPanel", new Rect(570, 582, 380, 255)),
+            new("FriendsPanel", new Rect(1500, 126, 285, 420))
+        };
+        Check(GameOverlaySpatialNavigation.FindNext(nodes[0].Bounds, nodes.Skip(1).ToList(), ControllerAction.Down) == "AchievementsPanel"
+            && GameOverlaySpatialNavigation.FindNext(nodes[0].Bounds, nodes.Skip(1).ToList(), ControllerAction.Right) == "BrowserPanel"
+            && GameOverlaySpatialNavigation.FindNext(nodes[2].Bounds, nodes.Where(n => n.Id != "BrowserPanel").ToList(), ControllerAction.Down) == "AudioPanel"
+            && GameOverlaySpatialNavigation.FindNext(nodes[2].Bounds, nodes.Where(n => n.Id != "BrowserPanel").ToList(), ControllerAction.Right) == "FriendsPanel"
+            && GameOverlaySpatialNavigation.FindNext(nodes[4].Bounds, nodes.Where(n => n.Id != "FriendsPanel").ToList(), ControllerAction.Left) == "BrowserPanel"
+            && GameOverlaySpatialNavigation.FindFromRail(50, nodes) == "OverviewPanel",
+            "2D spatial navigation picks contiguous panels left, right, up, down, and from the left rail");
+
+        var terminateCount = 0;
+        var minimizedWindows = new List<nint>();
+        var restoredTargets = new List<nint>();
+        var steamSuppressor = new SteamOverlaySuppressor
+        {
+            RunSynchronouslyForTesting = true,
+            TerminateOverlayProcesses = () => terminateCount++,
+            MinimizeWindow = hwnd => minimizedWindows.Add(hwnd),
+            ReadWindowProcessName = hwnd => hwnd == new nint(0x57EA) ? "steamwebhelper" : hwnd == new nint(0x57EB) ? "steam" : "notepad"
+        };
+        steamSuppressor.NotifyGamepadActiveOnGame(100, new nint(0x1000));
+        steamSuppressor.NotifyGamepadActiveOnGame(500, new nint(0x1000));
+        Check(terminateCount == 1 && !steamSuppressor.IsActive(500),
+            "Proactive gamepad presence on a game terminates Steam overlay UI without activating Steam client window minimization");
+        steamSuppressor.NotifyGuidePressed(1000, new nint(0x1000));
+        Check(terminateCount == 2 && steamSuppressor.IsActive(1000),
+            "Pressing PS/Xbox Guide activates Steam overlay suppression and terminates GameOverlayUI");
+        var interceptedOverlay = steamSuppressor.Tick(1050, new nint(0x57EA), new nint(0x2000), restoredTargets.Add);
+        var ignoredOther = steamSuppressor.Tick(1060, new nint(0x9999), new nint(0x2000), restoredTargets.Add);
+        steamSuppressor.NotifyGuideReleased(1100);
+        var interceptedAfterClose = steamSuppressor.Tick(1200, new nint(0x57EB), 0, restoredTargets.Add);
+        Check(interceptedOverlay && !ignoredOther && interceptedAfterClose
+            && minimizedWindows.SequenceEqual([new nint(0x57EA), new nint(0x57EB)])
+            && restoredTargets.SequenceEqual([new nint(0x2000), new nint(0x1000)])
+            && !steamSuppressor.IsActive(3500),
+            "Steam overlay suppressor minimizes Steam focus grabs, restores focus to overlay or game, ignores other apps, and expires after release");
+
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        using var friendHttp = new HttpClient();
+        using var friends = new FriendsService(library.Store, [], new FriendAvatarCache(Path.Combine(library.Root, "Avatars"), friendHttp));
+        await friends.StartAsync();
+        using var steam = new SteamWebApiClient();
+        var model = new MainViewModel(library.Store, new GameLaunchService(library.Store),
+            new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
+        var gameWindow = new Window
+        {
+            Left = -10000, Top = -10000, Width = 1920, Height = 1080,
+            ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize
+        };
+        gameWindow.Show();
+        var now = DateTimeOffset.UtcNow;
+        var launch = new GameLaunchSnapshot("controller-fixture", 1, 1, "fixture", "Controller Overlay Fixture", GameLaunchState.Running,
+            now, Process: new GameProcessEvidence(Environment.ProcessId, 0, "", new WindowInteropHelper(gameWindow).Handle, false))
+        {
+            ObservedAtUtc = now.AddSeconds(-40)
+        };
+        var game = new Game(1, launch.GameTitle, "Windows", "", "", "", null, "", false, false, 1200, now, "",
+            [new GameCopy(1, 1, "Steam", "controller-fixture", "", "", "", 1200, now)]);
+        var layout = new GameOverlayLayout();
+        var mixer = new FakeOverlayAudioMixer(gameVolume: 0.70f, systemVolume: 0.80f);
+        var normalCloseCalls = 0;
+        var forceCloseCalls = 0;
+        var returnedCount = 0;
+        var overlay = new GameOverlayWindow(launch, game, GameOverlayShortcut.Default, layout, friends,
+            model.ReadOverlayAchievementsAsync,
+            () => new DesktopBrowserView(library.DatabasePath, inGameOverlay: true) { DeferWebViewInitializationForTesting = true },
+            () => new GameOverlaySteamChatView(model.GetSteamChatSessionAsync, model.GetSteamFriendChatProfileIdsAsync)
+            {
+                DeferWebViewInitializationForTesting = true
+            },
+            () => returnedCount++,
+            presentationMode: GameOverlayPresentationMode.Controller,
+            playStationController: true,
+            audioMixer: mixer,
+            requestNormalClose: _ =>
+            {
+                normalCloseCalls++;
+                return Task.FromResult(GameCloseResult.StillRunning);
+            },
+            forceClose: () =>
+            {
+                forceCloseCalls++;
+                return GameCloseResult.Closed;
+            })
+        {
+            DisableAnimationsForTesting = true
+        };
+        try
+        {
+            overlay.FitToGame();
+            overlay.Show();
+            overlay.FitToGame(force: true);
+            overlay.UpdateLayout();
+
+            var railOrigin = overlay.ControllerRail.TranslatePoint(new Point(0, 0), overlay);
+            var railCenterY = railOrigin.Y + overlay.ControllerRail.ActualHeight / 2;
+            Check(overlay.PresentationMode == GameOverlayPresentationMode.Controller
+                && overlay.ControllerRail.Visibility == Visibility.Visible
+                && overlay.ControllerRail.VerticalAlignment == VerticalAlignment.Center
+                && Math.Abs(railCenterY - overlay.ActualHeight / 2) <= 4
+                && overlay.ControllerTopRightCard.Visibility == Visibility.Visible
+                && overlay.DesktopHeader.Visibility == Visibility.Collapsed
+                && overlay.CategoryDock.Visibility == Visibility.Collapsed
+                && overlay.ControllerRailCount == 9
+                && overlay.ControllerGuideText.Text == "PS",
+                "Controller overlay hides desktop chrome and renders the vertically centered left icon rail and top-right PlayStation status card");
+
+            overlay.SetControllerFamily(false);
+            Check(overlay.ControllerGuideText.Text == "Xbox",
+                "Controller overlay adapts its guide badge to Xbox when an Xbox controller is active");
+            overlay.SetControllerFamily(true);
+
+            Check(overlay.FocusScope == OverlayFocusScope.Rail
+                && overlay.GetControllerRailTargetWidth(0) > 180
+                && overlay.GetControllerRailTargetWidth(1) < 60,
+                "The focused left-rail icon expands horizontally to reveal its label while inactive icons stay compact");
+
+            Check(GameOverlayController.NativeInputStructSize == (IntPtr.Size == 8 ? 40 : 28),
+                "Win32 INPUT struct matches the native ABI size for foreground activation fallback");
+
+            var router = new OverlayGamepadInputRouter();
+            // Simulate opening the overlay while Confirm is still held and Right stick has resting drift (> 6000)
+            router.Dispatch(overlay, new ControllerSample([ControllerAction.Confirm], 0, 0, 9000, 0, 0, 0), 100);
+            router.Dispatch(overlay, new ControllerSample([ControllerAction.Confirm], 0, 0, 9000, 0, 0, 0), 120);
+            Check(overlay.OverviewPanel.IsVisible && overlay.SelectedRailIndex == 0,
+                "Buttons already held when the overlay opens are suppressed until released");
+            router.Dispatch(overlay, new ControllerSample([ControllerAction.Down], 0, 0, 9000, 0, 0, 0), 140);
+            Check(overlay.SelectedRailIndex == 1
+                && overlay.GetControllerRailTargetWidth(1) > 180
+                && overlay.GetControllerRailTargetWidth(0) < 60,
+                "Moving down the left rail works immediately even with resting stick drift, collapsing the previous tile and expanding the selected tile");
+            router.Dispatch(overlay, new ControllerSample([ControllerAction.Confirm], 0, 0, 9000, 0, 0, 0), 160); // open Achievements
+            overlay.HandleControllerAction(ControllerAction.Down); // Timer (2)
+            overlay.HandleControllerAction(ControllerAction.Down); // Friends (3)
+            overlay.HandleControllerAction(ControllerAction.Confirm); // open Friends
+            overlay.HandleControllerAction(ControllerAction.Down); // SteamChat (4)
+            overlay.HandleControllerAction(ControllerAction.Down); // Browser (5)
+            overlay.HandleControllerAction(ControllerAction.Down); // Audio (6)
+            overlay.HandleControllerAction(ControllerAction.Confirm); // open Audio
+            overlay.UpdateLayout();
+
+            Check(overlay.AchievementsPanel.IsVisible && overlay.FriendsPanel.IsVisible && overlay.AudioPanel.IsVisible
+                && Canvas.GetTop(overlay.FriendsPanel) >= 100,
+                "Opening sections from the controller rail shows Achievements, Friends (below top-right card), and Audio");
+
+            // Jump from rail into spatial panel selection (AchievementsPanel is adjacent to the Audio rail slot)
+            overlay.HandleControllerAction(ControllerAction.Right);
+            Check(overlay.FocusScope == OverlayFocusScope.PanelSelect
+                && ReferenceEquals(overlay.SelectedPanel, overlay.AchievementsPanel)
+                && OverlayPanelFocus.GetState(overlay.SelectedPanel) == OverlayPanelFocusState.Selected,
+                "Pressing Right from the left rail selects the adjacent panel frame before entering its content");
+
+            // Navigate spatially Up -> Overview, Down -> Achievements, Down -> AudioPanel
+            overlay.HandleControllerAction(ControllerAction.Up);
+            Check(ReferenceEquals(overlay.SelectedPanel, overlay.OverviewPanel),
+                "Up moves spatially from Achievements to Overview");
+            overlay.HandleControllerAction(ControllerAction.Down);
+            Check(ReferenceEquals(overlay.SelectedPanel, overlay.AchievementsPanel),
+                "Down moves spatially back from Overview to Achievements");
+            overlay.HandleControllerAction(ControllerAction.Down);
+            Check(ReferenceEquals(overlay.SelectedPanel, overlay.AudioPanel) && overlay.FocusScope == OverlayFocusScope.PanelSelect,
+                "Down moves spatially from Achievements to the Audio mixer panel");
+
+            // Enter AudioPanel (Level 2) and adjust both Game and PC audio
+            overlay.HandleControllerAction(ControllerAction.Confirm);
+            Check(overlay.FocusScope == OverlayFocusScope.PanelContent
+                && OverlayPanelFocus.GetState(overlay.AudioPanel) == OverlayPanelFocusState.Active
+                && overlay.AudioRowIndex == 0,
+                "Confirm enters the selected panel so the controller operates its inner controls");
+
+            overlay.HandleControllerAction(ControllerAction.Left);
+            Check(Math.Abs(mixer.GameVolume - 0.65f) < 0.01f && overlay.AudioGamePercentText.Text == "65%",
+                "Left decreases the running game's audio volume by 5%");
+            overlay.HandleControllerAction(ControllerAction.Confirm);
+            Check(mixer.GameMuted, "Confirm toggles mute on the game audio channel");
+            overlay.HandleControllerAction(ControllerAction.Right);
+            Check(!mixer.GameMuted && Math.Abs(mixer.GameVolume - 0.70f) < 0.01f,
+                "Increasing volume unmutes and raises the game audio channel");
+
+            overlay.HandleControllerAction(ControllerAction.Down);
+            Check(overlay.AudioRowIndex == 1, "Down moves to the PC master audio row inside the mixer");
+            overlay.HandleControllerAction(ControllerAction.Left);
+            overlay.HandleControllerAction(ControllerAction.Confirm);
+            Check(Math.Abs(mixer.SystemVolume - 0.75f) < 0.01f && mixer.SystemMuted && overlay.AudioSystemPercentText.Text == "75%",
+                "Controller controls adjust and mute the PC master audio channel");
+
+            // Back exits PanelContent -> PanelSelect (does NOT close overlay yet)
+            overlay.HandleControllerAction(ControllerAction.Back);
+            Check(overlay.FocusScope == OverlayFocusScope.PanelSelect && returnedCount == 0
+                && OverlayPanelFocus.GetState(overlay.AudioPanel) == OverlayPanelFocusState.Selected,
+                "Pressing Back inside a panel exits to panel selection so the player can switch panels");
+
+            // Switch to another contiguous panel (Right -> FriendsPanel), then Back closes overlay
+            overlay.HandleControllerAction(ControllerAction.Right);
+            Check(ReferenceEquals(overlay.SelectedPanel, overlay.FriendsPanel),
+                "After exiting a panel with Back, D-pad moves to the adjacent Friends panel");
+            overlay.HandleControllerAction(ControllerAction.Back);
+            Check(returnedCount == 1,
+                "Pressing Back while selecting a panel closes the overlay and returns to the game");
+
+            // Return to rail and test Close Game confirmation flow
+            overlay.HandleControllerAction(ControllerAction.Left);
+            overlay.HandleControllerAction(ControllerAction.Left);
+            overlay.HandleControllerAction(ControllerAction.Left);
+            Check(overlay.FocusScope == OverlayFocusScope.Rail,
+                "Moving Left past the leftmost panel returns focus smoothly to the left rail");
+
+            // Test compact console virtual keyboard in Browser and Steam Chat
+            var typedWebText = new List<string>();
+            var sentWebKeys = new List<ushort>();
+            overlay.SendWebTextForTesting = text => typedWebText.Add(text);
+            overlay.SendWebKeyForTesting = (key, _, _) => sentWebKeys.Add(key);
+
+            overlay.BrowserCategory.IsChecked = true;
+            overlay.SteamChatCategory.IsChecked = true;
+            overlay.UpdateLayout();
+            var controllerBrowser = (DesktopBrowserView)overlay.BrowserPanel.Content;
+            var controllerSteamChat = (GameOverlaySteamChatView)overlay.SteamChatPanel.Content;
+            await WaitUntilAsync(() => Task.FromResult(controllerBrowser.TabCount == 1), TimeSpan.FromSeconds(5));
+
+            // 1) Browser address bar focus opens compact virtual keyboard, types, backspaces, and navigates
+            controllerBrowser.FocusAddressBarForVirtualKeyboard();
+            overlay.UpdateLayout();
+            Check(overlay.IsVirtualKeyboardVisible
+                && overlay.ActiveKeyboardTarget == OverlayKeyboardTarget.BrowserAddress
+                && overlay.ControllerPointerCanvas.Visibility == Visibility.Collapsed
+                && overlay.VirtualKeyboard is { MaxWidth: <= 480 }
+                && overlay.FocusScope == OverlayFocusScope.PanelContent
+                && ReferenceEquals(overlay.SelectedPanel, overlay.BrowserPanel),
+                "Focusing the browser address bar opens the compact console virtual keyboard and hides the virtual cursor");
+            controllerBrowser.ClearAddressText();
+            overlay.HandleControllerAction(ControllerAction.Confirm); // 'q'
+            overlay.HandleControllerAction(ControllerAction.Right);   // 'w'
+            overlay.HandleControllerAction(ControllerAction.Confirm); // 'w'
+            overlay.HandleControllerAction(ControllerAction.Context); // backspace -> 'q'
+            Check(controllerBrowser.AddressText == "q",
+                "Controller actions type and erase characters in the browser address bar through the compact virtual keyboard");
+            overlay.HandleControllerAction(ControllerAction.Menu); // submit
+            Check(!overlay.IsVirtualKeyboardVisible
+                && controllerBrowser.ActiveTabUrl == "https://www.google.com/search?q=q"
+                && overlay.ControllerPointerCanvas.Visibility == Visibility.Visible,
+                "Submitting the address bar navigates, closes the compact keyboard, and restores the virtual cursor");
+
+            // 2) Clicking a web text field inside Browser opens compact virtual keyboard and routes stick navigation to keys
+            controllerBrowser.NotifyWebTextFieldFocusForTesting(true);
+            overlay.UpdateLayout();
+            Check(overlay.IsVirtualKeyboardVisible && overlay.ActiveKeyboardTarget == OverlayKeyboardTarget.BrowserPage,
+                "Clicking a text field inside the overlay browser opens the compact virtual keyboard for the page");
+            var keyboardRouter = new OverlayGamepadInputRouter();
+            keyboardRouter.Dispatch(overlay, ControllerSample.Empty, 100);
+            // Move right with left stick deflected (> 6000) to verify stick directions navigate the keyboard rather than the cursor
+            keyboardRouter.Dispatch(overlay, new ControllerSample([ControllerAction.Right], 25000, 0, 0, 0, 0, 0), 120);
+            keyboardRouter.Dispatch(overlay, new ControllerSample([ControllerAction.Confirm], 0, 0, 0, 0, 0, 0), 140);
+            keyboardRouter.Dispatch(overlay, new ControllerSample([ControllerAction.Menu], 0, 0, 0, 0, 0, 0), 160);
+            Check(typedWebText.SequenceEqual(["w"]) && sentWebKeys.Contains((ushort)0x0D) && !overlay.IsVirtualKeyboardVisible,
+                "Stick directions navigate the compact virtual keyboard in web panels and Menu submits Enter to the page");
+
+            // 3) Clicking a text field inside Steam Chat opens compact virtual keyboard and Back closes only the keyboard
+            typedWebText.Clear();
+            sentWebKeys.Clear();
+            controllerSteamChat.NotifyWebTextFieldFocusForTesting(true);
+            overlay.UpdateLayout();
+            Check(overlay.IsVirtualKeyboardVisible
+                && overlay.ActiveKeyboardTarget == OverlayKeyboardTarget.SteamChat
+                && ReferenceEquals(overlay.SelectedPanel, overlay.SteamChatPanel)
+                && overlay.ControllerPointerCanvas.Visibility == Visibility.Collapsed,
+                "Clicking a text input inside Steam Chat opens the compact console virtual keyboard");
+            overlay.HandleControllerAction(ControllerAction.Confirm); // 'q'
+            Check(typedWebText.SequenceEqual(["q"]),
+                "Typing on the compact virtual keyboard dispatches text into Steam Chat");
+            overlay.HandleControllerAction(ControllerAction.Back);
+            Check(!overlay.IsVirtualKeyboardVisible
+                && overlay.FocusScope == OverlayFocusScope.PanelContent
+                && ReferenceEquals(overlay.SelectedPanel, overlay.SteamChatPanel)
+                && overlay.ControllerPointerCanvas.Visibility == Visibility.Visible,
+                "Pressing Back closes the compact virtual keyboard while staying inside Steam Chat with the virtual cursor restored");
+
+            // Exit Steam Chat back to the left rail before Close Game confirmation flow
+            overlay.HandleControllerAction(ControllerAction.Back); // PanelContent -> PanelSelect
+            overlay.BrowserCategory.IsChecked = false;
+            overlay.SteamChatCategory.IsChecked = false;
+            for (var step = 0; step < 5 && overlay.FocusScope != OverlayFocusScope.Rail; step++)
+                overlay.HandleControllerAction(ControllerAction.Left);
+            Check(overlay.FocusScope == OverlayFocusScope.Rail,
+                "Returning to the left rail succeeds after using the compact virtual keyboard");
+
+            for (var step = 0; step < overlay.ControllerRailCount && overlay.SelectedRailIndex < overlay.ControllerRailCount - 1; step++)
+                overlay.HandleControllerAction(ControllerAction.Down);
+            overlay.HandleControllerAction(ControllerAction.Confirm);
+            Check(overlay.IsCloseConfirmationVisible && overlay.FocusScope == OverlayFocusScope.CloseConfirm,
+                "Selecting Close game opens the integrated confirmation screen");
+
+            overlay.HandleControllerAction(ControllerAction.Back);
+            Check(!overlay.IsCloseConfirmationVisible && overlay.FocusScope == OverlayFocusScope.Rail && normalCloseCalls == 0,
+                "Pressing Back cancels the close-game confirmation without closing the game");
+
+            overlay.HandleControllerAction(ControllerAction.Confirm);
+            overlay.HandleControllerAction(ControllerAction.Right); // focus Confirm
+            overlay.HandleControllerAction(ControllerAction.Confirm); // triggers normal close -> StillRunning
+            await WaitUntilAsync(() => Task.FromResult(overlay.CloseGameForceButton.Visibility == Visibility.Visible), TimeSpan.FromSeconds(3));
+            Check(normalCloseCalls == 1 && overlay.CloseGameForceButton.Visibility == Visibility.Visible,
+                "If the game stays running after normal close, the confirmation screen offers Force close");
+
+            overlay.HandleControllerAction(ControllerAction.Confirm); // force close -> Closed (closes overlay)
+            Check(forceCloseCalls == 1 && !overlay.IsVisible,
+                "Confirming force close closes the game and dismisses the overlay");
+        }
+        finally
+        {
+            if (overlay.IsVisible) overlay.Close();
+            gameWindow.Close();
+            model.Dispose();
+        }
+    }
+
+    private static async Task CheckDesktopControllerOverlayCoexistenceAsync()
+    {
+        Check(!GameOverlayController.IsConflictingNonModifierVirtualKey(0xC3)
+            && !GameOverlayController.IsConflictingNonModifierVirtualKey(0xDA)
+            && !GameOverlayController.IsConflictingNonModifierVirtualKey(0xE7)
+            && GameOverlayController.IsConflictingNonModifierVirtualKey(0x2E)
+            && GameOverlayController.IsConflictingNonModifierVirtualKey(0x4C)
+            && GameOverlayController.IsConflictingNonModifierVirtualKey(0xE2),
+            "Gamepad and packet virtual keys do not conflict with Ctrl+Alt while real keyboard shortcut keys still do");
+
+        using (var lease1 = SdlGamepadBackend.AcquireShared())
+        using (var lease2 = SdlGamepadBackend.AcquireShared())
+        {
+            lease1.Dispose();
+            var sample = lease2.ReadSample();
+            Check(sample.Actions is not null,
+                "Disposing one shared SDL gamepad lease keeps the shared backend usable for the other consumer");
+        }
+
+        var suppressOverlayReturn = true;
+        var bgReturnRaised = 0;
+        using (var fakeBgBackend = new FakeOverlayGamepadBackend())
+        using (var consoleInput = new ControllerInputService(fakeBgBackend)
+        {
+            OwnsFocus = () => false,
+            SuppressBackgroundReturn = () => suppressOverlayReturn
+        })
+        {
+            consoleInput.BackgroundReturnRequested += () => bgReturnRaised++;
+            fakeBgBackend.NextSample = new ControllerSample([ControllerAction.LeftStickClick, ControllerAction.RightStickClick], 0, 0, 0, 0, 0, 0);
+            var method = typeof(ControllerInputService).GetMethod("PollBackgroundReturnShortcut",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var t0 = DateTime.UtcNow;
+            method.Invoke(consoleInput, [fakeBgBackend.NextSample.Actions, false, t0]);
+            method.Invoke(consoleInput, [fakeBgBackend.NextSample.Actions, false, t0.AddSeconds(2)]);
+            Check(bgReturnRaised == 0,
+                "Console background return shortcut (L3+R3) stays suppressed while the in-game overlay is open");
+            suppressOverlayReturn = false;
+            method.Invoke(consoleInput, [fakeBgBackend.NextSample.Actions, false, t0.AddSeconds(3)]);
+            method.Invoke(consoleInput, [fakeBgBackend.NextSample.Actions, false, t0.AddSeconds(5)]);
+            Check(bgReturnRaised == 1,
+                "Console background return shortcut resumes once the in-game overlay closes");
+        }
+
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Coexistence fixture','Windows','','2026-01-01');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES(1,1,'Steam','coex-fixture','');
+            """);
+        using var steam = new SteamWebApiClient();
+        var launcher = new GameLaunchService(library.Store);
+        var model = new MainViewModel(library.Store, launcher,
+            new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
+        var launcherHost = new Window
+        {
+            Left = -10000, Top = -10000, Width = 300, Height = 200,
+            ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None
+        };
+        var gameWindow = new Window
+        {
+            Left = -10000, Top = -10000, Width = 960, Height = 540,
+            ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize
+        };
+        var ownedPopup = new Window
+        {
+            Left = -10000, Top = -10000, Width = 640, Height = 360,
+            ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize
+        };
+        launcherHost.Show();
+        gameWindow.Show();
+        ownedPopup.Owner = gameWindow;
+        ownedPopup.Show();
+
+        var gameHwnd = new WindowInteropHelper(gameWindow).Handle;
+        var ownedHwnd = new WindowInteropHelper(ownedPopup).Handle;
+        using var currentProcess = System.Diagnostics.Process.GetCurrentProcess();
+        var evidence = new GameProcessEvidence(
+            currentProcess.Id,
+            currentProcess.StartTime.ToUniversalTime().Ticks,
+            Environment.ProcessPath!,
+            gameHwnd,
+            false);
+        var launch = new GameLaunchSnapshot("coex-launch", 1, 1, "coex", "Coexistence fixture",
+            GameLaunchState.Running, DateTimeOffset.UtcNow, Process: evidence);
+        launcher.SetLaunchForTesting(launch);
+
+        var gamepad = new FakeOverlayGamepadBackend { HasGamepad = true, PlayStation = true };
+        var mixer = new FakeOverlayAudioMixer(0.8f, 0.9f);
+        using var controller = new GameOverlayController(launcherHost, model, null, gamepad, mixer)
+        {
+            SkipNativeFocusForTesting = true
+        };
+        controller.SteamSuppressor.RunSynchronouslyForTesting = true;
+        controller.SteamSuppressor.TerminateOverlayProcesses = () => { };
+
+        nint currentForeground = gameHwnd;
+        long currentTick = 1000;
+        var downKeys = new HashSet<int>();
+        controller.ReadForegroundWindow = () => currentForeground;
+        controller.ReadKeyDown = vk => downKeys.Contains(vk);
+        controller.ReadTickCount = () => currentTick;
+
+        void Step(long deltaMs = 16)
+        {
+            currentTick += deltaMs;
+            controller.PollNowForTesting();
+        }
+
+        void PressAndReleaseCtrlAlt()
+        {
+            downKeys.Clear();
+            Step();
+            downKeys.Add(0x11); // VK_CONTROL
+            downKeys.Add(0x12); // VK_MENU
+            Step();
+            downKeys.Clear();
+            Step();
+        }
+
+        try
+        {
+            controller.Configure(true, GameOverlayShortcut.Default);
+
+            // 1) Ctrl+Alt opens Desktop overlay even when a gamepad is connected and VK_GAMEPAD_A (0xC3) is down
+            downKeys.Clear();
+            Step();
+            downKeys.Add(0x11);
+            downKeys.Add(0x12);
+            downKeys.Add(0xC3); // VK_GAMEPAD_A must not cancel Ctrl+Alt
+            Step();
+            downKeys.Remove(0x11);
+            downKeys.Remove(0x12);
+            Step();
+            downKeys.Clear();
+            Check(controller.IsOverlayOpen && controller.CurrentOverlay?.PresentationMode == GameOverlayPresentationMode.Desktop,
+                "Ctrl+Alt opens the Desktop overlay even while a gamepad is connected and reporting gamepad virtual keys");
+
+            // 2) Calling Configure again with identical settings does not close an already-open overlay
+            controller.Configure(true, GameOverlayShortcut.Default);
+            Check(controller.IsOverlayOpen && controller.CurrentOverlay?.PresentationMode == GameOverlayPresentationMode.Desktop,
+                "Idempotent Configure with unchanged settings keeps the active Desktop overlay open");
+
+            // 3) Ctrl+Alt closes the Desktop overlay
+            currentForeground = controller.CurrentOverlay!.Handle;
+            PressAndReleaseCtrlAlt();
+            Check(!controller.IsOverlayOpen,
+                "Pressing Ctrl+Alt while the Desktop overlay is open closes it cleanly");
+
+            // 4) Owned child/popup game window also triggers Desktop overlay via Ctrl+Alt
+            currentForeground = ownedHwnd;
+            PressAndReleaseCtrlAlt();
+            Check(controller.IsOverlayOpen && controller.CurrentOverlay?.PresentationMode == GameOverlayPresentationMode.Desktop,
+                "Ctrl+Alt opens the Desktop overlay when an owned window of the tracked game is in the foreground");
+            currentForeground = controller.CurrentOverlay!.Handle;
+            PressAndReleaseCtrlAlt();
+            Check(!controller.IsOverlayOpen, "Closing Desktop overlay from owned game window succeeds");
+
+            // 5) Switching between Controller overlay (Guide) and Desktop overlay (Ctrl+Alt) works seamlessly
+            currentForeground = gameHwnd;
+            Step();
+            gamepad.NextSample = new ControllerSample([ControllerAction.Guide], 0, 0, 0, 0, 0, 0);
+            Step();
+            gamepad.NextSample = ControllerSample.Empty;
+            Step();
+            Check(controller.IsOverlayOpen && controller.CurrentOverlay?.PresentationMode == GameOverlayPresentationMode.Controller,
+                "Pressing Guide opens the Controller overlay");
+
+            currentForeground = controller.CurrentOverlay!.Handle;
+            PressAndReleaseCtrlAlt();
+            Check(!controller.IsOverlayOpen,
+                "Pressing Ctrl+Alt closes an open Controller overlay without deadlock");
+
+            currentForeground = gameHwnd;
+            PressAndReleaseCtrlAlt();
+            Check(controller.IsOverlayOpen && controller.CurrentOverlay?.PresentationMode == GameOverlayPresentationMode.Desktop,
+                "Ctrl+Alt reopens the Desktop overlay right after using the Controller overlay");
+            currentForeground = controller.CurrentOverlay!.Handle;
+            PressAndReleaseCtrlAlt();
+
+            // 6) A failing gamepad backend never blocks Ctrl+Alt
+            gamepad.ThrowOnRead = new EntryPointNotFoundException("Simulated SDL failure");
+            currentForeground = gameHwnd;
+            PressAndReleaseCtrlAlt();
+            Check(controller.IsOverlayOpen && controller.CurrentOverlay?.PresentationMode == GameOverlayPresentationMode.Desktop,
+                "A failing gamepad backend is isolated and never blocks Ctrl+Alt from opening the Desktop overlay");
+        }
+        finally
+        {
+            controller.Dispose();
+            ownedPopup.Close();
+            gameWindow.Close();
+            launcherHost.Close();
+            model.Dispose();
+        }
+    }
+
+    private sealed class FakeOverlayGamepadBackend : IGamepadBackend
+    {
+        public string Name => "Fake Gamepad";
+        public bool PlayStation { get; set; }
+        public bool HasGamepad { get; set; }
+        public ControllerSample NextSample { get; set; } = ControllerSample.Empty;
+        public Exception? ThrowOnRead { get; set; }
+
+        public HashSet<ControllerAction> Read() => ReadSample().Actions;
+
+        public ControllerSample ReadSample()
+        {
+            if (ThrowOnRead is { } error) throw error;
+            return NextSample;
+        }
+
+        public void Dispose() { }
+    }
+
+    private sealed class FakeOverlayAudioMixer(float gameVolume, float systemVolume) : IGameOverlayAudioMixer
+    {
+        public float GameVolume { get; private set; } = gameVolume;
+        public bool GameMuted { get; private set; }
+        public float SystemVolume { get; private set; } = systemVolume;
+        public bool SystemMuted { get; private set; }
+
+        public OverlayAudioMixerSnapshot Read(int gameProcessId) => new(
+            new OverlayAudioChannelState(true, GameVolume, GameMuted),
+            new OverlayAudioChannelState(true, SystemVolume, SystemMuted),
+            "Speakers (Test)");
+
+        public bool SetGameVolume(int gameProcessId, float volume) { GameVolume = Math.Clamp(volume, 0f, 1f); return true; }
+        public bool SetGameMute(int gameProcessId, bool muted) { GameMuted = muted; return true; }
+        public bool SetSystemVolume(float volume) { SystemVolume = Math.Clamp(volume, 0f, 1f); return true; }
+        public bool SetSystemMute(bool muted) { SystemMuted = muted; return true; }
     }
 }

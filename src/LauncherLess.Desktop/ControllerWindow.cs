@@ -138,6 +138,7 @@ public sealed partial class ControllerWindow : Window
     private readonly Stack<(FrameworkElement Modal, IInputElement? ReturnFocus)> _modalStack = new();
     private Game? _detail;
     private bool ShowingHome => _screen == "Inicio" && _detail is null;
+    internal Func<bool> IsInGameOverlayOpen { get; set; } = () => false;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly CancellationTokenSource _discoveryCancellation = new();
     public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null, VideoPlaybackService? videoPlayback = null, SteamTrailerPlaybackService? steamTrailerPlayback = null, YouTubeTrailerEmbedService? youtubeTrailerEmbed = null, long entryRequestedAt = 0, HttpMessageHandler? offersMediaHandler = null)
@@ -317,9 +318,10 @@ public sealed partial class ControllerWindow : Window
             _storefrontView.ControllerContentChanged += ScheduleAccessibilityAppearance;
         }
         _contentHost.Children.Add(_storefrontRoot);
-        _input = new(new SdlGamepadBackend())
+        _input = new(SdlGamepadBackend.AcquireShared())
         {
             OwnsFocus = () => _videoPlayback?.IsWindowActive == true || IsActive && IsVisible && _entryOverlay is null,
+            SuppressBackgroundReturn = () => IsInGameOverlayOpen(),
             FastHorizontalNavigation = () => _modal is null && _screen == "Inicio" && _detail is null
                 && IsHomeRailItem(System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)
         };

@@ -20,6 +20,25 @@ using Microsoft.Data.Sqlite;
 
 namespace LauncherLess.Desktop.Presentation;
 
+internal enum OverlayPanelFocusState { None, Selected, Active }
+
+internal enum GameOverlayPresentationMode { Desktop, Controller }
+
+internal enum OverlayFocusScope { Rail, PanelSelect, PanelContent, CloseConfirm }
+
+internal static class OverlayPanelFocus
+{
+    public static readonly DependencyProperty StateProperty = DependencyProperty.RegisterAttached(
+        "State", typeof(OverlayPanelFocusState), typeof(OverlayPanelFocus),
+        new FrameworkPropertyMetadata(OverlayPanelFocusState.None));
+
+    public static OverlayPanelFocusState GetState(DependencyObject element) =>
+        (OverlayPanelFocusState)element.GetValue(StateProperty);
+
+    public static void SetState(DependencyObject element, OverlayPanelFocusState value) =>
+        element.SetValue(StateProperty, value);
+}
+
 internal sealed class GameOverlayLayout
 {
     internal HashSet<string> OpenPanels { get; } = [nameof(GameOverlayWindow.OverviewPanel)];
@@ -40,6 +59,8 @@ internal partial class GameOverlayWindow : Window
     private const double SteamChatHeight = 480;
     private const double BrowserWidth = 800;
     private const double BrowserHeight = 570;
+    private const double AudioWidth = 380;
+    private const double AudioHeight = 255;
     private sealed record PanelControls(HeaderedContentControl Panel, ToggleButton Toggle, double Width, double Height, bool AlignRight = false);
 
     private readonly GameLaunchSnapshot _launch;
@@ -49,6 +70,9 @@ internal partial class GameOverlayWindow : Window
     private readonly Func<GameOverlaySteamChatView> _createSteamChat;
     private readonly Action _returnToGame;
     private readonly Action? _onTimerCompleted;
+    private readonly IGameOverlayAudioMixer _audioMixer;
+    private readonly Func<CancellationToken, Task<GameCloseResult>>? _requestNormalClose;
+    private readonly Func<GameCloseResult>? _forceClose;
     private readonly PanelControls[] _panels;
     private readonly CollectionViewSource _friendsView;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -66,8 +90,10 @@ internal partial class GameOverlayWindow : Window
     private bool _syncingCategories;
     private bool _syncingTimerUi;
 
+    internal GameOverlayPresentationMode PresentationMode { get; }
     internal string LaunchId => _launch.LaunchId;
     internal nint GameHandle => _launch.Process!.WindowHandle;
+    internal int GameProcessId => _launch.Process?.ProcessId ?? 0;
     internal nint Handle => new WindowInteropHelper(this).Handle;
     internal bool ShowsFriends => FriendsPanel.IsVisible;
     internal event Action? FriendsVisibilityChanged;
@@ -75,7 +101,10 @@ internal partial class GameOverlayWindow : Window
     internal GameOverlayWindow(GameLaunchSnapshot launch, Game? game, GameOverlayShortcut shortcut,
         GameOverlayLayout layout, FriendsService friends, Func<long, CancellationToken, Task<AchievementCopyView>> loadAchievements,
         Func<DesktopBrowserView> createBrowser, Func<GameOverlaySteamChatView> createSteamChat, Action returnToGame,
-        Action? onTimerCompleted = null)
+        Action? onTimerCompleted = null, GameOverlayPresentationMode presentationMode = GameOverlayPresentationMode.Desktop,
+        bool playStationController = false, IGameOverlayAudioMixer? audioMixer = null,
+        Func<CancellationToken, Task<GameCloseResult>>? requestNormalClose = null,
+        Func<GameCloseResult>? forceClose = null)
     {
         _launch = launch;
         _layout = layout;
@@ -84,6 +113,11 @@ internal partial class GameOverlayWindow : Window
         _createSteamChat = createSteamChat;
         _returnToGame = returnToGame;
         _onTimerCompleted = onTimerCompleted;
+        PresentationMode = presentationMode;
+        _playStationController = playStationController;
+        _audioMixer = audioMixer ?? new WindowsGameOverlayAudioMixer();
+        _requestNormalClose = requestNormalClose;
+        _forceClose = forceClose;
         InitializeComponent();
 
         _panels =
@@ -93,7 +127,8 @@ internal partial class GameOverlayWindow : Window
             new(TimerPanel, TimerCategory, 300, TimerHeight),
             new(FriendsPanel, FriendsCategory, FriendsWidth, FriendsHeight, AlignRight: true),
             new(SteamChatPanel, SteamChatCategory, SteamChatWidth, SteamChatHeight, AlignRight: true),
-            new(BrowserPanel, BrowserCategory, BrowserWidth, BrowserHeight)
+            new(BrowserPanel, BrowserCategory, BrowserWidth, BrowserHeight),
+            new(AudioPanel, AudioCategory, AudioWidth, AudioHeight)
         ];
         OverviewCategory.Content = CreateIcon("Actividad", 20);
         AchievementsCategory.Content = CreateIcon("Logros", 20);
@@ -101,9 +136,16 @@ internal partial class GameOverlayWindow : Window
         FriendsCategory.Content = CreateIcon("Amigos", 20);
         SteamChatCategory.Content = CreateIcon("SteamChat", 20);
         BrowserCategory.Content = CreateIcon("Navegador", 20);
+        AudioCategory.Content = CreateIcon("Sound", 20);
         _minimizeArrowIcon = CreateIcon("MinimizarVentanas", 20);
         _restoreArrowIcon = CreateIcon("RestaurarVentanas", 20);
         MinimizeCategory.Content = _minimizeArrowIcon;
+        CloseGameCategory.Content = CreateIcon("Power", 20);
+        AudioGameIcon.Content = CreateIcon("Mando", 16);
+        AudioSystemIcon.Content = CreateIcon("Desktop", 16);
+        AudioGameTitleText.Text = string.IsNullOrWhiteSpace(launch.GameTitle)
+            ? LocalizationService.TranslateKey("GameOverlayAudioGame")
+            : launch.GameTitle;
         TimerPreset5Button.Content = LocalizationService.FormatKey("GameOverlayTimerPresetMinutes", 5);
         TimerPreset15Button.Content = LocalizationService.FormatKey("GameOverlayTimerPresetMinutes", 15);
         TimerPreset30Button.Content = LocalizationService.FormatKey("GameOverlayTimerPresetMinutes", 30);
@@ -112,11 +154,15 @@ internal partial class GameOverlayWindow : Window
         FriendsPanel.DataContext = friends;
         _friendsView = new CollectionViewSource { IsLiveGroupingRequested = true };
         _friendsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(FriendEntry.Availability), new FriendGroupLabelConverter()));
-        _friendsView.Source = friends.Friends;
-        FriendsList.ItemsSource = _friendsView.View;
+        if (friends is not null)
+        {
+            _friendsView.Source = friends.Friends;
+            FriendsList.ItemsSource = _friendsView.View;
+        }
         FriendsPanel.IsVisibleChanged += (_, _) => FriendsVisibilityChanged?.Invoke();
         SteamChatPanel.IsVisibleChanged += SteamChatPanel_IsVisibleChanged;
         BrowserPanel.IsVisibleChanged += BrowserPanel_IsVisibleChanged;
+        AudioPanel.IsVisibleChanged += AudioPanel_IsVisibleChanged;
         _syncingCategories = true;
         try
         {
@@ -137,6 +183,7 @@ internal partial class GameOverlayWindow : Window
         PlaytimePanel.Visibility = game is null ? Visibility.Collapsed : Visibility.Visible;
         PlaytimeText.Text = game?.PlaytimeLabel ?? "";
         ShortcutText.Text = shortcut.DisplayText;
+        InitializeControllerPresentation();
         UpdateClock();
         _clock.Tick += (_, _) => UpdateClock();
         _clock.Start();
@@ -144,23 +191,30 @@ internal partial class GameOverlayWindow : Window
         {
             if (_focusedOnFirstActivation) return;
             _focusedOnFirstActivation = true;
-            ReturnButton.Focus();
+            if (PresentationMode == GameOverlayPresentationMode.Desktop) ReturnButton.Focus();
+            else Focus();
         };
         Loaded += (_, _) =>
         {
-            if (IsActive) ReturnButton.Focus();
+            if (!IsActive) return;
+            if (PresentationMode == GameOverlayPresentationMode.Desktop) ReturnButton.Focus();
+            else Focus();
         };
         Closed += (_, _) =>
         {
             _clock.Stop();
             _lifetime.Cancel();
             _lifetime.Dispose();
+            HideVirtualKeyboard();
             SteamChatPanel.IsVisibleChanged -= SteamChatPanel_IsVisibleChanged;
+            if (_steamChat is not null) DetachSteamChatKeyboardHooks(_steamChat);
             _steamChat?.Dispose();
             SteamChatPanel.Content = null;
             BrowserPanel.IsVisibleChanged -= BrowserPanel_IsVisibleChanged;
+            if (_browser is not null) DetachBrowserKeyboardHooks(_browser);
             _browser?.Dispose();
             BrowserPanel.Content = null;
+            AudioPanel.IsVisibleChanged -= AudioPanel_IsVisibleChanged;
             FriendsList.ItemsSource = null;
             _friendsView.Source = null;
         };
@@ -173,11 +227,16 @@ internal partial class GameOverlayWindow : Window
             if (_steamChat is null)
             {
                 _steamChat = _createSteamChat();
+                AttachSteamChatKeyboardHooks(_steamChat);
                 SteamChatPanel.Content = _steamChat;
             }
             _ = _steamChat.OnNavigatedToAsync(_lifetime.Token);
         }
-        else _steamChat?.OnNavigatedFrom();
+        else
+        {
+            HideVirtualKeyboardForPanel(SteamChatPanel);
+            _steamChat?.OnNavigatedFrom();
+        }
     }
 
     private void BrowserPanel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -187,11 +246,16 @@ internal partial class GameOverlayWindow : Window
             if (_browser is null)
             {
                 _browser = _createBrowser();
+                AttachBrowserKeyboardHooks(_browser);
                 BrowserPanel.Content = _browser;
             }
             _ = _browser.OnNavigatedToAsync(_lifetime.Token);
         }
-        else _browser?.OnNavigatedFrom();
+        else
+        {
+            HideVirtualKeyboardForPanel(BrowserPanel);
+            _browser?.OnNavigatedFrom();
+        }
     }
 
     private void SetStoreMark(string? store)
@@ -238,6 +302,7 @@ internal partial class GameOverlayWindow : Window
     {
         if (_layout.OpenPanels.Count > 0)
         {
+            HideVirtualKeyboard();
             _layout.MinimizedPanels.Clear();
             foreach (var controls in _panels)
             {
@@ -288,6 +353,7 @@ internal partial class GameOverlayWindow : Window
         var label = LocalizationService.TranslateKey(minimized ? "GameOverlayRestoreWindows" : "GameOverlayMinimizeWindows");
         AutomationProperties.SetName(MinimizeCategory, label);
         if (MinimizeCategory.IsMouseOver) CategoryHint.Text = label;
+        SyncControllerRailStates();
     }
 
     private void PanelClose_Click(object sender, RoutedEventArgs e)
@@ -295,7 +361,8 @@ internal partial class GameOverlayWindow : Window
         if (((FrameworkElement)sender).TemplatedParent is not HeaderedContentControl panel) return;
         var controls = _panels.First(item => ReferenceEquals(item.Panel, panel));
         controls.Toggle.IsChecked = false;
-        controls.Toggle.Focus();
+        if (PresentationMode == GameOverlayPresentationMode.Desktop)
+            controls.Toggle.Focus();
     }
 
     private void SetPanelOpen(PanelControls controls, bool open)
@@ -305,7 +372,11 @@ internal partial class GameOverlayWindow : Window
             _layout.MinimizedPanels.Clear();
             _layout.OpenPanels.Add(controls.Panel.Name);
         }
-        else _layout.OpenPanels.Remove(controls.Panel.Name);
+        else
+        {
+            _layout.OpenPanels.Remove(controls.Panel.Name);
+            HideVirtualKeyboardForPanel(controls.Panel);
+        }
 
         controls.Panel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         if (open)
@@ -313,7 +384,9 @@ internal partial class GameOverlayWindow : Window
             BringPanelForward(controls.Panel);
             if (ReferenceEquals(controls.Panel, AchievementsPanel)) _ = LoadAchievementsAsync();
             if (ReferenceEquals(controls.Panel, TimerPanel)) UpdateTimerDisplay(DateTimeOffset.UtcNow);
+            if (ReferenceEquals(controls.Panel, AudioPanel)) RefreshAudioMixer();
         }
+        else EnsureControllerSelectionValid();
         UpdateMinimizeButtonState();
     }
 
@@ -332,8 +405,12 @@ internal partial class GameOverlayWindow : Window
             : Math.Min(AchievementsHeight, achievementsAvailable);
         var timerTop = achievementsTop + achievementsHeight + rowGap;
         var timerAvailable = Math.Max(0, height - timerTop);
-        var friendsHeight = Math.Min(FriendsHeight, Math.Max(0, (height - rowGap) / 2));
-        var steamChatTop = friendsHeight + rowGap;
+        var rightColumnTop = PresentationMode == GameOverlayPresentationMode.Controller
+            ? Math.Min(126, Math.Max(0, height * 0.16))
+            : 0;
+        var rightAvailable = Math.Max(0, height - rightColumnTop);
+        var friendsHeight = Math.Min(FriendsHeight, Math.Max(0, (rightAvailable - rowGap) / 2));
+        var steamChatTop = rightColumnTop + friendsHeight + rowGap;
         var leftColumn = Math.Min(AchievementsWidth, widthLimit);
         var rightColumn = Math.Min(FriendsWidth, widthLimit);
         var steamChatWidth = Math.Min(SteamChatWidth, widthLimit);
@@ -370,13 +447,36 @@ internal partial class GameOverlayWindow : Window
             }
             else if (ReferenceEquals(panel, FriendsPanel))
             {
-                topInset = 0;
+                topInset = rightColumnTop;
                 panel.Height = friendsHeight;
             }
             else if (ReferenceEquals(panel, SteamChatPanel))
             {
                 topInset = steamChatTop;
                 panel.Height = Math.Min(controls.Height, Math.Max(0, height - steamChatTop));
+            }
+            else if (ReferenceEquals(panel, AudioPanel))
+            {
+                var fitsBesideChat = browserLane >= 360;
+                var fitsCenter = fitsBesideChat || centerWidth >= 340;
+                var laneWidth = fitsBesideChat ? browserLane : centerWidth;
+                var availableWidth = fitsCenter ? laneWidth : Math.Max(0, width - 2 * panelGap);
+                panel.Width = Math.Min(controls.Width, availableWidth);
+                var browserBottom = Math.Min(BrowserHeight, height) + rowGap;
+                var belowBrowser = Math.Max(0, height - browserBottom);
+                if (fitsCenter && belowBrowser >= 200)
+                {
+                    topInset = browserBottom;
+                    panel.Height = Math.Min(controls.Height, belowBrowser);
+                }
+                else
+                {
+                    panel.Height = Math.Min(controls.Height, Math.Max(0, height));
+                    topInset = Math.Max(0, height - panel.Height);
+                }
+                defaultLeft = fitsCenter
+                    ? leftColumn + panelGap + (laneWidth - panel.Width) / 2
+                    : (width - panel.Width) / 2;
             }
             else
             {
@@ -404,6 +504,7 @@ internal partial class GameOverlayWindow : Window
                 Canvas.SetTop(panel, Math.Clamp(topInset, 0, maxY));
             }
         }
+        UpdateVirtualKeyboardLayout();
     }
 
     private void Panel_PreviewMouseDown(object sender, MouseButtonEventArgs e) => BringPanelForward((HeaderedContentControl)sender);
@@ -471,14 +572,28 @@ internal partial class GameOverlayWindow : Window
     private void UpdateClock()
     {
         var now = DateTimeOffset.Now;
-        ClockText.Text = now.ToString("t", _culture);
-        DateText.Text = now.ToString("D", _culture);
+        var time = now.ToString("t", _culture);
+        var date = now.ToString("D", _culture);
+        ClockText.Text = time;
+        DateText.Text = date;
         var elapsed = now - (_launch.ObservedAtUtc ?? _launch.UpdatedAtUtc);
         if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
-        SessionText.Text = FormattableString.Invariant($"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}");
+        var session = FormattableString.Invariant($"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}");
+        SessionText.Text = session;
+        if (PresentationMode == GameOverlayPresentationMode.Controller)
+        {
+            ControllerClockText.Text = time;
+            ControllerDateText.Text = date;
+            ControllerSessionText.Text = session;
+        }
         var utcNow = now.ToUniversalTime();
         if (_layout.Timer.Advance(utcNow)) _onTimerCompleted?.Invoke();
         UpdateTimerDisplay(utcNow);
+        if (AudioPanel.IsVisible && ++_audioRefreshTick >= 4)
+        {
+            _audioRefreshTick = 0;
+            RefreshAudioMixer();
+        }
     }
 
     internal void RefreshTimerUi() => UpdateTimerDisplay(DateTimeOffset.UtcNow);
@@ -643,12 +758,49 @@ internal partial class GameOverlayWindow : Window
 
     private void Overlay_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key != Key.Escape) return;
-        e.Handled = true;
-        _ = Dispatcher.InvokeAsync(() =>
+        if (e.Key == Key.Escape)
         {
-            if (!_lifetime.IsCancellationRequested) _returnToGame();
-        });
+            e.Handled = true;
+            if (CloseGameConfirmOverlay.Visibility == Visibility.Visible)
+            {
+                DismissCloseGameConfirmation();
+                return;
+            }
+            if (IsVirtualKeyboardVisible)
+            {
+                HideVirtualKeyboard();
+                return;
+            }
+            if (PresentationMode == GameOverlayPresentationMode.Controller)
+            {
+                HandleControllerAction(ControllerAction.Back);
+                return;
+            }
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                if (!_lifetime.IsCancellationRequested) _returnToGame();
+            });
+            return;
+        }
+
+        if (IsVirtualKeyboardVisible && HandleVirtualKeyboardPhysicalKey(e)) return;
+
+        if (PresentationMode != GameOverlayPresentationMode.Controller) return;
+        if (Keyboard.FocusedElement is TextBoxBase or Microsoft.Web.WebView2.Wpf.WebView2CompositionControl) return;
+
+        ControllerAction? mapped = e.Key switch
+        {
+            Key.Up => ControllerAction.Up,
+            Key.Down => ControllerAction.Down,
+            Key.Left => ControllerAction.Left,
+            Key.Right => ControllerAction.Right,
+            Key.Enter or Key.Space => ControllerAction.Confirm,
+            Key.Back => ControllerAction.Back,
+            _ => null
+        };
+        if (mapped is not { } action) return;
+        e.Handled = true;
+        HandleControllerAction(action);
     }
 
     private sealed class FriendGroupLabelConverter : IValueConverter

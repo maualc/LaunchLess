@@ -4690,7 +4690,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="QuickCancel" xml:space="preserve"><value>Cancelar</value></data>
   <data name="QuickProfileNameRequired" xml:space="preserve"><value>Escribe un nombre para el perfil.</value></data>
   <data name="ControllerLibraryGameVisibilityTitle" xml:space="preserve"><value>Juegos mostrados</value></data>
-  <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Elige qu├® juegos aparecen en Inicio y Biblioteca. Tus juegos a├▒adidos siguen visibles si su compatibilidad con mando es desconocida.</value></data>
+  <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Elige qué juegos aparecen en Inicio y Biblioteca. Tus juegos añadidos siguen visibles si su compatibilidad con mando es desconocida.</value></data>
   <data name="ConsoleEditProfile" xml:space="preserve"><value>Editar perfil</value></data>
   <data name="ConsoleEditProfileHeading" xml:space="preserve"><value>Editar perfil</value></data>
   <data name="ProfileLookGameBackground" xml:space="preserve"><value>Al seleccionar un juego</value></data>
@@ -5491,4 +5491,43 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="GameOverlaySteamChatRetry" xml:space="preserve"><value>Reintentar</value></data>
   <data name="GameOverlayMinimizeWindows" xml:space="preserve"><value>Minimizar ventanas</value></data>
   <data name="GameOverlayRestoreWindows" xml:space="preserve"><value>Restaurar ventanas</value></data>
+  <data name="GameOverlayAudio" xml:space="preserve"><value>Audio</value></data>
+  <data name="GameOverlayAudioGame" xml:space="preserve"><value>Audio del juego</value></data>
+  <data name="GameOverlayAudioSystem" xml:space="preserve"><value>Audio del ordenador</value></data>
+  <data name="GameOverlayAudioUnavailable" xml:space="preserve"><value>Sin sesión de audio activa todavía</value></data>
+  <data name="GameOverlayAudioSystemUnavailable" xml:space="preserve"><value>Salida de audio no disponible</value></data>
+  <data name="GameOverlayAudioMute" xml:space="preserve"><value>Silenciar</value></data>
+  <data name="GameOverlayAudioUnmute" xml:space="preserve"><value>Activar sonido</value></data>
+  <data name="GameOverlayAudioVolume" xml:space="preserve"><value>Volumen</value></data>
+  <data name="GameOverlayCloseGame" xml:space="preserve"><value>Cerrar juego</value></data>
+  <data name="GameOverlayCloseConfirmTitle" xml:space="preserve"><value>¿Cerrar {0}?</value></data>
+  <data name="GameOverlayCloseConfirmBody" xml:space="preserve"><value>LauncherLess pedirá al juego que se cierre de forma normal. Asegúrate de haber guardado tu progreso antes.</value></data>
+  <data name="GameOverlayCloseConfirmAction" xml:space="preserve"><value>Cerrar juego</value></data>
+  <data name="GameOverlayCloseCancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="GameOverlayCloseClosing" xml:space="preserve"><value>Cerrando el juego…</value></data>
+  <data name="GameOverlayCloseStillRunning" xml:space="preserve"><value>El juego sigue abierto. ¿Quieres forzar el cierre?</value></data>
+  <data name="GameOverlayCloseForceAction" xml:space="preserve"><value>Forzar cierre</value></data>
+  <data name="GameOverlayCloseFailedElevated" xml:space="preserve"><value>Este juego se ejecuta como administrador y no se puede cerrar desde el overlay.</value></data>
+  <data name="GameOverlayCloseFailedGeneric" xml:space="preserve"><value>No se pudo cerrar el juego automáticamente.</value></data>
+  <data name="GameOverlayHintSelect" xml:space="preserve"><value>Seleccionar</value></data>
+  <data name="GameOverlayHintPanels" xml:space="preserve"><value>Paneles</value></data>
+  <data name="GameOverlayHintEnter" xml:space="preserve"><value>Entrar</value></data>
+  <data name="GameOverlayHintExitPanel" xml:space="preserve"><value>Cambiar panel</value></data>
+  <data name="GameOverlayHintClosePanel" xml:space="preserve"><value>Cerrar panel</value></data>
+  <data name="GameOverlayHintCloseOverlay" xml:space="preserve"><value>Cerrar overlay</value></data>
+  <data name="GameOverlayHintBack" xml:space="preserve"><value>Volver</value></data>
+  <data name="GameOverlayHintAdjustVolume" xml:space="preserve"><value>Volumen</value></data>
+  <data name="GameOverlayHintToggleMute" xml:space="preserve"><value>Silenciar</value></data>
+  <data name="GameOverlayHintCursorClick" xml:space="preserve"><value>Clic</value></data>
+  <data name="GameOverlayGuidePs" xml:space="preserve"><value>PS</value></data>
+  <data name="GameOverlayGuideXbox" xml:space="preserve"><value>Xbox</value></data>
+  <data name="GameOverlayKeyboardAddress" xml:space="preserve"><value>Dirección web o búsqueda</value></data>
+  <data name="GameOverlayKeyboardBrowser" xml:space="preserve"><value>Escribir en esta página</value></data>
+  <data name="GameOverlayKeyboardSteamChat" xml:space="preserve"><value>Escribir en Steam Chat</value></data>
+  <data name="GameOverlayKeyboardGo" xml:space="preserve"><value>Ir</value></data>
+  <data name="GameOverlayKeyboardEnter" xml:space="preserve"><value>Intro</value></data>
+  <data name="GameOverlayKeyboardSend" xml:space="preserve"><value>Enviar</value></data>
+  <data name="GameOverlayHintKeyboard" xml:space="preserve"><value>Teclado</value></data>
+  <data name="GameOverlayHintCloseKeyboard" xml:space="preserve"><value>Cerrar teclado</value></data>
+  <data name="GameOverlayHintType" xml:space="preserve"><value>Escribir</value></data>
 </root>

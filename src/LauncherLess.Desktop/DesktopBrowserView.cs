@@ -5,6 +5,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
@@ -130,6 +131,74 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
     internal string AddressText => _addressBox.Text;
     internal string NoticeText => _notice.Text;
     internal IReadOnlyList<string> TabUrls => _tabs.Select(tab => tab.Url).ToArray();
+    internal bool IsAddressFocused => _addressBox.IsKeyboardFocusWithin;
+    internal event Action<bool>? WebTextFieldFocusChanged;
+    internal event Action? WebTextFieldTyping;
+    internal event Action<bool>? AddressFocusChanged;
+
+    internal void AttachVirtualKeyboardPhysicalTyping(ConsoleVirtualKeyboard keyboard) =>
+        keyboard.TrackPhysicalTyping(_addressBox);
+
+    internal void FocusAddressBarForVirtualKeyboard()
+    {
+        if (_disposed) return;
+        _addressBox.Focus();
+        _addressBox.SelectAll();
+        AddressFocusChanged?.Invoke(true);
+    }
+
+    internal void InsertAddressText(string value)
+    {
+        if (_disposed || string.IsNullOrEmpty(value)) return;
+        if (!_addressBox.IsKeyboardFocused) _addressBox.Focus();
+        var start = _addressBox.SelectionStart;
+        _addressBox.SelectedText = value;
+        _addressBox.CaretIndex = start + value.Length;
+        _addressBox.SelectionLength = 0;
+    }
+
+    internal void BackspaceAddressText()
+    {
+        if (_disposed) return;
+        if (!_addressBox.IsKeyboardFocused) _addressBox.Focus();
+        if (_addressBox.SelectionLength > 0)
+        {
+            _addressBox.SelectedText = "";
+            return;
+        }
+        if (_addressBox.CaretIndex > 0)
+        {
+            var caret = _addressBox.CaretIndex - 1;
+            _addressBox.Text = _addressBox.Text.Remove(caret, 1);
+            _addressBox.CaretIndex = caret;
+        }
+    }
+
+    internal void MoveAddressCaret(int delta)
+    {
+        if (_disposed) return;
+        if (!_addressBox.IsKeyboardFocused) _addressBox.Focus();
+        _addressBox.CaretIndex = Math.Clamp(_addressBox.CaretIndex + delta, 0, _addressBox.Text.Length);
+        _addressBox.SelectionLength = 0;
+    }
+
+    internal void ClearAddressText()
+    {
+        if (_disposed) return;
+        _addressBox.Clear();
+        _addressBox.CaretIndex = 0;
+    }
+
+    internal void SubmitAddressFromVirtualKeyboard() => NavigateAddressBar();
+
+    internal void FocusActiveWebView()
+    {
+        if (!_disposed && _activeTab is { IsInitialized: true })
+            _activeTab.View.Focus();
+    }
+
+    internal void NotifyWebTextFieldFocusForTesting(bool focused) =>
+        WebTextFieldFocusChanged?.Invoke(focused);
 
     public static bool TryNormalizeBrowserUri(string? input, out Uri uri)
     {
@@ -255,6 +324,11 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
     public void OnNavigatedFrom()
     {
         _isActivePage = false;
+        if (_inGameOverlay)
+        {
+            WebTextFieldFocusChanged?.Invoke(false);
+            AddressFocusChanged?.Invoke(false);
+        }
         foreach (var tab in _tabs)
         {
             if (tab.IsInitialized && tab.View.CoreWebView2 is { } core)
@@ -385,8 +459,23 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
         _addressBox.SetResourceReference(BorderBrushProperty, "LineBrush");
         _addressBox.KeyDown += AddressBox_KeyDown;
         _addressBox.TextChanged += (_, _) => UpdateAddressPlaceholder();
-        _addressBox.GotKeyboardFocus += (_, _) => UpdateAddressPlaceholder();
-        _addressBox.LostKeyboardFocus += (_, _) => UpdateAddressPlaceholder();
+        _addressBox.GotKeyboardFocus += (_, _) =>
+        {
+            UpdateAddressPlaceholder();
+            if (_inGameOverlay) AddressFocusChanged?.Invoke(true);
+        };
+        _addressBox.LostKeyboardFocus += (_, _) =>
+        {
+            UpdateAddressPlaceholder();
+            if (_inGameOverlay) AddressFocusChanged?.Invoke(false);
+        };
+        if (_inGameOverlay)
+        {
+            _addressBox.PreviewMouseLeftButtonUp += (_, _) =>
+            {
+                if (_addressBox.IsKeyboardFocusWithin) AddressFocusChanged?.Invoke(true);
+            };
+        }
         _addressBox.MouseDoubleClick += (_, e) =>
         {
             if (e.ChangedButton == MouseButton.Left) _addressBox.SelectAll();
@@ -699,6 +788,7 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
         var targetUrl = address?.AbsoluteUri ?? DefaultHomeUri.AbsoluteUri;
         var page = new Grid { Visibility = Visibility.Collapsed, ClipToBounds = true };
         var view = new WebView2CompositionControl { Focusable = true };
+        view.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
         page.Children.Add(view);
         _pagesHost.Children.Add(page);
 
@@ -851,9 +941,15 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
 
             var core = tab.View.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
-            core.Settings.AreDefaultContextMenusEnabled = true;
-            core.Settings.IsWebMessageEnabled = false;
+            core.Settings.AreDefaultContextMenusEnabled = !_inGameOverlay;
+            core.Settings.IsWebMessageEnabled = _inGameOverlay;
             core.Settings.AreHostObjectsAllowed = false;
+
+            if (_inGameOverlay)
+            {
+                core.WebMessageReceived += (_, args) => HandleOverlayWebMessage(tab, args);
+                core.FrameCreated += (_, args) => args.Frame.WebMessageReceived += (_, message) => HandleOverlayWebMessage(tab, message);
+            }
 
             core.ProcessFailed += (_, args) =>
             {
@@ -959,6 +1055,13 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
                 }
             };
 
+            if (_inGameOverlay)
+            {
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(WebViewInput.TextFieldFocusScript);
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(WebViewInput.TextFieldClickScript);
+                if (!IsTabLive(tab) || generation != _initializationGeneration) return;
+            }
+
             tab.IsInitialized = true;
             if (TryNormalizeBrowserUri(tab.Url, out var initialUri))
             {
@@ -998,9 +1101,39 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
         }
     }
 
+    private void HandleOverlayWebMessage(BrowserTab tab, CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        if (_disposed || !_inGameOverlay || _activeTab != tab || !TryNormalizeBrowserUri(args.Source, out _)) return;
+        try
+        {
+            using var json = JsonDocument.Parse(args.TryGetWebMessageAsString());
+            if (json.RootElement.ValueKind != JsonValueKind.Object) return;
+            if (!json.RootElement.TryGetProperty("type", out var typeProp)) return;
+            var type = typeProp.GetString();
+            if (type == "textFieldTyping")
+            {
+                WebTextFieldTyping?.Invoke();
+                return;
+            }
+            if (type == "textFieldFocus" && json.RootElement.TryGetProperty("value", out var valueProp)
+                && valueProp.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                WebTextFieldFocusChanged?.Invoke(valueProp.GetBoolean());
+            }
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or COMException or ArgumentException)
+        {
+        }
+    }
+
     private void SelectTab(BrowserTab tab, bool initializeIfNeeded = true)
     {
         if (!_tabs.Contains(tab)) return;
+
+        if (_inGameOverlay && _activeTab != tab)
+        {
+            WebTextFieldFocusChanged?.Invoke(false);
+        }
 
         if (_activeTab is not null && _activeTab != tab)
         {

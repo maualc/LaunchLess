@@ -5491,4 +5491,43 @@ Do you want to open the official {1} download page?</value></data>
   <data name="GameOverlaySteamChatRetry" xml:space="preserve"><value>Retry</value></data>
   <data name="GameOverlayMinimizeWindows" xml:space="preserve"><value>Minimize windows</value></data>
   <data name="GameOverlayRestoreWindows" xml:space="preserve"><value>Restore windows</value></data>
+  <data name="GameOverlayAudio" xml:space="preserve"><value>Audio</value></data>
+  <data name="GameOverlayAudioGame" xml:space="preserve"><value>Game audio</value></data>
+  <data name="GameOverlayAudioSystem" xml:space="preserve"><value>PC audio</value></data>
+  <data name="GameOverlayAudioUnavailable" xml:space="preserve"><value>No active audio session yet</value></data>
+  <data name="GameOverlayAudioSystemUnavailable" xml:space="preserve"><value>Audio output unavailable</value></data>
+  <data name="GameOverlayAudioMute" xml:space="preserve"><value>Mute</value></data>
+  <data name="GameOverlayAudioUnmute" xml:space="preserve"><value>Unmute</value></data>
+  <data name="GameOverlayAudioVolume" xml:space="preserve"><value>Volume</value></data>
+  <data name="GameOverlayCloseGame" xml:space="preserve"><value>Close game</value></data>
+  <data name="GameOverlayCloseConfirmTitle" xml:space="preserve"><value>Close {0}?</value></data>
+  <data name="GameOverlayCloseConfirmBody" xml:space="preserve"><value>LauncherLess will ask the game to close normally. Make sure you saved your progress first.</value></data>
+  <data name="GameOverlayCloseConfirmAction" xml:space="preserve"><value>Close game</value></data>
+  <data name="GameOverlayCloseCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="GameOverlayCloseClosing" xml:space="preserve"><value>Closing game…</value></data>
+  <data name="GameOverlayCloseStillRunning" xml:space="preserve"><value>The game did not close in time. Do you want to force close it?</value></data>
+  <data name="GameOverlayCloseForceAction" xml:space="preserve"><value>Force close</value></data>
+  <data name="GameOverlayCloseFailedElevated" xml:space="preserve"><value>This game is running as administrator and cannot be closed from the overlay.</value></data>
+  <data name="GameOverlayCloseFailedGeneric" xml:space="preserve"><value>The game could not be closed automatically.</value></data>
+  <data name="GameOverlayHintSelect" xml:space="preserve"><value>Select</value></data>
+  <data name="GameOverlayHintPanels" xml:space="preserve"><value>Panels</value></data>
+  <data name="GameOverlayHintEnter" xml:space="preserve"><value>Interact</value></data>
+  <data name="GameOverlayHintExitPanel" xml:space="preserve"><value>Switch panel</value></data>
+  <data name="GameOverlayHintClosePanel" xml:space="preserve"><value>Close panel</value></data>
+  <data name="GameOverlayHintCloseOverlay" xml:space="preserve"><value>Close overlay</value></data>
+  <data name="GameOverlayHintBack" xml:space="preserve"><value>Back</value></data>
+  <data name="GameOverlayHintAdjustVolume" xml:space="preserve"><value>Volume</value></data>
+  <data name="GameOverlayHintToggleMute" xml:space="preserve"><value>Mute</value></data>
+  <data name="GameOverlayHintCursorClick" xml:space="preserve"><value>Click</value></data>
+  <data name="GameOverlayGuidePs" xml:space="preserve"><value>PS</value></data>
+  <data name="GameOverlayGuideXbox" xml:space="preserve"><value>Xbox</value></data>
+  <data name="GameOverlayKeyboardAddress" xml:space="preserve"><value>Web address or search</value></data>
+  <data name="GameOverlayKeyboardBrowser" xml:space="preserve"><value>Type on this page</value></data>
+  <data name="GameOverlayKeyboardSteamChat" xml:space="preserve"><value>Type in Steam Chat</value></data>
+  <data name="GameOverlayKeyboardGo" xml:space="preserve"><value>Go</value></data>
+  <data name="GameOverlayKeyboardEnter" xml:space="preserve"><value>Enter</value></data>
+  <data name="GameOverlayKeyboardSend" xml:space="preserve"><value>Send</value></data>
+  <data name="GameOverlayHintKeyboard" xml:space="preserve"><value>Keyboard</value></data>
+  <data name="GameOverlayHintCloseKeyboard" xml:space="preserve"><value>Close keyboard</value></data>
+  <data name="GameOverlayHintType" xml:space="preserve"><value>Type</value></data>
 </root>

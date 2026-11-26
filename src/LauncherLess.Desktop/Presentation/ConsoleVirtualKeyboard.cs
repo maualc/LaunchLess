@@ -125,6 +125,16 @@ internal sealed class ConsoleVirtualKeyboard : Border
     public void FitToViewport(double viewportWidth) =>
         MaxWidth = Math.Min(940, Math.Max(1, viewportWidth - 24));
 
+    public void SetCompactLayout(double maxWidth)
+    {
+        MaxWidth = Math.Max(220, maxWidth);
+        Padding = new Thickness(10, 7, 10, 5);
+        _context.FontSize = 12;
+        _context.Margin = new Thickness(4, 0, 4, 6);
+        CornerRadius = new CornerRadius(10);
+        BorderThickness = new Thickness(1.5);
+    }
+
     public bool HandleAction(ControllerAction action, bool leftTriggerHeld, bool searchButtonHeld)
     {
         switch (action)

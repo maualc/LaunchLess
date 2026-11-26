@@ -48,6 +48,26 @@ public static class WebViewInput
         })();
         """;
 
+    public const string TextFieldClickScript = """
+        (() => {
+            const isTextField = element => {
+                if (!element || element.disabled || element.readOnly) return false;
+                if (element instanceof HTMLTextAreaElement) return true;
+                if (element instanceof HTMLInputElement)
+                    return /^(text|search|email|password|tel|url|number)$/i.test(element.type || 'text');
+                return element.isContentEditable
+                    && (element.contentEditable === 'true' || element.contentEditable === 'plaintext-only');
+            };
+            document.addEventListener('click', () => {
+                setTimeout(() => {
+                    if (document.hasFocus() && isTextField(document.activeElement)) {
+                        try { chrome.webview.postMessage(JSON.stringify({ type: 'textFieldFocus', value: true })); } catch {}
+                    }
+                }, 0);
+            }, true);
+        })();
+        """;
+
     private static readonly MethodInfo? MouseMethod = typeof(WebView2CompositionControl).GetMethod("SendMouseInput", BindingFlags.Instance | BindingFlags.NonPublic);
     public static void Mouse(WebView2CompositionControl view, CoreWebView2MouseEventKind kind, CoreWebView2MouseEventVirtualKeys keys, uint data, Point point)
     {

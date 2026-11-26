@@ -26,8 +26,14 @@ public partial class MainWindow
     {
         _gameOverlayEnabled = enabled;
         _gameOverlayShortcut = shortcut;
-        GameOverlayEnabledToggle.IsChecked = enabled;
-        UpdateOverlayShortcutButton();
+        var previousSaving = _savingOverlaySettings;
+        _savingOverlaySettings = true;
+        try
+        {
+            GameOverlayEnabledToggle.IsChecked = enabled;
+            UpdateOverlayShortcutButton();
+        }
+        finally { _savingOverlaySettings = previousSaving; }
         _gameOverlay?.Configure(enabled, shortcut);
     }
 

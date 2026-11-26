@@ -154,6 +154,7 @@ public partial class MainWindow
             _videoPlaybackService, _steamTrailerPlaybackService, _youtubeTrailerEmbedService, entryRequestedAt);
         _controllerWindow.SkipProfileSelector = SkipConsoleProfileSelector;
         SkipConsoleProfileSelector = false;
+        _controllerWindow.IsInGameOverlayOpen = () => _gameOverlay?.IsOverlayOpen == true;
         if (_store.Profiles is not null) _controllerWindow.SwitchProfileSessionAsync = SwitchProfileFromConsoleAsync;
         _controllerWindow.IsVisibleChanged += (_, _) => UpdateFriendsActivity();
         _controllerWindow.StateChanged += (_, _) => UpdateFriendsActivity();

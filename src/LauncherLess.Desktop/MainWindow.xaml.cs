@@ -313,6 +313,9 @@ public partial class MainWindow : Window
         var startupPreferences = await Task.Run(() => _store.GetAllPreferencesAsync(ct), ct);
         StartInConsole = OpenInConsole ?? string.Equals(startupPreferences.GetValueOrDefault("controller.startup"), "true", StringComparison.OrdinalIgnoreCase);
         _closeToTrayOnWindowClose = !string.Equals(startupPreferences.GetValueOrDefault("startup.closeToTray"), "false", StringComparison.OrdinalIgnoreCase);
+        SetGameOverlaySettings(
+            !string.Equals(startupPreferences.GetValueOrDefault(GameOverlayShortcut.EnabledPreference), "false", StringComparison.OrdinalIgnoreCase),
+            GameOverlayShortcut.Parse(startupPreferences.GetValueOrDefault(GameOverlayShortcut.ShortcutPreference)));
         // Chosen from the profile picker or direct loading screen, the desktop stays cloaked until its visible first frame is ready.
         var loadBeforePresenting = DeferStartupPresentation && !StartInConsole;
 

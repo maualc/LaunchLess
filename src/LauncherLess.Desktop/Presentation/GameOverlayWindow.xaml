@@ -111,14 +111,14 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="HeaderedContentControl">
-            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+            <Border x:Name="PanelFrame" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                     BorderThickness="1" CornerRadius="8">
               <Grid>
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <Border Background="{DynamicResource RaisedBrush}" CornerRadius="7,7,0,0"
+                <Border x:Name="PanelHeaderSurface" Background="{DynamicResource RaisedBrush}" CornerRadius="7,7,0,0"
                         BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
                   <Grid>
                     <Grid.ColumnDefinitions>
@@ -147,6 +147,19 @@
                 <ContentPresenter Grid.Row="1" ContentSource="Content" />
               </Grid>
             </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="ui:OverlayPanelFocus.State" Value="Selected">
+                <Setter TargetName="PanelFrame" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                <Setter TargetName="PanelFrame" Property="BorderThickness" Value="2.5" />
+                <Setter TargetName="PanelHeaderSurface" Property="Background" Value="{DynamicResource SelectedBrush}" />
+              </Trigger>
+              <Trigger Property="ui:OverlayPanelFocus.State" Value="Active">
+                <Setter TargetName="PanelFrame" Property="BorderBrush" Value="{DynamicResource TextBrush}" />
+                <Setter TargetName="PanelFrame" Property="BorderThickness" Value="2.5" />
+                <Setter TargetName="PanelHeaderSurface" Property="Background" Value="{DynamicResource SelectedBrush}" />
+                <Setter TargetName="PanelHeaderSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -160,7 +173,7 @@
         <RowDefinition Height="*" />
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
-      <DockPanel Margin="0,0,0,9">
+      <DockPanel x:Name="DesktopHeader" Margin="0,0,0,9">
         <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0">
           <Button x:Name="ReturnButton" Click="Return_Click" Style="{StaticResource PrimaryButton}"
                   HorizontalAlignment="Right" TabIndex="0" AutomationProperties.Name="{ui:Loc Key=GameOverlayReturn}">
@@ -376,6 +389,60 @@
                                 Header="{ui:Loc Key=GameOverlaySteamChat}" Visibility="Collapsed" />
         <HeaderedContentControl x:Name="BrowserPanel" Style="{StaticResource OverlayPanel}"
                                 Header="{ui:Loc Key=DesktopBrowserTitle}" Visibility="Collapsed" />
+        <HeaderedContentControl x:Name="AudioPanel" Style="{StaticResource OverlayPanel}"
+                                Header="{ui:Loc Key=GameOverlayAudio}" Visibility="Collapsed">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="11,10,11,11">
+              <Border x:Name="AudioGameRow" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="1.5" CornerRadius="7" Padding="10,9">
+                <StackPanel>
+                  <DockPanel>
+                    <Button x:Name="AudioGameMuteButton" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
+                            Width="32" Height="30" Padding="0" Margin="8,0,0,0" Click="AudioGameMute_Click"
+                            AutomationProperties.Name="{ui:Loc Key=GameOverlayAudioMute}" />
+                    <TextBlock x:Name="AudioGamePercentText" DockPanel.Dock="Right" FontSize="13" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Margin="8,0,0,0" Text="100%" />
+                    <ContentControl x:Name="AudioGameIcon" DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,8,0"
+                                    VerticalAlignment="Center" Focusable="False" />
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock x:Name="AudioGameTitleText" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                 Text="{ui:Loc Key=GameOverlayAudioGame}" />
+                      <TextBlock x:Name="AudioGameStatusText" Style="{StaticResource OverlayMutedText}" FontSize="11"
+                                 Visibility="Collapsed" />
+                    </StackPanel>
+                  </DockPanel>
+                  <Slider x:Name="AudioGameSlider" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10"
+                          IsSnapToTickEnabled="False" Margin="0,8,0,0" ValueChanged="AudioGameSlider_ValueChanged"
+                          AutomationProperties.Name="{ui:Loc Key=GameOverlayAudioGame}" />
+                </StackPanel>
+              </Border>
+
+              <Border x:Name="AudioSystemRow" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="1.5" CornerRadius="7" Padding="10,9" Margin="0,10,0,0">
+                <StackPanel>
+                  <DockPanel>
+                    <Button x:Name="AudioSystemMuteButton" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
+                            Width="32" Height="30" Padding="0" Margin="8,0,0,0" Click="AudioSystemMute_Click"
+                            AutomationProperties.Name="{ui:Loc Key=GameOverlayAudioMute}" />
+                    <TextBlock x:Name="AudioSystemPercentText" DockPanel.Dock="Right" FontSize="13" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Margin="8,0,0,0" Text="100%" />
+                    <ContentControl x:Name="AudioSystemIcon" DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,8,0"
+                                    VerticalAlignment="Center" Focusable="False" />
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock x:Name="AudioSystemTitleText" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                 Text="{ui:Loc Key=GameOverlayAudioSystem}" />
+                      <TextBlock x:Name="AudioSystemDeviceText" Style="{StaticResource OverlayMutedText}" FontSize="11"
+                                 TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+                    </StackPanel>
+                  </DockPanel>
+                  <Slider x:Name="AudioSystemSlider" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10"
+                          IsSnapToTickEnabled="False" Margin="0,8,0,0" ValueChanged="AudioSystemSlider_ValueChanged"
+                          AutomationProperties.Name="{ui:Loc Key=GameOverlayAudioSystem}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </HeaderedContentControl>
       </Canvas>
 
       <StackPanel x:Name="CategoryDock" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center">
@@ -385,15 +452,81 @@
         <ToggleButton x:Name="FriendsCategory" Style="{StaticResource OverlayCategory}" TabIndex="4" AutomationProperties.Name="{ui:Loc Key=FriendsTitle}" />
         <ToggleButton x:Name="SteamChatCategory" Style="{StaticResource OverlayCategory}" TabIndex="5" AutomationProperties.Name="{ui:Loc Key=GameOverlaySteamChat}" />
         <ToggleButton x:Name="BrowserCategory" Style="{StaticResource OverlayCategory}" TabIndex="6" AutomationProperties.Name="{ui:Loc Key=DesktopBrowserTitle}" />
+        <ToggleButton x:Name="AudioCategory" Style="{StaticResource OverlayCategory}" TabIndex="7" AutomationProperties.Name="{ui:Loc Key=GameOverlayAudio}" />
         <Border Width="1" Height="24" Margin="6,0" Background="{DynamicResource LineBrush}" VerticalAlignment="Center" IsHitTestVisible="False" />
-        <ToggleButton x:Name="MinimizeCategory" Style="{StaticResource OverlayDockToggle}" TabIndex="7" Click="MinimizeCategory_Click"
+        <ToggleButton x:Name="MinimizeCategory" Style="{StaticResource OverlayDockToggle}" TabIndex="8" Click="MinimizeCategory_Click"
                       AutomationProperties.Name="{ui:Loc Key=GameOverlayMinimizeWindows}" />
+        <ToggleButton x:Name="CloseGameCategory" Style="{StaticResource OverlayDockToggle}" TabIndex="9" Click="CloseGameCategory_Click"
+                      AutomationProperties.Name="{ui:Loc Key=GameOverlayCloseGame}" />
       </StackPanel>
       <TextBlock x:Name="CategoryHint" Grid.RowSpan="3" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                  Margin="0,0,0,52" FontSize="12" FontWeight="SemiBold" Opacity="0" IsHitTestVisible="False">
         <TextBlock.RenderTransform><TranslateTransform x:Name="CategoryHintOffset" /></TextBlock.RenderTransform>
         <TextBlock.Effect><DropShadowEffect Color="Black" Direction="270" ShadowDepth="1" BlurRadius="4" Opacity=".9" /></TextBlock.Effect>
       </TextBlock>
+
+      <StackPanel x:Name="ControllerRail" Grid.RowSpan="3" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  Margin="0" Panel.ZIndex="5000" Visibility="Collapsed" />
+
+      <Border x:Name="ControllerTopRightCard" Grid.RowSpan="3" HorizontalAlignment="Right" VerticalAlignment="Top"
+              Margin="0,6,0,0" Panel.ZIndex="4500" Visibility="Collapsed" MinWidth="250" MaxWidth="380"
+              Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+              BorderThickness="1.5" CornerRadius="9" Padding="14,10">
+        <StackPanel>
+          <DockPanel>
+            <Border x:Name="ControllerGuideBadge" DockPanel.Dock="Right" Background="{DynamicResource RaisedBrush}"
+                    BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.2" CornerRadius="11"
+                    Padding="9,3" VerticalAlignment="Top" Margin="10,0,0,0">
+              <TextBlock x:Name="ControllerGuideText" FontSize="11" FontWeight="SemiBold" />
+            </Border>
+            <StackPanel>
+              <TextBlock x:Name="ControllerClockText" FontSize="22" FontWeight="SemiBold" />
+              <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                <TextBlock x:Name="ControllerDateText" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Text=" · " FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock x:Name="ControllerSessionText" FontSize="11" FontWeight="SemiBold" />
+              </StackPanel>
+            </StackPanel>
+          </DockPanel>
+          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,7" />
+          <WrapPanel x:Name="ControllerHintsPanel" Orientation="Horizontal" />
+        </StackPanel>
+      </Border>
+
+      <Canvas x:Name="ControllerPointerCanvas" Grid.RowSpan="3" Panel.ZIndex="9000" IsHitTestVisible="False" Visibility="Collapsed">
+        <Grid x:Name="ControllerPointerVisual" Width="22" Height="22">
+          <Ellipse Stroke="Black" StrokeThickness="4" Opacity="0.7" />
+          <Ellipse Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" Fill="#44FFFFFF" />
+          <Ellipse Width="5" Height="5" Fill="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Grid>
+      </Canvas>
+
+      <Grid x:Name="ControllerKeyboardHost" Grid.RowSpan="3" Panel.ZIndex="9200"
+            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,10"
+            Visibility="Collapsed" />
+
+      <Grid x:Name="CloseGameConfirmOverlay" Grid.RowSpan="3" Margin="-16,-13" Panel.ZIndex="9500"
+            Background="#B8000000" Visibility="Collapsed">
+        <Border HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="340" MaxWidth="440"
+                Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}"
+                BorderThickness="1.5" CornerRadius="10" Padding="22,18">
+          <StackPanel>
+            <TextBlock x:Name="CloseGameConfirmTitleText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock x:Name="CloseGameConfirmBodyText" Style="{StaticResource OverlayMutedText}" FontSize="13" Margin="0,8,0,0" />
+            <TextBlock x:Name="CloseGameConfirmStatusText" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                       Foreground="{DynamicResource OfferDiscountBrush}" Margin="0,10,0,0" Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+              <Button x:Name="CloseGameCancelButton" Style="{StaticResource SecondaryButton}" Padding="14,8"
+                      Content="{ui:Loc Key=GameOverlayCloseCancel}" Click="CloseGameCancel_Click" />
+              <Button x:Name="CloseGameConfirmButton" Style="{StaticResource PrimaryButton}" Padding="14,8" Margin="8,0,0,0"
+                      Content="{ui:Loc Key=GameOverlayCloseConfirmAction}" Click="CloseGameConfirm_Click" />
+              <Button x:Name="CloseGameForceButton" Style="{StaticResource PrimaryButton}" Padding="14,8" Margin="8,0,0,0"
+                      Content="{ui:Loc Key=GameOverlayCloseForceAction}" Click="CloseGameForce_Click" Visibility="Collapsed" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
     </Grid>
   </Border>
 </Window>

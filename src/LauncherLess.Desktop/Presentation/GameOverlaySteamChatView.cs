@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -34,6 +36,17 @@ internal sealed class GameOverlaySteamChatView : UserControl, IDisposable
     internal bool DeferWebViewInitializationForTesting { get; set; }
     internal bool IsDisposed => _disposed;
     internal string StatusText => _statusText.Text;
+    internal event Action<bool>? WebTextFieldFocusChanged;
+    internal event Action? WebTextFieldTyping;
+
+    internal void FocusChatWebView()
+    {
+        if (!_disposed && _chat.Visibility == Visibility.Visible)
+            _chat.Focus();
+    }
+
+    internal void NotifyWebTextFieldFocusForTesting(bool focused) =>
+        WebTextFieldFocusChanged?.Invoke(focused);
 
     internal GameOverlaySteamChatView(
         Func<CancellationToken, Task<SteamWebSessionCandidate?>> getSession,
@@ -100,7 +113,9 @@ internal sealed class GameOverlaySteamChatView : UserControl, IDisposable
 
     internal void OnNavigatedFrom()
     {
-        if (_disposed || DeferWebViewInitializationForTesting) return;
+        if (_disposed) return;
+        WebTextFieldFocusChanged?.Invoke(false);
+        if (DeferWebViewInitializationForTesting) return;
         if (_chat.CoreWebView2 is not null)
             _ = WebViewPerformance.TrySuspendWhenHiddenAsync(_chat);
     }
@@ -161,6 +176,9 @@ internal sealed class GameOverlaySteamChatView : UserControl, IDisposable
 
         var chat = _chat.CoreWebView2;
         Configure(chat);
+        await chat.AddScriptToExecuteOnDocumentCreatedAsync(WebViewInput.TextFieldFocusScript);
+        await chat.AddScriptToExecuteOnDocumentCreatedAsync(WebViewInput.TextFieldClickScript);
+        ct.ThrowIfCancellationRequested();
 
         var now = DateTimeOffset.UtcNow;
         var communityCookie = FindAccountCookie(await chat.CookieManager.GetCookiesAsync(ChatPage.AbsoluteUri), "steamLoginSecure", session.AccountId);
@@ -231,6 +249,7 @@ internal sealed class GameOverlaySteamChatView : UserControl, IDisposable
 
     private void ReplaceChatWebView()
     {
+        WebTextFieldFocusChanged?.Invoke(false);
         _surface.Children.Remove(_chat);
         _chat.Dispose();
         _profileLease?.Dispose();
@@ -240,11 +259,12 @@ internal sealed class GameOverlaySteamChatView : UserControl, IDisposable
         _surface.Children.Insert(0, _chat);
     }
 
-    private static void Configure(CoreWebView2 browser)
+    private void Configure(CoreWebView2 browser)
     {
         browser.Settings.AreDevToolsEnabled = false;
         browser.Settings.AreDefaultContextMenusEnabled = false;
-        browser.Settings.IsWebMessageEnabled = false;
+        browser.Settings.IsWebMessageEnabled = true;
+        browser.Settings.AreHostObjectsAllowed = false;
         browser.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         browser.DownloadStarting += (_, e) => e.Cancel = true;
         browser.NewWindowRequested += (_, e) => e.Handled = true;
@@ -252,6 +272,33 @@ internal sealed class GameOverlaySteamChatView : UserControl, IDisposable
         {
             if (!IsAllowedSteamChatUri(e.Uri)) e.Cancel = true;
         };
+        browser.WebMessageReceived += (_, e) => HandleWebMessage(e);
+        browser.FrameCreated += (_, e) => e.Frame.WebMessageReceived += (_, message) => HandleWebMessage(message);
+    }
+
+    private void HandleWebMessage(CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (_disposed || !IsAllowedSteamChatUri(e.Source)) return;
+        try
+        {
+            using var json = JsonDocument.Parse(e.TryGetWebMessageAsString());
+            if (json.RootElement.ValueKind != JsonValueKind.Object) return;
+            if (!json.RootElement.TryGetProperty("type", out var typeProp)) return;
+            var type = typeProp.GetString();
+            if (type == "textFieldTyping")
+            {
+                WebTextFieldTyping?.Invoke();
+                return;
+            }
+            if (type == "textFieldFocus" && json.RootElement.TryGetProperty("value", out var valueProp)
+                && valueProp.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                WebTextFieldFocusChanged?.Invoke(valueProp.GetBoolean());
+            }
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or COMException or ArgumentException)
+        {
+        }
     }
 
     internal static bool IsAllowedSteamChatUri(string address) =>
