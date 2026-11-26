@@ -4281,7 +4281,7 @@
                                             MouseEnter="FeaturedScreenshot_Entered" MouseLeave="FeaturedScreenshot_Left"
                                             GotKeyboardFocus="FeaturedScreenshot_Entered" LostKeyboardFocus="FeaturedScreenshot_Left" Click="FeaturedScreenshot_Click">
                                       <layout:CoverAspectBorder HeightToWidthRatio="0.54" ClipToBounds="True">
-                                        <layout:OfferArtworkImage Sources="{Binding Sources}" DecodePixelWidth="312" AllowUpscaling="True" Stretch="UniformToFill" />
+                                        <layout:OfferArtworkImage Sources="{Binding Sources}" DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedScreenshotDecodeWidth}" AllowUpscaling="True" Stretch="UniformToFill" />
                                       </layout:CoverAspectBorder>
                                     </Button>
                                   </DataTemplate>

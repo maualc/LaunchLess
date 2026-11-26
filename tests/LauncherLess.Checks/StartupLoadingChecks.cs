@@ -137,6 +137,7 @@ internal static partial class Program
         await CheckDirectStartupLoadingAsync(library.Store);
 
         await CheckStartupPickerAsync(library.Store);
+        await CheckMaximizedDesktopProfileSwitchAsync(library.Root);
 
         var desktop = new MainWindow(library.DatabasePath, library.Store) { DeferStartupPresentation = true, ShowInTaskbar = false, ShowActivated = false };
 
@@ -161,6 +162,65 @@ internal static partial class Program
     }
 
 
+
+    private static async Task CheckMaximizedDesktopProfileSwitchAsync(string root)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var registry = typeof(App).GetField("_profiles", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var before = registry.GetValue(null);
+        var dataRoot = AppDataPaths.ProfileDataRoot;
+        var app = Application.Current;
+        var previousMain = app.MainWindow;
+        var profiles = new ProfileDirectory(Path.Combine(root, "desktop-switch"));
+        MainWindow? desktop = null;
+        try
+        {
+            await profiles.InitializeAsync();
+            registry.SetValue(null, profiles);
+            var store = await App.OpenProfileStoreAsync(await profiles.GetActiveProfileIdAsync(), default);
+            var second = await store.CreateLocalProfileAsync("Second");
+            desktop = new MainWindow(store.DatabasePath, store)
+            { DeferStartupPresentation = true, ShowActivated = false, IsEnabled = false };
+            app.MainWindow = desktop;
+            await App.PrepareStartupDestinationAsync(desktop, default);
+            desktop.ActivatePresentation();
+            desktop.WindowState = WindowState.Maximized;
+
+            var open = typeof(MainWindow).GetMethod("OpenLocalProfilesWindowAsync", flags)!;
+            foreach (var switchProfile in new[] { false, true })
+            {
+                var interact = app.Dispatcher.InvokeAsync(async () =>
+                {
+                    var picker = (StartupProfileWindow)app.MainWindow;
+                    try
+                    {
+                        if (switchProfile)
+                        {
+                            var cards = (List<Button>)typeof(StartupProfileWindow).GetField("_cards", flags)!.GetValue(picker)!;
+                            await WaitUntilAsync(() => Task.FromResult(cards.Any(card => ((LocalProfileInfo)card.Tag).Id == second.Id)), TimeSpan.FromSeconds(5));
+                            await ((Task)typeof(StartupProfileWindow).GetMethod("SelectAsync", flags)!.Invoke(picker, [second.Id])!);
+                        }
+                    }
+                    finally { if (picker.IsVisible) picker.Close(); }
+                }, DispatcherPriority.Background).Task.Unwrap();
+                await (Task)open.Invoke(desktop, [false])!;
+                await interact;
+                if (!switchProfile)
+                    Check(desktop.IsVisible && desktop.WindowState == WindowState.Maximized, "Cancelar recupera el escritorio maximizado");
+            }
+            Check(app.MainWindow is MainWindow next && next != desktop && next.IsVisible && next.DesktopLoaded.IsCompletedSuccessfully
+                && await next.Store.GetActiveLocalProfileIdAsync() == second.Id && !desktop.IsVisible,
+                "Cambiar desde el escritorio maximizado abre la biblioteca del segundo perfil");
+        }
+        finally
+        {
+            if (app.MainWindow is MainWindow active && active != previousMain && active.IsLoaded) active.AbortStartup();
+            if (desktop is { IsLoaded: true } && desktop != app.MainWindow) desktop.AbortStartup();
+            app.MainWindow = previousMain;
+            registry.SetValue(null, before);
+            AppDataPaths.ProfileDataRoot = dataRoot;
+        }
+    }
 
     private static async Task CheckOptionalPreloadTimeoutAsync(TemporaryLibrary library, MainViewModel vm)
 

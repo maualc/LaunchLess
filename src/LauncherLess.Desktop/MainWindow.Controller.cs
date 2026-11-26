@@ -2,6 +2,9 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using LauncherLess.Desktop.Presentation;
 
 namespace LauncherLess.Desktop;
 
@@ -34,6 +37,7 @@ public partial class MainWindow
     // still lays out and paints, so it appears complete. (Opacity 0 does not hide this window: without AllowsTransparency its
     // content turns transparent over a black surface, and that black window covered the picker.)
     private bool _startupCloaked;
+    private bool _firstPreparedDesktopActivation;
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
     private const int DwmCloakAttribute = 13;
@@ -53,8 +57,34 @@ public partial class MainWindow
         _ = DwmSetWindowAttribute(new WindowInteropHelper(this).EnsureHandle(), DwmCloakAttribute, ref value, sizeof(int));
     }
 
-    private static readonly TimeSpan DesktopLoadLimit = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan DesktopPaintLimit = TimeSpan.FromSeconds(8);
+
+    private IEnumerable<BitmapImage> DownloadingDesktopImages(DependencyObject parent, Rect viewport)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is UIElement { IsVisible: false }) continue;
+            var source = child switch
+            {
+                System.Windows.Controls.Image image => image.Source,
+                CenteredCoverImage cover => cover.Source,
+                _ => null
+            };
+            if (source is BitmapImage { IsDownloading: true } bitmap && child is FrameworkElement element
+                && element.TransformToAncestor(this).TransformBounds(new Rect(element.RenderSize)).IntersectsWith(viewport))
+                yield return bitmap;
+            foreach (var descendant in DownloadingDesktopImages(child, viewport)) yield return descendant;
+        }
+    }
+
+    private async Task WaitForDesktopArtworkAsync(CancellationToken cancellationToken)
+    {
+        var pending = DownloadingDesktopImages(this, new Rect(RenderSize)).Distinct().ToArray();
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        while (pending.Any(image => image.IsDownloading) && started.Elapsed < TimeSpan.FromSeconds(2))
+            await Task.Delay(80, cancellationToken);
+    }
 
     // Completes once the window system has presented `frames` frames (or after the limit, so a stuck render never holds the caller).
     private static async Task WaitForRenderedFramesAsync(int frames, TimeSpan limit, CancellationToken cancellationToken)
@@ -83,17 +113,21 @@ public partial class MainWindow
         else
         {
             if (DeferStartupPresentation)
-                await DesktopLoaded.WaitAsync(DesktopLoadLimit, cancellationToken);
+                await DesktopLoaded.WaitAsync(cancellationToken);
             IsEnabled = true;
             Opacity = 1; Show();
             // still cloaked: the desktop paints its first frames out of sight and is uncovered complete
             if (_startupCloaked)
             {
                 UpdateLayout();
+                await WaitForDesktopArtworkAsync(cancellationToken);
                 await WaitForRenderedFramesAsync(2, DesktopPaintLimit, cancellationToken);
             }
+            _firstPreparedDesktopActivation = DeferStartupPresentation;
             EndStartupCloak();
         }
+        // Only the initial cloaked Show must avoid taking focus from the picker.
+        ShowActivated = true;
         await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded, cancellationToken);
         _startupPresentationDelivered.TrySetResult();
     }

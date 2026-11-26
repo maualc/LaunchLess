@@ -14,10 +14,12 @@ namespace LauncherLess.Desktop;
 public partial class MainWindow
 {
     public const int FeaturedBannerDecodeWidth = 1200;
+    public const int FeaturedScreenshotDecodeWidth = 312;
 
     private readonly SteamStoreAppSearchService _featuredSteamStore = new();
     private readonly Dictionary<string, BitmapImage> _featuredBanners = new(StringComparer.Ordinal);
-    private readonly Dictionary<(uint AppId, string Country, string Language), (SteamStoreSearchMatch Media, DateTimeOffset LoadedAt)> _featuredSteamMedia = [];
+    private readonly Dictionary<(uint AppId, string Country, string Language), FeaturedSteamMedia> _featuredSteamMedia = [];
+    private readonly Dictionary<(uint AppId, string Country, string Language), Task<FeaturedSteamMedia?>> _featuredSteamRequests = [];
     private CancellationTokenSource? _featuredMediaCancellation;
     private OfferListing? _featuredMediaOffer;
     private string? _featuredMediaLanguage;
@@ -79,24 +81,19 @@ public partial class MainWindow
             if (!MediaPolicyService.Evaluate(settings, GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.Streaming, MediaRequestTrigger.Selection).Allowed)
             {
                 _featuredBanners.Clear();
+                _featuredSteamMedia.Clear();
                 return;
             }
 
             PreloadFeaturedBanners();
-            if (_featuredSteamMedia.TryGetValue(key, out var cached) && DateTimeOffset.UtcNow - cached.LoadedAt < TimeSpan.FromMinutes(30))
-            {
-                FeaturedMedia.SetSteamMedia(cached.Media);
-                return;
-            }
+            var selected = GetFeaturedSteamMediaAsync(key);
+            foreach (var adjacent in new[] { _viewModel.PreviousFeaturedOffer, _viewModel.NextFeaturedOffer })
+                if (adjacent is { SteamMediaAppId: > 0 })
+                    _ = GetFeaturedSteamMediaAsync((adjacent.SteamMediaAppId, adjacent.Offer.CountryCode, key.Language));
 
-            var media = await _featuredSteamStore.GetFeaturedOfferMediaAsync(key.AppId, key.Country, token);
+            var media = await selected.WaitAsync(token);
             token.ThrowIfCancellationRequested();
-            if (media is null) return;
-
-            if (_featuredSteamMedia.Count >= 24 && !_featuredSteamMedia.ContainsKey(key))
-                _featuredSteamMedia.Remove(_featuredSteamMedia.Keys.First());
-            _featuredSteamMedia[key] = (media, DateTimeOffset.UtcNow);
-            FeaturedMedia.SetSteamMedia(media);
+            if (media is not null) FeaturedMedia.SetSteamMedia(media.Media);
         }
         catch (OperationCanceledException) { }
         catch (Exception error) when (error is HttpRequestException or IOException or System.Data.Common.DbException)
@@ -108,6 +105,46 @@ public partial class MainWindow
             if (!token.IsCancellationRequested) FeaturedMedia.CompleteArtwork();
         }
     }
+
+    private Task<FeaturedSteamMedia?> GetFeaturedSteamMediaAsync((uint AppId, string Country, string Language) key)
+    {
+        if (_featuredSteamMedia.TryGetValue(key, out var cached) && DateTimeOffset.UtcNow - cached.LoadedAt < TimeSpan.FromMinutes(30))
+            return Task.FromResult<FeaturedSteamMedia?>(cached);
+        if (_featuredSteamRequests.TryGetValue(key, out var pending)) return pending;
+        return _featuredSteamRequests[key] = FetchFeaturedSteamMediaAsync(key, _exitCancellation.Token);
+    }
+
+    private async Task<FeaturedSteamMedia?> FetchFeaturedSteamMediaAsync(
+        (uint AppId, string Country, string Language) key, CancellationToken token)
+    {
+        // Register the shared task before the request can complete.
+        await Task.Yield();
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            var media = await _featuredSteamStore.GetFeaturedOfferMediaAsync(key.AppId, key.Country, token);
+            token.ThrowIfCancellationRequested();
+            if (media is null) return null;
+
+            // Keep the bitmaps alive so the thumbnail controls reuse the same downloads.
+            var thumbnails = FeaturedOfferMedia.ScreenshotUrls(media)
+                .Select(url => OfferArtworkImage.PreloadRemoteImage(url, FeaturedScreenshotDecodeWidth))
+                .OfType<BitmapImage>().ToArray();
+            var prepared = new FeaturedSteamMedia(media, DateTimeOffset.UtcNow, thumbnails);
+            if (_featuredSteamMedia.Count >= 24 && !_featuredSteamMedia.ContainsKey(key))
+                _featuredSteamMedia.Remove(_featuredSteamMedia.Keys.First());
+            return _featuredSteamMedia[key] = prepared;
+        }
+        catch (OperationCanceledException) { return null; }
+        catch (Exception error) when (error is HttpRequestException or IOException or System.Text.Json.JsonException)
+        {
+            System.Diagnostics.Debug.WriteLine(error);
+            return null;
+        }
+        finally { _featuredSteamRequests.Remove(key); }
+    }
+
+    private sealed record FeaturedSteamMedia(SteamStoreSearchMatch Media, DateTimeOffset LoadedAt, IReadOnlyList<BitmapImage> Thumbnails);
 
     private void CancelFeaturedOfferMedia()
     {
@@ -170,13 +207,15 @@ public sealed class FeaturedOfferMedia : INotifyPropertyChanged
     {
         _selected = _previewed = null;
         ResolveArtwork(media.StoreCapsuleUrls);
-        Screenshots = (media.StoreScreenshotUrls ?? []).Take(4)
+        Screenshots = ScreenshotUrls(media)
             .Select((url, index) => new FeaturedOfferScreenshot([url], LocalizationService.FormatKey("OfferFeaturedScreenshot", index + 1))).ToArray();
         Reviews = media.ReviewSummary is { } reviews
             ? LocalizationService.FormatKey("OfferFeaturedReviews", reviews.Label, reviews.Count.ToString("N0", CultureInfo.CurrentCulture))
             : null;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }
+
+    internal static IEnumerable<string> ScreenshotUrls(SteamStoreSearchMatch media) => (media.StoreScreenshotUrls ?? []).Take(4);
 
     internal void CompleteArtwork()
     {

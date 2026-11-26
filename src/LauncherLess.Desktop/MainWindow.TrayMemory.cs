@@ -21,7 +21,7 @@ public partial class MainWindow
     private int _trayTrimRunning;
 
     // The Console window hides this one while it is in use, which is not being in the tray.
-    private bool LivesOnlyInTray => !IsVisible && !_allowExit && !_closingSessions && _controllerWindow is not { IsVisible: true };
+    private bool LivesOnlyInTray => !IsVisible && !_profilePickerOpen && !_allowExit && !_closingSessions && _controllerWindow is not { IsVisible: true };
 
     private void InitializeTrayMemory()
     {

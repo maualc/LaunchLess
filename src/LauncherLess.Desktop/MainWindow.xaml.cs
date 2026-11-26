@@ -1391,13 +1391,19 @@ public partial class MainWindow : Window
 
     private async void Window_Activated(object? sender, EventArgs e)
     {
-        _ = RefreshNotificationSettingsIfProfileChangedAsync();
         UpdateOfferCarouselTimer();
         if (StorefrontsTab.IsSelected)
         {
             _storefrontView.ActivatePresentation();
             _ = _storefrontView.EnsureInitialPageAsync();
         }
+        // The loader already imported recent games and applied this profile's avatars and preferences.
+        if (_firstPreparedDesktopActivation)
+        {
+            _firstPreparedDesktopActivation = false;
+            return;
+        }
+        _ = RefreshNotificationSettingsIfProfileChangedAsync();
         if (_viewModel.IsEpicConnected && !_exitCancellation.IsCancellationRequested)
         {
             var imported = await _viewModel.ImportEpicRecentGamesAsync(_exitCancellation.Token);
