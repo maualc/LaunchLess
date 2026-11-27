@@ -2082,6 +2082,7 @@ public sealed partial class ControllerWindow : Window
         if (_modal?.Tag is string modalTag && modalTag is "console-quick-menu" or "console-profile-switcher")
         { BackQuickMenu(); return; }
         if (_modal?.Tag is "rare-trophy-detail") { CloseRareTrophy(); return; }
+        if (HandleConsoleSteamChatBack()) return;
         if (ExitAvatarCropZoomEditing()) return;
         if (_modal is not null) { Dismiss(); return; }
         if (_screen == "Descargas" && _downloadSelectorOpen) { CloseConsoleDownloadSelection(); return; }
@@ -2115,6 +2116,7 @@ public sealed partial class ControllerWindow : Window
             e.Handled = !_loadingRecovery || e.Key != Key.Tab;
             return;
         }
+        if (HandleConsoleSteamChatKey(e)) return;
         if (_entryOverlay is not null) { e.Handled = true; return; }
         if (ShowingHome && _modal is null && !_consoleProfileSigningIn
             && key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Return or Key.Space
@@ -2388,6 +2390,7 @@ public sealed partial class ControllerWindow : Window
         { audioSelector.IsDropDownOpen = !audioSelector.IsDropDownOpen; return; }
         if (focused is ComboBox selectedCombo && action == ControllerAction.Confirm)
         { selectedCombo.SelectedIndex = (selectedCombo.SelectedIndex + 1) % Math.Max(1, selectedCombo.Items.Count); return; }
+        if (HandleConsoleSteamChatAction(action)) return;
         if (HandleAvatarCropZoomInput(action, focused)) return;
         if (focused is Slider slider && action is ControllerAction.Left or ControllerAction.Right)
         {

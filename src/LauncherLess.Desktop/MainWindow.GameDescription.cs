@@ -24,6 +24,68 @@ public partial class MainWindow
     private Task<CoreWebView2Environment>? _desktopDescriptionEnvironment;
     private readonly Dictionary<(uint AppId, string Language, string Country), (DateTimeOffset At, string Html)> _desktopDescriptions = [];
 
+    private async Task PreloadFavoriteGameDetailsAsync(CancellationToken token)
+    {
+        try
+        {
+            var favorites = _viewModel.Games.Where(game => game.IsFavorite && !game.IsHidden).ToArray();
+            if (favorites.Length == 0) return;
+
+            var policy = await _viewModel.MediaPolicy.LoadAsync(token);
+            var canLoadImages = policy.Images is { NetworkMode: MediaNetworkMode.OnSelection, AllowPersistentDownloads: true };
+            var canStreamImages = policy.Images is { NetworkMode: MediaNetworkMode.OnSelection, AllowStreaming: true };
+            var canStreamTrailers = policy.Trailers is { NetworkMode: MediaNetworkMode.OnSelection, AllowStreaming: true };
+            if (!canLoadImages && !canStreamImages && !canStreamTrailers) return;
+
+            var language = LocalizationService.SteamLanguage;
+            var country = LocalizationService.ProviderRegion.TwoLetterISORegionName;
+
+            foreach (var game in favorites)
+            {
+                token.ThrowIfCancellationRequested();
+                var copy = game.SourceCopies.FirstOrDefault(item => item.Store == "Steam" && !item.IsRetired)
+                    ?? game.SourceCopies.FirstOrDefault(item => !item.IsRetired);
+
+                if (canLoadImages && _mediaGalleryService is { } gallery)
+                {
+                    try { await gallery.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, includeEpicStore: true); }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+                    catch (MediaPolicyDeniedException) { }
+                    catch (Exception) { }
+                }
+
+                if (canStreamImages && ResolveDesktopSteamAppId(game, copy, null!, null) is { } appId)
+                {
+                    var key = (appId, language, country);
+                    if (!_desktopDescriptions.TryGetValue(key, out var existing) || DateTimeOffset.UtcNow - existing.At > TimeSpan.FromMinutes(45))
+                    {
+                        try
+                        {
+                            var data = await _steamApi.GetStoreMetadataAsync(appId, token);
+                            if (data?.DescriptionHtml is { Length: > 0 and <= 150_000 } html)
+                            {
+                                if (_desktopDescriptions.Count >= 64)
+                                    _desktopDescriptions.Remove(_desktopDescriptions.MinBy(pair => pair.Value.At).Key);
+                                _desktopDescriptions[key] = (DateTimeOffset.UtcNow, html);
+                            }
+                        }
+                        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+                        catch (Exception) { }
+                    }
+                }
+
+                if (canStreamTrailers && _steamTrailerPlaybackService is { } trailers)
+                {
+                    await trailers.PreloadTrailerCatalogAsync(game, copy, token);
+                }
+
+                await Task.Delay(120, token);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception) { }
+    }
+
     private void DesktopGameDescription_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is not StackPanel host || ReferenceEquals(_desktopDescriptionHost, host)) return;
@@ -203,7 +265,7 @@ public partial class MainWindow
                 var data = await _steamApi.GetStoreMetadataAsync(appId, token);
                 if (!Current() || data?.DescriptionHtml is not { Length: > 0 and <= 150_000 } html) return;
                 cached = (DateTimeOffset.UtcNow, html);
-                if (_desktopDescriptions.Count >= 32) _desktopDescriptions.Remove(_desktopDescriptions.MinBy(pair => pair.Value.At).Key);
+                if (_desktopDescriptions.Count >= 64) _desktopDescriptions.Remove(_desktopDescriptions.MinBy(pair => pair.Value.At).Key);
                 _desktopDescriptions[key] = cached;
             }
             var fragment = SteamDescriptionMarkup.Build(cached.Html, allowVideos);

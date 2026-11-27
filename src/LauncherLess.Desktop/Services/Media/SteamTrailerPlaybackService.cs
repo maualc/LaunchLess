@@ -40,6 +40,37 @@ public sealed class SteamTrailerPlaybackService : IDisposable
         _cache = new SteamDashTrailerCacheService(store, _catalog, _policy, _jobs);
     }
 
+    public async Task PreloadTrailerCatalogAsync(Game game, GameCopy? copy, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var confirmedSteamCopy = copy is { Store: "Steam", IsRetired: false } && uint.TryParse(copy.ExternalId, out _);
+            var appIdText = confirmedSteamCopy ? copy!.ExternalId : game.MediaSteamAppId;
+            if (string.IsNullOrWhiteSpace(appIdText) || !uint.TryParse(appIdText, out var appId))
+                return;
+            if (await HasCachedTrailerAsync(game.Id, appIdText, cancellationToken))
+                return;
+            if (confirmedSteamCopy || game.CanUseSteamMediaFallback)
+            {
+                var copyId = confirmedSteamCopy ? copy!.Id : (long?)null;
+                var context = await _catalog.CaptureQueryAsync(game.Id, copyId, "Steam", cancellationToken);
+                if (context.GameCopyId != copyId || context.ExternalProductId != appIdText)
+                    return;
+                await _catalog.FindCandidatesAsync(context, _provider, GameMediaKind.Trailer, MediaRequestTrigger.Selection, cancellationToken);
+            }
+            else
+            {
+                var lookup = await _jobs.EnqueueAsync($"{game.Title} · Steam trailers", GameMediaKind.Trailer,
+                    MediaNetworkOperation.CatalogQuery, MediaRequestTrigger.Selection, MediaWorkClass.ProviderQuery,
+                    (_, token) => _provider.FindCandidatesForAppAsync(appId, token), cancellationToken);
+                await lookup.Completion;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (MediaPolicyDeniedException) { }
+        catch (Exception) { }
+    }
+
     public async Task<bool> HasCachedTrailerAsync(long gameId, string steamAppId,
         CancellationToken cancellationToken = default) =>
         await FindCachedTrailerAsync(gameId, steamAppId, cancellationToken) is not null;

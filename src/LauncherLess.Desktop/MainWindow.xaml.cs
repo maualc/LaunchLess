@@ -371,6 +371,7 @@ public partial class MainWindow : Window
         if (_viewModel.HasNewsFeeds) _ = _viewModel.RefreshNewsAsync(ct);
         if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapOfferCatalogAsync();
         StartSteamArtworkTimer();
+        _ = PreloadFavoriteGameDetailsAsync(ct);
         await DeliverPendingOfferNotificationsAsync(ct);
         ct.ThrowIfCancellationRequested();
         _syncTimer.Start();

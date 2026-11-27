@@ -27,7 +27,18 @@ public sealed partial class ControllerWindow
     private const string FriendsSteamChatTag = "friends-steam-chat";
     private const string FriendsRefreshTag = "friends-refresh";
     private const string FriendNicknameKeyboardTag = "friend-nickname-keyboard";
+    private const string ConsoleSteamChatTag = "console-steam-chat";
     private const int FriendsPanelCards = 4;
+    private GameOverlaySteamChatView? _steamChatView;
+    private Grid? _steamChatRoot;
+    private Canvas? _steamChatPointerLayer;
+    private System.Windows.Shapes.Path? _steamChatPointerShape;
+    private Point _steamChatPointer;
+    private DateTime _steamChatLastSampleUtc;
+    private double _steamChatScrollAccumulator;
+    private ConsoleVirtualKeyboard? _steamChatKeyboard;
+    private Border? _steamChatKeyboardHost;
+    private Button? _steamChatCloseButton;
     private TextBlock? _friendsTileBadge;
     private string _friendsPageSignature = "";
     private string _friendsSearch = "";
@@ -561,7 +572,7 @@ public sealed partial class ControllerWindow
         {
             Height = Math.Clamp((ActualHeight > 0 ? ActualHeight : 900) - 220, 420, 740)
         };
-        var panel = new Grid();
+        var panel = new Grid { Tag = ConsoleSteamChatTag };
         panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -591,10 +602,278 @@ public sealed partial class ControllerWindow
         Grid.SetRow(chatFrame, 1);
         panel.Children.Add(chatFrame);
 
-        panel.Unloaded += (_, _) => chatView.Dispose();
+        var pointerShape = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M 0,0 L 0,20 L 5.5,15.5 L 9.5,23 L 12.5,21.5 L 8.5,14 L 15,14 Z"),
+            Fill = Brushes.White,
+            Stroke = Brushes.Black,
+            StrokeThickness = 1.6,
+            IsHitTestVisible = false
+        };
+        var pointerLayer = new Canvas { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Visible };
+        pointerLayer.Children.Add(pointerShape);
+        Grid.SetRow(pointerLayer, 0);
+        Grid.SetRowSpan(pointerLayer, 2);
+        Panel.SetZIndex(pointerLayer, 30);
+        panel.Children.Add(pointerLayer);
+
+        var keyboardHost = new Border
+        {
+            Visibility = Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        Grid.SetRow(keyboardHost, 1);
+        Panel.SetZIndex(keyboardHost, 40);
+        panel.Children.Add(keyboardHost);
+
+        _steamChatView = chatView;
+        _steamChatRoot = panel;
+        _steamChatPointerLayer = pointerLayer;
+        _steamChatPointerShape = pointerShape;
+        _steamChatKeyboardHost = keyboardHost;
+        _steamChatCloseButton = close;
+        _steamChatLastSampleUtc = DateTime.UtcNow;
+        _steamChatScrollAccumulator = 0;
+
+        chatView.WebTextFieldFocusChanged += OnConsoleSteamChatTextFieldFocusChanged;
+        chatView.WebTextFieldTyping += OnConsoleSteamChatTextFieldTyping;
+        _input.Sampled += ControllerSteamChatSampled;
+
+        panel.Loaded += (_, _) =>
+        {
+            CenterConsoleSteamChatPointer();
+        };
+        panel.Unloaded += (_, _) =>
+        {
+            chatView.WebTextFieldFocusChanged -= OnConsoleSteamChatTextFieldFocusChanged;
+            chatView.WebTextFieldTyping -= OnConsoleSteamChatTextFieldTyping;
+            _input.Sampled -= ControllerSteamChatSampled;
+            HideConsoleSteamChatKeyboard();
+            if (ReferenceEquals(_steamChatView, chatView))
+            {
+                _steamChatView = null;
+                _steamChatRoot = null;
+                _steamChatPointerLayer = null;
+                _steamChatPointerShape = null;
+                _steamChatKeyboardHost = null;
+                _steamChatCloseButton = null;
+            }
+            chatView.Dispose();
+        };
+
         ShowModal(panel, backRow: false, width: Math.Clamp((ActualWidth > 0 ? ActualWidth : 1280) - 120, 720, 1180));
+        if (_modal is Border modalBorder) modalBorder.Tag = ConsoleSteamChatTag;
         _ = chatView.OnNavigatedToAsync();
     }
+
+    private bool IsConsoleSteamChatOpen =>
+        _modal?.Tag is ConsoleSteamChatTag && _steamChatRoot is not null && _steamChatView is not null;
+
+    private void CenterConsoleSteamChatPointer()
+    {
+        if (_steamChatRoot is null || _steamChatPointerLayer is null) return;
+        var width = _steamChatRoot.ActualWidth > 0 ? _steamChatRoot.ActualWidth : 900;
+        var height = _steamChatRoot.ActualHeight > 0 ? _steamChatRoot.ActualHeight : 600;
+        MoveConsoleSteamChatPointer(new Point(width / 2d, height / 2d));
+    }
+
+    private void MoveConsoleSteamChatPointer(Point point)
+    {
+        if (_steamChatRoot is null || _steamChatPointerShape is null || _steamChatPointerLayer is null) return;
+        var maxX = Math.Max(12, _steamChatRoot.ActualWidth - 6);
+        var maxY = Math.Max(12, _steamChatRoot.ActualHeight - 6);
+        _steamChatPointer = new Point(Math.Clamp(point.X, 4, maxX), Math.Clamp(point.Y, 4, maxY));
+        Canvas.SetLeft(_steamChatPointerShape, _steamChatPointer.X);
+        Canvas.SetTop(_steamChatPointerShape, _steamChatPointer.Y);
+        if (_steamChatKeyboard is not { Visibility: Visibility.Visible })
+            _steamChatPointerLayer.Visibility = Visibility.Visible;
+
+        if (FindSteamChatWebView() is { CoreWebView2: not null } webView)
+        {
+            var local = _steamChatRoot.TranslatePoint(_steamChatPointer, webView);
+            if (local.X >= 0 && local.Y >= 0 && local.X <= webView.ActualWidth && local.Y <= webView.ActualHeight)
+            {
+                try { WebViewInput.Mouse(webView, Microsoft.Web.WebView2.Core.CoreWebView2MouseEventKind.Move, Microsoft.Web.WebView2.Core.CoreWebView2MouseEventVirtualKeys.None, 0, local); }
+                catch (NotSupportedException) { }
+            }
+        }
+    }
+
+    private void ControllerSteamChatSampled(ControllerSample sample)
+    {
+        if (!IsConsoleSteamChatOpen || !IsVisible || _closed) return;
+        if (_steamChatKeyboard is { Visibility: Visibility.Visible }) return;
+
+        var now = DateTime.UtcNow;
+        var elapsed = Math.Clamp((now - _steamChatLastSampleUtc).TotalSeconds, 0.004, 0.05);
+        _steamChatLastSampleUtc = now;
+
+        var x = WebViewInput.Axis(sample.LeftX);
+        var y = WebViewInput.Axis(sample.LeftY);
+        if (x != 0 || y != 0)
+            MoveConsoleSteamChatPointer(new Point(_steamChatPointer.X + x * 760 * elapsed, _steamChatPointer.Y + y * 760 * elapsed));
+
+        var scrollAxis = WebViewInput.Axis(sample.RightY);
+        if (scrollAxis != 0 && FindSteamChatWebView() is { CoreWebView2: not null } webView && _steamChatRoot is not null)
+        {
+            _steamChatScrollAccumulator += -scrollAxis * 480 * elapsed;
+            var delta = (int)_steamChatScrollAccumulator;
+            if (Math.Abs(delta) >= 20)
+            {
+                _steamChatScrollAccumulator -= delta;
+                var local = _steamChatRoot.TranslatePoint(_steamChatPointer, webView);
+                if (local.X >= 0 && local.Y >= 0 && local.X <= webView.ActualWidth && local.Y <= webView.ActualHeight)
+                {
+                    try { WebViewInput.Mouse(webView, Microsoft.Web.WebView2.Core.CoreWebView2MouseEventKind.Wheel, Microsoft.Web.WebView2.Core.CoreWebView2MouseEventVirtualKeys.None, unchecked((uint)delta), local); }
+                    catch (NotSupportedException) { }
+                }
+            }
+        }
+        else _steamChatScrollAccumulator = 0;
+    }
+
+    private void ClickConsoleSteamChatPointer()
+    {
+        if (_steamChatRoot is null) return;
+        if (_steamChatCloseButton is { IsVisible: true } close)
+        {
+            var closeBounds = close.TransformToAncestor(_steamChatRoot).TransformBounds(new Rect(close.RenderSize));
+            if (closeBounds.Contains(_steamChatPointer))
+            {
+                Dismiss();
+                return;
+            }
+        }
+        if (FindSteamChatWebView() is { CoreWebView2: not null } webView)
+        {
+            var local = _steamChatRoot.TranslatePoint(_steamChatPointer, webView);
+            if (local.X >= 0 && local.Y >= 0 && local.X <= webView.ActualWidth && local.Y <= webView.ActualHeight)
+            {
+                try
+                {
+                    webView.Focus();
+                    WebViewInput.Mouse(webView, Microsoft.Web.WebView2.Core.CoreWebView2MouseEventKind.LeftButtonDown, Microsoft.Web.WebView2.Core.CoreWebView2MouseEventVirtualKeys.LeftButton, 0, local);
+                    WebViewInput.Mouse(webView, Microsoft.Web.WebView2.Core.CoreWebView2MouseEventKind.LeftButtonUp, Microsoft.Web.WebView2.Core.CoreWebView2MouseEventVirtualKeys.None, 0, local);
+                }
+                catch (NotSupportedException) { }
+            }
+        }
+    }
+
+    private void OnConsoleSteamChatTextFieldFocusChanged(bool focused)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+        {
+            if (!IsConsoleSteamChatOpen) return;
+            if (focused) OpenConsoleSteamChatKeyboard();
+            else HideConsoleSteamChatKeyboard();
+        }));
+    }
+
+    private void OnConsoleSteamChatTextFieldTyping() => _steamChatKeyboard?.UsePhysicalTyping();
+
+    private void OpenConsoleSteamChatKeyboard()
+    {
+        if (_steamChatKeyboardHost is null || _steamChatRoot is null) return;
+        if (_steamChatKeyboard is null)
+        {
+            var keyboard = new ConsoleVirtualKeyboard { Focusable = true };
+            keyboard.TextEntered += text =>
+            {
+                if (string.IsNullOrEmpty(text)) return;
+                _steamChatView?.FocusChatWebView();
+                WebViewInput.SendText(text);
+            };
+            keyboard.BackspaceRequested += () =>
+            {
+                _steamChatView?.FocusChatWebView();
+                WebViewInput.SendKey(0x08);
+            };
+            keyboard.ClearRequested += () =>
+            {
+                _steamChatView?.FocusChatWebView();
+                WebViewInput.SendKey(0x41, control: true);
+                WebViewInput.SendKey(0x08);
+            };
+            keyboard.SubmitRequested += () =>
+            {
+                HideConsoleSteamChatKeyboard();
+                _steamChatView?.FocusChatWebView();
+                WebViewInput.SendKey(0x0D);
+            };
+            keyboard.DismissRequested += HideConsoleSteamChatKeyboard;
+            _steamChatKeyboard = keyboard;
+            _steamChatKeyboardHost.Child = keyboard;
+        }
+        var width = Math.Clamp((_steamChatRoot.ActualWidth > 0 ? _steamChatRoot.ActualWidth : 900) - 48, 360, 820);
+        _steamChatKeyboard.Width = width;
+        _steamChatKeyboard.Open(
+            LocalizationService.TranslateKey("GameOverlayKeyboardSteamChat"),
+            LocalizationService.TranslateKey("GameOverlayKeyboardSend"),
+            PlayStationControllerLabels);
+        _steamChatKeyboard.Visibility = Visibility.Visible;
+        _steamChatKeyboardHost.Visibility = Visibility.Visible;
+        if (_steamChatPointerLayer is not null) _steamChatPointerLayer.Visibility = Visibility.Collapsed;
+        _steamChatKeyboard.Focus();
+    }
+
+    private void HideConsoleSteamChatKeyboard()
+    {
+        if (_steamChatKeyboard is not null) _steamChatKeyboard.Visibility = Visibility.Collapsed;
+        if (_steamChatKeyboardHost is not null) _steamChatKeyboardHost.Visibility = Visibility.Collapsed;
+        if (_steamChatPointerLayer is not null && IsConsoleSteamChatOpen) _steamChatPointerLayer.Visibility = Visibility.Visible;
+    }
+
+    private bool HandleConsoleSteamChatBack()
+    {
+        if (!IsConsoleSteamChatOpen) return false;
+        if (_steamChatKeyboard is { Visibility: Visibility.Visible })
+        {
+            HideConsoleSteamChatKeyboard();
+            return true;
+        }
+        Dismiss();
+        return true;
+    }
+
+    private bool HandleConsoleSteamChatKey(KeyEventArgs e)
+    {
+        if (!IsConsoleSteamChatOpen) return false;
+        if (_steamChatKeyboard is { Visibility: Visibility.Visible } keyboard)
+        {
+            if (e.Key == Key.Escape) { HideConsoleSteamChatKeyboard(); e.Handled = true; return true; }
+            return keyboard.HandleNavigationKey(e);
+        }
+        return false;
+    }
+
+    private bool HandleConsoleSteamChatAction(ControllerAction action)
+    {
+        if (!IsConsoleSteamChatOpen) return false;
+        if (_steamChatKeyboard is { Visibility: Visibility.Visible } keyboard)
+        {
+            if (action == ControllerAction.Back) { HideConsoleSteamChatKeyboard(); return true; }
+            keyboard.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search));
+            return true;
+        }
+        const double step = 28;
+        switch (action)
+        {
+            case ControllerAction.Left: MoveConsoleSteamChatPointer(new Point(_steamChatPointer.X - step, _steamChatPointer.Y)); return true;
+            case ControllerAction.Right: MoveConsoleSteamChatPointer(new Point(_steamChatPointer.X + step, _steamChatPointer.Y)); return true;
+            case ControllerAction.Up: MoveConsoleSteamChatPointer(new Point(_steamChatPointer.X, _steamChatPointer.Y - step)); return true;
+            case ControllerAction.Down: MoveConsoleSteamChatPointer(new Point(_steamChatPointer.X, _steamChatPointer.Y + step)); return true;
+            case ControllerAction.Confirm: ClickConsoleSteamChatPointer(); return true;
+            case ControllerAction.Search: OpenConsoleSteamChatKeyboard(); return true;
+            case ControllerAction.Back: Dismiss(); return true;
+            default: return true;
+        }
+    }
+
+    private Microsoft.Web.WebView2.Wpf.WebView2CompositionControl? FindSteamChatWebView() =>
+        _steamChatView is null ? null : Descendants(_steamChatView).OfType<Microsoft.Web.WebView2.Wpf.WebView2CompositionControl>().FirstOrDefault(v => v.Visibility == Visibility.Visible);
 
     private void OpenConsoleSteamFriendChat(FriendAccountEntry steamAccount)
     {
