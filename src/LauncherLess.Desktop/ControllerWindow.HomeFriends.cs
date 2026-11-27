@@ -24,6 +24,7 @@ public sealed partial class ControllerWindow
     private const string FriendsScreen = "Amigos";
     private const string FriendsSearchTag = "friends-search";
     private const string FriendsFilterTag = "friends-filter";
+    private const string FriendsSteamChatTag = "friends-steam-chat";
     private const string FriendsRefreshTag = "friends-refresh";
     private const string FriendNicknameKeyboardTag = "friend-nickname-keyboard";
     private const int FriendsPanelCards = 4;
@@ -134,7 +135,7 @@ public sealed partial class ControllerWindow
         avatar.VerticalAlignment = VerticalAlignment.Top;
         avatar.Margin = new Thickness(14, 14, 0, 0);
         surface.Children.Insert(surface.Children.Count - 1, avatar);
-        var marks = FriendProviderMarks(friend, 20, Brushes.White);
+        var marks = FriendProviderMarks(friend, 28, Brushes.White);
         marks.HorizontalAlignment = HorizontalAlignment.Right;
         marks.VerticalAlignment = VerticalAlignment.Top;
         marks.Margin = new Thickness(0, 14, 14, 0);
@@ -312,6 +313,7 @@ public sealed partial class ControllerWindow
         var search = _friendsSearchButton = AddControl("Buscar", "FriendsSearch", FriendsSearchTag, OpenFriendsSearch);
         var filter = AddControl("Filtros", "FriendsStoreFilter", FriendsFilterTag,
             () => ShowFriendsStoreFilter(System.Windows.Input.Keyboard.FocusedElement as FrameworkElement));
+        var steamChat = AddControl("SteamChat", "GameOverlaySteamChat", FriendsSteamChatTag, OpenConsoleSteamChat);
         var refresh = AddControl("Actualizar", "FriendsRefresh", FriendsRefreshTag, () => { if (Friends is { } list) _ = list.RefreshAsync(); });
         if (friends is not null && refresh.Content is FrameworkElement refreshIcon)
             refreshIcon.SetBinding(LoadingRotation.IsActiveProperty,
@@ -392,6 +394,7 @@ public sealed partial class ControllerWindow
             {
                 FriendsSearchTag => search,
                 FriendsFilterTag => filter,
+                FriendsSteamChatTag => steamChat,
                 FriendsRefreshTag => refresh,
                 _ => _friendsSections.Select(section => section.Header).FirstOrDefault(section => Equals(section.Tag, focusTag))
                     ?? cards.FirstOrDefault(card => Equals(card.Tag, focusTag)) ?? cards.FirstOrDefault()
@@ -412,7 +415,7 @@ public sealed partial class ControllerWindow
             ControllerAction.Up => _friendsSections.FirstOrDefault(section => section.FirstRow.Contains(button)).Header,
             ControllerAction.Down when sectionIndex >= 0 => _friendsSections[sectionIndex].FirstRow.FirstOrDefault()
                 ?? _friendsSections.Skip(sectionIndex + 1).FirstOrDefault().Header,
-            ControllerAction.Down when button.Tag is FriendsSearchTag or FriendsFilterTag or FriendsRefreshTag => _friendsSections.FirstOrDefault().Header,
+            ControllerAction.Down when button.Tag is FriendsSearchTag or FriendsFilterTag or FriendsSteamChatTag or FriendsRefreshTag => _friendsSections.FirstOrDefault().Header,
             _ => null
         };
         if (target is null || !target.Focus()) return false;
@@ -445,20 +448,15 @@ public sealed partial class ControllerWindow
             surface.Children.Add(new Image { Source = art, Stretch = Stretch.UniformToFill, Opacity = .55, IsHitTestVisible = false });
             surface.Children.Add(new Border { IsHitTestVisible = false, Background = new LinearGradientBrush(Color.FromArgb(230, 0, 0, 0), Color.FromArgb(70, 0, 0, 0), 0) });
         }
-        var row = new Grid { Margin = new Thickness(18, 14, 16, 14) };
+        var row = new Grid { Margin = new Thickness(18, 14, 18, 14) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var avatar = FriendAvatarElement(friend, 92);
         avatar.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(avatar);
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0) };
-        var name = new DockPanel();
-        var marks = FriendProviderMarks(friend, 18, Brushes.White);
-        DockPanel.SetDock(marks, Dock.Right);
-        marks.VerticalAlignment = VerticalAlignment.Center;
-        name.Children.Add(marks);
-        name.Children.Add(new TextBlock { Text = friend.Name + (friend.IsFavorite ? "  ★" : ""), FontSize = 25, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Brushes.White });
-        text.Children.Add(name);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 12, 0) };
+        text.Children.Add(new TextBlock { Text = friend.Name + (friend.IsFavorite ? "  ★" : ""), FontSize = 25, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Brushes.White });
         text.Children.Add(new TextBlock
         {
             Text = friend.ActivityText, FontSize = 18, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 4, 0, 0),
@@ -468,6 +466,11 @@ public sealed partial class ControllerWindow
             text.Children.Add(new TextBlock { Text = friend.OtherNames, FontSize = 15, Opacity = .6, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 3, 0, 0) });
         Grid.SetColumn(text, 1);
         row.Children.Add(text);
+        var marks = FriendProviderMarks(friend, 32, Brushes.White);
+        marks.VerticalAlignment = VerticalAlignment.Center;
+        marks.Margin = new Thickness(4, 0, 0, 0);
+        Grid.SetColumn(marks, 2);
+        row.Children.Add(marks);
         surface.Children.Add(row);
         card.Content = ConsoleComponents.Raise(surface);
         return card;
@@ -523,6 +526,12 @@ public sealed partial class ControllerWindow
             open.SetResourceReference(ForegroundProperty, "AccentTextBrush");
             actions.Children.Add(open);
         }
+        if (friend.Accounts.FirstOrDefault(account => account.Provider == FriendProviders.Steam && account.ChatUri is not null) is { } steamAccount)
+        {
+            var chat = RawButton(LocalizationService.FormatKey("FriendsOpenChatOn", steamAccount.ProviderName), () => OpenConsoleSteamFriendChat(steamAccount));
+            chat.Tag = "friend-steam-chat";
+            actions.Children.Add(chat);
+        }
         var nickname = RawButton(LocalizationService.TranslateKey(friend.HasNickname ? "FriendsChangeNickname" : "FriendsSetNickname"), () => OpenFriendNicknameKeyboard(friend));
         nickname.Tag = "friend-nickname";
         actions.Children.Add(nickname);
@@ -544,6 +553,53 @@ public sealed partial class ControllerWindow
         panel.Children.Add(actions);
         panel.Children.Add(new TextBlock { Text = LocalizationService.TranslateKey("FriendsConsoleJoinHint"), FontSize = 16, Opacity = .6, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
         ShowModal(panel, width: 900);
+    }
+
+    private void OpenConsoleSteamChat()
+    {
+        var chatView = new GameOverlaySteamChatView(_vm.GetSteamChatSessionAsync, _vm.GetSteamFriendChatProfileIdsAsync)
+        {
+            Height = Math.Clamp((ActualHeight > 0 ? ActualHeight : 900) - 220, 420, 740)
+        };
+        var panel = new Grid();
+        panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        var title = RawText(LocalizationService.TranslateKey("GameOverlaySteamChat"), 26);
+        title.FontWeight = FontWeights.SemiBold;
+        title.Margin = new Thickness(0);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        var close = Button("Close", Dismiss);
+        close.MinHeight = 40;
+        close.Margin = new Thickness(0);
+        DockPanel.SetDock(close, Dock.Right);
+        header.Children.Add(close);
+        header.Children.Add(title);
+        Grid.SetRow(header, 0);
+        panel.Children.Add(header);
+
+        var chatFrame = new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            ClipToBounds = true,
+            Child = chatView
+        };
+        chatFrame.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
+        chatFrame.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        Grid.SetRow(chatFrame, 1);
+        panel.Children.Add(chatFrame);
+
+        panel.Unloaded += (_, _) => chatView.Dispose();
+        ShowModal(panel, backRow: false, width: Math.Clamp((ActualWidth > 0 ? ActualWidth : 1280) - 120, 720, 1180));
+        _ = chatView.OnNavigatedToAsync();
+    }
+
+    private void OpenConsoleSteamFriendChat(FriendAccountEntry steamAccount)
+    {
+        Dismiss();
+        new SteamFriendChatWindow(this, _vm, steamAccount).ShowDialog();
     }
 
     // ---- the nickname, typed with the keyboard on screen ----

@@ -240,12 +240,29 @@ public sealed partial class ControllerWindow
             {
                 if (new FileInfo(picker.FileName).Length > AvatarInputLimitBytes)
                     throw new InvalidOperationException(LocalizationService.TranslateKey("ConsoleAvatarTooLarge"));
-                var cropped = AvatarCropDialog.Show(this, picker.FileName);
-                if (cropped is null) return;
-                selected = cropped.PreviewBitmap;
-                selectedAnimated = cropped.CroppedGifPath;
-                if (own is not null) SelectAvatar(own);
-                ownStatus.Text = Path.GetFileName(picker.FileName);
+                var source = DecodeProfileImage(picker.FileName);
+                var gifPath = AnimatedAvatarFile(picker.FileName);
+                var fileName = Path.GetFileName(picker.FileName);
+                ShowConsoleAvatarCropModal(source, gifPath, cropRect =>
+                {
+                    try
+                    {
+                        var preview = AvatarGifCropper.CropStill(source, cropRect, AvatarCropViewport);
+                        var croppedGif = gifPath is not null
+                            ? AvatarGifCropper.CropGifToTempFile(gifPath, cropRect, AvatarCropViewport)
+                            : null;
+                        selected = preview;
+                        selectedAnimated = croppedGif;
+                        if (own is not null) SelectAvatar(own);
+                        ownStatus.Text = fileName;
+                        Dismiss();
+                    }
+                    catch (Exception error)
+                    {
+                        ownStatus.Text = LocalizationService.Translate(error.Message);
+                        Dismiss();
+                    }
+                });
             }
             catch (Exception error) { ownStatus.Text = LocalizationService.Translate(error.Message); }
         });

@@ -12,7 +12,7 @@ namespace LauncherLess.Desktop.Presentation;
 
 internal sealed record AvatarCropResult(BitmapSource PreviewBitmap, string? CroppedGifPath);
 
-/// <summary>Selene-style circular avatar crop and zoom dialog supporting both static images and live animated GIFs.</summary>
+/// <summary>Desktop-integrated circular avatar crop and zoom dialog supporting both static images and live animated GIFs.</summary>
 internal sealed class AvatarCropDialog : Window
 {
     private const double ViewportSize = 260;
@@ -27,6 +27,7 @@ internal sealed class AvatarCropDialog : Window
     private double _top;
     private readonly Image _image;
     private readonly Slider _zoomSlider;
+    private readonly TextBlock _zoomPercent;
 
     public AvatarCropResult? Result { get; private set; }
 
@@ -44,13 +45,15 @@ internal sealed class AvatarCropDialog : Window
         _sourceGifPath = sourceGifPath;
 
         Title = LocalizationService.Translate("Ajustar encuadre");
-        Width = 420;
+        Width = 440;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
+        FontFamily = new FontFamily("Segoe UI");
+        SetResourceReference(BackgroundProperty, "CanvasBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
+        DialogWindowAppearance.UseTitleBar(this);
 
         _baseScale = ViewportSize / Math.Min(source.PixelWidth, source.PixelHeight);
         _imageWidth = source.PixelWidth * _baseScale;
@@ -93,19 +96,12 @@ internal sealed class AvatarCropDialog : Window
             Width = ViewportSize,
             Height = ViewportSize,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 8, 0, 10)
+            Margin = new Thickness(0, 4, 0, 12)
         };
         previewHost.Children.Add(crop);
         previewHost.Children.Add(ring);
 
-        var root = new StackPanel { Margin = new Thickness(24, 20, 24, 20) };
-        root.Children.Add(new TextBlock
-        {
-            Text = LocalizationService.Translate("Ajustar encuadre"),
-            FontSize = 20,
-            FontWeight = FontWeights.SemiBold,
-            HorizontalAlignment = HorizontalAlignment.Center
-        });
+        var root = new StackPanel { Margin = new Thickness(24, 18, 24, 20) };
         root.Children.Add(previewHost);
 
         var instruction = new TextBlock
@@ -113,12 +109,22 @@ internal sealed class AvatarCropDialog : Window
             Text = LocalizationService.Translate("Pulsa y arrastra para ajustar la imagen."),
             FontSize = 12,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 12)
+            Margin = new Thickness(0, 0, 0, 14)
         };
         instruction.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         root.Children.Add(instruction);
 
-        var zoomRow = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+        var zoomCard = new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(12, 8, 12, 8),
+            Margin = new Thickness(0, 0, 0, 16)
+        };
+        zoomCard.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+        zoomCard.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+
+        var zoomRow = new DockPanel();
         var zoomLabel = new TextBlock
         {
             Text = LocalizationService.Translate("Acercar imagen"),
@@ -128,6 +134,20 @@ internal sealed class AvatarCropDialog : Window
         };
         DockPanel.SetDock(zoomLabel, Dock.Left);
         zoomRow.Children.Add(zoomLabel);
+
+        _zoomPercent = new TextBlock
+        {
+            Text = "100%",
+            FontSize = 12,
+            Width = 40,
+            TextAlignment = TextAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 0, 0)
+        };
+        _zoomPercent.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        DockPanel.SetDock(_zoomPercent, Dock.Right);
+        zoomRow.Children.Add(_zoomPercent);
+
         _zoomSlider = new Slider
         {
             Minimum = 1,
@@ -135,17 +155,20 @@ internal sealed class AvatarCropDialog : Window
             Value = 1,
             SmallChange = .05,
             LargeChange = .25,
+            Height = 28,
             IsMoveToPointEnabled = true,
             VerticalAlignment = VerticalAlignment.Center
         };
+        _zoomSlider.SetResourceReference(StyleProperty, "AudioVolumeSlider");
         AutomationProperties.SetName(_zoomSlider, LocalizationService.Translate("Acercar imagen"));
         zoomRow.Children.Add(_zoomSlider);
-        root.Children.Add(zoomRow);
+        zoomCard.Child = zoomRow;
+        root.Children.Add(zoomCard);
 
         var actions = new DockPanel { LastChildFill = false };
         var reset = new Button
         {
-            Content = LocalizationService.Translate("Restablecer"),
+            Content = LocalizationService.TranslateKey("AvatarCropReset"),
             Padding = new Thickness(12, 7, 12, 7)
         };
         reset.SetResourceReference(StyleProperty, "SecondaryButton");
@@ -176,7 +199,9 @@ internal sealed class AvatarCropDialog : Window
         actions.Children.Add(rightButtons);
         root.Children.Add(actions);
 
-        Content = root;
+        var frame = new Border { BorderThickness = new Thickness(1, 0, 1, 1), Child = root };
+        frame.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        Content = frame;
 
         var dragging = false;
         var previous = new Point();
@@ -214,6 +239,7 @@ internal sealed class AvatarCropDialog : Window
         var centerX = _left + _imageWidth / 2d;
         var centerY = _top + _imageHeight / 2d;
         _zoom = newZoom;
+        _zoomPercent.Text = $"{Math.Round(_zoom * 100d)}%";
         _imageWidth = _source.PixelWidth * _baseScale * _zoom;
         _imageHeight = _source.PixelHeight * _baseScale * _zoom;
         _image.Width = _imageWidth;
@@ -227,6 +253,7 @@ internal sealed class AvatarCropDialog : Window
     {
         _zoomSlider.Value = 1d;
         _zoom = 1d;
+        _zoomPercent.Text = "100%";
         _imageWidth = _source.PixelWidth * _baseScale;
         _imageHeight = _source.PixelHeight * _baseScale;
         _image.Width = _imageWidth;

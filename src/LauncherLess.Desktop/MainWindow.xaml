@@ -488,12 +488,12 @@
     </Style>
     <Style x:Key="OffersSearchField" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
       <Setter Property="Height" Value="36" />
-      <Setter Property="Padding" Value="9,0" />
+      <Setter Property="Padding" Value="0" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">
             <Border x:Name="SearchSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                    BorderThickness="1" CornerRadius="4" Padding="9,0">
               <DockPanel>
                 <Path DockPanel.Dock="Left" Data="M11,6 A5,5 0 1 1 1,6 A5,5 0 1 1 11,6 M10,10 L15,15"
                       Width="14" Height="14" Stretch="Uniform" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5"
@@ -506,7 +506,7 @@
                 </Button>
                 <Grid>
                   <TextBlock x:Name="Placeholder" Text="{TemplateBinding Tag}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
-                             TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Visibility="Collapsed" />
+                             Margin="2,0,0,0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Visibility="Collapsed" />
                   <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
                 </Grid>
               </DockPanel>
@@ -2250,7 +2250,8 @@
       </TabItem>
 
         <TabItem>
-          <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="28,22,28,20">
+          <Grid>
+            <ScrollViewer x:Name="ProfileStatsView" VerticalScrollBarVisibility="Auto" Margin="28,22,28,20">
             <Grid Margin="0,6,0,28" MaxWidth="1160" HorizontalAlignment="Stretch">
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -3154,7 +3155,9 @@
                 </Border>
               </StackPanel>
             </Grid>
-          </ScrollViewer>
+            </ScrollViewer>
+            <Grid x:Name="ProfileEditorHost" Visibility="Collapsed" Margin="28,22,28,20" />
+          </Grid>
         </TabItem>
 
         <TabItem x:Name="SettingsTab">
@@ -4159,10 +4162,10 @@
                 <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsOfferListView, Mode=TwoWay}" ToolTip="{loc:Loc Key=T_2eaa9ea4b35b2c87bb01}" AutomationProperties.Name="{loc:Loc Key=T_2eaa9ea4b35b2c87bb01}">
                   <Path Data="M1,3 H15 M1,8 H15 M1,13 H15" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.5" />
                 </ToggleButton>
-                <Button Command="{Binding RefreshOffersCommand}" Style="{StaticResource OffersFilterButton}" Width="36" Height="34" Padding="8" Margin="8,0,0,0"
+                <Button Command="{Binding RefreshOffersCommand}" Style="{StaticResource OffersFilterButton}" Width="36" Height="34" Padding="6" Margin="8,0,0,0"
                         ToolTip="{loc:Loc Key=T_a4a10e36eb0bce7f8837}" AutomationProperties.Name="{loc:Loc Key=T_a4a10e36eb0bce7f8837}">
                   <Path layout:LoadingRotation.IsActive="{Binding IsRefreshingOffers}" Data="M14,5.5 A6,6 0 1 0 14.3,9 M14,5.5 L14,1 M14,5.5 L10,5.5"
-                        Width="17" Height="17" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" />
+                        Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" />
                 </Button>
               </StackPanel>
               <TextBlock Text="{loc:Loc Key=T_2d9219ead0cf092dce50}" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" />

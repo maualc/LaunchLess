@@ -212,19 +212,34 @@ public sealed partial class VideoPlayerWindow
         Grid.SetColumn(transport, 1);
         controls.Children.Add(transport);
 
-        var side = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        var side = new Grid { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        side.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        side.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        side.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        if (_consoleMode) side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         StyleIcon(_mute, iconStyle, 48, null);
+        _mute.HorizontalAlignment = HorizontalAlignment.Center;
+        _mute.VerticalAlignment = VerticalAlignment.Center;
         _volume.Style = barStyle;
         _volume.Width = 120;
+        _volume.VerticalAlignment = VerticalAlignment.Center;
         _volume.Margin = new Thickness(2, 0, 14, 0);
         StyleIcon(_fullscreen, iconStyle, 48, null);
-        var muteSlot = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        _mute.HorizontalAlignment = HorizontalAlignment.Center;
-        muteSlot.Children.Add(_mute);
-        if (_consoleMode) muteSlot.Children.Add(CinemaKeyBadge("▲▼", pill: true));
-        side.Children.Add(muteSlot);
+        _fullscreen.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetRow(_mute, 0); Grid.SetColumn(_mute, 0);
+        Grid.SetRow(_volume, 0); Grid.SetColumn(_volume, 1);
+        Grid.SetRow(_fullscreen, 0); Grid.SetColumn(_fullscreen, 2);
+        side.Children.Add(_mute);
         side.Children.Add(_volume);
         side.Children.Add(_fullscreen);
+        if (_consoleMode)
+        {
+            var volumeBadge = CinemaKeyBadge("▲▼", pill: true);
+            Grid.SetRow(volumeBadge, 1);
+            Grid.SetColumn(volumeBadge, 0);
+            side.Children.Add(volumeBadge);
+        }
         Grid.SetColumn(side, 2);
         controls.Children.Add(side);
         Grid.SetRow(controls, 2);

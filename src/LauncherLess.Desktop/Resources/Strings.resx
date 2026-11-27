@@ -5530,4 +5530,10 @@ Do you want to open the official {1} download page?</value></data>
   <data name="GameOverlayHintKeyboard" xml:space="preserve"><value>Keyboard</value></data>
   <data name="GameOverlayHintCloseKeyboard" xml:space="preserve"><value>Close keyboard</value></data>
   <data name="GameOverlayHintType" xml:space="preserve"><value>Type</value></data>
+  <data name="AvatarCropReset" xml:space="preserve"><value>Reset</value></data>
+  <data name="AvatarCropConsoleInstruction" xml:space="preserve"><value>Move with the directional buttons or drag · Zoom with the slider or wheel</value></data>
+  <data name="OffersRefreshingProgress" xml:space="preserve"><value>Updating ({0}/{1}) · {2:N0} offers</value></data>
+  <data name="OffersRefreshingSources" xml:space="preserve"><value>Updating ({0}/{1})…</value></data>
+  <data name="OffersRefreshingGeneric" xml:space="preserve"><value>Updating offers…</value></data>
+  <data name="DownloadsQueueAction" xml:space="preserve"><value>Download or update</value></data>
 </root>

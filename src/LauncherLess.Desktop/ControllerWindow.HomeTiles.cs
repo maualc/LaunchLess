@@ -149,13 +149,13 @@ public sealed partial class ControllerWindow
         var title = HomeTileTitle(kind);
         var tile = RawButton(title, () => OpenHomeTile(kind));
         ConsoleComponents.StyleCardButton(tile, false);
-        tile.Padding = new Thickness(5);
+        tile.Padding = new Thickness(4);
         tile.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         tile.Tag = HomeTileTag(kind);
         tile.Width = size;
         AutomationProperties.SetName(tile, title);
 
-        var surface = new Grid { Height = size - 11, ClipToBounds = true };
+        var surface = new Grid { Height = size - 9, ClipToBounds = true };
         surface.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
         var face = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var icon = ControllerIcons.Create(HomeTileIconName(kind), Math.Clamp(size * .34, 30, 52));

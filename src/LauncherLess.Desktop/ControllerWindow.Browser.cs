@@ -300,7 +300,6 @@ public sealed partial class ControllerWindow
         _browserInitializationStage = "inicializar la pestaña activa";
         if (_browserPendingUri is { } pendingUri)
         {
-            _browserPendingUri = null;
             if (_browserTabs.Count == 0)
             {
                 await CreateBrowserTabAsync(pendingUri, true, generation);
@@ -325,6 +324,7 @@ public sealed partial class ControllerWindow
             {
                 await CreateBrowserTabAsync(pendingUri, true, generation);
             }
+            if (_browserPendingUri == pendingUri) _browserPendingUri = null;
         }
         else if (_browserTabs.Count == 0) await CreateBrowserTabAsync(null, true, generation);
         else if (_activeBrowserTab is { IsInitialized: false } tab)

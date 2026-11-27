@@ -117,7 +117,7 @@
                      Text="{loc:Loc Key=AddGameSteamSearchPlaceholder}"
                      Foreground="{DynamicResource MutedBrush}"
                      VerticalAlignment="Center"
-                     Margin="13,0,36,0"
+                     Margin="15,0,36,0"
                      IsHitTestVisible="False" />
           <Button x:Name="SteamSearchClearButton"
                   Style="{StaticResource SearchClearButton}"

@@ -1438,7 +1438,7 @@ public partial class MainWindow : Window
         await OpenLocalProfilesWindowAsync(editActiveProfile: false);
 
     private async void EditActiveProfile_Click(object sender, RoutedEventArgs e) =>
-        await OpenLocalProfilesWindowAsync(editActiveProfile: true);
+        await OpenInlineProfileEditorAsync();
 
     private async Task OpenLocalProfilesWindowAsync(bool editActiveProfile)
     {

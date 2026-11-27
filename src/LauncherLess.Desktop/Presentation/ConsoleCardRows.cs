@@ -27,6 +27,8 @@ internal sealed class ConsoleCardRows
         public bool HiddenRight { get; set; }
         public Rectangle? LeftFade { get; set; }
         public Rectangle? RightFade { get; set; }
+        public Canvas? Lane { get; set; }
+        public double LaneWidth { get; set; }
     }
 
     // What a row takes besides its cards: the room under the lane and the gap to the next row (the heading and the caption are the page's).
@@ -45,22 +47,8 @@ internal sealed class ConsoleCardRows
     public static double PitchFor(double cardHeight, double headingHeight, double captionHeight) =>
         cardHeight + headingHeight + captionHeight + LaneClearance + RowGap;
 
-    private const byte FadeStrength = 190;
-    private static readonly Brush FadeToRight = EdgeFade(new Point(0, 0), new Point(1, 0));
-    private static readonly Brush FadeToLeft = EdgeFade(new Point(1, 0), new Point(0, 0));
-
-    // black at the edge of the row, easing out to nothing
-    private static Brush EdgeFade(Point from, Point to)
-    {
-        var brush = new LinearGradientBrush(new GradientStopCollection
-        {
-            new(Color.FromArgb(FadeStrength, 0, 0, 0), 0),
-            new(Color.FromArgb((byte)(FadeStrength * .4), 0, 0, 0), .45),
-            new(Color.FromArgb(0, 0, 0, 0), 1)
-        }, from, to);
-        brush.Freeze();
-        return brush;
-    }
+    private Grid? _bottomFadeHost;
+    private double _bottomFadeHeight;
 
     private readonly Dictionary<Button, (int Row, int Column)> _at = [];
 
@@ -88,6 +76,9 @@ internal sealed class ConsoleCardRows
     {
         Rows.Clear();
         _at.Clear();
+        if (_bottomFadeHost is not null) _bottomFadeHost.OpacityMask = null;
+        _bottomFadeHost = null;
+        _bottomFadeHeight = 0;
         BottomFade = null;
         HiddenBelow = false;
         PageShift.BeginAnimation(TranslateTransform.YProperty, null);
@@ -108,39 +99,100 @@ internal sealed class ConsoleCardRows
         row.Cards.Add(card);
     }
 
-    // A soft fade at each end of a row's lane, over the cards that slide out of sight. It shows only at the side where cards are
-    // hidden, so a row that fits (or sits at its start or its end) has no fade at all.
+    // Seamless alpha dissolve at each end of a row's lane, so cards fade into the background without a hard edge cut.
     public void AddEdgeFades(Canvas lane, Row row, double width, double height)
     {
-        var left = new Rectangle { Width = Edge, Height = height, Fill = FadeToRight, IsHitTestVisible = false, Opacity = 0 };
-        var right = new Rectangle { Width = Edge, Height = height, Fill = FadeToLeft, IsHitTestVisible = false, Opacity = 0 };
+        var left = new Rectangle { Width = Edge, Height = height, Fill = Brushes.Transparent, IsHitTestVisible = false, Opacity = 0 };
+        var right = new Rectangle { Width = Edge, Height = height, Fill = Brushes.Transparent, IsHitTestVisible = false, Opacity = 0 };
         Canvas.SetLeft(right, Math.Max(0, width - Edge));
         lane.Children.Add(left);
         lane.Children.Add(right);
         row.LeftFade = left;
         row.RightFade = right;
+        row.Lane = lane;
+        row.LaneWidth = width;
+        UpdateLaneMask(row);
     }
 
-    // A soft fade at the bottom of the page, over the top of the next row that peeks in.
+    // Seamless alpha dissolve at the bottom of the page, over the top of the next row that peeks in.
     public void AddBottomFade(Grid host, double height)
     {
+        _bottomFadeHost = host;
+        _bottomFadeHeight = Math.Max(48, height);
         BottomFade = new Rectangle
         {
-            Height = height, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false, Opacity = 0,
-            Fill = new LinearGradientBrush(new GradientStopCollection
-            {
-                new(Color.FromArgb(0, 0, 0, 0), 0),
-                new(Color.FromArgb((byte)(FadeStrength * .5), 0, 0, 0), .55),
-                new(Color.FromArgb(FadeStrength, 0, 0, 0), 1)
-            }, new Point(0, 0), new Point(0, 1))
+            Height = _bottomFadeHeight, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false, Opacity = 0,
+            Fill = Brushes.Transparent
         };
         host.Children.Add(BottomFade);
+        host.SizeChanged += (_, _) => UpdateBottomMask();
+        UpdateBottomMask();
+    }
+
+    private void UpdateBottomMask()
+    {
+        if (_bottomFadeHost is null) return;
+        if (!HiddenBelow)
+        {
+            _bottomFadeHost.OpacityMask = null;
+            return;
+        }
+        var hostHeight = _bottomFadeHost.ActualHeight > 0 ? _bottomFadeHost.ActualHeight : Math.Max(200, Pitch * (RowsShown + .5));
+        var fadeFraction = Math.Clamp(_bottomFadeHeight / hostHeight, .12, .45);
+        var start = Math.Clamp(1d - fadeFraction, 0d, 1d);
+        var mid = Math.Clamp(1d - fadeFraction * .45, start, 1d);
+        var mask = new LinearGradientBrush(new GradientStopCollection
+        {
+            new(Colors.White, 0),
+            new(Colors.White, start),
+            new(Color.FromArgb(140, 255, 255, 255), mid),
+            new(Color.FromArgb(0, 255, 255, 255), 1)
+        }, new Point(0, 0), new Point(0, 1));
+        mask.Freeze();
+        _bottomFadeHost.OpacityMask = mask;
+    }
+
+    private void UpdateLaneMask(Row row)
+    {
+        if (row.Lane is null) return;
+        if (!row.HiddenLeft && !row.HiddenRight)
+        {
+            row.Lane.OpacityMask = null;
+            return;
+        }
+        var laneWidth = Math.Max(Edge * 2.5, row.LaneWidth);
+        var edgeFrac = Math.Clamp((Edge * 1.15) / laneWidth, .04, .25);
+        var stops = new GradientStopCollection();
+        if (row.HiddenLeft)
+        {
+            stops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 0));
+            stops.Add(new GradientStop(Color.FromArgb(140, 255, 255, 255), edgeFrac * .45));
+            stops.Add(new GradientStop(Colors.White, edgeFrac));
+        }
+        else
+        {
+            stops.Add(new GradientStop(Colors.White, 0));
+        }
+        if (row.HiddenRight)
+        {
+            stops.Add(new GradientStop(Colors.White, 1d - edgeFrac));
+            stops.Add(new GradientStop(Color.FromArgb(140, 255, 255, 255), 1d - edgeFrac * .45));
+            stops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 1));
+        }
+        else
+        {
+            stops.Add(new GradientStop(Colors.White, 1));
+        }
+        var mask = new LinearGradientBrush(stops, new Point(0, 0), new Point(1, 0));
+        mask.Freeze();
+        row.Lane.OpacityMask = mask;
     }
 
     private void RefreshBelow(bool animate)
     {
         HiddenBelow = FirstRow + RowsShown < Rows.Count;
         Fade(BottomFade, HiddenBelow, animate);
+        UpdateBottomMask();
     }
 
     // Shows or hides the fades of a row by what is out of sight at each of its sides.
@@ -150,6 +202,7 @@ internal sealed class ConsoleCardRows
         row.HiddenRight = row.FirstColumn + VisibleColumns < row.Cards.Count;
         Fade(row.LeftFade, row.HiddenLeft, animate);
         Fade(row.RightFade, row.HiddenRight, animate);
+        UpdateLaneMask(row);
     }
 
     public void RefreshAllEdges()

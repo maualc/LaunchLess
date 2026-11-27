@@ -206,10 +206,10 @@ public sealed partial class MainViewModel
             if (_offersRefreshProgress is { TotalSources: > 0 } progress)
             {
                 return progress.LoadedOffers > 0
-                    ? LocalizationService.Format("Actualizando ({0}/{1}) · {2:N0} ofertas", progress.CompletedSources, progress.TotalSources, progress.LoadedOffers)
-                    : LocalizationService.Format("Actualizando ({0}/{1})…", progress.CompletedSources, progress.TotalSources);
+                    ? LocalizationService.FormatKey("OffersRefreshingProgress", progress.CompletedSources, progress.TotalSources, progress.LoadedOffers)
+                    : LocalizationService.FormatKey("OffersRefreshingSources", progress.CompletedSources, progress.TotalSources);
             }
-            return LocalizationService.Translate("Actualizando ofertas…");
+            return LocalizationService.TranslateKey("OffersRefreshingGeneric");
         }
     }
 

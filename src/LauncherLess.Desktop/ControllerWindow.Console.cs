@@ -401,7 +401,11 @@ public sealed partial class ControllerWindow
             outlineTarget = Descendants(target).OfType<FrameworkElement>()
                 .FirstOrDefault(element => Equals(element.Tag, "console-profile-avatar")) ?? target;
         var rect = outlineTarget.TransformToAncestor(_root).TransformBounds(new Rect(outlineTarget.RenderSize));
-        rect.Inflate(3, 3);
+        var isHomeRail = _screen == "Inicio" && _detail is null && target is Button rail && _homeRailItems.Contains(rail);
+        var inflate = isHomeRail && _accessibilitySettings.FocusStyle != ConsoleFocusStyle.Background
+            ? (_accessibilitySettings.StrongFocus ? 7d : 3d)
+            : 3d;
+        rect.Inflate(inflate, inflate);
         return rect;
     }
 
@@ -438,7 +442,7 @@ public sealed partial class ControllerWindow
         if (_accessibilitySettings.FocusStyle != ConsoleFocusStyle.Background)
         {
             var baseThickness = _accessibilitySettings.StrongFocus ? 4d : 2d;
-            _consoleFocus.BorderThickness = new Thickness(isHomeRailItem ? baseThickness * 1.4 : baseThickness);
+            _consoleFocus.BorderThickness = new Thickness(isHomeRailItem ? baseThickness * 2.1 : baseThickness);
         }
         _consoleFocus.CornerRadius = (string.Equals(target.Tag as string, "console-home-favorite", StringComparison.Ordinal)
             || target.Tag is "store:detail:external" or "store:detail:track"

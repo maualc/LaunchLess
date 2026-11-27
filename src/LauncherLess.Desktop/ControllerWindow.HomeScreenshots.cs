@@ -465,7 +465,7 @@ public sealed partial class ControllerWindow
                 {
                     Width = HomeScreenshotCardWidth, Height = HomeScreenshotCardHeight, Margin = new Thickness(0, 0, 16, 0),
                     CornerRadius = new CornerRadius(4), ClipToBounds = true,
-                    Focusable = true, Child = image
+                    Focusable = true, FocusVisualStyle = null, Child = image
                 };
                 KeyboardNavigation.SetIsTabStop(card, true);
                 var description = entry.Link.Provider + " · " + _homePreviewGame?.Title;

@@ -995,7 +995,8 @@ public sealed partial class ControllerWindow
             Background = Brushes.Transparent,
             Padding = new Thickness(8, 8, 8, 7),
             Margin = new Thickness(0, 0, 0, 5),
-            Focusable = true
+            Focusable = true,
+            FocusVisualStyle = null
         };
         KeyboardNavigation.SetIsTabStop(card, true);
         AutomationProperties.SetName(card, title);
@@ -1145,7 +1146,76 @@ public sealed partial class ControllerWindow
         catch (Exception error) { Fail(error); }
     }
 
-    private void ShowProfileAvatarCrop(BitmapSource source, string? sourceGifPath, Image avatar, TextBlock initials, Button removeAvatar)
+    private Slider? _avatarCropZoomSlider;
+    private Border? _avatarCropZoomBar;
+    private bool _avatarCropEditingZoom;
+
+    private void SetAvatarCropZoomEditing(bool editing)
+    {
+        _avatarCropEditingZoom = editing && _avatarCropZoomSlider is not null;
+        if (_avatarCropZoomBar is null) return;
+        if (_avatarCropEditingZoom)
+        {
+            _avatarCropZoomBar.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+            _avatarCropZoomBar.BorderThickness = new Thickness(2);
+        }
+        else
+        {
+            _avatarCropZoomBar.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+            _avatarCropZoomBar.BorderThickness = new Thickness(1);
+        }
+    }
+
+    private bool ExitAvatarCropZoomEditing()
+    {
+        if (!_avatarCropEditingZoom) return false;
+        SetAvatarCropZoomEditing(false);
+        _avatarCropZoomSlider?.Focus();
+        return true;
+    }
+
+    private bool HandleAvatarCropZoomInput(ControllerAction action, FrameworkElement? focused)
+    {
+        if (_avatarCropZoomSlider is not { IsVisible: true, IsEnabled: true } slider
+            || !ReferenceEquals(focused, slider))
+            return false;
+
+        if (action == ControllerAction.Confirm)
+        {
+            SetAvatarCropZoomEditing(!_avatarCropEditingZoom);
+            return true;
+        }
+        if (action == ControllerAction.Back)
+            return ExitAvatarCropZoomEditing();
+        if (_avatarCropEditingZoom)
+        {
+            if (action is ControllerAction.Left or ControllerAction.Right)
+            {
+                slider.SetCurrentValue(Slider.ValueProperty,
+                    Math.Clamp(slider.Value + (action == ControllerAction.Right ? 1 : -1) * slider.SmallChange,
+                        slider.Minimum, slider.Maximum));
+                return true;
+            }
+            if (action is ControllerAction.Up or ControllerAction.Down) return true;
+        }
+        if (action is ControllerAction.Left or ControllerAction.Right)
+        {
+            var direction = action == ControllerAction.Left ? FocusNavigationDirection.Left : FocusNavigationDirection.Right;
+            if (slider.PredictFocus(direction) is FrameworkElement sibling && _modal is not null && IsInside(sibling, _modal))
+            {
+                sibling.Focus();
+                BringConsoleFocusIntoView(sibling);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void ShowProfileAvatarCrop(BitmapSource source, string? sourceGifPath, Image avatar, TextBlock initials, Button removeAvatar) =>
+        ShowConsoleAvatarCropModal(source, sourceGifPath, cropRect =>
+            _ = Safe(async () => await SaveProfileAvatarAsync(source, sourceGifPath, () => cropRect, avatar, initials, removeAvatar)));
+
+    private void ShowConsoleAvatarCropModal(BitmapSource source, string? sourceGifPath, Action<Rect> onConfirm)
     {
         var baseScale = AvatarCropViewport / Math.Min(source.PixelWidth, source.PixelHeight);
         var zoom = 1d;
@@ -1162,32 +1232,132 @@ public sealed partial class ControllerWindow
             Height = AvatarCropViewport,
             Clip = new EllipseGeometry(new Rect(0, 0, AvatarCropViewport, AvatarCropViewport)),
             Background = Brushes.Transparent,
-            Cursor = Cursors.SizeAll
+            Cursor = Cursors.SizeAll,
+            Focusable = false,
+            FocusVisualStyle = null
         };
         crop.Children.Add(image);
 
+        var ring = new System.Windows.Shapes.Ellipse
+        {
+            Width = AvatarCropViewport,
+            Height = AvatarCropViewport,
+            StrokeThickness = 2,
+            IsHitTestVisible = false
+        };
+        ring.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "LineBrush");
+
+        var previewHost = new Grid
+        {
+            Width = AvatarCropViewport,
+            Height = AvatarCropViewport,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 6, 0, 10)
+        };
+        previewHost.Children.Add(crop);
+        previewHost.Children.Add(ring);
+
         var panel = new StackPanel();
-        panel.Children.Add(Text("Ajustar encuadre", 30));
-        var previewFrame = new Border { Child = crop, Width = AvatarCropViewport, Height = AvatarCropViewport, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 6) };
-        previewFrame.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
-        panel.Children.Add(previewFrame);
-        var instruction = Text("Pulsa y arrastra para ajustar la imagen.", 16);
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var title = Text("Ajustar encuadre", 26);
+        title.Margin = new Thickness(0);
+        header.Children.Add(title);
+        panel.Children.Add(header);
+
+        var divider = new Border { Height = 1, Margin = new Thickness(0, 0, 0, 10) };
+        divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+        panel.Children.Add(divider);
+
+        panel.Children.Add(previewHost);
+
+        var instruction = RawText(LocalizationService.TranslateKey("AvatarCropConsoleInstruction"), 15);
         instruction.HorizontalAlignment = HorizontalAlignment.Center;
+        instruction.TextAlignment = TextAlignment.Center;
+        instruction.Margin = new Thickness(0, 0, 0, 12);
+        instruction.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         panel.Children.Add(instruction);
 
-        var zoomControls = new DockPanel { Margin = new Thickness(0, 4, 0, 10) };
-        zoomControls.Children.Add(Text("Acercar imagen", 16));
-        var slider = new Slider { Minimum = 1, Maximum = 3, Value = zoom, SmallChange = .05, LargeChange = .25, IsMoveToPointEnabled = true, MinWidth = 240, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 8) };
-        zoomControls.Children.Add(slider);
-        panel.Children.Add(zoomControls);
-        var directions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        directions.Children.Add(RawButton("←", () => MoveCrop(-18, 0)));
-        directions.Children.Add(RawButton("↑", () => MoveCrop(0, -18)));
-        directions.Children.Add(RawButton("↓", () => MoveCrop(0, 18)));
-        directions.Children.Add(RawButton("→", () => MoveCrop(18, 0)));
+        var zoomPercent = RawText("100%", 15);
+        zoomPercent.Width = 48;
+        zoomPercent.TextAlignment = TextAlignment.Right;
+        zoomPercent.VerticalAlignment = VerticalAlignment.Center;
+        zoomPercent.Margin = new Thickness(10, 0, 0, 0);
+        zoomPercent.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+
+        var slider = new Slider
+        {
+            Minimum = 1,
+            Maximum = 3,
+            Value = zoom,
+            SmallChange = .1,
+            LargeChange = .25,
+            Height = 32,
+            IsMoveToPointEnabled = true,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 10, 0)
+        };
+        slider.SetResourceReference(StyleProperty, "AudioVolumeSlider");
+        AutomationProperties.SetName(slider, LocalizationService.Translate("Acercar imagen"));
+
+        var zoomOut = RawButton("−", () => slider.Value = Math.Clamp(slider.Value - .15, slider.Minimum, slider.Maximum));
+        zoomOut.MinWidth = 44; zoomOut.MinHeight = 38; zoomOut.Padding = new Thickness(0); zoomOut.Margin = new Thickness(0);
+        var zoomIn = RawButton("+", () => slider.Value = Math.Clamp(slider.Value + .15, slider.Minimum, slider.Maximum));
+        zoomIn.MinWidth = 44; zoomIn.MinHeight = 38; zoomIn.Padding = new Thickness(0); zoomIn.Margin = new Thickness(0);
+
+        var zoomBar = new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(14, 8, 14, 8),
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        zoomBar.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+        zoomBar.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+
+        var zoomRow = new DockPanel();
+        var zoomLabel = Text("Acercar imagen", 15);
+        zoomLabel.VerticalAlignment = VerticalAlignment.Center;
+        zoomLabel.Margin = new Thickness(0, 0, 12, 0);
+        DockPanel.SetDock(zoomLabel, Dock.Left);
+        zoomRow.Children.Add(zoomLabel);
+        DockPanel.SetDock(zoomOut, Dock.Left);
+        zoomRow.Children.Add(zoomOut);
+        DockPanel.SetDock(zoomPercent, Dock.Right);
+        zoomRow.Children.Add(zoomPercent);
+        DockPanel.SetDock(zoomIn, Dock.Right);
+        zoomRow.Children.Add(zoomIn);
+        zoomRow.Children.Add(slider);
+        zoomBar.Child = zoomRow;
+        panel.Children.Add(zoomBar);
+
+        var directions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 6) };
+        foreach (var (glyph, dx, dy) in new[] { ("←", -18d, 0d), ("↑", 0d, -18d), ("↓", 0d, 18d), ("→", 18d, 0d) })
+        {
+            var step = RawButton(glyph, () => MoveCrop(dx, dy));
+            step.MinWidth = 54;
+            step.MinHeight = 40;
+            step.Padding = new Thickness(0);
+            step.Margin = new Thickness(4, 0, 4, 0);
+            directions.Children.Add(step);
+        }
         panel.Children.Add(directions);
-        var save = Button("Guardar imagen", () => _ = Safe(async () => await SaveProfileAvatarAsync(source, sourceGifPath, () => new Rect(left, top, imageWidth, imageHeight), avatar, initials, removeAvatar)));
-        panel.Children.Add(save);
+
+        var footer = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 12, 0, 0) };
+        var reset = RawButton(LocalizationService.TranslateKey("AvatarCropReset"), ResetCrop);
+        reset.MinHeight = 44; reset.Margin = new Thickness(0);
+        DockPanel.SetDock(reset, Dock.Left);
+        footer.Children.Add(reset);
+
+        var rightActions = new StackPanel { Orientation = Orientation.Horizontal };
+        var cancel = Button("Cancelar", Dismiss);
+        cancel.MinHeight = 44; cancel.Margin = new Thickness(0, 0, 10, 0);
+        var save = Button("Guardar imagen", () => onConfirm(new Rect(left, top, imageWidth, imageHeight)));
+        save.MinHeight = 44; save.Margin = new Thickness(0);
+        save.SetResourceReference(StyleProperty, "PrimaryButton");
+        rightActions.Children.Add(cancel);
+        rightActions.Children.Add(save);
+        DockPanel.SetDock(rightActions, Dock.Right);
+        footer.Children.Add(rightActions);
 
         var dragging = false;
         var previous = new Point();
@@ -1200,7 +1370,7 @@ public sealed partial class ControllerWindow
             previous = current;
         };
         crop.MouseLeftButtonUp += (_, _) => { dragging = false; crop.ReleaseMouseCapture(); };
-        previewFrame.PreviewMouseWheel += (_, e) =>
+        previewHost.PreviewMouseWheel += (_, e) =>
         {
             slider.Value = Math.Clamp(slider.Value + (e.Delta > 0 ? .12 : -.12), slider.Minimum, slider.Maximum);
             e.Handled = true;
@@ -1210,6 +1380,7 @@ public sealed partial class ControllerWindow
             var centerX = left + imageWidth / 2;
             var centerY = top + imageHeight / 2;
             zoom = slider.Value;
+            zoomPercent.Text = $"{Math.Round(zoom * 100d)}%";
             imageWidth = source.PixelWidth * baseScale * zoom;
             imageHeight = source.PixelHeight * baseScale * zoom;
             image.Width = imageWidth;
@@ -1218,8 +1389,32 @@ public sealed partial class ControllerWindow
             top = centerY - imageHeight / 2;
             ClampCrop();
         };
-        ShowModal(panel);
-        crop.Focusable = true;
+        _avatarCropZoomSlider = slider;
+        _avatarCropZoomBar = zoomBar;
+        SetAvatarCropZoomEditing(false);
+        slider.LostKeyboardFocus += (_, _) => SetAvatarCropZoomEditing(false);
+        panel.Unloaded += (_, _) =>
+        {
+            if (!ReferenceEquals(_avatarCropZoomSlider, slider)) return;
+            SetAvatarCropZoomEditing(false);
+            _avatarCropZoomSlider = null;
+            _avatarCropZoomBar = null;
+        };
+        ShowModal(panel, pushCurrentModal: _modal is not null, backRow: false, width: 620, footer: footer);
+
+        void ResetCrop()
+        {
+            slider.Value = 1d;
+            zoom = 1d;
+            zoomPercent.Text = "100%";
+            imageWidth = source.PixelWidth * baseScale;
+            imageHeight = source.PixelHeight * baseScale;
+            image.Width = imageWidth;
+            image.Height = imageHeight;
+            left = (AvatarCropViewport - imageWidth) / 2;
+            top = (AvatarCropViewport - imageHeight) / 2;
+            ClampCrop();
+        }
 
         void MoveCrop(double dx, double dy)
         {
