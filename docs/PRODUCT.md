@@ -16,7 +16,7 @@ PC players who own games across multiple storefronts, keep games outside storefr
 
 ## Product Purpose
 
-LauncherLess brings a player's PC games into one locally controlled library, lets them choose which installed copy to launch, and summarizes their playtime and achievements.
+LaunchLess brings a player's PC games into one locally controlled library, lets them choose which installed copy to launch, and summarizes their playtime and achievements.
 
 ## Capabilities and Constraints
 
@@ -26,7 +26,7 @@ LauncherLess brings a player's PC games into one locally controlled library, let
 - Equivalent editions can be grouped across stores; remasters and console versions remain separate by default.
 - Aggregated playtime sums each copy's authoritative store counter, or locally tracked sessions when no store counter exists, without counting the same sessions twice.
 - A game is platinum when one supported storefront's complete achievement set is unlocked. Achievement totals remain separated by store.
-- The first release has one local profile and no LauncherLess account, cloud sync, or public profile.
+- The first release has one local profile and no LaunchLess account, cloud sync, or public profile.
 - Storefront credentials and local library data remain on the user's PC.
 
 ## Brand Commitments

@@ -1,20 +1,14 @@
-<!-- Hero banner GIF placeholder (uncomment once docs/readme/intro.gif is added)
 <p align="center">
-  <img src="docs/readme/intro.gif" alt="LauncherLess" width="100%">
-</p>
--->
-
-<p align="center">
-  <img src="src/LauncherLess.Desktop/Assets/Brand/launcherless-logo.png" alt="LauncherLess logo" width="96">
+  <img src="src/LaunchLess.Desktop/Assets/Brand/launchless-logo.png" alt="LaunchLess logo" width="96">
 </p>
 
-<h1 align="center">LauncherLess</h1>
+<h1 align="center">LaunchLess</h1>
 
 <p align="center">
-  <a href="https://github.com/maualc/LauncherLess/releases/latest"><img src="https://img.shields.io/github/v/release/maualc/LauncherLess?style=for-the-badge&amp;label=Latest%20release&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/maualc/LauncherLess?style=for-the-badge&amp;label=Code%20license&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="Code license: MIT"></a>
-  <a href="https://github.com/maualc/LauncherLess/releases"><img src="https://img.shields.io/github/downloads/maualc/LauncherLess/total?style=for-the-badge&amp;label=Total%20downloads&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="Total file downloads across currently available releases"></a>
-  <a href="https://github.com/maualc/LauncherLess/releases/latest"><img src="https://img.shields.io/github/downloads/maualc/LauncherLess/latest/total?style=for-the-badge&amp;label=Latest%20release%20downloads&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="File downloads from the latest version only"></a>
+  <a href="https://github.com/maualc/LaunchLess/releases/latest"><img src="https://img.shields.io/github/v/release/maualc/LaunchLess?style=for-the-badge&amp;label=Latest%20release&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/maualc/LaunchLess?style=for-the-badge&amp;label=Code%20license&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="Code license: MIT"></a>
+  <a href="https://github.com/maualc/LaunchLess/releases"><img src="https://img.shields.io/github/downloads/maualc/LaunchLess/total?style=for-the-badge&amp;label=Total%20downloads&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="Total file downloads across currently available releases"></a>
+  <a href="https://github.com/maualc/LaunchLess/releases/latest"><img src="https://img.shields.io/github/downloads/maualc/LaunchLess/latest/total?style=for-the-badge&amp;label=Latest%20release%20downloads&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="File downloads from the latest version only"></a>
 </p>
 
 <p align="center">
@@ -23,6 +17,9 @@
 </p>
 
 <p align="center">
+  <a href="#desktop-vs-console">Desktop vs Console</a> ·
+  <a href="#in-motion">In motion</a> ·
+  <a href="#more-screenshots">Screenshots</a> ·
   <a href="#install">Install</a> ·
   <a href="#desktop--console-modes">Modes</a> ·
   <a href="#support">Support</a> ·
@@ -34,38 +31,65 @@
 
 ## Install
 
-1. Download `LauncherLess-Setup-<version>.exe` from the [latest release](https://github.com/maualc/LauncherLess/releases/latest).
-2. Run the per-user installer (no administrator privileges required). Upgrades back up your local database automatically; uninstalling keeps your library in `%LocalAppData%\LauncherLess`.
+1. Download `LaunchLess-Setup-<version>.exe` from the [latest release](https://github.com/maualc/LaunchLess/releases/latest).
+2. Run the per-user installer (no administrator privileges required). Upgrades back up your local database automatically; uninstalling keeps your library in `%LocalAppData%\LaunchLess`.
 3. Open **Connections** to link your storefronts, scan installed games, or add local and emulated titles.
 
 **Requirements:** Windows 10 (22H2+) or Windows 11 (x64), Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 systems), and an optional controller for Console mode and the in-game overlay.
 
-**Privacy & local control:** LauncherLess requires no account and collects no telemetry. Your library lives locally in SQLite, and store sessions or optional API keys are encrypted for your Windows user with DPAPI.
+**Privacy & local control:** LaunchLess requires no account and collects no telemetry. Your library lives locally in SQLite, and store sessions or optional API keys are encrypted for your Windows user with DPAPI.
 
 > **Heads up:** The installer is not code-signed yet, so Windows SmartScreen may show an unknown-publisher notice when downloading or running it.
 
-<!-- In motion (uncomment once GIFs are added under docs/readme/)
+## Desktop vs Console
+
+Both modes use the same local library. Select any screenshot to open it at full size.
+
+| Feature | Desktop | Console |
+| --- | --- | --- |
+| **Library** | [![Recently played games, favorites, and cover shelves](docs/screenshots/desktop-library.jpg)](docs/screenshots/desktop-library.jpg) | [![Fullscreen grid of game covers with controller prompts](docs/screenshots/console-library.jpg)](docs/screenshots/console-library.jpg) |
+| **Game details** | [![ARC Raiders game page with launch controls and media](docs/screenshots/desktop-details.jpg)](docs/screenshots/desktop-details.jpg) | [![ARC Raiders game page with a fullscreen backdrop and screenshot rail](docs/screenshots/console-details.jpg)](docs/screenshots/console-details.jpg) |
+| **Game achievements** | [![ARC Raiders achievement list with status filters](docs/screenshots/desktop-achievements.jpg)](docs/screenshots/desktop-achievements.jpg) | [![ARC Raiders trophy list with medal tiers and rarity](docs/screenshots/console-game-achievements.jpg)](docs/screenshots/console-game-achievements.jpg) |
+| **Screenshot viewer** | [![ARC Raiders screenshot in the Desktop viewer](docs/screenshots/desktop-gallery.jpg)](docs/screenshots/desktop-gallery.jpg) | [![The same ARC Raiders screenshot in the Console viewer](docs/screenshots/console-gallery.jpg)](docs/screenshots/console-gallery.jpg) |
+| **Offers** | [![Featured deals and price cards in Desktop](docs/screenshots/desktop-offers.jpg)](docs/screenshots/desktop-offers.jpg) | [![Store filters, a featured giveaway, and upcoming offers in Console](docs/screenshots/console-offers.jpg)](docs/screenshots/console-offers.jpg) |
+| **Built-in stores** | [![Steam loaded in Desktop with store shortcuts](docs/screenshots/desktop-stores.jpg)](docs/screenshots/desktop-stores.jpg) | [![Steam loaded in Console with controller navigation](docs/screenshots/console-stores.jpg)](docs/screenshots/console-stores.jpg) |
+| **Download queue** | [![Desktop queue controls, scheduling, and history](docs/screenshots/desktop-downloads.jpg)](docs/screenshots/desktop-downloads.jpg) | [![Console queue controls, speed limit, and history](docs/screenshots/console-downloads.jpg)](docs/screenshots/console-downloads.jpg) |
+
 ## In motion
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/readme/desktop-library.gif" alt="Desktop library"><p align="center"><sub><b>Desktop library</b> Browse covers, filter collections, inspect media, and launch any copy</sub></p></td>
-    <td width="50%"><img src="docs/readme/console-home.gif" alt="Console mode"><p align="center"><sub><b>Console mode</b> Fullscreen 10-foot navigation built for controllers</sub></p></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/readme/offers.gif" alt="Offers and deals"><p align="center"><sub><b>Offers</b> Featured Steam carousel, multi-store deals, wishlist, and price alerts</sub></p></td>
-    <td width="50%"><img src="docs/readme/downloads.gif" alt="Integrated downloads"><p align="center"><sub><b>Downloads</b> Managed Epic, GOG, and Amazon installs with live telemetry and scheduling</sub></p></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/readme/overlay.gif" alt="In-game overlay"><p align="center"><sub><b>In-game overlay</b> Friends, Steam Chat, audio mixer, timer, and browser without leaving your game</sub></p></td>
-    <td width="50%"><img src="docs/readme/surprise-wheel.gif" alt="Surprise wheel"><p align="center"><sub><b>Surprise wheel</b> Let the wheel pick your next game from your filtered library</sub></p></td>
-  </tr>
-</table>
--->
+| Console entry | Surprise Me |
+| --- | --- |
+| [![The controller outline draws itself as Console opens](docs/readme/console-entry.gif)](docs/readme/console-entry.gif) | [![The cover wheel spins and lands on Figment](docs/readme/console-surprise.gif)](docs/readme/console-surprise.gif) |
+| The controller animation plays when switching to Console. | Spin through your library and let LaunchLess pick a game. |
+
+### Game trailers
+
+| Desktop | Console |
+| --- | --- |
+| [![ARC Raiders trailer playing in Desktop's media panel](docs/readme/desktop-trailer.gif)](docs/readme/desktop-trailer.gif) | [![ARC Raiders trailer playing inside its Console game page](docs/readme/console-trailer.gif)](docs/readme/console-trailer.gif) |
+
+| Console home preview | Desktop offers carousel |
+| --- | --- |
+| [![ARC Raiders trailer playing behind the Console home row](docs/readme/console-home-trailer.gif)](docs/readme/console-home-trailer.gif) | [![The Desktop offers carousel cycles through featured storefront deals](docs/readme/offers.gif)](docs/readme/offers.gif) |
+| Leave a game selected on Home to see its trailer behind the interface. | Browse featured deals with artwork, screenshots, and current prices. |
+
+## More screenshots
+
+### Console home
+
+[![Console home with a row of recent games and promotional screenshots](docs/screenshots/console-home.jpg)](docs/screenshots/console-home.jpg)
+
+| Search and virtual keyboard | Trophy overview |
+| --- | --- |
+| [![Console search results show games and offers beside the on-screen keyboard](docs/screenshots/console-search.jpg)](docs/screenshots/console-search.jpg) | [![Console trophy overview shows game completion and rare achievements](docs/screenshots/console-achievements.jpg)](docs/screenshots/console-achievements.jpg) |
+
+| Quick Menu | Surprise Me result |
+| --- | --- |
+| [![Console Quick Menu with settings, audio, music, and Desktop shortcuts](docs/screenshots/console-menu.jpg)](docs/screenshots/console-menu.jpg) | [![The Surprise Me wheel lands on Figment and offers game details or another spin](docs/screenshots/console-surprise.jpg)](docs/screenshots/console-surprise.jpg) |
 
 ## Desktop & Console modes
 
-LauncherLess ships two complete interfaces backed by the same local library, services, and profiles:
+LaunchLess ships two complete interfaces backed by the same local library, services, and profiles:
 
 ### Desktop mode
 
@@ -82,31 +106,6 @@ LauncherLess ships two complete interfaces backed by the same local library, ser
 - **Built-in browser & storefronts:** Up to 8 browser tabs plus persistent Steam, Epic Games, GOG, PlayStation Store, Xbox, and Amazon Games web sessions, navigated with a virtual stick pointer and scroll.
 - **Quick Menu & ambience:** Ambient or personal music player, Windows audio output switcher, power actions, gaming/esports/official RSS news feeds, achievements, trophies, and a captures/clip viewer.
 - **In-game overlay:** Opens over running games with a configurable controller or desktop shortcut; includes a per-app audio mixer, session timer, friends list, Steam Chat, browser, virtual keyboard, and window minimize controls.
-
-<!-- Screens (uncomment once screenshots are added under docs/screenshots/)
-## Screens
-
-![Desktop Library](docs/screenshots/desktop-library.png)
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/desktop-details.png" alt="Desktop game details"><p align="center"><sub><b>Desktop · Game details</b></sub></p></td>
-    <td width="50%"><img src="docs/screenshots/desktop-offers.png" alt="Desktop offers"><p align="center"><sub><b>Desktop · Offers</b></sub></p></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/desktop-downloads.png" alt="Desktop downloads"><p align="center"><sub><b>Desktop · Downloads</b></sub></p></td>
-    <td width="50%"><img src="docs/screenshots/desktop-profile.png" alt="Desktop profile and activity"><p align="center"><sub><b>Desktop · Profile &amp; activity</b></sub></p></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/console-home.png" alt="Console home"><p align="center"><sub><b>Console · Home</b></sub></p></td>
-    <td width="50%"><img src="docs/screenshots/console-library.png" alt="Console library"><p align="center"><sub><b>Console · Library</b></sub></p></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/console-details.png" alt="Console game details"><p align="center"><sub><b>Console · Game details</b></sub></p></td>
-    <td width="50%"><img src="docs/screenshots/console-overlay.png" alt="In-game overlay"><p align="center"><sub><b>In-game overlay</b></sub></p></td>
-  </tr>
-</table>
--->
 
 ## Support
 
@@ -140,11 +139,9 @@ LauncherLess ships two complete interfaces backed by the same local library, ser
 - **Console backgrounds:** 5 native, resolution-independent 48-second looping backgrounds (*Black Stars*, *Black Waves*, *Blue Waves*, *Pink Waves*, *Red Waves*), **76 built-in curated wallpapers**, and automatic theme-linked backdrops.
 - **Avatars:** Local profiles supporting 6 bundled Pixel Art presets, 435 on-demand Xbox gamer pictures across 20 packs, Steam Community animated avatars & avatar frames, or any local image.
 
-<!-- Themes and avatars showcases (uncomment once generated under docs/readme/)
-![All themes and wallpapers](docs/readme/themes-strip.jpg)
-
-![Avatars](docs/readme/avatars.jpg)
--->
+| Console customization | Ambient background picker |
+| --- | --- |
+| [![Console customization with live preview and background controls](docs/screenshots/console-customization.jpg)](docs/screenshots/console-customization.jpg) | [![The ambient background picker lists wallpaper choices by theme](docs/screenshots/console-backgrounds.jpg)](docs/screenshots/console-backgrounds.jpg) |
 
 ## Building from source
 
@@ -152,19 +149,19 @@ LauncherLess ships two complete interfaces backed by the same local library, ser
 
 ```powershell
 # Build the solution
-dotnet build LauncherLess.slnx --configuration Debug
+dotnet build LaunchLess.slnx --configuration Debug
 
-# Run LauncherLess from source
-dotnet run --project src/LauncherLess.Desktop/LauncherLess.Desktop.csproj
+# Run LaunchLess from source
+dotnet run --project src/LaunchLess.Desktop/LaunchLess.Desktop.csproj
 
 # Run the deterministic checks suite
-dotnet run --project tests/LauncherLess.Checks --configuration Release
+dotnet run --project tests/LaunchLess.Checks --configuration Release
 
 # Build the self-contained Windows x64 installer (requires Inno Setup 6)
 .\build-installer.ps1
 ```
 
-Additional check suites are available via flags on `tests/LauncherLess.Checks` (such as `--offers`, `--controller`, `--notifications`, and `--storefronts`). All checks run offline using synthetic data and disposable databases.
+Additional check suites are available via flags on `tests/LaunchLess.Checks` (such as `--offers`, `--controller`, `--notifications`, and `--storefronts`). All checks run offline using synthetic data and disposable databases.
 
 ### Documentation
 
@@ -175,12 +172,12 @@ Additional check suites are available via flags on `tests/LauncherLess.Checks` (
 
 ## Development
 
-LauncherLess is developed primarily on the `development` branch as a personal native-Windows gaming library project shared publicly for anyone who wants a fast, local-first launcher without mandatory cloud accounts. Bug reports and ideas are welcome via GitHub Issues; features ship once their behavior and provider boundaries are verified.
+LaunchLess is developed primarily on the `development` branch as a personal native-Windows gaming library project shared publicly for anyone who wants a fast, local-first launcher without mandatory cloud accounts. Bug reports and ideas are welcome via GitHub Issues; features ship once their behavior and provider boundaries are verified.
 
 ## Credits
 
-Built on .NET 10, WPF, SQLite (`Microsoft.Data.Sqlite`), [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), [SDL3](https://libsdl.org/) (zlib), [HtmlAgilityPack](https://html-agility-pack.net/) (MIT), and [dash.js](https://github.com/Dash-Industry-Forum/dash.js) (BSD-3-Clause). Integrated game downloads are powered by [Legendary](https://github.com/legendary-gl/legendary) (GPL-3.0-or-later), [gogdl](https://github.com/Heroic-Games-Launcher/heroic-gogdl) (GPL-3.0-or-later), and [Nile](https://github.com/imLinguin/nile) (GPL-3.0) with corresponding source archives included. Color themes and Console wallpapers draw from [Omarchy](https://github.com/omacom/omarchy) (MIT) and open-source palettes (Catppuccin, Nord, Gruvbox, Tokyo Night, Rosé Pine, Kanagawa, Everforest). Bundled Pixel Art avatars come from [DiceBear](https://www.dicebear.com/) (CC0 1.0); ambient music tracks are by The Cynic Project and Joth via OpenGameArt (CC0 1.0); storefront marks come from [Simple Icons](https://simpleicons.org/) (CC0 1.0) and Wikimedia Commons. On-demand Xbox gamer pictures and Steam Community items belong to Microsoft, Valve, and their respective publishers. Full attributions, hashes, and licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). LauncherLess is not affiliated with any storefront or console maker.
+Built on .NET 10, WPF, SQLite (`Microsoft.Data.Sqlite`), [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), [SDL3](https://libsdl.org/) (zlib), [HtmlAgilityPack](https://html-agility-pack.net/) (MIT), and [dash.js](https://github.com/Dash-Industry-Forum/dash.js) (BSD-3-Clause). Integrated game downloads are powered by [Legendary](https://github.com/legendary-gl/legendary) (GPL-3.0-or-later), [gogdl](https://github.com/Heroic-Games-Launcher/heroic-gogdl) (GPL-3.0-or-later), and [Nile](https://github.com/imLinguin/nile) (GPL-3.0) with corresponding source archives included. Color themes and Console wallpapers draw from [Omarchy](https://github.com/omacom/omarchy) (MIT) and open-source palettes (Catppuccin, Nord, Gruvbox, Tokyo Night, Rosé Pine, Kanagawa, Everforest). Bundled Pixel Art avatars come from [DiceBear](https://www.dicebear.com/) (CC0 1.0); ambient music tracks are by The Cynic Project and Joth via OpenGameArt (CC0 1.0); storefront marks come from [Simple Icons](https://simpleicons.org/) (CC0 1.0) and Wikimedia Commons. On-demand Xbox gamer pictures and Steam Community items belong to Microsoft, Valve, and their respective publishers. Full attributions, hashes, and licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Game artwork shown in the screenshots and GIFs belongs to its respective rights holders. LaunchLess is not affiliated with any storefront or console maker.
 
 ## License
 
-The code is [MIT](LICENSE). The **LauncherLess** name and the vertical rocket logo are not covered by the MIT license: forks and derived builds are welcome, but please give them your own name and logo. Bundled third-party download engines and assets retain their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+The code is [MIT](LICENSE). The **LaunchLess** name and the vertical rocket logo are not covered by the MIT license: forks and derived builds are welcome, but please give them your own name and logo. Bundled third-party download engines and assets retain their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

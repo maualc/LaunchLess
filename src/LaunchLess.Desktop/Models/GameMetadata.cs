@@ -1,0 +1,243 @@
+using LaunchLess.Desktop.Services;
+using System.Globalization;
+using System.Text.Json;
+
+namespace LaunchLess.Desktop.Models;
+
+public enum GameMetadataField
+{
+    Description,
+    ReleaseDate,
+    Genres,
+    Developers,
+    Publishers,
+    UserRating,
+    ProviderRating
+}
+
+public enum MetadataImageRole
+{
+    Cover,
+    Background,
+    Icon,
+    Logo
+}
+
+public enum MetadataChangeAction
+{
+    Keep,
+    Set,
+    Clear
+}
+
+public enum MetadataFieldSource
+{
+    Manual,
+    Igdb,
+    Steam,
+    Epic
+}
+
+public sealed record GameMetadataFieldValue(
+    string? Value,
+    MetadataFieldSource Source,
+    string? ProviderId,
+    DateTimeOffset? ObservedAtUtc,
+    bool IsManualOverride);
+
+public sealed record GameMetadataMedia(
+    MetadataImageRole Role,
+    string LocalPath,
+    MetadataFieldSource Source,
+    string? ProviderUrl,
+    bool IsManual,
+    DateTimeOffset UpdatedAtUtc,
+    MetadataImagePresentation Presentation);
+
+public readonly record struct MetadataImagePresentation(double FocusX, double FocusY, double Zoom, double Scrim)
+{
+    public static MetadataImagePresentation Standard { get; } = new(0.5, 0.5, 1.0, 0.35);
+
+    public MetadataImagePresentation Validate()
+    {
+        if (!double.IsFinite(FocusX) || FocusX is < 0 or > 1
+            || !double.IsFinite(FocusY) || FocusY is < 0 or > 1
+            || !double.IsFinite(Zoom) || Zoom is < 1 or > 3
+            || !double.IsFinite(Scrim) || Scrim is < 0 or > 0.8)
+            throw new ArgumentOutOfRangeException(nameof(MetadataImagePresentation), "El encuadre o sombreado del fondo está fuera de los límites permitidos.");
+        return this;
+    }
+}
+
+public sealed record GameMetadataSnapshot(
+    long GameId,
+    long Revision,
+    IReadOnlyDictionary<GameMetadataField, GameMetadataFieldValue> Fields,
+    IReadOnlyDictionary<MetadataImageRole, GameMetadataMedia> Images,
+    string? AssociatedProvider,
+    string? AssociatedExternalId,
+    DateTimeOffset? AssociationApprovedAtUtc)
+{
+    public static GameMetadataSnapshot Empty(long gameId) => new(
+        gameId, 0,
+        new Dictionary<GameMetadataField, GameMetadataFieldValue>(),
+        new Dictionary<MetadataImageRole, GameMetadataMedia>(),
+        null, null, null);
+
+    public string? GetValue(GameMetadataField field) => Fields.TryGetValue(field, out var value) ? value.Value : null;
+
+    public string GetDisplayValue(GameMetadataField field) => MetadataValueCodec.ToDisplay(field, GetValue(field));
+}
+
+public sealed record MetadataSearchQuery(string Title, string? Platform = null, int? Year = null);
+
+public sealed record SteamStoreMetadata(uint AppId, IReadOnlyDictionary<GameMetadataField, string?> Fields, Services.ControllerSupport ControllerSupport = Services.ControllerSupport.Unknown, string Locale = "", string? DescriptionHtml = null);
+
+public sealed record StoreMetadataImportTarget(long GameId, string ExternalId);
+
+public sealed record NonSteamMetadataImportTarget(long GameId, string Title, string? SourceTitle, string? ResolvedSteamAppId);
+
+public sealed record MetadataCandidate(
+    string Provider,
+    string ExternalId,
+    string Title,
+    IReadOnlyList<string> Platforms,
+    DateTimeOffset? ReleaseDate,
+    IReadOnlyDictionary<GameMetadataField, string?> Fields,
+    IReadOnlyDictionary<MetadataImageRole, string?> Images,
+    string? Edition = null)
+{
+    public IReadOnlyList<string> BackgroundImageCandidates { get; init; } = [];
+
+    public string PlatformsLabel => Platforms.Count == 0 ? LocalizationService.Translate("Plataforma sin indicar") : string.Join(" · ", Platforms);
+    public string ReleaseLabel => ReleaseDate?.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) ?? LocalizationService.Translate("Fecha sin indicar");
+    public string RatingLabel => Fields.TryGetValue(GameMetadataField.ProviderRating, out var value) && !string.IsNullOrWhiteSpace(value)
+        ? $"IGDB {value} / 100" : LocalizationService.Translate("Sin valoración");
+}
+
+public sealed record MetadataFieldEdit(
+    MetadataChangeAction Action,
+    string? Value = null,
+    MetadataFieldSource Source = MetadataFieldSource.Manual,
+    string? ProviderId = null,
+    bool ResetManualOverride = false);
+
+public sealed record MetadataImageEdit(
+    MetadataChangeAction Action,
+    string? LocalPath = null,
+    string? ProviderUrl = null,
+    MetadataFieldSource Source = MetadataFieldSource.Manual,
+    string? ProviderId = null,
+    MetadataImagePresentation? Presentation = null);
+
+public sealed record GameMetadataEdit(
+    long GameId,
+    IReadOnlyDictionary<GameMetadataField, MetadataFieldEdit> Fields,
+    IReadOnlyDictionary<MetadataImageRole, MetadataImageEdit> Images,
+    bool ApproveAssociation = false,
+    string? AssociatedProvider = null,
+    string? AssociatedExternalId = null);
+
+public sealed record MetadataPreviewField(GameMetadataField Field, string? CurrentValue, string? ProposedValue, MetadataChangeAction Action);
+
+public sealed record MetadataPreviewItem(
+    long GameId,
+    string GameTitle,
+    long ExpectedRevision,
+    GameMetadataEdit Edit,
+    IReadOnlyList<MetadataPreviewField> Fields,
+    int ImageChanges,
+    string? ExpectedLegacyCoverPath = null);
+
+public sealed record MetadataBatchPreview(string LibraryIdentity, DateTimeOffset CreatedAtUtc, IReadOnlyList<MetadataPreviewItem> Items)
+{
+    public int TargetCount => Items.Count;
+    public int ChangedGameCount => Items.Count(item => item.Fields.Any(previewField => previewField.Action != MetadataChangeAction.Keep) || item.ImageChanges > 0 || item.Edit.ApproveAssociation);
+}
+
+public enum MetadataApplyState
+{
+    Applied,
+    Unchanged,
+    Conflict,
+    Missing,
+    Failed,
+    Cancelled
+}
+
+public sealed record MetadataApplyItemResult(long GameId, string GameTitle, MetadataApplyState State, string? Message = null);
+
+public sealed record MetadataApplyReport(IReadOnlyList<MetadataApplyItemResult> Items)
+{
+    public int Applied => Items.Count(item => item.State == MetadataApplyState.Applied);
+    public int Conflicts => Items.Count(item => item.State == MetadataApplyState.Conflict);
+    public int Failed => Items.Count(item => item.State == MetadataApplyState.Failed);
+    public int Pending => Items.Count(item => item.State == MetadataApplyState.Cancelled);
+}
+
+public static class MetadataValueCodec
+{
+    private const int MaxDescriptionLength = 20_000;
+    private const int MaxListItems = 50;
+    private const int MaxListItemLength = 120;
+
+    public static string? Normalize(GameMetadataField field, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        value = value.Trim();
+        return field switch
+        {
+            GameMetadataField.Description => value.Length <= MaxDescriptionLength ? value : throw new ArgumentException("La descripción supera el límite de 20 000 caracteres."),
+            GameMetadataField.ReleaseDate => NormalizeDate(value),
+            GameMetadataField.Genres or GameMetadataField.Developers or GameMetadataField.Publishers => NormalizeList(value),
+            GameMetadataField.UserRating => NormalizeRating(value, 10),
+            GameMetadataField.ProviderRating => NormalizeRating(value, 100),
+            _ => throw new ArgumentOutOfRangeException(nameof(field))
+        };
+    }
+
+    public static string ToDisplay(GameMetadataField field, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        if (field is GameMetadataField.Genres or GameMetadataField.Developers or GameMetadataField.Publishers)
+        {
+            try
+            {
+                var items = JsonSerializer.Deserialize<string[]>(value);
+                if (items is not null) return string.Join("; ", items);
+            }
+            catch (JsonException) { }
+        }
+        return value;
+    }
+
+    public static string? NormalizeDate(string value)
+    {
+        if (!DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeUniversal, out var date))
+            throw new ArgumentException("La fecha de lanzamiento no es válida.");
+        return date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
+    private static string NormalizeList(string value)
+    {
+        var items = value.Split([';', ',', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(item => item.Length > 0)
+            .Take(MaxListItems + 1)
+            .ToArray();
+        if (items.Length > MaxListItems) throw new ArgumentException("Una lista de metadatos no puede superar los 50 elementos.");
+        items = items
+            .Select(item => item.Length <= MaxListItemLength ? item : throw new ArgumentException("Un elemento de la lista supera los 120 caracteres."))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return JsonSerializer.Serialize(items);
+    }
+
+    private static string NormalizeRating(string value, decimal maximum)
+    {
+        if (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var rating)
+            && !decimal.TryParse(value, NumberStyles.Number, CultureInfo.CurrentCulture, out rating))
+            throw new ArgumentException("La valoración debe ser un número.");
+        if (rating < 0 || rating > maximum) throw new ArgumentException(LocalizationService.Format("La valoración debe estar entre 0 y {0}.", maximum));
+        return rating.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+}

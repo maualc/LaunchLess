@@ -2,7 +2,7 @@
 
 ## Rama de trabajo
 
-- Usar `development` como rama habitual para el trabajo de LauncherLess en todos los chats, salvo que el usuario indique otra rama expresamente.
+- Usar `development` como rama habitual para el trabajo de LaunchLess en todos los chats, salvo que el usuario indique otra rama expresamente.
 
 ## Preparación para un repositorio público
 
@@ -16,12 +16,12 @@
 
 ## Diálogos de la aplicación
 
-- Todo popup o diálogo nuevo debe integrarse visualmente en LauncherLess y respetar su tema, tipografía, botones, foco y navegación por teclado. Para flujos propios de la aplicación, no usar `MessageBox` nativo de Windows.
+- Todo popup o diálogo nuevo debe integrarse visualmente en LaunchLess y respetar su tema, tipografía, botones, foco y navegación por teclado. Para flujos propios de la aplicación, no usar `MessageBox` nativo de Windows.
 
-## Logo oficial de LauncherLess
+## Logo oficial de LaunchLess
 
 - El logo elegido por el usuario es el cohete vertical: punta y cuerpo central negros, dos formas laterales de L (azul a la izquierda y gris a la derecha) y llama negra separada abajo. No sustituirlo por el planeta ni por el cohete inclinado de las exploraciones anteriores.
-- El recurso maestro es `src/LauncherLess.Desktop/Assets/Brand/launcherless-logo.svg`; el PNG transparente derivado para la aplicación es `src/LauncherLess.Desktop/Assets/Brand/launcherless-logo.png`. Mantener las proporciones y los espacios del logo al generar iconos de otros tamaños.
+- El recurso maestro es `src/LaunchLess.Desktop/Assets/Brand/launchless-logo.svg`; el PNG transparente derivado para la aplicación es `src/LaunchLess.Desktop/Assets/Brand/launchless-logo.png`. Mantener las proporciones y los espacios del logo al generar iconos de otros tamaños.
 - El fondo y los huecos entre piezas deben tener transparencia real. Conservar un reborde blanco limpio en todas las piezas para que el cuerpo negro y la llama se vean sobre la interfaz negra. No añadir un recuadro ni un fondo blanco al logo.
 
 ## Instaladores
@@ -30,9 +30,9 @@
 
 ## Publicación de instaladores en la web
 
-- Cuando el usuario pida subir un installer/EXE de LauncherLess a la web, usar el Site público existente `LauncherLess | Descargas`, slug `launcherless-downloads`, en ChatGPT Sites. Buscarlo por nombre/slug y reutilizarlo; no crear otro Site ni guardar su ID en este repositorio.
-- Tomar el ejecutable de la versión solicitada desde `artifacts/installer/LauncherLess-Setup-<version>.exe` y subirlo directamente al almacenamiento R2 del Site mediante `PUT /api/releases/<filename>`. La página actualiza la lista automáticamente y conserva las versiones anteriores.
-- Mantener fuera de este repositorio el código fuente del sitio, los instaladores y los archivos de empaquetado. El código del sitio pertenece al repositorio de origen separado que administra Sites; los EXE se alojan en R2 y no requieren cambios ni commits en `LauncherLess`.
+- Cuando el usuario pida subir un installer/EXE de LaunchLess a la web, usar el Site público existente en ChatGPT Sites (actualmente `LauncherLess | Descargas`, slug `launcherless-downloads`, o el nuevo nombre/slug si se ha renombrado allí). Buscarlo por nombre/slug y reutilizarlo; no crear otro Site ni guardar su ID en este repositorio.
+- Tomar el ejecutable de la versión solicitada desde `artifacts/installer/LaunchLess-Setup-<version>.exe` y subirlo directamente al almacenamiento R2 del Site mediante `PUT /api/releases/<filename>`. La página actualiza la lista automáticamente y conserva las versiones anteriores.
+- Mantener fuera de este repositorio el código fuente del sitio, los instaladores y los archivos de empaquetado. El código del sitio pertenece al repositorio de origen separado que administra Sites; los EXE se alojan en R2 y no requieren cambios ni commits en `LaunchLess`.
 - La carga usa `Authorization: Bearer <UPLOAD_TOKEN>`, con el valor guardado como secreto en Sites. Si no hay un token disponible en la sesión, generar uno nuevo, actualizar el secreto y desplegar la versión guardada para aplicar el cambio. Pasar el token al proceso de carga solo por entrada estándar; no imprimirlo ni guardarlo en archivos locales, argumentos, notas o Git.
 - Tras subir una versión, comprobar que aparece en la página pública y que su enlace devuelve el archivo esperado. Informar al usuario de la URL de descargas y de la versión subida.
 

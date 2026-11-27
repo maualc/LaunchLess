@@ -1,0 +1,78 @@
+using LaunchLess.Desktop.Services.Storefronts;
+
+namespace LaunchLess.Desktop.Services.Authentication;
+
+/// <summary>Never remove a Chromium profile while a view still owns it.</summary>
+public static class WebProfileLifetime
+{
+    private static readonly object Gate = new();
+    private static readonly Dictionary<string, int> Leases = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Pending = new(StringComparer.OrdinalIgnoreCase);
+
+    public static IDisposable Acquire(string provider, string profile)
+    {
+        return AcquirePath(StorefrontSessionManager.ProfilePath(provider, profile));
+    }
+
+    internal static IDisposable AcquirePath(string path)
+    {
+        path = Path.GetFullPath(path);
+        lock (Gate) { Pending.Remove(path); Pending.Remove(Path.Combine(path, "Default")); Leases[path] = Leases.GetValueOrDefault(path) + 1; }
+        return new Lease(path);
+    }
+
+    public static void Retire(string provider, string profile) => _ = RetireAsync(provider, profile);
+
+    public static Task RetireAsync(string provider, string profile, string? profileRoot = null)
+    {
+        // The legacy UDF contains newer account UDFs: only retire its Chromium Default
+        // subdirectory, never the provider root or any sibling account profile.
+        var path = StorefrontSessionManager.ProfilePath(provider, profile, profileRoot);
+        if (profile == "default") path = Path.Combine(path, "Default");
+        return RetirePathAsync(path);
+    }
+
+    // Use the validated path already owned by the browser for standalone sign-in profiles.
+    internal static Task RetirePathAsync(string path)
+    {
+        lock (Gate) Pending.Add(path);
+        return CleanupAsync(path);
+    }
+
+    private static async Task CleanupAsync(string path)
+    {
+        for (var attempt = 0; attempt < 6; attempt++)
+        {
+            await Task.Delay(500 * (attempt + 1));
+            lock (Gate)
+            {
+                if (Leases.Any(item => item.Value > 0 && (item.Key.Equals(path, StringComparison.OrdinalIgnoreCase)
+                    || item.Key.StartsWith(path + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    || path.StartsWith(item.Key + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) || !Pending.Contains(path)) return;
+                // Callers supply a validated provider/profile path.
+                try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); Pending.Remove(path); return; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    private sealed class Lease(string path) : IDisposable
+    {
+        private bool _disposed;
+        public void Dispose()
+        {
+            string[] pending;
+            lock (Gate)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                if (Leases.GetValueOrDefault(path) <= 1) Leases.Remove(path);
+                else Leases[path]--;
+                pending = Pending.Where(target => target.Equals(path, StringComparison.OrdinalIgnoreCase)
+                    || target.StartsWith(path + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    || path.StartsWith(target + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).ToArray();
+            }
+            foreach (var target in pending) _ = CleanupAsync(target);
+        }
+    }
+}
