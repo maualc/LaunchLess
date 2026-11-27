@@ -32,6 +32,7 @@ internal static partial class Program
         if (args.Contains("--game-launch-scene")) return RunControllerHomeFocusChecks(launchOnly: true);
         if (args.Contains("--console-screenshots")) return RunControllerHomeFocusChecks(screenshotsOnly: true);
         if (args.Contains("--console-home-tiles")) return RunConsoleHomeTileChecks();
+        if (args.Contains("--console-wishlist")) return RunConsoleWishlistChecks();
         if (args.Contains("--console-captures")) return RunConsoleCaptureChecks();
         if (args.Contains("--profile-picker")) return RunProfilePickerChecks();
         if (args.Contains("--desktop-profile-ui")) return RunDesktopProfileUiChecks();

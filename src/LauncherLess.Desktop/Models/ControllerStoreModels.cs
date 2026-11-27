@@ -6,7 +6,7 @@ namespace LauncherLess.Desktop.Models;
 public enum ControllerStoreCategory { Featured, Popular, Discounts, Giveaways, All, Tracked, ComingSoon }
 public enum ControllerStoreSupportFilter { Any, Supported, FullOnly }
 public enum ControllerStoreSort { Recommended, DiscountDescending, Title, PriceAscending }
-public enum ControllerStoreRoute { Browse, Detail }
+public enum ControllerStoreRoute { Browse, Detail, Wishlist }
 
 public sealed record ControllerStoreItem(
     GameOffer Offer,

@@ -131,6 +131,16 @@ public sealed partial class MainViewModel
         finally { _offerTrackingGate.Release(); }
     }
 
+    internal IReadOnlyList<OfferWishlistEntry> GetOfferWishlistSnapshot()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var catalog = OfferListings.Where(listing => listing.Offer.GetPromotionState(now) != OfferPromotionState.Ended)
+            .ToLookup(listing => OfferTrackingKey(listing.Offer.Provider, listing.Offer.OfferId, listing.Offer.CountryCode),
+                StringComparer.OrdinalIgnoreCase);
+        return _trackedOfferProducts.Select(pair =>
+            new OfferWishlistEntry(pair.Value, catalog[pair.Key].FirstOrDefault(), _offerPopularity)).ToArray();
+    }
+
     private void RefreshOfferWishlist()
     {
         if (!IsOfferWishlistOpen) return;

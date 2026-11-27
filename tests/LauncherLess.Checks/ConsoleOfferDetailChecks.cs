@@ -516,4 +516,143 @@ internal static partial class Program
     }
 
     private static string AutomationPropertiesName(DependencyObject element) => System.Windows.Automation.AutomationProperties.GetName(element) ?? "";
+
+    private static int RunConsoleWishlistChecks()
+    {
+        Application? app = null;
+        try
+        {
+            _checks = 0;
+            app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+            var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
+            app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
+                + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+            var task = CheckConsoleWishlistAsync();
+            while (!task.IsCompleted)
+            {
+                var frame = new System.Windows.Threading.DispatcherFrame();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+            }
+            task.GetAwaiter().GetResult();
+            Console.WriteLine($"PASS: {_checks} Console Wishlist checks.");
+            return 0;
+        }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        finally { app?.Shutdown(); }
+    }
+
+    private static async Task CheckConsoleWishlistAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.Store.SetPreferenceAsync(LocalizationService.PreferenceKey, "es-ES");
+        LocalizationService.SetLanguage("es-ES");
+
+        var artDir = Path.Combine(library.Root, "Art");
+        Directory.CreateDirectory(artDir);
+        string MakeCover(string file, Color a, Color b)
+        {
+            var path = Path.Combine(artDir, file);
+            var dv = new DrawingVisual();
+            using (var ctx = dv.RenderOpen())
+                ctx.DrawRectangle(new LinearGradientBrush(a, b, 35), null, new Rect(0, 0, 460, 215));
+            var rtb = new RenderTargetBitmap(460, 215, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(dv);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(rtb));
+            using var fs = File.Create(path);
+            enc.Save(fs);
+            return path;
+        }
+
+        var c1 = MakeCover("cyberpunk.png", Color.FromRgb(235, 195, 36), Color.FromRgb(30, 35, 62));
+        var c2 = MakeCover("rdr2.png", Color.FromRgb(185, 32, 32), Color.FromRgb(25, 14, 14));
+        var c3 = MakeCover("hades2.png", Color.FromRgb(35, 165, 128), Color.FromRgb(20, 24, 50));
+        var c4 = MakeCover("bg3.png", Color.FromRgb(126, 72, 168), Color.FromRgb(22, 18, 34));
+
+        var now = DateTimeOffset.UtcNow;
+        var o1 = new GameOffer("SteamStore", "app:1091500", "Cyberpunk 2077", GameOfferKind.Discount, OfferProductKind.Game,
+            "Steam", "ES", new OfferMoney(2399, "EUR", 2), new OfferMoney(5999, "EUR", 2), 60,
+            "https://store.steampowered.com/app/1091500/", c1, null, null, null, null, "Fixture", null, now,
+            ReleaseDate: new DateTimeOffset(2020, 12, 10, 0, 0, 0, TimeSpan.Zero), StoreProductType: "app", StoreProductId: "1091500", HeroImageUrl: c1, CoverImageUrl: c1);
+        var o2 = new GameOffer("SteamStore", "app:1174180", "Red Dead Redemption 2", GameOfferKind.Discount, OfferProductKind.Game,
+            "Steam", "ES", new OfferMoney(1979, "EUR", 2), new OfferMoney(5999, "EUR", 2), 67,
+            "https://store.steampowered.com/app/1174180/", c2, null, null, null, null, "Fixture", null, now,
+            ReleaseDate: new DateTimeOffset(2019, 12, 5, 0, 0, 0, TimeSpan.Zero), StoreProductType: "app", StoreProductId: "1174180", HeroImageUrl: c2, CoverImageUrl: c2);
+        var o3 = new GameOffer("EpicStore", "hades-2", "Hades II", GameOfferKind.Discount, OfferProductKind.Game,
+            "Epic Games Store", "ES", new OfferMoney(2399, "EUR", 2), new OfferMoney(2999, "EUR", 2), 20,
+            "https://store.epicgames.com/p/hades-ii", c3, null, null, null, null, "Fixture", null, now,
+            ReleaseDate: new DateTimeOffset(2025, 9, 25, 0, 0, 0, TimeSpan.Zero), HeroImageUrl: c3, CoverImageUrl: c3);
+        var o4 = new GameOffer("GogStore", "bg3", "Baldur's Gate 3", GameOfferKind.Discount, OfferProductKind.Game,
+            "GOG", "ES", new OfferMoney(4799, "EUR", 2), new OfferMoney(5999, "EUR", 2), 20,
+            "https://www.gog.com/en/game/baldurs_gate_iii", c4, null, null, null, null, "Fixture", null, now,
+            ReleaseDate: new DateTimeOffset(2023, 8, 3, 0, 0, 0, TimeSpan.Zero), HeroImageUrl: c4, CoverImageUrl: c4);
+
+        using var http = new HttpClient(new FakeHandler((_, _) => Json("{}")));
+        using var api = new SteamWebApiClient(http);
+        var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store), new SteamIntegrationService(library.Store, api),
+            new SteamCredentialStore(library.Store), library.DatabasePath) { DeferAchievementPreparation = true };
+        await vm.LoadAsync();
+        vm.ApplyOffersFeed(new OfferFeedSnapshot([o1, o2, o3, o4], now, true, "Fixture"));
+        await vm.SetOfferTrackingAsync(o1, true);
+        await vm.SetOfferTrackingAsync(o2, true);
+        await vm.SetOfferTrackingAsync(o3, true);
+
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { })
+            { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000, Width = 1920, Height = 1080 };
+        window.Show();
+        try
+        {
+            await WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<Button>()
+                .Any(button => (button.Tag as string)?.StartsWith("quick-profile-card:") == true)), TimeSpan.FromSeconds(30));
+            var profile = ControllerDescendants(window).OfType<Button>()
+                .First(button => (button.Tag as string)?.StartsWith("quick-profile-card:") == true);
+            await (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", HomeRailFlags)!
+                .Invoke(window, [(profile.Tag as string)!["quick-profile-card:".Length..], false])!;
+            await WaitUntilAsync(() => Task.FromResult(HomeRailField<object?>(window, "_loadingScreen") is null), TimeSpan.FromSeconds(30));
+            window.Width = 1920; window.Height = 1080;
+            await Task.Delay(500);
+
+            typeof(ControllerWindow).GetMethod("Go", HomeRailFlags, null, [typeof(string)], null)!.Invoke(window, ["Ofertas"]);
+            await WaitUntilAsync(() => Task.FromResult(HomeRailField<object?>(window, "_storeSnapshot") is not null), TimeSpan.FromSeconds(30));
+            await Task.Delay(700);
+            var wishlistBtn = ControllerDescendants(window).OfType<Button>()
+                .FirstOrDefault(button => Equals(button.Tag, "store:tool:Deseados"));
+            Check(wishlistBtn is not null && wishlistBtn.IsVisible, "El botón de Lista de deseados aparece arriba a la derecha en Ofertas de Consola");
+            wishlistBtn!.Focus();
+            await Task.Delay(700);
+            SaveTileShot(window, "console-offers-wishlist-button");
+
+            typeof(ControllerWindow).GetMethod("OpenControllerStoreWishlist", HomeRailFlags)!.Invoke(window, null);
+            await Task.Delay(700);
+            Check(HomeRailField<object>(window, "_storeRoute").ToString() == "Wishlist", "Al pulsar Lista de deseados se abre la ruta dedicada Wishlist");
+            var openButtons = ControllerDescendants(window).OfType<Button>()
+                .Where(button => (button.Tag as string)?.StartsWith("store:wishlist:open:", StringComparison.Ordinal) == true).ToList();
+            Check(openButtons.Count == 3, $"La pantalla de Lista de deseados muestra los 3 juegos guardados (encontrados: {openButtons.Count})");
+            openButtons[0].Focus();
+            await Task.Delay(700);
+            SaveTileShot(window, "console-offers-wishlist-screen");
+
+            var sortBtn = ControllerDescendants(window).OfType<Button>()
+                .FirstOrDefault(button => Equals(button.Tag, "store:wishlist:sort"));
+            Check(sortBtn is not null, "Existe el selector de ordenación adaptado a mando");
+            sortBtn!.Focus();
+            sortBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await Task.Delay(700);
+            SaveTileShot(window, "console-offers-wishlist-sort");
+
+            var input = typeof(ControllerWindow).GetMethod("Input", HomeRailFlags)!;
+            input.Invoke(window, [ControllerAction.Back]);
+            await Task.Delay(250);
+            input.Invoke(window, [ControllerAction.Back]);
+            await Task.Delay(400);
+            Check(HomeRailField<object>(window, "_storeRoute").ToString() == "Browse", "Pulsar Atrás desde Lista de deseados vuelve a Ofertas");
+        }
+        finally { window.Close(); }
+    }
 }

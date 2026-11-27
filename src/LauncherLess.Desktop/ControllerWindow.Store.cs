@@ -353,7 +353,7 @@ public sealed partial class ControllerWindow
             _storeLayout.RowDefinitions[1].Height = new GridLength(previewHeight);
             _storePreviewInfo.MaxHeight = previewHeight - (shortViewport ? 10 : 40);
         }
-        ApplyControllerStoreDetailLayout(_storeSnapshot is not null && OfferDetailRouteSelected);
+        ApplyControllerStoreDetailLayout(OfferWishlistActive || (_storeSnapshot is not null && OfferDetailRouteSelected));
         var restoreFocusKey = _storeReturnFocusKey;
         var restoreShelfKey = _storeReturnShelfKey;
         _bodyScroll.Visibility = Visibility.Collapsed; _storeRoot.Visibility = Visibility.Visible;
@@ -370,10 +370,16 @@ public sealed partial class ControllerWindow
         Grid.SetColumn(_storeToolbarActions, 2);
         _storeToolbar.Children.Add(_storeMenuScroller);
         _storeToolbar.Children.Add(_storeToolbarActions);
-        AddStoreTool("Deseados", ToggleControllerStoreWishlist, LocalizationService.TranslateKey("OfferWishlistTitle"));
+        AddStoreWishlistTool();
         AddStoreTool("Buscar", SearchControllerStore);
         AddStoreTool("Filtros", ShowControllerStoreFilters);
         AddStoreTool(_storeRefreshing ? "Actualizando…" : "Actualizar", () => _ = Safe(RefreshControllerStoreAsync));
+        if (_storeRoute == ControllerStoreRoute.Wishlist)
+        {
+            RenderControllerStoreWishlist();
+            RestoreControllerStoreFocus();
+            return;
+        }
         var snapshot = _storeSnapshot;
         if (_storeLoading && snapshot is null)
         {
@@ -1018,13 +1024,7 @@ public sealed partial class ControllerWindow
         _storeToolbarButtons.Add(button); _storeToolbarActions.Children.Add(button);
     }
 
-    private void ToggleControllerStoreWishlist()
-    {
-        if (_storeQuery.Category == ControllerStoreCategory.Tracked && _storeShowFullListing)
-            SetControllerStoreCategory(ControllerStoreCategory.Featured);
-        else
-            SetControllerStoreCategory(ControllerStoreCategory.Tracked);
-    }
+    private void ToggleControllerStoreWishlist() => OpenControllerStoreWishlist();
 
     private Button StoreButton(string label, Action action)
     {
@@ -1179,7 +1179,16 @@ public sealed partial class ControllerWindow
     {
         if (_storeRoute == ControllerStoreRoute.Detail)
         {
-            _storeRoute = ControllerStoreRoute.Browse; RenderControllerStore(); return;
+            _storeRoute = _storeDetailFromWishlist ? ControllerStoreRoute.Wishlist : ControllerStoreRoute.Browse;
+            _storeDetailFromWishlist = false;
+            RenderControllerStore();
+            return;
+        }
+        if (_storeRoute == ControllerStoreRoute.Wishlist)
+        {
+            _storeRoute = ControllerStoreRoute.Browse;
+            RenderControllerStore();
+            return;
         }
         if (!string.IsNullOrWhiteSpace(_storeQuery.Search) && _storeSearchReturnQuery is { } searchReturnQuery)
         {
@@ -1205,6 +1214,7 @@ public sealed partial class ControllerWindow
         if (action == ControllerAction.Back) { BackControllerStore(); return true; }
         if (action is not (ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)) return false;
         if (OfferDetailActive && HandleControllerStoreDetailInput(action)) return true;
+        if (OfferWishlistActive && HandleControllerStoreWishlistInput(action)) return true;
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
         var onStoreTab = focused is Button storeTab && (storeTab.Tag as string)?.StartsWith("store:store:", StringComparison.Ordinal) == true;
         var buttons = focused is not null && IsInside(focused, _storeToolbarActions) ? _storeToolbarButtons
@@ -1285,7 +1295,9 @@ public sealed partial class ControllerWindow
         var key = _storeRoute == ControllerStoreRoute.Detail
             ? (_storeDetailActions.FirstOrDefault(button => button.IsEnabled && Equals(button.Tag, _storeDetailFocusKey))
                 ?? _storeDetailActions.FirstOrDefault(button => button.IsEnabled))?.Tag as string ?? "store:detail:back"
-            : _storeReturnFocusKey;
+            : _storeRoute == ControllerStoreRoute.Wishlist
+                ? _storeWishlistFocusKey ?? (_storeWishlistRows.Count > 2 ? _storeWishlistRows[2].FirstOrDefault(b => b.IsEnabled)?.Tag as string : null) ?? "store:wishlist:back"
+                : _storeReturnFocusKey;
         FocusStore(key);
     }
 
@@ -1321,7 +1333,7 @@ public sealed partial class ControllerWindow
                 }
                 target ??= row.Cards.FirstOrDefault();
             }
-            target ??= _storeRoute == ControllerStoreRoute.Detail ? _storeItemButtons.FirstOrDefault()
+            target ??= _storeRoute is ControllerStoreRoute.Detail or ControllerStoreRoute.Wishlist ? _storeItemButtons.FirstOrDefault()
                 : _storeCarouselRows.FirstOrDefault()?.Cards.FirstOrDefault() ?? _storeStoreTabButtons.FirstOrDefault();
             if (_storePendingScrollOffset is { } offset)
             {

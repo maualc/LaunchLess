@@ -224,7 +224,7 @@ public sealed partial class ControllerWindow
         // the pages of the Home panels (Activity, Surprise me, News) show the picture of what they are about
         var tilePage = (IsHomeTileScreen(_screen) || _screen == "Capturas") && _detail is null && _background.Source is not null;
         var mode = home ? _homeBackgroundMode : gameDetail || tilePage ? "game" : _ambientMode;
-        var offerDetail = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail;
+        var offerDetail = _screen == "Ofertas" && _storeRoute is ControllerStoreRoute.Detail or ControllerStoreRoute.Wishlist;
         if (offerDetail && mode == "game") mode = "ambient";
         var showingGameArtwork = (_detail is not null || (home && _focusedGame.HasValue) || tilePage)
             && _background.Source is not null && mode == "game";
