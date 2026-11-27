@@ -898,6 +898,25 @@ internal static partial class Program
             PressAndReleaseCtrlAlt();
             Check(controller.IsOverlayOpen && controller.CurrentOverlay?.PresentationMode == GameOverlayPresentationMode.Desktop,
                 "A failing gamepad backend is isolated and never blocks Ctrl+Alt from opening the Desktop overlay");
+            controller.Dispose();
+
+            // 7) An overlay controller that owns its shared SDL gamepad lease releases it as soon as the game exits
+            using var ownedController = new GameOverlayController(launcherHost, model, null, gamepadBackend: null, mixer)
+            {
+                SkipNativeFocusForTesting = true,
+                ReadForegroundWindow = () => gameHwnd,
+                ReadKeyDown = _ => false,
+                ReadTickCount = () => 10_000
+            };
+            var baselineRefs = SdlGamepadBackend.SharedRefCountForTesting;
+            ownedController.Configure(true, GameOverlayShortcut.Default);
+            ownedController.PollNowForTesting();
+            Check(SdlGamepadBackend.SharedRefCountForTesting == baselineRefs + 1,
+                "GameOverlayController acquires a shared SDL gamepad lease while a game is running");
+            launcher.SetLaunchForTesting(launch with { State = GameLaunchState.Ended, Detail = "Ended" });
+            await WaitUntilAsync(() => Task.FromResult(SdlGamepadBackend.SharedRefCountForTesting == baselineRefs), TimeSpan.FromSeconds(5));
+            Check(SdlGamepadBackend.SharedRefCountForTesting == baselineRefs,
+                "GameOverlayController releases its shared SDL gamepad lease once the game exits");
         }
         finally
         {

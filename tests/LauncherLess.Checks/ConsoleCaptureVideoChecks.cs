@@ -135,6 +135,10 @@ internal static partial class Program
                 "El reproductor ofrece volver, anterior, retroceder 10 s, reproducir, avanzar 10 s, siguiente, volumen y pantalla completa");
             Check(ControllerDescendants(player).OfType<Button>().Where(button => Name(button) != "Open in another player").All(button => button.Content is not string),
                 "Los botones del reproductor son iconos, sin texto");
+            var hintTags = ControllerDescendants(player).OfType<FrameworkElement>().Select(element => element.Tag as string).Where(tag => tag is not null).ToHashSet(StringComparer.Ordinal);
+            Check(new[] { "cinema-hint:LB", "cinema-hint:◀", "cinema-hint:A", "cinema-hint:▶", "cinema-hint:RB", "cinema-hint:▲▼", "cinema-hint:back" }.All(hintTags.Contains)
+                    && Field<TextBlock>(player, "_controllerHint").Visibility == Visibility.Collapsed,
+                "Las indicaciones de mando del reproductor se muestran como insignias bajo cada botón y sin la línea de texto antigua");
             Check(!PlayerButton(player, "Previous clip").IsEnabled && PlayerButton(player, "Next clip").IsEnabled,
                 "Anterior está desactivado en la primera captura y Siguiente no");
 

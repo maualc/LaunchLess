@@ -125,18 +125,58 @@ public partial class MainWindow
 
     private Forms.ToolStripMenuItem CreateTrayTask(string title, string command)
     {
+        var icon = CreateTrayTaskIcon(command);
+        _trayMenuImages.Add(icon);
         var item = new Forms.ToolStripMenuItem(LocalizationService.Translate(title))
         {
             Tag = command,
             AutoSize = false,
             Size = new Drawing.Size(300, 38),
             Padding = new Forms.Padding(4, 0, 8, 0),
+            Image = icon,
+            ImageScaling = Forms.ToolStripItemImageScaling.SizeToFit,
+            ImageAlign = Drawing.ContentAlignment.MiddleLeft,
             TextAlign = Drawing.ContentAlignment.MiddleLeft,
+            TextImageRelation = Forms.TextImageRelation.ImageBeforeText,
             ForeColor = TrayPaletteColor("TextBrush", Drawing.Color.White),
             BackColor = TrayPaletteColor("SurfaceBrush", Drawing.Color.FromArgb(29, 29, 29))
         };
         item.Click += TrayJumpTask_Click;
         return item;
+    }
+
+    private Drawing.Bitmap CreateTrayTaskIcon(string command)
+    {
+        var iconName = command switch
+        {
+            "--jump=stores" => "Tiendas",
+            "--jump=library" => "Biblioteca",
+            "--jump=downloads" => "Descargas",
+            "--jump=sync" => "Actualizar",
+            _ => "Exit"
+        };
+        var color = TrayPaletteColor("TextBrush", Drawing.Color.White);
+        var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(color.A, color.R, color.G, color.B));
+        brush.Freeze();
+        var path = Presentation.ControllerIcons.Create(iconName, 18);
+        path.Stroke = brush;
+        path.StrokeThickness = 1.7;
+        var host = new System.Windows.Controls.Grid { Width = 32, Height = 32 };
+        path.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+        path.VerticalAlignment = System.Windows.VerticalAlignment.Center;
+        host.Children.Add(path);
+        host.Measure(new System.Windows.Size(32, 32));
+        host.Arrange(new System.Windows.Rect(0, 0, 32, 32));
+        host.UpdateLayout();
+        var rendered = new System.Windows.Media.Imaging.RenderTargetBitmap(32, 32, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        rendered.Render(host);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rendered));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        stream.Position = 0;
+        using var decoded = new Drawing.Bitmap(stream);
+        return new Drawing.Bitmap(decoded);
     }
 
     private Drawing.Bitmap CreateTrayGamePlaceholder(Game game)

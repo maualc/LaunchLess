@@ -294,6 +294,11 @@ public sealed partial class ControllerWindow
 
     private void OpenGameSearch()
     {
+        if (_settingsSearchIndex is null)
+        {
+            try { _settingsSearchIndex = BuildSettingsSearchIndex(); }
+            catch (Exception error) when (error is InvalidOperationException or ArgumentException or NullReferenceException or KeyNotFoundException) { _settingsSearchIndex = []; }
+        }
         OpenConsoleSearch(new ConsoleSearchOptions
         {
             Title = LocalizationService.TranslateKey("ConsoleSearchAllTitle"),
@@ -306,33 +311,38 @@ public sealed partial class ControllerWindow
             Remember = RememberSearch,
             Forget = ForgetSearch
         });
-        // (the screen's own games answer until the whole library is read; the offers and the settings join when ready)
+        // (the screen's own games answer until the whole library is read; the offers join when ready)
         var generation = _searchGeneration;
         bool Current() => !_closed && _searchOpen && generation == _searchGeneration;
+        var hadOffers = _vm.ControllerOfferListings.Count > 0;
+        var initialGameIds = SearchableGames().Select(game => game.Id).ToArray();
+        var initialRecent = _recentSearches.ToArray();
         _ = Safe(async () =>
         {
-            var recent = await _store.GetPreferenceAsync(RecentSearchesPreference);
+            var recentTask = _store.GetPreferenceAsync(RecentSearchesPreference);
+            var gamesTask = _library.LoadForConsoleAsync(_partial, new ControllerFilter("search", ""), _libraryCompatibleOnly);
+            var offersTask = hadOffers ? Task.CompletedTask : EnsureSearchOffersSafeAsync();
+            await Task.WhenAll(recentTask, gamesTask, offersTask);
             if (!Current()) return;
-            _recentSearches = ParseRecentSearches(recent);
-            _searchOverlay?.Refresh();
-            var games = await _library.LoadForConsoleAsync(_partial, new ControllerFilter("search", ""), _libraryCompatibleOnly);
-            if (!Current()) return;
-            _searchGames = games;
-            _searchOverlay?.Refresh();
+
+            var parsedRecent = ParseRecentSearches(recentTask.Result);
+            var recentChanged = !parsedRecent.SequenceEqual(initialRecent, StringComparer.OrdinalIgnoreCase);
+            _recentSearches = parsedRecent;
+
+            var loadedGames = gamesTask.Result;
+            var gamesChanged = !loadedGames.Select(game => game.Id).SequenceEqual(initialGameIds);
+            _searchGames = loadedGames;
+
+            var offersChanged = !hadOffers && _vm.ControllerOfferListings.Count > 0;
+            if (recentChanged || gamesChanged || offersChanged)
+                _searchOverlay?.Refresh();
         });
-        _ = Safe(async () =>
+
+        async Task EnsureSearchOffersSafeAsync()
         {
             try { await _vm.EnsureControllerOfferCatalogAsync(); }
-            catch (Exception error) when (error is InvalidOperationException or IOException or System.Net.Http.HttpRequestException or System.Text.Json.JsonException) { return; }
-            if (Current()) _searchOverlay?.Refresh();
-        });
-        Dispatcher.BeginInvoke(() =>
-        {
-            if (!Current()) return;
-            try { _settingsSearchIndex = BuildSettingsSearchIndex(); }
-            catch (Exception error) when (error is InvalidOperationException or ArgumentException or NullReferenceException or KeyNotFoundException) { _settingsSearchIndex = []; }
-            _searchOverlay?.Refresh();
-        }, DispatcherPriority.Background);
+            catch (Exception error) when (error is InvalidOperationException or IOException or System.Net.Http.HttpRequestException or System.Text.Json.JsonException) { }
+        }
     }
 
     // The column of the search of Inicio and Biblioteca: the games, the offers and the settings that match, each in its band.

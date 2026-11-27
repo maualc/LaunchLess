@@ -139,16 +139,23 @@ public partial class MainWindow
         ShowGameLaunchStatus(snapshot);
     }
 
+    private void CancelDesktopGameLaunchWatch()
+    {
+        _launchLifetime?.Dispose();
+        _launchLifetime = null;
+        _minimizedForGameLaunch = false;
+        CloseGameLaunchStatusWindow();
+    }
+
     private void ReturnHomeAfterGameLaunch()
     {
         _finishedLaunchId = _currentLaunchId;
-        _launchLifetime?.Dispose();
-        _launchLifetime = null;
-        CloseGameLaunchStatusWindow();
+        var restoreFromMinimize = _minimizedForGameLaunch;
+        CancelDesktopGameLaunchWatch();
+        if (_controllerWindow is not null) return;
         _viewModel.ShowLibraryHomeCommand.Execute(null);
         Show();
-        if (_minimizedForGameLaunch || WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-        _minimizedForGameLaunch = false;
+        if (restoreFromMinimize || WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
     }
 

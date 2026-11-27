@@ -4392,9 +4392,9 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="ActivityStoreTime" xml:space="preserve"><value>Time reported by stores</value></data>
   <data name="ActivityTrackedSessions" xml:space="preserve"><value>{0} local sessions</value></data>
   <data name="ActivityLastSession" xml:space="preserve"><value>Last local session: {0}</value></data>
-  <data name="SurpriseInstalled" xml:space="preserve"><value>Surprise me: installed</value></data>
-  <data name="SurpriseNoLocalSession" xml:space="preserve"><value>Surprise me: no local session</value></data>
-  <data name="SurpriseLibrary" xml:space="preserve"><value>Surprise me: entire library</value></data>
+  <data name="SurpriseInstalled" xml:space="preserve"><value>Installed</value></data>
+  <data name="SurpriseNoLocalSession" xml:space="preserve"><value>No local session</value></data>
+  <data name="SurpriseLibrary" xml:space="preserve"><value>Entire library</value></data>
   <data name="SurpriseEmpty" xml:space="preserve"><value>No games match the current Surprise Me scope.</value></data>
   <data name="ActivityResumeDays30" xml:space="preserve"><value>30 days</value></data>
   <data name="ActivityResumeDays60" xml:space="preserve"><value>60 days</value></data>

@@ -4392,9 +4392,9 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="ActivityStoreTime" xml:space="preserve"><value>Tiempo informado por tiendas</value></data>
   <data name="ActivityTrackedSessions" xml:space="preserve"><value>{0} sesiones locales</value></data>
   <data name="ActivityLastSession" xml:space="preserve"><value>Última sesión local: {0}</value></data>
-  <data name="SurpriseInstalled" xml:space="preserve"><value>Sorpréndeme: instalados</value></data>
-  <data name="SurpriseNoLocalSession" xml:space="preserve"><value>Sorpréndeme: sin sesión local</value></data>
-  <data name="SurpriseLibrary" xml:space="preserve"><value>Sorpréndeme: toda la biblioteca</value></data>
+  <data name="SurpriseInstalled" xml:space="preserve"><value>Instalados</value></data>
+  <data name="SurpriseNoLocalSession" xml:space="preserve"><value>Sin sesión local</value></data>
+  <data name="SurpriseLibrary" xml:space="preserve"><value>Toda la biblioteca</value></data>
   <data name="SurpriseEmpty" xml:space="preserve"><value>No hay juegos que coincidan con el alcance actual de Sorpréndeme.</value></data>
   <data name="ActivityResumeDays30" xml:space="preserve"><value>30 días</value></data>
   <data name="ActivityResumeDays60" xml:space="preserve"><value>60 días</value></data>

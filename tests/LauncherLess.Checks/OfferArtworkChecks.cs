@@ -136,6 +136,29 @@ internal static partial class Program
                 && remotePreview.CreateOptions.HasFlag(BitmapCreateOptions.IgnoreImageCache),
                 "Remote artwork bypasses WPF's URI-only decoder cache across decode widths while reusing per-width bitmaps");
 
+            var wideCrop = OfferArtworkImage.ComputeUniformToFillRect(new System.Windows.Size(356, 200), new System.Windows.Size(460, 215));
+            Check(Math.Abs(wideCrop.Height - 200) < 0.01 && wideCrop.Width > 356
+                && Math.Abs(wideCrop.X - (356 - wideCrop.Width) / 2d) < 0.01 && Math.Abs(wideCrop.Y) < 0.01,
+                "UniformToFill centers wider offer banners horizontally instead of cropping only the right edge");
+
+            var tallCrop = OfferArtworkImage.ComputeUniformToFillRect(new System.Windows.Size(356, 200), new System.Windows.Size(600, 400));
+            Check(Math.Abs(tallCrop.Width - 356) < 0.01 && tallCrop.Height > 200
+                && Math.Abs(tallCrop.X) < 0.01 && Math.Abs(tallCrop.Y - (200 - tallCrop.Height) / 2d) < 0.01,
+                "UniformToFill centers taller offer banners vertically instead of cropping only the bottom edge");
+
+            var centeredImage = new OfferArtworkImage
+            {
+                SourceConverter = converter,
+                DecodePixelWidth = 640,
+                Stretch = Stretch.UniformToFill,
+                AllowUpscaling = true,
+                Sources = [CreateArtwork("wide-card.png", 460, 215, Colors.SteelBlue)]
+            };
+            centeredImage.Measure(new System.Windows.Size(356, 200));
+            centeredImage.Arrange(new System.Windows.Rect(0, 0, 356, 200));
+            Check(Math.Abs(centeredImage.RenderSize.Width - 356) < 0.01 && Math.Abs(centeredImage.RenderSize.Height - 200) < 0.01,
+                "UniformToFill OfferArtworkImage arranges to the exact card viewport without overflowing");
+
             string CreateArtwork(string name, int width, int height, Color color)
             {
                 var pixels = new byte[width * height * 4];

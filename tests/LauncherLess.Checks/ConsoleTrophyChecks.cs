@@ -342,10 +342,16 @@ internal static partial class Program
                 Call("Input", ControllerAction.Confirm);
                 var gameDetailOverlay = Find<Grid>().Single(grid => Equals(grid.Tag, "rare-trophy-detail"));
                 var overlayTexts = ControllerDescendants(gameDetailOverlay).OfType<TextBlock>().Select(text => text.Text).ToArray();
+                var expectedGrade = ConsoleTrophies.Grade(unlockedAchievement);
+                var expectedRarity = $"{unlockedAchievement.RarityPercent!.Value:0.#}%";
+                var hasGradeIcon = ControllerDescendants(gameDetailOverlay).OfType<FrameworkElement>()
+                    .Any(element => Equals(element.Tag, "trophy-grade-icon:" + expectedGrade));
                 Check(overlayTexts.Contains(unlockedAchievement.Name)
                     && overlayTexts.Any(text => text.Contains(unlockedAchievement.Description))
-                    && overlayTexts.Any(text => text.Contains(ConsoleTrophies.GradeSummary(unlockedAchievement))),
-                    "Confirming an achievement in the game list opens its detail overlay");
+                    && hasGradeIcon
+                    && overlayTexts.Contains(expectedRarity)
+                    && !overlayTexts.Any(text => text.Contains(ConsoleTrophies.GradeLabel(expectedGrade), StringComparison.OrdinalIgnoreCase)),
+                    "Confirming an achievement in the game list opens its detail overlay with the trophy icon instead of grade text");
                 Call("Input", ControllerAction.Back);
                 await WaitUntilAsync(() => Task.FromResult(!Find<Grid>().Any(grid => Equals(grid.Tag, "rare-trophy-detail"))), TimeSpan.FromSeconds(2));
                 Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, unlockedItem),

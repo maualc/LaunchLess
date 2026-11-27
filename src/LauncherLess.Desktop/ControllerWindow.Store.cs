@@ -370,6 +370,7 @@ public sealed partial class ControllerWindow
         Grid.SetColumn(_storeToolbarActions, 2);
         _storeToolbar.Children.Add(_storeMenuScroller);
         _storeToolbar.Children.Add(_storeToolbarActions);
+        AddStoreTool("Deseados", ToggleControllerStoreWishlist, LocalizationService.TranslateKey("OfferWishlistTitle"));
         AddStoreTool("Buscar", SearchControllerStore);
         AddStoreTool("Filtros", ShowControllerStoreFilters);
         AddStoreTool(_storeRefreshing ? "Actualizando…" : "Actualizar", () => _ = Safe(RefreshControllerStoreAsync));
@@ -450,6 +451,7 @@ public sealed partial class ControllerWindow
         void AddTab(string label, string? store)
         {
             var button = StoreButton(label, () => SetControllerStoreFilter(store));
+            SetClickSound(button, Services.Media.UiSound.Section);
             button.Tag = store is null ? "store:store:all" : "store:store:" + store;
             button.Margin = new Thickness(2, 2, 6, 2);
             button.MinWidth = Math.Max(104, 104 * LibraryTextScale);
@@ -534,7 +536,14 @@ public sealed partial class ControllerWindow
         rowTitle.VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(rowTitle);
         var availableWidth = Math.Max(360, _storeRoot.ActualWidth - 36);
-        var compactOffersViewport = _storeScroller.ActualHeight < 350;
+        var scrollerHeight = _storeScroller.ActualHeight > 1
+            ? _storeScroller.ActualHeight
+            : _storeRoot.ActualHeight > 1
+                ? _storeRoot.ActualHeight - 60 - (_storeRoot.ActualHeight < 650
+                    ? Math.Clamp(_storeRoot.ActualHeight * .22, 114, 150)
+                    : Math.Clamp(_storeRoot.ActualHeight * .36, 150, 430))
+                : 500;
+        var compactOffersViewport = scrollerHeight < 350;
         var cardsAcross = compactOffersViewport ? 6.0 : 4.35;
         var minimumCardWidth = (compactOffersViewport ? 180 : 220) * LibraryTextScale;
         var cardWidth = Math.Clamp(Math.Min(390 * LibraryTextScale, availableWidth / cardsAcross), minimumCardWidth, 430 * LibraryTextScale);
@@ -607,7 +616,7 @@ public sealed partial class ControllerWindow
         {
             _storePreviewItem = null;
             _storeContent.Children.Add(Text(_storeQuery.Category == ControllerStoreCategory.Tracked
-                ? "No hay ofertas vigentes en esta lista de seguimiento." : "No hay ofertas que coincidan con estos filtros.", 22));
+                ? LocalizationService.TranslateKey("OfferWishlistEmpty") : "No hay ofertas que coincidan con estos filtros.", 22));
             _storeContent.Children.Add(StoreButton("Limpiar filtros", ClearControllerStoreFilters));
             _storeListingCarousel = null;
             return;
@@ -693,7 +702,7 @@ public sealed partial class ControllerWindow
         var oldPrice = item.Offer.OriginalPrice?.ToDisplayString();
         var status = new List<string>();
         if (item.OwnedGameId.HasValue) status.Add(LocalizationService.Translate("En tu biblioteca"));
-        if (item.IsTracked) status.Add(LocalizationService.Translate("En seguimiento"));
+        if (item.IsTracked) status.Add(LocalizationService.TranslateKey("OfferWishlistTitle"));
         if (item.ControllerSupport is ControllerSupport.Full or ControllerSupport.Partial)
             status.Add(LocalizationService.Translate(item.ControllerSupport == ControllerSupport.Full
                 ? "Compatible con mando" : "Compatible parcialmente"));
@@ -752,7 +761,7 @@ public sealed partial class ControllerWindow
             if (item.OwnedGameId.HasValue) badges.Children.Add(StoreBadge(LocalizationService.Translate("En tu biblioteca"), subdued: true));
             if (item.IsTracked)
             {
-                var tracked = StoreBadge(LocalizationService.Translate("En seguimiento"), subdued: true);
+                var tracked = StoreBadge(LocalizationService.TranslateKey("OfferWishlistTitle"), subdued: true);
                 tracked.Margin = new Thickness(item.OwnedGameId.HasValue ? 6 : 0, 0, 0, 0);
                 badges.Children.Add(tracked);
             }
@@ -995,18 +1004,26 @@ public sealed partial class ControllerWindow
             ? $"https://cdn.akamai.steamstatic.com/steam/apps/{appId}/header.jpg"
             : null;
 
-    private void AddStoreTool(string label, Action action)
+    private void AddStoreTool(string label, Action action, string? accessibleLabel = null)
     {
         var iconName = label.StartsWith("Actualizando", StringComparison.OrdinalIgnoreCase) ? "Actualizar" : label;
         var button = IconButton(iconName, action);
         button.Tag = "store:tool:" + iconName;
-        var localizedLabel = LocalizationService.Translate(label);
+        var localizedLabel = accessibleLabel ?? LocalizationService.Translate(label);
         AutomationProperties.SetName(button, localizedLabel);
         ToolTipService.SetIsEnabled(button, true);
         ToolTipService.SetToolTip(button, localizedLabel);
         button.Margin = new Thickness(0, 0, 8, 0);
         button.MinHeight = 48;
         _storeToolbarButtons.Add(button); _storeToolbarActions.Children.Add(button);
+    }
+
+    private void ToggleControllerStoreWishlist()
+    {
+        if (_storeQuery.Category == ControllerStoreCategory.Tracked && _storeShowFullListing)
+            SetControllerStoreCategory(ControllerStoreCategory.Featured);
+        else
+            SetControllerStoreCategory(ControllerStoreCategory.Tracked);
     }
 
     private Button StoreButton(string label, Action action)
@@ -1327,7 +1344,7 @@ public sealed partial class ControllerWindow
         ControllerStoreCategory.Popular => "Populares",
         ControllerStoreCategory.Discounts => "Descuentos",
         ControllerStoreCategory.Giveaways => "Juegos gratis",
-        ControllerStoreCategory.Tracked => "Seguimiento",
+        ControllerStoreCategory.Tracked => LocalizationService.TranslateKey("OfferWishlistTitle"),
         ControllerStoreCategory.ComingSoon => "Próximamente",
         _ => "Todas las ofertas"
     });

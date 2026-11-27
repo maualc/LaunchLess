@@ -22,6 +22,7 @@ public sealed class DownloadIndicator : FrameworkElement
     private readonly HashSet<DownloadJob> _observed = [];
     private ObservableCollection<DownloadJob>? _collection;
     private DownloadJob? _job;
+    private Window? _hostWindow;
     private bool _animating;
 
     public ObservableCollection<DownloadJob>? Jobs { get => (ObservableCollection<DownloadJob>?)GetValue(JobsProperty); set => SetValue(JobsProperty, value); }
@@ -32,10 +33,29 @@ public sealed class DownloadIndicator : FrameworkElement
     public DownloadIndicator()
     {
         IsHitTestVisible = false;
-        Loaded += (_, _) => Observe();
-        Unloaded += (_, _) => { Detach(); SetAnimation(false); };
+        Loaded += (_, _) => { AttachHostWindow(); Observe(); };
+        Unloaded += (_, _) => { DetachHostWindow(); Detach(); SetAnimation(false); };
         IsVisibleChanged += (_, _) => Refresh();
     }
+
+    private void AttachHostWindow()
+    {
+        var window = Window.GetWindow(this);
+        if (ReferenceEquals(_hostWindow, window)) return;
+        DetachHostWindow();
+        if (window is null) return;
+        _hostWindow = window;
+        window.StateChanged += HostWindow_StateChanged;
+    }
+
+    private void DetachHostWindow()
+    {
+        if (_hostWindow is not { } window) return;
+        window.StateChanged -= HostWindow_StateChanged;
+        _hostWindow = null;
+    }
+
+    private void HostWindow_StateChanged(object? sender, EventArgs e) => Refresh();
 
     private static void Changed(DependencyObject d, DependencyPropertyChangedEventArgs e) => ((DownloadIndicator)d).Observe();
 
@@ -73,7 +93,9 @@ public sealed class DownloadIndicator : FrameworkElement
         _job = _observed.FirstOrDefault(job => job.State == "Downloading")
             ?? _observed.FirstOrDefault(job => job.State == "Paused");
         SetValue(HasJobPropertyKey, _job is not null);
-        SetAnimation(IsLoaded && IsVisible && _job?.State == "Downloading" && SystemParameters.ClientAreaAnimation);
+        var window = _hostWindow ?? Window.GetWindow(this);
+        var windowDrawable = window is null || window.IsVisible && window.WindowState != WindowState.Minimized;
+        SetAnimation(IsLoaded && IsVisible && windowDrawable && _job?.State == "Downloading" && SystemParameters.ClientAreaAnimation);
         InvalidateVisual();
     }
 

@@ -188,7 +188,7 @@ public sealed partial class ControllerWindow
         {
             Panel.SetZIndex(tile, 0);
             // the next tile's or cover's GotKeyboardFocus animates both together; reset only when the focus leaves the rail
-            if (e.NewFocus is not Button next || !_homeRailItems.Contains(next)) AnimateHomeCoverSelection(null);
+            if (e.NewFocus is not null && (e.NewFocus is not Button next || !_homeRailItems.Contains(next))) AnimateHomeCoverSelection(null);
             tile.BorderBrush = Brushes.Transparent;
         };
         return tile;
@@ -394,7 +394,7 @@ public sealed partial class ControllerWindow
         glyph.SetResourceReference(Shape.StrokeProperty, "TextBrush");
         if (spec.Friend is null) placeholder.Child = glyph;
         surface.Children.Add(placeholder);
-        image = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        image = new CenteredCropImage { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
         surface.Children.Add(image);
         surface.Children.Add(new Border
         {

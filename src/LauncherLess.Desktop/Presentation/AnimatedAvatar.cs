@@ -169,18 +169,40 @@ internal static class AnimatedAvatar
         if (brush is null) return;
         shape.Fill = brush;
         if (!AnimatedGifDecoder.IsGif(path) || AnimatedGifDecoder.Decode(path, size) is not { Count: > 1 } frames) return;
-        void Start()
+        Window? hostWindow = null;
+        void Update()
         {
-            if (!animationAllowed() || shape.Fill is not ImageBrush current) return;
-            current.BeginAnimation(ImageBrush.ImageSourceProperty, Animation(frames));
+            var window = hostWindow ?? Window.GetWindow(shape);
+            var drawable = shape.IsLoaded && shape.IsVisible && animationAllowed()
+                && (window is null || window.IsVisible && window.WindowState != WindowState.Minimized);
+            if (shape.Fill is not ImageBrush current) return;
+            if (drawable)
+            {
+                if (!current.HasAnimatedProperties)
+                    current.BeginAnimation(ImageBrush.ImageSourceProperty, Animation(frames));
+            }
+            else if (current.HasAnimatedProperties)
+            {
+                current.BeginAnimation(ImageBrush.ImageSourceProperty, null);
+            }
         }
-        void Stop()
+        void HostStateChanged(object? sender, EventArgs args) => Update();
+        void Attach()
         {
-            if (shape.Fill is ImageBrush current) current.BeginAnimation(ImageBrush.ImageSourceProperty, null);
+            var window = Window.GetWindow(shape);
+            if (ReferenceEquals(hostWindow, window)) return;
+            if (hostWindow is not null) hostWindow.StateChanged -= HostStateChanged;
+            hostWindow = window;
+            if (hostWindow is not null) hostWindow.StateChanged += HostStateChanged;
         }
-        shape.Loaded += (_, _) => Start();
-        shape.Unloaded += (_, _) => Stop();
-        shape.IsVisibleChanged += (_, _) => { if (shape.IsVisible) Start(); else Stop(); };
-        if (shape.IsLoaded && shape.IsVisible) Start();
+        void Detach()
+        {
+            if (hostWindow is not null) hostWindow.StateChanged -= HostStateChanged;
+            hostWindow = null;
+        }
+        shape.Loaded += (_, _) => { Attach(); Update(); };
+        shape.Unloaded += (_, _) => { Detach(); if (shape.Fill is ImageBrush current) current.BeginAnimation(ImageBrush.ImageSourceProperty, null); };
+        shape.IsVisibleChanged += (_, _) => Update();
+        if (shape.IsLoaded) { Attach(); Update(); }
     }
 }

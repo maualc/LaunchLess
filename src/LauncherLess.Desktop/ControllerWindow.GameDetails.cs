@@ -50,6 +50,17 @@ public sealed partial class ControllerWindow
     private HomePreviewBackground? _homePreviewBackground;
     private MetadataImagePresentation _previewArtworkPresentation = MetadataImagePresentation.Standard;
     private double HomeInfoTopMargin => Math.Clamp((Height - 768) * .65, 0, Math.Min(Height * .15, 170));
+    private double HomeBaseLogoHeight => Height < 820 ? 54 : Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130);
+    private double HomeInfoResolvedTopMargin
+    {
+        get
+        {
+            var baseLogoHeight = HomeBaseLogoHeight;
+            var logoHeight = baseLogoHeight * HomeTitleScale;
+            var raise = logoHeight + 8 - baseLogoHeight;
+            return Math.Max(0, HomeInfoTopMargin - Math.Max(0, baseLogoHeight - 78) - (logoHeight - baseLogoHeight) - raise);
+        }
+    }
 
     // Keep a bounded set of prepared titles alive between visits. The shared image
     // converter deliberately holds only weak references.
@@ -99,7 +110,7 @@ public sealed partial class ControllerWindow
         _homeMoreButton = null;
         _homeFavoriteButton = null;
         _homeAchievementButton = null;
-        var baseLogoHeight = Height < 820 ? 54 : Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130);
+        var baseLogoHeight = HomeBaseLogoHeight;
         // The title picture is larger than the size the layout was drawn for (HomeTitleScale). It stays anchored at the bottom left, so it grows
         // upwards and to the right and what is under it does not move.
         var logoHeight = baseLogoHeight * HomeTitleScale;
@@ -154,8 +165,7 @@ public sealed partial class ControllerWindow
         ScheduleHomeScreenshots(game);
         // The block sits higher than it was drawn for, by the height the larger title adds once more: the buttons and the
         // screenshots rise by that much and the title grows upwards into the space over it.
-        var raise = logoHeight + 8 - baseLogoHeight;
-        _homeInfo.Margin = new Thickness(22, Math.Max(0, HomeInfoTopMargin - Math.Max(0, baseLogoHeight - 78) - (logoHeight - baseLogoHeight) - raise), 0, 0);
+        _homeInfo.Margin = new Thickness(22, HomeInfoResolvedTopMargin, 0, 0);
         _homeInfo.MaxWidth = Math.Max(400, titleWidth);
         _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
         _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);

@@ -9,12 +9,18 @@ public static class ControllerIcons
     private const string ProfilePath = "M16,6 A5,5 0 1 1 6,6 A5,5 0 1 1 16,6 M1,23 C1,12 21,12 21,23";
     private const string FavoritePath = "M12,21.35 L10.55,20.03 C5.4,15.36 2,12.28 2,8.5 C2,5.42 4.42,3 7.5,3 C9.24,3 10.91,3.81 12,5.08 C13.09,3.81 14.76,3 16.5,3 C19.58,3 22,5.42 22,8.5 C22,12.28 18.6,15.36 13.45,20.03 Z";
     private static readonly SolidColorBrush FavoriteBrushValue = new(Color.FromRgb(240, 68, 82));
+    private static readonly SolidColorBrush WishlistBrushValue = new(Color.FromRgb(232, 196, 106));
     public static Geometry ProfileGeometry => Geometry.Parse(ProfilePath);
     public static Geometry FavoriteGeometry => Geometry.Parse(FavoritePath);
     public static Brush FavoriteBrush => FavoriteBrushValue;
+    public static Brush WishlistBrush => WishlistBrushValue;
     public static Geometry SettingsGeometry => Geometry.Parse(GearPath());
 
-    static ControllerIcons() => FavoriteBrushValue.Freeze();
+    static ControllerIcons()
+    {
+        FavoriteBrushValue.Freeze();
+        WishlistBrushValue.Freeze();
+    }
 
     public static System.Windows.Shapes.Path CreateFaceButton(string name, double size = 20) => new()
     {
@@ -34,11 +40,13 @@ public static class ControllerIcons
     public static System.Windows.Shapes.Path Create(string name, double size = 24)
     {
         var isFavorite = name is "Favorito" or "Quitar favorito";
+        var isWishlisted = name == "En deseados";
         return new()
         {
             Width = size, Height = size, Stretch = Stretch.Uniform,
-            Stroke = isFavorite ? FavoriteBrushValue : Brushes.White, StrokeThickness = 1.7, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-            Fill = name == "Quitar favorito" ? FavoriteBrushValue : null,
+            Stroke = isFavorite ? FavoriteBrushValue : isWishlisted ? WishlistBrushValue : Brushes.White,
+            StrokeThickness = 1.7, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            Fill = name == "Quitar favorito" ? FavoriteBrushValue : isWishlisted ? WishlistBrushValue : null,
             Data = Geometry.Parse(name switch
             {
                 "Inicio" => "M6,7 C3,7 2,10 1,17 C0,21 3,22 6,18 L8,16 H16 L18,18 C21,22 24,21 23,17 C22,10 21,7 18,7 Z M6,10 V16 M3,13 H9 M16,11 H16.1 M19,14 H19.1",
@@ -115,6 +123,7 @@ public static class ControllerIcons
                 "Nueva pestaña" => "M12,1 V23 M1,12 H23",
                 "Seguir" => "M12,4 V20 M4,12 H20",
                 "Siguiendo" => "M4,13 L10,19 L20,6",
+                "Deseados" or "En deseados" => "M12,2 L15.1,8.3 L22,9.3 L17,14.2 L18.2,21 L12,17.8 L5.8,21 L7,14.2 L2,9.3 L8.9,8.3 Z",
                 "Navegador externo" => "M10,4 H4 V20 H20 V14 M14,4 H20 V10 M20,4 L11,13",
                 "Cerrar pestaña" => "M4,4 L20,20 M20,4 L4,20",
                 "Página anterior" => "M15,3 L6,12 L15,21 M6,12 H23",

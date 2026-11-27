@@ -442,6 +442,7 @@ public sealed partial class ControllerWindow
             LargeChange = 10,
             TickFrequency = 5,
             IsSnapToTickEnabled = false,
+            IsMoveToPointEnabled = true,
             MinWidth = 280
         };
         _quickAudioVolumeSlider.SetResourceReference(FrameworkElement.StyleProperty, "AudioVolumeSlider");

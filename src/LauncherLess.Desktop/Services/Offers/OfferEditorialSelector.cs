@@ -203,6 +203,7 @@ public sealed class OfferEditorialSelector(OfferPopularityCatalog popularity)
         && offer.DiscountPercent is > 0 and <= 100
         && offer.CurrentPrice is { Amount: > 0 }
         && offer.OriginalPrice is { Amount: > 0 }
+        && !OfferDiscountPolicy.IsArtificiallyInflatedDiscount(offer)
         && offer.Url is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri)
         && uri.Scheme == Uri.UriSchemeHttps;
 

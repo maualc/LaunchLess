@@ -423,30 +423,31 @@ internal static partial class Program
             var viewerClosed = HomeRailField<object?>(window, "_viewerOverlay") is null && ReferenceEquals(Focused(), shots[0]);
             Check(viewerOpened && viewerClosed, "Aceptar una captura abre el visor y Volver lo cierra devolviendo el foco a la miniatura: " + Flags(viewerOpened, viewerClosed));
 
-            // Following the offer: the plus becomes a tick, the price line says so, and the action offers to undo it.
-            string FollowIcon() => ((System.Windows.Shapes.Path)((Border)Action("store:detail:track").Content).Child).Data.ToString();
-            var plus = FollowIcon();
-            var followName = AutomationPropertiesName(Action("store:detail:track"));
-            var followed = LocalizationService.Translate("En seguimiento");
-            bool FollowHasFocus() => System.Windows.Input.Keyboard.FocusedElement is Button { Tag: "store:detail:track" } focusedFollow && actions.Contains(focusedFollow);
+            // Adding to wishlist: the star fills in, the price line shows the wishlist badge, and the action offers to remove it.
+            System.Windows.Shapes.Path WishlistPath() => (System.Windows.Shapes.Path)((Border)Action("store:detail:track").Content).Child;
+            var initialFill = WishlistPath().Fill;
+            var addWishlistName = AutomationPropertiesName(Action("store:detail:track"));
+            var wishlistBadge = LocalizationService.TranslateKey("OfferWishlistTitle");
+            bool WishlistHasFocus() => System.Windows.Input.Keyboard.FocusedElement is Button { Tag: "store:detail:track" } focusedWish && actions.Contains(focusedWish);
             Action("store:detail:track").Focus();
             await Task.Delay(100);
             Action("store:detail:track").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             await WaitUntilAsync(() => Task.FromResult(HomeRailField<ControllerStoreItem?>(window, "_storeSelectedItem")?.IsTracked == true), TimeSpan.FromSeconds(10));
             // the detail is drawn again once the catalog has been read again; the focus stays on the action
             await Task.Delay(1500);
-            var nowFollowing = FollowIcon() != plus && AutomationPropertiesName(Action("store:detail:track")) != followName
-                && ControllerDescendants(content).OfType<TextBlock>().Any(text => text.Text == followed);
-            var followFocus = FollowHasFocus();
-            var followTranslated = LocalizationService.CurrentCode != "en-US" || followed == "Following";
-            Check(nowFollowing && followFocus && followTranslated,
-                "Seguir la oferta cambia el más por una marca, lo dice la línea del precio (traducida), la acción pasa a dejar de seguirla y el foco se queda en ella: "
-                + Flags(nowFollowing, followFocus, followTranslated));
+            var nowWishlisted = initialFill is null && WishlistPath().Fill is not null
+                && AutomationPropertiesName(Action("store:detail:track")) == LocalizationService.TranslateKey("OfferWishlistRemove")
+                && ControllerDescendants(content).OfType<TextBlock>().Any(text => text.Text == wishlistBadge);
+            var wishlistFocus = WishlistHasFocus();
+            var wishlistTranslated = LocalizationService.CurrentCode != "en-US" || wishlistBadge == "Wishlist";
+            Check(nowWishlisted && wishlistFocus && wishlistTranslated,
+                "Añadir a la lista de deseados rellena la estrella, muestra la insignia (traducida), cambia la acción a quitar y mantiene el foco: "
+                + Flags(nowWishlisted, wishlistFocus, wishlistTranslated));
             Action("store:detail:track").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             await WaitUntilAsync(() => Task.FromResult(HomeRailField<ControllerStoreItem?>(window, "_storeSelectedItem")?.IsTracked == false), TimeSpan.FromSeconds(10));
             await Task.Delay(1500);
-            Check(FollowIcon() == plus && AutomationPropertiesName(Action("store:detail:track")) == followName && FollowHasFocus(),
-                "Dejar de seguir la oferta devuelve el más y el foco se queda en la acción");
+            Check(WishlistPath().Fill is null && AutomationPropertiesName(Action("store:detail:track")) == addWishlistName && WishlistHasFocus(),
+                "Quitar de la lista de deseados vacía la estrella, restaura el texto y mantiene el foco en la acción");
 
             // The trailer takes the place of the art, between the art and the shading, fades into the dark at its foot with the same mask
             // as the art, and fades in once it shows a picture.

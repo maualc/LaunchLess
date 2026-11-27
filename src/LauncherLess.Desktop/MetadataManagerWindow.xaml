@@ -230,13 +230,13 @@
                           </Border>
                           <StackPanel Margin="24,5,0,0" Visibility="{Binding HasBackgroundPreview, Converter={StaticResource BooleanToVisibility}}">
                             <TextBlock Text="{Binding FocusXLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
-                            <Slider Minimum="0" Maximum="1" TickFrequency="0.01" Value="{Binding FocusX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding FocusXLabel}" />
+                            <Slider Minimum="0" Maximum="1" TickFrequency="0.01" IsMoveToPointEnabled="True" Value="{Binding FocusX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding FocusXLabel}" />
                             <TextBlock Text="{Binding FocusYLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
-                            <Slider Minimum="0" Maximum="1" TickFrequency="0.01" Value="{Binding FocusY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding FocusYLabel}" />
+                            <Slider Minimum="0" Maximum="1" TickFrequency="0.01" IsMoveToPointEnabled="True" Value="{Binding FocusY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding FocusYLabel}" />
                             <TextBlock Text="{Binding ZoomLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
-                            <Slider Minimum="1" Maximum="3" TickFrequency="0.02" Value="{Binding Zoom, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding ZoomLabel}" />
+                            <Slider Minimum="1" Maximum="3" TickFrequency="0.02" IsMoveToPointEnabled="True" Value="{Binding Zoom, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding ZoomLabel}" />
                             <TextBlock Text="{Binding ScrimLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
-                            <Slider Minimum="0" Maximum="0.8" TickFrequency="0.01" Value="{Binding Scrim, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding ScrimLabel}" />
+                            <Slider Minimum="0" Maximum="0.8" TickFrequency="0.01" IsMoveToPointEnabled="True" Value="{Binding Scrim, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding ScrimLabel}" />
                           </StackPanel>
                         </StackPanel>
                       </DataTemplate>

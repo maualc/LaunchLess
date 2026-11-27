@@ -310,6 +310,43 @@ public sealed class OfferArtworkImage : Image
         return scale <= 1d;
     }
 
+    protected override Size MeasureOverride(Size constraint)
+    {
+        if (Stretch == Stretch.UniformToFill && Source is { Width: > 0, Height: > 0 }
+            && !double.IsInfinity(constraint.Width) && !double.IsInfinity(constraint.Height))
+            return constraint;
+        return base.MeasureOverride(constraint);
+    }
+
+    protected override Size ArrangeOverride(Size arrangeSize)
+    {
+        if (Stretch == Stretch.UniformToFill && Source is { Width: > 0, Height: > 0 })
+            return arrangeSize;
+        return base.ArrangeOverride(arrangeSize);
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (Stretch == Stretch.UniformToFill && Source is { Width: > 0, Height: > 0 } source
+            && RenderSize.Width > 0 && RenderSize.Height > 0)
+        {
+            var rect = ComputeUniformToFillRect(RenderSize, new Size(source.Width, source.Height));
+            dc.PushClip(new RectangleGeometry(new Rect(RenderSize)));
+            dc.DrawImage(source, rect);
+            dc.Pop();
+            return;
+        }
+        base.OnRender(dc);
+    }
+
+    internal static Rect ComputeUniformToFillRect(Size viewport, Size source)
+    {
+        var scale = Math.Max(viewport.Width / source.Width, viewport.Height / source.Height);
+        var width = source.Width * scale;
+        var height = source.Height * scale;
+        return new Rect((viewport.Width - width) / 2d, (viewport.Height - height) / 2d, width, height);
+    }
+
     private void DetachDownloadHandlers()
     {
         if (_activeBitmap is { IsFrozen: false } bitmap)

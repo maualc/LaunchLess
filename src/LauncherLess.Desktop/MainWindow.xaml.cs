@@ -152,7 +152,11 @@ public partial class MainWindow : Window
         AppearancePaletteService.Changed += AppearancePalette_Changed;
         _viewModel.OffersFeedUpdated += feed => _ = Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (!_exitCancellation.IsCancellationRequested) _viewModel.ApplyOffersFeed(feed);
+            if (!_exitCancellation.IsCancellationRequested) _ = _viewModel.ApplyOffersFeedAsync(feed, _exitCancellation.Token);
+        }));
+        _viewModel.OffersRefreshProgressChanged += progress => _ = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!_exitCancellation.IsCancellationRequested) _viewModel.UpdateOffersRefreshProgress(progress);
         }));
         _viewModel.OfferEditorialViewAllRequested += OfferEditorialViewAllRequested;
         _viewModel.AddGameRequested += AddGameRequested;
@@ -175,7 +179,7 @@ public partial class MainWindow : Window
             syncOffers: async ct =>
             {
                 var result = await _viewModel.RefreshOffersInBackgroundAsync(ct);
-                await Dispatcher.InvokeAsync(() => _viewModel.ApplyOffersFeed(result.Feed));
+                await Dispatcher.InvokeAsync(() => _viewModel.ApplyOffersFeedAsync(result.Feed, ct)).Task.Unwrap();
                 await CheckOfferPricesAndNotifyAsync(ct);
                 return result.Feed.Offers.Count;
             },
@@ -223,6 +227,7 @@ public partial class MainWindow : Window
         Activated += Window_Activated;
         Deactivated += Window_Deactivated;
         SizeChanged += Window_SizeChanged;
+        StateChanged += Window_StateChanged;
         Closing += Window_Closing;
         InitializeTrayMemory();
         SessionEndingCancelEventHandler sessionEndingHandler = (_, _) => _allowExit = true;
@@ -1355,7 +1360,15 @@ public partial class MainWindow : Window
     {
         if (_allowExit && _sessionsStopped) return;
         e.Cancel = true;
-        if (!_allowExit && _closeToTrayOnWindowClose) { Hide(); UpdateOfferCarouselTimer(); return; }
+        if (!_allowExit && _closeToTrayOnWindowClose)
+        {
+            CloseGameHoverPreview();
+            StopDesktopMediaStageTrailer();
+            ClearDesktopDescription();
+            Hide();
+            UpdateOfferCarouselTimer();
+            return;
+        }
         _allowExit = true;
         if (_closingSessions) return;
         _closingSessions = true;
@@ -1493,6 +1506,23 @@ public partial class MainWindow : Window
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (OffersTab.IsSelected) UpdateOffersHeroLayout();
+    }
+
+    private void Window_StateChanged(object? sender, EventArgs e)
+    {
+        UpdateAudioAnimations();
+        UpdateOfferCarouselTimer();
+        if (WindowState == WindowState.Minimized)
+        {
+            CloseGameHoverPreview();
+            StopDesktopMediaStageTrailer();
+            ClearDesktopDescription();
+        }
+        else if (IsVisible)
+        {
+            SyncDesktopDescriptionVisibility();
+            QueueDesktopMediaStageRefresh();
+        }
     }
 
     private void MainPages_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)

@@ -386,7 +386,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; CancelSurpriseSpin(); _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.ActionWarningRequested -= VmActionWarningRequested; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; CancelSurpriseSpin(); _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); StopHomeStripFollow(); StopActivityFollow(); StopNewsFollow(); ClearHomeScreenshotShimmers(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.ActionWarningRequested -= VmActionWarningRequested; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -1282,11 +1282,12 @@ public sealed partial class ControllerWindow : Window
             };
             card.LostKeyboardFocus += (_, e) =>
             {
+                if (e.NewFocus is null) return;
                 Panel.SetZIndex(card, 0);
                 if (home)
                 {
                     // The next cover's GotKeyboardFocus animates both cards together.
-                    // Reset only when focus is leaving the cover row entirely.
+                    // Reset only when focus moves to another control inside Console outside the cover row.
                     if (e.NewFocus is not Button next || !_homeRailItems.Contains(next)) AnimateHomeCoverSelection(null);
                 }
                 else AnimateCover(card, 1);
@@ -1316,7 +1317,7 @@ public sealed partial class ControllerWindow : Window
         else _body.Children.Add(row);
         if (home)
         {
-            _homeInfo.Margin = new Thickness(22, HomeInfoTopMargin, 0, 0);
+            _homeInfo.Margin = new Thickness(22, HomeInfoResolvedTopMargin, 0, 0);
             _homeInfo.MaxWidth = Math.Max(400, Width * .48);
             _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
             _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
@@ -1328,6 +1329,14 @@ public sealed partial class ControllerWindow : Window
         }
         if (home)
         {
+            var initialSelected = _focusedHomeTile is { } tileKind
+                ? _homeTiles.FirstOrDefault(tile => tile.Tag is HomeTileKind kind && kind == tileKind)
+                : _covers.FirstOrDefault(c => c.Tag is long id && id == _focusedGame) ?? _covers.FirstOrDefault();
+            if (initialSelected is not null)
+            {
+                Panel.SetZIndex(initialSelected, 1);
+                AnimateHomeCoverSelection(initialSelected, instant: true);
+            }
             QueueHomeFocus(returningHome);
             return;
         }

@@ -82,7 +82,17 @@ public partial class MainWindow
 
     private void ReleaseDisplayMemoryForTray()
     {
-        // Suspending a hidden browser keeps its processes; they are only released by leaving the storefront screen or this.
+        // Suspending a hidden browser keeps its processes; release every browser/media surface while living only in the tray.
+        ClearDesktopDescription();
+        _desktopDescriptions.Clear();
+        StopDesktopMediaStageTrailer();
+        CloseGameHoverPreview();
+        _desktopMediaShots.Clear();
+        if (_desktopMediaBackdrop is not null) _desktopMediaBackdrop.Source = null;
+        if (_desktopMediaPicture is not null) _desktopMediaPicture.Source = null;
+        _steamTrailerPlaybackService?.StopTrailerStream();
+        _youtubeTrailerEmbedService?.Stop();
+        _videoPlaybackService?.Close();
         _storefrontView.ReleaseBrowserViews();
         _desktopBrowserView?.ReleaseBrowserViews();
         PreparedImageCache.Clear();

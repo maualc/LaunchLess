@@ -240,8 +240,10 @@ public sealed partial class ControllerWindow
             {
                 if (new FileInfo(picker.FileName).Length > AvatarInputLimitBytes)
                     throw new InvalidOperationException(LocalizationService.TranslateKey("ConsoleAvatarTooLarge"));
-                selected = DecodeProfileImage(picker.FileName);
-                selectedAnimated = AnimatedAvatarFile(picker.FileName);
+                var cropped = AvatarCropDialog.Show(this, picker.FileName);
+                if (cropped is null) return;
+                selected = cropped.PreviewBitmap;
+                selectedAnimated = cropped.CroppedGifPath;
                 if (own is not null) SelectAvatar(own);
                 ownStatus.Text = Path.GetFileName(picker.FileName);
             }
@@ -324,7 +326,7 @@ public sealed partial class ControllerWindow
             if (images.NetworkMode == LauncherLess.Desktop.Services.Media.MediaNetworkMode.Off || !images.AllowPersistentDownloads || !Alive()) return;
             var catalog = _steamAvatarCatalog ??= new SteamCommunityItemCatalog(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
             if (await catalog.GetEquippedAsync(steamId, LocalizationService.SteamLanguage) is not { AnimatedAvatar: { } worn }) return;
-            var gif = worn.SmallImage is { } small && small.EndsWith(".gif", StringComparison.Ordinal)
+            var gif = worn.GifFile is not null
                 ? await catalog.DownloadAsync(worn, animated: true) : null;
             var moving = gif is null ? null : AnimatedAvatarFile(gif);
             if (moving is null || !Alive()) return;

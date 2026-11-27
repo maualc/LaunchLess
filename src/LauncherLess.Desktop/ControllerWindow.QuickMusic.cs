@@ -170,10 +170,12 @@ public sealed partial class ControllerWindow
         _quickMusicSeekSlider.SetResourceReference(FrameworkElement.StyleProperty, "AudioVolumeSlider");
         AutomationProperties.SetName(_quickMusicSeekSlider, LocalizationService.TranslateKey("AudioPlaybackPosition"));
         _quickMusicSeekSlider.ValueChanged += QuickMusicSeek_ValueChanged;
+        _quickMusicSeekSlider.GotKeyboardFocus += (_, _) => UpdateQuickMusicSliderFrame(_quickMusicSeekFrame, _quickMusicSeekSlider);
         _quickMusicSeekSlider.LostKeyboardFocus += (_, _) =>
         {
             if (ReferenceEquals(_quickMusicEditingSlider, _quickMusicSeekSlider))
                 SetQuickMusicEditingSlider(null);
+            UpdateQuickMusicSliderFrame(_quickMusicSeekFrame, _quickMusicSeekSlider);
         };
         _quickMusicSeekFrame = new Border
         {
@@ -227,10 +229,12 @@ public sealed partial class ControllerWindow
         _quickMusicVolumeSlider.SetResourceReference(FrameworkElement.StyleProperty, "AudioVolumeSlider");
         AutomationProperties.SetName(_quickMusicVolumeSlider, LocalizationService.TranslateKey("AudioVolume"));
         _quickMusicVolumeSlider.ValueChanged += QuickMusicVolume_ValueChanged;
+        _quickMusicVolumeSlider.GotKeyboardFocus += (_, _) => UpdateQuickMusicSliderFrame(_quickMusicVolumeFrame, _quickMusicVolumeSlider);
         _quickMusicVolumeSlider.LostKeyboardFocus += (_, _) =>
         {
             if (ReferenceEquals(_quickMusicEditingSlider, _quickMusicVolumeSlider))
                 SetQuickMusicEditingSlider(null);
+            UpdateQuickMusicSliderFrame(_quickMusicVolumeFrame, _quickMusicVolumeSlider);
         };
         _quickMusicVolumeFrame = new Border
         {
@@ -418,6 +422,7 @@ public sealed partial class ControllerWindow
         button.VerticalContentAlignment = VerticalAlignment.Center;
         button.SetResourceReference(FrameworkElement.StyleProperty, "SecondaryButton");
         button.FocusVisualStyle = null;
+        AttachQuickMusicFocusHighlight(button);
         button.ToolTip = label;
         AutomationProperties.SetName(button, label);
 
@@ -448,6 +453,7 @@ public sealed partial class ControllerWindow
         button.VerticalContentAlignment = VerticalAlignment.Center;
         button.SetResourceReference(FrameworkElement.StyleProperty, "PrimaryButton");
         button.FocusVisualStyle = null;
+        AttachQuickMusicFocusHighlight(button);
 
         _quickMusicPlayPauseIcon = new Path
         {
@@ -477,6 +483,7 @@ public sealed partial class ControllerWindow
             ToolTip = label
         };
         toggle.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleQuickMusicToggleButton");
+        AttachQuickMusicFocusHighlight(toggle);
         AutomationProperties.SetName(toggle, label);
         var icon = new Path
         {
@@ -511,6 +518,7 @@ public sealed partial class ControllerWindow
             ToolTip = label
         };
         toggle.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleQuickMusicToggleButton");
+        AttachQuickMusicFocusHighlight(toggle);
         AutomationProperties.SetName(toggle, label);
         _quickMusicMuteIcon = new Path
         {
@@ -602,6 +610,7 @@ public sealed partial class ControllerWindow
             button.VerticalContentAlignment = VerticalAlignment.Center;
             button.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleNavigationButton");
             button.FocusVisualStyle = null;
+            AttachQuickMusicFocusHighlight(button);
             button.ToolTip = item.Title;
             AutomationProperties.SetName(button, item.Title);
 
@@ -843,23 +852,69 @@ public sealed partial class ControllerWindow
         }
     }
 
+    private static void AttachQuickMusicFocusHighlight(Control control)
+    {
+        control.GotKeyboardFocus += (_, _) =>
+        {
+            control.BorderThickness = new Thickness(2);
+            control.SetResourceReference(Control.BorderBrushProperty, "TextBrush");
+        };
+        control.LostKeyboardFocus += (_, _) =>
+        {
+            control.ClearValue(Control.BorderThicknessProperty);
+            control.ClearValue(Control.BorderBrushProperty);
+        };
+    }
+
+    private void UpdateQuickMusicSliderFrame(Border? frame, Slider? slider)
+    {
+        if (frame is null || slider is null) return;
+        if (ReferenceEquals(_quickMusicEditingSlider, slider))
+        {
+            frame.BorderThickness = new Thickness(2);
+            frame.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+        }
+        else if (slider.IsKeyboardFocused)
+        {
+            frame.BorderThickness = new Thickness(2);
+            frame.SetResourceReference(Border.BorderBrushProperty, "TextBrush");
+        }
+        else
+        {
+            frame.BorderThickness = new Thickness(1);
+            frame.ClearValue(Border.BorderBrushProperty);
+        }
+    }
+
     private void SetQuickMusicEditingSlider(Slider? slider)
     {
         _quickMusicEditingSlider = slider;
-        ApplySliderFrame(_quickMusicSeekFrame, ReferenceEquals(slider, _quickMusicSeekSlider));
-        ApplySliderFrame(_quickMusicVolumeFrame, ReferenceEquals(slider, _quickMusicVolumeSlider));
-
-        static void ApplySliderFrame(Border? frame, bool editing)
-        {
-            if (frame is null) return;
-            if (editing) frame.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
-            else frame.ClearValue(Border.BorderBrushProperty);
-        }
+        UpdateQuickMusicSliderFrame(_quickMusicSeekFrame, _quickMusicSeekSlider);
+        UpdateQuickMusicSliderFrame(_quickMusicVolumeFrame, _quickMusicVolumeSlider);
     }
 
     private bool HandleQuickMusicDirectionalInput(ControllerAction action, FrameworkElement? focused)
     {
         if (_quickMenuPanel != QuickMenuPanel.Music) return false;
+
+        // If focus is still on the rail (e.g. the Music button) while the Music panel is open,
+        // pressing Left/Up/Down moves focus straight into the panel instead of closing it.
+        if (_quickMenuPopup is not null && (focused is null || !IsInside(focused, _quickMenuPopup)))
+        {
+            if (action is ControllerAction.Left or ControllerAction.Up or ControllerAction.Down)
+            {
+                var rows = GetQuickMusicVerticalRows();
+                var target = _quickMusicPlayPauseButton is { IsVisible: true, IsEnabled: true, Focusable: true } play
+                    ? (Control)play
+                    : rows.FirstOrDefault()?.FirstOrDefault();
+                if (target is not null)
+                {
+                    target.Focus();
+                    return true;
+                }
+            }
+            return false;
+        }
 
         // Slider edit mode: Confirm exits edit mode; Left/Right adjusts value; Up/Down exits and navigates.
         if (focused is Slider activeSlider
@@ -1010,14 +1065,16 @@ public sealed partial class ControllerWindow
 
     private bool HandleQuickMusicPreviewKeyDown(KeyEventArgs e)
     {
-        if (_modal?.Tag is not "console-quick-menu" || _quickMenuPanel != QuickMenuPanel.Music) return false;
-        if (System.Windows.Input.Keyboard.FocusedElement is not Control focused || _quickMenuPopup is null
-            || !IsInside(focused, _quickMenuPopup)) return false;
+        if (_modal?.Tag is not "console-quick-menu" || _quickMenuPanel != QuickMenuPanel.Music || _quickMenuPopup is null) return false;
+        if (System.Windows.Input.Keyboard.FocusedElement is not Control focused) return false;
+        var insidePopup = IsInside(focused, _quickMenuPopup);
+        if (!insidePopup && !(ReferenceEquals(focused, _quickMenuMusicButton) && e.Key is Key.Left or Key.Up or Key.Down))
+            return false;
 
         var isSlider = focused is Slider;
         var isToggle = focused is ToggleButton;
         if (e.Key is Key.Up or Key.Down or Key.Left or Key.Right
-            || ((isSlider || isToggle) && e.Key is Key.Return or Key.Space))
+            || (insidePopup && (isSlider || isToggle) && e.Key is Key.Return or Key.Space))
         {
             Input(e.Key switch
             {

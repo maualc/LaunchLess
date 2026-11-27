@@ -333,7 +333,16 @@ public sealed partial class ControllerWindow
                 var imagePath = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile);
                 if (File.Exists(imagePath))
                 {
-                    avatar.Source = DecodeProfileImage(imagePath);
+                    avatar.BeginAnimation(Image.SourceProperty, null);
+                    if (AnimatedGifDecoder.IsGif(imagePath) && AnimatedGifDecoder.Decode(imagePath, 256) is { Count: > 1 } gifFrames)
+                    {
+                        avatar.Source = gifFrames[0].Image;
+                        if (MotionEnabled) avatar.BeginAnimation(Image.SourceProperty, AnimatedAvatar.Animation(gifFrames));
+                    }
+                    else
+                    {
+                        avatar.Source = DecodeProfileImage(imagePath);
+                    }
                     avatar.Visibility = Visibility.Visible;
                     initials.Visibility = Visibility.Collapsed;
                     removeAvatar.IsEnabled = true;
@@ -1132,11 +1141,11 @@ public sealed partial class ControllerWindow
             Multiselect = false
         };
         if (dialog.ShowDialog(this) != true) return;
-        try { ShowProfileAvatarCrop(DecodeProfileImage(dialog.FileName), avatar, initials, removeAvatar); }
+        try { ShowProfileAvatarCrop(DecodeProfileImage(dialog.FileName), AnimatedAvatarFile(dialog.FileName), avatar, initials, removeAvatar); }
         catch (Exception error) { Fail(error); }
     }
 
-    private void ShowProfileAvatarCrop(BitmapSource source, Image avatar, TextBlock initials, Button removeAvatar)
+    private void ShowProfileAvatarCrop(BitmapSource source, string? sourceGifPath, Image avatar, TextBlock initials, Button removeAvatar)
     {
         var baseScale = AvatarCropViewport / Math.Min(source.PixelWidth, source.PixelHeight);
         var zoom = 1d;
@@ -1145,6 +1154,8 @@ public sealed partial class ControllerWindow
         var left = (AvatarCropViewport - imageWidth) / 2;
         var top = (AvatarCropViewport - imageHeight) / 2;
         var image = new Image { Source = source, Width = imageWidth, Height = imageHeight, Stretch = Stretch.Fill, RenderTransform = new TranslateTransform(left, top) };
+        if (sourceGifPath is not null && AnimatedGifDecoder.Decode(sourceGifPath, 512) is { Count: > 1 } previewFrames)
+            image.BeginAnimation(Image.SourceProperty, AnimatedAvatar.Animation(previewFrames));
         var crop = new Canvas
         {
             Width = AvatarCropViewport,
@@ -1166,7 +1177,7 @@ public sealed partial class ControllerWindow
 
         var zoomControls = new DockPanel { Margin = new Thickness(0, 4, 0, 10) };
         zoomControls.Children.Add(Text("Acercar imagen", 16));
-        var slider = new Slider { Minimum = 1, Maximum = 3, Value = zoom, SmallChange = .05, LargeChange = .25, MinWidth = 240, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 8) };
+        var slider = new Slider { Minimum = 1, Maximum = 3, Value = zoom, SmallChange = .05, LargeChange = .25, IsMoveToPointEnabled = true, MinWidth = 240, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 8) };
         zoomControls.Children.Add(slider);
         panel.Children.Add(zoomControls);
         var directions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
@@ -1175,7 +1186,7 @@ public sealed partial class ControllerWindow
         directions.Children.Add(RawButton("↓", () => MoveCrop(0, 18)));
         directions.Children.Add(RawButton("→", () => MoveCrop(18, 0)));
         panel.Children.Add(directions);
-        var save = Button("Guardar imagen", () => _ = Safe(async () => await SaveProfileAvatarAsync(source, () => new Rect(left, top, imageWidth, imageHeight), avatar, initials, removeAvatar)));
+        var save = Button("Guardar imagen", () => _ = Safe(async () => await SaveProfileAvatarAsync(source, sourceGifPath, () => new Rect(left, top, imageWidth, imageHeight), avatar, initials, removeAvatar)));
         panel.Children.Add(save);
 
         var dragging = false;
@@ -1189,6 +1200,11 @@ public sealed partial class ControllerWindow
             previous = current;
         };
         crop.MouseLeftButtonUp += (_, _) => { dragging = false; crop.ReleaseMouseCapture(); };
+        previewFrame.PreviewMouseWheel += (_, e) =>
+        {
+            slider.Value = Math.Clamp(slider.Value + (e.Delta > 0 ? .12 : -.12), slider.Minimum, slider.Maximum);
+            e.Handled = true;
+        };
         slider.ValueChanged += (_, _) =>
         {
             var centerX = left + imageWidth / 2;
@@ -1196,6 +1212,8 @@ public sealed partial class ControllerWindow
             zoom = slider.Value;
             imageWidth = source.PixelWidth * baseScale * zoom;
             imageHeight = source.PixelHeight * baseScale * zoom;
+            image.Width = imageWidth;
+            image.Height = imageHeight;
             left = centerX - imageWidth / 2;
             top = centerY - imageHeight / 2;
             ClampCrop();
@@ -1219,43 +1237,53 @@ public sealed partial class ControllerWindow
         }
     }
 
-    private async Task SaveProfileAvatarAsync(BitmapSource source, Func<Rect> readCrop, Image avatar, TextBlock initials, Button removeAvatar)
+    private async Task SaveProfileAvatarAsync(BitmapSource source, string? sourceGifPath, Func<Rect> readCrop, Image avatar, TextBlock initials, Button removeAvatar)
     {
         var profile = await _store.GetActiveLocalProfileAsync();
-        // the cropped picture is a PNG, whatever format the avatar had before (a GIF is replaced by it)
-        var currentRelativePath = LocalProfileAvatarStorage.ResolveRelativePath(profile);
-        var relativePath = currentRelativePath is null || currentRelativePath == LocalProfileAvatarStorage.AnimatedRelativePathFor(profile.Id)
-            ? LocalProfileAvatarStorage.RelativePathFor(profile.Id) : currentRelativePath;
+        var isAnimated = sourceGifPath is not null;
+        var relativePath = isAnimated
+            ? LocalProfileAvatarStorage.AnimatedRelativePathFor(profile.Id)
+            : LocalProfileAvatarStorage.RelativePathFor(profile.Id);
         var target = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile with { AvatarPath = relativePath }, createPath: true);
         var directory = Path.GetDirectoryName(target)!;
         Directory.CreateDirectory(directory);
-        var temp = Path.Combine(directory, ".avatar-" + Guid.NewGuid().ToString("N") + ".png");
+        var temp = Path.Combine(directory, ".avatar-" + Guid.NewGuid().ToString("N") + (isAnimated ? ".gif" : ".png"));
         var previous = Path.Combine(directory, ".avatar-" + Guid.NewGuid().ToString("N") + ".bak");
         var hadPrevious = File.Exists(target);
+        string? croppedGifTemp = null;
         try
         {
-            var visual = new DrawingVisual();
-            using (var drawing = visual.RenderOpen())
+            var cropRect = readCrop();
+            if (isAnimated)
             {
-                drawing.PushTransform(new ScaleTransform(512 / AvatarCropViewport, 512 / AvatarCropViewport));
-                drawing.PushClip(new EllipseGeometry(new Rect(0, 0, AvatarCropViewport, AvatarCropViewport)));
-                drawing.DrawImage(source, readCrop());
-                drawing.Pop();
-                drawing.Pop();
+                croppedGifTemp = AvatarGifCropper.CropGifToTempFile(sourceGifPath!, cropRect, AvatarCropViewport);
+                File.Move(croppedGifTemp, temp, overwrite: true);
+                croppedGifTemp = null;
             }
-            var bitmap = new RenderTargetBitmap(512, 512, 96, 96, PixelFormats.Pbgra32);
-            bitmap.Render(visual);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            await using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true))
+            else
+            {
+                var bitmap = AvatarGifCropper.CropStill(source, cropRect, AvatarCropViewport);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                await using var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true);
                 encoder.Save(output);
+            }
             var avatarSource = DecodeProfileImage(temp);
 
             if (hadPrevious) File.Copy(target, previous, overwrite: true);
             File.Move(temp, target, overwrite: true);
             await _store.SetPreferenceAsync(ProfileAvatarKey, relativePath);
             LocalProfileAvatarStorage.DeleteOtherFormat(_store.AppDataRoot, profile, relativePath);
-            avatar.Source = avatarSource;
+            avatar.BeginAnimation(Image.SourceProperty, null);
+            if (isAnimated && AnimatedGifDecoder.Decode(target, 256) is { Count: > 1 } gifFrames)
+            {
+                avatar.Source = gifFrames[0].Image;
+                if (MotionEnabled) avatar.BeginAnimation(Image.SourceProperty, AnimatedAvatar.Animation(gifFrames));
+            }
+            else
+            {
+                avatar.Source = avatarSource;
+            }
             avatar.Visibility = Visibility.Visible;
             initials.Visibility = Visibility.Collapsed;
             removeAvatar.IsEnabled = true;
@@ -1269,6 +1297,7 @@ public sealed partial class ControllerWindow
         }
         finally
         {
+            if (croppedGifTemp is not null && File.Exists(croppedGifTemp)) File.Delete(croppedGifTemp);
             if (File.Exists(temp)) File.Delete(temp);
             if (File.Exists(previous)) File.Delete(previous);
         }

@@ -50,6 +50,7 @@ public sealed class OffersCatalogService : IDisposable
     }
 
     public event Action<OfferFeedSnapshot>? FeedUpdated;
+    public event Action<OfferRefreshProgress>? RefreshProgressChanged;
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -162,6 +163,9 @@ public sealed class OffersCatalogService : IDisposable
             var pending = enabledSources.Where(ShouldFetch)
                 .Select(source => new PendingProvider(source, FetchSafeAsync(source.Provider, Request(source), cancellationToken)))
                 .ToList();
+            var totalSources = pending.Count;
+            var loadedOffers = 0;
+            RaiseRefreshProgress(new OfferRefreshProgress(0, totalSources, 0));
             var completed = new List<OfferProviderBatch>();
             var successfulProviders = 0;
             var hadFailures = false;
@@ -172,6 +176,8 @@ public sealed class OffersCatalogService : IDisposable
                 pending.Remove(finished);
                 var result = await finishedTask.ConfigureAwait(false);
                 completed.Add(result);
+                loadedOffers += result.Offers.Count;
+                RaiseRefreshProgress(new OfferRefreshProgress(completed.Count, totalSources, loadedOffers));
                 var scope = ScopeFor(result.Provider, country, storeIds);
                 var now = DateTimeOffset.UtcNow;
                 if ((result.State is OfferProviderState.Ready or OfferProviderState.Empty) && result.IsComplete)
@@ -248,6 +254,7 @@ public sealed class OffersCatalogService : IDisposable
 
         var offers = sources.SelectMany(source => (source.Cached?.Offers ?? [])
                 .Concat(source.Partial?.Offers ?? []))
+            .Where(item => !OfferDiscountPolicy.IsArtificiallyInflatedDiscount(item))
             .GroupBy(item => item.StableKey, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.OrderByDescending(item => item.ObservedAtUtc).First())
             .OrderByDescending(item => item.Kind == GameOfferKind.Giveaway)
@@ -347,6 +354,17 @@ public sealed class OffersCatalogService : IDisposable
         }
     }
 
+    private void RaiseRefreshProgress(OfferRefreshProgress progress)
+    {
+        var handlers = RefreshProgressChanged;
+        if (handlers is null) return;
+        foreach (Action<OfferRefreshProgress> handler in handlers.GetInvocationList())
+        {
+            try { handler(progress); }
+            catch { }
+        }
+    }
+
     private void ThrowIfDisposed()
     {
         if (_disposed) throw new ObjectDisposedException(nameof(OffersCatalogService));
@@ -379,5 +397,7 @@ public sealed record OfferFeedSnapshot(
     bool IsPartial = false,
     IReadOnlyDictionary<string, DateTimeOffset>? SourceFetchedAtUtc = null,
     IReadOnlyList<OfferSourceSnapshot>? Sources = null);
+
+public sealed record OfferRefreshProgress(int CompletedSources, int TotalSources, int LoadedOffers);
 
 public sealed record OfferRefreshResult(OfferFeedSnapshot Feed, int SuccessfulProviders, bool HadFailures);

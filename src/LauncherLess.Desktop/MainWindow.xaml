@@ -3202,7 +3202,7 @@
                       <Setter Property="Template">
                         <Setter.Value>
                           <ControlTemplate TargetType="ListBoxItem">
-                            <Border x:Name="SelectionSurface" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <Border x:Name="SelectionSurface" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
                               <ContentPresenter VerticalAlignment="Center" />
                             </Border>
                             <ControlTemplate.Triggers>
@@ -3212,7 +3212,6 @@
                               </Trigger>
                               <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="SelectionSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="SelectionSurface" Property="BorderThickness" Value="1" />
                               </Trigger>
                             </ControlTemplate.Triggers>
                           </ControlTemplate>
@@ -4151,6 +4150,9 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
             <DockPanel Margin="0,0,0,11">
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="OffersRefreshProgressLabel" Text="{Binding OffersRefreshProgressText}"
+                           Visibility="{Binding HasOffersRefreshProgress, Converter={StaticResource BooleanToVisibility}}"
+                           Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0" />
                 <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsOfferGridView, Mode=TwoWay}" ToolTip="{loc:Loc Key=T_d61168b9008f0872d70a}" AutomationProperties.Name="{loc:Loc Key=T_d61168b9008f0872d70a}" Margin="0,0,3,0">
                   <Path Data="M1,1 H7 V7 H1 Z M9,1 H15 V7 H9 Z M1,9 H7 V15 H1 Z M9,9 H15 V15 H9 Z" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.3" />
                 </ToggleButton>

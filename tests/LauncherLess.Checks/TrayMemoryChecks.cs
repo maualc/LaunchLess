@@ -84,6 +84,55 @@ internal static partial class Program
             await PreparedImageCache.PreloadAsync(imagePath, 32, CancellationToken.None);
             Check(window.IsVisible && PreparedImageCache.RetainedBytes > 0,
                 "La ventana restaurada desde la bandeja vuelve a decodificar sus imágenes");
+
+            // GameDescription WebView2 must not stay alive when returning to Library Home, minimizing, or hiding to tray.
+            var shouldShowDescription = typeof(MainWindow).GetMethod("ShouldShowDesktopDescription", flags)!;
+            Check(!(bool)shouldShowDescription.Invoke(window, null)!,
+                "La descripción WebView2 permanece desactivada en el inicio de Biblioteca");
+
+            // Returning from a Desktop-launched game must not pop MainWindow over an open ControllerWindow.
+            var openControllerMode = typeof(MainWindow).GetMethod("OpenControllerMode", flags)!;
+            var returnHome = typeof(MainWindow).GetMethod("ReturnHomeAfterGameLaunch", flags)!;
+            var launchLifetimeField = typeof(MainWindow).GetField("_launchLifetime", flags)!;
+            var controllerWindowField = typeof(MainWindow).GetField("_controllerWindow", flags)!;
+            launchLifetimeField.SetValue(window, new GameLaunchLifetimeWatch(() => { }));
+            openControllerMode.Invoke(window, [false]);
+            var controller = (ControllerWindow?)controllerWindowField.GetValue(window);
+            Check(controller is not null && launchLifetimeField.GetValue(window) is null,
+                "Abrir Modo consola cancela el vigilante de lanzamiento de Escritorio");
+            window.Hide();
+            returnHome.Invoke(window, null);
+            Check(!window.IsVisible,
+                "ReturnHomeAfterGameLaunch no vuelve a mostrar Escritorio encima de Modo consola");
+            controller?.Close();
+            await WaitUntilAsync(() => controllerWindowField.GetValue(window) is null, TimeSpan.FromSeconds(10));
+            Check(SdlGamepadBackend.SharedRefCountForTesting == 0,
+                "Cerrar Modo consola libera el backend compartido de SDL3");
+
+            // Ambient background stops rendering whenever its host window is minimized or hidden.
+            var ambientHost = new Window { Width = 320, Height = 180, Left = -10000, Top = -10000, ShowInTaskbar = false };
+            var ambient = new ConsoleAmbientBackground { StyleId = "black-stars", PauseWhenWindowInactive = false };
+            ambientHost.Content = ambient;
+            ambient.SetPlaybackEnabled(true);
+            ambientHost.Show();
+            try
+            {
+                await WaitUntilAsync(() => ambient.IsAnimatingForTesting, TimeSpan.FromSeconds(5));
+                Check(ambient.IsAnimatingForTesting, "El fondo animado de consola se activa cuando su ventana está visible");
+                ambientHost.WindowState = WindowState.Minimized;
+                await WaitUntilAsync(() => !ambient.IsAnimatingForTesting, TimeSpan.FromSeconds(5));
+                Check(!ambient.IsAnimatingForTesting, "El fondo animado se pausa automáticamente al minimizar su ventana");
+                ambientHost.WindowState = WindowState.Normal;
+                await WaitUntilAsync(() => ambient.IsAnimatingForTesting, TimeSpan.FromSeconds(5));
+                ambientHost.Hide();
+                await WaitUntilAsync(() => !ambient.IsAnimatingForTesting, TimeSpan.FromSeconds(5));
+                Check(!ambient.IsAnimatingForTesting, "El fondo animado se pausa automáticamente al ocultar su ventana");
+            }
+            finally
+            {
+                ambient.Dispose();
+                ambientHost.Close();
+            }
         }
         finally
         {

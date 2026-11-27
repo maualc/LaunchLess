@@ -121,6 +121,16 @@ internal sealed class GameOverlayController : IDisposable
         _chord.Reset();
         _steamSuppressor.Reset();
         ResetGamepadInput();
+        ReleaseOwnedGamepad();
+    }
+
+    private void ReleaseOwnedGamepad()
+    {
+        if (!_ownsGamepad || _gamepad is null) return;
+        var gamepad = _gamepad;
+        _gamepad = null;
+        _guideWasDown = false;
+        gamepad.Dispose();
     }
 
     private void Poll(object? sender, EventArgs e)

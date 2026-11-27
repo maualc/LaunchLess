@@ -216,9 +216,10 @@ public sealed partial class ControllerWindow
 
     private void UpdateHomeScreenshotShimmers()
     {
+        var windowDrawable = !_closed && IsVisible && IsActive && WindowState != WindowState.Minimized;
         foreach (var shimmer in _homeScreenshotShimmers)
         {
-            var visible = MotionEnabled && shimmer.Card.IsLoaded && shimmer.Card.IsVisible
+            var visible = windowDrawable && MotionEnabled && shimmer.Card.IsLoaded && shimmer.Card.IsVisible
                 && _homeScreenshots.Visibility == Visibility.Visible && _homeScreenshots.ActualWidth > 0
                 && IsHomeScreenshotInViewport(shimmer.Card);
             if (visible && !shimmer.IsAnimating)
