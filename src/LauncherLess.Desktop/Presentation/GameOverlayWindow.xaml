@@ -412,7 +412,7 @@
                     </StackPanel>
                   </DockPanel>
                   <Slider x:Name="AudioGameSlider" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10"
-                          IsSnapToTickEnabled="False" Margin="0,8,0,0" ValueChanged="AudioGameSlider_ValueChanged"
+                          IsSnapToTickEnabled="False" IsMoveToPointEnabled="True" Margin="0,8,0,0" ValueChanged="AudioGameSlider_ValueChanged"
                           AutomationProperties.Name="{ui:Loc Key=GameOverlayAudioGame}" />
                 </StackPanel>
               </Border>
@@ -436,7 +436,7 @@
                     </StackPanel>
                   </DockPanel>
                   <Slider x:Name="AudioSystemSlider" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10"
-                          IsSnapToTickEnabled="False" Margin="0,8,0,0" ValueChanged="AudioSystemSlider_ValueChanged"
+                          IsSnapToTickEnabled="False" IsMoveToPointEnabled="True" Margin="0,8,0,0" ValueChanged="AudioSystemSlider_ValueChanged"
                           AutomationProperties.Name="{ui:Loc Key=GameOverlayAudioSystem}" />
                 </StackPanel>
               </Border>

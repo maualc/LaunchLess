@@ -36,6 +36,7 @@ public sealed partial class ControllerWindow
     // the action of the detail that had the focus last: the detail is drawn again after following the offer, and the focus returns to it
     private string? _storeDetailFocusKey;
     private bool _storeDetailLayout;
+    private bool _storeWishlistUpdating;
 
     private readonly DispatcherTimer _storeTrailerTimer = new() { Interval = TimeSpan.FromMilliseconds(StoreTrailerDelayMilliseconds) };
     private bool _storeTrailerTimerWired;
@@ -101,7 +102,7 @@ public sealed partial class ControllerWindow
         }), true);
         page.AddHandler(System.Windows.Input.Keyboard.LostKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) =>
         {
-            if (e.NewFocus is not DependencyObject next || !IsInside(next, page)) ResetStoreDetailCarouselSelection();
+            if (e.NewFocus is DependencyObject next && !IsInside(next, page)) ResetStoreDetailCarouselSelection();
         }), true);
         var hero = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, MaxWidth = Math.Max(480, Math.Min(width * .52, 900)) };
         page.Children.Add(hero);
@@ -167,24 +168,38 @@ public sealed partial class ControllerWindow
         external.IsEnabled = actionable;
         RegisterStoreDetailAction(actions, external);
 
-        var track = CreateStoreDetailIconAction("store:detail:track", item.IsTracked ? "Siguiendo" : "Seguir",
-            LocalizationService.Translate(item.IsTracked ? "Dejar de seguir oferta" : "Seguir oferta"), () => _ = Safe(async () =>
+        var wishlist = CreateStoreDetailIconAction("store:detail:track", item.IsTracked ? "En deseados" : "Deseados",
+            LocalizationService.TranslateKey(item.IsTracked ? "OfferWishlistRemove" : "OfferWishlistAdd"), () => _ = Safe(async () =>
         {
-            var previousFocusKey = _storeReturnFocusKey;
-            await _vm.SetControllerOfferTrackedAsync(item.Offer, !item.IsTracked, _storeLifetime.Token);
-            if (_closed) return;
-            var updated = item with { IsTracked = !item.IsTracked };
-            _storeSelectedItem = updated;
-            _storeReturnFocusKey = !string.IsNullOrEmpty(previousFocusKey)
-                && previousFocusKey.EndsWith("|" + updated.OfferKey, StringComparison.OrdinalIgnoreCase)
-                ? previousFocusKey
-                : updated.OfferKey;
-            _storeItems = _storeItems.Select(old => old.OfferKey.Equals(updated.OfferKey, StringComparison.OrdinalIgnoreCase)
-                ? updated : old with { IsTracked = _vm.ControllerOfferListings.FirstOrDefault(listing => listing.Offer.StableKey == old.OfferKey)?.IsTracked ?? old.IsTracked }).ToArray();
-            UpdateControllerStoreSnapshot(_storeItems);
-            if (_screen == "Ofertas") RenderControllerStore();
+            if (_storeWishlistUpdating) return;
+            _storeWishlistUpdating = true;
+            try
+            {
+                var nextTracked = !item.IsTracked;
+                var previousFocusKey = _storeReturnFocusKey;
+                await _vm.SetControllerOfferTrackedAsync(item.Offer, nextTracked, _storeLifetime.Token);
+                if (_closed) return;
+                var updated = item with { IsTracked = nextTracked };
+                _storeSelectedItem = updated;
+                _storeReturnFocusKey = !string.IsNullOrEmpty(previousFocusKey)
+                    && previousFocusKey.EndsWith("|" + updated.OfferKey, StringComparison.OrdinalIgnoreCase)
+                    ? previousFocusKey
+                    : updated.OfferKey;
+                var trackedByKey = _vm.ControllerOfferListings
+                    .GroupBy(listing => listing.Offer.StableKey, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(group => group.Key, group => group.First().IsTracked, StringComparer.OrdinalIgnoreCase);
+                _storeItems = _storeItems.Select(old => old.OfferKey.Equals(updated.OfferKey, StringComparison.OrdinalIgnoreCase)
+                    ? updated
+                    : trackedByKey.TryGetValue(old.OfferKey, out var tracked) && tracked != old.IsTracked
+                        ? old with { IsTracked = tracked }
+                        : old).ToArray();
+                UpdateControllerStoreSnapshot(_storeItems);
+                _notice.Text = LocalizationService.FormatKey(nextTracked ? "OfferWishlistAddedStatus" : "OfferWishlistRemovedStatus", item.Offer.Title);
+                if (_screen == "Ofertas") RenderControllerStore();
+            }
+            finally { _storeWishlistUpdating = false; }
         }));
-        RegisterStoreDetailAction(actions, track);
+        RegisterStoreDetailAction(actions, wishlist);
         return actions;
     }
 
@@ -212,7 +227,8 @@ public sealed partial class ControllerWindow
         button.Padding = new Thickness(0);
         var icon = ControllerIcons.Create(iconName, 26);
         icon.StrokeThickness = 1.8;
-        icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = button });
+        if (iconName != "En deseados")
+            icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = button });
         button.Content = new Border { Width = 58, Height = 58, CornerRadius = new CornerRadius(29), Background = Brushes.Transparent, Child = icon };
         ToolTipService.SetIsEnabled(button, true);
         ToolTipService.SetToolTip(button, label);

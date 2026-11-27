@@ -54,6 +54,7 @@ internal sealed partial class ConsoleSearchOverlay : Grid
     private readonly Grid _content = new();
     private readonly StackPanel _letters = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     private readonly Border _field;
+    private readonly Rectangle _caret;
     private readonly TextBlock _placeholder;
     private readonly StackPanel _resultsPanel = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
     private readonly TextBlock _resultsNote = new() { FontSize = 19, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 760 };
@@ -101,13 +102,14 @@ internal sealed partial class ConsoleSearchOverlay : Grid
         layout.Children.Add(title);
 
         // the field: the typed letters rise in one by one after a magnifier, with a blinking caret
-        var caret = new Rectangle { Width = 2, Height = 30, Margin = new Thickness(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        caret.SetResourceReference(Shape.FillProperty, "AccentBrush");
-        caret.BeginAnimation(OpacityProperty, new DoubleAnimationUsingKeyFrames
+        _caret = new Rectangle { Width = 2, Height = 30, Margin = new Thickness(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        _caret.SetResourceReference(Shape.FillProperty, "AccentBrush");
+        _caret.BeginAnimation(OpacityProperty, new DoubleAnimationUsingKeyFrames
         {
             RepeatBehavior = RepeatBehavior.Forever, Duration = TimeSpan.FromMilliseconds(1100),
             KeyFrames = { new DiscreteDoubleKeyFrame(1, KeyTime.FromPercent(0)), new DiscreteDoubleKeyFrame(0, KeyTime.FromPercent(.55)) }
         });
+        Unloaded += (_, _) => _caret.BeginAnimation(OpacityProperty, null);
         var magnifier = ControllerIcons.Create("Buscar", 22);
         magnifier.SetResourceReference(Shape.StrokeProperty, "MutedBrush");
         magnifier.VerticalAlignment = VerticalAlignment.Center;
@@ -115,7 +117,7 @@ internal sealed partial class ConsoleSearchOverlay : Grid
         var typed = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
         typed.Children.Add(magnifier);
         typed.Children.Add(_letters);
-        typed.Children.Add(caret);
+        typed.Children.Add(_caret);
         var line = new Grid { Margin = new Thickness(24, 0, 24, 0), ClipToBounds = true };
         line.Children.Add(typed);
         _placeholder = new TextBlock { Text = options.Placeholder, FontSize = 24, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(41, 0, 0, 0), IsHitTestVisible = false };
@@ -509,6 +511,7 @@ internal sealed partial class ConsoleSearchOverlay : Grid
         if (_closing) return;
         _closing = true;
         _later.Stop();
+        _caret.BeginAnimation(OpacityProperty, null);
         IsHitTestVisible = false;
         if (!_motion) { removed(); return; }
         var ease = new CubicEase { EasingMode = EasingMode.EaseIn };

@@ -12,6 +12,9 @@ public sealed record SteamAvatarItem(uint AppId, string DefinitionId, string Tit
 {
     /// <summary>The file shown while browsing: the still picture when there is one.</summary>
     public string? PreviewFile => LargeImage ?? SmallImage;
+    /// <summary>The animated GIF file name when the item exposes one in either small or large slot.</summary>
+    public string? GifFile => IsGifFile(SmallImage) ? SmallImage : IsGifFile(LargeImage) ? LargeImage : null;
+    private static bool IsGifFile(string? file) => file is not null && file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed record SteamCommunityItemPage(IReadOnlyList<SteamAvatarItem> Items, string? NextCursor, int Total);
@@ -31,6 +34,16 @@ public static partial class SteamCommunityItemParser
     private static readonly string[] Hosts = ["shared.akamai.steamstatic.com", "shared.fastly.steamstatic.com", "cdn.akamai.steamstatic.com", "cdn.fastly.steamstatic.com"];
 
     public static bool IsValidFileName(string? name) => name is not null && FileNamePattern().IsMatch(name);
+
+    internal static string? NormalizeFileName(string? value, uint appId)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var candidate = value.Trim().TrimStart('/');
+        var prefix = $"items/{appId.ToString(CultureInfo.InvariantCulture)}/";
+        if (candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            candidate = candidate[prefix.Length..];
+        return IsValidFileName(candidate) ? candidate : null;
+    }
 
     public static bool IsTrustedImageHost(Uri uri) =>
         uri.Scheme == Uri.UriSchemeHttps && uri.Port == 443 && string.IsNullOrEmpty(uri.UserInfo)
@@ -95,10 +108,8 @@ public static partial class SteamCommunityItemParser
         // an empty object means nothing is worn
         if (!response.TryGetProperty(name, out var item) || item.ValueKind != JsonValueKind.Object) return null;
         if (!TryReadUInt(item, "appid", out var appId) || appId == 0) return null;
-        var small = ReadString(item, "image_small");
-        var large = ReadString(item, "image_large");
-        if (!IsValidFileName(small)) small = null;
-        if (!IsValidFileName(large)) large = null;
+        var small = NormalizeFileName(ReadString(item, "image_small"), appId);
+        var large = NormalizeFileName(ReadString(item, "image_large"), appId);
         if (small is null && large is null) return null;
         var id = ReadScalar(item, "communityitemid") ?? ReadScalar(item, "defid") ?? "equipped";
         var title = ReadString(item, "item_title") ?? ReadString(item, "name") ?? id;
@@ -236,7 +247,7 @@ public sealed class SteamCommunityItemCatalog : IDisposable
     /// <summary>The path of the item picture on disk, downloaded when it is not there yet; null when it cannot be had.</summary>
     public async Task<string?> DownloadAsync(SteamAvatarItem item, bool animated, CancellationToken cancellationToken = default)
     {
-        var file = animated ? item.SmallImage : item.PreviewFile;
+        var file = animated ? (item.GifFile ?? item.SmallImage) : item.PreviewFile;
         if (file is null || !SteamCommunityItemParser.IsValidFileName(file) || Volatile.Read(ref _disposed) != 0) return null;
         var path = Path.Combine(_cacheRoot, "files", item.AppId.ToString(CultureInfo.InvariantCulture), file);
         try { if (File.Exists(path) && new FileInfo(path).Length > 0) return path; }
@@ -251,7 +262,7 @@ public sealed class SteamCommunityItemCatalog : IDisposable
     private async Task<string?> FetchAsync(SteamAvatarItem item, string file, string path)
     {
         var cancellationToken = _lifetime.Token;
-        var limit = file.EndsWith(".gif", StringComparison.Ordinal) ? MaximumGifBytes : MaximumStillBytes;
+        var limit = file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) ? MaximumGifBytes : MaximumStillBytes;
         try
         {
             await _downloads.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -286,9 +297,9 @@ public sealed class SteamCommunityItemCatalog : IDisposable
     /// <summary>Whether the bytes are the kind of picture the name says they are.</summary>
     public static bool LooksLike(string file, ReadOnlySpan<byte> bytes)
     {
-        if (file.EndsWith(".gif", StringComparison.Ordinal)) return bytes.Length > 6 && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == '8';
-        if (file.EndsWith(".jpg", StringComparison.Ordinal) || file.EndsWith(".jpeg", StringComparison.Ordinal)) return bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8;
-        if (file.EndsWith(".png", StringComparison.Ordinal)) return bytes.Length > 8 && bytes[0] == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G';
+        if (file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)) return bytes.Length > 6 && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == '8';
+        if (file.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)) return bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+        if (file.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) return bytes.Length > 8 && bytes[0] == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G';
         return bytes.Length > 12 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F';
     }
 

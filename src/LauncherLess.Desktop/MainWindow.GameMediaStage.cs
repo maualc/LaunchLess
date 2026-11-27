@@ -51,6 +51,7 @@ public partial class MainWindow
         _desktopMediaNext = FindMediaGalleryControl<Button>("DesktopMediaNextButton");
         _desktopMediaAudioButton = FindMediaGalleryControl<Button>("DesktopMediaAudioButton");
         _desktopMediaDots = FindMediaGalleryControl<StackPanel>("DesktopMediaDots");
+        stage.IsVisibleChanged += DesktopMediaStage_IsVisibleChanged;
         _viewModel.PropertyChanged += DesktopMediaStage_PropertyChanged;
         _viewModel.MediaPolicy.Changed += DesktopMediaStage_PolicyChanged;
         UpdateDesktopMediaStageHeight(stage.ActualWidth);
@@ -61,6 +62,7 @@ public partial class MainWindow
     private void DesktopMediaStage_Unloaded(object sender, RoutedEventArgs e)
     {
         if (!ReferenceEquals(_desktopMediaStage, sender)) return;
+        _desktopMediaStage.IsVisibleChanged -= DesktopMediaStage_IsVisibleChanged;
         _viewModel.PropertyChanged -= DesktopMediaStage_PropertyChanged;
         _viewModel.MediaPolicy.Changed -= DesktopMediaStage_PolicyChanged;
         StopDesktopMediaStageTrailer();
@@ -75,6 +77,14 @@ public partial class MainWindow
         _desktopMediaAudioButton = null;
         _desktopMediaDots = null;
         _desktopMediaGameId = null;
+    }
+
+    private void DesktopMediaStage_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is not Border stage || !stage.IsVisible || !IsVisible || WindowState == WindowState.Minimized)
+            StopDesktopMediaStageTrailer();
+        else
+            QueueDesktopMediaStageRefresh();
     }
 
     private void DesktopMediaStage_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -161,7 +171,8 @@ public partial class MainWindow
     private void RefreshDesktopMediaStage()
     {
         StopDesktopMediaStageTrailer();
-        if (_desktopMediaStage is not { IsLoaded: true } || _viewModel.SelectedGame is not { } game
+        if (_desktopMediaStage is not { IsLoaded: true, IsVisible: true } || !IsVisible || WindowState == WindowState.Minimized
+            || _viewModel.SelectedGame is not { } game
             || _viewModel.IsLibraryHome || _viewModel.SelectedPageIndex != 0 || _controllerWindow is not null)
         {
             _desktopMediaGameId = null;

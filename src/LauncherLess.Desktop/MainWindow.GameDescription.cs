@@ -28,22 +28,32 @@ public partial class MainWindow
     {
         if (sender is not StackPanel host || ReferenceEquals(_desktopDescriptionHost, host)) return;
         _desktopDescriptionHost = host;
+        host.IsVisibleChanged += DesktopDescription_IsVisibleChanged;
         _viewModel.PropertyChanged += DesktopDescription_PropertyChanged;
         _viewModel.MediaPolicy.Changed += DesktopDescription_PolicyChanged;
-        QueueDesktopDescription();
+        SyncDesktopDescriptionVisibility();
     }
 
     private void DesktopGameDescription_Unloaded(object sender, RoutedEventArgs e)
     {
         if (!ReferenceEquals(sender, _desktopDescriptionHost)) return;
+        _desktopDescriptionHost.IsVisibleChanged -= DesktopDescription_IsVisibleChanged;
         _viewModel.PropertyChanged -= DesktopDescription_PropertyChanged;
         _viewModel.MediaPolicy.Changed -= DesktopDescription_PolicyChanged;
         ClearDesktopDescription();
         _desktopDescriptionHost = null;
     }
 
+    private void DesktopDescription_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) =>
+        SyncDesktopDescriptionVisibility();
+
     private void DesktopDescription_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(MainViewModel.IsLibraryHome) or nameof(MainViewModel.SelectedPageIndex))
+        {
+            SyncDesktopDescriptionVisibility();
+            return;
+        }
         if (e.PropertyName is nameof(MainViewModel.SelectedGame) or nameof(MainViewModel.SelectedGameMetadata)
             or nameof(MainViewModel.SelectedGameCopy) or nameof(MainViewModel.SelectedMetadataDescription)
             or nameof(MainViewModel.SelectedGameSteamAppId))
@@ -52,10 +62,23 @@ public partial class MainWindow
 
     private void DesktopDescription_PolicyChanged(MediaSettingsSnapshot _) => QueueDesktopDescription();
 
+    private bool ShouldShowDesktopDescription() =>
+        _desktopDescriptionHost is { IsLoaded: true, IsVisible: true }
+        && IsVisible && WindowState != WindowState.Minimized
+        && _controllerWindow is null
+        && !_viewModel.IsLibraryHome && _viewModel.SelectedPageIndex == 0;
+
+    private void SyncDesktopDescriptionVisibility()
+    {
+        if (!ShouldShowDesktopDescription()) ClearDesktopDescription();
+        else QueueDesktopDescription();
+    }
+
     private void QueueDesktopDescription()
     {
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
+            if (!ShouldShowDesktopDescription()) { ClearDesktopDescription(); return; }
             if (_desktopDescriptionHost is { IsLoaded: true } host) RefreshDesktopDescription(host);
         }));
     }
@@ -112,7 +135,8 @@ public partial class MainWindow
         _desktopDescriptionView = null;
         _desktopDescriptionHost?.Children.Remove(view);
         view.Dispose();
-        if (_desktopDescriptionHost?.Children[0] is FrameworkElement fallback) fallback.Visibility = Visibility.Visible;
+        if (_desktopDescriptionHost is { Children.Count: > 0 } && _desktopDescriptionHost.Children[0] is FrameworkElement fallback)
+            fallback.Visibility = Visibility.Visible;
     }
 
     internal static bool ShouldAllowDescriptionNavigation(bool allowInitialDocument, bool isUserInitiated, bool isRedirected, string? uri) =>
@@ -127,7 +151,7 @@ public partial class MainWindow
 
     private async void RefreshDesktopDescription(StackPanel host)
     {
-        if (_viewModel.SelectedGame is not { } game || DesktopSteamAppId(game) is not { } appId)
+        if (!ShouldShowDesktopDescription() || _viewModel.SelectedGame is not { } game || DesktopSteamAppId(game) is not { } appId)
         {
             ClearDesktopDescription();
             return;
@@ -151,7 +175,7 @@ public partial class MainWindow
             try
             {
                 var currentPolicy = await _viewModel.MediaPolicy.LoadAsync(_exitCancellation.Token);
-                if (!ReferenceEquals(host, _desktopDescriptionHost) || _viewModel.SelectedGame?.Id != game.Id) return;
+                if (!ReferenceEquals(host, _desktopDescriptionHost) || !ShouldShowDesktopDescription() || _viewModel.SelectedGame?.Id != game.Id) return;
                 var currentVideos = currentPolicy.Trailers is { NetworkMode: MediaNetworkMode.OnSelection, AllowStreaming: true };
                 if (currentPolicy.Images is { NetworkMode: MediaNetworkMode.OnSelection, AllowStreaming: true }
                     && rendered.Videos == currentVideos)
@@ -166,7 +190,7 @@ public partial class MainWindow
         _desktopDescriptionRequest = request;
         var token = request.Token;
         bool Current() => !token.IsCancellationRequested && ReferenceEquals(host, _desktopDescriptionHost)
-            && _viewModel.SelectedGame?.Id == game.Id;
+            && ShouldShowDesktopDescription() && _viewModel.SelectedGame?.Id == game.Id;
         try
         {
             await Task.Delay(100, token);

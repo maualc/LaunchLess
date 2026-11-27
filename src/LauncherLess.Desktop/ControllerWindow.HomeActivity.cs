@@ -35,6 +35,9 @@ public sealed partial class ControllerWindow
     private IReadOnlyDictionary<long, IReadOnlyList<string>>? _activityGenres;
     private long _activityGenresKey;
     private int _activityGenresGeneration;
+    private IReadOnlyList<Game>? _activityAllGames;
+    private long _activityAllGamesRevision = -1;
+    private int _activityAllGamesGeneration;
     private HomeActivitySummary? _activitySummary;
     private StackPanel? _activityInfo;
     private FrameworkElement? _activityRowsHost;
@@ -61,10 +64,40 @@ public sealed partial class ControllerWindow
 
     // ---- the panel under the rail ----
 
+    private IReadOnlyList<Game> ActivityLibraryGames()
+    {
+        EnsureActivityLibrary();
+        if (_activityAllGames is { Count: > 0 } loaded && _activityAllGamesRevision == _libraryRevision) return loaded;
+        var viewModelGames = _vm.OfferLinkCandidates;
+        return viewModelGames.Count > _games.Count ? viewModelGames : _games;
+    }
+
+    private void EnsureActivityLibrary()
+    {
+        if (_activityAllGames is not null && _activityAllGamesRevision == _libraryRevision) return;
+        var revision = _libraryRevision;
+        var generation = ++_activityAllGamesGeneration;
+        _ = Safe(async () =>
+        {
+            try
+            {
+                var all = await Task.Run(() => _store.GetGamesAsync("", "all", Infrastructure.LibraryStore.AllCollectionsId, _discoveryCancellation.Token),
+                    _discoveryCancellation.Token);
+                if (_closed || generation != _activityAllGamesGeneration) return;
+                var visible = all.Where(game => !game.IsHidden).ToArray();
+                _activityAllGames = visible;
+                _activityAllGamesRevision = revision;
+                if (_screen == ActivityScreen && _detail is null && _modal is null) Render();
+                else if (ShowingHome && _focusedHomeTile == HomeTileKind.Activity) RefreshHomeTilePanel();
+            }
+            catch (OperationCanceledException) { }
+        });
+    }
+
     private HomeTileContent BuildActivityTileContent()
     {
         EnsureActivityGenres();
-        var summary = HomeActivitySummary.Build(_games, DateTimeOffset.UtcNow, _vm.ActivityResumeAfterDays);
+        var summary = HomeActivitySummary.Build(ActivityLibraryGames(), DateTimeOffset.UtcNow, _vm.ActivityResumeAfterDays);
         var week = summary.GamesThisWeek;
         var headline = week == 0 ? LocalizationService.TranslateKey("ActivityHeadlineNone")
             : week == 1 ? LocalizationService.TranslateKey("ActivityHeadlineOne")
@@ -139,7 +172,8 @@ public sealed partial class ControllerWindow
         _activityInfo = null;
         _activityCalloutGame = null;
         EnsureActivityGenres();
-        var summary = _activitySummary = HomeActivitySummary.Build(_games, DateTimeOffset.UtcNow, _vm.ActivityResumeAfterDays);
+        var activityGames = ActivityLibraryGames();
+        var summary = _activitySummary = HomeActivitySummary.Build(activityGames, DateTimeOffset.UtcNow, _vm.ActivityResumeAfterDays);
         var generation = _generation;
 
         var definitions = new List<ActivityRow>();
@@ -148,7 +182,7 @@ public sealed partial class ControllerWindow
         if (summary.MostPlayed.Count > 0)
             definitions.Add(new("most", LocalizationService.TranslateKey("ActivityRowMost"), summary.MostPlayed, game => Game.FormatDuration(game.PlaytimeSeconds)));
         if (_activityGenres is not null)
-            foreach (var genre in ActivityGenres.Build(_games, _activityGenres))
+            foreach (var genre in ActivityGenres.Build(activityGames, _activityGenres))
                 definitions.Add(new("genre:" + genre.Name.ToLowerInvariant(), genre.Name, genre.Games, ActivityGameCaption));
         if (summary.StillWaiting.Count > 0)
             definitions.Add(new("waiting", LocalizationService.TranslateKey("ActivityRowWaiting"), summary.StillWaiting, ActivityGameCaption));
@@ -187,7 +221,13 @@ public sealed partial class ControllerWindow
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _activityInfo = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         header.Children.Add(_activityInfo);
-        var totals = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, MaxWidth = Math.Max(360, pageWidth * .46) };
+        var totals = new WrapPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 12),
+            MaxWidth = Math.Max(360, pageWidth * .46)
+        };
         Grid.SetColumn(totals, 1);
         AddActivityNumber(totals, summary.GamesThisWeek.ToString("N0", CultureInfo.CurrentCulture),
             LocalizationService.TranslateKey(summary.GamesThisWeek == 1 ? "ActivityNumberWeekOne" : "ActivityNumberWeek"));

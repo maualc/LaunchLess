@@ -7,6 +7,8 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Documents;
 using System.Windows.Threading;
 using LauncherLess.Desktop.Infrastructure;
@@ -386,7 +388,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; CancelSurpriseSpin(); _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.ActionWarningRequested -= VmActionWarningRequested; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; CancelSurpriseSpin(); _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); StopHomeStripFollow(); StopActivityFollow(); StopNewsFollow(); ClearHomeScreenshotShimmers(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.ActionWarningRequested -= VmActionWarningRequested; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -1197,7 +1199,7 @@ public sealed partial class ControllerWindow : Window
             HomeCoverArtwork? homeArtwork = null;
             var card = RawButton(game.Title, () => OpenGameDetails(homeArtwork?.Game ?? game));
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleCardButton(card, !home && UsesModernConsolePresentation);
-            card.Padding = new Thickness(home ? 5 : 4); card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            card.Padding = new Thickness(4); card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             if (!home) { card.Margin = new Thickness(4); card.VerticalContentAlignment = VerticalAlignment.Stretch; }
             card.Tag = game.Id;
             if (home) card.Width = homeCoverBase;
@@ -1209,7 +1211,7 @@ public sealed partial class ControllerWindow : Window
                 cardLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 cardLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             }
-            var art = new Grid { Height = home ? homeCoverBase - 11 : double.NaN, ClipToBounds = true };
+            var art = new Grid { Height = home ? homeCoverBase - 9 : double.NaN, ClipToBounds = true };
             art.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
             var initials = RawText(game.Initials, 40); initials.HorizontalAlignment = HorizontalAlignment.Center; initials.VerticalAlignment = VerticalAlignment.Center; art.Children.Add(initials);
             var coverImage = CreateConsoleCover(320, home ? null : game);
@@ -1282,11 +1284,12 @@ public sealed partial class ControllerWindow : Window
             };
             card.LostKeyboardFocus += (_, e) =>
             {
+                if (e.NewFocus is null) return;
                 Panel.SetZIndex(card, 0);
                 if (home)
                 {
                     // The next cover's GotKeyboardFocus animates both cards together.
-                    // Reset only when focus is leaving the cover row entirely.
+                    // Reset only when focus moves to another control inside Console outside the cover row.
                     if (e.NewFocus is not Button next || !_homeRailItems.Contains(next)) AnimateHomeCoverSelection(null);
                 }
                 else AnimateCover(card, 1);
@@ -1316,7 +1319,7 @@ public sealed partial class ControllerWindow : Window
         else _body.Children.Add(row);
         if (home)
         {
-            _homeInfo.Margin = new Thickness(22, HomeInfoTopMargin, 0, 0);
+            _homeInfo.Margin = new Thickness(22, HomeInfoResolvedTopMargin, 0, 0);
             _homeInfo.MaxWidth = Math.Max(400, Width * .48);
             _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
             _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
@@ -1328,6 +1331,14 @@ public sealed partial class ControllerWindow : Window
         }
         if (home)
         {
+            var initialSelected = _focusedHomeTile is { } tileKind
+                ? _homeTiles.FirstOrDefault(tile => tile.Tag is HomeTileKind kind && kind == tileKind)
+                : _covers.FirstOrDefault(c => c.Tag is long id && id == _focusedGame) ?? _covers.FirstOrDefault();
+            if (initialSelected is not null)
+            {
+                Panel.SetZIndex(initialSelected, 1);
+                AnimateHomeCoverSelection(initialSelected, instant: true);
+            }
             QueueHomeFocus(returningHome);
             return;
         }
@@ -2071,6 +2082,7 @@ public sealed partial class ControllerWindow : Window
         if (_modal?.Tag is string modalTag && modalTag is "console-quick-menu" or "console-profile-switcher")
         { BackQuickMenu(); return; }
         if (_modal?.Tag is "rare-trophy-detail") { CloseRareTrophy(); return; }
+        if (ExitAvatarCropZoomEditing()) return;
         if (_modal is not null) { Dismiss(); return; }
         if (_screen == "Descargas" && _downloadSelectorOpen) { CloseConsoleDownloadSelection(); return; }
         if (_screen == "Ajustes" && BackSettings()) return;
@@ -2174,6 +2186,21 @@ public sealed partial class ControllerWindow : Window
         {
             Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, Key.Left => ControllerAction.Left, _ => ControllerAction.Right });
             e.Handled = true; return;
+        }
+        if (System.Windows.Input.Keyboard.FocusedElement is FrameworkElement zoomTarget
+            && ReferenceEquals(zoomTarget, _avatarCropZoomSlider)
+            && e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Return or Key.Space)
+        {
+            Input(e.Key switch
+            {
+                Key.Up => ControllerAction.Up,
+                Key.Down => ControllerAction.Down,
+                Key.Left => ControllerAction.Left,
+                Key.Right => ControllerAction.Right,
+                _ => ControllerAction.Confirm
+            });
+            e.Handled = true;
+            return;
         }
         if (System.Windows.Input.Keyboard.FocusedElement is FrameworkElement arrowTarget
             && (arrowTarget is Button || _screen == "Ajustes" && _modal is null && arrowTarget is Slider)
@@ -2361,6 +2388,7 @@ public sealed partial class ControllerWindow : Window
         { audioSelector.IsDropDownOpen = !audioSelector.IsDropDownOpen; return; }
         if (focused is ComboBox selectedCombo && action == ControllerAction.Confirm)
         { selectedCombo.SelectedIndex = (selectedCombo.SelectedIndex + 1) % Math.Max(1, selectedCombo.Items.Count); return; }
+        if (HandleAvatarCropZoomInput(action, focused)) return;
         if (focused is Slider slider && action is ControllerAction.Left or ControllerAction.Right)
         {
             slider.SetCurrentValue(Slider.ValueProperty,
@@ -2590,8 +2618,8 @@ public sealed partial class ControllerWindow : Window
         }
         AddQueueAction("downloads:pause-queue", _vm.IsDownloadQueuePaused ? "Reanudar cola" : "Pausar cola",
             () => _vm.ToggleDownloadQueuePauseCommand.Execute(null));
-        var downloadButton = DownloadToolbarButton("Descargar o actualizar juego", OpenConsoleDownloadSelection);
-        downloadButton.Width = 270;
+        var downloadButton = DownloadToolbarButton(LocalizationService.TranslateKey("DownloadsQueueAction"), OpenConsoleDownloadSelection);
+        downloadButton.Width = 240;
         downloadButton.Tag = "downloads:queue";
         queueActions.Children.Add(downloadButton);
         var speedOptions = new List<(string Id, string Label)>
@@ -2682,7 +2710,12 @@ public sealed partial class ControllerWindow : Window
         historyToggle.GotKeyboardFocus += (_, _) => _downloadFocusTag = "downloads:history";
         _body.Children.Add(historyToggle);
         if (_downloadsHistoryExpanded)
-            foreach (var job in _vm.HistoryDownloadJobs.ToArray()) AddDownloadJobRow(job, "history");
+        {
+            var historyGrid = new UniformGrid { Columns = 4, Margin = new Thickness(0, 6, 0, 12) };
+            foreach (var job in _vm.HistoryDownloadJobs.ToArray())
+                historyGrid.Children.Add(CreateDownloadHistoryCard(job));
+            _body.Children.Add(historyGrid);
+        }
 
         var restoreTag = _downloadFocusTag;
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
@@ -2813,6 +2846,181 @@ public sealed partial class ControllerWindow : Window
             row.Tag = $"download-job:{job.Id}";
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(row, UsesModernConsolePresentation);
             _body.Children.Add(row);
+        }
+
+        Border CreateDownloadHistoryCard(Models.DownloadJob job)
+        {
+            var game = _games.FirstOrDefault(item => item.Id == job.GameId)
+                ?? _vm.Games.FirstOrDefault(item => item.Id == job.GameId);
+            var coverSource = game is null ? null : ResolveArtwork(game.ArtworkSource, 240);
+
+            var coverBorder = new Border
+            {
+                Width = 92,
+                Height = 138,
+                CornerRadius = new CornerRadius(4),
+                ClipToBounds = true,
+                VerticalAlignment = VerticalAlignment.Stretch
+            };
+            coverBorder.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+            if (coverSource is not null)
+            {
+                coverBorder.Child = new Image
+                {
+                    Source = coverSource,
+                    Stretch = Stretch.UniformToFill,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+            }
+            else
+            {
+                var fallback = RawText(GetProfileInitials(job.Title), 22);
+                fallback.HorizontalAlignment = HorizontalAlignment.Center;
+                fallback.VerticalAlignment = VerticalAlignment.Center;
+                fallback.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                coverBorder.Child = fallback;
+            }
+
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
+            info.Children.Add(CreateMarqueeTitle(job.Title, 18));
+
+            var metaRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 0, 4) };
+            var storeIcon = CreateDownloadStoreIcon(job.Store, 15);
+            if (storeIcon is not null)
+            {
+                storeIcon.Margin = new Thickness(0, 0, 6, 0);
+                storeIcon.ToolTip = job.Store;
+                metaRow.Children.Add(storeIcon);
+            }
+            var opText = RawText(job.OperationLabel, 14);
+            opText.Margin = new Thickness(0);
+            opText.VerticalAlignment = VerticalAlignment.Center;
+            opText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            metaRow.Children.Add(opText);
+            info.Children.Add(metaRow);
+
+            var state = RawText(job.StateLabel, 14);
+            state.Margin = new Thickness(0, 0, 0, 2);
+            state.TextTrimming = TextTrimming.CharacterEllipsis;
+            state.TextWrapping = TextWrapping.NoWrap;
+            state.SetResourceReference(TextBlock.ForegroundProperty, job.State is "Failed" or "NeedsReview" or "NeedsAccount" ? "ErrorBrush" : "TextBrush");
+            info.Children.Add(state);
+
+            var progressLabel = RawText(job.ProgressLabel, 13);
+            progressLabel.Margin = new Thickness(0);
+            progressLabel.TextTrimming = TextTrimming.CharacterEllipsis;
+            progressLabel.TextWrapping = TextWrapping.NoWrap;
+            progressLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            info.Children.Add(progressLabel);
+
+            var actions = new UniformGrid { Rows = 1, Margin = new Thickness(0, 8, 0, 0), VerticalAlignment = VerticalAlignment.Bottom };
+            void AddHistoryAction(string key, string label, Action action)
+            {
+                var button = Button(label, action);
+                button.Tag = $"download:{job.Id}:{key}";
+                button.MinWidth = 0;
+                button.MinHeight = 36;
+                button.FontSize = 14;
+                button.Padding = new Thickness(10, 4, 10, 4);
+                button.Margin = new Thickness(0, 0, 6, 0);
+                button.HorizontalAlignment = HorizontalAlignment.Stretch;
+                button.GotKeyboardFocus += (_, _) => _downloadFocusTag = button.Tag as string;
+                actions.Children.Add(button);
+            }
+            if (job.CanResume) AddHistoryAction("resume", "Resume", () => _vm.ResumeDownloadCommand.Execute(job.Id));
+            if (job.CanRetry) AddHistoryAction("retry", "Retry", () => _vm.RetryDownloadCommand.Execute(job.Id));
+            if (job.CanRemoveHistory) AddHistoryAction("remove", "Remove", () => _vm.RemoveDownloadCommand.Execute(job.Id));
+
+            var right = new Grid { Margin = new Thickness(12, 0, 0, 0) };
+            right.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(info, 0);
+            Grid.SetRow(actions, 1);
+            right.Children.Add(info);
+            right.Children.Add(actions);
+
+            var layout = new Grid();
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            Grid.SetColumn(coverBorder, 0);
+            Grid.SetColumn(right, 1);
+            layout.Children.Add(coverBorder);
+            layout.Children.Add(right);
+
+            var card = new Border
+            {
+                Child = layout,
+                Margin = new Thickness(0, 0, 12, 12),
+                Padding = new Thickness(12),
+                Tag = $"download-job:{job.Id}"
+            };
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(card, UsesModernConsolePresentation);
+            return card;
+        }
+
+        FrameworkElement? CreateDownloadStoreIcon(string store, double size)
+        {
+            var normalized = store?.Trim() ?? string.Empty;
+            if (normalized.Contains("amazon", StringComparison.OrdinalIgnoreCase))
+            {
+                return new Image
+                {
+                    Source = new BitmapImage(new Uri("pack://application:,,,/LauncherLess;component/Assets/Connections/amazon-games.png", UriKind.Absolute)),
+                    Width = size + 3,
+                    Height = size,
+                    Stretch = Stretch.Uniform,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+            }
+            var brush = TryFindResource("MutedBrush") as Brush ?? Brushes.White;
+            if (LauncherLess.Desktop.Presentation.StoreLogos.Create(normalized, size, brush) is { } logo)
+                return logo;
+            return null;
+        }
+
+        FrameworkElement CreateMarqueeTitle(string title, double fontSize)
+        {
+            var shift = new TranslateTransform();
+            var label = new TextBlock
+            {
+                Text = title,
+                FontSize = fontSize,
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.NoWrap,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                RenderTransform = shift
+            };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+
+            var viewport = new Grid { ClipToBounds = true, Height = Math.Ceiling(fontSize * 1.4) };
+            var canvas = new Canvas { ClipToBounds = false };
+            canvas.Children.Add(label);
+            viewport.Children.Add(canvas);
+
+            void UpdateMarquee()
+            {
+                shift.BeginAnimation(TranslateTransform.XProperty, null);
+                shift.X = 0;
+                if (!MotionEnabled || viewport.ActualWidth <= 0) return;
+                label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                var overflow = label.DesiredSize.Width - viewport.ActualWidth;
+                if (overflow <= 2) return;
+                var travelSeconds = Math.Clamp(overflow / 36d, 1.8, 8.0);
+                const double holdSeconds = 1.4;
+                var animation = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
+                animation.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(holdSeconds))));
+                animation.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(holdSeconds + travelSeconds))));
+                animation.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(holdSeconds * 2 + travelSeconds))));
+                animation.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(holdSeconds * 2 + travelSeconds * 2))));
+                shift.BeginAnimation(TranslateTransform.XProperty, animation);
+            }
+
+            viewport.Loaded += (_, _) => UpdateMarquee();
+            viewport.SizeChanged += (_, _) => UpdateMarquee();
+            viewport.Unloaded += (_, _) => shift.BeginAnimation(TranslateTransform.XProperty, null);
+            return viewport;
         }
     }
 

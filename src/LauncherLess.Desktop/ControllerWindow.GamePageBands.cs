@@ -115,7 +115,7 @@ public sealed partial class ControllerWindow
         var card = new Border
         {
             Width = 350, Height = 197, Margin = new Thickness(0, 0, 16, 0), CornerRadius = new CornerRadius(4), ClipToBounds = true,
-            Background = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), Focusable = true, Child = image
+            Background = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), Focusable = true, FocusVisualStyle = null, Child = image
         };
         KeyboardNavigation.SetIsTabStop(card, true);
         AutomationProperties.SetName(card, description);

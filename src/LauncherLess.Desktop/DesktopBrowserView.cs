@@ -712,7 +712,7 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
             foreach (var rawUrl in session.Urls)
             {
                 var uri = TryNormalizeBrowserUri(rawUrl, out var parsed) ? parsed : null;
-                await CreateTabAsync(uri, activate: false, isUntouchedHome: uri is null, generation: generation);
+                await CreateTabAsync(uri, activate: false, isUntouchedHome: IsDefaultHomeUri(uri), generation: generation);
                 if (_disposed || generation != _initializationGeneration) return;
             }
 
@@ -752,7 +752,7 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
             return;
         }
 
-        if (_tabs.Count == 1 && _tabs[0].IsUntouchedHome)
+        if (_tabs.Count == 1 && (_tabs[0].IsUntouchedHome || IsDefaultHomeUrl(_tabs[0].Url)))
         {
             var homeTab = _tabs[0];
             homeTab.IsUntouchedHome = false;
@@ -983,7 +983,7 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
                 tab.NavigationId = args.NavigationId;
                 tab.HasLoadError = false;
                 tab.IsLoading = true;
-                if (!string.Equals(args.Uri, DefaultHomeUri.AbsoluteUri, StringComparison.OrdinalIgnoreCase))
+                if (!IsDefaultHomeUrl(args.Uri))
                 {
                     tab.IsUntouchedHome = false;
                 }
@@ -998,7 +998,7 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
                 if (TryNormalizeBrowserUri(core.Source, out var currentUri))
                 {
                     tab.Url = currentUri.AbsoluteUri;
-                    if (!string.Equals(tab.Url, DefaultHomeUri.AbsoluteUri, StringComparison.OrdinalIgnoreCase))
+                    if (!IsDefaultHomeUri(currentUri))
                     {
                         tab.IsUntouchedHome = false;
                     }
@@ -1261,17 +1261,32 @@ public sealed class DesktopBrowserView : UserControl, IDisposable
         }
     }
 
+    private static bool IsDefaultHomeUrl(string? rawUrl) =>
+        TryNormalizeBrowserUri(rawUrl, out var parsed) && IsDefaultHomeUri(parsed);
+
+    private static bool IsDefaultHomeUri(Uri? uri)
+    {
+        if (uri is null) return true;
+        var host = uri.Host;
+        var path = uri.AbsolutePath;
+        if (host.Equals("consent.google.com", StringComparison.OrdinalIgnoreCase))
+            return true;
+        var isGoogleHomeHost =
+            host.Equals("www.google.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("google.com", StringComparison.OrdinalIgnoreCase)
+            || (host.StartsWith("www.google.", StringComparison.OrdinalIgnoreCase) && host.Length <= 20);
+        return isGoogleHomeHost && (string.IsNullOrEmpty(path) || path == "/");
+    }
+
     private async Task NavigateTabAsync(BrowserTab tab, Uri uri, int generation)
     {
         if (!IsTabLive(tab) || generation != _initializationGeneration) return;
         tab.Url = uri.AbsoluteUri;
         tab.HasLoadError = false;
-        tab.IsUntouchedHome = string.Equals(tab.Url, DefaultHomeUri.AbsoluteUri, StringComparison.OrdinalIgnoreCase);
-        if (tab.UsesDefaultTitle)
-        {
-            tab.Title = FallbackTitleForUrl(tab.Url);
-            UpdateTabVisual(tab);
-        }
+        tab.IsUntouchedHome = IsDefaultHomeUri(uri);
+        tab.Title = FallbackTitleForUrl(tab.Url);
+        tab.UsesDefaultTitle = false;
+        UpdateTabVisual(tab);
 
         if (_activeTab == tab)
         {

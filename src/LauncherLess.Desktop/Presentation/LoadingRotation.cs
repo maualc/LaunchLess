@@ -19,25 +19,73 @@ public static class LoadingRotation
 
         if ((bool)args.NewValue)
         {
-            icon.IsVisibleChanged += OnVisibilityChanged;
-            if (icon.IsVisible) Start(icon);
+            icon.IsVisibleChanged += OnStateChanged;
+            icon.Loaded += OnLoadedChanged;
+            icon.Unloaded += OnUnloadedChanged;
+            AttachHostWindow(icon);
+            Update(icon);
         }
         else
         {
-            icon.IsVisibleChanged -= OnVisibilityChanged;
+            icon.IsVisibleChanged -= OnStateChanged;
+            icon.Loaded -= OnLoadedChanged;
+            icon.Unloaded -= OnUnloadedChanged;
+            DetachHostWindow(icon);
             Stop(icon);
         }
     }
 
-    private static void OnVisibilityChanged(object sender, DependencyPropertyChangedEventArgs args)
+    private static readonly DependencyProperty HostWindowProperty = DependencyProperty.RegisterAttached(
+        "HostWindow", typeof(Window), typeof(LoadingRotation), new PropertyMetadata(null));
+
+    private static readonly DependencyProperty HostHandlerProperty = DependencyProperty.RegisterAttached(
+        "HostHandler", typeof(EventHandler), typeof(LoadingRotation), new PropertyMetadata(null));
+
+    private static void AttachHostWindow(FrameworkElement icon)
+    {
+        var window = Window.GetWindow(icon);
+        if (ReferenceEquals(icon.GetValue(HostWindowProperty), window)) return;
+        DetachHostWindow(icon);
+        if (window is null) return;
+        EventHandler handler = (_, _) => Update(icon);
+        window.StateChanged += handler;
+        icon.SetValue(HostWindowProperty, window);
+        icon.SetValue(HostHandlerProperty, handler);
+    }
+
+    private static void DetachHostWindow(FrameworkElement icon)
+    {
+        if (icon.GetValue(HostWindowProperty) is Window window && icon.GetValue(HostHandlerProperty) is EventHandler handler)
+            window.StateChanged -= handler;
+        icon.ClearValue(HostWindowProperty);
+        icon.ClearValue(HostHandlerProperty);
+    }
+
+    private static void OnStateChanged(object sender, DependencyPropertyChangedEventArgs args) => Update((FrameworkElement)sender);
+    private static void OnLoadedChanged(object sender, RoutedEventArgs args)
     {
         var icon = (FrameworkElement)sender;
-        if (icon.IsVisible) Start(icon);
+        AttachHostWindow(icon);
+        Update(icon);
+    }
+    private static void OnUnloadedChanged(object sender, RoutedEventArgs args)
+    {
+        var icon = (FrameworkElement)sender;
+        DetachHostWindow(icon);
+        Stop(icon);
+    }
+
+    private static void Update(FrameworkElement icon)
+    {
+        var window = icon.GetValue(HostWindowProperty) as Window ?? Window.GetWindow(icon);
+        var drawable = GetIsActive(icon) && icon.IsVisible && (window is null || window.IsVisible && window.WindowState != WindowState.Minimized);
+        if (drawable) Start(icon);
         else Stop(icon);
     }
 
     private static void Start(FrameworkElement icon)
     {
+        if (icon.RenderTransform is RotateTransform existing && existing.HasAnimatedProperties) return;
         icon.RenderTransformOrigin = new Point(0.5, 0.5);
         var rotation = new RotateTransform();
         icon.RenderTransform = rotation;

@@ -156,8 +156,10 @@ internal sealed partial class StartupProfileWindow
             if (dialog.ShowDialog(this) != true) return;
             try
             {
-                picture = ControllerWindow.DecodeProfileImage(dialog.FileName);
-                animatedPicture = ControllerWindow.AnimatedAvatarFile(dialog.FileName);
+                var cropped = AvatarCropDialog.Show(this, dialog.FileName);
+                if (cropped is null) return;
+                picture = cropped.PreviewBitmap;
+                animatedPicture = cropped.CroppedGifPath;
                 avatarRequest++;
                 avatarLoading = false;
                 ShowPicture(picture, animatedPicture);
@@ -330,7 +332,7 @@ internal sealed partial class StartupProfileWindow
             async Task<(string? Still, string? Gif)> DownloadSteamAsync(SteamAvatarItem item)
             {
                 var still = await steam.DownloadAsync(item, animated: false, avatarToken);
-                var gif = item.Animated && item.SmallImage is { } small && small.EndsWith(".gif", StringComparison.Ordinal)
+                var gif = item.Animated && item.GifFile is not null
                     ? await steam.DownloadAsync(item, animated: true, avatarToken) : null;
                 return (still, gif);
             }

@@ -142,7 +142,7 @@ public sealed partial class ControllerWindow
         }
         if (item.IsTracked)
         {
-            var tracked = StoreBadge(LocalizationService.Translate("En seguimiento"), subdued: true);
+            var tracked = StoreBadge(LocalizationService.TranslateKey("OfferWishlistTitle"), subdued: true);
             tracked.VerticalAlignment = VerticalAlignment.Center;
             tracked.Margin = new Thickness(7, 0, 0, 5);
             priceLine.Children.Add(tracked);

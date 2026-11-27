@@ -216,9 +216,10 @@ public sealed partial class ControllerWindow
 
     private void UpdateHomeScreenshotShimmers()
     {
+        var windowDrawable = !_closed && IsVisible && IsActive && WindowState != WindowState.Minimized;
         foreach (var shimmer in _homeScreenshotShimmers)
         {
-            var visible = MotionEnabled && shimmer.Card.IsLoaded && shimmer.Card.IsVisible
+            var visible = windowDrawable && MotionEnabled && shimmer.Card.IsLoaded && shimmer.Card.IsVisible
                 && _homeScreenshots.Visibility == Visibility.Visible && _homeScreenshots.ActualWidth > 0
                 && IsHomeScreenshotInViewport(shimmer.Card);
             if (visible && !shimmer.IsAnimating)
@@ -464,7 +465,7 @@ public sealed partial class ControllerWindow
                 {
                     Width = HomeScreenshotCardWidth, Height = HomeScreenshotCardHeight, Margin = new Thickness(0, 0, 16, 0),
                     CornerRadius = new CornerRadius(4), ClipToBounds = true,
-                    Focusable = true, Child = image
+                    Focusable = true, FocusVisualStyle = null, Child = image
                 };
                 KeyboardNavigation.SetIsTabStop(card, true);
                 var description = entry.Link.Provider + " · " + _homePreviewGame?.Title;

@@ -224,10 +224,29 @@ public sealed partial class ControllerWindow
         else Go("Navegador");
     }
 
+    private static bool IsDefaultGoogleHomeUrl(string? rawUrl)
+    {
+        if (!TryNormalizeBrowserUri(rawUrl, out var uri)) return false;
+        var host = uri.Host;
+        var path = uri.AbsolutePath;
+        if (host.Equals("consent.google.com", StringComparison.OrdinalIgnoreCase)) return true;
+        var isGoogleHomeHost =
+            host.Equals("www.google.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("google.com", StringComparison.OrdinalIgnoreCase)
+            || (host.StartsWith("www.google.", StringComparison.OrdinalIgnoreCase) && host.Length <= 20);
+        return isGoogleHomeHost && (string.IsNullOrEmpty(path) || path == "/");
+    }
+
     private async Task OpenPendingBrowserAddressAsync()
     {
         if (_browserPendingUri is not { } address || !_browserReady) return;
         _browserPendingUri = null;
+        if (_browserTabs.Count == 1 && IsDefaultGoogleHomeUrl(_browserTabs[0].Url))
+        {
+            SelectBrowserTab(_browserTabs[0]);
+            NavigateBrowserUri(address);
+            return;
+        }
         await CreateBrowserTabAsync(address, activate: true);
     }
 
@@ -279,7 +298,35 @@ public sealed partial class ControllerWindow
         if (!_browserSessionLoaded) await LoadBrowserSessionAsync(generation);
         if (generation != _browserInitializationGeneration || _closed) return;
         _browserInitializationStage = "inicializar la pestaña activa";
-        if (_browserTabs.Count == 0) await CreateBrowserTabAsync(null, true, generation);
+        if (_browserPendingUri is { } pendingUri)
+        {
+            if (_browserTabs.Count == 0)
+            {
+                await CreateBrowserTabAsync(pendingUri, true, generation);
+            }
+            else if (_browserTabs.Count == 1 && IsDefaultGoogleHomeUrl(_browserTabs[0].Url))
+            {
+                var homeTab = _browserTabs[0];
+                homeTab.Url = pendingUri.AbsoluteUri;
+                SelectBrowserTab(homeTab);
+                if (!homeTab.IsInitialized)
+                {
+                    homeTab.IsLoading = true;
+                    UpdateBrowserStatus();
+                    await InitializeBrowserTabAsync(homeTab, generation);
+                }
+                else
+                {
+                    homeTab.View.CoreWebView2?.Navigate(homeTab.Url);
+                }
+            }
+            else
+            {
+                await CreateBrowserTabAsync(pendingUri, true, generation);
+            }
+            if (_browserPendingUri == pendingUri) _browserPendingUri = null;
+        }
+        else if (_browserTabs.Count == 0) await CreateBrowserTabAsync(null, true, generation);
         else if (_activeBrowserTab is { IsInitialized: false } tab)
         {
             tab.IsLoading = true;
@@ -979,6 +1026,7 @@ public sealed partial class ControllerWindow
             var screens = _navigationOrder.ToArray();
             var index = Array.IndexOf(screens, _screen); if (index < 0) index = Array.IndexOf(screens, "Navegador");
             var step = action == ControllerAction.Next ? 1 : -1;
+            PlayConsoleSound(Services.Media.UiSound.Section);
             GoInDirection(screens[(index + (step > 0 ? 1 : screens.Length - 1)) % screens.Length], step); return;
         }
         if (!_browserReady)

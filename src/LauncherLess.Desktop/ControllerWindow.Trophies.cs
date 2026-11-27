@@ -242,9 +242,39 @@ public sealed partial class ControllerWindow
         Line(string.IsNullOrWhiteSpace(achievement.Provider) ? gameTitle : gameTitle + " · " + achievement.Provider, 18, true);
         if (!string.IsNullOrWhiteSpace(achievement.Description))
             Line(achievement.Description, 21);
-        var gradeSummary = ConsoleTrophies.GradeSummary(achievement);
-        if (gradeSummary.Length > 0)
-            Line(gradeSummary, 19);
+        var grade = ConsoleTrophies.Grade(achievement);
+        var rarity = achievement.RarityPercent is >= 0 and <= 100
+            ? $"{achievement.RarityPercent.Value:0.#}%"
+            : "";
+        if (grade.Length > 0 || rarity.Length > 0)
+        {
+            var metaRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 12, 0, 0),
+                Tag = "trophy-grade-row"
+            };
+            if (grade.Length > 0)
+            {
+                var icon = ControllerIcons.Create("Logros", 20);
+                icon.Stroke = TrophyBrush(grade);
+                icon.VerticalAlignment = VerticalAlignment.Center;
+                icon.Tag = "trophy-grade-icon:" + grade;
+                AutomationProperties.SetName(icon, ConsoleTrophies.GradeLabel(grade));
+                metaRow.Children.Add(icon);
+            }
+            if (rarity.Length > 0)
+            {
+                var rarityText = RawText(rarity, 19);
+                rarityText.VerticalAlignment = VerticalAlignment.Center;
+                if (grade.Length > 0) rarityText.Margin = new Thickness(8, 0, 0, 0);
+                metaRow.Children.Add(rarityText);
+            }
+            AutomationProperties.SetName(metaRow, ConsoleTrophies.GradeSummary(achievement));
+            content.Children.Add(metaRow);
+        }
         if (achievement.IsUnlocked && achievement.UnlockedAtUtc is { } date)
             Line(LocalizationService.Translate("Conseguido") + " " + date.ToLocalTime().ToString("g", CultureInfo.CurrentCulture), 18, true);
         else if (!string.IsNullOrWhiteSpace(achievement.StateLabel))

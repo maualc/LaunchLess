@@ -4392,9 +4392,9 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="ActivityStoreTime" xml:space="preserve"><value>Tiempo informado por tiendas</value></data>
   <data name="ActivityTrackedSessions" xml:space="preserve"><value>{0} sesiones locales</value></data>
   <data name="ActivityLastSession" xml:space="preserve"><value>Última sesión local: {0}</value></data>
-  <data name="SurpriseInstalled" xml:space="preserve"><value>Sorpréndeme: instalados</value></data>
-  <data name="SurpriseNoLocalSession" xml:space="preserve"><value>Sorpréndeme: sin sesión local</value></data>
-  <data name="SurpriseLibrary" xml:space="preserve"><value>Sorpréndeme: toda la biblioteca</value></data>
+  <data name="SurpriseInstalled" xml:space="preserve"><value>Instalados</value></data>
+  <data name="SurpriseNoLocalSession" xml:space="preserve"><value>Sin sesión local</value></data>
+  <data name="SurpriseLibrary" xml:space="preserve"><value>Toda la biblioteca</value></data>
   <data name="SurpriseEmpty" xml:space="preserve"><value>No hay juegos que coincidan con el alcance actual de Sorpréndeme.</value></data>
   <data name="ActivityResumeDays30" xml:space="preserve"><value>30 días</value></data>
   <data name="ActivityResumeDays60" xml:space="preserve"><value>60 días</value></data>
@@ -5530,4 +5530,10 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="GameOverlayHintKeyboard" xml:space="preserve"><value>Teclado</value></data>
   <data name="GameOverlayHintCloseKeyboard" xml:space="preserve"><value>Cerrar teclado</value></data>
   <data name="GameOverlayHintType" xml:space="preserve"><value>Escribir</value></data>
+  <data name="AvatarCropReset" xml:space="preserve"><value>Restablecer</value></data>
+  <data name="AvatarCropConsoleInstruction" xml:space="preserve"><value>Mueve con los botones de dirección o arrastra · Haz zoom con la barra o la rueda</value></data>
+  <data name="OffersRefreshingProgress" xml:space="preserve"><value>Actualizando ({0}/{1}) · {2:N0} ofertas</value></data>
+  <data name="OffersRefreshingSources" xml:space="preserve"><value>Actualizando ({0}/{1})…</value></data>
+  <data name="OffersRefreshingGeneric" xml:space="preserve"><value>Actualizando ofertas…</value></data>
+  <data name="DownloadsQueueAction" xml:space="preserve"><value>Descargar o actualizar</value></data>
 </root>

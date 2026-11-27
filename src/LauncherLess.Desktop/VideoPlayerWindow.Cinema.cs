@@ -158,39 +158,95 @@ public sealed partial class VideoPlayerWindow
         Grid.SetRow(_seek, 1);
         bottom.Children.Add(_seek);
 
-        var controls = new Grid { Margin = new Thickness(0, 4, 0, 0) };
+        var controls = new Grid { Margin = new Thickness(0, 6, 0, 0) };
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var transport = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+
+        if (_consoleMode)
+        {
+            var backHint = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false,
+                Tag = "cinema-hint:back"
+            };
+            var backBadge = CinemaKeyBadge("B");
+            backBadge.Margin = new Thickness(0, 0, 8, 0);
+            backHint.Children.Add(backBadge);
+            backHint.Children.Add(new TextBlock
+            {
+                Text = LocalizationService.Translate("Volver"),
+                Foreground = Brushes.White,
+                FontSize = 15,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            Grid.SetColumn(backHint, 0);
+            controls.Children.Add(backHint);
+        }
+
+        var transport = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
         StyleIcon(_previous, iconStyle, 52, CreateCinemaIcon(28, 2, ("M6.5,5.5 V18.5", false), ("M18,5.5 V18.5 L8,12 Z", true)));
         StyleIcon(_seekBack, iconStyle, 56, SkipIcon(forward: false));
         StyleIcon(_playPause, iconStyle, 64, null);
         StyleIcon(_seekForward, iconStyle, 56, SkipIcon(forward: true));
         StyleIcon(_next, iconStyle, 52, CreateCinemaIcon(28, 2, ("M17.5,5.5 V18.5", false), ("M6,5.5 V18.5 L16,12 Z", true)));
-        foreach (var button in new[] { _previous, _seekBack, _playPause, _seekForward, _next }) { button.Margin = new Thickness(6, 0, 6, 0); transport.Children.Add(button); }
+        foreach (var (button, hint, pill) in new (Button, string, bool)[]
+        {
+            (_previous, "LB", true),
+            (_seekBack, "◀", false),
+            (_playPause, "A", false),
+            (_seekForward, "▶", false),
+            (_next, "RB", true)
+        })
+        {
+            var slot = new StackPanel { Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+            button.HorizontalAlignment = HorizontalAlignment.Center;
+            slot.Children.Add(button);
+            if (_consoleMode) slot.Children.Add(CinemaKeyBadge(hint, pill));
+            transport.Children.Add(slot);
+        }
         Grid.SetColumn(transport, 1);
         controls.Children.Add(transport);
 
-        var side = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        var side = new Grid { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        side.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        side.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        side.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        if (_consoleMode) side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         StyleIcon(_mute, iconStyle, 48, null);
+        _mute.HorizontalAlignment = HorizontalAlignment.Center;
+        _mute.VerticalAlignment = VerticalAlignment.Center;
         _volume.Style = barStyle;
         _volume.Width = 120;
+        _volume.VerticalAlignment = VerticalAlignment.Center;
         _volume.Margin = new Thickness(2, 0, 14, 0);
         StyleIcon(_fullscreen, iconStyle, 48, null);
+        _fullscreen.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetRow(_mute, 0); Grid.SetColumn(_mute, 0);
+        Grid.SetRow(_volume, 0); Grid.SetColumn(_volume, 1);
+        Grid.SetRow(_fullscreen, 0); Grid.SetColumn(_fullscreen, 2);
         side.Children.Add(_mute);
         side.Children.Add(_volume);
         side.Children.Add(_fullscreen);
+        if (_consoleMode)
+        {
+            var volumeBadge = CinemaKeyBadge("▲▼", pill: true);
+            Grid.SetRow(volumeBadge, 1);
+            Grid.SetColumn(volumeBadge, 0);
+            side.Children.Add(volumeBadge);
+        }
         Grid.SetColumn(side, 2);
         controls.Children.Add(side);
         Grid.SetRow(controls, 2);
         bottom.Children.Add(controls);
 
         _controllerHint.Text = T("A: play or pause · B: close · Left/Right: seek · LB/RB: change clip");
-        _controllerHint.Foreground = Brushes.White;
-        _controllerHint.Opacity = .6;
-        _controllerHint.Visibility = _consoleMode ? Visibility.Visible : Visibility.Collapsed;
-        _controllerHint.Margin = new Thickness(0, 2, 0, 0);
+        _controllerHint.Visibility = Visibility.Collapsed;
         Grid.SetRow(_controllerHint, 3);
         bottom.Children.Add(_controllerHint);
         _chrome.Children.Add(bottom);
@@ -211,6 +267,28 @@ public sealed partial class VideoPlayerWindow
         _chromeTimer.Start();
         return root;
     }
+
+    private static Border CinemaKeyBadge(string glyph, bool pill = false) => new()
+    {
+        Background = Brushes.White,
+        CornerRadius = new CornerRadius(11),
+        MinWidth = pill ? 30 : 22,
+        Height = 22,
+        Padding = pill ? new Thickness(7, 0, 7, 0) : new Thickness(0),
+        HorizontalAlignment = HorizontalAlignment.Center,
+        Margin = new Thickness(0, 4, 0, 0),
+        IsHitTestVisible = false,
+        Tag = "cinema-hint:" + glyph,
+        Child = new TextBlock
+        {
+            Text = glyph,
+            Foreground = new SolidColorBrush(Color.FromRgb(20, 20, 24)),
+            FontSize = pill ? 11 : 12,
+            FontWeight = FontWeights.Bold,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        }
+    };
 
     private void UpdateCinemaFrame()
     {

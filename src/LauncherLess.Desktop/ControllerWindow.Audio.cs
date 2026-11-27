@@ -122,7 +122,9 @@ public sealed partial class ControllerWindow
         DependencyProperty.RegisterAttached("ClickSound", typeof(UiSound?), typeof(ControllerWindow), new PropertyMetadata(null));
     // A back button whose action is Back() would otherwise sound twice for one press.
     private static readonly TimeSpan BackSoundRepeatWindow = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan SectionSoundRepeatWindow = TimeSpan.FromMilliseconds(150);
     private long _lastBackSound;
+    private long _lastSectionSound;
 
     private static void SetClickSound(DependencyObject button, UiSound sound) => button.SetValue(ClickSoundProperty, sound);
 
@@ -132,6 +134,16 @@ public sealed partial class ControllerWindow
         {
             if (_lastBackSound != 0 && Stopwatch.GetElapsedTime(_lastBackSound) < BackSoundRepeatWindow) return;
             _lastBackSound = Stopwatch.GetTimestamp();
+        }
+        else if (sound == UiSound.Section)
+        {
+            _lastDirectionalInput = 0;
+            _lastSectionSound = Stopwatch.GetTimestamp();
+        }
+        else if (sound == UiSound.Confirm && _lastSectionSound != 0
+            && Stopwatch.GetElapsedTime(_lastSectionSound) < SectionSoundRepeatWindow)
+        {
+            return;
         }
         _vm.Audio.PlayUiSound(sound);
     }

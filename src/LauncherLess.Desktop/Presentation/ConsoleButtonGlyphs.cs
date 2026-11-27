@@ -134,10 +134,18 @@ internal static class ConsoleButtonGlyphs
     {
         if (control == ConsoleControl.Confirm)
         {
-            var body = new Grid { Width = size, Height = size };
-            body.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse(MouseLeftButton), Fill = Brushes.White, Stretch = Stretch.Uniform, Margin = new Thickness(size * .12) });
-            body.Children.Add(Symbol(MouseBody, size));
-            return body;
+            var canvas = new Canvas { Width = 24, Height = 24 };
+            canvas.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse(MouseLeftButton), Fill = Brushes.White });
+            canvas.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse(MouseBody),
+                Stroke = Brushes.White,
+                StrokeThickness = 1.8,
+                StrokeLineJoin = PenLineJoin.Round,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round
+            });
+            return new Viewbox { Width = size, Height = size, Stretch = Stretch.Uniform, Child = canvas };
         }
         if (control == ConsoleControl.RightStick)
         {

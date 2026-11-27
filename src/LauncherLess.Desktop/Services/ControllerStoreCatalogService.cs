@@ -30,7 +30,8 @@ public sealed class ControllerStoreCatalogService(OfferEditorialSelector editori
     {
         var known = source.GroupBy(item => item.OfferKey, StringComparer.OrdinalIgnoreCase).Select(group => group.First())
             .Where(item => !item.Offer.Store.Equals("Fanatical", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(item.Offer.ActivationPlatform, "Fanatical", StringComparison.OrdinalIgnoreCase))
+                && !string.Equals(item.Offer.ActivationPlatform, "Fanatical", StringComparison.OrdinalIgnoreCase)
+                && !OfferDiscountPolicy.IsArtificiallyInflatedDiscount(item.Offer))
             .ToArray();
         var valid = known.Where(item => item.Offer.GetPromotionState(nowUtc) is not (OfferPromotionState.Ended or OfferPromotionState.Upcoming)).ToArray();
         // what has not started yet is not offered anywhere else: it only fills the Coming soon shelf, the soonest first
@@ -195,7 +196,8 @@ public sealed class ControllerStoreCatalogService(OfferEditorialSelector editori
     private static bool IsDiscount(ControllerStoreItem item) => item.Offer.Kind == GameOfferKind.Discount
         && item.Offer.ProductKind == OfferProductKind.Game
         && item.Offer.DiscountPercent is > 0
-        && item.Offer.CurrentPrice is { Amount: > 0 };
+        && item.Offer.CurrentPrice is { Amount: > 0 }
+        && !OfferDiscountPolicy.IsArtificiallyInflatedDiscount(item.Offer);
 
     private static ControllerStoreItem ChooseBestDiscount(IEnumerable<ControllerStoreItem> source)
     {

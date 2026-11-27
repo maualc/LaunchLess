@@ -49,6 +49,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private readonly Brush _whiteDot = Solid(Color.FromRgb(242, 242, 242));
     private readonly Brush _vignette = Vignette();
     private bool _playbackEnabled, _disposed;
+    private Window? _hostWindow;
     private string _styleId = DefaultStyle;
     private string _drawStyle = DefaultStyle;
     private double _particleDensity = 1;
@@ -58,6 +59,9 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private static BitmapSource[]? _starDots, _starHalos, _starFlares;
     private readonly Dictionary<string, BitmapSource> _waveBackdrops = new(StringComparer.Ordinal);
     private BitmapSource? _waveVignette;
+
+    public bool PauseWhenWindowInactive { get; set; } = true;
+    internal bool IsAnimatingForTesting => _renderingSubscribed;
 
     public string StyleId
     {
@@ -88,8 +92,8 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         ClipToBounds = true;
         AddVisualChild(_frame);
         IsVisibleChanged += (_, _) => UpdatePlayback();
-        Loaded += (_, _) => UpdatePlayback();
-        Unloaded += (_, _) => StopPlayback();
+        Loaded += (_, _) => { AttachHostWindow(); UpdatePlayback(); };
+        Unloaded += (_, _) => { DetachHostWindow(); StopPlayback(); };
     }
 
     public void SetPlaybackEnabled(bool enabled)
@@ -99,12 +103,46 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         UpdatePlayback();
     }
 
+    private void AttachHostWindow()
+    {
+        var window = Window.GetWindow(this);
+        if (ReferenceEquals(_hostWindow, window)) return;
+        DetachHostWindow();
+        if (window is null) return;
+        _hostWindow = window;
+        window.Activated += HostWindow_ActivityChanged;
+        window.Deactivated += HostWindow_ActivityChanged;
+        window.StateChanged += HostWindow_ActivityChanged;
+        window.IsVisibleChanged += HostWindow_VisibilityChanged;
+    }
+
+    private void DetachHostWindow()
+    {
+        if (_hostWindow is not { } window) return;
+        window.Activated -= HostWindow_ActivityChanged;
+        window.Deactivated -= HostWindow_ActivityChanged;
+        window.StateChanged -= HostWindow_ActivityChanged;
+        window.IsVisibleChanged -= HostWindow_VisibilityChanged;
+        _hostWindow = null;
+    }
+
+    private void HostWindow_ActivityChanged(object? sender, EventArgs e) => UpdatePlayback();
+    private void HostWindow_VisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdatePlayback();
+
+    private bool IsHostWindowDrawable()
+    {
+        var window = _hostWindow ?? Window.GetWindow(this);
+        if (window is null) return true;
+        if (!window.IsVisible || window.WindowState == WindowState.Minimized) return false;
+        return !PauseWhenWindowInactive || window.IsActive;
+    }
+
     private void UpdatePlayback()
     {
         if (_disposed) return;
         // a picture does not move, so it is drawn once (including when ThemeDefaultStyle resolves to a wallpaper)
         var resolved = ResolveStyle(_styleId, TryFindResource(ThemeStyleResourceKey) as string);
-        if (_playbackEnabled && IsVisible && IsLoaded && !ConsoleWallpapers.IsWallpaperStyle(resolved))
+        if (_playbackEnabled && IsVisible && IsLoaded && IsHostWindowDrawable() && !ConsoleWallpapers.IsWallpaperStyle(resolved))
         {
             _clock.Start();
             if (!_renderingSubscribed)
@@ -438,5 +476,5 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         Brush Dot, Color MeteorColor, double AtmosphereOpacity, int RibbonParticleThreshold, double RibbonParticleOpacity, bool FluidMotion);
     private readonly record struct Particle(double X, double Y, double Phase, double Radius, double Alpha, int Frequency, bool Bright);
 
-    public void Dispose() { if (_disposed) return; _disposed = true; StopPlayback(); }
+    public void Dispose() { if (_disposed) return; _disposed = true; DetachHostWindow(); StopPlayback(); }
 }

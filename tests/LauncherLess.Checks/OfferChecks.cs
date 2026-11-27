@@ -171,7 +171,14 @@ internal static partial class Program
             await catalog.InitializeAsync();
             Check(await catalog.HasMissingStoreSourceCacheAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble"])),
                 "La caché antigua detecta fuentes de tienda nuevas que aún debe cargar");
+            var progressEvents = new List<OfferRefreshProgress>();
+            catalog.RefreshProgressChanged += progressEvents.Add;
             var initialFeed = await catalog.RefreshAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble"]));
+            Check(progressEvents.Count >= 2
+                && progressEvents[0] is { CompletedSources: 0, TotalSources: > 0 }
+                && progressEvents[^1].CompletedSources == progressEvents[^1].TotalSources
+                && progressEvents[^1].LoadedOffers == 1,
+                "La actualización del catálogo informa el progreso de fuentes completadas y ofertas cargadas");
             Check(initialFeed.SuccessfulProviders == 6 && !initialFeed.HadFailures && initialFeed.Feed.Offers.Single().Title == "Free Sample",
                 "El catálogo carga automáticamente las fuentes ausentes sin exigir la clave de ITAD");
             Check(initialFeed.Feed.SourceFetchedAtUtc?.ContainsKey("GamerPower") == true,
@@ -344,6 +351,20 @@ internal static partial class Program
             [lowDiscount, expired, upcoming, noCurrentPrice, noOriginalPrice, invalidUrl, dlc, extra], null, now);
         Check(invalidOnly.Featured.Count == 0 && invalidOnly.PopularDiscounts.Count == 1 && invalidOnly.PopularDiscounts[0].OfferId == "low-discount",
             "El carrusel filtra el mínimo del 20 %, vencidas, futuras, precios inválidos, enlaces no seguros y contenido adicional");
+
+        var inflatedA = EditorialDiscount("Archaeology - Post-Apocalypse", 99, now, provider: "SteamStore", offerId: "app:90001", steamAppId: "90001",
+            store: "Steam", currentPrice: new OfferMoney(388, "EUR", 2), originalPrice: new OfferMoney(77996, "EUR", 2));
+        var inflatedB = EditorialDiscount("Bicycle Challenge - Wastelands", 99, now, provider: "SteamStore", offerId: "app:90002", steamAppId: "90002",
+            store: "Steam", currentPrice: new OfferMoney(390, "EUR", 2), originalPrice: new OfferMoney(38998, "EUR", 2));
+        var inflatedTier = EditorialDiscount("Shovelware 195", 95, now, provider: "SteamStore", offerId: "app:90003", steamAppId: "90003",
+            store: "Steam", currentPrice: new OfferMoney(975, "EUR", 2), originalPrice: new OfferMoney(19499, "EUR", 2));
+        var legitSteep = EditorialDiscount("Legit Classic", 95, now, provider: "SteamStore", offerId: "app:90004", steamAppId: "90004",
+            store: "Steam", currentPrice: new OfferMoney(299, "EUR", 2), originalPrice: new OfferMoney(5999, "EUR", 2));
+        var legitUltimate = EditorialDiscount("Legit Ultimate", 90, now, provider: "SteamStore", offerId: "app:90005", steamAppId: "90005",
+            store: "Steam", currentPrice: new OfferMoney(1199, "EUR", 2), originalPrice: new OfferMoney(11999, "EUR", 2));
+        var inflatedFiltered = selector.Select([inflatedA, inflatedB, inflatedTier, legitSteep, legitUltimate], null, now);
+        Check(inflatedFiltered.HighestDiscounts.Select(offer => offer.OfferId).SequenceEqual(["app:90004", "app:90005"]),
+            "Los descuentos con precios base inflados artificialmente (95-99%) se excluyen de Descuentos destacados sin afectar a rebajas legítimas");
 
         var freshHero = EditorialDiscount("Very Famous", 20, now, provider: "SteamStore", offerId: "fresh", steamAppId: "100");
         var staleHero = EditorialDiscount("Less Famous", 80, now, provider: "GogCatalog", offerId: "stale", steamAppId: "200");
@@ -540,10 +561,15 @@ internal static partial class Program
             BannerItem(EditorialDiscount("Zero Price", 100, now, offerId: "zero", currentPrice: new OfferMoney(0, "EUR", 2)), "zero", ControllerSupport.Unknown),
             BannerItem(EditorialDiscount("DLC", 100, now, offerId: "dlc", productKind: OfferProductKind.Dlc), "dlc", ControllerSupport.Unknown),
             BannerItem(EditorialDiscount("Expired", 100, now, offerId: "expired", end: now.AddSeconds(-1)), "expired", ControllerSupport.Unknown),
+            BannerItem(EditorialDiscount("Inflated 99", 99, now, provider: "SteamStore", offerId: "app:99999", steamAppId: "99999",
+                store: "Steam", currentPrice: new OfferMoney(147, "EUR", 2), originalPrice: new OfferMoney(58497, "EUR", 2)), "inflated-99", ControllerSupport.Unknown),
             BannerItem(EditorialGiveaway("Free Game", now, "free", end: now.AddDays(1)), "free", ControllerSupport.Unknown)
         };
-        Check(service.SelectBestBannerDiscount(service.Create(invalid, null, false, false, "fixture", now), new()) is null,
-            "El banner no muestra regalos, contenido adicional, ofertas caducadas ni precios cero como descuentos");
+        var invalidSnapshot = service.Create(invalid, null, false, false, "fixture", now);
+        Check(service.SelectBestBannerDiscount(invalidSnapshot, new()) is null
+            && invalidSnapshot.Discounts.Count == 0
+            && !invalidSnapshot.All.Any(item => item.Offer.OfferId == "app:99999"),
+            "El banner y los descuentos destacados excluyen regalos, contenido adicional, ofertas caducadas, precios cero y precios inflados artificialmente");
 
         // Coming soon: what has not started yet leaves the catalogue and fills its own shelf, the soonest first
         var soonLater = EditorialGiveaway("Later Free", now, "later", end: now.AddDays(20)) with { StartsAtUtc = now.AddDays(10) };

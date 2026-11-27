@@ -217,7 +217,7 @@ public sealed partial class LibraryStore
             .OrderByDescending(row => row.Unlocked)
             .ThenByDescending(row => (double)row.Unlocked / Math.Max(1, row.Total))
             .ThenByDescending(row => row.LastUnlocked ?? DateTimeOffset.MinValue)
-            .Take(6)
+            .Take(7)
             .ToArray();
 
         var closestRaw = perGame
@@ -225,14 +225,14 @@ public sealed partial class LibraryStore
             .OrderByDescending(row => (double)row.Unlocked / Math.Max(1, row.Total))
             .ThenByDescending(row => row.Unlocked)
             .ThenByDescending(row => row.LastUnlocked ?? DateTimeOffset.MinValue)
-            .Take(6)
+            .Take(7)
             .ToArray();
 
         var completedRaw = perGame
             .Where(row => row.Total > 0 && row.Unlocked >= row.Total)
             .OrderByDescending(row => row.Total)
             .ThenByDescending(row => row.LastUnlocked ?? DateTimeOffset.MinValue)
-            .Take(6)
+            .Take(7)
             .ToArray();
 
         var neededIds = topRaw.Select(r => r.GameId)

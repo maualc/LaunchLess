@@ -130,7 +130,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _steamCredentials = steamCredentials;
         _steamWebSessions = new SteamWebSessionStore(store);
         _offersService = offersCatalogService;
-        if (_offersService is not null) _offersService.FeedUpdated += ForwardOffersFeedUpdate;
+        if (_offersService is not null)
+        {
+            _offersService.FeedUpdated += ForwardOffersFeedUpdate;
+            _offersService.RefreshProgressChanged += ForwardOffersRefreshProgress;
+        }
         SidebarGames = CollectionViewSource.GetDefaultView(Games);
         SidebarGames.SortDescriptions.Add(new SortDescription(nameof(Game.IsFavorite), ListSortDirection.Descending));
         SidebarGames.SortDescriptions.Add(new SortDescription(nameof(Game.Title), ListSortDirection.Ascending));
@@ -186,6 +190,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public event Action<string>? CoverSizeChanged;
     public event Action<string>? DensityChanged;
     public event Action<OfferFeedSnapshot>? OffersFeedUpdated;
+    public event Action<OfferRefreshProgress>? OffersRefreshProgressChanged;
     public event EventHandler? GameLaunchStarting;
     public event EventHandler<ActionWarningEventArgs>? ActionWarningRequested;
     public GameLaunchService GameLauncher => _launcher;
@@ -229,6 +234,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private void Audio_GameLaunchStarting(object? sender, EventArgs e) => Audio.BeginGameLaunch();
 
     private void ForwardOffersFeedUpdate(OfferFeedSnapshot feed) => OffersFeedUpdated?.Invoke(feed);
+    private void ForwardOffersRefreshProgress(OfferRefreshProgress progress) => OffersRefreshProgressChanged?.Invoke(progress);
 
     public ObservableCollection<Game> Games { get; } = new ResettableObservableCollection<Game>();
     public ObservableCollection<LibraryGridRow> GalleryRows { get; } = new ResettableObservableCollection<LibraryGridRow>();
@@ -2279,6 +2285,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (_offersService is not null)
         {
             _offersService.FeedUpdated -= ForwardOffersFeedUpdate;
+            _offersService.RefreshProgressChanged -= ForwardOffersRefreshProgress;
             _offersService.Dispose();
         }
     }

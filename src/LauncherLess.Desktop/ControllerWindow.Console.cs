@@ -186,6 +186,7 @@ public sealed partial class ControllerWindow
         Activated += (_, _) =>
         {
             UpdateAmbientBackground();
+            UpdateHomeScreenshotShimmers();
             UpdateControllerBrowserActivity();
             ScheduleConsoleFocusUpdate();
         };
@@ -194,10 +195,11 @@ public sealed partial class ControllerWindow
             _retainedHomeCoverFocus = _modal is null && _screen == "Inicio" && _detail is null
                 && _focusTarget is Button cover && _homeRailItems.Contains(cover) ? cover : null;
             UpdateAmbientBackground();
+            UpdateHomeScreenshotShimmers();
             UpdateControllerBrowserActivity();
             ScheduleConsoleFocusUpdate();
         };
-        StateChanged += (_, _) => { UpdateAmbientBackground(); UpdateControllerBrowserActivity(); };
+        StateChanged += (_, _) => { UpdateAmbientBackground(); UpdateHomeScreenshotShimmers(); UpdateControllerBrowserActivity(); };
     }
 
     private void UpdateAmbientBackground()
@@ -399,7 +401,11 @@ public sealed partial class ControllerWindow
             outlineTarget = Descendants(target).OfType<FrameworkElement>()
                 .FirstOrDefault(element => Equals(element.Tag, "console-profile-avatar")) ?? target;
         var rect = outlineTarget.TransformToAncestor(_root).TransformBounds(new Rect(outlineTarget.RenderSize));
-        rect.Inflate(3, 3);
+        var isHomeRail = _screen == "Inicio" && _detail is null && target is Button rail && _homeRailItems.Contains(rail);
+        var inflate = isHomeRail && _accessibilitySettings.FocusStyle != ConsoleFocusStyle.Background
+            ? (_accessibilitySettings.StrongFocus ? 7d : 3d)
+            : 3d;
+        rect.Inflate(inflate, inflate);
         return rect;
     }
 
@@ -432,6 +438,12 @@ public sealed partial class ControllerWindow
         var snapFocusSize = IsSelectorPopupFocus(target) || ReferenceEquals(target, _focusSizeSnapTarget);
         if (ReferenceEquals(target, _focusSizeSnapTarget)) _focusSizeSnapTarget = null;
         var rect = GetConsoleFocusBounds(target);
+        var isHomeRailItem = _screen == "Inicio" && _detail is null && target is Button railItem && _homeRailItems.Contains(railItem);
+        if (_accessibilitySettings.FocusStyle != ConsoleFocusStyle.Background)
+        {
+            var baseThickness = _accessibilitySettings.StrongFocus ? 4d : 2d;
+            _consoleFocus.BorderThickness = new Thickness(isHomeRailItem ? baseThickness * 2.1 : baseThickness);
+        }
         _consoleFocus.CornerRadius = (string.Equals(target.Tag as string, "console-home-favorite", StringComparison.Ordinal)
             || target.Tag is "store:detail:external" or "store:detail:track"
             || target.Tag is string profileActionTag && (profileActionTag.StartsWith("console-profile-action:", StringComparison.Ordinal)
@@ -513,24 +525,27 @@ public sealed partial class ControllerWindow
         return visibleBounds;
     }
 
-    private void AnimateHomeCoverSelection(Button? selected)
+    private void AnimateHomeCoverSelection(Button? selected, bool instant = false)
     {
         if (selected is null)
         {
             StopHomeCoverFocusFollow();
             StopHomeCoverScrollAnimation();
         }
-        else BeginHomeCoverFocusFollow();
+        else if (!instant) BeginHomeCoverFocusFollow();
         var selectedIndex = selected is null ? -1 : _homeRailItems.IndexOf(selected);
         var zoomSelected = _accessibilitySettings.FocusCoverZoom ? selected : null;
-        var extraWidth = zoomSelected?.ActualWidth * (HomeCoverSelectionScale - 1) ?? 0;
+        var extraWidth = zoomSelected is not null
+            ? (zoomSelected.ActualWidth > 0 ? zoomSelected.ActualWidth : double.IsFinite(zoomSelected.Width) ? zoomSelected.Width : 0) * (HomeCoverSelectionScale - 1)
+            : 0;
         var anchor = selected?.RenderTransformOrigin.X ?? 0;
         for (var index = 0; index < _homeRailItems.Count; index++)
         {
             var isSelected = index == selectedIndex;
             var offset = selectedIndex < 0 || index == selectedIndex ? 0
                 : index < selectedIndex ? -extraWidth * anchor : extraWidth * (1 - anchor);
-            AnimateCover(_homeRailItems[index], zoomSelected is not null && isSelected ? HomeCoverSelectionScale : 1, offset, Math.Abs(index - (selectedIndex < 0 ? _homeRailItems.FindIndex(c => c.Tag is long id && id == _focusedGame) : selectedIndex)) <= 14 ? HomeCoverTransitionDurationMs : 0);
+            var duration = instant ? 0 : Math.Abs(index - (selectedIndex < 0 ? _homeRailItems.FindIndex(c => c.Tag is long id && id == _focusedGame) : selectedIndex)) <= 14 ? HomeCoverTransitionDurationMs : 0;
+            AnimateCover(_homeRailItems[index], zoomSelected is not null && isSelected ? HomeCoverSelectionScale : 1, offset, duration);
             AnimateHomeCoverDimmer(_homeRailItems[index], selectedIndex < 0 || isSelected ? 0 : HomeCoverDimOpacity);
         }
 

@@ -141,8 +141,9 @@ public partial class MainWindow
         CloseGameHoverPreview();
         AudioControlsPopup.IsOpen = false;
         StopDesktopMediaStageTrailer();
+        ClearDesktopDescription();
         InitializeGameReturnShortcut();
-        CloseGameLaunchStatusWindow();
+        CancelDesktopGameLaunchWatch();
         _storefrontView.ReleaseBrowserViews();
         _desktopBrowserView?.ReleaseBrowserViews();
         DesktopStorefrontHost.Children.Remove(_storefrontView);
@@ -156,12 +157,13 @@ public partial class MainWindow
         SkipConsoleProfileSelector = false;
         _controllerWindow.IsInGameOverlayOpen = () => _gameOverlay?.IsOverlayOpen == true;
         if (_store.Profiles is not null) _controllerWindow.SwitchProfileSessionAsync = SwitchProfileFromConsoleAsync;
-        _controllerWindow.IsVisibleChanged += (_, _) => UpdateFriendsActivity();
+        _controllerWindow.IsVisibleChanged += (_, _) => { UpdateFriendsActivity(); RefreshTrayMemory(); };
         _controllerWindow.StateChanged += (_, _) => UpdateFriendsActivity();
         _controllerWindow.Closed += async (_, _) =>
         {
             _controllerWindow = null;
             UpdateFriendsActivity();
+            RefreshTrayMemory();
             _storefrontView.SetControllerMode(false);
             DesktopStorefrontHost.Children.Add(_storefrontView);
             if (!StorefrontsTab.IsSelected) _storefrontView.ReleaseBrowserViews();

@@ -1,146 +1,186 @@
-# LauncherLess
+<!-- Hero banner GIF placeholder (uncomment once docs/readme/intro.gif is added)
+<p align="center">
+  <img src="docs/readme/intro.gif" alt="LauncherLess" width="100%">
+</p>
+-->
 
-LauncherLess is a Windows game library that brings games from storefronts, local folders, and emulators together in one place.
+<p align="center">
+  <img src="src/LauncherLess.Desktop/Assets/Brand/launcherless-logo.png" alt="LauncherLess logo" width="96">
+</p>
 
-## Development status
+<h1 align="center">LauncherLess</h1>
 
-Version `0.12.1` redesigns the install setup and Downloads screens, adds scheduled downloads and live activity metrics, and integrates an in-app uninstall confirmation. See [release notes](docs/RELEASE_NOTES_0.12.1.md).
+<p align="center">
+  <a href="https://github.com/maualc/LauncherLess/releases/latest"><img src="https://img.shields.io/github/v/release/maualc/LauncherLess?style=for-the-badge&amp;label=Latest%20release&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/maualc/LauncherLess?style=for-the-badge&amp;label=Code%20license&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="Code license: MIT"></a>
+  <a href="https://github.com/maualc/LauncherLess/releases"><img src="https://img.shields.io/github/downloads/maualc/LauncherLess/total?style=for-the-badge&amp;label=Total%20downloads&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="Total file downloads across currently available releases"></a>
+  <a href="https://github.com/maualc/LauncherLess/releases/latest"><img src="https://img.shields.io/github/downloads/maualc/LauncherLess/latest/total?style=for-the-badge&amp;label=Latest%20release%20downloads&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="File downloads from the latest version only"></a>
+</p>
 
-Version `0.12.0` adds local library integrations for Amazon Games, EA app, Ubisoft Connect and Rockstar Games, improves storefront browsing and library identity handling, and refines game metadata and Console controls. See [release notes](docs/RELEASE_NOTES_0.12.0.md).
+<p align="center">
+  <b>A native, local-first Windows game library with both Desktop and fullscreen Console modes.</b><br>
+  Bring together Steam, Epic Games, GOG, Amazon Games, Battle.net, EA, Ubisoft, Rockstar, local installs, and emulators — with integrated downloads, deals, friends, saves, captures, and an in-game overlay.
+</p>
 
-Version `0.11.8` improves Epic and GOG downloads, Library sizing, Console backgrounds and navigation, language-aware selectors, monitor names, and the Profile and game and offer detail screens. See [release notes](docs/RELEASE_NOTES_0.11.8.md).
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#desktop--console-modes">Modes</a> ·
+  <a href="#support">Support</a> ·
+  <a href="#themes-wallpapers--avatars">Themes &amp; Wallpapers</a> ·
+  <a href="#building-from-source">Building</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="docs/releases/">Release notes</a>
+</p>
 
-Version `0.11.7` adds three continuously looping Console backgrounds, defaults to black waves, and saves the chosen background in Console settings. It also fixes missing English interface translations. See [release notes](docs/RELEASE_NOTES_0.11.7.md).
+## Install
 
-Version `0.11.6` removes the horizontal scroll bar from Console home, restores game actions on the three-dot menu, fixes the Cross/Circle confirm and back controls, and aligns the top navigation across screens. See [release notes](docs/RELEASE_NOTES_0.11.6.md).
+1. Download `LauncherLess-Setup-<version>.exe` from the [latest release](https://github.com/maualc/LauncherLess/releases/latest).
+2. Run the per-user installer (no administrator privileges required). Upgrades back up your local database automatically; uninstalling keeps your library in `%LocalAppData%\LauncherLess`.
+3. Open **Connections** to link your storefronts, scan installed games, or add local and emulated titles.
 
-Version `0.11.5` fixes Console navigation and game actions, moves achievement paging out of the scroll area, improves browser controls and pointer interaction, and shows synchronization progress percentages. See [release notes](docs/RELEASE_NOTES_0.11.5.md).
+**Requirements:** Windows 10 (22H2+) or Windows 11 (x64), Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 systems), and an optional controller for Console mode and the in-game overlay.
 
-Version `0.11.4` adds a subtle starfield with occasional shooting stars to secondary Console screens and improves shared storefront sessions and sign-in recovery. See [release notes](docs/RELEASE_NOTES_0.11.4.md).
+**Privacy & local control:** LauncherLess requires no account and collects no telemetry. Your library lives locally in SQLite, and store sessions or optional API keys are encrypted for your Windows user with DPAPI.
 
-Version `0.11.3` renames controller mode to Console mode, adds an adaptive library and inline search, improves cover selection and storefront loading, and simplifies desktop navigation. See [release notes](docs/RELEASE_NOTES_0.11.3.md).
+> **Heads up:** The installer is not code-signed yet, so Windows SmartScreen may show an unknown-publisher notice when downloading or running it.
 
-Version `0.11.2` fixes controller navigation and a crash when a download appears. It also adds storefront browser icons and limits app languages to English and Spanish. See [release notes](docs/RELEASE_NOTES_0.11.2.md).
+<!-- In motion (uncomment once GIFs are added under docs/readme/)
+## In motion
 
-Version `0.11.1` fixes startup failures and GOG profile deadlocks, improves offer matching and library responsiveness, and excludes download-engine credentials from backups. See [release notes](docs/RELEASE_NOTES_0.11.1.md).
+<table>
+  <tr>
+    <td width="50%"><img src="docs/readme/desktop-library.gif" alt="Desktop library"><p align="center"><sub><b>Desktop library</b> Browse covers, filter collections, inspect media, and launch any copy</sub></p></td>
+    <td width="50%"><img src="docs/readme/console-home.gif" alt="Console mode"><p align="center"><sub><b>Console mode</b> Fullscreen 10-foot navigation built for controllers</sub></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/readme/offers.gif" alt="Offers and deals"><p align="center"><sub><b>Offers</b> Featured Steam carousel, multi-store deals, wishlist, and price alerts</sub></p></td>
+    <td width="50%"><img src="docs/readme/downloads.gif" alt="Integrated downloads"><p align="center"><sub><b>Downloads</b> Managed Epic, GOG, and Amazon installs with live telemetry and scheduling</sub></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/readme/overlay.gif" alt="In-game overlay"><p align="center"><sub><b>In-game overlay</b> Friends, Steam Chat, audio mixer, timer, and browser without leaving your game</sub></p></td>
+    <td width="50%"><img src="docs/readme/surprise-wheel.gif" alt="Surprise wheel"><p align="center"><sub><b>Surprise wheel</b> Let the wheel pick your next game from your filtered library</sub></p></td>
+  </tr>
+</table>
+-->
 
-Version `0.11.0` adds integrated Epic Games and GOG downloads with a persistent queue for installing, updating, repairing, pausing, resuming and retrying games. It bundles Legendary and gogdl, reuses the connected Epic session, and adds a separate GOG sign-in flow. English is the default app language, with Spanish available in Settings. This release also includes faster library loading, shared storefront sessions and controller browser navigation improvements from `0.10.10`.
+## Desktop & Console modes
 
-## Requirements
+LauncherLess ships two complete interfaces backed by the same local library, services, and profiles:
 
-- Windows 10 22H2 or Windows 11
-- .NET 10 SDK for development
-- Microsoft Edge WebView2 Runtime for Steam, Epic and GOG sign-in windows and the controller-mode browser
+### Desktop mode
 
-## Run
+- **Library & organization:** Familiar dark PC layout with a persistent left game rail, cover shelves, favorites, hidden items, custom collections, duplicate grouping/splitting, and multi-copy launch source switching.
+- **Rich game pages:** Artwork headers, Steam/Epic/Battle.net screenshots, embedded trailers (`dash.js` & YouTube), descriptions, Metacritic ratings, optional IGDB metadata lookup, playtime tracking, and per-store achievements.
+- **Offers hub:** Featured & Recommended carousel, store carousels, category/store/country filters, wishlist, and opt-in price target alerts across PC and console storefronts.
+- **Integrated downloads:** Persistent install, update, repair, pause/resume, cancel, retry, schedule, and verified-uninstall queue for Epic Games, GOG, and Amazon Games, with live speed and disk activity charts.
+- **Saves & backups:** Per-game local save snapshots (manual or automatic after a game session) with pre-restore recovery copies, optional Ludusavi CLI integration, and full `.llbackup` library backups with merge/replace restore.
+- **Extras:** Friends panel, personal Captures gallery, Profile & Activity timeline (7-day, 14-day, and 52-week views + profile platinums), Surprise Wheel, Internet speed test, and system tray memory trimming.
+
+### Console mode
+
+- **10-foot controller UI:** Fullscreen home rail with recent games and live backdrops, adaptive compatible-game library, inline search, and an on-screen virtual keyboard.
+- **Built-in browser & storefronts:** Up to 8 browser tabs plus persistent Steam, Epic Games, GOG, PlayStation Store, Xbox, and Amazon Games web sessions, navigated with a virtual stick pointer and scroll.
+- **Quick Menu & ambience:** Ambient or personal music player, Windows audio output switcher, power actions, gaming/esports/official RSS news feeds, achievements, trophies, and a captures/clip viewer.
+- **In-game overlay:** Opens over running games with a configurable controller or desktop shortcut; includes a per-app audio mixer, session timer, friends list, Steam Chat, browser, virtual keyboard, and window minimize controls.
+
+<!-- Screens (uncomment once screenshots are added under docs/screenshots/)
+## Screens
+
+![Desktop Library](docs/screenshots/desktop-library.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/desktop-details.png" alt="Desktop game details"><p align="center"><sub><b>Desktop · Game details</b></sub></p></td>
+    <td width="50%"><img src="docs/screenshots/desktop-offers.png" alt="Desktop offers"><p align="center"><sub><b>Desktop · Offers</b></sub></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/desktop-downloads.png" alt="Desktop downloads"><p align="center"><sub><b>Desktop · Downloads</b></sub></p></td>
+    <td width="50%"><img src="docs/screenshots/desktop-profile.png" alt="Desktop profile and activity"><p align="center"><sub><b>Desktop · Profile &amp; activity</b></sub></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/console-home.png" alt="Console home"><p align="center"><sub><b>Console · Home</b></sub></p></td>
+    <td width="50%"><img src="docs/screenshots/console-library.png" alt="Console library"><p align="center"><sub><b>Console · Library</b></sub></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/console-details.png" alt="Console game details"><p align="center"><sub><b>Console · Game details</b></sub></p></td>
+    <td width="50%"><img src="docs/screenshots/console-overlay.png" alt="In-game overlay"><p align="center"><sub><b>In-game overlay</b></sub></p></td>
+  </tr>
+</table>
+-->
+
+## Support
+
+### Storefronts & libraries
+
+| Platform / Source | Account library | Local scan | Playtime | Achievements | Managed downloads | Storefront browser | Friends |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **Steam** | Yes | Yes | Remote & local | Yes | Via Steam | Yes | Yes |
+| **Epic Games** | Yes | Yes | Remote & local | Yes | Yes (`legendary`) | Yes | Yes |
+| **GOG** | Yes | Yes | Remote & local | — | Yes (`gogdl`) | Yes | Yes |
+| **Amazon Games** | Yes | — | Local | — | Yes (`nile`) | Yes | — |
+| **Battle.net** | Yes | Yes | Local | — | Via client | — | — |
+| **EA app** | Yes | Yes | Local | — | Via client | — | — |
+| **Ubisoft Connect** | Yes | Yes | Local | — | Via client | — | — |
+| **Rockstar Games** | — | Yes | Local | — | Via client | — | — |
+| **Local `.exe` & Emulators** | Manual | Manual | Local | — | — | — | — |
+| **PlayStation** | — | — | — | — | — | Yes | Yes |
+| **Xbox** | — | — | — | — | — | Yes | Yes |
+
+### Deals, feeds, controllers & languages
+
+- **Offers & giveaways:** Steam (Featured & Recommended, sales, coming soon), Epic Games (sales & free games), GOG, PlayStation Store, Xbox Store, GamerPower, Green Man Gaming, Humble Bundle, and optional IsThereAnyDeal integration (user-supplied API key, DPAPI-encrypted) with multi-shop comparison and price-target alerts.
+- **Controllers & input:** Powered by **SDL3** (`SDL3.dll`) with Xbox, PlayStation (DualSense / DualShock with automatic PlayStation button glyphs), and standard SDL3 gamepads, alongside full keyboard and mouse navigation.
+- **News feeds:** Curated English and Spanish gaming media, esports, and official platform RSS feeds (PC Gamer, IGN, Rock Paper Shotgun, HobbyConsolas, Vandal, Sheep Esports, Dexerto, Movistar eSports, PlayStation Blog, Xbox Wire, Nintendo, Steam).
+- **Languages:** English (default) and Spanish (`en-US`, `es-ES`). Store country and currency formatting remain independent of the UI language.
+
+## Themes, wallpapers & avatars
+
+- **18 named color themes** (available in both Desktop and Console, each with WCAG-checked contrast, accent color, and paired wallpaper): *Catppuccin*, *Nord*, *Gruvbox*, *Tokyo Night*, *Rosé Pine*, *Kanagawa*, *Everforest*, *Ethereal*, *Hackerman*, *Matte Black*, *Osaka Jade*, *Retro 82*, *Ristretto*, *Vantablack*, *Glaciar*, *Miasma*, *Solitude*, and *Last Horizon*.
+- **Desktop palettes:** 9 built-in palettes (*Charcoal*, *Black*, *Dark Gray*, *Midnight Blue*, *Warm Charcoal*, *Violet*, *Green*, *Red*, and *Windows Accent*), dark / light / system modes, plus custom user-created palettes.
+- **Console backgrounds:** 5 native, resolution-independent 48-second looping backgrounds (*Black Stars*, *Black Waves*, *Blue Waves*, *Pink Waves*, *Red Waves*), **76 built-in curated wallpapers**, and automatic theme-linked backdrops.
+- **Avatars:** Local profiles supporting 6 bundled Pixel Art presets, 435 on-demand Xbox gamer pictures across 20 packs, Steam Community animated avatars & avatar frames, or any local image.
+
+<!-- Themes and avatars showcases (uncomment once generated under docs/readme/)
+![All themes and wallpapers](docs/readme/themes-strip.jpg)
+
+![Avatars](docs/readme/avatars.jpg)
+-->
+
+## Building from source
+
+**Prerequisites:** Windows 10/11 (x64), [.NET 10 SDK](https://dotnet.microsoft.com/), and optionally [Inno Setup 6](https://jrsoftware.org/isinfo.php) for packaging the installer.
 
 ```powershell
+# Build the solution
+dotnet build LauncherLess.slnx --configuration Debug
+
+# Run LauncherLess from source
 dotnet run --project src/LauncherLess.Desktop/LauncherLess.Desktop.csproj
+
+# Run the deterministic checks suite
+dotnet run --project tests/LauncherLess.Checks --configuration Release
+
+# Build the self-contained Windows x64 installer (requires Inno Setup 6)
+.\build-installer.ps1
 ```
 
-The library is stored under `%LocalAppData%\LauncherLess`.
+Additional check suites are available via flags on `tests/LauncherLess.Checks` (such as `--offers`, `--controller`, `--notifications`, and `--storefronts`). All checks run offline using synthetic data and disposable databases.
 
-Open **Biblioteca** or **Página principal** to browse covers. Search, favorites/hidden filters and collection filters stay in the left rail. The collection can be ordered by title, recent activity or playtime. Select a game to open its artwork header, launch-source chooser, achievements and organization tabs. Dark, light and system appearance remain available in **Ajustes**.
+### Documentation
 
-Choose **Guardados** in a game's details to review its local save folders, make a manual snapshot, or enable an automatic snapshot after a confirmed game session ends. Restoring a snapshot shows the files that will change and creates a recovery copy first. Save folders and snapshots are local to this Windows installation and are kept separate from `.llbackup` library backups. An optional, separately installed Ludusavi CLI can find compatible save definitions and create local backups after a preview; registry entries require separate consent, and cloud synchronization is disabled.
+- [Architecture](docs/ARCHITECTURE.md) — application layers, SQLite schema, service boundaries, and build pipeline
+- [Design system](docs/DESIGN.md) — visual tokens, typography, spacing, and component rules
+- [Product overview](docs/PRODUCT.md) — product purpose, capabilities, and constraints
+- [Release notes](docs/releases/) — historical release notes by version
 
-In controller mode, **Navegador** opens a browser with up to eight tabs. The left stick moves a virtual pointer inside the page without moving the Windows cursor, the right stick scrolls, **A** clicks, **LT/RT** changes tabs, **B** goes back, **X** switches between page and toolbar controls, and **Y** opens Google search or toggles keyboard shift. The on-screen keyboard appears when a page text field receives focus. Open tab URLs and the browser profile are kept under `%LocalAppData%\LauncherLess\WebProfiles\ControllerBrowser`; use the browser menu to clear cookies and browsing data. WebView2 permissions and browser-initiated downloads are blocked.
+## Development
 
-Games started through **Jugar** update local playtime every five seconds and on exit, including recognized child processes in the game directory. Closing LauncherLess saves the last observed interval without closing the game.
+LauncherLess is developed primarily on the `development` branch as a personal native-Windows gaming library project shared publicly for anyone who wants a fast, local-first launcher without mandatory cloud accounts. Bug reports and ideas are welcome via GitHub Issues; features ship once their behavior and provider boundaries are verified.
 
-Keyboard shortcuts: **Ctrl+F** focuses library search; **F5** refreshes; **Alt+Left** returns to the library home.
+## Credits
 
-## Build the Windows installer
+Built on .NET 10, WPF, SQLite (`Microsoft.Data.Sqlite`), [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), [SDL3](https://libsdl.org/) (zlib), [HtmlAgilityPack](https://html-agility-pack.net/) (MIT), and [dash.js](https://github.com/Dash-Industry-Forum/dash.js) (BSD-3-Clause). Integrated game downloads are powered by [Legendary](https://github.com/legendary-gl/legendary) (GPL-3.0-or-later), [gogdl](https://github.com/Heroic-Games-Launcher/heroic-gogdl) (GPL-3.0-or-later), and [Nile](https://github.com/imLinguin/nile) (GPL-3.0) with corresponding source archives included. Color themes and Console wallpapers draw from [Omarchy](https://github.com/omacom/omarchy) (MIT) and open-source palettes (Catppuccin, Nord, Gruvbox, Tokyo Night, Rosé Pine, Kanagawa, Everforest). Bundled Pixel Art avatars come from [DiceBear](https://www.dicebear.com/) (CC0 1.0); ambient music tracks are by The Cynic Project and Joth via OpenGameArt (CC0 1.0); storefront marks come from [Simple Icons](https://simpleicons.org/) (CC0 1.0) and Wikimedia Commons. On-demand Xbox gamer pictures and Steam Community items belong to Microsoft, Valve, and their respective publishers. Full attributions, hashes, and licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). LauncherLess is not affiliated with any storefront or console maker.
 
-Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script reads Version from the desktop project, publishes the self-contained x64 app into per-run staging, creates a JSON manifest with payload sizes and SHA-256 hashes, and writes `artifacts\installer\LauncherLess-Setup-<version>.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
+## License
 
-The installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
-
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the local data model, connector flow, and planned provider boundaries.
-The current interface tokens and component rules are in [DESIGN.md](DESIGN.md).
-
-Global **Metadatos e imágenes** tools live in **Ajustes**. Use **Editar** on a game for its information, local launch paths, metadata, artwork, collections and copies. The sidebar has collapsible Favorites, All and collection groups; right-click a game for its actions. Uninstall is enabled only for an installation with a verified native uninstall mechanism.
-
-Profile activity can show 52 weeks, 14 days or 7 days, with time totals and the top three games for each interval. It uses sessions recorded by LauncherLess. A game earns one profile platinum when any supported copy has a verified, nonempty achievement set at 100%; official Epic awards and XP remain provider information.
-
-## Integrated stores
-
-**Tiendas** opens Steam, Epic Games and GOG inside LauncherLess on desktop and in controller mode. Official product links from **Ofertas** open here; links to intermediaries or other shops use the system browser. Back, forward, reload/stop, home and **Abrir fuera** are available. Pages, carts and popup windows stay alive when switching between desktop and controller mode; after restarting, each store opens its home page with its saved web session.
-
-**Tiendas** is a browser for shopping with persistent web sessions. Library connections are managed only in **Conexiones**, using separate authentication windows and profiles. Browsing, signing out or changing accounts on a store website does not change or suspend library synchronization. Disconnecting a library account keeps games, history and the shopping session.
-
-In controller mode, the left stick moves a virtual pointer, the right stick scrolls, **A** clicks, **X** changes between page and controls, **Y** opens the keyboard, and **LT/RT** changes stores. **B** closes the keyboard or popup first, then goes back; at the beginning of history it focuses the store selector. Purchase and free-game flows use the original store website, including embedded popup windows. **Inicio** recovers failed pages at the store home without automatically resubmitting a purchase. External-browser sessions are managed by that browser. Browser downloads and device permissions remain blocked.
-
-### Integrated game downloads
-
-Select an owned Epic or GOG copy and choose **Instalar** to use LauncherLess's download queue. The setup dialog lets you choose the install folder, language and operation, and checks estimated download size and free space. The **Descargas** section shows progress and supports pause, resume, cancel, retry, update, repair and uninstall. Queue state is kept across restarts. Epic uses the active Epic account; GOG uses its own sign-in flow. Steam downloads still use Steam. GOG's common redistributables are installed automatically, though some older games that require Galaxy-specific setup scripts may need the official client.
-
-## Steam
-
-Open **Conexiones** and sign in through Steam's official page, or use the advanced SteamID64 plus Web API key fields. The official-page flow checks that Steam Community is signed in to the same account and stores its session cookies encrypted with Windows DPAPI; this lets LauncherLess synchronize per-game achievements without requiring a separate API key. The key remains available as a documented fallback and is also encrypted for the current Windows user. Steam must expose the profile's game details for library and playtime import. Importing the library refreshes owned games, playtime, last-played dates, and Steam's game icons. Achievement definitions and unlocks are synchronized per game from its **Logros** tab. The API does not provide historical play sessions, so the activity chart continues to count sessions launched from LauncherLess. When an exact game title already exists once, Steam is grouped as another launch source and its hours are added to that game's total.
-
-The connection uses Steam's [GetOwnedGames API](https://partner.steamgames.com/doc/webapi/iplayerservice) and, when configured, its [achievement APIs](https://partner.steamgames.com/doc/webapi/ISteamUserStats?l=spanish). The official-page achievement path reads the signed-in account's Steam Community game page because Steam's documented achievement endpoints require a Web API key. That page format is not a stable public API; if Steam changes it or withholds progress, LauncherLess reports the failure and keeps previously saved achievements. Game descriptions, release dates, genres, developers, publishers and available Metacritic ratings are also filled from Steam Store data during synchronization and when opening a game; manual edits are kept, and temporary store failures retry later. Covers and header artwork use Steam's game artwork when available. A private profile, a game without published achievements, or a Steam API failure may prevent some data from appearing.
-
-## Epic Games
-
-In **Conexiones → Epic Games**, choose **Conectar / cambiar cuenta** to open the authentication dialog. Supported federated providers open their own popup. Google requires the system browser: complete Epic authorization there, then paste its `authorizationCode` into the local dialog. **Acceso con código** opens that compatibility method directly. The validated account and inventory are imported without visiting **Tiendas**. Do not send authorization codes through chat.
-
-The app imports the account's Windows games by default. **Importar nuevos juegos solo si están instalados** limits new entries; it does not remove previously imported games. Local `.item` manifests identify installations. An installed copy offers **Jugar**; an uninstalled copy offers **Abrir Epic**, where installation remains the official client's responsibility. Third-party-managed games retain their provider label. In controller mode, a non-installed Epic copy with complete product identifiers offers **Instalar en Epic** through the client's installer protocol; when those identifiers are unavailable, it opens the Epic library. Disconnecting keeps games and history; changing account preserves each acquisition's source.
-
-**Sincronizar Epic** refreshes inventory, artwork and available playtime. Totals replace previous provider counters rather than being added repeatedly. Missing counters show **Sin datos**, while previously known counters survive temporary failures. Epic launches do not create a second local time counter. Store totals do not reconstruct historical sessions. Exact, unambiguous Windows title matches group copies with existing games and sum their known times.
-
-Images are cached under `%LocalAppData%\LauncherLess\Media\Epic`; manual covers take precedence. Renewable sessions are DPAPI-encrypted; access tokens stay in memory. Bounded diagnostic logs under `%LocalAppData%\LauncherLess\Logs` contain operation stages and error categories, without account identifiers or token payloads. This compatibility connector uses Epic launcher services; EOS does not guarantee a universal account-library API.
-
-## GOG and Rockstar
-
-In **Conexiones**, choose **Conectar / sincronizar GOG**, sign in using the official GOG form in the authentication dialog, then press **Importar biblioteca**. Repeat this action to refresh the account library. GOG library authentication has a persistent profile separate from shopping. Google sign-in cannot complete inside this dialog; use the official GOG email/password method. Passwords and authentication payloads are never written to application diagnostics.
-
-Choose **Buscar juegos instalados** to discover Epic, GOG and Rockstar installations. GOG reads `goggame-<id>.info`. Rockstar recognizes supported launcher uninstall identifiers and verifies the game executable before offering launch through the official launcher. Library filters display store names without a source prefix.
-
-Remote counters replace older counters for the same account/copy. GOG local sessions remain in activity history but are not added a second time to an available remote counter. Missing remote hours appear as unavailable or cached, rather than a freshly verified zero. EA integration, GOG/Rockstar achievement import and Rockstar account-library import remain pending.
-
-## Emulators
-
-Choose **Juego emulado** in **Añadir juego** or **Editar juego**, enter its platform, emulator `.exe`, and ROM file, then set the emulator arguments. Use `{rom}` where the ROM path should appear; if omitted, LauncherLess appends it. The selected emulator process is tracked as a local play session. Emulator presets shared across games and RetroAchievements are planned for a later phase.
-
-## Planned releases
-
-| Phase | Version | Delivery |
-|---|---|---|
-| Base and integration feasibility | 0.1.0-dev.1 | App foundation, local persistence, build pipeline, and provider spikes |
-| Local library | 0.2.0-alpha.1 | Local games, collections, launching, sessions, and profile |
-| Steam | 0.3.0-alpha.1 | Steam library, playtime, and per-game achievements |
-| Epic and GOG | 0.4.0-alpha.1 | Installed-game discovery, launch actions, and grouping with existing titles |
-| Emulation alpha | 0.5.0-alpha.5 | Per-game emulator executable, ROM path, arguments, platform, visible Steam sync results, and working library/profile reads |
-| Epic account access | 0.6.0-dev.1 | Verified account authorization, renewal and inventory pagination |
-| Epic account library | 0.6.0-alpha.1 | Ownership, installation reconciliation and versioned database migration |
-| Epic media and playtime | 0.6.0-alpha.2 | Cached artwork and authoritative counters per account/copy |
-| Epic connector beta | 0.6.0-beta.1 | Recovery, cancellation, retries, verification and Windows installer |
-| Emulation improvements | Version pending | Reusable emulator presets, ROM metadata and artwork lookup, and RetroAchievements feasibility |
-| GOG account library and Rockstar local discovery | 0.8.0-dev.2 | Initial compatibility connectors; live account validation required |
-| Duplicate suggestions and manual grouping/splitting | 0.9.0-alpha.1 | Conservative suggestions, merge and split copies with sessions preserved |
-| Background sync queue | 0.9.0-alpha.2 | Persisted Steam/Epic library sync; daily recent and weekly full achievement scans; tray controls |
-| Local settings | 0.9.0-alpha.3 | Accent, theme, cover size, density, library sections, startup and sync preferences |
-| Full backup and replace restore | 0.9.0-beta.1 | Versioned `.llbackup`, integrity verification, local credential redaction, rollback and recovery backup |
-| Merge restore | 0.9.0-beta.2 | Conflict preview and idempotent merge by stable IDs or provider copy identity |
-| Connector hardening and stable release | 1.0.0 | Broader provider verification and stable distribution |
-| Free games and discounts | 0.10.2 preview | Steam and Epic store offers, GamerPower giveaways, IsThereAnyDeal shops, GOG catalog discounts, public GMG and Humble feeds, resumable cached catalogs, saved filters and paginated browsing, opt-in alerts, and manual game links |
-
-### Planned improvements
-
-These proposals have no release version assigned yet. Provider capabilities and unsupported data must remain explicit; remote save synchronization follows local save management.
-
-- [x] **Enriched game metadata and batch media management:** Automatically import available descriptions, release dates, genres, developers and publishers from Steam; search and review optional IGDB data per game, with source attribution and manual metadata and artwork editing for multiple games.
-- [ ] **Game progress and saved filters:** Add user-defined backlog/completion states and reusable filter presets or smart collections, separate from provider achievement progress.
-- [x] **Local save management:** Configure reviewed save folders per game, create versioned local snapshots, restore a chosen version with a recovery copy, apply a retention limit and optionally use the verified Ludusavi CLI for local backups.
-- [ ] **Cloud save synchronization:** After local save management, assess provider-specific support for manual or automatic sync, with clear conflict states and confirmation before overwriting local or remote saves.
-- [x] **Fullscreen controller mode:** A PS5-inspired recent row, compatible-game library, foreground-gated SDL3 input, visible focus, on-screen search keyboard and shared saved filters. Steam/Epic feature imports and publisher-verified identities identify compatible copies. Unknown/unsupported copies are excluded; partial support is included with its limitations and can be filtered out. Physical-controller acceptance remains pending.
-- [ ] **Provider connector contracts and expansion:** Define provider-neutral capabilities for library, install state, playtime, artwork and achievements; add storefront adapters one at a time after validating their data and access. Amazon Games is a candidate; EA remains deferred.
-- [x] **Offline-aware background sync:** Detect connectivity loss, pause provider sync safely, resume when online and publish clear queue progress and status.
-- [x] **Free games, discounts, and price alerts:** Cache complete provider snapshots; use a user-supplied IsThereAnyDeal key encrypted with Windows DPAPI; request prices in batches of up to 200; establish the first price silently; notify only when a sampled price crosses the exact-currency target. Manual offer links never merge or rewrite library identity. The controller view includes only linked discounts for confirmed compatible games. See [IsThereAnyDeal API documentation](https://github.com/IsThereAnyDeal/API/blob/master/dist/openapi.yaml).
-
-Every phase will ship only capabilities that are verified for its providers. Store limitations remain visible in the app.
-
-## Checks
-
-Run `dotnet run --project tests/LauncherLess.Checks --configuration Release` for the deterministic suite, `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --offers` for offer and price-alert checks, `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --controller` for WPF controller-mode checks, `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --notifications` for the notification queue, per-profile notification choices and session-card rules, and `-- --notifications-ui <file.png>` to draw the cards to a picture for review. `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --storefronts` covers the integrated-store WebView2 checks. The checks use synthetic HTTP and disposable databases.
+The code is [MIT](LICENSE). The **LauncherLess** name and the vertical rocket logo are not covered by the MIT license: forks and derived builds are welcome, but please give them your own name and logo. Bundled third-party download engines and assets retain their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

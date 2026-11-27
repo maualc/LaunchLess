@@ -236,6 +236,13 @@ public sealed class FileImageConverter : IValueConverter
                 remoteImage.BeginInit();
                 remoteImage.UriSource = uri;
                 remoteImage.CacheOption = BitmapCacheOption.OnDemand;
+                // WPF's LateBoundBitmapDecoder inserts remote decoders into ImagingCache keyed
+                // only by URI. Reusing a cached WIC JPEG decoder across different DecodePixelWidth
+                // values (such as 312 px featured thumbnails and 1600 px previews) corrupts its
+                // DCT LOD state and crops high-resolution JPEGs to the top-left quarter.
+                // FileImageConverter already caches bitmaps per (decodeWidth, url), and WinINet
+                // still serves repeated requests from the HTTP disk cache.
+                remoteImage.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
                 remoteImage.DecodePixelWidth = decodeWidth;
                 remoteImage.EndInit();
                 Remember(cacheKey, remoteImage);

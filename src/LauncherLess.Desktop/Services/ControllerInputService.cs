@@ -39,6 +39,11 @@ public sealed class SdlGamepadBackend : IGamepadBackend
     public bool PlayStation { get; private set; }
     public bool HasGamepad => _pad != 0;
 
+    internal static int SharedRefCountForTesting
+    {
+        get { lock (SharedGate) return _sharedRefCount; }
+    }
+
     internal static IGamepadBackend AcquireShared()
     {
         lock (SharedGate)
@@ -69,6 +74,10 @@ public sealed class SdlGamepadBackend : IGamepadBackend
     {
         try
         {
+            // SDL 3.2.30's Windows joystick helper thread can busy-loop at 100% CPU after device-change
+            // notifications when events are not pumped continuously. The WPF UI thread owns this backend
+            // and already runs a Windows message loop, so keep device notifications on the UI thread.
+            _ = SDL_SetHint("SDL_JOYSTICK_THREAD", "0");
             _ = SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
             _initialized = SDL_InitSubSystem(0x00002000);
             if (!_initialized) Name = "No se pudo iniciar el mando · teclado disponible";
