@@ -995,12 +995,12 @@ public sealed partial class ControllerWindow
         stage.Children.Add(solid);
         var ambient = new ConsoleAmbientBackground { ParticleDensity = 1, Width = width, Height = height };
         stage.Children.Add(ambient);
-        var wallpaper = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed };
+        var wallpaper = new CenteredCropImage { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed };
         stage.Children.Add(wallpaper);
         var games = GetVisibleGames("Inicio");
         if (games.Count == 0) games = _games;
         var featured = games.FirstOrDefault(game => game.Id == _focusedGame) ?? games.FirstOrDefault(game => game.HeroArtworkSource is not null) ?? games.FirstOrDefault();
-        var art = new Image
+        var art = new CenteredCropImage
         {
             Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed,
             Source = featured?.HeroArtworkSource is { } hero ? ResolveArtwork(hero, 1280) : null

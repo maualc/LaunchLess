@@ -90,9 +90,22 @@ public partial class MainWindow
             }
             if (validation is null) return false;
             await ActivateStorefrontAccountAsync(validation, progress);
+            if (_viewModel.Friends is not null && Services.Friends.FriendProviders.All.Contains(validation.Provider))
+                _ = RefreshFriendsAfterConnectionAsync();
             return true;
         }
         finally { _connectingAccount = false; }
+    }
+
+    private async Task RefreshFriendsAfterConnectionAsync()
+    {
+        try
+        {
+            await Task.Delay(2000, _exitCancellation.Token);
+            if (_viewModel.Friends is { } friends && !_connectingAccount)
+                await friends.RefreshAsync();
+        }
+        catch (OperationCanceledException) { }
     }
 
     private async void ConnectEpicWithCode_Click(object sender, RoutedEventArgs e)
@@ -122,7 +135,11 @@ public partial class MainWindow
                     throw new InvalidOperationException("La cuenta se guardó, pero la biblioteca Epic no se pudo actualizar. Reintenta la activación.");
                 await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", total, attempt.Token);
             }
-            else if (validation.Gog is { } gog) await _viewModel.ImportAccountLibraryAsync(gog, attempt.Token, throwOnFailure: true);
+            else if (validation.Gog is { } gog)
+            {
+                await _viewModel.ImportAccountLibraryAsync(gog, attempt.Token, throwOnFailure: true);
+                await _syncCoordinator.RecordManualLibrarySuccessAsync("GOG", gog.Games.Count, attempt.Token);
+            }
             else if (validation.AccountLibrary is { } library)
             {
                 await _viewModel.ImportAccountLibraryAsync(library, attempt.Token, throwOnFailure: true);

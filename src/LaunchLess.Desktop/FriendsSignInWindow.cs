@@ -61,6 +61,7 @@ internal sealed class FriendsSignInWindow : Window
         _browser.AuthorizationRedirected += AuthorizationRedirected;
         _browser.NavigationRejected += () => { if (!_closed) _status.Text = LocalizationService.TranslateKey("FriendsSignInBlocked"); };
         if (provider == Services.Friends.FriendProviders.PlayStation) _browser.OfficialPageCompleted += core => _ = ReadSessionCookieAsync(core);
+        else if (provider == Services.Friends.FriendProviders.Rockstar) _browser.OfficialPageCompleted += core => _ = ReadRockstarCookieAsync(core);
         Loaded += (_, _) => _browserInitialization ??= InitializeBrowserAsync();
         Closed += async (_, _) =>
         {
@@ -108,6 +109,30 @@ internal sealed class FriendsSignInWindow : Window
                 _status.Text = LocalizationService.TranslateKey("FriendsSignInSaving");
                 DialogResult = true;
                 return;
+            }
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+    }
+
+    // Once signed in on rockstargames.com, its web session is kept in the BearerToken cookie.
+    private async Task ReadRockstarCookieAsync(CoreWebView2 core)
+    {
+        if (_closed || DialogResult is not null) return;
+        try
+        {
+            foreach (var origin in Services.Friends.RockstarAuthorization.CookieOrigins)
+            {
+                foreach (var cookie in await core.CookieManager.GetCookiesAsync(origin))
+                {
+                    if (!string.Equals(cookie.Name, Services.Friends.RockstarAuthorization.BearerCookieName, StringComparison.Ordinal)
+                        || !Services.Friends.RockstarAuthorization.IsValidBearerToken(cookie.Value))
+                        continue;
+                    if (_closed || DialogResult is not null) return;
+                    SessionCookie = cookie.Value;
+                    _status.Text = LocalizationService.TranslateKey("FriendsSignInSaving");
+                    DialogResult = true;
+                    return;
+                }
             }
         }
         catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException) { }

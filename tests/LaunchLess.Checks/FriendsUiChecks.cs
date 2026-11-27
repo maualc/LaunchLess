@@ -287,7 +287,7 @@ internal static partial class Program
         {
             var redirect = typeof(FriendsSignInWindow).GetMethod("AuthorizationRedirected", BindingFlags.Instance | BindingFlags.NonPublic)!;
             var callback = new Uri("https://example.invalid/return");
-            foreach (var provider in new[] { FriendProviders.Xbox, FriendProviders.PlayStation })
+            foreach (var provider in new[] { FriendProviders.Xbox, FriendProviders.PlayStation, FriendProviders.Rockstar })
             {
                 foreach (var authorized in new[] { false, true })
                 {
@@ -484,7 +484,7 @@ internal static partial class Program
             await Task.Delay(600);
             window.UpdateLayout();
             var providers = (ItemsControl)window.FindName("FriendsSettingsProviders");
-            Check(providers.IsVisible && providers.Items.Count == 5, "Ajustes › Amigos muestra las cinco plataformas");
+            Check(providers.IsVisible && providers.Items.Count == FriendProviders.All.Count, "Ajustes › Amigos muestra todas las plataformas de amigos");
             CaptureFriends(window, null, "friends-4-settings");
 
             // the page of a game shows the friends playing it now

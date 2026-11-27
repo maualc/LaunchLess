@@ -48,7 +48,7 @@ public partial class MainWindow
 
                 if (canLoadImages && _mediaGalleryService is { } gallery)
                 {
-                    try { await gallery.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, includeEpicStore: true); }
+                    try { await gallery.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, includeEpicStore: true, preferSteam: true); }
                     catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
                     catch (MediaPolicyDeniedException) { }
                     catch (Exception) { }

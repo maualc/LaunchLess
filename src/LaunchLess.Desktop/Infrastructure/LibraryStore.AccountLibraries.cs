@@ -210,7 +210,7 @@ public sealed partial class LibraryStore
                 UPDATE GameCopies SET ExternalId=$external,LaunchTarget=$launch,WorkingDirectory=$working,PlaytimeSeconds=$seconds,PlaytimeState=$state,
                     Arguments=CASE WHEN $clearArguments=1 THEN '' ELSE Arguments END,
                     SourceTitle=CASE WHEN SourceTitle='' THEN $title ELSE SourceTitle END,
-                    LastPlayedAtUtc=$last,LastSyncedAtUtc=$now,CoverUrl=COALESCE($cover,CoverUrl),
+                    LastPlayedAtUtc=COALESCE($last,LastPlayedAtUtc),LastSyncedAtUtc=$now,CoverUrl=COALESCE($cover,CoverUrl),
                     LaunchTarget=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN LaunchTarget ELSE $launch END,
                     WorkingDirectory=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN WorkingDirectory ELSE $working END,
                     InstallState=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN InstallState ELSE $install END WHERE Id=$copy;

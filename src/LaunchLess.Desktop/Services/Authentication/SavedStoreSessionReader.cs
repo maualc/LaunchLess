@@ -60,6 +60,44 @@ public sealed class SavedStoreSessionReader(Func<IntPtr> parentWindow, string? p
         throw new ProviderConnectionRequiredException("Vuelve a conectar GOG.");
     }
 
+    /// <summary>The access of the saved EA sign-in (the Bearer token of accounts.ea.com), for the friends of the account.</summary>
+    public async Task<Friends.EaWebAccess> ReadEaWebAccessAsync(string expectedAccount, CancellationToken ct)
+    {
+        try
+        {
+            var access = await WithProfileAsync("EA", "library-sign-in", async core =>
+            {
+                using var http = await StoreAccountLibraryReader.CreateClientAsync(core, EaAccountClient.TokenUrl, "ea.com", includeAllPaths: true);
+                return await new EaAccountClient(http).ReadWebAccessAsync(ct);
+            }, ct);
+            if (!string.Equals(access.AccountId, expectedAccount, StringComparison.OrdinalIgnoreCase))
+                throw new ProviderConnectionRequiredException("La sesión guardada de EA pertenece a otra cuenta. Vuelve a conectar EA.");
+            return access;
+        }
+        catch (Exception error) when (error is ProviderConnectionRequiredException || StoreAccountLibraryReader.IsSignInRequired(error))
+        {
+            throw new ProviderConnectionRequiredException("Vuelve a conectar EA.");
+        }
+    }
+
+    /// <summary>The saved web session of connect.ubisoft.com, for the friends of the account.</summary>
+    public async Task<UbisoftWebSession> ReadUbisoftSessionAsync(string expectedAccount, CancellationToken ct)
+    {
+        try
+        {
+            var session = await WithProfileAsync("Ubisoft", "library-sign-in", async core =>
+                await StoreAccountLibraryReader.ReadUbisoftSessionAsync(core, interactive: false, ct)
+                ?? throw new AccountLibrarySignInRequiredException(UbisoftAccountClient.SignInRequiredMessage), ct);
+            if (!string.Equals(session.UserId, expectedAccount, StringComparison.OrdinalIgnoreCase))
+                throw new ProviderConnectionRequiredException("La sesión guardada de Ubisoft Connect pertenece a otra cuenta. Vuelve a conectar Ubisoft Connect.");
+            return session;
+        }
+        catch (Exception error) when (error is ProviderConnectionRequiredException || StoreAccountLibraryReader.IsSignInRequired(error))
+        {
+            throw new ProviderConnectionRequiredException("Vuelve a conectar Ubisoft Connect.");
+        }
+    }
+
     /// <summary>The library of an EA, Ubisoft or Battle.net account, read with the sign-in saved by its connection.</summary>
     public async Task<AccountLibrarySnapshot> ReadAccountLibraryAsync(string provider, string expectedAccount, CancellationToken ct)
     {
@@ -101,15 +139,24 @@ public sealed class SavedStoreSessionReader(Func<IntPtr> parentWindow, string? p
             return await new SteamWebSessionService(api).VerifyAsync(candidate, ct);
         }, ct);
 
+    private static readonly TimeSpan WebViewInitializationTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan ProfileGateTimeout = TimeSpan.FromSeconds(15);
+
     private async Task<T> WithProfileAsync<T>(string provider, string profile, Func<CoreWebView2, Task<T>> read, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var path = StorefrontSessionManager.ProfilePath(provider, profile, profileRoot);
         if (!Directory.Exists(path)) throw new ProviderConnectionRequiredException($"Vuelve a conectar {provider} para actualizar la biblioteca.");
-        using var lease = WebProfileLifetime.Acquire(provider, profile);
-        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: path);
+        if (WebProfileLifetime.IsInteractiveLeased(path))
+            throw new InvalidOperationException($"El perfil web de {provider} está abierto en otra ventana.");
+        using var gate = await WebProfileLifetime.TryEnterBackgroundGateAsync(path, ProfileGateTimeout, ct)
+            ?? throw new InvalidOperationException($"El perfil web de {provider} está ocupado en este momento.");
+        if (WebProfileLifetime.IsInteractiveLeased(path))
+            throw new InvalidOperationException($"El perfil web de {provider} está abierto en otra ventana.");
+        using var lease = WebProfileLifetime.AcquirePath(path);
+        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: path).WaitAsync(WebViewInitializationTimeout, ct);
         ct.ThrowIfCancellationRequested();
-        var controller = await environment.CreateCoreWebView2ControllerAsync(parentWindow());
+        var controller = await environment.CreateCoreWebView2ControllerAsync(parentWindow()).WaitAsync(WebViewInitializationTimeout, ct);
         try
         {
             ct.ThrowIfCancellationRequested();

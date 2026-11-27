@@ -5172,6 +5172,9 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsNicknameKeyboardTitle" xml:space="preserve"><value>Nickname for {0}</value></data>
   <data name="FriendsNicknameKeyboardSubmit" xml:space="preserve"><value>Save</value></data>
   <data name="FriendsStateGogReconnect" xml:space="preserve"><value>GOG needs to be connected again to read your friends.</value></data>
+  <data name="FriendsStateEaReconnect" xml:space="preserve"><value>EA needs to be connected again to read your friends.</value></data>
+  <data name="FriendsStateUbisoftReconnect" xml:space="preserve"><value>Ubisoft Connect needs to be connected again to read your friends.</value></data>
+  <data name="FriendsStateRockstarReconnect" xml:space="preserve"><value>Sign in to Rockstar Games again to read your friends.</value></data>
   <data name="FriendsStateXboxReconnect" xml:space="preserve"><value>Sign in to Xbox again to read your friends.</value></data>
   <data name="FriendsStatePlayStationReconnect" xml:space="preserve"><value>Sign in to PlayStation Network again to read your friends.</value></data>
   <data name="FriendsStatePlayStationPrivate" xml:space="preserve"><value>PlayStation does not let this account's friends list be read. Check who can see your friends in its privacy settings.</value></data>

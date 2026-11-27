@@ -130,7 +130,7 @@ public sealed partial class ControllerWindow
 
     private void AddGameAchievementsBand(StackPanel page, Game game)
     {
-        if (!game.SourceCopies.Any(copy => copy.Store is "Steam" or "Epic")) return;
+        if (!game.SourceCopies.Any(copy => Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(copy.Store))) return;
         var heading = GameBandHeading("Logros");
         var band = new GameBand("progress", heading);
         var section = CreateGameBandSection();

@@ -115,12 +115,12 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | **Steam** | Yes | Yes | Remote & local | Yes | Via Steam | Yes | Yes |
 | **Epic Games** | Yes | Yes | Remote & local | Yes | Yes (`legendary`) | Yes | Yes |
-| **GOG** | Yes | Yes | Remote & local | — | Yes (`gogdl`) | Yes | Yes |
+| **GOG** | Yes | Yes | Remote & local | Yes | Yes (`gogdl`) | Yes | Yes |
 | **Amazon Games** | Yes | — | Local | — | Yes (`nile`) | Yes | — |
 | **Battle.net** | Yes | Yes | Local | — | Via client | — | — |
-| **EA app** | Yes | Yes | Local | — | Via client | — | — |
-| **Ubisoft Connect** | Yes | Yes | Local | — | Via client | — | — |
-| **Rockstar Games** | — | Yes | Local | — | Via client | — | — |
+| **EA app** | Yes | Yes | Remote & local | Yes | Via client | — | Yes |
+| **Ubisoft Connect** | Yes | Yes | Remote & local | Yes | Via client | — | Yes |
+| **Rockstar Games** | — | Yes | Local | — | Via client | — | Yes |
 | **Local `.exe` & Emulators** | Manual | Manual | Local | — | — | — | — |
 | **PlayStation** | — | — | — | — | — | Yes | Yes |
 | **Xbox** | — | — | — | — | — | Yes | Yes |

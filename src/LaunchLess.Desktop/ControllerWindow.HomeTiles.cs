@@ -437,7 +437,7 @@ public sealed partial class ControllerWindow
             bitmap.UriSource = new Uri(path, UriKind.Absolute);
             bitmap.DecodePixelWidth = decodePixelWidth;
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile | BitmapCreateOptions.IgnoreImageCache;
             bitmap.EndInit();
             bitmap.Freeze();
             return bitmap;

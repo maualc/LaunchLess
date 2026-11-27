@@ -350,7 +350,7 @@ public sealed partial class ControllerWindow
     {
         if (_closed || _screen != "Inicio" || _detail is not null || _previewGame?.Id != game.Id) return;
         _homeChosenCopies[game.Id] = copy.Id;
-        if (copy.Store is "Steam" or "Epic")
+        if (Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(copy.Store))
             _ = Safe(() => _store.SetPreferenceAsync(AchievementCopyPreference(game.Id), copy.Id.ToString(CultureInfo.InvariantCulture), _discoveryCancellation.Token));
         // (the summary always follows the buttons)
         if (_homeInfo.Children.OfType<WrapPanel>().FirstOrDefault() is not { } oldActions) return;
@@ -862,7 +862,7 @@ public sealed partial class ControllerWindow
         var summaryHeight = fromHome ? (Height < 900 ? 80 : 100) : 96;
         var panel = new StackPanel { Margin = new Thickness(0, 18, 0, 4), MaxWidth = fromHome ? 620 : double.PositiveInfinity, MinHeight = summaryHeight,
             HorizontalAlignment = fromHome ? HorizontalAlignment.Left : HorizontalAlignment.Stretch };
-        var achievementCopies = game.SourceCopies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
+        var achievementCopies = game.SourceCopies.Where(copy => Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(copy.Store)).ToArray();
         if (forcedCopy is not null)
             achievementCopies = achievementCopies.Where(copy => copy.Id == forcedCopy.Id).ToArray() is { Length: > 0 } forced ? forced
                 : achievementCopies.Where(copy => string.Equals(copy.Store, forcedCopy.Store, StringComparison.OrdinalIgnoreCase)).Take(1).ToArray();
@@ -1137,10 +1137,11 @@ public sealed partial class ControllerWindow
         if (_previewGame?.Id != game.Id) _background.Source = null;
         ApplyPreviewArtwork(WithCachedPreviewArtwork(game));
         _vm.SelectedGame = game;
-        var available = game.SourceCopies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
+        var available = game.SourceCopies.Where(copy => Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(copy.Store)).ToArray();
         var chosen = available.FirstOrDefault(copy => copy.Id == _achievementCopyId)
             ?? available.FirstOrDefault(copy => copy.Store == "Steam")
             ?? available.FirstOrDefault(copy => copy.Store == "Epic")
+            ?? available.FirstOrDefault()
             ?? game.SourceCopies.FirstOrDefault();
         if (chosen is not null)
         {

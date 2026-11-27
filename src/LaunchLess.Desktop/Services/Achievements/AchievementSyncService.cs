@@ -159,7 +159,7 @@ public sealed class AchievementSyncService
 
     public async Task<AchievementSyncSummary> SyncAsync(GameCopy copy, CancellationToken ct = default, bool forceRefresh = true)
     {
-        if (!forceRefresh && copy.Store is "Steam" or "Epic")
+        if (!forceRefresh && AchievementProviderRegistry.SupportsStoreAchievements(copy.Store))
             forceRefresh = await store.GetPreferenceAsync(CatalogLanguageKey(copy), ct) != LocalizationService.CurrentCode;
         var provider = _providers.SingleOrDefault(item => item.CanHandle(copy));
         if (provider is null) throw new InvalidOperationException("El origen seleccionado no tiene un conector de logros.");
@@ -298,7 +298,7 @@ public sealed class AchievementSyncService
 
     public async Task<AchievementCopyView> RefreshCatalogLanguageAsync(GameCopy copy, AchievementCopyView cached, CancellationToken ct)
     {
-        if (!cached.IsConnected || cached.Achievements.Count == 0 || copy.Store is not ("Steam" or "Epic")) return cached;
+        if (!cached.IsConnected || cached.Achievements.Count == 0 || !AchievementProviderRegistry.SupportsStoreAchievements(copy.Store)) return cached;
         // Older Community imports could be tagged English while containing account-language text.
         // A marker written only after a localized sync also repairs those catalogs once.
         if (await store.GetPreferenceAsync(CatalogLanguageKey(copy), ct) == LocalizationService.CurrentCode) return cached;

@@ -27,6 +27,13 @@ internal static partial class Program
             && sixScreenshots[0].ProviderMediaId == "1" && sixScreenshots[5].ProviderMediaId == "6"
             && noScreenshots.All(candidate => candidate.Kind == GameMediaKind.PromotionalScreenshot),
             "Steam interpreta cero, una y hasta seis capturas promocionales sin confundir otros recursos");
+        var cdnScreenshots = SteamStoreScreenshotProvider.ParseCandidates(
+            System.Text.Encoding.UTF8.GetBytes("{\"570\":{\"success\":true,\"data\":{\"screenshots\":[{\"id\":1,\"path_full\":\"https://shared.cloudflare.steamstatic.com/store/cf.jpg\"},{\"id\":2,\"path_full\":\"https://shared.steamstatic.com/store/bare.jpg\"}]}}}"), steamContext);
+        Check(cdnScreenshots.Count == 2,
+            "Steam acepta capturas alojadas en Cloudflare y en los hosts base de steamstatic.com");
+        var romanFallbacks = SteamStoreAppSearchService.BuildFallbackCandidates("Assassin's Creed II Deluxe Edition");
+        Check(romanFallbacks.Contains("assassin s creed ii") && romanFallbacks.Contains("assassin s creed 2"),
+            "La búsqueda de Steam genera candidatos sin sufijo de edición y con numeral arábigo equivalente");
         const string trailerHash = "0123456789abcdef0123456789abcdef01234567";
         var trailerManifest = $"https://video.akamai.steamstatic.com/store_trailers/570/11/{trailerHash}/1720000000/dash_h264.mpd?t=1682715616";
         var wrongTrailerHost = trailerManifest.Replace("video.akamai.steamstatic.com", "evil.test", StringComparison.Ordinal);
@@ -683,6 +690,48 @@ internal static partial class Program
         Check(result.State == MediaGalleryLoadState.Ready && result.Entries.Single().Link is
             { Provider: "Steam", ExternalProductId: appId, ProviderMediaId: "2" },
             "La galería de un juego añadido guarda la captura Fastly que sigue a una imagen de Steam no disponible");
+
+        // Interrupted partial download resumes remaining screenshots on next selection without re-downloading saved ones.
+        using var resumeLibrary = new TemporaryLibrary();
+        await resumeLibrary.Store.InitializeAsync();
+        await resumeLibrary.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Resume Fixture','Windows','steam://rungameid/9001','2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget) VALUES(1,'Steam','9001','steam://rungameid/9001');");
+        var resumePolicy = new MediaPolicyService(resumeLibrary.Store);
+        await resumePolicy.SetCategoryAsync(MediaContentCategory.Images, new MediaContentPolicy(MediaNetworkMode.OnSelection, false, true));
+        await using var resumeJobs = new MediaWorkQueue(resumePolicy);
+        var resumeGame = (await resumeLibrary.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).Single();
+        var downloadedPaths = new List<string>();
+        using var cancelAfterFirst = new CancellationTokenSource();
+        using var resumeSteamHttp = new HttpClient(new FakeHandler((_, _) => Json("""
+            {"9001":{"success":true,"data":{"screenshots":[
+            {"id":1,"path_full":"https://shared.akamai.steamstatic.com/store/s1.jpg"},
+            {"id":2,"path_full":"https://shared.cloudflare.steamstatic.com/store/s2.jpg"},
+            {"id":3,"path_full":"https://shared.fastly.steamstatic.com/store/s3.jpg"}]}}}
+            """)));
+        using var resumeGallery = new MediaGalleryService(resumeLibrary.Store, resumePolicy, resumeJobs,
+            new SteamStoreScreenshotProvider(resumeSteamHttp), new IgdbMetadataProvider(new IgdbCredentialStore(resumeLibrary.Store), resumeSteamHttp),
+            null, null,
+            () => new FakeHandler((request, _) =>
+            {
+                var path = request.RequestUri!.AbsolutePath;
+                lock (downloadedPaths) downloadedPaths.Add(path);
+                if (path == "/store/s2.jpg" && !cancelAfterFirst.IsCancellationRequested)
+                {
+                    cancelAfterFirst.Cancel();
+                    throw new OperationCanceledException(cancelAfterFirst.Token);
+                }
+                var width = path == "/store/s1.jpg" ? 64 : path == "/store/s2.jpg" ? 80 : 96;
+                return Png(width, 48);
+            }));
+        try
+        {
+            await resumeGallery.LoadAsync(resumeGame, resumeGame.Copies.Single(), MediaRequestTrigger.Selection, cancelAfterFirst.Token);
+        }
+        catch (OperationCanceledException) { }
+        var partialCached = await resumeGallery.GetCachedAsync(1);
+        Check(partialCached.Entries.Count == 1, "Una descarga interrumpida conserva la primera captura ya guardada");
+        var resumed = await resumeGallery.LoadAsync(resumeGame, resumeGame.Copies.Single(), MediaRequestTrigger.Selection);
+        Check(resumed.Entries.Count == 3 && downloadedPaths.Count(p => p == "/store/s1.jpg") == 1,
+            "La siguiente selección reanuda la descarga incompleta y completa el resto sin repetir la primera captura");
     }
 
     private sealed class CancelOnReadStream(CancellationTokenSource cancellation) : Stream

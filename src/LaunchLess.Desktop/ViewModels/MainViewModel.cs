@@ -144,7 +144,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         InitializeEpic();
         InitializeDownloadCommands();
         var achievementProviders = AchievementProviderCompositionRoot.Create(_store, _steam, _steamCredentials,
-            _steamWebSessions, () => SteamProfileId, EpicApi, _epicSessions, _achievementIcons);
+            _steamWebSessions, () => SteamProfileId, EpicApi, _epicSessions, _achievementIcons,
+            ct => ReadGogAchievementAccessAsync is { } reader ? reader(ct) : Task.FromResult<Services.Friends.GogWebAccess?>(null),
+            ct => ReadEaAchievementAccessAsync is { } reader ? reader(ct) : Task.FromResult<Services.Friends.EaWebAccess?>(null),
+            ct => ReadUbisoftAchievementSessionAsync is { } reader ? reader(ct) : Task.FromResult<Services.AccountLibraries.UbisoftWebSession?>(null));
         _achievementSync = achievementProviders.SyncService;
         _achievementRead = achievementProviders.ReadService;
         _retroAchievements = achievementProviders.RetroAchievements;
@@ -460,12 +463,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         "Steam" => IsSteamConnected,
         "Epic" => IsEpicConnected,
+        "GOG" => IsGogConnected,
+        "EA" => IsEaConnected,
+        "Ubisoft" => IsUbisoftConnected,
         _ => false
     };
     public string SelectedAchievementProviderLabel => SelectedGameCopy?.Store switch
     {
         "Steam" => LocalizationService.Translate("Sincronizar Steam"),
         "Epic" => LocalizationService.Translate("Sincronizar Epic"),
+        "GOG" => LocalizationService.Translate("Sincronizar GOG"),
+        "EA" => LocalizationService.Translate("Sincronizar EA"),
+        "Ubisoft" => LocalizationService.Translate("Sincronizar Ubisoft"),
         _ => LocalizationService.Translate("Sincronizar logros")
     };
     public string SelectedAchievementStatus
@@ -836,7 +845,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         private set { if (_isAchievementQueueBusy == value) return; _isAchievementQueueBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsAchievementQueueIdle)); (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); }
     }
     public bool IsAchievementQueueIdle => !IsAchievementQueueBusy;
-    public bool CanSyncAllAchievements => IsSteamConnected || IsEpicConnected || IsRetroAchievementsConnected || IsGuildWars2Connected;
+    public bool CanSyncAllAchievements => IsSteamConnected || IsEpicConnected || IsGogConnected || IsEaConnected || IsUbisoftConnected || IsRetroAchievementsConnected || IsGuildWars2Connected;
     public string AchievementQueueStatus
     {
         get => LocalizationService.Translate(_achievementQueueStatus);
@@ -1809,7 +1818,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         var copy = SelectedGameCopy;
         if (SelectedGame is null || copy is null || !CanSyncSelectedCopy)
         {
-            StatusMessage = "Selecciona una copia de Steam o Epic para sincronizar sus logros.";
+            StatusMessage = "Conecta la tienda de la copia seleccionada para sincronizar sus logros.";
             return;
         }
 

@@ -244,7 +244,7 @@ public partial class MainWindow
         var bitmap = new BitmapImage();
         bitmap.BeginInit();
         bitmap.CacheOption = BitmapCacheOption.OnLoad;
-        bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+        bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile | BitmapCreateOptions.IgnoreImageCache;
         bitmap.DecodePixelWidth = decodeWidth;
         bitmap.UriSource = new Uri(path, UriKind.Absolute);
         bitmap.EndInit();

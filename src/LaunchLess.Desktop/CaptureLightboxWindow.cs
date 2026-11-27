@@ -205,7 +205,7 @@ public sealed class CaptureLightboxWindow : Window
                 var bitmap = new BitmapImage();
                 bitmap.BeginInit();
                 bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile | BitmapCreateOptions.IgnoreImageCache;
                 bitmap.DecodePixelWidth = 2400;
                 bitmap.UriSource = new Uri(path, UriKind.Absolute);
                 bitmap.EndInit();

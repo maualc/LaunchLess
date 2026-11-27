@@ -352,7 +352,16 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
     {
         if (!string.IsNullOrWhiteSpace(gameId))
         {
-            var store = provider switch { FriendProviders.Steam => "Steam", FriendProviders.Epic => "Epic", FriendProviders.Gog => "GOG", _ => null };
+            var store = provider switch
+            {
+                FriendProviders.Steam => "Steam",
+                FriendProviders.Epic => "Epic",
+                FriendProviders.Gog => "GOG",
+                FriendProviders.EA => "EA",
+                FriendProviders.Ubisoft => "Ubisoft",
+                FriendProviders.Rockstar => "Rockstar",
+                _ => null
+            };
             if (store is not null && _links.FirstOrDefault(link => link.Store == store
                     && (string.Equals(link.ExternalId, gameId, StringComparison.OrdinalIgnoreCase)
                         || string.Equals(link.ProviderNamespace, gameId, StringComparison.OrdinalIgnoreCase))) is { } exact)

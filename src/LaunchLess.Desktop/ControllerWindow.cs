@@ -76,9 +76,9 @@ public sealed partial class ControllerWindow : Window
     private readonly TextBlock _notice = new() { FontSize = 19, TextWrapping = TextWrapping.Wrap };
     private readonly Border _headerSeparator = new() { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
     private readonly Border _footerSeparator = new() { Height = 1, Margin = new Thickness(0, 0, 0, 10), Visibility = Visibility.Collapsed };
-    private readonly Image _outgoingGameBackground = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
-    private readonly Image _background = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Image _localBackground = new() { Stretch = Stretch.UniformToFill, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    private readonly Image _outgoingGameBackground = new CenteredCropImage { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private readonly Image _background = new CenteredCropImage { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+    private readonly Image _localBackground = new CenteredCropImage { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly Canvas _ambientBackground = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
     private readonly Border _scrim = new() { IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(190, 0, 0, 0), 0), new(Color.FromArgb(100, 0, 0, 0), .5), new(Color.FromArgb(15, 0, 0, 0), 1) }, new Point(0, 1), new Point(1, 0)) };
     private readonly Border _artworkScrim = new() { IsHitTestVisible = false, Background = Brushes.Black };

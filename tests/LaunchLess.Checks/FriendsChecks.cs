@@ -37,6 +37,7 @@ internal static partial class Program
         CheckEpicFriendParsing();
         await CheckEpicFriendPresenceRequestsAsync();
         CheckExperimentalFriendParsing();
+        await CheckEaUbisoftRockstarSourcesAsync();
         CheckFriendAvatarFiles();
         await CheckFriendsServiceAsync();
     }
@@ -428,12 +429,240 @@ internal static partial class Program
         var payload = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("""{"sub":"1000000000000000099"}""")).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         Check(PlayStationFriendSource.AccountFromToken("e30." + payload + ".sig") == "1000000000000000099", "La cuenta de PlayStation se lee de su sesión");
 
-        // the sign-in pages of both stay on their owners' domains
+        // the sign-in pages of Xbox, PlayStation and Rockstar stay on their owners' domains
         Check(LaunchLess.Desktop.Services.Authentication.StoreNavigationPolicy.IsProviderHost("Xbox", "login.live.com")
             && LaunchLess.Desktop.Services.Authentication.StoreNavigationPolicy.IsProviderHost("PlayStation", "ca.account.sony.com")
+            && LaunchLess.Desktop.Services.Authentication.StoreNavigationPolicy.IsProviderHost("Rockstar", "signin.rockstargames.com")
+            && LaunchLess.Desktop.Services.Authentication.StoreNavigationPolicy.IsProviderHost("Rockstar", "www.rockstargames.com")
             && !LaunchLess.Desktop.Services.Authentication.StoreNavigationPolicy.IsProviderHost("Xbox", "live.com.evil.example")
-            && !LaunchLess.Desktop.Services.Authentication.StoreNavigationPolicy.IsProviderHost("PlayStation", "playstation.com.example"),
-            "Los inicios de sesión de Xbox y PlayStation solo abren páginas de sus dueños");
+            && !LaunchLess.Desktop.Services.Authentication.StoreNavigationPolicy.IsProviderHost("PlayStation", "playstation.com.example")
+            && !LaunchLess.Desktop.Services.Authentication.StoreNavigationPolicy.IsProviderHost("Rockstar", "rockstargames.com.example"),
+            "Los inicios de sesión de Xbox, PlayStation y Rockstar solo abren páginas de sus dueños");
+
+        // EA parsing
+        using (var eaPage = JsonDocument.Parse("""
+            {"data":{"me":{"pd":"10001","friends":{"totalCount":2,"items":[
+              {"pd":"20001","player":{"pd":"20001","displayName":"NoraEA","avatar":{"large":{"path":"https://avatars.ea.example/nora.png"}}},
+               "presence":{"availability":"INGAME","gameTitle":"Mass Effect","gameSlug":"mass-effect","platform":"PC","richPresence":"Normandy"}},
+              {"pd":"20002","player":{"pd":"20002","uniqueName":"LuisEA"}}
+            ]}}}}
+            """))
+        {
+            var (eaFriends, eaPresence, total, next) = EaFriendSource.ParseGraphQlPage(eaPage.RootElement, "10001");
+            Check(eaFriends.Count == 2 && total == 2 && next is null
+                && eaFriends[0] is { ExternalId: "20001", DisplayName: "NoraEA", AvatarUrl: "https://avatars.ea.example/nora.png" }
+                && eaFriends[1] is { ExternalId: "20002", DisplayName: "LuisEA" },
+                "La lista GraphQL de EA se lee con nombre y foto");
+            Check(eaPresence[0] is { Availability: FriendAvailability.Playing, GameTitle: "Mass Effect", GameId: "ea-game:mass-effect", Detail: "Normandy", Platform: "PC" }
+                && eaPresence[1].Availability == FriendAvailability.Unknown,
+                "EA distingue amigos jugando y amigos sin estado de presencia");
+        }
+        using (var eaRest = JsonDocument.Parse("""{"friends":[{"friendUserId":"20003","displayName":"SaraEA","friendType":"FRIEND"},{"friendUserId":"20004","displayName":"BlockedEA","friendType":"BLOCKED"}]}"""))
+        {
+            var (restFriends, restPresence) = EaFriendSource.ParseRestFriends(eaRest.RootElement);
+            Check(restFriends.Count == 1 && restFriends[0] is { ExternalId: "20003", DisplayName: "SaraEA" }
+                && restPresence[0].Availability == FriendAvailability.Unknown,
+                "El respaldo REST de EA filtra bloqueados y conserva la lista de amigos");
+        }
+
+        // Ubisoft parsing
+        using (var ubiList = JsonDocument.Parse("""
+            {"friends":[
+              {"pid":"11111111-1111-1111-1111-111111111111","nameOnPlatform":"AlbaUbi","state":"Friends"},
+              {"pid":"22222222-2222-2222-2222-222222222222","state":"Accepted"},
+              {"pid":"33333333-3333-3333-3333-333333333333","nameOnPlatform":"Pendiente","state":"PendingSent"}
+            ]}
+            """))
+        {
+            var (ubiFriends, _) = UbisoftFriendSource.ParseFriends(ubiList.RootElement);
+            Check(ubiFriends.Count == 2
+                && ubiFriends[0] is { ExternalId: "11111111-1111-1111-1111-111111111111", DisplayName: "AlbaUbi" }
+                && ubiFriends[0].AvatarUrl == "https://ubisoft-avatars.akamaized.net/11111111-1111-1111-1111-111111111111/default_256_256.png"
+                && ubiFriends[1].ExternalId == "22222222-2222-2222-2222-222222222222",
+                "La lista de Ubisoft ignora solicitudes pendientes y construye el avatar");
+        }
+        using (var ubiStatuses = JsonDocument.Parse("""
+            {"onlineStatuses":[
+              {"userId":"11111111-1111-1111-1111-111111111111","onlineStatus":"online","connections":[{"spaceId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","applicationName":"Trackmania","platformType":"uplay"}]},
+              {"userId":"22222222-2222-2222-2222-222222222222","onlineStatus":"away"}
+            ]}
+            """))
+        {
+            var states = UbisoftFriendSource.ParseOnlineStatuses(ubiStatuses.RootElement).ToArray();
+            Check(states.Length == 2
+                && states[0] is { Availability: FriendAvailability.Playing, GameTitle: "Trackmania", GameId: "uplay-space:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", Platform: "PC" }
+                && states[1].Availability == FriendAvailability.Away,
+                "Ubisoft interpreta estados en línea, ausente y juego activo");
+        }
+
+        // Rockstar parsing
+        using (var rsgPage = JsonDocument.Parse("""
+            {"status":true,"rockstarAccountList":{"totalFriends":2,"rockstarAccounts":[
+              {"rockstarId":900001,"name":"DiegoRSG","avatarUrl":"n/diegorsg/l","isOnline":true,"currentGame":"Red Dead Redemption 2"},
+              {"rockstarId":900002,"nickname":"VeraRSG","avatarUrl":"https://a.rsg.sc/n/verarsg/l","isOnline":false}
+            ]}}
+            """))
+        {
+            var (rsgFriends, rsgPresence, total) = RockstarFriendSource.ParseFriendsPage(rsgPage.RootElement);
+            Check(total == 2 && rsgFriends.Count == 2
+                && rsgFriends[0] is { ExternalId: "900001", DisplayName: "DiegoRSG", AvatarUrl: "https://a.rsg.sc/n/diegorsg/l" }
+                && rsgFriends[1] is { ExternalId: "900002", DisplayName: "VeraRSG", AvatarUrl: "https://a.rsg.sc/n/verarsg/l" },
+                "La lista de Rockstar se lee con nombre, identificador y avatar HTTPS");
+            Check(rsgPresence[0] is { Availability: FriendAvailability.Playing, GameTitle: "Red Dead Redemption 2" }
+                && rsgPresence[1].Availability == FriendAvailability.Offline,
+                "Rockstar interpreta presencia básica cuando está disponible");
+        }
+        var rsgPayload = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("""{"rockstarId":"777123","nickname":"YoRSG","exp":1893456000}"""))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var (rsgAccountId, rsgName, rsgExp) = RockstarFriendSource.ParseJwtMetadata("e30." + rsgPayload + ".sig");
+        Check(rsgAccountId == "777123" && rsgName == "YoRSG" && rsgExp?.Year == 2030,
+            "La sesión JWT de Rockstar extrae cuenta, nombre y caducidad");
+    }
+
+    private static async Task CheckEaUbisoftRockstarSourcesAsync()
+    {
+        // EA: Juno GraphQL live schema (me.friends.items.player without item.pd/presence or null variables).
+        using (var eaLiveSchemaHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            var raw = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            using var body = JsonDocument.Parse(raw);
+            var query = body.RootElement.GetProperty("query").GetString()!;
+            Check(!body.RootElement.TryGetProperty("variables", out JsonElement _)
+                && !query.Contains("presence", StringComparison.Ordinal)
+                && query.Contains("psd", StringComparison.Ordinal)
+                && request.Headers.UserAgent.Count == 0,
+                "La consulta principal de amigos de EA usa el esquema Juno sin campos inexistentes, variables nulas ni User-Agent ajeno");
+            return Json("""
+                {"data":{"me":{"friends":{"items":[
+                  {"player":{"pd":"20010","psd":"psd-20010","displayName":"SadieEA","uniqueName":"sadie","nickname":"","avatar":{"medium":{"path":"https://avatars.ea.example/sadie.png"}}}},
+                  {"player":{"pd":"20011","psd":"psd-20011","displayName":"","uniqueName":"","nickname":"TrankEA","avatar":null}}
+                ]}}}}
+                """);
+        })))
+        {
+            var ea = new EaFriendSource(_ => Task.FromResult<EaWebAccess?>(new EaWebAccess("10001", "ea-token", DateTimeOffset.UtcNow.AddMinutes(30), "psd-10001")), eaLiveSchemaHttp);
+            var result = await ea.ReadAsync(FriendReadMode.Full, [], CancellationToken.None);
+            Check(result.State == FriendListState.Complete && result.Friends.Count == 2
+                && result.Friends[0] is { ExternalId: "20010", DisplayName: "SadieEA", AvatarUrl: "https://avatars.ea.example/sadie.png" }
+                && result.Friends[1] is { ExternalId: "20011", DisplayName: "TrankEA" },
+                "EA importa amigos con el esquema Juno real (displayName, nickname y avatar.medium.path)");
+        }
+
+        // EA: retries once on 401 and falls back from schema error to REST endpoint.
+        var eaTokenCalls = 0;
+        using (var eaHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            if (request.RequestUri?.Host == "service-aggregation-layer.juno.ea.com")
+            {
+                if (request.Headers.Authorization?.Parameter == "stale-token")
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                return Json("""{"errors":[{"message":"Cannot query field friends","extensions":{"code":"GRAPHQL_VALIDATION_FAILED"}}]}""");
+            }
+            if (request.RequestUri?.Host == "friends.gs.ea.com")
+                return Json("""{"friends":[{"friendUserId":"20001","displayName":"NoraEA","friendType":"FRIEND"}]}""");
+            throw new InvalidOperationException("Unexpected EA request: " + request.RequestUri);
+        })))
+        {
+            var ea = new EaFriendSource(_ =>
+            {
+                eaTokenCalls++;
+                return Task.FromResult<EaWebAccess?>(new EaWebAccess("10001", eaTokenCalls == 1 ? "stale-token" : "fresh-token", DateTimeOffset.UtcNow.AddMinutes(30)));
+            }, eaHttp);
+            var result = await ea.ReadAsync(FriendReadMode.Full, [], CancellationToken.None);
+            Check(eaTokenCalls == 2 && result.State == FriendListState.Complete && result.Friends.Single().DisplayName == "NoraEA",
+                "EA renueva un token caducado y recurre al respaldo REST si el esquema GraphQL cambia");
+        }
+
+        // EA: timeout does not leak raw HttpClient.Timeout text into the UI.
+        using (var eaTimeoutHttp = new HttpClient(new FakeHandler((_, _) => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing."))))
+        {
+            var ea = new EaFriendSource(_ => Task.FromResult<EaWebAccess?>(new EaWebAccess("10001", "ea-token", DateTimeOffset.UtcNow.AddMinutes(30))), eaTimeoutHttp);
+            var result = await ea.ReadAsync(FriendReadMode.Full, [], CancellationToken.None);
+            Check(result.State == FriendListState.Unavailable && result.Message == LocalizationService.TranslateKey("FriendsStateUnavailable"),
+                "Un timeout en EA devuelve el estado traducido en lugar del mensaje técnico de HttpClient");
+        }
+
+        // Ubisoft: exchanges ticket across app ids, resolves missing profile names, and degrades gracefully if onlineStatuses fails.
+        using (var ubiHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            var path = request.RequestUri?.AbsolutePath ?? "";
+            var appId = request.Headers.TryGetValues("Ubi-AppId", out var values) ? values.FirstOrDefault() : null;
+            if (path == "/v3/profiles/sessions")
+                return Json("""{"ticket":"exchanged-ticket","sessionId":"exchanged-session","userId":"owner-ubi","expiration":"2099-01-01T00:00:00Z"}""");
+            if (path == "/v2/profiles/me/friends")
+            {
+                if (appId == UbisoftFriendSource.FriendsApplications[0])
+                    return new HttpResponseMessage(HttpStatusCode.Forbidden);
+                return Json("""{"friends":[{"pid":"11111111-1111-1111-1111-111111111111","state":"Friends"}]}""");
+            }
+            if (path == "/v3/profiles/me/friends")
+                return new HttpResponseMessage(HttpStatusCode.Forbidden);
+            if (path == "/v3/profiles")
+                return Json("""{"profiles":[{"profileId":"11111111-1111-1111-1111-111111111111","nameOnPlatform":"AlbaUbi"}]}""");
+            if (path == "/v1/users/onlineStatuses")
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            throw new InvalidOperationException("Unexpected Ubisoft request: " + path);
+        })))
+        {
+            var ubi = new UbisoftFriendSource(_ => Task.FromResult<LaunchLess.Desktop.Services.AccountLibraries.UbisoftWebSession?>(
+                new("owner-ubi", "YoUbi", "initial-ticket", "initial-session", "remember-ticket")), ubiHttp);
+            var result = await ubi.ReadAsync(FriendReadMode.Full, [], CancellationToken.None);
+            Check(result.State == FriendListState.Complete && result.Friends.Single().DisplayName == "AlbaUbi"
+                && result.Presence.Single().Availability == FriendAvailability.Unknown,
+                "Ubisoft intercambia la sesión, completa nombres faltantes y conserva la lista si falla la presencia");
+        }
+
+        // Rockstar: saves bearer token via FriendCredentialStore, paginates friends and clears on disconnect.
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        var credentials = new FriendCredentialStore(library.Store);
+        var rsgJwtPayload = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("""{"rockstarId":"777123","nickname":"YoRSG","exp":4070908800}"""))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var syntheticBearer = "eyJhbGciOiJub25lIn0." + rsgJwtPayload + ".synthetic-signature-value-12345";
+        using var rsgHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            var query = request.RequestUri?.Query ?? "";
+            Check(request.Headers.Authorization is { Scheme: "Bearer", Parameter: var token } && token == syntheticBearer
+                && request.Headers.Contains("X-Requested-With"), "Rockstar envía el BearerToken y la cabecera X-Requested-With");
+            if (query.Contains("pageIndex=0", StringComparison.Ordinal))
+            {
+                var page0 = string.Join(',', Enumerable.Range(1, RockstarFriendSource.PageSize)
+                    .Select(i => "{\"rockstarId\":" + (900000 + i) + ",\"name\":\"Amigo" + i + "\"}"));
+                return Json("{\"status\":true,\"rockstarAccountList\":{\"totalFriends\":31,\"rockstarAccounts\":[" + page0 + "]}}");
+            }
+            if (query.Contains("pageIndex=1", StringComparison.Ordinal))
+                return Json("""{"status":true,"rockstarAccountList":{"totalFriends":31,"rockstarAccounts":[{"rockstarId":900031,"name":"Amigo31","isOnline":true}]}}""");
+            throw new InvalidOperationException("Unexpected Rockstar request: " + request.RequestUri);
+        }));
+        var rockstar = new RockstarFriendSource(credentials, rsgHttp);
+        Check((await rockstar.ReadAsync(FriendReadMode.Full, [], CancellationToken.None)).State == FriendListState.NotConnected,
+            "Rockstar sin credenciales informa sin conectar");
+        var saved = await rockstar.ConnectWithBearerTokenAsync(syntheticBearer, CancellationToken.None);
+        Check(saved.AccountId == "777123" && saved.DisplayName == "YoRSG", "Rockstar valida y guarda la sesión protegida");
+        var rsgResult = await rockstar.ReadAsync(FriendReadMode.Full, [], CancellationToken.None);
+        Check(rsgResult.State == FriendListState.Complete && rsgResult.Friends.Count == 31
+            && rsgResult.Presence.Single(p => p.ExternalId == "900031").Availability == FriendAvailability.Online,
+            "Rockstar pagina las respuestas de 30 en 30 y reúne a todos los amigos");
+        await rockstar.DisconnectAsync(CancellationToken.None);
+        Check((await rockstar.ReadAsync(FriendReadMode.Full, [], CancellationToken.None)).State == FriendListState.NotConnected,
+            "Desconectar Rockstar elimina sus credenciales guardadas");
+
+        // WebProfileLifetime: interactive windows block background profile collisions and serialize concurrent background reads.
+        var syntheticProfile = Path.Combine(library.Root, "WebProfiles", "Ubisoft", "library-sign-in");
+        Directory.CreateDirectory(syntheticProfile);
+        using (LaunchLess.Desktop.Services.Authentication.WebProfileLifetime.AcquirePath(syntheticProfile, interactive: true))
+        {
+            Check(LaunchLess.Desktop.Services.Authentication.WebProfileLifetime.IsInteractiveLeased(syntheticProfile),
+                "Un perfil abierto en StoreAccountWindow se marca como interactivo para evitar colisiones en segundo plano");
+        }
+        Check(!LaunchLess.Desktop.Services.Authentication.WebProfileLifetime.IsInteractiveLeased(syntheticProfile),
+            "Al cerrar la ventana interactiva se libera la marca del perfil");
+        using (var firstGate = await LaunchLess.Desktop.Services.Authentication.WebProfileLifetime.TryEnterBackgroundGateAsync(syntheticProfile, TimeSpan.FromMilliseconds(50), CancellationToken.None))
+        {
+            Check(firstGate is not null, "El primer lector en segundo plano obtiene el turno del perfil");
+            using var secondGate = await LaunchLess.Desktop.Services.Authentication.WebProfileLifetime.TryEnterBackgroundGateAsync(syntheticProfile, TimeSpan.FromMilliseconds(50), CancellationToken.None);
+            Check(secondGate is null, "Un segundo lector en segundo plano no abre el mismo perfil a la vez");
+        }
     }
 
     private static void CheckFriendAvatarFiles()

@@ -13,7 +13,12 @@ public sealed class SteamStoreScreenshotProvider : IGameMediaProvider, IDisposab
         "shared.akamai.steamstatic.com",
         "cdn.akamai.steamstatic.com",
         "shared.fastly.steamstatic.com",
-        "cdn.fastly.steamstatic.com"
+        "cdn.fastly.steamstatic.com",
+        "shared.cloudflare.steamstatic.com",
+        "cdn.cloudflare.steamstatic.com",
+        "shared.steamstatic.com",
+        "cdn.steamstatic.com",
+        "steamcdn-a.akamaihd.net"
     };
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;

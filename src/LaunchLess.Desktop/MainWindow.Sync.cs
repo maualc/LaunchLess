@@ -13,6 +13,9 @@ public partial class MainWindow
     {
         "Steam" => _viewModel.IsSteamConnected && !_viewModel.SteamNeedsReconnect,
         "Epic" => _viewModel.IsEpicConnected && !_viewModel.EpicNeedsReconnect,
+        "GOG" => _viewModel.IsGogConnected,
+        "EA" => _viewModel.IsEaConnected,
+        "Ubisoft" => _viewModel.IsUbisoftConnected,
         "RetroAchievements" => _viewModel.IsRetroAchievementsConnected,
         "GuildWars2" => _viewModel.IsGuildWars2Connected,
         _ => false

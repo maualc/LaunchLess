@@ -77,7 +77,9 @@ public sealed class MediaGallerySelectionGate : IDisposable
 public sealed class MediaGalleryService : IDisposable
 {
     private const int InitialProviderLimit = 6;
+    private const string IncompleteGalleryPreferencePrefix = "media.gallery.incomplete.";
     private readonly LibraryStore _store;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, byte> _incompleteGames = new();
     private readonly MediaPolicyService _policy;
     private readonly MediaWorkQueue _jobs;
     private readonly MediaCatalogService _catalog;
@@ -223,10 +225,14 @@ public sealed class MediaGalleryService : IDisposable
     {
         ArgumentNullException.ThrowIfNull(game);
         var existing = await GetGameEntriesAsync(game.Id, cancellationToken);
-        if (trigger == MediaRequestTrigger.Selection && existing.Any(entry =>
+        var hasIncompleteDownload = _incompleteGames.ContainsKey(game.Id)
+            || await _store.GetPreferenceAsync(IncompleteGalleryKey(game.Id), cancellationToken) == "1";
+        var readyPromotional = existing.Where(entry =>
             entry.Asset.Kind == GameMediaKind.PromotionalScreenshot
             && entry.Asset.Availability == MediaAvailability.LocalReady
-            && (!((preferSteam && game.CanUseSteamMediaFallback) || game.IsUserAdded) || entry.Link.Provider == "Steam")))
+            && (!((preferSteam && game.CanUseSteamMediaFallback) || game.IsUserAdded) || entry.Link.Provider == "Steam")).ToArray();
+        if (trigger == MediaRequestTrigger.Selection && readyPromotional.Length > 0
+            && (!hasIncompleteDownload || readyPromotional.Length >= InitialProviderLimit))
             return new MediaGalleryLoadResult(existing, MediaGalleryLoadState.Ready);
         MediaQueryContext? context = null;
         IGameMediaProvider? provider = null;
@@ -411,46 +417,81 @@ public sealed class MediaGalleryService : IDisposable
             _ => throw new InvalidOperationException("No hay un servicio de descarga para el proveedor de la galería.")
         };
 
+        var candidateList = candidates.ToArray();
         var knownEntries = existing.ToList();
         var storedIds = knownEntries.Where(entry => entry.Link.Provider == context.Provider
                 && entry.Link.ExternalProductId == context.ExternalProductId
                 && entry.Asset.Availability == MediaAvailability.LocalReady)
             .Select(entry => entry.Link.ProviderMediaId).Where(id => id is not null).ToHashSet(StringComparer.Ordinal);
 
+        var hasPending = candidateList.Any(candidate => candidate.ProviderMediaId is null || !storedIds.Contains(candidate.ProviderMediaId));
+        if (hasPending)
+            _incompleteGames[context.GameId] = 1;
+
+        var completedAll = false;
+        var savedAny = storedIds.Count > 0;
         Exception? steamImageError = null;
-        foreach (var candidate in candidates)
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (candidate.ProviderMediaId is { } mediaId && storedIds.Contains(mediaId)) continue;
-            MediaAsset asset;
-            try { asset = await transfer.PrepareAsync(candidate, trigger, cancellationToken); }
-            catch (Exception error) when (provider is SteamStoreScreenshotProvider && !cancellationToken.IsCancellationRequested
-                && error is HttpRequestException or InvalidDataException or NotSupportedException or TaskCanceledException)
+            foreach (var candidate in candidateList)
             {
-                steamImageError ??= error;
-                continue;
+                cancellationToken.ThrowIfCancellationRequested();
+                if (candidate.ProviderMediaId is { } mediaId && storedIds.Contains(mediaId)) continue;
+                MediaAsset asset;
+                try { asset = await transfer.PrepareAsync(candidate, trigger, cancellationToken); }
+                catch (Exception error) when (provider is SteamStoreScreenshotProvider && !cancellationToken.IsCancellationRequested
+                    && error is HttpRequestException or InvalidDataException or NotSupportedException or TaskCanceledException)
+                {
+                    steamImageError ??= error;
+                    continue;
+                }
+                var duplicate = knownEntries.FirstOrDefault(entry => entry.Asset.Kind == asset.Kind
+                    && entry.Asset.Availability == MediaAvailability.LocalReady
+                    && !string.IsNullOrWhiteSpace(asset.ContentHash)
+                    && string.Equals(entry.Asset.ContentHash, asset.ContentHash, StringComparison.OrdinalIgnoreCase));
+                var assetToLink = duplicate?.Asset ?? asset;
+                var linkId = duplicate is not null
+                    ? await _catalog.LinkExistingMediaAsync(context, duplicate.Asset.Id, candidate, pinned: false, cancellationToken)
+                    : await _catalog.SaveAsync(context, asset, candidate, pinned: false, cancellationToken);
+                knownEntries.Add(new GameMediaEntry(new GameMediaLink(linkId, context.GameId, context.GameCopyId,
+                    assetToLink.Id, context.Provider, context.ExternalProductId, candidate.ProviderMediaId,
+                    candidate.SortOrder, false, context.AssociationRevision), assetToLink));
+                if (candidate.ProviderMediaId is { } savedId) storedIds.Add(savedId);
+                savedAny = true;
+                if (updated is not null)
+                    await updated(new MediaGalleryLoadResult(await GetGameEntriesAsync(context.GameId, cancellationToken), MediaGalleryLoadState.Ready));
             }
-            var duplicate = knownEntries.FirstOrDefault(entry => entry.Asset.Kind == asset.Kind
-                && entry.Asset.Availability == MediaAvailability.LocalReady
-                && !string.IsNullOrWhiteSpace(asset.ContentHash)
-                && string.Equals(entry.Asset.ContentHash, asset.ContentHash, StringComparison.OrdinalIgnoreCase));
-            var assetToLink = duplicate?.Asset ?? asset;
-            var linkId = duplicate is not null
-                ? await _catalog.LinkExistingMediaAsync(context, duplicate.Asset.Id, candidate, pinned: false, cancellationToken)
-                : await _catalog.SaveAsync(context, asset, candidate, pinned: false, cancellationToken);
-            knownEntries.Add(new GameMediaEntry(new GameMediaLink(linkId, context.GameId, context.GameCopyId,
-                assetToLink.Id, context.Provider, context.ExternalProductId, candidate.ProviderMediaId,
-                candidate.SortOrder, false, context.AssociationRevision), assetToLink));
-            if (candidate.ProviderMediaId is { } savedId) storedIds.Add(savedId);
-            if (updated is not null)
-                await updated(new MediaGalleryLoadResult(await GetGameEntriesAsync(context.GameId, cancellationToken), MediaGalleryLoadState.Ready));
+            if (steamImageError is not null && storedIds.Count == 0)
+                throw new InvalidDataException("No se pudieron descargar las capturas de Steam.", steamImageError);
+            completedAll = steamImageError is null;
         }
-        if (steamImageError is not null && storedIds.Count == 0)
-            throw new InvalidDataException("No se pudieron descargar las capturas de Steam.", steamImageError);
+        finally
+        {
+            if (completedAll)
+            {
+                _incompleteGames.TryRemove(context.GameId, out _);
+                try { await _store.DeletePreferencesAsync([IncompleteGalleryKey(context.GameId)], CancellationToken.None); }
+                catch (Exception) { }
+            }
+            else if (savedAny && hasPending)
+            {
+                // Persist an incomplete marker so interrupted or partially failed batches resume on the next selection.
+                _incompleteGames[context.GameId] = 1;
+                try { await _store.SetPreferenceAsync(IncompleteGalleryKey(context.GameId), "1", CancellationToken.None); }
+                catch (Exception) { }
+            }
+            else
+            {
+                _incompleteGames.TryRemove(context.GameId, out _);
+            }
+        }
     }
 
+    private static string IncompleteGalleryKey(long gameId) =>
+        IncompleteGalleryPreferencePrefix + gameId.ToString(CultureInfo.InvariantCulture);
+
     private Task<uint?> FindSteamAppIdByTitleAsync(string title, CancellationToken cancellationToken) =>
-        _steamTitleSearch?.Invoke(title, cancellationToken) ?? _steamSearch.FindExactAppIdByTitleAsync(title, cancellationToken);
+        _steamTitleSearch?.Invoke(title, cancellationToken) ?? _steamSearch.FindAppIdByTitlesAsync([title], cancellationToken);
 
     private Task<uint?> FindSteamAppIdForTitleLogoAsync(string title, CancellationToken cancellationToken) =>
         _steamTitleSearch?.Invoke(title, cancellationToken) ?? _steamSearch.FindAppIdByTitlesAsync([title], cancellationToken);

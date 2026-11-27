@@ -264,8 +264,11 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     {
         var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         if (ConsoleWallpapers.Image(_drawStyle, RenderSize.Width * dpi) is not { } image) return;
-        var scale = Math.Max(RenderSize.Width / image.Width, RenderSize.Height / image.Height);
-        var size = new Size(image.Width * scale, image.Height * scale);
+        var sourceWidth = image.PixelWidth > 0 ? image.PixelWidth : image.Width;
+        var sourceHeight = image.PixelHeight > 0 ? image.PixelHeight : image.Height;
+        if (sourceWidth <= 0 || sourceHeight <= 0) return;
+        var scale = Math.Max(RenderSize.Width / sourceWidth, RenderSize.Height / sourceHeight);
+        var size = new Size(sourceWidth * scale, sourceHeight * scale);
         dc.DrawImage(image, new Rect(new Point((RenderSize.Width - size.Width) / 2, (RenderSize.Height - size.Height) / 2), size));
     }
 

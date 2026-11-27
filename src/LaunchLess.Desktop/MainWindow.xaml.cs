@@ -169,6 +169,9 @@ public partial class MainWindow : Window
         _viewModel.DensityChanged += ApplyDensity;
         _viewModel.RenewSteamSessionAsync = (session, ct) => new LaunchLess.Desktop.Services.Authentication.SavedStoreSessionReader(
             () => new System.Windows.Interop.WindowInteropHelper(this).Handle, Path.Combine(dataDirectory, "WebProfiles")).RenewSteamAsync(session, _steamApi, ct);
+        _viewModel.ReadGogAchievementAccessAsync = ReadGogFriendsAccessAsync;
+        _viewModel.ReadEaAchievementAccessAsync = ReadEaFriendsAccessAsync;
+        _viewModel.ReadUbisoftAchievementSessionAsync = ReadUbisoftFriendsSessionAsync;
         _syncCoordinator = new SyncCoordinator(store,
             provider => Dispatcher.CheckAccess()
                 ? _viewModel.ConnectionCards.Any(card => card.Provider == provider && card.IsConnected && !card.NeedsReconnect)
@@ -244,6 +247,7 @@ public partial class MainWindow : Window
                 _storefrontView.Dispose();
                 DesktopSpeedTestView.Dispose();
                 _syncTimer.Stop();
+                foreach (var card in _viewModel.ConnectionCards) card.CancelOperationStatusAutoClear();
                 _offerCarouselTimer.Stop();
                 _offerCarouselElapsed.Stop();
                 CancelFeaturedOfferMedia();

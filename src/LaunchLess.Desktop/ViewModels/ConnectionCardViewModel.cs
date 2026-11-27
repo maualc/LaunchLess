@@ -7,6 +7,11 @@ namespace LaunchLess.Desktop.ViewModels;
 
 public sealed class ConnectionCardViewModel : INotifyPropertyChanged
 {
+    public static readonly TimeSpan DefaultOperationStatusAutoClearDelay = TimeSpan.FromSeconds(10);
+    internal static TimeSpan OperationStatusAutoClearDelay { get; set; } = DefaultOperationStatusAutoClearDelay;
+
+    private readonly object _autoClearGate = new();
+    private CancellationTokenSource? _operationStatusClearCts;
     private bool _confirmRemoval;
     private string _summary;
     private string _account = "";
@@ -56,14 +61,36 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
     public string Summary { get => _summary; private set => Set(ref _summary, value); }
     public string Account { get => _account; private set => Set(ref _account, value); }
     public string LastSync { get => _lastSync; private set => Set(ref _lastSync, value); }
-    public string OperationStatus { get => _operationStatus; set => Set(ref _operationStatus, value); }
+    public string OperationStatus
+    {
+        get => _operationStatus;
+        set
+        {
+            var normalized = value ?? "";
+            Set(ref _operationStatus, normalized);
+            if (string.IsNullOrEmpty(normalized))
+                CancelOperationStatusAutoClear();
+            else if (!_isBusy)
+                ScheduleOperationStatusAutoClear();
+        }
+    }
     public bool HasOperationError { get => _hasOperationError; set => Set(ref _hasOperationError, value); }
     public string ActionLabel { get => _actionLabel; private set => Set(ref _actionLabel, value); }
     public bool IsConnected { get => _isConnected; private set => Set(ref _isConnected, value); }
     public bool NeedsReconnect { get => _needsReconnect; private set => Set(ref _needsReconnect, value); }
     public bool CanDisconnect { get => _canDisconnect; private set => Set(ref _canDisconnect, value); }
     public bool CanChangeAccount { get => _canChangeAccount; private set => Set(ref _canChangeAccount, value); }
-    public bool IsBusy { get => _isBusy; set { if (Set(ref _isBusy, value)) OnPropertyChanged(nameof(CanRunAction)); } }
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (!Set(ref _isBusy, value)) return;
+            OnPropertyChanged(nameof(CanRunAction));
+            if (value) CancelOperationStatusAutoClear();
+            else ScheduleOperationStatusAutoClear();
+        }
+    }
     public bool IsOperationBlocked { get => _isOperationBlocked; set { if (Set(ref _isOperationBlocked, value)) OnPropertyChanged(nameof(CanRunAction)); } }
     public bool CanRunAction => IsAvailable && !IsBusy && !IsOperationBlocked;
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
@@ -109,6 +136,63 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
             ActionLabel = LocalizationService.Translate(_accountLibraryAvailable ? "Connect" : _canOpenClient ? "Open client" : "");
         }
         OnPropertyChanged(nameof(OperationStatus));
+    }
+
+    internal void CancelOperationStatusAutoClear()
+    {
+        CancellationTokenSource? previous;
+        lock (_autoClearGate)
+        {
+            previous = _operationStatusClearCts;
+            _operationStatusClearCts = null;
+        }
+        DisposeTokenSource(previous);
+    }
+
+    private void ScheduleOperationStatusAutoClear()
+    {
+        CancellationTokenSource? previous;
+        CancellationTokenSource? next = null;
+        var delay = OperationStatusAutoClearDelay;
+        lock (_autoClearGate)
+        {
+            previous = _operationStatusClearCts;
+            _operationStatusClearCts = null;
+            if (!_isBusy && !string.IsNullOrEmpty(_operationStatus) && delay > TimeSpan.Zero)
+            {
+                next = new CancellationTokenSource();
+                _operationStatusClearCts = next;
+            }
+        }
+        DisposeTokenSource(previous);
+        if (next is not null) _ = AutoClearOperationStatusAsync(next, delay);
+    }
+
+    private async Task AutoClearOperationStatusAsync(CancellationTokenSource cts, TimeSpan delay)
+    {
+        try
+        {
+            await Task.Delay(delay, cts.Token);
+            lock (_autoClearGate)
+            {
+                if (cts.IsCancellationRequested || !ReferenceEquals(_operationStatusClearCts, cts) || _isBusy)
+                    return;
+                _operationStatusClearCts = null;
+            }
+            cts.Dispose();
+            HasOperationError = false;
+            OperationStatus = "";
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    private static void DisposeTokenSource(CancellationTokenSource? cts)
+    {
+        if (cts is null) return;
+        try { cts.Cancel(); }
+        catch (ObjectDisposedException) { }
+        cts.Dispose();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

@@ -44,7 +44,7 @@ public static class StoreAccountLibraryReader
             }
             case "EA":
             {
-                using var http = await CreateClientAsync(core, "https://accounts.ea.com/", "ea.com");
+                using var http = await CreateClientAsync(core, EaAccountClient.TokenUrl, "ea.com", includeAllPaths: true);
                 return await new EaAccountClient(http).ReadAsync(ct, progress);
             }
             case "BattleNet":
@@ -84,7 +84,7 @@ public static class StoreAccountLibraryReader
         })()
         """;
 
-    private static async Task<UbisoftWebSession?> ReadUbisoftSessionAsync(CoreWebView2 core, bool interactive, CancellationToken ct)
+    internal static async Task<UbisoftWebSession?> ReadUbisoftSessionAsync(CoreWebView2 core, bool interactive, CancellationToken ct)
     {
         static bool OnConnect(CoreWebView2 view) => Uri.TryCreate(view.Source, UriKind.Absolute, out var page)
             && page.Scheme == Uri.UriSchemeHttps && page.Host.Equals("connect.ubisoft.com", StringComparison.OrdinalIgnoreCase);
@@ -111,15 +111,23 @@ public static class StoreAccountLibraryReader
     }
 
     /// <summary>An HTTP client carrying the browser cookies of one store domain (and its subdomains) only.</summary>
-    public static async Task<HttpClient> CreateClientAsync(CoreWebView2 core, string address, string domain)
+    public static async Task<HttpClient> CreateClientAsync(CoreWebView2 core, string address, string domain, bool includeAllPaths = false)
     {
         var cookies = new CookieContainer();
-        foreach (var cookie in await core.CookieManager.GetCookiesAsync(address))
+        var nowUtc = DateTime.UtcNow;
+        // Passing "" to GetCookiesAsync includes sub-path cookies (such as EA's /connect remid/sid) while staying filtered strictly to the store domain.
+        var rawCookies = await core.CookieManager.GetCookiesAsync(includeAllPaths ? "" : address);
+        foreach (var cookie in rawCookies)
         {
             var cookieDomain = cookie.Domain.TrimStart('.');
             if (!cookieDomain.Equals(domain, StringComparison.OrdinalIgnoreCase) && !cookieDomain.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!cookie.IsSession && cookie.Expires > DateTime.MinValue && cookie.Expires.ToUniversalTime() <= nowUtc) continue;
             // A cookie .NET cannot represent is left out; the page keeps it for itself.
-            try { cookies.Add(new Cookie(cookie.Name, cookie.Value, cookie.Path, cookie.Domain) { Secure = cookie.IsSecure, HttpOnly = cookie.IsHttpOnly }); }
+            try
+            {
+                var path = string.IsNullOrEmpty(cookie.Path) ? "/" : cookie.Path;
+                cookies.Add(new Cookie(cookie.Name, cookie.Value, path, cookie.Domain) { Secure = cookie.IsSecure, HttpOnly = cookie.IsHttpOnly });
+            }
             catch (CookieException) { }
         }
         return new HttpClient(new HttpClientHandler { CookieContainer = cookies, UseCookies = true, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };

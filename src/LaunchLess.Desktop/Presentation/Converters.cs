@@ -150,9 +150,9 @@ public sealed class FriendsConnectionActionConverter : IMultiValueConverter
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
         if (values.Length < 2 || values[0] is not string provider || values[1] is not Models.Friends.FriendListState state) return Visibility.Collapsed;
-        var own = provider is "Xbox" or "PlayStation";
+        var own = provider is "Xbox" or "PlayStation" or "Rockstar";
         var disconnected = state is Models.Friends.FriendListState.NotConnected or Models.Friends.FriendListState.NeedsReconnect;
-        var visible = parameter as string switch
+        var visible = (parameter as string) switch
         {
             "connect" => own && disconnected,
             "disconnect" => own && state != Models.Friends.FriendListState.NotConnected,
@@ -282,6 +282,9 @@ public sealed class FileImageConverter : IValueConverter
             var image = new BitmapImage();
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;
+            // PreparedImageCache already caches per (decodeWidth, path); bypass WPF's URI-only ImagingCache so
+            // decoding the same local high-res JPEG at thumbnail and full-screen widths cannot crop/zoom via WIC DCT LOD.
+            image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
             image.DecodePixelWidth = decodeWidth;
             image.UriSource = new Uri(Path.GetFullPath(path), UriKind.Absolute);
             image.EndInit();

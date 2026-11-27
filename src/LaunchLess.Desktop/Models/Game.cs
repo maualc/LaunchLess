@@ -79,7 +79,7 @@ public sealed record Game(
 
     public string CopiesLabel => SourceCopies.Count > 1 ? LocalizationService.Format("{0} copias disponibles", SourceCopies.Count) : SourcesLabel;
 
-    public string PlaytimeLabel => PlaytimeSeconds==0 && SourceCopies.Count>0 && SourceCopies.All(c=>c.Store is "Epic" or "GOG" or "Amazon" && c.PlaytimeState=="Unknown") ? LocalizationService.Translate("Horas sin datos") : FormatDuration(PlaytimeSeconds);
+    public string PlaytimeLabel => PlaytimeSeconds==0 && SourceCopies.Count>0 && SourceCopies.All(c=>c.Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" && c.PlaytimeState=="Unknown") ? LocalizationService.Translate("Horas sin datos") : FormatDuration(PlaytimeSeconds);
 
     public string LastPlayedLabel => LastPlayedAtUtc is null
         ? LocalizationService.Translate(PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada")
@@ -98,7 +98,7 @@ public sealed record Game(
 
     public string AvailabilityLabel => LocalizationService.Translate(IsInstalled
         ? "Instalado en este equipo"
-        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : SourceCopies.Any(copy => copy.Store is "Epic" or "GOG" or "Amazon") ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable");
+        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : SourceCopies.Any(copy => copy.Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet") ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable");
 
     public static string FormatDuration(long totalSeconds)
     {
@@ -143,11 +143,10 @@ public sealed record GameCopy(
     string? LibraryIdentity = null,
     bool IsRetired = false)
 {
-    public string PlaytimeLabel => Store == "Epic" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos")
-        : Store is "GOG" or "Amazon" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos") : Game.FormatDuration(PlaytimeSeconds);
+    public string PlaytimeLabel => Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos") : Game.FormatDuration(PlaytimeSeconds);
     public string PlaytimeStatusLabel => Store == "Epic" ? PlaytimeState switch
         { "Available" => LocalizationService.Format("Horas importadas de {0}", DisplayLabel), "Stale" => LocalizationService.Translate("Horas guardadas · actualización pendiente"), _ => "" }
-        : Store is "GOG" or "Amazon" ? PlaytimeState switch
+        : Store is "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" ? PlaytimeState switch
         { "Available" => LocalizationService.Format("Horas importadas de {0}", DisplayLabel), "Stale" => LocalizationService.Translate("Horas guardadas · actualización pendiente"), _ => LocalizationService.Format("{0} aún no ha proporcionado las horas", DisplayLabel) }
         : "";
 

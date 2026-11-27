@@ -5172,6 +5172,9 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="FriendsNicknameKeyboardTitle" xml:space="preserve"><value>Apodo para {0}</value></data>
   <data name="FriendsNicknameKeyboardSubmit" xml:space="preserve"><value>Guardar</value></data>
   <data name="FriendsStateGogReconnect" xml:space="preserve"><value>Hay que volver a conectar GOG para leer tus amigos.</value></data>
+  <data name="FriendsStateEaReconnect" xml:space="preserve"><value>Hay que volver a conectar EA para leer tus amigos.</value></data>
+  <data name="FriendsStateUbisoftReconnect" xml:space="preserve"><value>Hay que volver a conectar Ubisoft Connect para leer tus amigos.</value></data>
+  <data name="FriendsStateRockstarReconnect" xml:space="preserve"><value>Vuelve a iniciar sesión en Rockstar Games para leer tus amigos.</value></data>
   <data name="FriendsStateXboxReconnect" xml:space="preserve"><value>Vuelve a iniciar sesión en Xbox para leer tus amigos.</value></data>
   <data name="FriendsStatePlayStationReconnect" xml:space="preserve"><value>Vuelve a iniciar sesión en PlayStation Network para leer tus amigos.</value></data>
   <data name="FriendsStatePlayStationPrivate" xml:space="preserve"><value>PlayStation no deja leer la lista de amigos de esta cuenta. Revisa quién puede ver tus amigos en su configuración de privacidad.</value></data>

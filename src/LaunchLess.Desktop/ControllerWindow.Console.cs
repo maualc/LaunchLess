@@ -182,7 +182,9 @@ public sealed partial class ControllerWindow
         {
             _ambientVisual.Width = _ambientBackground.ActualWidth;
             _ambientVisual.Height = _ambientBackground.ActualHeight;
+            _ambientVisual.InvalidateVisual();
         };
+        _localBackground.SizeChanged += (_, _) => ApplyLocalBackgroundFraming();
         Activated += (_, _) =>
         {
             UpdateAmbientBackground();
@@ -1011,7 +1013,7 @@ public sealed partial class ControllerWindow
                     foreach (var game in library)
                     {
                         if (_closed || generation != _trophyRenderGeneration || _screen != "Logros") return library;
-                        progressByGame[game.Id] = game.Copies.Where(copy => copy.Store is "Steam" or "Epic")
+                        progressByGame[game.Id] = game.Copies.Where(copy => Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(copy.Store))
                             .Select(copy => summaries.GetValueOrDefault(copy.Id, (Unlocked: 0, Total: 0, Percent: -1d)))
                             .OrderByDescending(summary => summary.Percent).ThenByDescending(summary => summary.Total)
                             .FirstOrDefault((Unlocked: 0, Total: 0, Percent: -1d));

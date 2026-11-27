@@ -26,6 +26,7 @@ public partial class MainWindow
     private const string FriendsNotificationPreference = "notifications.friendsPlaying";
     private XboxFriendSource? _xboxFriends;
     private PlayStationFriendSource? _playStationFriends;
+    private RockstarFriendSource? _rockstarFriends;
     private bool _friendsNotify, _loadingFriendsSettings;
     private readonly Dictionary<long, DateTimeOffset> _friendNotifiedAt = [];
 
@@ -35,7 +36,11 @@ public partial class MainWindow
         var credentials = new FriendCredentialStore(_store);
         _xboxFriends = new XboxFriendSource(credentials, FriendsHttp);
         _playStationFriends = new PlayStationFriendSource(credentials, FriendsHttp);
+        _rockstarFriends = new RockstarFriendSource(credentials, FriendsHttp);
         _viewModel.Friends.AddSource(new GogFriendSource(ReadGogFriendsAccessAsync, FriendsHttp));
+        _viewModel.Friends.AddSource(new EaFriendSource(ReadEaFriendsAccessAsync, FriendsHttp));
+        _viewModel.Friends.AddSource(new UbisoftFriendSource(ReadUbisoftFriendsSessionAsync, FriendsHttp));
+        _viewModel.Friends.AddSource(_rockstarFriends);
         _viewModel.Friends.AddSource(_xboxFriends);
         _viewModel.Friends.AddSource(_playStationFriends);
         _viewModel.Friends.PresenceChanged += FriendPresenceChanged;
@@ -61,14 +66,46 @@ public partial class MainWindow
         UpdateFriendsActivity();
     }
 
-    // GOG's friends need the access of its saved sign-in, read from that browser profile without showing it.
+    // GOG, EA and Ubisoft friends and achievements reuse the access of their saved Connections sign-in, read from that browser profile without showing it.
+    // CoreWebView2 and WindowInteropHelper require the WPF UI STA thread; marshal onto Dispatcher when called from background achievement syncs.
+    private Task<T> RunOnUiAsync<T>(Func<Task<T>> action) =>
+        Dispatcher.CheckAccess() ? action() : Dispatcher.InvokeAsync(action).Task.Unwrap();
+
     private async Task<GogWebAccess?> ReadGogFriendsAccessAsync(CancellationToken ct)
     {
         if (await _store.GetStorefrontAccountAsync("GOG", ct) is not { } account) return null;
-        var webProfilesRoot = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!, "WebProfiles");
-        var reader = new Services.Authentication.SavedStoreSessionReader(() => new System.Windows.Interop.WindowInteropHelper(this).Handle, webProfilesRoot);
+        if (_viewModel.AccountLibraryNeedsReconnect("GOG")
+            || await _store.GetPreferenceAsync("gog.libraryAuth.needsReconnect", ct) == "true")
+            throw new ProviderConnectionRequiredException("Vuelve a conectar GOG.");
+        if (_connectingAccount) throw new InvalidOperationException("Conexión en curso.");
         var profile = (await _storefrontSessions.GetAsync("GOG", ct)).ProfileId;
-        return await reader.ReadGogWebAccessAsync(account.AccountId, ct, profile);
+        return await RunOnUiAsync(() => CreateSavedStoreSessionReader().ReadGogWebAccessAsync(account.AccountId, ct, profile));
+    }
+
+    private async Task<EaWebAccess?> ReadEaFriendsAccessAsync(CancellationToken ct)
+    {
+        if (await _store.GetStorefrontAccountAsync("EA", ct) is not { } account) return null;
+        if (_viewModel.AccountLibraryNeedsReconnect("EA")
+            || await _store.GetPreferenceAsync(Infrastructure.LibraryStore.AccountLibraryReconnectKey("EA"), ct) == "true")
+            throw new ProviderConnectionRequiredException("Vuelve a conectar EA.");
+        if (_connectingAccount) throw new InvalidOperationException("Conexión en curso.");
+        return await RunOnUiAsync(() => CreateSavedStoreSessionReader().ReadEaWebAccessAsync(account.AccountId, ct));
+    }
+
+    private async Task<Services.AccountLibraries.UbisoftWebSession?> ReadUbisoftFriendsSessionAsync(CancellationToken ct)
+    {
+        if (await _store.GetStorefrontAccountAsync("Ubisoft", ct) is not { } account) return null;
+        if (_viewModel.AccountLibraryNeedsReconnect("Ubisoft")
+            || await _store.GetPreferenceAsync(Infrastructure.LibraryStore.AccountLibraryReconnectKey("Ubisoft"), ct) == "true")
+            throw new ProviderConnectionRequiredException("Vuelve a conectar Ubisoft Connect.");
+        if (_connectingAccount) throw new InvalidOperationException("Conexión en curso.");
+        return await RunOnUiAsync(() => CreateSavedStoreSessionReader().ReadUbisoftSessionAsync(account.AccountId, ct));
+    }
+
+    private Services.Authentication.SavedStoreSessionReader CreateSavedStoreSessionReader()
+    {
+        var webProfilesRoot = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!, "WebProfiles");
+        return new Services.Authentication.SavedStoreSessionReader(() => new System.Windows.Interop.WindowInteropHelper(this).Handle, webProfilesRoot);
     }
 
     // ---- a notice when a friend starts playing ----
@@ -105,18 +142,26 @@ public partial class MainWindow
     private async void FriendsProviderConnect_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: string provider }) return;
-        var xbox = provider == FriendProviders.Xbox;
-        var window = new FriendsSignInWindow(provider, xbox ? XboxAuthorization.LoginUri : PlayStationAuthorization.LoginUri,
-            uri => xbox ? XboxAuthorization.TryGetCode(uri, out _) : PlayStationAuthorization.TryGetCode(uri, out _)) { Owner = this };
+        var (loginUri, isCallback) = provider switch
+        {
+            FriendProviders.Xbox => (XboxAuthorization.LoginUri, (Func<Uri, bool>)(uri => XboxAuthorization.TryGetCode(uri, out _))),
+            FriendProviders.PlayStation => (PlayStationAuthorization.LoginUri, uri => PlayStationAuthorization.TryGetCode(uri, out _)),
+            FriendProviders.Rockstar => (RockstarAuthorization.LoginUri, _ => false),
+            _ => (null, null)
+        };
+        if (loginUri is null || isCallback is null) return;
+        var window = new FriendsSignInWindow(provider, loginUri, isCallback) { Owner = this };
         if (window.ShowDialog() != true) return;
         try
         {
-            if (xbox && window.AuthorizationCallback is { } callback && XboxAuthorization.TryGetCode(callback, out var code))
+            if (provider == FriendProviders.Xbox && window.AuthorizationCallback is { } callback && XboxAuthorization.TryGetCode(callback, out var code))
                 await _xboxFriends!.ConnectAsync(code, _exitCancellation.Token);
-            else if (!xbox && window.AuthorizationCallback is { } psCallback && PlayStationAuthorization.TryGetCode(psCallback, out var psCode))
+            else if (provider == FriendProviders.PlayStation && window.AuthorizationCallback is { } psCallback && PlayStationAuthorization.TryGetCode(psCallback, out var psCode))
                 await _playStationFriends!.ConnectWithCodeAsync(psCode, _exitCancellation.Token);
-            else if (!xbox && window.SessionCookie is { } cookie)
-                await _playStationFriends!.ConnectWithNpssoAsync(cookie, _exitCancellation.Token);
+            else if (provider == FriendProviders.PlayStation && window.SessionCookie is { } psCookie)
+                await _playStationFriends!.ConnectWithNpssoAsync(psCookie, _exitCancellation.Token);
+            else if (provider == FriendProviders.Rockstar && window.SessionCookie is { } rockstarCookie)
+                await _rockstarFriends!.ConnectWithBearerTokenAsync(rockstarCookie, _exitCancellation.Token);
             else throw new System.Net.Http.HttpRequestException();
             await _viewModel.Friends.RefreshAsync();
         }
@@ -139,6 +184,7 @@ public partial class MainWindow
         {
             if (provider == FriendProviders.Xbox) await _xboxFriends!.DisconnectAsync(_exitCancellation.Token);
             else if (provider == FriendProviders.PlayStation) await _playStationFriends!.DisconnectAsync(_exitCancellation.Token);
+            else if (provider == FriendProviders.Rockstar) await _rockstarFriends!.DisconnectAsync(_exitCancellation.Token);
             await _viewModel.Friends.ForgetAsync(provider);
             _viewModel.Friends.SourceDisconnected(provider);
         });

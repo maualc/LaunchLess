@@ -10,17 +10,37 @@ public sealed partial class MainViewModel
     private bool _gogLibraryNeedsReconnect;
     public string GogConnectionStatus { get => LocalizationService.Translate(_gogConnectionStatus); private set { _gogConnectionStatus = value; OnPropertyChanged(); } }
     public bool GogLibraryNeedsReconnect => _gogLibraryNeedsReconnect;
+    public Func<CancellationToken, Task<Services.Friends.GogWebAccess?>>? ReadGogAchievementAccessAsync { get; set; }
+    public Func<CancellationToken, Task<Services.Friends.EaWebAccess?>>? ReadEaAchievementAccessAsync { get; set; }
+    public Func<CancellationToken, Task<Services.AccountLibraries.UbisoftWebSession?>>? ReadUbisoftAchievementSessionAsync { get; set; }
+
+    public bool IsGogConnected => _gogLibrarySessionVerified && !_gogLibraryNeedsReconnect;
+    public bool IsEaConnected => _webLibraryVerified.GetValueOrDefault("EA") && !_webLibraryNeedsReconnect.GetValueOrDefault("EA");
+    public bool IsUbisoftConnected => _webLibraryVerified.GetValueOrDefault("Ubisoft") && !_webLibraryNeedsReconnect.GetValueOrDefault("Ubisoft");
+
+    private void NotifyAccountLibraryAchievementStateChanged()
+    {
+        OnPropertyChanged(nameof(IsGogConnected));
+        OnPropertyChanged(nameof(IsEaConnected));
+        OnPropertyChanged(nameof(IsUbisoftConnected));
+        OnPropertyChanged(nameof(CanSyncAllAchievements));
+        OnPropertyChanged(nameof(CanSyncSelectedCopy));
+        (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
+        (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
+    }
 
     public void MarkGogReconnectRequired()
     {
         _gogLibrarySessionVerified = false;
         _gogLibraryNeedsReconnect = true;
+        NotifyAccountLibraryAchievementStateChanged();
     }
 
     public void MarkGogDisconnected()
     {
         _gogLibrarySessionVerified = false;
         _gogLibraryNeedsReconnect = false;
+        NotifyAccountLibraryAchievementStateChanged();
     }
 
     // The stores whose library is read with the web session of their sign-in page, besides GOG.
@@ -42,6 +62,7 @@ public sealed partial class MainViewModel
         _webLibraryVerified[provider] = false;
         _webLibraryNeedsReconnect[provider] = true;
         await _store.SetPreferenceAsync(LibraryStore.AccountLibraryReconnectKey(provider), "true", ct);
+        NotifyAccountLibraryAchievementStateChanged();
     }
 
     public async Task DisconnectAccountLibraryAsync(string provider, CancellationToken ct = default)
@@ -49,6 +70,7 @@ public sealed partial class MainViewModel
         await _store.DisconnectAccountLibraryAsync(provider, ct);
         _webLibraryVerified[provider] = false;
         _webLibraryNeedsReconnect[provider] = false;
+        NotifyAccountLibraryAchievementStateChanged();
         await RefreshConnectionCardsAsync(ct);
     }
 
@@ -65,6 +87,7 @@ public sealed partial class MainViewModel
             _webLibraryNeedsReconnect[provider] = reconnect;
             _webLibraryVerified[provider] = summary.IsActive && summary.HasImportedLibrary && !reconnect;
         }
+        NotifyAccountLibraryAchievementStateChanged();
     }
 
     public async Task ImportAccountLibraryAsync(AccountLibrarySnapshot snapshot, CancellationToken ct = default, bool throwOnFailure = false, bool restoreRemoved = true)
