@@ -7,13 +7,13 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = $PSScriptRoot
-$projectPath = Join-Path $repositoryRoot 'src\LauncherLess.Desktop\LauncherLess.Desktop.csproj'
-$installerScript = Join-Path $repositoryRoot 'packaging\LauncherLess.iss'
+$projectPath = Join-Path $repositoryRoot 'src\LaunchLess.Desktop\LaunchLess.Desktop.csproj'
+$installerScript = Join-Path $repositoryRoot 'packaging\LaunchLess.iss'
 $dotnetLocal = Join-Path $repositoryRoot '.tools\dotnet\dotnet.exe'
 $artifactsRoot = [IO.Path]::GetFullPath((Join-Path $repositoryRoot 'artifacts'))
 $stagingBase = [IO.Path]::GetFullPath((Join-Path $artifactsRoot 'staging'))
 $runId = [Guid]::NewGuid().ToString('N')
-$stagingRoot = [IO.Path]::GetFullPath((Join-Path $stagingBase "launcherless-$runId"))
+$stagingRoot = [IO.Path]::GetFullPath((Join-Path $stagingBase "launchless-$runId"))
 $publishDirectory = Join-Path $stagingRoot 'publish'
 $stagedInstallerDirectory = Join-Path $stagingRoot 'installer'
 $finalInstallerDirectory = Join-Path $artifactsRoot $OutputDirectoryName
@@ -35,7 +35,7 @@ function Assert-PlainFileOrMissing([string]$PathToCheck) {
 
 function Assert-PublishPayload([string]$PublishPath) {
     $requiredFiles = @(
-        'LauncherLess.exe',
+        'LaunchLess.exe',
         'SDL3.dll',
         'SDL3-LICENSE.txt',
         'HtmlAgilityPack-LICENSE.txt',
@@ -43,7 +43,7 @@ function Assert-PublishPayload([string]$PublishPath) {
         'engines/nile.exe',
         'engines/NILE-GPL-3.0.txt',
         'engines/sources/nile-1.2.0-source.zip',
-        'engines/sources/nile-1.2.0-launcherless-source.zip',
+        'engines/sources/nile-1.2.0-launchless-source.zip',
         'engines/legendary.exe',
         'engines/GOGDL-GPL-3.0.txt',
         'engines/LEGENDARY-GPL-3.0.txt',
@@ -134,9 +134,9 @@ try {
     & $dotnet publish $projectPath --configuration Release --runtime win-x64 --self-contained true --output $publishDirectory `
         -p:DebugSymbols=false -p:DebugType=None "-p:Version=$version"
     if ($LASTEXITCODE -ne 0) {
-        throw "La publicación de LauncherLess terminó con el código $LASTEXITCODE."
+        throw "La publicación de LaunchLess terminó con el código $LASTEXITCODE."
     }
-    Remove-Item -LiteralPath (Join-Path $publishDirectory 'LauncherLess.pdb') -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $publishDirectory 'LaunchLess.pdb') -Force -ErrorAction SilentlyContinue
     Assert-PublishPayload $publishDirectory
 
     & $iscc "/DAppVersion=$version" "/DAppVersionNumeric=$numericVersion" "/DPublishDir=$publishDirectory" "/DInstallerDir=$stagedInstallerDirectory" $installerScript
@@ -144,11 +144,11 @@ try {
         throw "La creación del instalador terminó con el código $LASTEXITCODE."
     }
 
-    $stagedInstaller = Join-Path $stagedInstallerDirectory "LauncherLess-Setup-$version.exe"
+    $stagedInstaller = Join-Path $stagedInstallerDirectory "LaunchLess-Setup-$version.exe"
     if (-not (Test-Path -LiteralPath $stagedInstaller -PathType Leaf)) {
         throw "No se encontró el instalador esperado en el staging: $stagedInstaller"
     }
-    $installerPath = Join-Path $finalInstallerDirectory "LauncherLess-Setup-$version.exe"
+    $installerPath = Join-Path $finalInstallerDirectory "LaunchLess-Setup-$version.exe"
     Assert-PlainFileOrMissing $installerPath
     Copy-Item -LiteralPath $stagedInstaller -Destination $installerPath -Force
     Assert-PlainFileOrMissing $installerPath
@@ -168,7 +168,7 @@ try {
         Installer = [pscustomobject]@{ Path = $installer.Name; Bytes = $installer.Length; SHA256 = $installerHash }
         PublishedFiles = $payloadFiles
     }
-    $manifestPath = Join-Path $finalInstallerDirectory "LauncherLess-Setup-$version.manifest.json"
+    $manifestPath = Join-Path $finalInstallerDirectory "LaunchLess-Setup-$version.manifest.json"
     Assert-PlainFileOrMissing $manifestPath
     $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
 

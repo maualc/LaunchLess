@@ -1,6 +1,6 @@
 # Nile build and safety changes
 
-The LauncherLess build uses Nile v1.2.0 (`1ed408ab51709e294034be7b1662288da840ff7f`) with the changes in `harden_nile.py`. The upstream release and the patched source are both included in `engines/sources/`.
+The LaunchLess build uses Nile v1.2.0 (`1ed408ab51709e294034be7b1662288da840ff7f`) with the changes in `harden_nile.py`. The upstream release and the patched source are both included in `engines/sources/`.
 
 The patch rejects unsafe manifest paths and reparse points (including Nile's `.new` and `.patch` temporary files), propagates failed download workers and checksum/HTTP failures, and rejects failed or repeated entitlement pages before replacing the library. The tests run offline with `test_hardening.py` against the patched tree.
 

@@ -1,5 +1,5 @@
 ---
-name: LauncherLess
+name: LaunchLess
 description: A native Windows game library with familiar Steam organization.
 colors:
   dark-canvas: "#101010"
@@ -101,13 +101,13 @@ components:
     height: "36px"
 ---
 
-# Design System: LauncherLess
+# Design System: LaunchLess
 
 ## Overview
 
 **Creative North Star: "The Familiar PC Library"**
 
-LauncherLess is a native Windows library with the familiar organization of Steam: a compact persistent game rail, artwork-led shelves, a wide game header, grayscale navigation and a pale launch action. The visual character is practical, dense and calm. Segoe UI and WPF controls keep text and interaction at home on Windows.
+LaunchLess is a native Windows library with the familiar organization of Steam: a compact persistent game rail, artwork-led shelves, a wide game header, grayscale navigation and a pale launch action. The visual character is practical, dense and calm. Segoe UI and WPF controls keep text and interaction at home on Windows.
 
 Charcoal layers separate navigation, content and controls without cast shadows. A single dark grayscale palette defines the interface chrome. Artwork supplies the expressive color while titles, copies and the next action remain legible.
 
@@ -118,7 +118,7 @@ Charcoal layers separate navigation, content and controls without cast shadows. 
 - Pale gray selection and focus; a white launch action.
 - Native Segoe UI and visible keyboard focus.
 
-This document records the implemented WPF system. Sources are `src/LauncherLess.Desktop/App.xaml`, `MainWindow.xaml`, `MainWindow.xaml.cs`, `Models/Game.cs` and `Services/GameArtworkResolver.cs`.
+This document records the implemented WPF system. Sources are `src/LaunchLess.Desktop/App.xaml`, `MainWindow.xaml`, `MainWindow.xaml.cs`, `Models/Game.cs` and `Services/GameArtworkResolver.cs`.
 
 ## Colors
 
@@ -239,7 +239,7 @@ Image decoding follows display classes (48 for rail icons, 320 for covers, 1400 
 
 The fullscreen presentation is labeled **Modo consola** / **Console mode**. The library materializes one adaptive page: seven columns and two rows at 1920×1080, fewer columns on narrower viewports and one row below 700 logical pixels high. Page arrows and the counter stay at the lower right, above the controller-only footer. Home selection enlarges the focused cover by 25% over 100 ms, keeping its top edge fixed. Neighboring covers slide outward over the same interval to preserve every gap, then return when selection leaves the row. The shelf reserves room below for the enlarged artwork. The first cover grows rightward, the last leftward, and middle covers in both directions; library rows use the same anchors. Reduced motion applies the same size immediately.
 
-The first extensible console settings surface follows the PS4 settings list structure while keeping LauncherLess's grayscale palette and ambient backgrounds. Categories open as successive pages. Options use broad rectangular rows, thin dividers, left-aligned vector icons, descriptions under labels and right-aligned values or square checks. The focused row uses a shared indicator configured as either a square-corner frame or a translucent background, in white or gray. Only one style is active at a time; reinforced focus increases the frame thickness. The fixed controller footer continues to explain confirm and back.
+The first extensible console settings surface follows the PS4 settings list structure while keeping LaunchLess's grayscale palette and ambient backgrounds. Categories open as successive pages. Options use broad rectangular rows, thin dividers, left-aligned vector icons, descriptions under labels and right-aligned values or square checks. The focused row uses a shared indicator configured as either a square-corner frame or a translucent background, in white or gray. Only one style is active at a time; reinforced focus increases the frame thickness. The fixed controller footer continues to explain confirm and back.
 
 Focus frames sit three logical pixels outside their target. Scroll viewports reserve four logical pixels of inner clearance so the complete outline remains visible at each edge. Focus requests include the frame extent; the Profile page adjusts its existing vertical scroll by only the amount needed to expose the outline. Content still clips at viewport boundaries.
 

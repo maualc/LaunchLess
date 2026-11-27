@@ -1,4 +1,4 @@
-"""Apply LauncherLess safety fixes to an extracted, unmodified Nile v1.2.0 tree."""
+"""Apply LaunchLess safety fixes to an extracted, unmodified Nile v1.2.0 tree."""
 from pathlib import Path
 import sys
 

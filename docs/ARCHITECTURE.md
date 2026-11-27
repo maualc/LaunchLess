@@ -1,19 +1,19 @@
-# LauncherLess architecture
+# LaunchLess architecture
 
-This document describes the application's architecture and primary service boundaries. The product version comes from `Version` in `src/LauncherLess.Desktop/LauncherLess.Desktop.csproj`; the library database schema is managed by `DatabaseMigrations.CurrentVersion`.
+This document describes the application's architecture and primary service boundaries. The product version comes from `Version` in `src/LaunchLess.Desktop/LaunchLess.Desktop.csproj`; the library database schema is managed by `DatabaseMigrations.CurrentVersion`.
 
 ## Application layers
 
 | Layer | Main files | Responsibility |
 |---|---|---|
-| Startup and shared resources | `src/LauncherLess.Desktop/App.xaml`, `App.xaml.cs` | WPF resources, language, shared shutdown and service lifetime. |
+| Startup and shared resources | `src/LaunchLess.Desktop/App.xaml`, `App.xaml.cs` | WPF resources, language, shared shutdown and service lifetime. |
 | Desktop shell | `MainWindow.xaml`, `MainWindow.xaml.cs`, `MainWindow.*.cs` | Desktop navigation, dialogs, and wiring to view models and services. |
 | Presentation state | `ViewModels/MainViewModel*.cs` | Selection, filters, commands, progress, and observable state. Partials group related presentation areas. |
 | Console presentation | `ControllerWindow.cs`, `ControllerWindow.*.cs` | Full-screen controller navigation and focus. It shares the same library and services. |
 | Domain and persisted models | `Models/` | Games, copies, accounts, jobs, sessions, offers, and explicit provider states. |
 | SQLite persistence | `Infrastructure/LibraryStore*.cs`, `DatabaseMigrations.cs` | Library reads/writes, transaction boundaries, and forward schema migrations. |
 | Application services | `Services/` | Store clients, authentication, synchronization, launch/install policy, image storage, activity, and backups. |
-| Installer | `build-installer.ps1`, `packaging/LauncherLess.iss` | Windows x64 publish, isolated staging, installer, and payload hash manifest. |
+| Installer | `build-installer.ps1`, `packaging/LaunchLess.iss` | Windows x64 publish, isolated staging, installer, and payload hash manifest. |
 
 `LibraryStore` is the persistence authority for the local library. `LibraryOperationGate` coordinates library replacement and other multi-step operations with active work. UI event handlers should call view-model or service methods instead of embedding SQL or provider protocol rules.
 
@@ -22,7 +22,7 @@ This document describes the application's architecture and primary service bound
 - `Games` is the canonical library entry. A game can group multiple provider or local copies.
 - `GameCopies` stores a launch source, provider identity, installation state, and observed playtime. `StableId` identifies the local copy across queued work and reorganizations.
 - Provider ownership and observations remain account scoped. A missing or private provider value is not converted into a newly confirmed zero.
-- `PlaySessions` represents activity observed by LauncherLess. A game launched through a client protocol is not credited as locally tracked unless a matching process is observed.
+- `PlaySessions` represents activity observed by LaunchLess. A game launched through a client protocol is not credited as locally tracked unless a matching process is observed.
 - `DownloadJobs` capture copy, account, provider catalog, and library identities when created. A worker rechecks them before running and before recording a managed installation receipt.
 - `RetiredCopies` records the provider identity of a logically retired copy. The retained `GameCopies` row remains the import match, while its retired state stays set; retirement keeps history and files and is blocked while a session or unresolved download job exists.
 - `Collections` group games; membership deletion leaves the games intact. Saved controller filters referencing a deleted collection are repaired to the unfiltered state.
@@ -36,8 +36,8 @@ The following table summarizes implemented provider capabilities and their main 
 | Provider | Implemented capabilities | Boundaries |
 |---|---|---|
 | Steam | Library, playtime, local installation scan, achievements, and official-client launch. | Some profile or achievement data may be unavailable depending on account privacy and provider access. |
-| Epic | Account library, playtime, achievements where exposed, installed-game detection, LauncherLess-managed installation, and official-client launch. | Provider compatibility endpoints may change; some playtime or achievement data is unavailable. |
-| GOG | Account library and observed playtime, local discovery, Galaxy launch, and LauncherLess-managed installation for supported content languages. | Import and download availability depends on the connected account and gogdl support. |
+| Epic | Account library, playtime, achievements where exposed, installed-game detection, LaunchLess-managed installation, and official-client launch. | Provider compatibility endpoints may change; some playtime or achievement data is unavailable. |
+| GOG | Account library and observed playtime, local discovery, Galaxy launch, and LaunchLess-managed installation for supported content languages. | Import and download availability depends on the connected account and gogdl support. |
 | Rockstar | Recognized local installations, official-launcher handoff, and local process observation. | Remote inventory, playtime, and achievements are unavailable. |
 | Offers | Read-only provider feeds and local offer snapshots, bounded by the HTTP client policy below. | Available data depends on each provider feed. |
 
@@ -63,7 +63,7 @@ Offer requests use `Services/Offers/OfferHttp.cs`: 8 MiB response ceiling, no mo
 
 ## Data locations and schema
 
-The primary library and local media live under `%LocalAppData%\LauncherLess`. The database is `library.db`; metadata images are content-addressed under `Media\Metadata`; achievement icons use `Media\Achievements`. Database backups preserve database references needed by media collection. Store credentials and engine profiles are protected by their provider-specific local credential storage and must not be added to backups or logs.
+The primary library and local media live under `%LocalAppData%\LaunchLess`. The database is `library.db`; metadata images are content-addressed under `Media\Metadata`; achievement icons use `Media\Achievements`. Database backups preserve database references needed by media collection. Store credentials and engine profiles are protected by their provider-specific local credential storage and must not be added to backups or logs.
 
 `DatabaseMigrations` uses SQLite `user_version`, a backup before migration, and a transaction for schema changes. Add a new forward migration for schema changes; do not rewrite earlier migration steps. The offers cache has its own schema version in `OffersCacheStore`.
 
@@ -72,9 +72,9 @@ The primary library and local media live under `%LocalAppData%\LauncherLess`. Th
 Build the solution with:
 
 ```powershell
-dotnet build LauncherLess.slnx --configuration Debug
+dotnet build LaunchLess.slnx --configuration Debug
 ```
 
 The installer script reads the project `Version`, derives Inno Setup's four-part numeric version, publishes into a unique directory under `artifacts\staging`, and passes that exact directory to Inno Setup. The release installer and a JSON manifest of published file sizes and SHA-256 hashes are written under `artifacts\installer`. Staging cleanup validates the resolved path before deletion.
 
-The repository includes a custom executable check project under `tests/LauncherLess.Checks`; its aggregate runner and Windows CI contract remain audit follow-up work. A successful build is not evidence that those checks or real provider flows passed. Follow the specific evidence table in the audit plan and do not claim live-account validation unless it was performed.
+The repository includes a custom executable check project under `tests/LaunchLess.Checks`; its aggregate runner and Windows CI contract remain audit follow-up work. A successful build is not evidence that those checks or real provider flows passed. Follow the specific evidence table in the audit plan and do not claim live-account validation unless it was performed.

@@ -1,4 +1,4 @@
-"""Offline regression checks for LauncherLess's Nile v1.2.0 hardening."""
+"""Offline regression checks for LaunchLess's Nile v1.2.0 hardening."""
 import os
 import tempfile
 import unittest

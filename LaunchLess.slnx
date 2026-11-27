@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LaunchLess.Desktop/LaunchLess.Desktop.csproj" />
+  </Folder>
+</Solution>
