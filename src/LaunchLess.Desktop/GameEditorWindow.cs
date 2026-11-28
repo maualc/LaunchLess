@@ -305,16 +305,6 @@ public sealed class GameEditorWindow : Window
             new MetadataManagerWindow(_store, _metadata, _game.Id, singleGame: true) { Owner = this }.ShowDialog();
             _images.Clear(); await LoadMetadataAsync();
         }));
-        _metadataPanel.Children.Add(ActionButton(LocalizationService.TranslateKey("SteamGridDbBrowseAction"), async () =>
-        {
-            var sgdbWindow = new SteamGridDbArtworkWindow(_store, _game, _metadata) { Owner = this };
-            sgdbWindow.ShowDialog();
-            if (sgdbWindow.AppliedAnyArtwork)
-            {
-                _images.Clear();
-                await LoadMetadataAsync();
-            }
-        }));
     }
     private static string MediaKindLabel(GameMediaKind kind) => kind switch
     {

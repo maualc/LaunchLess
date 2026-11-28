@@ -1147,25 +1147,6 @@ public static class DatabaseMigrations
                         CompletionistMinutes INTEGER CHECK(CompletionistMinutes IS NULL OR CompletionistMinutes >= 0),
                         ObservedAtUtc TEXT NOT NULL
                     );
-                    DROP INDEX IF EXISTS IX_GameMetadataMedia_Source;
-                    ALTER TABLE GameMetadataMedia RENAME TO GameMetadataMedia_v33;
-                    CREATE TABLE GameMetadataMedia (
-                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
-                        Role TEXT NOT NULL CHECK(Role IN ('Cover','Background','Icon','Logo')),
-                        LocalPath TEXT NOT NULL,
-                        Source TEXT NOT NULL CHECK(Source IN ('Manual','Igdb','Steam','Epic','SteamGridDb')),
-                        ProviderUrl TEXT,
-                        IsManual INTEGER NOT NULL DEFAULT 0 CHECK(IsManual IN (0,1)),
-                        UpdatedAtUtc TEXT NOT NULL,
-                        FocusX REAL NOT NULL DEFAULT 0.5 CHECK(FocusX >= 0 AND FocusX <= 1),
-                        FocusY REAL NOT NULL DEFAULT 0.5 CHECK(FocusY >= 0 AND FocusY <= 1),
-                        Zoom REAL NOT NULL DEFAULT 1.0 CHECK(Zoom >= 1 AND Zoom <= 3),
-                        Scrim REAL NOT NULL DEFAULT 0.35 CHECK(Scrim >= 0 AND Scrim <= 0.8),
-                        PRIMARY KEY(GameId,Role));
-                    INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim)
-                        SELECT GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim FROM GameMetadataMedia_v33;
-                    DROP TABLE GameMetadataMedia_v33;
-                    CREATE INDEX IX_GameMetadataMedia_Source ON GameMetadataMedia(Source,Role);
                     PRAGMA user_version=34;
                     """;
                 await quickWins.ExecuteNonQueryAsync(ct);

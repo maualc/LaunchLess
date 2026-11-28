@@ -1890,14 +1890,6 @@
                       </Border>
                     </StackPanel>
                     <DockPanel Margin="30,17,30,8" LastChildFill="False">
-                      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{loc:Loc Key=CompletionStatusLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <ComboBox x:Name="DesktopGameCompletionStatusCombo" Width="170" Height="34"
-                                  ItemsSource="{Binding DataContext.CompletionStatusOptions, RelativeSource={RelativeSource AncestorType=Window}}"
-                                  DisplayMemberPath="Label" SelectedValuePath="Id"
-                                  SelectedValue="{Binding DataContext.SelectedGameCompletionStatus, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
-                                  AutomationProperties.Name="{loc:Loc Key=CompletionStatusLabel}" />
-                      </StackPanel>
                       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <ToggleButton IsChecked="{Binding IsFavorite, Mode=OneWay}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}" ToolTip="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" AutomationProperties.Name="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" Width="38" Height="38" Margin="6,0,0,0">
                           <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent" Padding="7"><Path x:Name="FavoriteHeart" Data="{x:Static converters:ControllerIcons.FavoriteGeometry}" Stretch="Uniform" Stroke="{x:Static converters:ControllerIcons.FavoriteBrush}" StrokeThickness="1.7" Fill="Transparent" /></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="FavoriteHeart" Property="Fill" Value="{x:Static converters:ControllerIcons.FavoriteBrush}" /></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
@@ -1912,7 +1904,6 @@
                                 StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="Uniform" />
                         </Button>
                         <Button Content="{loc:Loc Key=T_2eba946b2e1ee4b62a8d}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" />
-                        <Button Content="{loc:Loc Key=SteamGridDbTitle}" Style="{StaticResource SecondaryButton}" Click="OpenSteamGridDb_Click" Margin="6,0,0,0" />
                         <Button Content="{loc:Loc Key=GameSavesLabel}" Style="{StaticResource SecondaryButton}" Click="ManageGameSaves_Click" Margin="6,0,0,0" />
                         <Button x:Name="DeleteUserGameButton"
                                 Content="{loc:Loc Key=DeleteUserGameAction}"
@@ -2242,6 +2233,14 @@
                             <Button x:Name="DesktopGameFriendHistoryButton" Content="{loc:Loc Key=DesktopGameCheckFriendHistory}"
                                     Click="DesktopGameFriendHistory_Click" Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" Visibility="Collapsed" />
                           </StackPanel>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,0,18">
+                          <TextBlock Text="{loc:Loc Key=CompletionStatusLabel}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" />
+                          <ComboBox x:Name="DesktopGameCompletionStatusCombo" Height="36" HorizontalAlignment="Stretch"
+                                    ItemsSource="{Binding DataContext.CompletionStatusOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    DisplayMemberPath="Label" SelectedValuePath="Id"
+                                    SelectedValue="{Binding DataContext.SelectedGameCompletionStatus, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
+                                    AutomationProperties.Name="{loc:Loc Key=CompletionStatusLabel}" />
                         </StackPanel>
                       </StackPanel>
                     </Grid>
@@ -2903,7 +2902,7 @@
                     </Grid>
                   </Border>
 
-                  <TextBlock Text="{loc:Loc Key=T_9d999bb0d73544f9bbed}"
+                  <TextBlock Text="{loc:Loc Key=T_afb9dd0733a7fea56af9}"
                              Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,10,0,0" />
                 </StackPanel>
               </Border>
@@ -3348,7 +3347,7 @@
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
                     <StackPanel>
                       <TextBlock Text="{loc:Loc Key=T_70411d5676f131eebd1c}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,7" />
-                      <CheckBox x:Name="StartWithWindowsToggle" Content="{loc:Loc Key=T_f54266f4d6beb4662a94}" Margin="0,5,0,0"
+                      <CheckBox x:Name="StartWithWindowsToggle" Content="{loc:Loc Key=T_b293e353f20011ef38b4}" Margin="0,5,0,0"
                                 Checked="StartWithWindowsToggle_Changed" Unchecked="StartWithWindowsToggle_Changed" />
                       <CheckBox x:Name="StartInTrayToggle" Content="{loc:Loc Key=T_6aca407ce4fc457b7ccb}" Margin="0,7,0,0"
                                 Checked="StartInTrayToggle_Changed" Unchecked="StartInTrayToggle_Changed" />

@@ -1,6 +1,5 @@
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services;
-using LaunchLess.Desktop.Services.Metadata;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -138,20 +137,6 @@ public partial class MainWindow
     private async void RefreshHltb_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.RefreshSelectedHltbAsync(forceRefresh: true);
-    }
-
-    private async void OpenSteamGridDb_Click(object sender, RoutedEventArgs e)
-    {
-        var game = _viewModel.SelectedGame;
-        if (game is null) return;
-        var credentials = new IgdbCredentialStore(_store);
-        using var provider = new IgdbMetadataProvider(credentials);
-        using var images = new MetadataImageStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
-        var metadata = new GameMetadataService(_store, provider, images, _libraryOperationGate, credentials, _exitCancellation.Token);
-        var dialog = new SteamGridDbArtworkWindow(_store, game, metadata) { Owner = this };
-        dialog.ShowDialog();
-        if (dialog.AppliedAnyArtwork && !_exitCancellation.IsCancellationRequested)
-            await _viewModel.RefreshAsync(preserveGallery: true);
     }
 
     // ---- Auto-close third-party storefront clients settings ----

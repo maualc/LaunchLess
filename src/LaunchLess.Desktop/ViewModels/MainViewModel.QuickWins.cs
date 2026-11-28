@@ -12,6 +12,7 @@ public sealed partial class MainViewModel
     private bool _isLoadingSelectedHltb;
     private string _selectedGameHltbStatus = string.Empty;
     private CancellationTokenSource? _hltbCancellation;
+    private readonly HashSet<long> _hltbMissesInSession = [];
     private GameNote? _selectedGameNote;
     private bool _suppressCompletionStatusWrite;
 
@@ -122,8 +123,9 @@ public sealed partial class MainViewModel
     {
         _hltbCancellation?.Cancel();
         _hltbCancellation?.Dispose();
-        _hltbCancellation = new CancellationTokenSource();
-        var ct = _hltbCancellation.Token;
+        var cts = new CancellationTokenSource();
+        _hltbCancellation = cts;
+        var ct = cts.Token;
 
         _suppressCompletionStatusWrite = true;
         try { OnPropertyChanged(nameof(SelectedGameCompletionStatus)); }
@@ -131,6 +133,7 @@ public sealed partial class MainViewModel
 
         if (game is null)
         {
+            IsLoadingSelectedHltb = false;
             SelectedGameHltb = null;
             SelectedGameHltbStatus = string.Empty;
             SelectedGameNote = null;
@@ -142,10 +145,25 @@ public sealed partial class MainViewModel
             SelectedGameNote = await _store.GetGameNoteAsync(game.Id, ct);
             var cached = await HowLongToBeat.GetCachedAsync(game.Id, ct);
             if (ct.IsCancellationRequested || SelectedGame?.Id != game.Id) return;
+
             SelectedGameHltb = cached;
-            SelectedGameHltbStatus = cached is not null && cached.HasAnyEstimate
-                ? string.Empty
-                : LocalizationService.TranslateKey("HltbClickRefreshHint");
+            var hasFreshCache = cached is { HasAnyEstimate: true }
+                && DateTimeOffset.UtcNow - cached.ObservedAtUtc < TimeSpan.FromDays(30);
+            if (hasFreshCache)
+            {
+                IsLoadingSelectedHltb = false;
+                SelectedGameHltbStatus = string.Empty;
+                return;
+            }
+
+            if (_hltbMissesInSession.Contains(game.Id))
+            {
+                IsLoadingSelectedHltb = false;
+                SelectedGameHltbStatus = LocalizationService.TranslateKey("HltbNotFound");
+                return;
+            }
+
+            await FetchHltbForGameAsync(game, forceRefresh: false, ct);
         }
         catch (OperationCanceledException) { }
         catch { }
@@ -155,25 +173,44 @@ public sealed partial class MainViewModel
     {
         var game = SelectedGame;
         if (game is null) return;
+        _hltbCancellation?.Cancel();
+        _hltbCancellation?.Dispose();
+        var cts = new CancellationTokenSource();
+        _hltbCancellation = cts;
+        _hltbMissesInSession.Remove(game.Id);
+        await FetchHltbForGameAsync(game, forceRefresh, cts.Token);
+    }
+
+    private async Task FetchHltbForGameAsync(Game game, bool forceRefresh, CancellationToken ct)
+    {
         IsLoadingSelectedHltb = true;
         SelectedGameHltbStatus = LocalizationService.TranslateKey("HltbSearching");
         try
         {
-            var entry = await HowLongToBeat.GetOrFetchAsync(game.Id, game.Title, forceRefresh: forceRefresh);
-            if (SelectedGame?.Id != game.Id) return;
+            var entry = await HowLongToBeat.GetOrFetchAsync(game.Id, game.Title, forceRefresh: forceRefresh, ct: ct);
+            if (ct.IsCancellationRequested || SelectedGame?.Id != game.Id) return;
             SelectedGameHltb = entry;
-            SelectedGameHltbStatus = entry is { HasAnyEstimate: true }
-                ? string.Empty
-                : LocalizationService.TranslateKey("HltbNotFound");
+            if (entry is { HasAnyEstimate: true })
+            {
+                _hltbMissesInSession.Remove(game.Id);
+                SelectedGameHltbStatus = string.Empty;
+            }
+            else
+            {
+                _hltbMissesInSession.Add(game.Id);
+                SelectedGameHltbStatus = LocalizationService.TranslateKey("HltbNotFound");
+            }
         }
+        catch (OperationCanceledException) { }
         catch (Exception)
         {
-            if (SelectedGame?.Id == game.Id)
+            if (!ct.IsCancellationRequested && SelectedGame?.Id == game.Id)
                 SelectedGameHltbStatus = LocalizationService.TranslateKey("HltbLookupFailed");
         }
         finally
         {
-            IsLoadingSelectedHltb = false;
+            if (_hltbCancellation?.Token == ct)
+                IsLoadingSelectedHltb = false;
         }
     }
 

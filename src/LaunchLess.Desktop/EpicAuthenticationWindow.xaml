@@ -6,7 +6,7 @@
   <Grid Margin="22"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
     <StackPanel Margin="0,0,0,12">
       <TextBlock Text="{loc:Loc Key=T_31c6a29ab6e5dea85d1a}" FontSize="25" FontWeight="SemiBold" />
-      <TextBlock Text="{loc:Loc Key=T_3c98962da6b7dc1bffac}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,10" />
+      <TextBlock Text="{loc:Loc Key=T_2fc46542c05dd2f159ef}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,10" />
       <WrapPanel>
         <Button Content="{loc:Loc Key=T_aa21dce6ce4d85675679}" Style="{StaticResource SecondaryButton}" Click="RestartSignIn_Click" Margin="0,0,8,0" />
         <Button Content="{loc:Loc Key=T_21a5e92d7fa8f79bfc63}" Style="{StaticResource SecondaryButton}" Click="ShowManual_Click" />

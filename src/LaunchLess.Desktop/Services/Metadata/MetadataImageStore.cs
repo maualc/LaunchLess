@@ -39,14 +39,14 @@ public sealed class MetadataImageStore : IDisposable
         var hasProviderUrl = !string.IsNullOrWhiteSpace(edit.ProviderUrl);
         if (hasLocalPath == hasProviderUrl) throw new InvalidDataException("Elige exactamente un archivo local o una imagen del proveedor.");
         if ((edit.Source == MetadataFieldSource.Manual && hasProviderUrl)
-            || ((edit.Source is MetadataFieldSource.Igdb or MetadataFieldSource.SteamGridDb) && hasLocalPath))
+            || (edit.Source == MetadataFieldSource.Igdb && hasLocalPath))
             throw new InvalidDataException("La procedencia de la imagen no coincide con el origen elegido.");
         EnsureDirectoryLayout();
         string stagingPath = Path.Combine(_stagingRoot, Guid.NewGuid().ToString("N") + ".part");
         try
         {
             if (!string.IsNullOrWhiteSpace(edit.ProviderUrl))
-                await DownloadAsync(edit.ProviderUrl, stagingPath, cancellationToken, allowSteamGridDb: edit.Source == MetadataFieldSource.SteamGridDb);
+                await DownloadAsync(edit.ProviderUrl, stagingPath, cancellationToken);
             else if (!string.IsNullOrWhiteSpace(edit.LocalPath))
                 await CopyLocalAsync(edit.LocalPath, stagingPath, cancellationToken);
             else
@@ -68,16 +68,16 @@ public sealed class MetadataImageStore : IDisposable
         }
     }
 
-    public Task<BitmapSource> LoadPreviewAsync(string url, CancellationToken cancellationToken = default, bool allowSteamArtwork = false, bool allowSteamGridDb = false) =>
-        Task.Run(() => LoadPreviewCoreAsync(url, cancellationToken, allowSteamArtwork, allowSteamGridDb), cancellationToken);
+    public Task<BitmapSource> LoadPreviewAsync(string url, CancellationToken cancellationToken = default, bool allowSteamArtwork = false) =>
+        Task.Run(() => LoadPreviewCoreAsync(url, cancellationToken, allowSteamArtwork), cancellationToken);
 
-    private async Task<BitmapSource> LoadPreviewCoreAsync(string url, CancellationToken cancellationToken, bool allowSteamArtwork, bool allowSteamGridDb)
+    private async Task<BitmapSource> LoadPreviewCoreAsync(string url, CancellationToken cancellationToken, bool allowSteamArtwork)
     {
         EnsureDirectoryLayout();
         var stagingPath = Path.Combine(_stagingRoot, Guid.NewGuid().ToString("N") + ".preview");
         try
         {
-            await DownloadAsync(url, stagingPath, cancellationToken, allowSteamArtwork, allowSteamGridDb);
+            await DownloadAsync(url, stagingPath, cancellationToken, allowSteamArtwork);
             await ValidateImageAsync(stagingPath, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var image = new BitmapImage();
@@ -162,9 +162,9 @@ public sealed class MetadataImageStore : IDisposable
         return IsWithin(_root, Path.GetFullPath(path));
     }
 
-    private async Task DownloadAsync(string url, string destination, CancellationToken cancellationToken, bool allowSteamArtwork = false, bool allowSteamGridDb = false)
+    private async Task DownloadAsync(string url, string destination, CancellationToken cancellationToken, bool allowSteamArtwork = false)
     {
-        if (!TryValidateImageUrl(new Uri(url, UriKind.Absolute), out var current, allowSteamArtwork, allowSteamGridDb)) throw new InvalidDataException("La URL de imagen no pertenece a un servidor de imágenes seguro.");
+        if (!TryValidateImageUrl(new Uri(url, UriKind.Absolute), out var current, allowSteamArtwork)) throw new InvalidDataException("La URL de imagen no pertenece a un servidor de imágenes seguro.");
         for (var redirects = 0; redirects <= 3; redirects++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, current);
@@ -173,7 +173,7 @@ public sealed class MetadataImageStore : IDisposable
             {
                 if (redirects == 3 || response.Headers.Location is null) throw new InvalidDataException("El servidor de imágenes redirigió demasiadas veces.");
                 var next = response.Headers.Location.IsAbsoluteUri ? response.Headers.Location : new Uri(current, response.Headers.Location);
-                if (!TryValidateImageUrl(next, out current, allowSteamArtwork, allowSteamGridDb)) throw new InvalidDataException("La redirección apunta a un destino de imagen no permitido.");
+                if (!TryValidateImageUrl(next, out current, allowSteamArtwork)) throw new InvalidDataException("La redirección apunta a un destino de imagen no permitido.");
                 continue;
             }
             if (!response.IsSuccessStatusCode) throw new IOException("No se pudo descargar la imagen seleccionada.");
@@ -187,17 +187,13 @@ public sealed class MetadataImageStore : IDisposable
         throw new InvalidDataException("No se pudo seguir la redirección de la imagen.");
     }
 
-    private static bool TryValidateImageUrl(Uri url, out Uri accepted, bool allowSteamArtwork = false, bool allowSteamGridDb = false)
+    private static bool TryValidateImageUrl(Uri url, out Uri accepted, bool allowSteamArtwork = false)
     {
         accepted = url;
         if (!url.IsAbsoluteUri || url.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(url.UserInfo)
             || !string.IsNullOrEmpty(url.Fragment) || url.Port != 443 || url.AbsolutePath.Length > 512) return false;
         if (string.Equals(url.IdnHost, "images.igdb.com", StringComparison.OrdinalIgnoreCase))
             return url.AbsolutePath.StartsWith("/igdb/image/upload/", StringComparison.Ordinal);
-        if (allowSteamGridDb
-            && (string.Equals(url.IdnHost, "cdn2.steamgriddb.com", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(url.IdnHost, "cdn.steamgriddb.com", StringComparison.OrdinalIgnoreCase)))
-            return true;
         return allowSteamArtwork
             && (string.Equals(url.IdnHost, "cdn.akamai.steamstatic.com", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(url.IdnHost, "shared.akamai.steamstatic.com", StringComparison.OrdinalIgnoreCase)

@@ -106,7 +106,7 @@
               </ItemsControl>
 
               <TextBlock Text="{loc:Loc Key=T_98f60447c34ede755ba3}" FontSize="17" FontWeight="SemiBold" Margin="0,7,0,4" />
-              <TextBlock Text="{loc:Loc Key=T_dc2dca21e5680b951a7b}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+              <TextBlock Text="{loc:Loc Key=T_e6a7d88c329fcb724251}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
               <ItemsControl ItemsSource="{Binding ImageEditors}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>

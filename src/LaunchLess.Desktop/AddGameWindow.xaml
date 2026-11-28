@@ -277,7 +277,7 @@
       </ScrollViewer>
 
       <DockPanel Grid.Row="3" LastChildFill="False">
-        <TextBlock x:Name="DialogHint" Text="{loc:Loc Key=T_33f4a1f4e98227222f65}" Foreground="{DynamicResource MutedBrush}"
+        <TextBlock x:Name="DialogHint" Text="{loc:Loc Key=T_5e10115211f69f6dd303}" Foreground="{DynamicResource MutedBrush}"
                    FontSize="11" VerticalAlignment="Center" Width="335" TextWrapping="Wrap" />
         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
           <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=T_bb9dbb406dcbd5248bab}" IsCancel="True" Margin="0,0,8,0" />

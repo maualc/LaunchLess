@@ -1,7 +1,6 @@
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services;
-using LaunchLess.Desktop.Services.Metadata;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -16,7 +15,6 @@ internal static partial class Program
         await CheckBacklogStatusesAndNotesAsync();
         await CheckExternalClientAutoCloseAsync();
         await CheckHowLongToBeatAsync();
-        await CheckSteamGridDbAsync();
         await CheckAppUpdaterAsync();
     }
 
@@ -68,14 +66,6 @@ internal static partial class Program
         try { await library.Store.SaveGameNoteAsync(1, new string('x', GameNote.MaximumLength + 1)); }
         catch (ArgumentException) { noteOversizeRejected = true; }
         Check(noteOversizeRejected, "Las notas rechazan contenidos que superan el límite de 64 KB");
-
-        // SteamGridDb source allowed in GameMetadataMedia
-        var syntheticPng = Path.Combine(library.Root, "sgdb.png");
-        await File.WriteAllBytesAsync(syntheticPng, [137, 80, 78, 71]);
-        var escaped = syntheticPng.Replace("'", "''", StringComparison.Ordinal);
-        await library.SqlAsync($"INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Cover','{escaped}','SteamGridDb',0,'2026-01-01T00:00:00Z');");
-        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameMetadataMedia WHERE GameId=1 AND Source='SteamGridDb';") == 1,
-            "GameMetadataMedia acepta el origen SteamGridDb tras la migración v34");
 
         // ViewModel backlog filtering & note roundtrip
         var launcher = new GameLaunchService(library.Store);
@@ -187,44 +177,6 @@ internal static partial class Program
         var cached = await hltb.GetOrFetchAsync(1, "Celeste", forceRefresh: false);
         Check(cached is not null && cached.MainStoryMinutes == 480 && requests == requestsBeforeCache,
             "HowLongToBeat reutiliza la caché local en SQLite sin repetir peticiones HTTP");
-    }
-
-    private static async Task CheckSteamGridDbAsync()
-    {
-        using var library = new TemporaryLibrary();
-        await library.Store.InitializeAsync();
-        var credentials = new SteamGridDbCredentialStore(library.Store);
-        Check(!await credentials.HasKeyAsync(), "SteamGridDB inicia sin clave API configurada");
-
-        await credentials.SaveAsync("sgdb_secret_key_1234567890");
-        Check(await credentials.HasKeyAsync() && await credentials.GetKeyAsync() == "sgdb_secret_key_1234567890",
-            "La clave API de SteamGridDB se protege y recupera mediante DPAPI");
-        var rawStored = await library.Store.GetPreferenceAsync("metadata.steamgriddb.apiKey.protected");
-        Check(rawStored is not null && !rawStored.Contains("sgdb_secret_key", StringComparison.Ordinal),
-            "La clave API de SteamGridDB nunca se guarda en texto plano en SQLite");
-
-        var handler = new StubHttpHandler(req =>
-        {
-            if (req.RequestUri!.AbsolutePath.StartsWith("/api/v2/search/autocomplete/", StringComparison.Ordinal))
-                return QuickWinJsonResponse("""{"success":true,"data":[{"id":5254,"name":"Hades","release_date":1600300800,"verified":true}]}""");
-            if (req.RequestUri.AbsolutePath.StartsWith("/api/v2/grids/game/5254", StringComparison.Ordinal))
-                return QuickWinJsonResponse("""
-                    {"success":true,"data":[
-                      {"id":101,"url":"https://cdn2.steamgriddb.com/grid/abc.png","thumb":"https://cdn2.steamgriddb.com/thumb/abc.jpg","width":600,"height":900,"style":"alternate","author":{"name":"artist"}},
-                      {"id":102,"url":"https://cdn2.steamgriddb.com/grid/ignored.webp","thumb":"https://cdn2.steamgriddb.com/thumb/ignored.webp","width":600,"height":900,"style":"alternate","author":{"name":"artist"}}
-                    ]}
-                    """);
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
-        });
-
-        using var http = new HttpClient(handler);
-        using var sgdb = new SteamGridDbService(credentials, http);
-        var games = await sgdb.SearchGamesAsync("Hades");
-        Check(games.Count == 1 && games[0].Id == 5254 && games[0].ReleaseYear == 2020,
-            "SteamGridDB interpreta correctamente la búsqueda de juegos");
-        var assets = await sgdb.GetAssetsAsync(5254, MetadataImageRole.Cover);
-        Check(assets.Count == 1 && assets[0].Id == 101 && assets[0].Url.EndsWith(".png", StringComparison.Ordinal),
-            "SteamGridDB filtra activos incompatibles y conserva imágenes PNG/JPG válidas");
     }
 
     private static async Task CheckAppUpdaterAsync()

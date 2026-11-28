@@ -5596,24 +5596,6 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="HltbLookupFailed" xml:space="preserve"><value>No se pudo consultar HowLongToBeat en este momento.</value></data>
   <data name="HltbNoData" xml:space="preserve"><value>Sin datos de duración</value></data>
   <data name="HltbClickRefreshHint" xml:space="preserve"><value>Pulsa Consultar para obtener tiempos de duración.</value></data>
-  <data name="SteamGridDbTitle" xml:space="preserve"><value>Arte de SteamGridDB</value></data>
-  <data name="SteamGridDbBrowseAction" xml:space="preserve"><value>Buscar arte en SteamGridDB…</value></data>
-  <data name="SteamGridDbApiKeyHeader" xml:space="preserve"><value>Clave API de SteamGridDB (guardada en local con DPAPI)</value></data>
-  <data name="SteamGridDbSaveKey" xml:space="preserve"><value>Guardar clave</value></data>
-  <data name="SteamGridDbRemoveKey" xml:space="preserve"><value>Quitar clave</value></data>
-  <data name="SteamGridDbGetKey" xml:space="preserve"><value>Obtener clave API</value></data>
-  <data name="SteamGridDbKeyConfigured" xml:space="preserve"><value>Clave API configurada en este equipo.</value></data>
-  <data name="SteamGridDbKeyMissing" xml:space="preserve"><value>Introduce tu clave API gratuita de SteamGridDB para buscar arte comunitario.</value></data>
-  <data name="SteamGridDbSearch" xml:space="preserve"><value>Buscar</value></data>
-  <data name="SteamGridDbSearching" xml:space="preserve"><value>Buscando en SteamGridDB…</value></data>
-  <data name="SteamGridDbLoadingAssets" xml:space="preserve"><value>Cargando imágenes…</value></data>
-  <data name="SteamGridDbNoMatches" xml:space="preserve"><value>No se encontraron juegos en SteamGridDB.</value></data>
-  <data name="SteamGridDbNoAssets" xml:space="preserve"><value>No hay imágenes compatibles para este tipo.</value></data>
-  <data name="SteamGridDbAssetCount" xml:space="preserve"><value>{0} imágenes encontradas. Selecciona una y pulsa Aplicar.</value></data>
-  <data name="SteamGridDbApply" xml:space="preserve"><value>Aplicar imagen</value></data>
-  <data name="SteamGridDbApplying" xml:space="preserve"><value>Descargando y validando imagen…</value></data>
-  <data name="SteamGridDbApplied" xml:space="preserve"><value>Imagen aplicada al juego.</value></data>
-  <data name="SteamGridDbApplyFailed" xml:space="preserve"><value>No se pudo aplicar la imagen seleccionada.</value></data>
   <data name="AppUpdateSectionTitle" xml:space="preserve"><value>Actualizaciones</value></data>
   <data name="AppUpdateCheckOnStartup" xml:space="preserve"><value>Comprobar actualizaciones de LaunchLess al iniciar</value></data>
   <data name="AppUpdateCheckNow" xml:space="preserve"><value>Buscar actualizaciones</value></data>

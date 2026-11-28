@@ -51,7 +51,7 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <TextBlock Text="✓" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="17"
                    VerticalAlignment="Top" />
-        <TextBlock Grid.Column="1" Text="{loc:Loc Key=T_bb8ab12b89c626ebcaf4}" TextWrapping="Wrap"
+        <TextBlock Grid.Column="1" Text="{loc:Loc Key=T_d16ef0e235d1ef474fa2}" TextWrapping="Wrap"
                    VerticalAlignment="Center" />
       </Grid>
     </Border>

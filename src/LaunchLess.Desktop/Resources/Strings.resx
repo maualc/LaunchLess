@@ -5596,24 +5596,6 @@ Do you want to open the official {1} download page?</value></data>
   <data name="HltbLookupFailed" xml:space="preserve"><value>Could not reach HowLongToBeat right now.</value></data>
   <data name="HltbNoData" xml:space="preserve"><value>No duration data</value></data>
   <data name="HltbClickRefreshHint" xml:space="preserve"><value>Click Lookup to fetch completion times.</value></data>
-  <data name="SteamGridDbTitle" xml:space="preserve"><value>SteamGridDB artwork</value></data>
-  <data name="SteamGridDbBrowseAction" xml:space="preserve"><value>Browse SteamGridDB artwork…</value></data>
-  <data name="SteamGridDbApiKeyHeader" xml:space="preserve"><value>SteamGridDB API key (stored locally with DPAPI)</value></data>
-  <data name="SteamGridDbSaveKey" xml:space="preserve"><value>Save key</value></data>
-  <data name="SteamGridDbRemoveKey" xml:space="preserve"><value>Remove key</value></data>
-  <data name="SteamGridDbGetKey" xml:space="preserve"><value>Get API key</value></data>
-  <data name="SteamGridDbKeyConfigured" xml:space="preserve"><value>API key configured locally.</value></data>
-  <data name="SteamGridDbKeyMissing" xml:space="preserve"><value>Enter your free SteamGridDB API key to search community artwork.</value></data>
-  <data name="SteamGridDbSearch" xml:space="preserve"><value>Search</value></data>
-  <data name="SteamGridDbSearching" xml:space="preserve"><value>Searching SteamGridDB…</value></data>
-  <data name="SteamGridDbLoadingAssets" xml:space="preserve"><value>Loading artwork…</value></data>
-  <data name="SteamGridDbNoMatches" xml:space="preserve"><value>No games found on SteamGridDB.</value></data>
-  <data name="SteamGridDbNoAssets" xml:space="preserve"><value>No compatible artwork found for this type.</value></data>
-  <data name="SteamGridDbAssetCount" xml:space="preserve"><value>{0} artwork items found. Select one and click Apply.</value></data>
-  <data name="SteamGridDbApply" xml:space="preserve"><value>Apply artwork</value></data>
-  <data name="SteamGridDbApplying" xml:space="preserve"><value>Downloading and validating image…</value></data>
-  <data name="SteamGridDbApplied" xml:space="preserve"><value>Artwork applied to this game.</value></data>
-  <data name="SteamGridDbApplyFailed" xml:space="preserve"><value>Could not apply the selected image.</value></data>
   <data name="AppUpdateSectionTitle" xml:space="preserve"><value>Updates</value></data>
   <data name="AppUpdateCheckOnStartup" xml:space="preserve"><value>Check for LaunchLess updates on startup</value></data>
   <data name="AppUpdateCheckNow" xml:space="preserve"><value>Check for updates</value></data>

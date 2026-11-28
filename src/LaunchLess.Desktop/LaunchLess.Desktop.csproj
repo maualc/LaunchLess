@@ -10,7 +10,7 @@
     <ApplicationIcon>Assets/Brand/launchless.ico</ApplicationIcon>
     <AssemblyName>LaunchLess</AssemblyName>
     <RootNamespace>LaunchLess.Desktop</RootNamespace>
-    <Version>0.15.6</Version>
+    <Version>0.15.7</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <Authors>LaunchLess</Authors>
     <Description>Tu biblioteca de juegos, en un solo lugar.</Description>
