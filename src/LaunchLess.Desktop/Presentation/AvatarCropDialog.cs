@@ -34,7 +34,7 @@ internal sealed class AvatarCropDialog : Window
     public static AvatarCropResult? Show(Window? owner, string imagePath)
     {
         var source = ControllerWindow.DecodeProfileImage(imagePath);
-        var gifPath = ControllerWindow.AnimatedAvatarFile(imagePath);
+        var gifPath = ControllerWindow.AnimatedAvatarSourceFile(imagePath);
         var dialog = new AvatarCropDialog(source, gifPath) { Owner = owner };
         return dialog.ShowDialog() == true ? dialog.Result : null;
     }
@@ -70,7 +70,7 @@ internal sealed class AvatarCropDialog : Window
             RenderTransform = new TranslateTransform(_left, _top)
         };
         if (sourceGifPath is not null && AnimatedGifDecoder.Decode(sourceGifPath, 512) is { Count: > 1 } frames)
-            _image.BeginAnimation(Image.SourceProperty, AnimatedAvatar.Animation(frames));
+            AnimatedAvatar.AnimateImage(_image, frames, () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
 
         var crop = new Canvas
         {

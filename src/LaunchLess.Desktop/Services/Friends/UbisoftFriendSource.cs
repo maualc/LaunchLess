@@ -11,7 +11,10 @@ namespace LaunchLess.Desktop.Services.Friends;
 
 // Ubisoft Connect friends with the saved web session of connect.ubisoft.com. Experimental: Ubisoft does not publish a
 // public friends API; its internal UbiServices endpoints and accepted Ubi-AppId values may change without notice.
-public sealed class UbisoftFriendSource(Func<CancellationToken, Task<UbisoftWebSession?>> readSession, HttpClient http) : IFriendSource
+public sealed class UbisoftFriendSource(
+    Func<CancellationToken, Task<UbisoftWebSession?>> readSession,
+    HttpClient http,
+    Func<UbisoftWebSession, CancellationToken, Task>? onSessionUpdated = null) : IFriendSource
 {
     internal const string FriendsV2Url = "https://public-ubiservices.ubi.com/v2/profiles/me/friends";
     internal const string FriendsV3Url = "https://public-ubiservices.ubi.com/v3/profiles/me/friends";
@@ -29,7 +32,7 @@ public sealed class UbisoftFriendSource(Func<CancellationToken, Task<UbisoftWebS
     ];
     public const int BatchSize = 50;
 
-    private sealed record ActiveSession(string UserId, string ApplicationId, string Ticket, string SessionId, DateTimeOffset ExpiresAtUtc);
+    private sealed record ActiveSession(string UserId, string ApplicationId, string Ticket, string SessionId, DateTimeOffset ExpiresAtUtc, string? RememberMeTicket = null, string? DisplayName = null);
     private ActiveSession? _active;
 
     public string Provider => FriendProviders.Ubisoft;
@@ -103,37 +106,54 @@ public sealed class UbisoftFriendSource(Func<CancellationToken, Task<UbisoftWebS
         CancellationToken ct)
     {
         HttpRequestException? lastAuthFailure = null;
+        var current = web;
+        var hasUsableTicket = current.IsTicketFresh(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1));
         foreach (var application in FriendsApplications)
         {
-            var direct = new ActiveSession(web.UserId, application, web.Ticket, web.SessionId, DateTimeOffset.UtcNow.AddHours(2));
-            try
+            if (hasUsableTicket)
             {
-                var result = await ReadWithActiveAsync(direct, mode, known, ct);
-                _active = direct;
-                return result;
-            }
-            catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            {
-                lastAuthFailure = error;
-            }
-
-            if (await TryExchangeSessionAsync(application, "Ubi_v1 t=" + web.Ticket, null, web.UserId, ct) is { } exchanged)
-            {
+                var direct = new ActiveSession(current.UserId, application, current.Ticket, current.SessionId, current.ExpiresAtUtc ?? DateTimeOffset.UtcNow.AddHours(2), current.RememberMeTicket, current.Name);
                 try
                 {
-                    var result = await ReadWithActiveAsync(exchanged, mode, known, ct);
-                    _active = exchanged;
+                    var result = await ReadWithActiveAsync(direct, mode, known, ct);
+                    _active = direct;
                     return result;
                 }
                 catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
                     lastAuthFailure = error;
                 }
+
+                if (await TryExchangeSessionAsync(application, "Ubi_v1 t=" + current.Ticket, null, current.UserId, ct) is { } exchanged)
+                {
+                    try
+                    {
+                        var result = await ReadWithActiveAsync(exchanged, mode, known, ct);
+                        _active = exchanged;
+                        return result;
+                    }
+                    catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                    {
+                        lastAuthFailure = error;
+                    }
+                }
             }
 
-            if (web.RememberMeTicket is { Length: > 0 } remember
-                && await TryExchangeSessionAsync(application, "rm_v1 t=" + remember, new { rememberMe = true }, web.UserId, ct) is { } renewed)
+            if (current.RememberMeTicket is { Length: > 0 } remember
+                && await TryExchangeSessionAsync(application, "rm_v1 t=" + remember, new { rememberMe = true }, current.UserId, ct) is { } renewed)
             {
+                current = current with
+                {
+                    UserId = renewed.UserId,
+                    Name = renewed.DisplayName is { Length: > 0 } name ? name : current.Name,
+                    Ticket = renewed.Ticket,
+                    SessionId = renewed.SessionId,
+                    RememberMeTicket = renewed.RememberMeTicket is { Length: > 0 } rotated ? rotated : remember,
+                    ExpiresAtUtc = renewed.ExpiresAtUtc
+                };
+                hasUsableTicket = true;
+                if (onSessionUpdated is not null)
+                    await onSessionUpdated(current, ct);
                 try
                 {
                     var result = await ReadWithActiveAsync(renewed, mode, known, ct);
@@ -262,9 +282,12 @@ public sealed class UbisoftFriendSource(Func<CancellationToken, Task<UbisoftWebS
             var sessionId = Text(root, "sessionId");
             if (ticket.Length == 0 || sessionId.Length == 0) return null;
             var userId = FirstNonEmpty(Text(root, "userId"), Text(root, "profileId"), expectedUserId);
+            var remember = Text(root, "rememberMeTicket");
+            var displayName = Text(root, "nameOnPlatform");
             var expires = DateTimeOffset.TryParse(Text(root, "expiration"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var exp)
                 ? exp : DateTimeOffset.UtcNow.AddHours(2);
-            return new ActiveSession(userId, application, ticket, sessionId, expires);
+            return new ActiveSession(userId, application, ticket, sessionId, expires,
+                remember.Length > 0 ? remember : null, displayName.Length > 0 ? displayName : null);
         }
         catch (Exception error) when (error is HttpRequestException or JsonException or InvalidOperationException)
         {

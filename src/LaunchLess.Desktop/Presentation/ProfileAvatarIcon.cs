@@ -18,9 +18,10 @@ internal static class ProfileAvatarIcon
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return 0; }
     }
 
-    private static bool HasMatchingAnimatedEllipse(Grid host, string fullPath, long stamp, double size) =>
+    private static bool HasMatchingAnimatedEllipse(Grid host, string fullPath, long stamp, double size, bool wantAnimation) =>
         host.Children.Count == 1
-        && host.Children[0] is System.Windows.Shapes.Ellipse { Fill: ImageBrush, Tag: AnimatedAvatarTag existing }
+        && host.Children[0] is System.Windows.Shapes.Ellipse { Fill: ImageBrush brush, Tag: AnimatedAvatarTag existing }
+        && (!wantAnimation || brush.HasAnimatedProperties)
         && string.Equals(existing.FullPath, fullPath, StringComparison.OrdinalIgnoreCase)
         && existing.Stamp == stamp
         && Math.Abs(existing.Size - size) < 0.01;
@@ -53,15 +54,18 @@ internal static class ProfileAvatarIcon
     {
         var fullPath = Path.GetFullPath(path);
         var stamp = FileStamp(fullPath);
-        if (HasMatchingAnimatedEllipse(host, fullPath, stamp, host.Width)) return;
+        var allow = animationAllowed ?? DefaultAvatarAnimationAllowed;
+        if (HasMatchingAnimatedEllipse(host, fullPath, stamp, host.Width, allow())) return;
         host.Children.Clear();
         var ellipse = new System.Windows.Shapes.Ellipse
         {
             Width = host.Width,
             Height = host.Height,
+            SnapsToDevicePixels = false,
+            CacheMode = null,
             Tag = new AnimatedAvatarTag(fullPath, stamp, host.Width)
         };
-        AnimatedAvatar.Fill(ellipse, fullPath, 96, animationAllowed ?? DefaultAvatarAnimationAllowed);
+        AnimatedAvatar.Fill(ellipse, fullPath, 256, allow);
         if (ellipse.Fill is null) { SetImage(host, null); return; }
         host.Children.Add(ellipse);
     }
@@ -136,15 +140,18 @@ internal static class ProfileAvatarIcon
         {
             var fullPath = Path.GetFullPath(animatedPath);
             var stamp = FileStamp(fullPath);
-            if (HasMatchingAnimatedEllipse(host, fullPath, stamp, size)) return;
+            var allow = animationAllowed ?? DefaultAvatarAnimationAllowed;
+            if (HasMatchingAnimatedEllipse(host, fullPath, stamp, size, allow())) return;
             host.Children.Clear();
             var ellipse = new System.Windows.Shapes.Ellipse
             {
                 Width = size,
                 Height = size,
+                SnapsToDevicePixels = false,
+                CacheMode = null,
                 Tag = new AnimatedAvatarTag(fullPath, stamp, size)
             };
-            AnimatedAvatar.Fill(ellipse, fullPath, (int)Math.Ceiling(size * 2), animationAllowed ?? DefaultAvatarAnimationAllowed);
+            AnimatedAvatar.Fill(ellipse, fullPath, 256, allow);
             if (ellipse.Fill is not null)
             {
                 host.Children.Add(ellipse);

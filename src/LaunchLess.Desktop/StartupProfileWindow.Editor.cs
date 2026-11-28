@@ -251,8 +251,13 @@ internal sealed partial class StartupProfileWindow
             try
             {
                 var file = await download();
-                if (!avatarToken.IsCancellationRequested && file is not null &&
-                    AnimatedAvatar.CreateBrush(file, 128, animate: false) is { } brush)
+                if (avatarToken.IsCancellationRequested || file is null) return;
+                if (AnimatedGifDecoder.IsGif(file))
+                {
+                    AnimatedAvatar.Fill(face, file, 96, () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
+                    if (face.Fill is not null) return;
+                }
+                if (AnimatedAvatar.CreateBrush(file, 128, animate: false) is { } brush)
                     face.Fill = brush;
             }
             catch (OperationCanceledException) when (avatarToken.IsCancellationRequested) { }
@@ -407,9 +412,9 @@ internal sealed partial class StartupProfileWindow
 
             async Task<(string? Still, string? Gif)> DownloadSteamAsync(SteamAvatarItem item)
             {
-                var still = await steam.DownloadAsync(item, animated: false, avatarToken);
-                var gif = item.Animated && item.GifFile is not null
+                var gif = item.GifFile is not null
                     ? await steam.DownloadAsync(item, animated: true, avatarToken) : null;
+                var still = await steam.DownloadAsync(item, animated: false, avatarToken);
                 return (still, gif);
             }
 
@@ -440,7 +445,11 @@ internal sealed partial class StartupProfileWindow
                 var items = await steam.GetItemsAsync(apps, LocalizationService.SteamLanguage, avatarToken);
                 avatarToken.ThrowIfCancellationRequested();
                 foreach (var item in items.DistinctBy(item => (item.AppId, item.DefinitionId)).Take(60))
-                    AddOnlineAvatar(item.Title, () => steam.DownloadAsync(item, false, avatarToken), () => DownloadSteamAsync(item));
+                    AddOnlineAvatar(
+                        item.Title,
+                        async () => (item.GifFile is not null ? await steam.DownloadAsync(item, animated: true, avatarToken) : null)
+                            ?? await steam.DownloadAsync(item, animated: false, avatarToken),
+                        () => DownloadSteamAsync(item));
             }
 
             steamAccountUpgradeTask = LoadSteamAccountAsync();

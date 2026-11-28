@@ -769,7 +769,7 @@ public sealed partial class ControllerWindow
                 var path = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile);
                 if (AnimatedGifDecoder.IsGif(path))
                 {
-                    var animated = new Ellipse { Width = size, Height = size, SnapsToDevicePixels = true };
+                    var animated = new Ellipse { Width = size, Height = size, SnapsToDevicePixels = false, CacheMode = null };
                     AnimatedAvatar.Fill(animated, path, 256, () => !_reducedMotion && !SystemParameters.HighContrast);
                     if (animated.Fill is not null) return animated;
                 }

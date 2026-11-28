@@ -39,7 +39,7 @@ public partial class MainWindow
         _rockstarFriends = new RockstarFriendSource(credentials, FriendsHttp, ReadRockstarConnectionsBearerTokenAsync);
         _viewModel.Friends.AddSource(new GogFriendSource(ReadGogFriendsAccessAsync, FriendsHttp));
         _viewModel.Friends.AddSource(new EaFriendSource(ReadEaFriendsAccessAsync, FriendsHttp));
-        _viewModel.Friends.AddSource(new UbisoftFriendSource(ReadUbisoftFriendsSessionAsync, FriendsHttp));
+        _viewModel.Friends.AddSource(new UbisoftFriendSource(ReadUbisoftFriendsSessionAsync, FriendsHttp, SaveUbisoftSessionAsync));
         _viewModel.Friends.AddSource(_rockstarFriends);
         _viewModel.Friends.AddSource(_xboxFriends);
         _viewModel.Friends.AddSource(_playStationFriends);
@@ -168,14 +168,57 @@ public partial class MainWindow
         }
     }
 
+    private readonly SemaphoreSlim _ubisoftSessionGate = new(1, 1);
+    private Services.AccountLibraries.UbisoftWebSession? _ubisoftSessionCache;
+
+    internal void InvalidateUbisoftSessionCache() => _ubisoftSessionCache = null;
+
+    internal async Task SaveUbisoftSessionAsync(Services.AccountLibraries.UbisoftWebSession session, CancellationToken ct)
+    {
+        _ubisoftSessionCache = session;
+        try { await new Services.AccountLibraries.UbisoftSessionStore(_store).SaveAsync(session, ct); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch { }
+    }
+
     private async Task<Services.AccountLibraries.UbisoftWebSession?> ReadUbisoftFriendsSessionAsync(CancellationToken ct)
     {
-        if (await _store.GetStorefrontAccountAsync("Ubisoft", ct) is not { } account) return null;
+        if (await _store.GetStorefrontAccountAsync("Ubisoft", ct) is not { } account)
+        {
+            _ubisoftSessionCache = null;
+            return null;
+        }
         if (_viewModel.AccountLibraryNeedsReconnect("Ubisoft")
             || await _store.GetPreferenceAsync(Infrastructure.LibraryStore.AccountLibraryReconnectKey("Ubisoft"), ct) == "true")
             throw new ProviderConnectionRequiredException("Vuelve a conectar Ubisoft Connect.");
         if (_connectingAccount) throw new InvalidOperationException("Conexión en curso.");
-        return await RunOnUiAsync(() => CreateSavedStoreSessionReader().ReadUbisoftSessionAsync(account.AccountId, ct));
+
+        await _ubisoftSessionGate.WaitAsync(ct);
+        try
+        {
+            var nowUtc = DateTimeOffset.UtcNow;
+            if (_ubisoftSessionCache is { } cached
+                && string.Equals(cached.UserId, account.AccountId, StringComparison.OrdinalIgnoreCase)
+                && (cached.IsTicketFresh(nowUtc, TimeSpan.FromMinutes(2)) || !string.IsNullOrWhiteSpace(cached.RememberMeTicket)))
+                return cached;
+
+            var stored = await new Services.AccountLibraries.UbisoftSessionStore(_store).GetAsync(ct);
+            if (stored is not null
+                && string.Equals(stored.UserId, account.AccountId, StringComparison.OrdinalIgnoreCase)
+                && (stored.IsTicketFresh(nowUtc, TimeSpan.FromMinutes(2)) || !string.IsNullOrWhiteSpace(stored.RememberMeTicket)))
+            {
+                _ubisoftSessionCache = stored;
+                return stored;
+            }
+
+            var fresh = await RunOnUiAsync(() => CreateSavedStoreSessionReader().ReadUbisoftSessionAsync(account.AccountId, ct));
+            await SaveUbisoftSessionAsync(fresh, ct);
+            return fresh;
+        }
+        finally
+        {
+            _ubisoftSessionGate.Release();
+        }
     }
 
     private Services.Authentication.SavedStoreSessionReader CreateSavedStoreSessionReader()

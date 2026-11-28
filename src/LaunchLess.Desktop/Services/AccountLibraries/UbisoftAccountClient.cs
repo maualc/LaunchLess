@@ -6,10 +6,21 @@ using System.Text.Json;
 
 namespace LaunchLess.Desktop.Services.AccountLibraries;
 
-/// <summary>The session the Ubisoft sign-in page leaves in its storage. It stays in memory only.</summary>
-public sealed record UbisoftWebSession(string UserId, string Name, string Ticket, string SessionId, string? RememberMeTicket)
+/// <summary>The session the Ubisoft sign-in page leaves in its storage.</summary>
+public sealed record UbisoftWebSession(
+    string UserId,
+    string Name,
+    string Ticket,
+    string SessionId,
+    string? RememberMeTicket,
+    DateTimeOffset? ExpiresAtUtc = null)
 {
     public override string ToString() => $"UbisoftWebSession {{ UserId = {UserId}, Name = {Name} }}";
+
+    public bool HasTicket => !string.IsNullOrWhiteSpace(Ticket) && !string.IsNullOrWhiteSpace(SessionId);
+
+    public bool IsTicketFresh(DateTimeOffset nowUtc, TimeSpan margin) =>
+        HasTicket && (ExpiresAtUtc is null || ExpiresAtUtc.Value > nowUtc + margin);
 
     /// <summary>Reads the sign-in data of connect.ubisoft.com (the JSON its page keeps under a "…loginData" key).</summary>
     public static UbisoftWebSession? Parse(string? loginData, string? rememberMe = null)
@@ -22,7 +33,7 @@ public sealed record UbisoftWebSession(string UserId, string Name, string Ticket
             var ticket = AccountLibraryClient.Text(root, "ticket");
             var session = AccountLibraryClient.Text(root, "sessionId");
             var user = AccountLibraryClient.Text(root, "userId");
-            if (ticket.Length == 0 || session.Length == 0 || user.Length == 0) return null;
+            if (user.Length == 0) return null;
             var name = AccountLibraryClient.Text(root, "nameOnPlatform");
             var remember = AccountLibraryClient.Text(root, "rememberMeTicket");
             if (remember.Length == 0 && !string.IsNullOrWhiteSpace(rememberMe) && rememberMe.Length < 16 * 1024)
@@ -35,7 +46,13 @@ public sealed record UbisoftWebSession(string UserId, string Name, string Ticket
                 }
                 catch (JsonException) { remember = rememberMe.Trim('"'); }
             }
-            return new(user, name.Length > 0 ? name : "Ubisoft", ticket, session, remember.Length > 0 ? remember : null);
+            if ((ticket.Length == 0 || session.Length == 0) && remember.Length == 0) return null;
+            DateTimeOffset? expiresAtUtc = null;
+            var expirationRaw = AccountLibraryClient.Text(root, "expiration");
+            if (expirationRaw.Length > 0 && DateTimeOffset.TryParse(expirationRaw, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var parsedExpiration))
+                expiresAtUtc = parsedExpiration;
+            return new(user, name.Length > 0 ? name : "Ubisoft", ticket, session, remember.Length > 0 ? remember : null, expiresAtUtc);
         }
         catch (JsonException) { return null; }
     }
@@ -77,32 +94,54 @@ public sealed class UbisoftAccountClient(HttpClient http)
         }
         """;
 
-    public async Task<AccountLibrarySnapshot> ReadAsync(UbisoftWebSession session, CancellationToken ct, IProgress<int>? progress = null)
+    public async Task<AccountLibrarySnapshot> ReadAsync(
+        UbisoftWebSession session,
+        CancellationToken ct,
+        IProgress<int>? progress = null,
+        Func<UbisoftWebSession, CancellationToken, Task>? onSessionUpdated = null)
     {
         progress?.Report(0);
+        var current = session;
+        var nowUtc = DateTimeOffset.UtcNow;
+        var hasUsableTicket = current.IsTicketFresh(nowUtc, TimeSpan.FromMinutes(1));
         foreach (var application in LibraryApplications)
         {
-            try
+            if (hasUsableTicket)
             {
-                using var document = await QueryAsync(application, session.Ticket, session.SessionId, ct);
-                return await FinishWithStatsAsync(document, session, application, session.Ticket, session.SessionId, ct, progress);
+                try
+                {
+                    using var document = await QueryAsync(application, current.Ticket, current.SessionId, ct);
+                    return await FinishWithStatsAsync(document, current, application, current.Ticket, current.SessionId, ct, progress);
+                }
+                catch (AccountLibrarySignInRequiredException) { }
+                // A ticket of another Ubisoft application can open a session of this one.
+                try
+                {
+                    var exchanged = await CreateSessionAsync(application, "Ubi_v1 t=" + current.Ticket, null, ct);
+                    using var document = await QueryAsync(application, exchanged.Ticket, exchanged.SessionId, ct);
+                    return await FinishWithStatsAsync(document, current, application, exchanged.Ticket, exchanged.SessionId, ct, progress);
+                }
+                catch (AccountLibrarySignInRequiredException) { }
             }
-            catch (AccountLibrarySignInRequiredException) { }
-            // A ticket of another Ubisoft application can open a session of this one.
-            try
-            {
-                var exchanged = await CreateSessionAsync(application, "Ubi_v1 t=" + session.Ticket, null, ct);
-                using var document = await QueryAsync(application, exchanged.Ticket, exchanged.SessionId, ct);
-                return await FinishWithStatsAsync(document, session, application, exchanged.Ticket, exchanged.SessionId, ct, progress);
-            }
-            catch (AccountLibrarySignInRequiredException) { }
-            if (session.RememberMeTicket is { Length: > 0 } remember)
+            if (current.RememberMeTicket is { Length: > 0 } remember)
             {
                 try
                 {
                     var renewed = await CreateSessionAsync(application, "rm_v1 t=" + remember, new { rememberMe = true }, ct);
+                    current = current with
+                    {
+                        UserId = renewed.UserId is { Length: > 0 } uid ? uid : current.UserId,
+                        Name = renewed.Name is { Length: > 0 } name ? name : current.Name,
+                        Ticket = renewed.Ticket,
+                        SessionId = renewed.SessionId,
+                        RememberMeTicket = renewed.RememberMeTicket is { Length: > 0 } rotated ? rotated : remember,
+                        ExpiresAtUtc = renewed.ExpiresAtUtc ?? DateTimeOffset.UtcNow.AddHours(2)
+                    };
+                    hasUsableTicket = true;
+                    if (onSessionUpdated is not null)
+                        await onSessionUpdated(current, ct);
                     using var document = await QueryAsync(application, renewed.Ticket, renewed.SessionId, ct);
-                    return await FinishWithStatsAsync(document, session, application, renewed.Ticket, renewed.SessionId, ct, progress);
+                    return await FinishWithStatsAsync(document, current, application, renewed.Ticket, renewed.SessionId, ct, progress);
                 }
                 catch (AccountLibrarySignInRequiredException) { }
             }
@@ -503,7 +542,15 @@ public sealed class UbisoftAccountClient(HttpClient http)
         return document;
     }
 
-    private async Task<(string Ticket, string SessionId)> CreateSessionAsync(string application, string authorization, object? body, CancellationToken ct)
+    private sealed record IssuedSession(
+        string Ticket,
+        string SessionId,
+        string? RememberMeTicket,
+        DateTimeOffset? ExpiresAtUtc,
+        string? UserId,
+        string? Name);
+
+    private async Task<IssuedSession> CreateSessionAsync(string application, string authorization, object? body, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, SessionsUrl)
         {
@@ -513,10 +560,27 @@ public sealed class UbisoftAccountClient(HttpClient http)
         try
         {
             using var document = await AccountLibraryClient.SendJsonAsync(http, request, ct);
-            var ticket = AccountLibraryClient.Text(document.RootElement, "ticket");
-            var session = AccountLibraryClient.Text(document.RootElement, "sessionId");
+            var root = document.RootElement;
+            var ticket = AccountLibraryClient.Text(root, "ticket");
+            var session = AccountLibraryClient.Text(root, "sessionId");
             if (ticket.Length == 0 || session.Length == 0) throw new AccountLibrarySignInRequiredException(SignInRequiredMessage);
-            return (ticket, session);
+            var remember = AccountLibraryClient.Text(root, "rememberMeTicket");
+            var userId = AccountLibraryClient.Text(root, "userId");
+            if (userId.Length == 0) userId = AccountLibraryClient.Text(root, "profileId");
+            var name = AccountLibraryClient.Text(root, "nameOnPlatform");
+            DateTimeOffset? expiresAtUtc = DateTimeOffset.TryParse(
+                AccountLibraryClient.Text(root, "expiration"),
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+                out var parsed)
+                ? parsed : null;
+            return new IssuedSession(
+                ticket,
+                session,
+                remember.Length > 0 ? remember : null,
+                expiresAtUtc,
+                userId.Length > 0 ? userId : null,
+                name.Length > 0 ? name : null);
         }
         catch (AccountLibraryException error) when (error.Code is "Http400" or "Http401" or "Http403" or "Http409")
         { throw new AccountLibrarySignInRequiredException(SignInRequiredMessage); }
@@ -524,6 +588,7 @@ public sealed class UbisoftAccountClient(HttpClient http)
 
     private static void AddHeaders(HttpRequestMessage request, string application, string authorization)
     {
+        request.Headers.TryAddWithoutValidation("User-Agent", BrowserUserAgent);
         request.Headers.TryAddWithoutValidation("Authorization", authorization);
         request.Headers.Add("Ubi-AppId", application);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));

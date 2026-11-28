@@ -201,13 +201,19 @@ public sealed partial class ControllerWindow
     private XboxGamerpicCatalog? _xboxGamerpicCatalog;
 
     // The GIF itself when the file is a GIF with several frames within the size limit; otherwise null and the first frame is used.
-    internal static string? AnimatedAvatarFile(string path)
+    internal static string? AnimatedAvatarFile(string path) => AnimatedAvatarFileWithLimit(path, AnimatedAvatarLimitBytes);
+
+    // For local file selection before cropping: allow GIFs up to the input limit since cropping downscales to 256 px.
+    internal static string? AnimatedAvatarSourceFile(string path) => AnimatedAvatarFileWithLimit(path, AvatarInputLimitBytes);
+
+    private static string? AnimatedAvatarFileWithLimit(string path, long limitBytes)
     {
         try
         {
-            if (new FileInfo(path).Length is <= 0 or > AnimatedAvatarLimitBytes) return null;
+            if (new FileInfo(path).Length is <= 0 or > AvatarInputLimitBytes || new FileInfo(path).Length > limitBytes) return null;
             Span<byte> head = stackalloc byte[6];
-            using (var stream = File.OpenRead(path)) if (stream.Read(head) < head.Length) return null;
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                if (stream.Read(head) < head.Length) return null;
             return AnimatedGifDecoder.HasGifHeader(head) && AnimatedGifDecoder.Decode(path, 256) is { Count: > 1 } ? path : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
@@ -241,7 +247,7 @@ public sealed partial class ControllerWindow
                 if (new FileInfo(picker.FileName).Length > AvatarInputLimitBytes)
                     throw new InvalidOperationException(LocalizationService.TranslateKey("ConsoleAvatarTooLarge"));
                 var source = DecodeProfileImage(picker.FileName);
-                var gifPath = AnimatedAvatarFile(picker.FileName);
+                var gifPath = AnimatedAvatarSourceFile(picker.FileName);
                 var fileName = Path.GetFileName(picker.FileName);
                 ShowConsoleAvatarCropModal(source, gifPath, cropRect =>
                 {
@@ -328,8 +334,16 @@ public sealed partial class ControllerWindow
                     choices.Children.Insert(Math.Min(1, choices.Children.Count), button);
                 }
                 else if (selectedButton == button) { selected = picture; selectedAnimated = animated; }
-                face!.Fill = (gif is null ? null : AnimatedAvatar.CreateBrush(gif, 128, animate: true))
-                    ?? new ImageBrush(still) { Stretch = Stretch.UniformToFill };
+                if (gif is not null)
+                {
+                    AnimatedAvatar.Fill(face!, gif, 128, () => !_reducedMotion && !SystemParameters.HighContrast);
+                    if (face!.Fill is null)
+                        face.Fill = new ImageBrush(still) { Stretch = Stretch.UniformToFill };
+                }
+                else
+                {
+                    face!.Fill = new ImageBrush(still) { Stretch = Stretch.UniformToFill };
+                }
             }
             static BitmapSource? Decode(string? path)
             {
@@ -381,6 +395,11 @@ public sealed partial class ControllerWindow
                 {
                     var file = await preview();
                     if (file is null || _closed) return;
+                    if (AnimatedGifDecoder.IsGif(file))
+                    {
+                        AnimatedAvatar.Fill(face, file, 96, () => !_reducedMotion && !SystemParameters.HighContrast);
+                        if (face.Fill is not null) return;
+                    }
                     if (AnimatedAvatar.CreateBrush(file, 128, animate: false) is { } brush) face.Fill = brush;
                 });
             }
@@ -430,7 +449,11 @@ public sealed partial class ControllerWindow
             // the dialog was closed while Steam answered
             if (_closed) return;
             foreach (var item in items.Take(60))
-                OnlineTile(item.Title, () => catalog.DownloadAsync(item, animated: false), tile => ChooseSteamAvatarAsync(catalog, item, tile));
+                OnlineTile(
+                    item.Title,
+                    async () => (item.GifFile is not null ? await catalog.DownloadAsync(item, animated: true) : null)
+                        ?? await catalog.DownloadAsync(item, animated: false),
+                    tile => ChooseSteamAvatarAsync(catalog, item, tile));
         }
 
         async Task ChooseXboxGamerpicAsync(XboxGamerpicCatalog catalog, string id, Button tile)
@@ -454,9 +477,9 @@ public sealed partial class ControllerWindow
         async Task ChooseSteamAvatarAsync(SteamCommunityItemCatalog catalog, SteamAvatarItem item, Button tile)
         {
             onlineStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsDownloading");
-            var still = await catalog.DownloadAsync(item, animated: false);
-            var gif = item.Animated && item.GifFile is not null
+            var gif = item.GifFile is not null
                 ? await catalog.DownloadAsync(item, animated: true) : null;
+            var still = await catalog.DownloadAsync(item, animated: false);
             var picture = still ?? gif;
             if (picture is null) { onlineStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsFailed"); return; }
             try { selected = DecodeProfileImage(picture); }

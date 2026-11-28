@@ -271,7 +271,8 @@ internal sealed partial class StartupProfileWindow : Window
         var avatar = new Border
         {
             Width = 50, Height = 50, CornerRadius = new CornerRadius(25),
-            ClipToBounds = true, Background = new SolidColorBrush(Color.FromArgb(72, 40, 40, 40)),
+            ClipToBounds = true, SnapsToDevicePixels = false, CacheMode = null,
+            Background = new SolidColorBrush(Color.FromArgb(72, 40, 40, 40)),
             Child = Avatar(profile)
         };
         avatar.VerticalAlignment = VerticalAlignment.Center;
@@ -474,8 +475,8 @@ internal sealed partial class StartupProfileWindow : Window
                 var path = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile);
                 if (AnimatedGifDecoder.IsGif(path))
                 {
-                    var animated = new Ellipse { Width = size, Height = size };
-                    AnimatedAvatar.Fill(animated, path, (int)Math.Ceiling(size * 2.4),
+                    var animated = new Ellipse { Width = size, Height = size, SnapsToDevicePixels = false, CacheMode = null };
+                    AnimatedAvatar.Fill(animated, path, 256,
                         () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
                     if (animated.Fill is not null) return animated;
                 }

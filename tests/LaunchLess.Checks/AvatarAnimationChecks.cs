@@ -74,6 +74,8 @@ internal static partial class Program
             "Un GIF se reconoce por su cabecera y no por su nombre");
         var frames = AnimatedGifDecoder.Decode(simple, 8);
         Check(frames is { Count: 3 }, "El GIF sintético tiene tres fotogramas");
+        Check(frames!.All(frame => frame.Image.IsFrozen && frame.Image is not RenderTargetBitmap),
+            "Los fotogramas decodificados son BitmapSource congelados sin retener superficies RenderTargetBitmap");
         Check(frames![0].Delay == TimeSpan.FromMilliseconds(100) && frames[1].Delay == TimeSpan.FromMilliseconds(50) && frames[2].Delay == TimeSpan.FromMilliseconds(200),
             "Los retardos de 0 y 1 centésimas se reproducen como 100 ms y los demás se respetan");
         Check(PixelAt(frames[0].Image, 3, 3) is { R: 255, G: 0, B: 0, A: 255 } && PixelAt(frames[1].Image, 3, 3) is { R: 0, G: 255, B: 0 }
@@ -92,6 +94,51 @@ internal static partial class Program
         var cleared = AnimatedGifDecoder.Decode(restored, 8)!;
         Check(PixelAt(cleared[1].Image, 1, 1).A == 0 && PixelAt(cleared[1].Image, 6, 6) is { B: 255 },
             "El método de eliminación 2 devuelve el lienzo al fondo antes del siguiente fotograma");
+
+        // Verify partial-rect disposal=2 clears only the previous frame's rect while keeping untouched pixels.
+        var partialDispose2 = Path.Combine(folder.Root, "partial-dispose2.gif");
+        await File.WriteAllBytesAsync(partialDispose2, BuildGif(8, 8,
+            new GifFrame(0, 0, 0, 8, 8, 10, 1),
+            new GifFrame(1, 0, 0, 4, 4, 10, 2),
+            new GifFrame(2, 4, 4, 4, 4, 10, 1)));
+        var disposedPartial = AnimatedGifDecoder.Decode(partialDispose2, 8)!;
+        Check(PixelAt(disposedPartial[2].Image, 1, 1).A == 0
+            && PixelAt(disposedPartial[2].Image, 6, 1) is { R: 255, A: 255 }
+            && PixelAt(disposedPartial[2].Image, 6, 6) is { B: 255, A: 255 },
+            "El método de eliminación 2 en un fotograma parcial limpia solo su rectángulo y conserva el resto");
+
+        // Verify AvatarGifCropper preserves frame delays and writes NETSCAPE2.0 infinite looping on cropped GIFs.
+        var croppedGif = AvatarGifCropper.CropGifToTempFile(simple, new System.Windows.Rect(-20, -20, 300, 300), 260, outputSize: 32);
+        try
+        {
+            var croppedBytes = await File.ReadAllBytesAsync(croppedGif);
+            var hasNetscapeLoop = croppedBytes.AsSpan().IndexOf("NETSCAPE2.0"u8) >= 0;
+            var croppedFrames = AnimatedGifDecoder.Decode(croppedGif, 32);
+            Check(hasNetscapeLoop
+                && croppedFrames is { Count: 3 }
+                && croppedFrames[0].Delay == TimeSpan.FromMilliseconds(100)
+                && croppedFrames[1].Delay == TimeSpan.FromMilliseconds(50)
+                && croppedFrames[2].Delay == TimeSpan.FromMilliseconds(200),
+                "AvatarGifCropper conserva el bucle infinito NETSCAPE2.0 y los retardos reales de cada fotograma al recortar un GIF");
+        }
+        finally
+        {
+            if (File.Exists(croppedGif)) File.Delete(croppedGif);
+        }
+
+        // Verify AvatarGifCropper preserves uncropped square GIFs untouched.
+        var passthroughGif = AvatarGifCropper.CropGifToTempFile(simple, new System.Windows.Rect(0, 0, 260, 260), 260, outputSize: 32);
+        try
+        {
+            var passthroughBytes = await File.ReadAllBytesAsync(passthroughGif);
+            var originalBytes = await File.ReadAllBytesAsync(simple);
+            Check(passthroughBytes.SequenceEqual(originalBytes),
+                "AvatarGifCropper conserva el GIF original intacto cuando no hay recorte ni zoom");
+        }
+        finally
+        {
+            if (File.Exists(passthroughGif)) File.Delete(passthroughGif);
+        }
 
         var scaled = AnimatedGifDecoder.Decode(simple, 4)!;
         Check(scaled[0].Image.PixelWidth == 4 && scaled[0].Image.PixelHeight == 4, "Los fotogramas se reducen al tamaño con el que se muestran");
@@ -175,6 +222,64 @@ internal static partial class Program
         sta.Join(TimeSpan.FromSeconds(10));
         if (liveError is not null) throw liveError;
         Check(changed, "AnimatedAvatar.Fill avanza los fotogramas del GIF mientras la elipse está visible en pantalla");
+
+        // Verify live frame stepping of AnimatedAvatar.AnimateImage on a visible Image control (used in Console Profile and crop dialog).
+        Exception? imageLiveError = null;
+        var imageChanged = false;
+        var imageSta = new Thread(() =>
+        {
+            try
+            {
+                var liveWindow = new System.Windows.Window
+                {
+                    Width = 80,
+                    Height = 80,
+                    Left = -32000,
+                    Top = -32000,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                    WindowStyle = System.Windows.WindowStyle.None
+                };
+                var liveImage = new System.Windows.Controls.Image { Width = 32, Height = 32 };
+                AnimatedAvatar.AnimateImage(liveImage, frames, () => true);
+                liveWindow.Content = liveImage;
+                liveWindow.Show();
+                try
+                {
+                    var initialFrame = liveImage.Source;
+                    var deadline = DateTime.UtcNow.AddMilliseconds(600);
+                    while (DateTime.UtcNow < deadline)
+                    {
+                        var frame = new System.Windows.Threading.DispatcherFrame();
+                        _ = System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+                            System.Windows.Threading.DispatcherPriority.Background,
+                            new Action(() => frame.Continue = false));
+                        System.Windows.Threading.Dispatcher.PushFrame(frame);
+                        if (!ReferenceEquals(liveImage.Source, initialFrame))
+                        {
+                            imageChanged = true;
+                            break;
+                        }
+                        Thread.Sleep(20);
+                    }
+                    AnimatedAvatar.StopImageAnimation(liveImage);
+                }
+                finally
+                {
+                    liveWindow.Close();
+                    System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+                }
+            }
+            catch (Exception error)
+            {
+                imageLiveError = error;
+            }
+        }) { IsBackground = true };
+        imageSta.SetApartmentState(ApartmentState.STA);
+        imageSta.Start();
+        imageSta.Join(TimeSpan.FromSeconds(10));
+        if (imageLiveError is not null) throw imageLiveError;
+        Check(imageChanged, "AnimatedAvatar.AnimateImage avanza los fotogramas del GIF en controles Image visibles");
 
         // storage: where an avatar lives and how it travels in a backup
         var profileId = "0123456789abcdef0123456789abcdef";
@@ -276,6 +381,7 @@ internal static partial class Program
                     bool WaitFrameAdvance(System.Windows.Controls.Grid host)
                     {
                         if (host.Children.Count != 1 || host.Children[0] is not System.Windows.Shapes.Ellipse { Fill: ImageBrush brush }) return false;
+                        if (!brush.HasAnimatedProperties) return false;
                         var initial = brush.ImageSource;
                         var deadline = DateTime.UtcNow.AddMilliseconds(700);
                         while (DateTime.UtcNow < deadline)

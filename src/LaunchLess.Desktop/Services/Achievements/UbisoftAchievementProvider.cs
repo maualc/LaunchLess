@@ -17,7 +17,8 @@ namespace LaunchLess.Desktop.Services.Achievements;
 /// </summary>
 public sealed class UbisoftAchievementProvider(
     Func<CancellationToken, Task<UbisoftWebSession?>> readSession,
-    HttpClient http) : IAchievementProvider
+    HttpClient http,
+    Func<UbisoftWebSession, CancellationToken, Task>? onSessionUpdated = null) : IAchievementProvider
 {
     internal const string ClientAppId = UbisoftAccountClient.DesktopClientApplication;
     internal const string SessionsUrl = UbisoftAccountClient.SessionsUrl;
@@ -50,7 +51,7 @@ public sealed class UbisoftAchievementProvider(
         }
         """;
 
-    private sealed record ActiveSession(string UserId, string DisplayName, string Ticket, string SessionId, DateTimeOffset ExpiresAtUtc);
+    private sealed record ActiveSession(string UserId, string DisplayName, string Ticket, string SessionId, DateTimeOffset ExpiresAtUtc, string? RememberMeTicket = null);
 
     private readonly SemaphoreSlim _sessionGate = new(1, 1);
     private readonly SemaphoreSlim _entitlementsGate = new(1, 1);
@@ -105,12 +106,31 @@ public sealed class UbisoftAchievementProvider(
             if (web is null)
                 throw new AchievementProviderException(AchievementSyncFailureKind.Authentication, "Conecta Ubisoft Connect desde Conexiones para cargar tus logros.");
 
-            var exchanged = await TryCreateClientSessionAsync(HttpMethod.Put, "ubi_v1 t=" + web.Ticket, web.SessionId, new { rememberMe = false }, web, ct)
-                ?? await TryCreateClientSessionAsync(HttpMethod.Post, "Ubi_v1 t=" + web.Ticket, null, new { }, web, ct)
-                ?? (web.RememberMeTicket is { Length: > 0 } remember
-                    ? await TryCreateClientSessionAsync(HttpMethod.Post, "rm_v1 t=" + remember, null, new { rememberMe = true }, web, ct)
-                    : null)
-                ?? new ActiveSession(web.UserId, web.Name, web.Ticket, web.SessionId, DateTimeOffset.UtcNow.AddHours(1));
+            ActiveSession? exchanged = null;
+            if (web.IsTicketFresh(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1)))
+            {
+                exchanged = await TryCreateClientSessionAsync(HttpMethod.Put, "ubi_v1 t=" + web.Ticket, web.SessionId, new { rememberMe = false }, web, ct)
+                    ?? await TryCreateClientSessionAsync(HttpMethod.Post, "Ubi_v1 t=" + web.Ticket, null, new { }, web, ct);
+            }
+            if (exchanged is null && web.RememberMeTicket is { Length: > 0 } remember)
+            {
+                exchanged = await TryCreateClientSessionAsync(HttpMethod.Post, "rm_v1 t=" + remember, null, new { rememberMe = true }, web, ct);
+                if (exchanged is not null && onSessionUpdated is not null)
+                {
+                    await onSessionUpdated(web with
+                    {
+                        UserId = exchanged.UserId,
+                        Name = exchanged.DisplayName,
+                        Ticket = exchanged.Ticket,
+                        SessionId = exchanged.SessionId,
+                        RememberMeTicket = exchanged.RememberMeTicket is { Length: > 0 } rotated ? rotated : remember,
+                        ExpiresAtUtc = exchanged.ExpiresAtUtc
+                    }, ct);
+                }
+            }
+            exchanged ??= web.HasTicket
+                ? new ActiveSession(web.UserId, web.Name, web.Ticket, web.SessionId, web.ExpiresAtUtc ?? DateTimeOffset.UtcNow.AddHours(1), web.RememberMeTicket)
+                : throw new AchievementProviderException(AchievementSyncFailureKind.Authentication, "La sesión de Ubisoft Connect ha caducado. Vuelve a conectar Ubisoft Connect.");
 
             if (!string.Equals(_entitlementsUserId, exchanged.UserId, StringComparison.OrdinalIgnoreCase))
             {
@@ -154,10 +174,11 @@ public sealed class UbisoftAchievementProvider(
             if (ticket.Length == 0 || sid.Length == 0) return null;
             var userId = FirstNonEmpty(AccountLibraryClient.Text(root, "userId"), AccountLibraryClient.Text(root, "profileId"), fallback.UserId);
             var displayName = FirstNonEmpty(AccountLibraryClient.Text(root, "nameOnPlatform"), fallback.Name, "Ubisoft");
+            var remember = AccountLibraryClient.Text(root, "rememberMeTicket").Trim();
             var expires = DateTimeOffset.TryParse(AccountLibraryClient.Text(root, "expiration"), CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)
                 ? parsed : DateTimeOffset.UtcNow.AddHours(2);
-            return new ActiveSession(userId, displayName, ticket, sid, expires);
+            return new ActiveSession(userId, displayName, ticket, sid, expires, remember.Length > 0 ? remember : null);
         }
         catch (Exception error) when (error is HttpRequestException or JsonException or InvalidOperationException)
         {

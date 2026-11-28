@@ -139,6 +139,36 @@ internal static partial class Program
         await autoClose.HandleLaunchChangedAsync(new GameLaunchSnapshot("launch-3", 1, 10, "p1", "Game", GameLaunchState.Ended, DateTimeOffset.UtcNow));
         Check(closedStores.Count == 0,
             "Las instalaciones gestionadas por LaunchLess no cierran clientes externos");
+
+        // Case 4: Verify store shutdown plans follow reliable full-close rules.
+        Check(ExternalClientAutoCloseService.TryGetShutdownPlan("Steam", out var steamPlan)
+            && steamPlan.GracefulShutdownArguments == "-shutdown"
+            && steamPlan.GracefulWaitMs >= 8000
+            && steamPlan.TerminationProcesses.Any(rule => rule.ProcessName == "steam" && rule.KillTree)
+            && steamPlan.TerminationProcesses.Any(rule => rule.ProcessName == "steamwebhelper"),
+            "Steam usa -shutdown con espera real y respaldo de cierre completo de árbol y helpers");
+
+        Check(ExternalClientAutoCloseService.TryGetShutdownPlan("GOG", out var gogPlan)
+            && gogPlan.GracefulShutdownArguments == "/command=shutdown"
+            && gogPlan.TerminationProcesses.Any(rule => rule.ProcessName == "GalaxyClient" && rule.KillTree),
+            "GOG Galaxy usa /command=shutdown con respaldo de cierre completo");
+
+        Check(ExternalClientAutoCloseService.TryGetShutdownPlan("EA", out var eaPlan)
+            && eaPlan.DetectionProcesses.All(rule => !rule.ProcessName.Equals("EABackgroundService", StringComparison.OrdinalIgnoreCase))
+            && eaPlan.TerminationProcesses.Any(rule => rule.ProcessName == "EADesktop" && rule.KillTree),
+            "EA app excluye EABackgroundService de la detección previa y cierra el árbol de EADesktop");
+
+        Check(ExternalClientAutoCloseService.TryGetShutdownPlan("BattleNet", out var bnetPlan)
+            && bnetPlan.TerminationProcesses.Single(rule => rule.ProcessName == "Agent").RequiredPathFragments is { Length: > 0 } bnetFragments
+            && ExternalClientAutoCloseService.MatchesRequiredPath(@"C:\ProgramData\Battle.net\Agent\Agent.exe", bnetFragments)
+            && !ExternalClientAutoCloseService.MatchesRequiredPath(@"C:\Tools\Agent.exe", bnetFragments),
+            "Battle.net solo cierra Agent.exe cuando pertenece a Battle.net o Blizzard");
+
+        Check(ExternalClientAutoCloseService.TryGetShutdownPlan("Rockstar", out var rockstarPlan)
+            && rockstarPlan.DetectionProcesses.Single(rule => rule.ProcessName == "Launcher").RequiredPathFragments is { Length: > 0 } rockstarFragments
+            && ExternalClientAutoCloseService.MatchesRequiredPath(@"C:\Program Files\Rockstar Games\Launcher\Launcher.exe", rockstarFragments)
+            && !ExternalClientAutoCloseService.MatchesRequiredPath(@"C:\OtherGame\Launcher.exe", rockstarFragments),
+            "Rockstar filtra Launcher.exe por ruta para evitar falsos positivos con otros lanzadores");
     }
 
     private static async Task CheckHowLongToBeatAsync()

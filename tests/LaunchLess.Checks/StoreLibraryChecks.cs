@@ -463,6 +463,72 @@ internal static partial class Program
         using var denied = new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Unauthorized)));
         try { await new UbisoftAccountClient(denied).ReadAsync(session!, default); Check(false, "Ubisoft caducado debe pedir el inicio de sesión"); }
         catch (AccountLibrarySignInRequiredException) { Check(true, "Una sesión de Ubisoft caducada pide volver a iniciar sesión"); }
+
+        // Verify Ubisoft expiration parsing, DPAPI session persistence, and rememberMeTicket rotation across restarts.
+        var expiredLogin = """{"ticket":"old-ticket","sessionId":"old-session","userId":"user-1","nameOnPlatform":"UbiTester","rememberMeTicket":"rm-old","expiration":"2020-01-01T00:00:00Z"}""";
+        var parsedExpired = UbisoftWebSession.Parse(expiredLogin);
+        Check(parsedExpired is { RememberMeTicket: "rm-old" } && !parsedExpired.IsTicketFresh(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1)),
+            "UbisoftWebSession detecta tickets caducados a partir del campo expiration");
+
+        using var ubiPersistence = new TemporaryLibrary();
+        await ubiPersistence.Store.InitializeAsync();
+        var ubiSessionStore = new UbisoftSessionStore(ubiPersistence.Store);
+        await ubiSessionStore.SaveAsync(parsedExpired!);
+        var rawUbiPref = await ubiPersistence.Store.GetPreferenceAsync(UbisoftSessionStore.PreferenceKey);
+        Check(rawUbiPref is not null && !rawUbiPref.Contains("rm-old", StringComparison.Ordinal) && !rawUbiPref.Contains("old-ticket", StringComparison.Ordinal),
+            "UbisoftSessionStore cifra los tickets con DPAPI en SQLite");
+
+        UbisoftWebSession? rotatedCaptured = null;
+        var usedRmAuth = false;
+        using var rotateHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            var auth = request.Headers.GetValues("Authorization").Single();
+            if (request.RequestUri!.AbsoluteUri == UbisoftAccountClient.SessionsUrl)
+            {
+                if (auth == "rm_v1 t=rm-old")
+                {
+                    usedRmAuth = true;
+                    return Json("""{"ticket":"fresh-ticket","sessionId":"fresh-session","rememberMeTicket":"rm-rotated","userId":"user-1","nameOnPlatform":"UbiTester","expiration":"2099-01-01T00:00:00Z"}""");
+                }
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            }
+            if (request.RequestUri.AbsolutePath.Contains("/statscard", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.PreconditionFailed);
+            if (auth == "Ubi_v1 t=fresh-ticket")
+                return Json(library);
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }));
+        var reloadedUbi = await ubiSessionStore.GetAsync();
+        var renewedSnapshot = await new UbisoftAccountClient(rotateHttp).ReadAsync(reloadedUbi!, default, onSessionUpdated: async (updated, ct) =>
+        {
+            rotatedCaptured = updated;
+            await ubiSessionStore.SaveAsync(updated, ct);
+        });
+        var persistedAfterRotation = await ubiSessionStore.GetAsync();
+        Check(usedRmAuth && renewedSnapshot.Games.Count == 2
+            && rotatedCaptured is { Ticket: "fresh-ticket", RememberMeTicket: "rm-rotated" }
+            && persistedAfterRotation is { Ticket: "fresh-ticket", RememberMeTicket: "rm-rotated" }
+            && persistedAfterRotation.IsTicketFresh(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1)),
+            "Ubisoft renueva un ticket caducado con rm_v1 y persiste el rememberMeTicket rotado para futuros reinicios");
+
+        // Verify BattleNetSessionStore DPAPI cookie persistence and disconnect cleanup.
+        var bnetStore = new BattleNetSessionStore(ubiPersistence.Store);
+        await bnetStore.SaveAsync("987", [
+            new StoredWebCookie("SESSION", "secret-session-cookie", "account.battle.net", "/", true, true, null),
+            new StoredWebCookie("BA-tassadar", "sso-cookie", ".battle.net", "/", true, true, DateTime.UtcNow.AddDays(30)),
+            new StoredWebCookie("foreign", "drop-me", "example.com", "/", true, true, DateTime.UtcNow.AddDays(30))
+        ]);
+        var rawBnetPref = await ubiPersistence.Store.GetPreferenceAsync(BattleNetSessionStore.PreferenceKey);
+        var loadedBnet = await bnetStore.GetAsync();
+        Check(rawBnetPref is not null && !rawBnetPref.Contains("secret-session-cookie", StringComparison.Ordinal)
+            && loadedBnet is { AccountId: "987", Cookies.Count: 2 }
+            && loadedBnet.Cookies.Any(c => c.Name == "SESSION")
+            && loadedBnet.Cookies.All(c => BattleNetSessionStore.IsBattleNetDomain(c.Domain)),
+            "BattleNetSessionStore cifra y restaura las cookies de battle.net filtrando dominios ajenos");
+        await ubiPersistence.Store.DisconnectAccountLibraryAsync("Ubisoft");
+        await ubiPersistence.Store.DisconnectAccountLibraryAsync("BattleNet");
+        Check(await ubiSessionStore.GetAsync() is null && await bnetStore.GetAsync() is null,
+            "Desconectar Ubisoft o Battle.net elimina las sesiones cifradas guardadas");
     }
 
     private static async Task CheckBattleNetAccountClientAsync()

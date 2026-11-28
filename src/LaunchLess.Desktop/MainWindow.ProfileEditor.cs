@@ -318,8 +318,14 @@ public partial class MainWindow
                 await thumbnailGate.WaitAsync(avatarToken);
                 acquired = true;
                 var path = await load();
-                if (avatarToken.IsCancellationRequested || DecodeInlineAvatarOption(path) is not { } bitmap) return;
-                face.Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
+                if (avatarToken.IsCancellationRequested || string.IsNullOrWhiteSpace(path)) return;
+                if (AnimatedGifDecoder.IsGif(path))
+                {
+                    AnimatedAvatar.Fill(face, path, 96, () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
+                    if (face.Fill is not null) return;
+                }
+                if (DecodeInlineAvatarOption(path) is { } bitmap)
+                    face.Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
             }
             catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException) { }
             catch (Exception error)
@@ -493,10 +499,10 @@ public partial class MainWindow
                     await AppearancePaletteService.LoadAsync(_store);
                 }
                 await _viewModel.RefreshActiveProfileIdentityAsync(_exitCancellation.Token);
-                if (_profileIconReady) await RefreshProfileAvatarsAsync();
                 await LoadSettingsControlsAsync();
                 _inlineProfileEditorBusy = false;
                 CloseInlineProfileEditor();
+                if (_profileIconReady) await RefreshProfileAvatarsAsync();
             }
             catch (Exception error)
             {
@@ -626,9 +632,9 @@ public partial class MainWindow
 
                 async Task<(string? Still, string? Gif)> DownloadSteamAsync(SteamAvatarItem item)
                 {
-                    var still = await steam.DownloadAsync(item, animated: false, avatarToken);
-                    var gif = item.Animated && item.GifFile is not null
+                    var gif = item.GifFile is not null
                         ? await steam.DownloadAsync(item, animated: true, avatarToken) : null;
+                    var still = await steam.DownloadAsync(item, animated: false, avatarToken);
                     return (still, gif);
                 }
 
@@ -659,7 +665,11 @@ public partial class MainWindow
                     var items = await steam.GetItemsAsync(apps, LocalizationService.SteamLanguage, avatarToken);
                     avatarToken.ThrowIfCancellationRequested();
                     foreach (var item in items.DistinctBy(item => (item.AppId, item.DefinitionId)).Take(60))
-                        AddOnlineAvatar(item.Title, () => steam.DownloadAsync(item, false, avatarToken), () => DownloadSteamAsync(item));
+                        AddOnlineAvatar(
+                            item.Title,
+                            async () => (item.GifFile is not null ? await steam.DownloadAsync(item, animated: true, avatarToken) : null)
+                                ?? await steam.DownloadAsync(item, animated: false, avatarToken),
+                            () => DownloadSteamAsync(item));
                 }
 
                 steamAccountUpgradeTask = LoadSteamAccountAsync();
@@ -679,8 +689,8 @@ public partial class MainWindow
         {
             if (AnimatedGifDecoder.IsGif(path))
             {
-                var animated = new Ellipse { Width = size, Height = size };
-                AnimatedAvatar.Fill(animated, path, 160, () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
+                var animated = new Ellipse { Width = size, Height = size, SnapsToDevicePixels = false, CacheMode = null };
+                AnimatedAvatar.Fill(animated, path, 256, () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
                 if (animated.Fill is not null) return animated;
             }
             if (DecodeInlineAvatarOption(path) is { } bitmap)

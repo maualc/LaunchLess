@@ -25,6 +25,8 @@ public sealed class StoreAccountWindow : Window
     private DateTimeOffset _lastAutoRetryUtc;
     private readonly System.Windows.Threading.DispatcherTimer _autoRetryTimer;
     public AccountLibrarySnapshot? Result { get; private set; }
+    public UbisoftWebSession? CapturedUbisoftSession { get; private set; }
+    public IReadOnlyList<StoredWebCookie>? CapturedBattleNetCookies { get; private set; }
     public bool RequiresReauthentication { get; private set; }
     public event Action<string>? ProgressChanged;
 
@@ -192,13 +194,24 @@ public sealed class StoreAccountWindow : Window
                 ProgressChanged?.Invoke($"ImportProgress:{percent}");
             });
             var core = _browser.Browser.CoreWebView2;
-            var result = await StoreAccountLibraryReader.ReadAsync(_provider, core, interactive: true, _cancellation.Token, progress);
+            UbisoftWebSession? capturedUbi = null;
+            IReadOnlyList<StoredWebCookie>? capturedBnet = null;
+            var result = await StoreAccountLibraryReader.ReadAsync(
+                _provider,
+                core,
+                interactive: true,
+                _cancellation.Token,
+                progress,
+                onUbisoftSessionUpdated: (ubi, _) => { capturedUbi = ubi; return Task.CompletedTask; },
+                onBattleNetCookiesUpdated: (_, cookies, _) => { capturedBnet = cookies; return Task.CompletedTask; });
             if (_closed) return;
             _waitingForLogin = false;
             _retryPending = false;
             _lastRejectedUbisoftFingerprint = null;
             _autoRetryTimer.Stop();
             RequiresReauthentication = false;
+            CapturedUbisoftSession = capturedUbi;
+            CapturedBattleNetCookies = capturedBnet;
             ProgressChanged?.Invoke("LibraryRead"); Result = result; DialogResult = true;
         }
         catch (OperationCanceledException) when (_cancellation.IsCancellationRequested) { }

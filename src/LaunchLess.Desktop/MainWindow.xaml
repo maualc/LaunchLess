@@ -3363,30 +3363,36 @@
                       <TextBlock Text="{loc:Loc Key=LaunchAudioReadinessDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="24,4,0,0" />
                       <Separator Margin="0,14,0,10" />
                       <TextBlock Text="{loc:Loc Key=AutoCloseClientsTitle}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
-                      <CheckBox x:Name="AutoCloseClientsEnabledToggle" Content="{loc:Loc Key=AutoCloseClientsEnable}" Margin="0,4,0,0"
-                                Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
-                      <CheckBox x:Name="AutoCloseClientsOnlyIfStartedToggle" Content="{loc:Loc Key=AutoCloseClientsOnlyIfStarted}" Margin="0,6,0,0"
-                                Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
-                      <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <TextBlock Text="{loc:Loc Key=AutoCloseClientsDelayLabel}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                        <ComboBox x:Name="AutoCloseClientsDelayCombo" Width="90" SelectionChanged="AutoCloseClientsDelay_SelectionChanged">
-                          <ComboBoxItem Content="0 s" Tag="0" />
-                          <ComboBoxItem Content="5 s" Tag="5" />
-                          <ComboBoxItem Content="15 s" Tag="15" />
-                          <ComboBoxItem Content="30 s" Tag="30" />
-                          <ComboBoxItem Content="60 s" Tag="60" />
+                      <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="{loc:Loc Key=AutoCloseClientsModeLabel}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <ComboBox x:Name="AutoCloseClientsModeCombo" Width="300" SelectionChanged="AutoCloseClientsMode_SelectionChanged">
+                          <ComboBoxItem Content="{loc:Loc Key=AutoCloseClientsModeDisabled}" Tag="disabled" />
+                          <ComboBoxItem Content="{loc:Loc Key=AutoCloseClientsModeOnlyStarted}" Tag="onlyStarted" />
+                          <ComboBoxItem Content="{loc:Loc Key=AutoCloseClientsModeAlways}" Tag="always" />
                         </ComboBox>
                       </StackPanel>
-                      <TextBlock Text="{loc:Loc Key=AutoCloseClientsStoresLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,10,0,4" />
-                      <WrapPanel>
-                        <CheckBox x:Name="AutoCloseSteamToggle" Content="Steam" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
-                        <CheckBox x:Name="AutoCloseEpicToggle" Content="Epic Games" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
-                        <CheckBox x:Name="AutoCloseGogToggle" Content="GOG Galaxy" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
-                        <CheckBox x:Name="AutoCloseEaToggle" Content="EA app" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
-                        <CheckBox x:Name="AutoCloseUbisoftToggle" Content="Ubisoft Connect" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
-                        <CheckBox x:Name="AutoCloseBattleNetToggle" Content="Battle.net" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
-                        <CheckBox x:Name="AutoCloseRockstarToggle" Content="Rockstar" Margin="0,4,0,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
-                      </WrapPanel>
+                      <StackPanel x:Name="AutoCloseClientsOptionsPanel">
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                          <TextBlock Text="{loc:Loc Key=AutoCloseClientsDelayLabel}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                          <ComboBox x:Name="AutoCloseClientsDelayCombo" Width="90" SelectionChanged="AutoCloseClientsDelay_SelectionChanged">
+                            <ComboBoxItem Content="0 s" Tag="0" />
+                            <ComboBoxItem Content="5 s" Tag="5" />
+                            <ComboBoxItem Content="15 s" Tag="15" />
+                            <ComboBoxItem Content="30 s" Tag="30" />
+                            <ComboBoxItem Content="60 s" Tag="60" />
+                          </ComboBox>
+                        </StackPanel>
+                        <TextBlock Text="{loc:Loc Key=AutoCloseClientsStoresLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,10,0,4" />
+                        <WrapPanel>
+                          <CheckBox x:Name="AutoCloseSteamToggle" Content="Steam" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                          <CheckBox x:Name="AutoCloseEpicToggle" Content="Epic Games" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                          <CheckBox x:Name="AutoCloseGogToggle" Content="GOG Galaxy" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                          <CheckBox x:Name="AutoCloseEaToggle" Content="EA app" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                          <CheckBox x:Name="AutoCloseUbisoftToggle" Content="Ubisoft Connect" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                          <CheckBox x:Name="AutoCloseBattleNetToggle" Content="Battle.net" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                          <CheckBox x:Name="AutoCloseRockstarToggle" Content="Rockstar" Margin="0,4,0,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                        </WrapPanel>
+                      </StackPanel>
                     </StackPanel>
                   </Border>
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">

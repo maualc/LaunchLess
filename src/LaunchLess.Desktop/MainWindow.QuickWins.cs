@@ -147,8 +147,11 @@ public partial class MainWindow
         try
         {
             var autoClose = await _viewModel.ClientAutoClose.LoadSettingsAsync(_exitCancellation.Token);
-            if (AutoCloseClientsEnabledToggle is not null) AutoCloseClientsEnabledToggle.IsChecked = autoClose.Enabled;
-            if (AutoCloseClientsOnlyIfStartedToggle is not null) AutoCloseClientsOnlyIfStartedToggle.IsChecked = autoClose.OnlyIfStartedByLaunchLess;
+            var modeTag = !autoClose.Enabled
+                ? "disabled"
+                : autoClose.OnlyIfStartedByLaunchLess ? "onlyStarted" : "always";
+            if (AutoCloseClientsModeCombo is not null) SelectComboItemByTag(AutoCloseClientsModeCombo, modeTag);
+            UpdateAutoCloseClientsOptionsState(autoClose.Enabled);
             if (AutoCloseClientsDelayCombo is not null) SelectComboItemByTag(AutoCloseClientsDelayCombo, autoClose.DelaySeconds.ToString(CultureInfo.InvariantCulture));
             SetAutoCloseStoreCheck(AutoCloseSteamToggle, autoClose, "Steam");
             SetAutoCloseStoreCheck(AutoCloseEpicToggle, autoClose, "Epic");
@@ -172,6 +175,21 @@ public partial class MainWindow
         if (box is not null) box.IsChecked = settings.EnabledStores.Contains(store);
     }
 
+    private void UpdateAutoCloseClientsOptionsState(bool enabled)
+    {
+        if (AutoCloseClientsOptionsPanel is null) return;
+        AutoCloseClientsOptionsPanel.IsEnabled = enabled;
+        AutoCloseClientsOptionsPanel.Opacity = enabled ? 1.0 : 0.45;
+    }
+
+    private async void AutoCloseClientsMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var modeTag = (AutoCloseClientsModeCombo?.SelectedItem as ComboBoxItem)?.Tag as string ?? "disabled";
+        UpdateAutoCloseClientsOptionsState(!string.Equals(modeTag, "disabled", StringComparison.OrdinalIgnoreCase));
+        if (!IsLoaded || _loadingSettings || _savingQuickWinSettings) return;
+        await SaveAutoCloseClientsSettingsAsync();
+    }
+
     private async void AutoCloseClientsSetting_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings || _savingQuickWinSettings) return;
@@ -186,8 +204,10 @@ public partial class MainWindow
 
     private async Task SaveAutoCloseClientsSettingsAsync()
     {
-        var enabled = AutoCloseClientsEnabledToggle?.IsChecked == true;
-        var onlyIfStarted = AutoCloseClientsOnlyIfStartedToggle?.IsChecked != false;
+        var modeTag = (AutoCloseClientsModeCombo?.SelectedItem as ComboBoxItem)?.Tag as string ?? "disabled";
+        var enabled = !string.Equals(modeTag, "disabled", StringComparison.OrdinalIgnoreCase);
+        var onlyIfStarted = !string.Equals(modeTag, "always", StringComparison.OrdinalIgnoreCase);
+        UpdateAutoCloseClientsOptionsState(enabled);
         var delay = int.TryParse((AutoCloseClientsDelayCombo?.SelectedItem as ComboBoxItem)?.Tag as string, out var parsed)
             ? parsed
             : ExternalClientAutoCloseSettings.DefaultDelaySeconds;

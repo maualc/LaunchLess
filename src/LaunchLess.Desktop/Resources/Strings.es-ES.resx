@@ -5579,6 +5579,10 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="GameNotesSaving" xml:space="preserve"><value>Guardando…</value></data>
   <data name="GameOverlayNotes" xml:space="preserve"><value>Notas</value></data>
   <data name="AutoCloseClientsTitle" xml:space="preserve"><value>Auto-cierre de clientes de tienda</value></data>
+  <data name="AutoCloseClientsModeLabel" xml:space="preserve"><value>Al salir de un juego</value></data>
+  <data name="AutoCloseClientsModeDisabled" xml:space="preserve"><value>No cerrar clientes</value></data>
+  <data name="AutoCloseClientsModeOnlyStarted" xml:space="preserve"><value>Solo cerrar clientes abiertos por LaunchLess</value></data>
+  <data name="AutoCloseClientsModeAlways" xml:space="preserve"><value>Cerrar siempre los clientes seleccionados</value></data>
   <data name="AutoCloseClientsEnable" xml:space="preserve"><value>Cerrar el lanzador externo al salir del juego</value></data>
   <data name="AutoCloseClientsOnlyIfStarted" xml:space="preserve"><value>Cerrar solo clientes abiertos por LaunchLess</value></data>
   <data name="AutoCloseClientsDelayLabel" xml:space="preserve"><value>Espera antes de cerrar (segundos, para guardados en la nube)</value></data>

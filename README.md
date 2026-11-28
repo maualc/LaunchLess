@@ -120,7 +120,7 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 | **Battle.net** | Yes | Yes | Local | — | Via client | — | — |
 | **EA app** | Yes | Yes | Remote & local | Yes | Via client | — | Yes |
 | **Ubisoft Connect** | Yes | Yes | Remote & local | Yes | Via client | — | Yes |
-| **Rockstar Games** | — | Yes | Local | — | Via client | — | Yes |
+| **Rockstar Games** | Yes | Yes | Local | — | Via client | — | Yes |
 | **Local `.exe` & Emulators** | Manual | Manual | Local | — | — | — | — |
 | **PlayStation** | — | — | — | — | — | Yes | Yes |
 | **Xbox** | — | — | — | — | — | Yes | Yes |

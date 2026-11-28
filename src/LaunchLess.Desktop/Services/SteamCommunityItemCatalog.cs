@@ -49,10 +49,12 @@ public static partial class SteamCommunityItemParser
         uri.Scheme == Uri.UriSchemeHttps && uri.Port == 443 && string.IsNullOrEmpty(uri.UserInfo)
         && Hosts.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase);
 
+    internal static int HostCount => Hosts.Length;
+
     /// <summary>The address of an item picture on Steam's community assets, or null for a name that is not one of its files.</summary>
     public static Uri? ImageUri(uint appId, string? file, int hostIndex = 0)
     {
-        if (appId == 0 || !IsValidFileName(file) || hostIndex < 0 || hostIndex >= 3) return null;
+        if (appId == 0 || !IsValidFileName(file) || hostIndex < 0 || hostIndex >= Hosts.Length) return null;
         // the older address of these pictures (/steamcommunity/public/images/items/) answers 404 for recent items
         return new Uri($"https://{Hosts[hostIndex]}/community_assets/images/items/{appId.ToString(CultureInfo.InvariantCulture)}/{file}");
     }
@@ -268,7 +270,7 @@ public sealed class SteamCommunityItemCatalog : IDisposable
             await _downloads.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                for (var host = 0; host < 3; host++)
+                for (var host = 0; host < SteamCommunityItemParser.HostCount; host++)
                 {
                     var uri = SteamCommunityItemParser.ImageUri(item.AppId, file, host);
                     if (uri is null) return null;

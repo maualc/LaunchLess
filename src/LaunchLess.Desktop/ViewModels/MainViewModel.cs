@@ -143,7 +143,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _steamWebSessions, () => SteamProfileId, EpicApi, _epicSessions, _achievementIcons,
             ct => ReadGogAchievementAccessAsync is { } reader ? reader(ct) : Task.FromResult<Services.Friends.GogWebAccess?>(null),
             ct => ReadEaAchievementAccessAsync is { } reader ? reader(ct) : Task.FromResult<Services.Friends.EaWebAccess?>(null),
-            ct => ReadUbisoftAchievementSessionAsync is { } reader ? reader(ct) : Task.FromResult<Services.AccountLibraries.UbisoftWebSession?>(null));
+            ct => ReadUbisoftAchievementSessionAsync is { } reader ? reader(ct) : Task.FromResult<Services.AccountLibraries.UbisoftWebSession?>(null),
+            (session, ct) => SaveUbisoftAchievementSessionAsync is { } saver ? saver(session, ct) : Task.CompletedTask);
         _achievementSync = achievementProviders.SyncService;
         _achievementRead = achievementProviders.ReadService;
         _retroAchievements = achievementProviders.RetroAchievements;

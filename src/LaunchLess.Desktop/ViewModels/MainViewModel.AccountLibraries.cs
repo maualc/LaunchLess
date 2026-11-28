@@ -13,6 +13,7 @@ public sealed partial class MainViewModel
     public Func<CancellationToken, Task<Services.Friends.GogWebAccess?>>? ReadGogAchievementAccessAsync { get; set; }
     public Func<CancellationToken, Task<Services.Friends.EaWebAccess?>>? ReadEaAchievementAccessAsync { get; set; }
     public Func<CancellationToken, Task<Services.AccountLibraries.UbisoftWebSession?>>? ReadUbisoftAchievementSessionAsync { get; set; }
+    public Func<Services.AccountLibraries.UbisoftWebSession, CancellationToken, Task>? SaveUbisoftAchievementSessionAsync { get; set; }
 
     public bool IsGogConnected => _gogLibrarySessionVerified && !_gogLibraryNeedsReconnect;
     public bool IsEaConnected => _webLibraryVerified.GetValueOrDefault("EA") && !_webLibraryNeedsReconnect.GetValueOrDefault("EA");

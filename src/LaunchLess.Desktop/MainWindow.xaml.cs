@@ -173,6 +173,7 @@ public partial class MainWindow : Window
         _viewModel.ReadGogAchievementAccessAsync = ReadGogFriendsAccessAsync;
         _viewModel.ReadEaAchievementAccessAsync = ReadEaFriendsAccessAsync;
         _viewModel.ReadUbisoftAchievementSessionAsync = ReadUbisoftFriendsSessionAsync;
+        _viewModel.SaveUbisoftAchievementSessionAsync = SaveUbisoftSessionAsync;
         _syncCoordinator = new SyncCoordinator(store,
             provider => Dispatcher.CheckAccess()
                 ? _viewModel.ConnectionCards.Any(card => card.Provider == provider && card.IsConnected && !card.NeedsReconnect)

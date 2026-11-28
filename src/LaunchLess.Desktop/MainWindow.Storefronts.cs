@@ -63,7 +63,15 @@ public partial class MainWindow
                 if (dialog.ShowDialog() == true && dialog.Result is { } library)
                     validation = provider == "GOG"
                         ? new() { Provider = provider, AccountId = library.AccountId, DisplayName = library.DisplayName, Gog = library }
-                        : new() { Provider = provider, AccountId = library.AccountId, DisplayName = library.DisplayName, AccountLibrary = library };
+                        : new()
+                        {
+                            Provider = provider,
+                            AccountId = library.AccountId,
+                            DisplayName = library.DisplayName,
+                            AccountLibrary = library,
+                            UbisoftSession = dialog.CapturedUbisoftSession,
+                            BattleNetCookies = dialog.CapturedBattleNetCookies
+                        };
                 else if (dialog.RequiresReauthentication)
                 {
                     await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, _exitCancellation.Token);
@@ -90,6 +98,7 @@ public partial class MainWindow
             }
             if (validation is null) return false;
             if (provider == "EA") InvalidateEaWebAccessCache();
+            if (provider == "Ubisoft") InvalidateUbisoftSessionCache();
             if (provider == "Rockstar") InvalidateRockstarBearerCache();
             await ActivateStorefrontAccountAsync(validation, progress);
             if (_viewModel.Friends is not null && Services.Friends.FriendProviders.All.Contains(validation.Provider))
@@ -145,6 +154,10 @@ public partial class MainWindow
             else if (validation.AccountLibrary is { } library)
             {
                 await _viewModel.ImportAccountLibraryAsync(library, attempt.Token, throwOnFailure: true);
+                if (library.Provider == "Ubisoft" && validation.UbisoftSession is { } ubiSession)
+                    await SaveUbisoftSessionAsync(ubiSession, attempt.Token);
+                else if (library.Provider == "BattleNet" && validation.BattleNetCookies is { Count: > 0 } bnetCookies)
+                    await new Services.AccountLibraries.BattleNetSessionStore(_store).SaveAsync(library.AccountId, bnetCookies, attempt.Token);
                 await _syncCoordinator.RecordManualLibrarySuccessAsync(library.Provider, library.Games.Count, attempt.Token);
             }
         }
@@ -168,6 +181,7 @@ public partial class MainWindow
         else if (provider is "EA" or "Ubisoft" or "BattleNet" or "Rockstar")
         {
             if (provider == "EA") InvalidateEaWebAccessCache();
+            if (provider == "Ubisoft") InvalidateUbisoftSessionCache();
             if (provider == "Rockstar")
             {
                 InvalidateRockstarBearerCache();

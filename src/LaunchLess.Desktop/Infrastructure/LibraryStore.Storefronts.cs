@@ -55,7 +55,9 @@ public sealed partial class LibraryStore
     private static string[] ConnectionPreferenceKeys(string provider) => provider == "Steam"
         ? ["steam.webSession.protected.v1", "steam.libraryAuth.method", "steam.libraryAuth.needsReconnect", "steam.apiKey.protected", "steam.id", "achievement.profile.Steam"]
         : provider == "GOG" ? ["achievement.profile.GOG", "gog.libraryAuth.needsReconnect"]
-        : provider is "EA" or "Ubisoft" or "BattleNet" or "Rockstar" ? [AccountLibraryReconnectKey(provider)]
+        : provider == "Ubisoft" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.UbisoftSessionStore.PreferenceKey]
+        : provider == "BattleNet" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.BattleNetSessionStore.PreferenceKey]
+        : provider is "EA" or "Rockstar" ? [AccountLibraryReconnectKey(provider)]
         : [$"achievement.profile.{provider}"];
 
     public async Task<(string AccountId, string Name)?> GetStorefrontAccountAsync(string provider, CancellationToken ct = default)
@@ -82,11 +84,20 @@ public sealed partial class LibraryStore
     public async Task DisconnectAccountLibraryAsync(string provider, CancellationToken ct = default)
     {
         if (provider is not ("EA" or "Ubisoft" or "BattleNet" or "Rockstar")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
+        var extraSessionKey = provider switch
+        {
+            "Ubisoft" => Services.AccountLibraries.UbisoftSessionStore.PreferenceKey,
+            "BattleNet" => Services.AccountLibraries.BattleNetSessionStore.PreferenceKey,
+            _ => null
+        };
         await using var connection = await OpenAsync(ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider; DELETE FROM Preferences WHERE Key=$key;";
+        command.CommandText = extraSessionKey is null
+            ? "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider; DELETE FROM Preferences WHERE Key=$key;"
+            : "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider; DELETE FROM Preferences WHERE Key IN ($key,$sessionKey);";
         command.Parameters.AddWithValue("$provider", provider);
         command.Parameters.AddWithValue("$key", AccountLibraryReconnectKey(provider));
+        if (extraSessionKey is not null) command.Parameters.AddWithValue("$sessionKey", extraSessionKey);
         await command.ExecuteNonQueryAsync(ct);
     }
 

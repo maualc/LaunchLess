@@ -5579,6 +5579,10 @@ Do you want to open the official {1} download page?</value></data>
   <data name="GameNotesSaving" xml:space="preserve"><value>Saving…</value></data>
   <data name="GameOverlayNotes" xml:space="preserve"><value>Notes</value></data>
   <data name="AutoCloseClientsTitle" xml:space="preserve"><value>Auto-close store clients</value></data>
+  <data name="AutoCloseClientsModeLabel" xml:space="preserve"><value>After exiting a game</value></data>
+  <data name="AutoCloseClientsModeDisabled" xml:space="preserve"><value>Do not close clients</value></data>
+  <data name="AutoCloseClientsModeOnlyStarted" xml:space="preserve"><value>Only close clients opened by LaunchLess</value></data>
+  <data name="AutoCloseClientsModeAlways" xml:space="preserve"><value>Always close selected clients</value></data>
   <data name="AutoCloseClientsEnable" xml:space="preserve"><value>Close third-party launcher after exiting a game</value></data>
   <data name="AutoCloseClientsOnlyIfStarted" xml:space="preserve"><value>Only close clients that LaunchLess opened</value></data>
   <data name="AutoCloseClientsDelayLabel" xml:space="preserve"><value>Grace delay before closing (seconds, for cloud saves)</value></data>

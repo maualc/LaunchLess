@@ -256,6 +256,88 @@ internal static partial class Program
             {
                 window.Close();
             }
+
+            // End-to-end GIF avatar check across real StartupProfileWindow, DesktopProfileIcon (top-right), and ProfileHeroAvatarHost.
+            var gifRelative = LocalProfileAvatarStorage.AnimatedRelativePathFor(activeProfile.Id);
+            var gifFullPath = Path.Combine(store.AppDataRoot, gifRelative.Replace('/', Path.DirectorySeparatorChar));
+            await File.WriteAllBytesAsync(gifFullPath, BuildGif(16, 16,
+                new GifFrame(0, 0, 0, 16, 16, 5, 1),
+                new GifFrame(1, 0, 0, 16, 16, 5, 1),
+                new GifFrame(2, 0, 0, 16, 16, 5, 1)));
+            await profiles.UpdateProfileIdentityAsync(activeProfile.Id, "Alvaro", gifRelative);
+            LocalProfileAvatarStorage.DeleteOtherFormat(store.AppDataRoot, activeProfile, gifRelative);
+
+            static async Task<bool> WaitBrushAdvanceAsync(ImageBrush brush)
+            {
+                if (!brush.HasAnimatedProperties) return false;
+                var initial = brush.ImageSource;
+                var deadline = DateTime.UtcNow.AddMilliseconds(900);
+                while (DateTime.UtcNow < deadline)
+                {
+                    await Task.Delay(30);
+                    if (!ReferenceEquals(brush.ImageSource, initial)) return true;
+                }
+                return false;
+            }
+
+            var picker = new StartupProfileWindow(store)
+            {
+                ShowActivated = false,
+                ShowInTaskbar = false,
+                Left = -10000,
+                Top = -10000,
+                WindowStartupLocation = WindowStartupLocation.Manual
+            };
+            picker.Show();
+            try
+            {
+                await WaitUntilAsync(() => Task.FromResult(
+                    Descendants(picker).OfType<System.Windows.Shapes.Ellipse>()
+                        .Any(ellipse => ellipse.Fill is ImageBrush { HasAnimatedProperties: true })), TimeSpan.FromSeconds(10));
+                var pickerBrush = Descendants(picker).OfType<System.Windows.Shapes.Ellipse>()
+                    .Select(ellipse => ellipse.Fill as ImageBrush)
+                    .First(brush => brush is { HasAnimatedProperties: true })!;
+                Check(await WaitBrushAdvanceAsync(pickerBrush),
+                    "StartupProfileWindow anima el avatar GIF con ObjectAnimationUsingKeyFrames");
+            }
+            finally
+            {
+                picker.Close();
+            }
+
+            var gifWindow = new MainWindow(dbPath, store)
+            {
+                ShowActivated = false,
+                ShowInTaskbar = false,
+                Left = -10000,
+                Top = -10000,
+                Width = 1440,
+                Height = 960
+            };
+            gifWindow.Show();
+            try
+            {
+                await gifWindow.Initialization.WaitAsync(TimeSpan.FromSeconds(20));
+                var topIconHost = (Grid)gifWindow.FindName("DesktopProfileIcon");
+                Check(topIconHost.Children.Count == 1 && topIconHost.Children[0] is System.Windows.Shapes.Ellipse { Fill: ImageBrush topBrush }
+                    && await WaitBrushAdvanceAsync(topBrush),
+                    "DesktopProfileIcon (arriba a la derecha) anima el avatar GIF en MainWindow real");
+
+                ((MainViewModel)gifWindow.DataContext).NavigateCommand.Execute(1);
+                await Task.Delay(400);
+                gifWindow.UpdateLayout();
+
+                var heroHost = (Grid)gifWindow.FindName("ProfileHeroAvatarHost");
+                Check(heroHost.Children.Count == 1 && heroHost.Children[0] is System.Windows.Shapes.Ellipse { Fill: ImageBrush heroBrush }
+                    && await WaitBrushAdvanceAsync(heroBrush),
+                    "ProfileHeroAvatarHost (pestaña Perfil de escritorio) anima el avatar GIF en MainWindow real");
+            }
+            finally
+            {
+                typeof(MainWindow).GetField("_allowExit", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(gifWindow, true);
+                typeof(MainWindow).GetField("_sessionsStopped", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(gifWindow, true);
+                gifWindow.Close();
+            }
         }
         finally
         {

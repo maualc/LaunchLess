@@ -1,5 +1,7 @@
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
@@ -11,8 +13,9 @@ namespace LaunchLess.Desktop.Presentation;
 internal sealed record AnimatedFrame(BitmapSource Image, TimeSpan Delay);
 
 /// <summary>
-/// Plays GIF pictures. WPF only shows the first frame of a GIF by itself, so the frames are composed here (each one painted over the
-/// previous canvas, honouring the disposal method), reduced to the size they are shown at and played by animating an image brush.
+/// Plays GIF pictures using WPF's native frame keyframe animation, matching Selene's AnimatedAvatar approach.
+/// WPF only shows the first frame of a GIF by itself, so the frames are composed onto their full union canvas
+/// (honouring disposal methods), cached as frozen bitmaps, and played via ObjectAnimationUsingKeyFrames.
 /// </summary>
 internal static class AnimatedGifDecoder
 {
@@ -51,10 +54,10 @@ internal static class AnimatedGifDecoder
 
     private static IReadOnlyList<AnimatedFrame>? DecodeCore(string path, int size)
     {
-        using var stream = File.OpenRead(path);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var decoder = new GifBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreImageCache, BitmapCacheOption.OnLoad);
         if (decoder.Frames.Count < 2) return null;
-        // the canvas is what the frames paint (their union): a logical screen bigger than that left a see-through band
+        // The canvas is the union of what the frames paint: a logical screen larger than that leaves a flat see-through edge inside a round avatar.
         int width = 0, height = 0;
         foreach (var frame in decoder.Frames)
         {
@@ -66,7 +69,7 @@ internal static class AnimatedGifDecoder
         var scale = size / (double)Math.Min(width, height);
         var outputWidth = Math.Max(1, (int)Math.Round(width * Math.Min(scale, 1)));
         var outputHeight = Math.Max(1, (int)Math.Round(height * Math.Min(scale, 1)));
-        // too many frames are thinned out (their delays added) instead of being kept in memory
+        // Very long GIFs are thinned out (combining skipped delays) to bound memory without changing total duration.
         var step = (int)Math.Ceiling(decoder.Frames.Count / (double)MaximumFrames);
 
         var result = new List<AnimatedFrame>();
@@ -79,25 +82,61 @@ internal static class AnimatedGifDecoder
             int left = Query(metadata, "/imgdesc/Left"), top = Query(metadata, "/imgdesc/Top");
             var delay = DelayOf(Query(metadata, "/grctlext/Delay"));
             var disposal = Query(metadata, "/grctlext/Disposal");
+            var previousCanvas = canvas;
             var visual = new DrawingVisual();
             using (var context = visual.RenderOpen())
             {
                 if (canvas is not null) context.DrawImage(canvas, new Rect(0, 0, width, height));
                 context.DrawImage(frame, new Rect(left, top, frame.PixelWidth, frame.PixelHeight));
             }
-            var composed = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-            composed.Render(visual);
-            composed.Freeze();
+            var composedTarget = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            composedTarget.Render(visual);
+            var composed = SnapshotBitmap(composedTarget);
             pendingDelay += delay;
             if (index % step == 0 || index == decoder.Frames.Count - 1)
             {
                 result.Add(new AnimatedFrame(Reduce(composed, outputWidth, outputHeight), pendingDelay));
                 pendingDelay = TimeSpan.Zero;
             }
-            // 2 = restore to the background: the next frame starts from the canvas as it was before this one
-            if (disposal != 2) canvas = composed;
+            // Disposal methods:
+            // 0/1 = do not dispose (keep composed canvas)
+            // 2   = restore the frame's area to transparent background
+            // 3   = restore to the canvas state before this frame
+            if (disposal == 2)
+            {
+                if (left <= 0 && top <= 0 && frame.PixelWidth >= width && frame.PixelHeight >= height)
+                    canvas = null;
+                else
+                    canvas = ClearRect(composed, width, height, new Rect(left, top, frame.PixelWidth, frame.PixelHeight));
+            }
+            else if (disposal == 3)
+            {
+                canvas = previousCanvas;
+            }
+            else
+            {
+                canvas = composed;
+            }
         }
         return result;
+    }
+
+    private static BitmapSource ClearRect(BitmapSource source, int width, int height, Rect cleared)
+    {
+        var clip = new CombinedGeometry(
+            GeometryCombineMode.Exclude,
+            new RectangleGeometry(new Rect(0, 0, width, height)),
+            new RectangleGeometry(cleared));
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            context.PushClip(clip);
+            context.DrawImage(source, new Rect(0, 0, width, height));
+            context.Pop();
+        }
+        var result = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        result.Render(visual);
+        return SnapshotBitmap(result);
     }
 
     private static BitmapSource Reduce(BitmapSource source, int width, int height)
@@ -108,8 +147,21 @@ internal static class AnimatedGifDecoder
         using (var context = visual.RenderOpen()) context.DrawImage(source, new Rect(0, 0, width, height));
         var reduced = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         reduced.Render(visual);
-        reduced.Freeze();
-        return reduced;
+        return SnapshotBitmap(reduced);
+    }
+
+    // Copies a RenderTargetBitmap into a pure frozen managed BitmapSource so decoded GIF frames never
+    // retain unmanaged MIL/D3D render-target surfaces across dozens of cached frames.
+    private static BitmapSource SnapshotBitmap(RenderTargetBitmap source)
+    {
+        var width = source.PixelWidth;
+        var height = source.PixelHeight;
+        var stride = checked(width * 4);
+        var pixels = new byte[checked(stride * height)];
+        source.CopyPixels(pixels, stride, 0);
+        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, stride);
+        bitmap.Freeze();
+        return bitmap;
     }
 
     private static int Query(BitmapMetadata? metadata, string query)
@@ -121,20 +173,21 @@ internal static class AnimatedGifDecoder
 
 internal static class AnimatedAvatar
 {
-    /// <summary>A brush for a round avatar: the picture, or the GIF playing when <paramref name="animate"/> is true.</summary>
+    private static readonly ConditionalWeakTable<DependencyObject, EventHandler> ActivePaletteWatchers = new();
+
+    /// <summary>A brush for a round avatar: the still picture, or the GIF playing via WPF keyframe animation (Selene pattern).</summary>
     public static ImageBrush? CreateBrush(string path, int size, bool animate)
     {
-        if (animate && AnimatedGifDecoder.IsGif(path) && AnimatedGifDecoder.Decode(path, size) is { Count: > 1 } frames)
+        if (AnimatedGifDecoder.IsGif(path) && AnimatedGifDecoder.Decode(path, size) is { Count: > 0 } frames)
         {
             var brush = new ImageBrush(frames[0].Image) { Stretch = Stretch.UniformToFill };
-            brush.BeginAnimation(ImageBrush.ImageSourceProperty, Animation(frames));
+            if (animate && frames.Count > 1)
+                brush.BeginAnimation(ImageBrush.ImageSourceProperty, Animation(frames));
             return brush;
         }
-        if (AnimatedGifDecoder.IsGif(path) && AnimatedGifDecoder.Decode(path, size) is { Count: > 0 } still)
-            return new ImageBrush(still[0].Image) { Stretch = Stretch.UniformToFill };
         try
         {
-            using var input = File.OpenRead(path);
+            using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
@@ -161,121 +214,115 @@ internal static class AnimatedAvatar
         return play;
     }
 
+    /// <summary>Stops any active GIF keyframe animation bound to <paramref name="image"/>.</summary>
+    public static void StopImageAnimation(Image image)
+    {
+        DetachPaletteWatcher(image);
+        image.BeginAnimation(Image.SourceProperty, null);
+    }
+
+    /// <summary>Plays a decoded GIF on an <see cref="Image"/> control via WPF keyframe animation.</summary>
+    public static void AnimateImage(Image image, IReadOnlyList<AnimatedFrame> frames, Func<bool> animationAllowed)
+    {
+        StopImageAnimation(image);
+        if (frames.Count == 0) return;
+        image.CacheMode = null;
+        image.SnapsToDevicePixels = false;
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        image.Source = frames[0].Image;
+        if (frames.Count < 2) return;
+
+        var animating = false;
+        void ApplyState()
+        {
+            var shouldAnimate = animationAllowed();
+            if (shouldAnimate == animating) return;
+            animating = shouldAnimate;
+            if (shouldAnimate)
+                image.BeginAnimation(Image.SourceProperty, Animation(frames));
+            else
+                image.BeginAnimation(Image.SourceProperty, null);
+        }
+
+        ApplyState();
+        AttachPaletteWatcher(image, () =>
+        {
+            if (image.Dispatcher.CheckAccess()) ApplyState();
+            else _ = image.Dispatcher.BeginInvoke(new Action(ApplyState));
+        });
+    }
+
     /// <summary>
-    /// Fills a shape with the avatar. A GIF plays only while the shape is on screen and motion is allowed, and stops when it leaves,
-    /// so a screen full of avatars never keeps animating behind it.
+    /// Fills a shape with the avatar using Selene's native WPF keyframe animation on <see cref="ImageBrush.ImageSourceProperty"/>.
+    /// Starts immediately when motion is allowed so it plays reliably inside buttons, borders, tab pages, viewboxes, and modal dialogs.
     /// </summary>
     public static void Fill(Shape shape, string path, int size, Func<bool> animationAllowed)
     {
-        var brush = CreateBrush(path, size, animate: false);
-        if (brush is null) return;
-        shape.Fill = brush;
-        if (!AnimatedGifDecoder.IsGif(path) || AnimatedGifDecoder.Decode(path, size) is not { Count: > 1 } frames) return;
-        var frameIndex = 0;
-        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render, shape.Dispatcher)
+        DetachPaletteWatcher(shape);
+        var isGif = AnimatedGifDecoder.IsGif(path);
+        var frames = isGif ? AnimatedGifDecoder.Decode(path, size) : null;
+        if (frames is { Count: > 1 })
         {
-            Interval = frames[0].Delay
-        };
-        Window? hostWindow = null;
+            shape.CacheMode = null;
+            shape.SnapsToDevicePixels = false;
+            RenderOptions.SetBitmapScalingMode(shape, BitmapScalingMode.HighQuality);
+            var brush = new ImageBrush(frames[0].Image) { Stretch = Stretch.UniformToFill };
+            shape.Fill = brush;
 
-        bool IsDrawable()
-        {
-            var window = hostWindow ?? Window.GetWindow(shape);
-            return shape.IsLoaded && shape.IsVisible && animationAllowed()
-                && (window is null || window.IsVisible && window.WindowState != WindowState.Minimized);
-        }
-
-        void Update()
-        {
-            if (!ReferenceEquals(shape.Fill, brush))
+            var animating = false;
+            void ApplyState()
             {
-                timer.Stop();
-                return;
-            }
-            if (IsDrawable())
-            {
-                if (!timer.IsEnabled)
+                if (!ReferenceEquals(shape.Fill, brush))
                 {
-                    timer.Interval = frames[frameIndex].Delay;
-                    timer.Start();
+                    DetachPaletteWatcher(shape);
+                    return;
                 }
+                var shouldAnimate = animationAllowed();
+                if (shouldAnimate == animating) return;
+                animating = shouldAnimate;
+                if (shouldAnimate)
+                    brush.BeginAnimation(ImageBrush.ImageSourceProperty, Animation(frames));
+                else
+                    brush.BeginAnimation(ImageBrush.ImageSourceProperty, null);
             }
-            else if (timer.IsEnabled)
+
+            ApplyState();
+            AttachPaletteWatcher(shape, () =>
             {
-                timer.Stop();
-            }
+                if (shape.Dispatcher.CheckAccess()) ApplyState();
+                else _ = shape.Dispatcher.BeginInvoke(new Action(ApplyState));
+            });
+            return;
         }
 
-        timer.Tick += (_, _) =>
+        var stillBrush = CreateBrush(path, size, animate: false);
+        if (stillBrush is not null) shape.Fill = stillBrush;
+    }
+
+    private static void AttachPaletteWatcher(DependencyObject target, Action onChanged)
+    {
+        DetachPaletteWatcher(target);
+        var weakTarget = new WeakReference<DependencyObject>(target);
+        EventHandler? handler = null;
+        handler = (_, _) =>
         {
-            if (!ReferenceEquals(shape.Fill, brush) || !IsDrawable())
+            if (!weakTarget.TryGetTarget(out _))
             {
-                timer.Stop();
+                AppearancePaletteService.Changed -= handler;
                 return;
             }
-            frameIndex = (frameIndex + 1) % frames.Count;
-            brush.ImageSource = frames[frameIndex].Image;
-            var nextDelay = frames[frameIndex].Delay;
-            if (timer.Interval != nextDelay) timer.Interval = nextDelay;
+            onChanged();
         };
+        AppearancePaletteService.Changed += handler;
+        ActivePaletteWatchers.AddOrUpdate(target, handler);
+    }
 
-        void HostStateChanged(object? sender, EventArgs args) => Update();
-        void HostVisibleChanged(object sender, DependencyPropertyChangedEventArgs args) => Update();
-        void AppearanceChanged(object? sender, EventArgs args) => Update();
-
-        var paletteAttached = false;
-
-        void Attach()
+    private static void DetachPaletteWatcher(DependencyObject target)
+    {
+        if (ActivePaletteWatchers.TryGetValue(target, out var existing))
         {
-            if (!paletteAttached)
-            {
-                AppearancePaletteService.Changed += AppearanceChanged;
-                paletteAttached = true;
-            }
-            var window = Window.GetWindow(shape);
-            if (ReferenceEquals(hostWindow, window)) return;
-            if (hostWindow is not null)
-            {
-                hostWindow.StateChanged -= HostStateChanged;
-                hostWindow.IsVisibleChanged -= HostVisibleChanged;
-            }
-            hostWindow = window;
-            if (hostWindow is not null)
-            {
-                hostWindow.StateChanged += HostStateChanged;
-                hostWindow.IsVisibleChanged += HostVisibleChanged;
-            }
+            ActivePaletteWatchers.Remove(target);
+            AppearancePaletteService.Changed -= existing;
         }
-
-        void Detach()
-        {
-            timer.Stop();
-            if (paletteAttached)
-            {
-                AppearancePaletteService.Changed -= AppearanceChanged;
-                paletteAttached = false;
-            }
-            if (hostWindow is not null)
-            {
-                hostWindow.StateChanged -= HostStateChanged;
-                hostWindow.IsVisibleChanged -= HostVisibleChanged;
-            }
-            hostWindow = null;
-        }
-
-        void RefreshLifecycle()
-        {
-            if (shape.IsLoaded) Attach();
-            Update();
-        }
-
-        shape.Loaded += (_, _) =>
-        {
-            RefreshLifecycle();
-            _ = shape.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(RefreshLifecycle));
-        };
-        shape.Unloaded += (_, _) => Detach();
-        shape.IsVisibleChanged += (_, _) => RefreshLifecycle();
-        if (shape.IsLoaded) RefreshLifecycle();
     }
 }

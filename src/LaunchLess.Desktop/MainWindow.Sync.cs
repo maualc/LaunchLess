@@ -45,12 +45,30 @@ public partial class MainWindow
                     await _viewModel.ImportAccountLibraryAsync(snapshot, ct, throwOnFailure: true, restoreRemoved: false);
                     count = snapshot.Games.Count;
                     break;
-                case "EA" or "Ubisoft" or "BattleNet" or "Rockstar":
-                    var libraryAccount = await _store.GetStorefrontAccountAsync(provider, ct)
-                        ?? throw new ProviderConnectionRequiredException($"Vuelve a conectar {provider} para actualizar la biblioteca.");
-                    var library = await reader.ReadAccountLibraryAsync(provider, libraryAccount.AccountId, ct);
+                case "Ubisoft":
+                {
+                    var libraryAccount = await _store.GetStorefrontAccountAsync("Ubisoft", ct)
+                        ?? throw new ProviderConnectionRequiredException("Vuelve a conectar Ubisoft para actualizar la biblioteca.");
+                    var library = await ReadUbisoftLibraryAsync(reader, libraryAccount.AccountId, ct);
                     await _viewModel.ImportAccountLibraryAsync(library, ct, throwOnFailure: true, restoreRemoved: false);
                     count = library.Games.Count;
+                    break;
+                }
+                case "BattleNet":
+                {
+                    var libraryAccount = await _store.GetStorefrontAccountAsync("BattleNet", ct)
+                        ?? throw new ProviderConnectionRequiredException("Vuelve a conectar BattleNet para actualizar la biblioteca.");
+                    var library = await ReadBattleNetLibraryAsync(reader, libraryAccount.AccountId, ct);
+                    await _viewModel.ImportAccountLibraryAsync(library, ct, throwOnFailure: true, restoreRemoved: false);
+                    count = library.Games.Count;
+                    break;
+                }
+                case "EA" or "Rockstar":
+                    var otherAccount = await _store.GetStorefrontAccountAsync(provider, ct)
+                        ?? throw new ProviderConnectionRequiredException($"Vuelve a conectar {provider} para actualizar la biblioteca.");
+                    var otherLibrary = await reader.ReadAccountLibraryAsync(provider, otherAccount.AccountId, ct);
+                    await _viewModel.ImportAccountLibraryAsync(otherLibrary, ct, throwOnFailure: true, restoreRemoved: false);
+                    count = otherLibrary.Games.Count;
                     break;
                 default: throw new InvalidOperationException("La tienda no tiene un conector de biblioteca.");
             }
@@ -66,6 +84,70 @@ public partial class MainWindow
             await _viewModel.RefreshConnectionCardsAsync(CancellationToken.None);
             throw;
         }
+    }
+
+    private async Task<Models.AccountLibrarySnapshot> ReadUbisoftLibraryAsync(SavedStoreSessionReader reader, string expectedAccount, CancellationToken ct)
+    {
+        var sessionStore = new Services.AccountLibraries.UbisoftSessionStore(_store);
+        var stored = await sessionStore.GetAsync(ct);
+        if (stored is not null && string.Equals(stored.UserId, expectedAccount, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var http = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler { UseCookies = false, AllowAutoRedirect = false })
+                {
+                    Timeout = TimeSpan.FromSeconds(30)
+                };
+                var snapshot = await new Services.AccountLibraries.UbisoftAccountClient(http)
+                    .ReadAsync(stored, ct, onSessionUpdated: SaveUbisoftSessionAsync);
+                if (string.Equals(snapshot.AccountId, expectedAccount, StringComparison.OrdinalIgnoreCase))
+                    return snapshot;
+            }
+            catch (Services.AccountLibraries.AccountLibrarySignInRequiredException)
+            {
+                InvalidateUbisoftSessionCache();
+            }
+        }
+
+        return await reader.ReadAccountLibraryAsync("Ubisoft", expectedAccount, ct,
+            onUbisoftSessionUpdated: SaveUbisoftSessionAsync);
+    }
+
+    private async Task<Models.AccountLibrarySnapshot> ReadBattleNetLibraryAsync(SavedStoreSessionReader reader, string expectedAccount, CancellationToken ct)
+    {
+        var sessionStore = new Services.AccountLibraries.BattleNetSessionStore(_store);
+        var stored = await sessionStore.GetAsync(ct);
+        if (stored is not null && string.Equals(stored.AccountId, expectedAccount, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var cookies = Services.AccountLibraries.BattleNetSessionStore.CreateCookieContainer(stored.Cookies);
+                using var http = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler
+                {
+                    CookieContainer = cookies,
+                    UseCookies = true,
+                    AllowAutoRedirect = false
+                })
+                {
+                    Timeout = TimeSpan.FromSeconds(30)
+                };
+                var snapshot = await new Services.AccountLibraries.BattleNetAccountClient(http).ReadAsync(ct);
+                if (string.Equals(snapshot.AccountId, expectedAccount, StringComparison.OrdinalIgnoreCase))
+                {
+                    var refreshed = Services.AccountLibraries.BattleNetSessionStore.ExtractFromContainer(cookies);
+                    if (refreshed.Count > 0) await sessionStore.SaveAsync(snapshot.AccountId, refreshed, ct);
+                    return snapshot;
+                }
+            }
+            catch (Services.AccountLibraries.AccountLibrarySignInRequiredException) { }
+        }
+
+        return await reader.ReadAccountLibraryAsync(
+            "BattleNet",
+            expectedAccount,
+            ct,
+            onBattleNetCookiesUpdated: (accountId, cookies, token) => sessionStore.SaveAsync(accountId, cookies, token),
+            seedBattleNetCookies: stored?.Cookies);
     }
 
     private void SyncCoordinator_SyncFailed(string provider, SyncFailureCategory category)

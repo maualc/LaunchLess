@@ -49,17 +49,112 @@ public sealed record ExternalClientAutoCloseSettings(
 /// </summary>
 public sealed class ExternalClientAutoCloseService : IDisposable
 {
-    private static readonly IReadOnlyDictionary<string, string[]> StoreProcessNames =
-        new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+    internal sealed record ProcessMatchRule(
+        string ProcessName,
+        string[]? RequiredPathFragments = null,
+        bool KillTree = false);
+
+    internal sealed record StoreClientShutdownPlan(
+        string Store,
+        ProcessMatchRule[] DetectionProcesses,
+        ProcessMatchRule[] TerminationProcesses,
+        string? GracefulShutdownArguments = null,
+        int GracefulWaitMs = 0,
+        string? ProtocolScheme = null);
+
+    // DetectionProcesses tracks foreground/active client processes (excluding persistent Windows services like
+    // EABackgroundService so "only close clients opened by LaunchLess" is accurate).
+    // TerminationProcesses closes the full client + helper tree cleanly after the cloud-save grace delay,
+    // matching how Playnite handles clients that intercept WM_CLOSE and hide to the system tray.
+    private static readonly IReadOnlyDictionary<string, StoreClientShutdownPlan> ShutdownPlans =
+        new Dictionary<string, StoreClientShutdownPlan>(StringComparer.OrdinalIgnoreCase)
         {
-            ["Steam"] = ["steam"],
-            ["Epic"] = ["EpicGamesLauncher"],
-            ["GOG"] = ["GalaxyClient"],
-            ["EA"] = ["EADesktop", "EABackgroundService"],
-            ["Ubisoft"] = ["upc", "UbisoftConnect"],
-            ["BattleNet"] = ["Battle.net"],
-            ["Rockstar"] = ["Launcher", "LauncherPatcher"]
+            ["Steam"] = new(
+                "Steam",
+                DetectionProcesses: [new("steam")],
+                TerminationProcesses: [new("steam", KillTree: true), new("steamwebhelper"), new("GameOverlayUI")],
+                GracefulShutdownArguments: "-shutdown",
+                GracefulWaitMs: 10_000,
+                ProtocolScheme: "steam"),
+            ["Epic"] = new(
+                "Epic",
+                DetectionProcesses: [new("EpicGamesLauncher")],
+                TerminationProcesses:
+                [
+                    new("EpicGamesLauncher", KillTree: true),
+                    new("EpicWebHelper"),
+                    new("UnrealCEFSubProcess", RequiredPathFragments: ["Epic Games"])
+                ],
+                ProtocolScheme: "com.epicgames.launcher"),
+            ["GOG"] = new(
+                "GOG",
+                DetectionProcesses: [new("GalaxyClient")],
+                TerminationProcesses: [new("GalaxyClient", KillTree: true), new("GalaxyClient Helper")],
+                GracefulShutdownArguments: "/command=shutdown",
+                GracefulWaitMs: 8_000,
+                ProtocolScheme: "goggalaxy"),
+            ["EA"] = new(
+                "EA",
+                DetectionProcesses: [new("EADesktop"), new("EALauncher")],
+                TerminationProcesses:
+                [
+                    new("EADesktop", KillTree: true),
+                    new("EALauncher", KillTree: true),
+                    new("Link2EA"),
+                    new("EACefSubProcess"),
+                    new("EABackgroundService")
+                ],
+                ProtocolScheme: "origin2"),
+            ["Ubisoft"] = new(
+                "Ubisoft",
+                DetectionProcesses: [new("upc"), new("UbisoftConnect")],
+                TerminationProcesses:
+                [
+                    new("upc", KillTree: true),
+                    new("UbisoftConnect", KillTree: true),
+                    new("UplayWebCore"),
+                    new("UbisoftGameLauncher"),
+                    new("UbisoftGameLauncher64")
+                ],
+                ProtocolScheme: "uplay"),
+            ["BattleNet"] = new(
+                "BattleNet",
+                DetectionProcesses: [new("Battle.net")],
+                TerminationProcesses:
+                [
+                    new("Battle.net", KillTree: true),
+                    new("Agent", RequiredPathFragments: ["Battle.net", "Blizzard"])
+                ],
+                ProtocolScheme: "battlenet"),
+            ["Rockstar"] = new(
+                "Rockstar",
+                DetectionProcesses:
+                [
+                    new("Launcher", RequiredPathFragments: ["Rockstar Games"]),
+                    new("LauncherPatcher", RequiredPathFragments: ["Rockstar Games"])
+                ],
+                TerminationProcesses:
+                [
+                    new("Launcher", RequiredPathFragments: ["Rockstar Games"], KillTree: true),
+                    new("LauncherPatcher", RequiredPathFragments: ["Rockstar Games"], KillTree: true),
+                    new("SocialClubHelper", RequiredPathFragments: ["Rockstar Games"])
+                ])
         };
+
+    internal static bool TryGetShutdownPlan(string store, out StoreClientShutdownPlan plan) =>
+        ShutdownPlans.TryGetValue(store, out plan!);
+
+    internal static bool MatchesRequiredPath(string? executablePath, string[]? requiredFragments)
+    {
+        if (requiredFragments is null || requiredFragments.Length == 0) return true;
+        if (string.IsNullOrWhiteSpace(executablePath)) return false;
+        foreach (var fragment in requiredFragments)
+        {
+            if (executablePath.Contains(fragment, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
 
     private sealed record TrackedLaunch(string Store, bool WasClientRunningBeforeLaunch);
 
@@ -132,7 +227,7 @@ public sealed class ExternalClientAutoCloseService : IDisposable
     public void NoteLaunchStarting(string launchId, GameCopy copy)
     {
         if (string.IsNullOrWhiteSpace(launchId) || copy.IsManagedInstallation) return;
-        if (!StoreProcessNames.ContainsKey(copy.Store)) return;
+        if (!ShutdownPlans.ContainsKey(copy.Store)) return;
         CancelPendingClosure(copy.Store);
         var wasRunning = SafeIsClientRunning(copy.Store);
         _launches[launchId] = new TrackedLaunch(copy.Store, wasRunning);
@@ -184,7 +279,7 @@ public sealed class ExternalClientAutoCloseService : IDisposable
         {
             var games = await _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId, ct);
             var copy = games.FirstOrDefault(g => g.Id == gameId)?.SourceCopies.FirstOrDefault(c => c.Id == copyId);
-            if (copy is null || copy.IsManagedInstallation || !StoreProcessNames.ContainsKey(copy.Store)) return null;
+            if (copy is null || copy.IsManagedInstallation || !ShutdownPlans.ContainsKey(copy.Store)) return null;
             return copy.Store;
         }
         catch { return null; }
@@ -238,68 +333,27 @@ public sealed class ExternalClientAutoCloseService : IDisposable
 
     private static bool DefaultIsStoreClientRunning(string store)
     {
-        if (!StoreProcessNames.TryGetValue(store, out var names)) return false;
-        foreach (var name in names)
-        {
-            var processes = Process.GetProcessesByName(name);
-            try
-            {
-                if (processes.Length > 0) return true;
-            }
-            finally
-            {
-                foreach (var proc in processes) proc.Dispose();
-            }
-        }
-        return false;
+        if (!ShutdownPlans.TryGetValue(store, out var plan)) return false;
+        return AnyMatchingProcessRunning(plan.DetectionProcesses);
     }
 
-    private static async Task<bool> DefaultCloseStoreClientAsync(string store, CancellationToken ct)
+    private static bool AnyMatchingProcessRunning(ProcessMatchRule[] rules)
     {
-        if (!StoreProcessNames.TryGetValue(store, out var names)) return false;
-
-        // Steam supports an official graceful shutdown flag.
-        if (store.Equals("Steam", StringComparison.OrdinalIgnoreCase))
+        foreach (var rule in rules)
         {
-            var steam = SteamClientProbe.Read();
-            if (!string.IsNullOrWhiteSpace(steam.ExecutablePath) && File.Exists(steam.ExecutablePath))
-            {
-                try
-                {
-                    using var shutdown = Process.Start(new ProcessStartInfo(steam.ExecutablePath, "-shutdown")
-                    {
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    });
-                    if (shutdown is not null)
-                    {
-                        await Task.Delay(TimeSpan.FromSeconds(2), ct);
-                        return true;
-                    }
-                }
-                catch { }
-            }
-        }
-
-        var closedAny = false;
-        foreach (var name in names)
-        {
-            var processes = Process.GetProcessesByName(name);
+            var processes = Process.GetProcessesByName(rule.ProcessName);
             try
             {
                 foreach (var proc in processes)
                 {
-                    ct.ThrowIfCancellationRequested();
                     try
                     {
                         if (proc.HasExited) continue;
-                        if (proc.CloseMainWindow())
-                        {
-                            closedAny = true;
-                            continue;
-                        }
-                        proc.Kill(entireProcessTree: false);
-                        closedAny = true;
+                        if (rule.RequiredPathFragments is null || rule.RequiredPathFragments.Length == 0)
+                            return true;
+                        var exePath = ReadProcessExecutablePath(proc);
+                        if (MatchesRequiredPath(exePath, rule.RequiredPathFragments))
+                            return true;
                     }
                     catch { }
                 }
@@ -309,7 +363,158 @@ public sealed class ExternalClientAutoCloseService : IDisposable
                 foreach (var proc in processes) proc.Dispose();
             }
         }
-        return closedAny;
+        return false;
+    }
+
+    private static string? ReadProcessExecutablePath(Process proc)
+    {
+        try
+        {
+            var fromKernel = LocalProcessTree.ReadExecutablePath(checked((uint)proc.Id));
+            if (!string.IsNullOrWhiteSpace(fromKernel)) return fromKernel;
+        }
+        catch { }
+        try { return proc.MainModule?.FileName; }
+        catch { return null; }
+    }
+
+    private static string? ResolveGracefulExecutablePath(StoreClientShutdownPlan plan)
+    {
+        // Prefer the executable of the actually running client process first.
+        foreach (var rule in plan.DetectionProcesses)
+        {
+            var processes = Process.GetProcessesByName(rule.ProcessName);
+            try
+            {
+                foreach (var proc in processes)
+                {
+                    try
+                    {
+                        if (proc.HasExited) continue;
+                        var exePath = ReadProcessExecutablePath(proc);
+                        if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath)
+                            && MatchesRequiredPath(exePath, rule.RequiredPathFragments))
+                            return exePath;
+                    }
+                    catch { }
+                }
+            }
+            finally
+            {
+                foreach (var proc in processes) proc.Dispose();
+            }
+        }
+
+        if (plan.Store.Equals("Steam", StringComparison.OrdinalIgnoreCase))
+        {
+            var steam = SteamClientProbe.Read();
+            if (!string.IsNullOrWhiteSpace(steam.ExecutablePath) && File.Exists(steam.ExecutablePath))
+                return steam.ExecutablePath;
+        }
+
+        if (!string.IsNullOrWhiteSpace(plan.ProtocolScheme))
+        {
+            var fromProtocol = ExternalClientAvailability.FindProtocolExecutable(plan.ProtocolScheme);
+            if (!string.IsNullOrWhiteSpace(fromProtocol) && File.Exists(fromProtocol))
+                return fromProtocol;
+        }
+
+        return null;
+    }
+
+    private static async Task<bool> WaitForProcessesToExitAsync(ProcessMatchRule[] rules, int timeoutMs, CancellationToken ct)
+    {
+        var clock = Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < timeoutMs)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!AnyMatchingProcessRunning(rules)) return true;
+            await Task.Delay(250, ct);
+        }
+        return !AnyMatchingProcessRunning(rules);
+    }
+
+    private static bool TerminateMatchingProcesses(ProcessMatchRule[] rules, CancellationToken ct)
+    {
+        var terminatedAny = false;
+        foreach (var rule in rules)
+        {
+            var processes = Process.GetProcessesByName(rule.ProcessName);
+            try
+            {
+                foreach (var proc in processes)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    try
+                    {
+                        if (proc.HasExited) continue;
+                        if (rule.RequiredPathFragments is { Length: > 0 })
+                        {
+                            var exePath = ReadProcessExecutablePath(proc);
+                            if (!MatchesRequiredPath(exePath, rule.RequiredPathFragments)) continue;
+                        }
+                        proc.Kill(entireProcessTree: rule.KillTree);
+                        terminatedAny = true;
+                    }
+                    catch { }
+                }
+            }
+            finally
+            {
+                foreach (var proc in processes) proc.Dispose();
+            }
+        }
+        return terminatedAny;
+    }
+
+    private static async Task<bool> DefaultCloseStoreClientAsync(string store, CancellationToken ct)
+    {
+        if (!ShutdownPlans.TryGetValue(store, out var plan)) return false;
+        if (!AnyMatchingProcessRunning(plan.DetectionProcesses)) return false;
+
+        // Clients with an official graceful shutdown CLI (Steam -shutdown, GOG Galaxy /command=shutdown)
+        // are asked to exit cleanly first and polled until they actually exit.
+        if (!string.IsNullOrWhiteSpace(plan.GracefulShutdownArguments) && plan.GracefulWaitMs > 0)
+        {
+            var executablePath = ResolveGracefulExecutablePath(plan);
+            if (!string.IsNullOrWhiteSpace(executablePath))
+            {
+                try
+                {
+                    using var shutdown = Process.Start(new ProcessStartInfo(executablePath, plan.GracefulShutdownArguments)
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        WorkingDirectory = Path.GetDirectoryName(executablePath) ?? Environment.CurrentDirectory
+                    });
+                    if (shutdown is not null)
+                    {
+                        var exitedCleanly = await WaitForProcessesToExitAsync(plan.DetectionProcesses, plan.GracefulWaitMs, ct);
+                        if (exitedCleanly)
+                        {
+                            // Brief settle window so graceful shutdown finishes tearing down web helpers cleanly.
+                            await Task.Delay(500, ct);
+                            return true;
+                        }
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
+        }
+
+        // Clients without a graceful CLI (Epic, EA, Ubisoft, Battle.net, Rockstar) intercept WM_CLOSE and
+        // minimize to the system tray instead of exiting. After the configured cloud-save grace delay (or if a
+        // graceful CLI shutdown timed out), terminate the client process tree and lingering helpers completely.
+        var closedAny = TerminateMatchingProcesses(plan.TerminationProcesses, ct);
+        var exited = await WaitForProcessesToExitAsync(plan.DetectionProcesses, timeoutMs: 2500, ct);
+        if (!exited)
+        {
+            // One final sweep in case a watchdog/helper respawned a child process right as the main client exited.
+            closedAny |= TerminateMatchingProcesses(plan.TerminationProcesses, ct);
+            exited = await WaitForProcessesToExitAsync(plan.DetectionProcesses, timeoutMs: 1500, ct);
+        }
+        return closedAny || exited;
     }
 
     public void Dispose()

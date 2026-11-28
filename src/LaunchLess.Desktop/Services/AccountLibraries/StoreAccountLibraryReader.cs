@@ -36,7 +36,15 @@ public static class StoreAccountLibraryReader
     /// Reads the library. <paramref name="interactive"/> is set while the person is signing in: the page they are on
     /// is never navigated away from. A background read may first refresh the session on the store's own pages.
     /// </summary>
-    public static async Task<AccountLibrarySnapshot> ReadAsync(string provider, CoreWebView2 core, bool interactive, CancellationToken ct, IProgress<int>? progress = null)
+    public static async Task<AccountLibrarySnapshot> ReadAsync(
+        string provider,
+        CoreWebView2 core,
+        bool interactive,
+        CancellationToken ct,
+        IProgress<int>? progress = null,
+        Func<UbisoftWebSession, CancellationToken, Task>? onUbisoftSessionUpdated = null,
+        Func<string, IReadOnlyList<StoredWebCookie>, CancellationToken, Task>? onBattleNetCookiesUpdated = null,
+        IReadOnlyList<StoredWebCookie>? seedBattleNetCookies = null)
     {
         switch (provider)
         {
@@ -67,18 +75,30 @@ public static class StoreAccountLibraryReader
                 if (!interactive)
                 {
                     // The account pages renew their short-lived SESSION cookie via OAuth redirects; wait for the redirect chain to settle.
-                    return await ReadBattleNetBackgroundAsync(core, ct, progress);
+                    return await ReadBattleNetBackgroundAsync(core, ct, progress, onBattleNetCookiesUpdated, seedBattleNetCookies);
                 }
-                using var session = await CreateSessionAsync(core, "https://account.battle.net/", "battle.net", includeAllPaths: true);
-                try { return await new BattleNetAccountClient(session.Client).ReadAsync(ct, progress); }
+                using var session = await CreateSessionAsync(core, "https://account.battle.net/", "battle.net", includeAllPaths: true, additionalDomain: "blizzard.com");
+                AccountLibrarySnapshot snapshot;
+                try { snapshot = await new BattleNetAccountClient(session.Client).ReadAsync(ct, progress); }
                 finally { await session.PersistAsync(core); }
+                if (onBattleNetCookiesUpdated is not null)
+                    await onBattleNetCookiesUpdated(snapshot.AccountId, await CaptureBattleNetCookiesAsync(core), ct);
+                return snapshot;
             }
             case "Ubisoft":
             {
                 var session = await ReadUbisoftSessionAsync(core, interactive, ct)
                     ?? throw new AccountLibrarySignInRequiredException(UbisoftAccountClient.SignInRequiredMessage);
+                var latestSession = session;
                 using var http = new HttpClient(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
-                return await new UbisoftAccountClient(http).ReadAsync(session, ct, progress);
+                var snapshot = await new UbisoftAccountClient(http).ReadAsync(session, ct, progress, (updated, token) =>
+                {
+                    latestSession = updated;
+                    return onUbisoftSessionUpdated is not null ? onUbisoftSessionUpdated(updated, token) : Task.CompletedTask;
+                });
+                if (onUbisoftSessionUpdated is not null)
+                    await onUbisoftSessionUpdated(latestSession, ct);
+                return snapshot;
             }
             case "Rockstar":
             {
@@ -104,52 +124,161 @@ public static class StoreAccountLibraryReader
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
     }
 
-    private static async Task<AccountLibrarySnapshot> ReadBattleNetBackgroundAsync(CoreWebView2 core, CancellationToken ct, IProgress<int>? progress)
+    private const string BattleNetLoginFormCheckScript = """
+        (() => {
+          try {
+            const el = document.querySelector('input[type="password"], #password, #accountName');
+            return el !== null && el.offsetParent !== null ? 'login-form' : 'other';
+          } catch (e) { return 'other'; }
+        })()
+        """;
+
+    private static async Task<AccountLibrarySnapshot> ReadBattleNetBackgroundAsync(
+        CoreWebView2 core,
+        CancellationToken ct,
+        IProgress<int>? progress,
+        Func<string, IReadOnlyList<StoredWebCookie>, CancellationToken, Task>? onCookiesUpdated,
+        IReadOnlyList<StoredWebCookie>? seedCookies)
     {
-        try { await StorefrontAccountService.NavigateAsync(core, BattleNetAccountClient.SessionRefreshUri, ct); }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception error) when (error is InvalidOperationException or TimeoutException) { }
-
-        AccountLibrarySignInRequiredException? lastSignInError = null;
-        var loginPagePolls = 0;
-
-        // OAuth redirects through oauth.battle.net / *.account.battle.net/login can use JS redirects after the first NavigationCompleted.
-        for (var attempt = 0; attempt < 16; attempt++)
+        // 1. Try existing cookies in the WebView2 jar first (avoids unnecessary navigation when SESSION is still valid).
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            if (attempt > 0) await Task.Delay(750, ct);
-
-            var current = Uri.TryCreate(core.Source, UriKind.Absolute, out var uri) ? uri : null;
-            var onAccountRoot = current is not null
-                && current.Host.Equals("account.battle.net", StringComparison.OrdinalIgnoreCase)
-                && !current.AbsolutePath.Contains("/login", StringComparison.OrdinalIgnoreCase);
-
-            if (!onAccountRoot)
-            {
-                // Still redirecting through oauth.battle.net or a login page. If stuck on an interactive login form for ~4.5s, stop early.
-                var onLoginForm = current is not null
-                    && current.AbsolutePath.Contains("/login", StringComparison.OrdinalIgnoreCase);
-                if (onLoginForm && ++loginPagePolls >= 6) break;
-                if (attempt < 14) continue;
-            }
-
-            using var session = await CreateSessionAsync(core, "https://account.battle.net/", "battle.net", includeAllPaths: true);
+            using var existing = await CreateSessionAsync(core, "https://account.battle.net/", "battle.net", includeAllPaths: true, additionalDomain: "blizzard.com");
             try
             {
-                return await new BattleNetAccountClient(session.Client).ReadAsync(ct, progress);
+                var quick = await new BattleNetAccountClient(existing.Client).ReadAsync(ct, progress);
+                if (onCookiesUpdated is not null)
+                    await onCookiesUpdated(quick.AccountId, await CaptureBattleNetCookiesAsync(core), ct);
+                return quick;
             }
-            catch (AccountLibrarySignInRequiredException error)
+            finally { await existing.PersistAsync(core); }
+        }
+        catch (AccountLibrarySignInRequiredException) { }
+
+        // 2. Restore any persisted Battle.net cookies (such as SSO cookies) that WebView2 dropped on restart.
+        if (seedCookies is { Count: > 0 })
+            await SeedMissingBattleNetCookiesAsync(core, seedCookies);
+
+        // 3. Navigate through OAuth session refresh, falling back once to account.battle.net/overview if needed.
+        AccountLibrarySignInRequiredException? lastSignInError = null;
+        foreach (var targetUri in new[] { BattleNetAccountClient.SessionRefreshUri, new Uri("https://account.battle.net/overview") })
+        {
+            try { await StorefrontAccountService.NavigateAsync(core, targetUri, ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception error) when (error is InvalidOperationException or TimeoutException) { }
+
+            var loginFormPolls = 0;
+            // OAuth redirects through oauth.battle.net / *.account.battle.net/login can use JS redirects after the first NavigationCompleted.
+            for (var attempt = 0; attempt < 20; attempt++)
             {
-                lastSignInError = error;
-                if (onAccountRoot && attempt >= 4) break;
-            }
-            finally
-            {
-                await session.PersistAsync(core);
+                ct.ThrowIfCancellationRequested();
+                if (attempt > 0) await Task.Delay(750, ct);
+
+                var current = Uri.TryCreate(core.Source, UriKind.Absolute, out var uri) ? uri : null;
+                var isOAuthCallback = current is not null
+                    && current.AbsolutePath.Contains("/oauth2/", StringComparison.OrdinalIgnoreCase);
+                var onAccountRoot = current is not null
+                    && current.Host.Equals("account.battle.net", StringComparison.OrdinalIgnoreCase)
+                    && !current.AbsolutePath.Contains("/login", StringComparison.OrdinalIgnoreCase);
+
+                if (!onAccountRoot)
+                {
+                    var onLoginPath = current is not null
+                        && current.AbsolutePath.Contains("/login", StringComparison.OrdinalIgnoreCase)
+                        && !isOAuthCallback;
+                    if (onLoginPath && attempt >= 3)
+                    {
+                        var hasForm = false;
+                        try
+                        {
+                            var probe = JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync(BattleNetLoginFormCheckScript));
+                            hasForm = string.Equals(probe, "login-form", StringComparison.Ordinal);
+                        }
+                        catch (Exception error) when (error is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException) { }
+                        if (hasForm && ++loginFormPolls >= 5) break;
+                    }
+                    if (attempt < 17) continue;
+                }
+
+                using var session = await CreateSessionAsync(core, "https://account.battle.net/", "battle.net", includeAllPaths: true, additionalDomain: "blizzard.com");
+                try
+                {
+                    var snapshot = await new BattleNetAccountClient(session.Client).ReadAsync(ct, progress);
+                    await session.PersistAsync(core);
+                    if (onCookiesUpdated is not null)
+                        await onCookiesUpdated(snapshot.AccountId, await CaptureBattleNetCookiesAsync(core), ct);
+                    return snapshot;
+                }
+                catch (AccountLibrarySignInRequiredException error)
+                {
+                    lastSignInError = error;
+                    await session.PersistAsync(core);
+                    if (onAccountRoot && attempt >= 5) break;
+                }
             }
         }
 
         throw lastSignInError ?? new AccountLibrarySignInRequiredException(BattleNetAccountClient.SignInRequiredMessage);
+    }
+
+    internal static async Task<IReadOnlyList<StoredWebCookie>> CaptureBattleNetCookiesAsync(CoreWebView2 core)
+    {
+        var nowUtc = DateTime.UtcNow;
+        var result = new List<StoredWebCookie>();
+        try
+        {
+            var rawCookies = await core.CookieManager.GetCookiesAsync("");
+            foreach (var cookie in rawCookies)
+            {
+                if (string.IsNullOrWhiteSpace(cookie.Name) || !BattleNetSessionStore.IsBattleNetDomain(cookie.Domain))
+                    continue;
+                DateTime? expiresUtc = !cookie.IsSession && cookie.Expires > DateTime.MinValue
+                    ? cookie.Expires.ToUniversalTime()
+                    : null;
+                if (expiresUtc is { } exp && exp <= nowUtc) continue;
+                result.Add(new StoredWebCookie(
+                    cookie.Name,
+                    cookie.Value,
+                    cookie.Domain,
+                    string.IsNullOrEmpty(cookie.Path) ? "/" : cookie.Path,
+                    cookie.IsSecure,
+                    cookie.IsHttpOnly,
+                    expiresUtc));
+            }
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+        return result;
+    }
+
+    private static async Task SeedMissingBattleNetCookiesAsync(CoreWebView2 core, IReadOnlyList<StoredWebCookie> seedCookies)
+    {
+        try
+        {
+            var existing = await core.CookieManager.GetCookiesAsync("");
+            var existingKeys = new HashSet<(string Name, string Domain, string Path)>(CookieKeyComparer.Instance);
+            foreach (var item in existing)
+            {
+                if (!BattleNetSessionStore.IsBattleNetDomain(item.Domain)) continue;
+                existingKeys.Add((item.Name, item.Domain, string.IsNullOrEmpty(item.Path) ? "/" : item.Path));
+            }
+            var nowUtc = DateTime.UtcNow;
+            var addedAny = false;
+            foreach (var seed in seedCookies)
+            {
+                if (!BattleNetSessionStore.IsBattleNetDomain(seed.Domain)) continue;
+                if (seed.ExpiresUtc is { } exp && exp <= nowUtc) continue;
+                var path = string.IsNullOrEmpty(seed.Path) ? "/" : seed.Path;
+                if (existingKeys.Contains((seed.Name, seed.Domain, path))) continue;
+                var webCookie = core.CookieManager.CreateCookie(seed.Name, seed.Value, seed.Domain, path);
+                webCookie.IsSecure = seed.Secure;
+                webCookie.IsHttpOnly = seed.HttpOnly;
+                if (seed.ExpiresUtc is { } expires) webCookie.Expires = expires;
+                core.CookieManager.AddOrUpdateCookie(webCookie);
+                addedAny = true;
+            }
+            if (addedAny) _ = await core.CookieManager.GetCookiesAsync("https://account.battle.net/");
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException or ArgumentException) { }
     }
 
     internal static async Task<string?> ReadRockstarBearerTokenAsync(CoreWebView2 core, bool interactive, CancellationToken ct, bool forceRefresh = false)
@@ -279,13 +408,23 @@ public static class StoreAccountLibraryReader
     {
         static bool OnConnect(CoreWebView2 view) => Uri.TryCreate(view.Source, UriKind.Absolute, out var page)
             && page.Scheme == Uri.UriSchemeHttps && page.Host.Equals("connect.ubisoft.com", StringComparison.OrdinalIgnoreCase);
+        static bool OnReadyPage(CoreWebView2 view) => Uri.TryCreate(view.Source, UriKind.Absolute, out var page)
+            && page.Scheme == Uri.UriSchemeHttps && page.Host.Equals("connect.ubisoft.com", StringComparison.OrdinalIgnoreCase)
+            && page.AbsolutePath.StartsWith("/ready", StringComparison.OrdinalIgnoreCase);
+
         if (!OnConnect(core))
         {
             if (interactive) return null;
-            await StorefrontAccountService.NavigateAsync(core, UbisoftAccountClient.LoginUri, ct);
+            try { await StorefrontAccountService.NavigateAsync(core, UbisoftAccountClient.LoginUri, ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception error) when (error is InvalidOperationException or TimeoutException) { }
         }
-        // A remembered sign-in moves on to the ready page by itself and stores a fresh ticket.
-        for (var attempt = 0; attempt < (interactive ? 1 : 10); attempt++)
+        // A remembered sign-in moves on to /ready by itself and writes a fresh loginData ticket.
+        // Do not immediately return a stale expired loginData on attempt 0 before the page finishes auto-redirecting.
+        UbisoftWebSession? fallbackWithRemember = null;
+        UbisoftWebSession? fallbackAny = null;
+        var maxAttempts = interactive ? 1 : 12;
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
             if (attempt > 0) await Task.Delay(1000, ct);
             if (!OnConnect(core)) continue;
@@ -296,9 +435,18 @@ public static class StoreAccountLibraryReader
             using var stored = JsonDocument.Parse(raw);
             var login = stored.RootElement.TryGetProperty("login", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null;
             var remember = stored.RootElement.TryGetProperty("remember", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
-            if (UbisoftWebSession.Parse(login, remember) is { } session) return session;
+            if (UbisoftWebSession.Parse(login, remember) is not { } session) continue;
+            if (interactive) return session;
+            fallbackAny = session;
+            if (!string.IsNullOrWhiteSpace(session.RememberMeTicket)) fallbackWithRemember = session;
+            var fresh = session.IsTicketFresh(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(2));
+            if (fresh && (OnReadyPage(core) || attempt >= 1))
+                return session;
+            // If we already landed on /ready and have a remember-me ticket, no need to wait all 12 seconds.
+            if (OnReadyPage(core) && fallbackWithRemember is not null && attempt >= 3)
+                return fallbackWithRemember;
         }
-        return null;
+        return fallbackWithRemember ?? fallbackAny;
     }
 
     /// <summary>An HTTP client carrying the browser cookies of one store domain (and its subdomains) only.</summary>
@@ -308,7 +456,12 @@ public static class StoreAccountLibraryReader
         return session.Client;
     }
 
-    internal static async Task<StoreCookieSession> CreateSessionAsync(CoreWebView2 core, string address, string domain, bool includeAllPaths = false)
+    internal static async Task<StoreCookieSession> CreateSessionAsync(
+        CoreWebView2 core,
+        string address,
+        string domain,
+        bool includeAllPaths = false,
+        string? additionalDomain = null)
     {
         var cookies = new CookieContainer();
         var initial = new Dictionary<(string Name, string Domain, string Path), (string Value, DateTime Expires)>(CookieKeyComparer.Instance);
@@ -317,7 +470,8 @@ public static class StoreAccountLibraryReader
         var rawCookies = await core.CookieManager.GetCookiesAsync(includeAllPaths ? "" : address);
         foreach (var cookie in rawCookies)
         {
-            if (!MatchesDomain(cookie.Domain, domain)) continue;
+            if (!MatchesDomain(cookie.Domain, domain)
+                && (additionalDomain is null || !MatchesDomain(cookie.Domain, additionalDomain))) continue;
             if (!cookie.IsSession && cookie.Expires > DateTime.MinValue && cookie.Expires.ToUniversalTime() <= nowUtc) continue;
             // A cookie .NET cannot represent is left out; the page keeps it for itself.
             try
