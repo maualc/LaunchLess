@@ -200,7 +200,7 @@ internal static partial class Program
             provider => provider is "Steam" or "Epic" or "GOG" or "Amazon",
             (provider, _) => { libraries.Add(provider); if (provider == "Epic") throw new HttpRequestException("synthetic", null, System.Net.HttpStatusCode.TooManyRequests); return Task.FromResult(1); },
             (provider, _, _) => { achievements.Add(provider); return Task.FromResult(1); },
-            canSyncAchievements: provider => provider is "Steam" or "Epic" or "RetroAchievements" or "GuildWars2");
+            canSyncAchievements: provider => provider is "Steam" or "Epic" or "RetroAchievements");
         allCoordinator.SyncFailed += (provider, category) =>
         {
             Check(provider == "Epic" && category == SyncFailureCategory.RateLimited, "El fallo identifica proveedor y límite temporal de peticiones");
@@ -208,7 +208,7 @@ internal static partial class Program
         };
         await allCoordinator.SyncNowAsync();
         Check(libraries.SequenceEqual(["Steam", "Epic", "GOG", "Amazon"])
-            && achievements.SequenceEqual(["Steam", "Epic", "RetroAchievements", "GuildWars2"]),
+            && achievements.SequenceEqual(["Steam", "Epic", "RetroAchievements"]),
             "Sync now incluye cuatro bibliotecas y las fuentes exclusivas de logros sin inventar bibliotecas");
         Check(failuresReported == 1 && allCoordinator.Status.FailedJobs == 1
             && await allLibrary.Store.GetSyncJobAsync("library", "Epic") is { State: "Failed", LastErrorCategory: "RateLimited" },

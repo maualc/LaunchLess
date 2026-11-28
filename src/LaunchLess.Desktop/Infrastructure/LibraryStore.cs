@@ -67,6 +67,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 ended.Value = observedEnd.ToString("O", CultureInfo.InvariantCulture);
                 await recover.ExecuteNonQueryAsync(cancellationToken);
             }
+            await AutoMergeCrossStoreDuplicatesWithinTransactionAsync(connection, (SqliteTransaction)transaction, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
     }
@@ -99,7 +100,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                              FROM ProfileCollections c JOIN ProfileGameCollections gc
                                ON gc.ProfileId=c.ProfileId AND gc.CollectionId=c.Id
                              WHERE gc.GameId = g.Id AND c.ProfileId=$profile), '')
-                   ,g.StableId, mediaSteam.ExternalProductId
+                   ,g.StableId, mediaSteam.ExternalProductId, COALESCE(personal.CompletionStatus, 'None')
             FROM Games g
             LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
             LEFT JOIN MediaSourceBindings mediaSteam ON mediaSteam.GameId=g.Id AND mediaSteam.Provider='Steam'
@@ -1021,6 +1022,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             await completed.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        await AutoMergeCrossStoreDuplicatesWithinTransactionAsync(connection, (SqliteTransaction)transaction, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new SteamSyncReport(added, linked, updated, steamGames.Count);
     }
@@ -1144,6 +1146,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             await insertCopy.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        await AutoMergeCrossStoreDuplicatesWithinTransactionAsync(connection, (SqliteTransaction)transaction, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new InstalledImportReport(added, linked, updated, importedGames.Count);
     }
@@ -1278,7 +1281,8 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                ) AS recent) AS LastPlayed,
                COALESCE((SELECT group_concat(c.Name, ', ') FROM ProfileCollections c
                          JOIN ProfileGameCollections gc ON gc.ProfileId=c.ProfileId AND gc.CollectionId = c.Id
-                         WHERE gc.GameId = g.Id AND c.ProfileId=$profile), ''), g.StableId, mediaSteam.ExternalProductId
+                         WHERE gc.GameId = g.Id AND c.ProfileId=$profile), ''), g.StableId, mediaSteam.ExternalProductId,
+               COALESCE(personal.CompletionStatus, 'None')
         FROM Games g LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
         LEFT JOIN MediaSourceBindings mediaSteam ON mediaSteam.GameId=g.Id AND mediaSteam.Provider='Steam'
         """;
@@ -1303,7 +1307,10 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                     reader.GetInt64(10), lastPlayed, reader.GetString(12))
                 {
                     StableId = reader.IsDBNull(13) ? null : reader.GetString(13),
-                    MediaSteamAppId = reader.IsDBNull(14) ? null : reader.GetString(14)
+                    MediaSteamAppId = reader.IsDBNull(14) ? null : reader.GetString(14),
+                    CompletionStatus = reader.FieldCount > 15 && !reader.IsDBNull(15)
+                        ? GameCompletionStatus.Normalize(reader.GetString(15))
+                        : GameCompletionStatus.None
                 });
             }
         }
@@ -1334,7 +1341,13 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                            SELECT SUM(s.DurationSeconds) FROM PlaySessions s
                        WHERE s.GameCopyId = c.Id AND (s.ProfileId=$profile)
                          AND s.State IN ('Running', 'Finished', 'Interrupted') AND c.PlaytimeState NOT IN ('Available','Stale')), 0),
-                       c.LastPlayedAtUtc, c.IconUrl,c.ProviderNamespace,c.CatalogItemId,c.ArtifactId,c.InstallState,
+                       (SELECT MAX(recent.PlayedAt) FROM (
+                           SELECT c.LastPlayedAtUtc AS PlayedAt
+                           UNION ALL
+                           SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
+                           WHERE s.GameCopyId = c.Id AND (s.ProfileId=$profile)
+                             AND s.State IN ('Running', 'Finished', 'Interrupted')
+                       ) AS recent), c.IconUrl,c.ProviderNamespace,c.CatalogItemId,c.ArtifactId,c.InstallState,
                        CASE
                          WHEN c.Store='Steam' AND EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1 AND o.IsFamilyShared=1) THEN 'SharedAccount'
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1) THEN 'CurrentAccount'

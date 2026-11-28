@@ -6,7 +6,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 33;
+    public const int CurrentVersion = 34;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1096,10 +1096,13 @@ public static class DatabaseMigrations
             if (version < 32)
             {
                 await using var friends = Command(connection, transaction);
-                friends.CommandText = """
-                    ALTER TABLE FriendPeople ADD COLUMN IsHidden INTEGER NOT NULL DEFAULT 0;
-                    PRAGMA user_version=32;
-                    """;
+                friends.CommandText = "SELECT COUNT(*) FROM pragma_table_info('FriendPeople') WHERE name='IsHidden';";
+                if (Convert.ToInt32(await friends.ExecuteScalarAsync(ct)) == 0)
+                {
+                    friends.CommandText = "ALTER TABLE FriendPeople ADD COLUMN IsHidden INTEGER NOT NULL DEFAULT 0;";
+                    await friends.ExecuteNonQueryAsync(ct);
+                }
+                friends.CommandText = "PRAGMA user_version=32;";
                 await friends.ExecuteNonQueryAsync(ct);
             }
             if (version < 33)
@@ -1113,6 +1116,59 @@ public static class DatabaseMigrations
                 }
                 wishlist.CommandText = "PRAGMA user_version=33;";
                 await wishlist.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 34)
+            {
+                await using var quickWins = Command(connection, transaction);
+                foreach (var (columnName, declaration) in new[]
+                {
+                    ("CompletionStatus", "TEXT NOT NULL DEFAULT 'None' CHECK(CompletionStatus IN ('None','PlanToPlay','Playing','OnHold','Beaten','Completed','Abandoned'))"),
+                    ("Notes", "TEXT NOT NULL DEFAULT ''"),
+                    ("NotesUpdatedAtUtc", "TEXT")
+                })
+                {
+                    quickWins.CommandText = "SELECT COUNT(*) FROM pragma_table_info('ProfileGameState') WHERE name=$name;";
+                    quickWins.Parameters.Clear();
+                    quickWins.Parameters.AddWithValue("$name", columnName);
+                    if (Convert.ToInt32(await quickWins.ExecuteScalarAsync(ct)) != 0) continue;
+                    quickWins.CommandText = $"ALTER TABLE ProfileGameState ADD COLUMN {columnName} {declaration};";
+                    quickWins.Parameters.Clear();
+                    await quickWins.ExecuteNonQueryAsync(ct);
+                }
+
+                quickWins.Parameters.Clear();
+                quickWins.CommandText = """
+                    CREATE TABLE IF NOT EXISTS GameHowLongToBeat (
+                        GameId INTEGER PRIMARY KEY REFERENCES Games(Id) ON DELETE CASCADE,
+                        HltbGameId TEXT,
+                        MatchedTitle TEXT NOT NULL DEFAULT '',
+                        MainStoryMinutes INTEGER CHECK(MainStoryMinutes IS NULL OR MainStoryMinutes >= 0),
+                        MainExtraMinutes INTEGER CHECK(MainExtraMinutes IS NULL OR MainExtraMinutes >= 0),
+                        CompletionistMinutes INTEGER CHECK(CompletionistMinutes IS NULL OR CompletionistMinutes >= 0),
+                        ObservedAtUtc TEXT NOT NULL
+                    );
+                    DROP INDEX IF EXISTS IX_GameMetadataMedia_Source;
+                    ALTER TABLE GameMetadataMedia RENAME TO GameMetadataMedia_v33;
+                    CREATE TABLE GameMetadataMedia (
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        Role TEXT NOT NULL CHECK(Role IN ('Cover','Background','Icon','Logo')),
+                        LocalPath TEXT NOT NULL,
+                        Source TEXT NOT NULL CHECK(Source IN ('Manual','Igdb','Steam','Epic','SteamGridDb')),
+                        ProviderUrl TEXT,
+                        IsManual INTEGER NOT NULL DEFAULT 0 CHECK(IsManual IN (0,1)),
+                        UpdatedAtUtc TEXT NOT NULL,
+                        FocusX REAL NOT NULL DEFAULT 0.5 CHECK(FocusX >= 0 AND FocusX <= 1),
+                        FocusY REAL NOT NULL DEFAULT 0.5 CHECK(FocusY >= 0 AND FocusY <= 1),
+                        Zoom REAL NOT NULL DEFAULT 1.0 CHECK(Zoom >= 1 AND Zoom <= 3),
+                        Scrim REAL NOT NULL DEFAULT 0.35 CHECK(Scrim >= 0 AND Scrim <= 0.8),
+                        PRIMARY KEY(GameId,Role));
+                    INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim)
+                        SELECT GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim FROM GameMetadataMedia_v33;
+                    DROP TABLE GameMetadataMedia_v33;
+                    CREATE INDEX IX_GameMetadataMedia_Source ON GameMetadataMedia(Source,Role);
+                    PRAGMA user_version=34;
+                    """;
+                await quickWins.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

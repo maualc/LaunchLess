@@ -44,7 +44,8 @@ internal sealed class FriendsSignInWindow : Window
         _status = new TextBlock { Text = LocalizationService.FormatKey("FriendsSignInHint", name), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 2, 12) };
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
         grid.Children.Add(_status);
-        _browser = new StoreWebViewHost(provider, "friends-sign-in-" + Guid.NewGuid().ToString("N"));
+        var persistentProfile = provider == Services.Friends.FriendProviders.Rockstar;
+        _browser = new StoreWebViewHost(provider, persistentProfile ? "library-sign-in" : "friends-sign-in-" + Guid.NewGuid().ToString("N"));
         Grid.SetRow(_browser, 1);
         grid.Children.Add(_browser);
         var cancel = new Button
@@ -62,20 +63,20 @@ internal sealed class FriendsSignInWindow : Window
         _browser.NavigationRejected += () => { if (!_closed) _status.Text = LocalizationService.TranslateKey("FriendsSignInBlocked"); };
         if (provider == Services.Friends.FriendProviders.PlayStation) _browser.OfficialPageCompleted += core => _ = ReadSessionCookieAsync(core);
         else if (provider == Services.Friends.FriendProviders.Rockstar) _browser.OfficialPageCompleted += core => _ = ReadRockstarCookieAsync(core);
-        Loaded += (_, _) => _browserInitialization ??= InitializeBrowserAsync();
+        Loaded += (_, _) => _browserInitialization ??= InitializeBrowserAsync(clearSession: !persistentProfile);
         Closed += async (_, _) =>
         {
             _closed = true;
             _browser.Dispose();
             // WebView2 may still be creating the temporary profile when the window closes.
             if (_browserInitialization is not null) await _browserInitialization;
-            await WebProfileLifetime.RetirePathAsync(_browser.ProfilePath);
+            if (!persistentProfile) await WebProfileLifetime.RetirePathAsync(_browser.ProfilePath);
         };
     }
 
-    private async Task InitializeBrowserAsync()
+    private async Task InitializeBrowserAsync(bool clearSession)
     {
-        try { await _browser.InitializeAsync(_loginUri, _isCallback, null, CancellationToken.None, clearSession: true); }
+        try { await _browser.InitializeAsync(_loginUri, _isCallback, null, CancellationToken.None, clearSession: clearSession); }
         catch (Exception)
         {
             if (!_closed) _status.Text = LocalizationService.TranslateKey("FriendsSignInFailedToOpen");

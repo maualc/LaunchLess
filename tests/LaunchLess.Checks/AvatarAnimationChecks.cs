@@ -119,6 +119,63 @@ internal static partial class Program
         Check(play.KeyFrames.Count == 3 && play.Duration.TimeSpan == TimeSpan.FromMilliseconds(350),
             "La animación reproduce los fotogramas durante la suma de sus retardos");
 
+        // Verify live frame stepping of AnimatedAvatar.Fill on a visible Ellipse (including starting when window becomes visible).
+        Exception? liveError = null;
+        var changed = false;
+        var sta = new Thread(() =>
+        {
+            try
+            {
+                var liveWindow = new System.Windows.Window
+                {
+                    Width = 80,
+                    Height = 80,
+                    Left = -32000,
+                    Top = -32000,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                    WindowStyle = System.Windows.WindowStyle.None
+                };
+                var liveShape = new System.Windows.Shapes.Ellipse { Width = 32, Height = 32 };
+                AnimatedAvatar.Fill(liveShape, simple, 8, () => true);
+                liveWindow.Content = liveShape;
+                liveWindow.Show();
+                try
+                {
+                    var initialFrame = ((ImageBrush)liveShape.Fill).ImageSource;
+                    var deadline = DateTime.UtcNow.AddMilliseconds(600);
+                    while (DateTime.UtcNow < deadline)
+                    {
+                        var frame = new System.Windows.Threading.DispatcherFrame();
+                        _ = System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+                            System.Windows.Threading.DispatcherPriority.Background,
+                            new Action(() => frame.Continue = false));
+                        System.Windows.Threading.Dispatcher.PushFrame(frame);
+                        if (!ReferenceEquals(((ImageBrush)liveShape.Fill).ImageSource, initialFrame))
+                        {
+                            changed = true;
+                            break;
+                        }
+                        Thread.Sleep(20);
+                    }
+                }
+                finally
+                {
+                    liveWindow.Close();
+                    System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+                }
+            }
+            catch (Exception error)
+            {
+                liveError = error;
+            }
+        }) { IsBackground = true };
+        sta.SetApartmentState(ApartmentState.STA);
+        sta.Start();
+        sta.Join(TimeSpan.FromSeconds(10));
+        if (liveError is not null) throw liveError;
+        Check(changed, "AnimatedAvatar.Fill avanza los fotogramas del GIF mientras la elipse está visible en pantalla");
+
         // storage: where an avatar lives and how it travels in a backup
         var profileId = "0123456789abcdef0123456789abcdef";
         var profile = new LocalProfileInfo(profileId, "Ana", null, DateTimeOffset.UtcNow);
@@ -159,5 +216,137 @@ internal static partial class Program
         Check(restoredProfile.AvatarPath == $"profiles/{active.Id}/avatar.gif"
             && (await File.ReadAllBytesAsync(Path.Combine(restoredLibrary.Root, "profiles", active.Id, "avatar.gif"))).SequenceEqual(gifBytes),
             "Restaurar la copia repone el GIF del avatar sin cambiarlo");
+
+        // Verify ProfileAvatarIcon animates both header icon and TabControl Profile hero avatar, survives repeated refreshes, and resumes after tab switches.
+        Exception? desktopAvatarError = null;
+        var headerAnimated = false;
+        var heroPreservedOnRefresh = false;
+        var heroAnimated = false;
+        var heroResumedAfterTabSwitch = false;
+        var desktopSta = new Thread(() =>
+        {
+            try
+            {
+                System.Threading.SynchronizationContext.SetSynchronizationContext(
+                    new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher));
+                var headerHost = new System.Windows.Controls.Grid { Width = 23, Height = 23 };
+                var heroHost = new System.Windows.Controls.Grid { Width = 86, Height = 86 };
+                var tabs = new System.Windows.Controls.TabControl();
+                tabs.Items.Add(new System.Windows.Controls.TabItem { Header = "Library", Content = new System.Windows.Controls.TextBlock { Text = "Library" } });
+                tabs.Items.Add(new System.Windows.Controls.TabItem
+                {
+                    Header = "Profile",
+                    Content = new System.Windows.Controls.Button { Content = heroHost }
+                });
+                tabs.SelectedIndex = 0;
+
+                var root = new System.Windows.Controls.DockPanel();
+                var headerButton = new System.Windows.Controls.Button { Content = headerHost };
+                System.Windows.Controls.DockPanel.SetDock(headerButton, System.Windows.Controls.Dock.Top);
+                root.Children.Add(headerButton);
+                root.Children.Add(tabs);
+
+                var liveWindow = new System.Windows.Window
+                {
+                    Width = 240,
+                    Height = 240,
+                    Left = -32000,
+                    Top = -32000,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                    WindowStyle = System.Windows.WindowStyle.None,
+                    Content = root
+                };
+                liveWindow.Show();
+                try
+                {
+                    void PumpOnce()
+                    {
+                        var frame = new System.Windows.Threading.DispatcherFrame();
+                        _ = System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+                            System.Windows.Threading.DispatcherPriority.Background,
+                            new Action(() => frame.Continue = false));
+                        System.Windows.Threading.Dispatcher.PushFrame(frame);
+                    }
+                    void WaitTask(Task task)
+                    {
+                        while (!task.IsCompleted) { PumpOnce(); Thread.Sleep(5); }
+                        task.GetAwaiter().GetResult();
+                    }
+                    bool WaitFrameAdvance(System.Windows.Controls.Grid host)
+                    {
+                        if (host.Children.Count != 1 || host.Children[0] is not System.Windows.Shapes.Ellipse { Fill: ImageBrush brush }) return false;
+                        var initial = brush.ImageSource;
+                        var deadline = DateTime.UtcNow.AddMilliseconds(700);
+                        while (DateTime.UtcNow < deadline)
+                        {
+                            PumpOnce();
+                            if (!ReferenceEquals(brush.ImageSource, initial)) return true;
+                            Thread.Sleep(20);
+                        }
+                        return false;
+                    }
+
+                    WaitTask(ProfileAvatarIcon.RefreshAsync(headerHost, source.Store, () => true));
+                    WaitTask(ProfileAvatarIcon.RefreshHeroAsync(heroHost, source.Store, size: 86, () => true));
+                    headerAnimated = WaitFrameAdvance(headerHost);
+
+                    var originalHeroEllipse = heroHost.Children[0];
+                    tabs.SelectedIndex = 1;
+                    PumpOnce();
+                    WaitTask(ProfileAvatarIcon.RefreshAsync(headerHost, source.Store, () => true));
+                    WaitTask(ProfileAvatarIcon.RefreshHeroAsync(heroHost, source.Store, size: 86, () => true));
+                    heroPreservedOnRefresh = ReferenceEquals(heroHost.Children[0], originalHeroEllipse);
+                    heroAnimated = WaitFrameAdvance(heroHost);
+
+                    tabs.SelectedIndex = 0;
+                    PumpOnce();
+                    tabs.SelectedIndex = 1;
+                    PumpOnce();
+                    heroResumedAfterTabSwitch = WaitFrameAdvance(heroHost);
+                }
+                finally
+                {
+                    liveWindow.Close();
+                    System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+                }
+            }
+            catch (Exception error)
+            {
+                desktopAvatarError = error;
+            }
+        }) { IsBackground = true };
+        desktopSta.SetApartmentState(ApartmentState.STA);
+        desktopSta.Start();
+        desktopSta.Join(TimeSpan.FromSeconds(15));
+        if (desktopAvatarError is not null) throw desktopAvatarError;
+        Check(headerAnimated && heroPreservedOnRefresh && heroAnimated && heroResumedAfterTabSwitch,
+            "ProfileAvatarIcon anima el avatar GIF en la barra superior y en la pestaña de Perfil sin reiniciar al refrescar y reanuda al volver a la pestaña");
+
+        // Verify connected Steam ID resolution for Steam Web Session, API key, and ProviderAccounts fallback.
+        using var steamLibrary = new TemporaryLibrary();
+        await steamLibrary.Store.InitializeAsync();
+        var steamCredentials = new SteamCredentialStore(steamLibrary.Store);
+        var steamSessions = new LaunchLess.Desktop.Services.Authentication.SteamWebSessionStore(steamLibrary.Store);
+        Check(await steamCredentials.GetConnectedSteamIdAsync() is null, "Sin cuenta Steam conectada no se devuelve SteamID");
+
+        await steamLibrary.SqlAsync("INSERT INTO ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive) VALUES('Steam','76561198000000003','Cuenta',1);");
+        Check(await steamCredentials.GetConnectedSteamIdAsync() == "76561198000000003",
+            "Se resuelve el SteamID desde ProviderAccounts cuando no hay preferencia steam.id");
+
+        var webCandidate = new LaunchLess.Desktop.Services.Authentication.SteamWebSessionCandidate(
+            "76561198000000002", "WebUser", "tok_test_value_1234567890", "steam-profile-1", []);
+        var webValidation = new LaunchLess.Desktop.Services.Authentication.SteamWebSessionValidation(webCandidate, []);
+        await steamSessions.SaveAsync(webValidation);
+        Check(await steamCredentials.GetConnectedSteamIdAsync() == "76561198000000002",
+            "Con sesión web de Steam se resuelve el SteamID de la sesión web aunque steam.id no esté definido");
+
+        await steamCredentials.SaveAsync("synthetic-api-key", "76561198000000001");
+        await steamLibrary.Store.SetPreferenceAsync("steam.libraryAuth.method", "web");
+        Check(await steamCredentials.GetConnectedSteamIdAsync() == "76561198000000002",
+            "Cuando el método activo es web, tiene prioridad el SteamID de la sesión web");
+        await steamLibrary.Store.SetPreferenceAsync("steam.libraryAuth.method", "api");
+        Check(await steamCredentials.GetConnectedSteamIdAsync() == "76561198000000001",
+            "Cuando el método activo es API, tiene prioridad el SteamID de la clave API");
     }
 }

@@ -337,7 +337,7 @@ public sealed partial class ControllerWindow
                     if (AnimatedGifDecoder.IsGif(imagePath) && AnimatedGifDecoder.Decode(imagePath, 256) is { Count: > 1 } gifFrames)
                     {
                         avatar.Source = gifFrames[0].Image;
-                        if (MotionEnabled) avatar.BeginAnimation(Image.SourceProperty, AnimatedAvatar.Animation(gifFrames));
+                        if (!_reducedMotion && !SystemParameters.HighContrast) avatar.BeginAnimation(Image.SourceProperty, AnimatedAvatar.Animation(gifFrames));
                     }
                     else
                     {
@@ -1473,7 +1473,7 @@ public sealed partial class ControllerWindow
             if (isAnimated && AnimatedGifDecoder.Decode(target, 256) is { Count: > 1 } gifFrames)
             {
                 avatar.Source = gifFrames[0].Image;
-                if (MotionEnabled) avatar.BeginAnimation(Image.SourceProperty, AnimatedAvatar.Animation(gifFrames));
+                if (!_reducedMotion && !SystemParameters.HighContrast) avatar.BeginAnimation(Image.SourceProperty, AnimatedAvatar.Animation(gifFrames));
             }
             else
             {

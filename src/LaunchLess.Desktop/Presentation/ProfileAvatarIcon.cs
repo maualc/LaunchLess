@@ -10,6 +10,21 @@ namespace LaunchLess.Desktop.Presentation;
 
 internal static class ProfileAvatarIcon
 {
+    private sealed record AnimatedAvatarTag(string FullPath, long Stamp, double Size);
+
+    private static long FileStamp(string fullPath)
+    {
+        try { return File.GetLastWriteTimeUtc(fullPath).Ticks ^ new FileInfo(fullPath).Length; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return 0; }
+    }
+
+    private static bool HasMatchingAnimatedEllipse(Grid host, string fullPath, long stamp, double size) =>
+        host.Children.Count == 1
+        && host.Children[0] is System.Windows.Shapes.Ellipse { Fill: ImageBrush, Tag: AnimatedAvatarTag existing }
+        && string.Equals(existing.FullPath, fullPath, StringComparison.OrdinalIgnoreCase)
+        && existing.Stamp == stamp
+        && Math.Abs(existing.Size - size) < 0.01;
+
     public static void SetImage(Grid host, ImageSource? source)
     {
         host.Children.Clear();
@@ -30,17 +45,28 @@ internal static class ProfileAvatarIcon
         });
     }
 
-    // a GIF avatar moves while it is on screen and the system allows animations
-    private static void SetAnimated(Grid host, string path)
+    // a GIF avatar moves while it is on screen and animations are allowed
+    private static bool DefaultAvatarAnimationAllowed() =>
+        !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast;
+
+    private static void SetAnimated(Grid host, string path, Func<bool>? animationAllowed = null)
     {
+        var fullPath = Path.GetFullPath(path);
+        var stamp = FileStamp(fullPath);
+        if (HasMatchingAnimatedEllipse(host, fullPath, stamp, host.Width)) return;
         host.Children.Clear();
-        var ellipse = new System.Windows.Shapes.Ellipse { Width = host.Width, Height = host.Height };
-        AnimatedAvatar.Fill(ellipse, path, 96, () => SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast);
+        var ellipse = new System.Windows.Shapes.Ellipse
+        {
+            Width = host.Width,
+            Height = host.Height,
+            Tag = new AnimatedAvatarTag(fullPath, stamp, host.Width)
+        };
+        AnimatedAvatar.Fill(ellipse, fullPath, 96, animationAllowed ?? DefaultAvatarAnimationAllowed);
         if (ellipse.Fill is null) { SetImage(host, null); return; }
         host.Children.Add(ellipse);
     }
 
-    public static async Task RefreshAsync(Grid host, LibraryStore store)
+    public static async Task RefreshAsync(Grid host, LibraryStore store, Func<bool>? animationAllowed = null)
     {
         ImageSource? source = null;
         try
@@ -49,16 +75,19 @@ internal static class ProfileAvatarIcon
             if (profile.AvatarPath is not null && LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
                 var path = LocalProfileAvatarStorage.GetFullPath(store.AppDataRoot, profile);
-                if (AnimatedGifDecoder.IsGif(path))
+                if (File.Exists(path))
                 {
-                    SetAnimated(host, path);
-                    return;
+                    if (AnimatedGifDecoder.IsGif(path))
+                    {
+                        SetAnimated(host, path, animationAllowed);
+                        return;
+                    }
+                    using var input = File.OpenRead(path);
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.DecodePixelWidth = 96; bitmap.StreamSource = input; bitmap.EndInit(); bitmap.Freeze();
+                    source = bitmap;
                 }
-                using var input = File.OpenRead(path);
-                var bitmap = new BitmapImage();
-                bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.DecodePixelWidth = 96; bitmap.StreamSource = input; bitmap.EndInit(); bitmap.Freeze();
-                source = bitmap;
             }
         }
         catch (IOException) { }
@@ -68,7 +97,7 @@ internal static class ProfileAvatarIcon
         SetImage(host, source);
     }
 
-    public static async Task RefreshHeroAsync(Grid host, LibraryStore store, double size = 86)
+    public static async Task RefreshHeroAsync(Grid host, LibraryStore store, double size = 86, Func<bool>? animationAllowed = null)
     {
         string displayName = "";
         ImageSource? source = null;
@@ -103,16 +132,28 @@ internal static class ProfileAvatarIcon
         catch (NotSupportedException) { }
         catch (System.IO.FileFormatException) { }
 
-        host.Children.Clear();
         if (animatedPath is not null)
         {
-            var ellipse = new System.Windows.Shapes.Ellipse { Width = size, Height = size };
-            AnimatedAvatar.Fill(ellipse, animatedPath, (int)Math.Ceiling(size * 2), () => SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast);
+            var fullPath = Path.GetFullPath(animatedPath);
+            var stamp = FileStamp(fullPath);
+            if (HasMatchingAnimatedEllipse(host, fullPath, stamp, size)) return;
+            host.Children.Clear();
+            var ellipse = new System.Windows.Shapes.Ellipse
+            {
+                Width = size,
+                Height = size,
+                Tag = new AnimatedAvatarTag(fullPath, stamp, size)
+            };
+            AnimatedAvatar.Fill(ellipse, fullPath, (int)Math.Ceiling(size * 2), animationAllowed ?? DefaultAvatarAnimationAllowed);
             if (ellipse.Fill is not null)
             {
                 host.Children.Add(ellipse);
                 return;
             }
+        }
+        else
+        {
+            host.Children.Clear();
         }
         if (source is not null)
         {

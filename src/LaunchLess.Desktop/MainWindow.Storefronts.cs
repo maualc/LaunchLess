@@ -89,6 +89,8 @@ public partial class MainWindow
                 finally { if (previousProfile is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(previousProfile); }
             }
             if (validation is null) return false;
+            if (provider == "EA") InvalidateEaWebAccessCache();
+            if (provider == "Rockstar") InvalidateRockstarBearerCache();
             await ActivateStorefrontAccountAsync(validation, progress);
             if (_viewModel.Friends is not null && Services.Friends.FriendProviders.All.Contains(validation.Provider))
                 _ = RefreshFriendsAfterConnectionAsync();
@@ -163,7 +165,16 @@ public partial class MainWindow
         if (provider == "Steam") await _viewModel.DisconnectSteamAsync(_exitCancellation.Token);
         else if (provider == "Epic") await _viewModel.DisconnectEpicAsync();
         else if (provider == "Amazon") await _viewModel.DisconnectAmazonLibraryAsync(_exitCancellation.Token);
-        else if (provider is "EA" or "Ubisoft" or "BattleNet") await _viewModel.DisconnectAccountLibraryAsync(provider, _exitCancellation.Token);
+        else if (provider is "EA" or "Ubisoft" or "BattleNet" or "Rockstar")
+        {
+            if (provider == "EA") InvalidateEaWebAccessCache();
+            if (provider == "Rockstar")
+            {
+                InvalidateRockstarBearerCache();
+                if (_rockstarFriends is not null) await _rockstarFriends.DisconnectAsync(_exitCancellation.Token);
+            }
+            await _viewModel.DisconnectAccountLibraryAsync(provider, _exitCancellation.Token);
+        }
         else
         {
             await _viewModel.DisconnectGogForStorefrontDisconnectAsync(_exitCancellation.Token);

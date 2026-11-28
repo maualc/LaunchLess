@@ -150,7 +150,7 @@ public sealed class FriendsConnectionActionConverter : IMultiValueConverter
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
         if (values.Length < 2 || values[0] is not string provider || values[1] is not Models.Friends.FriendListState state) return Visibility.Collapsed;
-        var own = provider is "Xbox" or "PlayStation" or "Rockstar";
+        var own = provider is "Xbox" or "PlayStation";
         var disconnected = state is Models.Friends.FriendListState.NotConnected or Models.Friends.FriendListState.NeedsReconnect;
         var visible = (parameter as string) switch
         {

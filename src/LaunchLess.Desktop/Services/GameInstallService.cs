@@ -57,6 +57,10 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
 
         var provider = copy.Store == "Epic" && !string.IsNullOrWhiteSpace(copy.ManagedBy) ? copy.ManagedBy : copy.Store;
         if (provider == "Amazon") return new("client", "Open platform library", new Uri("https://gaming.amazon.com/"), provider);
+        if (provider == "Rockstar")
+            return new("client", "Open platform library", Provider: "Rockstar",
+                MissingClientStore: AccountLibraries.InstalledLauncherScanner.FindRockstarLauncher() is null ? "Rockstar" : null);
+
         if (ClientInstallTarget(copy) is { } client)
         {
             if (!OwnershipCannotBeInstalled(copy.OwnershipStatus) && _environment.IsProtocolAvailable(client.Target.Scheme))
@@ -193,6 +197,14 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
 
         if (copy.Store == "Amazon" && downloads is not null && copy.OwnershipStatus == "CurrentAccount")
             return Task.FromResult(new GameInstallCapability(true, "Descargar con LaunchLess", "", null, true));
+
+        if (copy.Store == "Rockstar")
+        {
+            if (AccountLibraries.InstalledLauncherScanner.FindRockstarLauncher() is not null)
+                return Task.FromResult(new GameInstallCapability(true, "Abrir Rockstar Games", "", null, false));
+            return Task.FromResult(new GameInstallCapability(false, "Abrir Rockstar Games",
+                "Instala o abre Rockstar Games Launcher para iniciar o instalar el juego.", null, true, MissingClientStore: "Rockstar"));
+        }
 
         if (ClientInstallTarget(copy) is { } client)
         {

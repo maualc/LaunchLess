@@ -99,11 +99,6 @@ public sealed class AchievementProviderRegistry
         Local("ShadPS4", "ShadPS4", AchievementProviderImplementation.Planned, "PS4 profile", "Title ID"),
         Local("Xenia", "Xenia", AchievementProviderImplementation.Planned, "Xbox 360 profile", "Title ID"),
         Remote("FinalFantasyXIV", "Final Fantasy XIV", AchievementProviderImplementation.Experimental, "Lodestone character", "Default", "Character ID"),
-        new("GuildWars2", "Guild Wars 2", "Remote",
-            AchievementProviderCapabilities.DiscoverHistory | AchievementProviderCapabilities.ReadCatalog |
-            AchievementProviderCapabilities.ReadProgress | AchievementProviderCapabilities.LinkTitles,
-            ["ArenaNet API key (account + progression)"], ["Default"], "Remote", AchievementProviderImplementation.Implemented,
-            AssociationTypes: ["Account", "Achievement ID"]),
         Remote("Hypixel", "Hypixel", AchievementProviderImplementation.Experimental, "Public player profile", "Default", "Player", "Challenge"),
         Import("HoYoverse", "HoYoverse", AchievementProviderImplementation.Planned, "Versioned tracker export", "Game", "Account"),
         Remote("Exophase", "Exophase", AchievementProviderImplementation.Experimental, "Public profile", "Default", "Platform", "Title"),

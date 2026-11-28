@@ -60,15 +60,26 @@ public sealed class SavedStoreSessionReader(Func<IntPtr> parentWindow, string? p
         throw new ProviderConnectionRequiredException("Vuelve a conectar GOG.");
     }
 
-    /// <summary>The access of the saved EA sign-in (the Bearer token of accounts.ea.com), for the friends of the account.</summary>
+    /// <summary>The access of the saved EA sign-in (the Bearer token of accounts.ea.com), for the friends and achievements of the account.</summary>
     public async Task<Friends.EaWebAccess> ReadEaWebAccessAsync(string expectedAccount, CancellationToken ct)
     {
         try
         {
             var access = await WithProfileAsync("EA", "library-sign-in", async core =>
             {
-                using var http = await StoreAccountLibraryReader.CreateClientAsync(core, EaAccountClient.TokenUrl, "ea.com", includeAllPaths: true);
-                return await new EaAccountClient(http).ReadWebAccessAsync(ct);
+                try
+                {
+                    using var session = await StoreAccountLibraryReader.CreateSessionAsync(core, EaAccountClient.TokenUrl, "ea.com", includeAllPaths: true);
+                    try { return await new EaAccountClient(session.Client).ReadWebAccessAsync(ct); }
+                    finally { await session.PersistAsync(core); }
+                }
+                catch (AccountLibrarySignInRequiredException)
+                {
+                    await StoreAccountLibraryReader.TryRefreshEaSessionInBrowserAsync(core, ct);
+                    using var retry = await StoreAccountLibraryReader.CreateSessionAsync(core, EaAccountClient.TokenUrl, "ea.com", includeAllPaths: true);
+                    try { return await new EaAccountClient(retry.Client).ReadWebAccessAsync(ct); }
+                    finally { await retry.PersistAsync(core); }
+                }
             }, ct);
             if (!string.Equals(access.AccountId, expectedAccount, StringComparison.OrdinalIgnoreCase))
                 throw new ProviderConnectionRequiredException("La sesión guardada de EA pertenece a otra cuenta. Vuelve a conectar EA.");
@@ -77,6 +88,20 @@ public sealed class SavedStoreSessionReader(Func<IntPtr> parentWindow, string? p
         catch (Exception error) when (error is ProviderConnectionRequiredException || StoreAccountLibraryReader.IsSignInRequired(error))
         {
             throw new ProviderConnectionRequiredException("Vuelve a conectar EA.");
+        }
+    }
+
+    /// <summary>The saved BearerToken cookie of rockstargames.com, renewed silently from its persistent browser profile when expired.</summary>
+    public async Task<string?> ReadRockstarBearerTokenAsync(CancellationToken ct, bool forceRefresh = false)
+    {
+        try
+        {
+            return await WithProfileAsync("Rockstar", "library-sign-in",
+                core => StoreAccountLibraryReader.ReadRockstarBearerTokenAsync(core, interactive: false, ct, forceRefresh), ct);
+        }
+        catch (Exception error) when (error is ProviderConnectionRequiredException || StoreAccountLibraryReader.IsSignInRequired(error))
+        {
+            return null;
         }
     }
 

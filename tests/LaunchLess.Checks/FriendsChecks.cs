@@ -647,6 +647,29 @@ internal static partial class Program
         Check((await rockstar.ReadAsync(FriendReadMode.Full, [], CancellationToken.None)).State == FriendListState.NotConnected,
             "Desconectar Rockstar elimina sus credenciales guardadas");
 
+        // Rockstar: silently renews a short-lived expired or 401 BearerToken via the persistent Connections session.
+        var expiredExp = DateTimeOffset.UtcNow.AddMinutes(-10).ToUnixTimeSeconds();
+        var freshExp = DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeSeconds();
+        var expiredJwt = "eyJhbGciOiJub25lIn0." + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($$"""{"rockstarId":"777123","nickname":"YoRSG","exp":{{expiredExp}}}""")).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".expired-sig-1234567890";
+        var freshJwt = "eyJhbGciOiJub25lIn0." + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($$"""{"rockstarId":"777123","nickname":"YoRSG","exp":{{freshExp}}}""")).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".fresh-sig-1234567890";
+        var renewCalls = 0;
+        using (var rsgRenewHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            if (request.Headers.Authorization?.Parameter == expiredJwt)
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            return Json("""{"status":true,"rockstarAccountList":{"totalFriends":1,"rockstarAccounts":[{"rockstarId":900111,"name":"RenovadoRSG","isOnline":true}]}}""");
+        })))
+        {
+            var autoRenewRockstar = new RockstarFriendSource(credentials, rsgRenewHttp, (forceRefresh, _) =>
+            {
+                renewCalls++;
+                return Task.FromResult<string?>(renewCalls == 1 && !forceRefresh ? expiredJwt : freshJwt);
+            });
+            var renewedResult = await autoRenewRockstar.ReadAsync(FriendReadMode.Full, [], CancellationToken.None);
+            Check(renewCalls == 2 && renewedResult.State == FriendListState.Complete && renewedResult.Friends.Single().DisplayName == "RenovadoRSG",
+                "Rockstar renueva automáticamente un BearerToken caducado o rechazado con 401 desde la sesión persistente de Conexiones");
+        }
+
         // WebProfileLifetime: interactive windows block background profile collisions and serialize concurrent background reads.
         var syntheticProfile = Path.Combine(library.Root, "WebProfiles", "Ubisoft", "library-sign-in");
         Directory.CreateDirectory(syntheticProfile);

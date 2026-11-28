@@ -28,13 +28,20 @@ public static class RockstarAuthorization
 // Rockstar Games friends from the web session of rockstargames.com (SCAPI). Experimental: Rockstar does not publish
 // a public friends API and retired the standalone Social Club portal in 2025, so these internal web endpoints may
 // change or require re-signing in frequently. Live in-game presence is not exposed by SCAPI.
-public sealed class RockstarFriendSource(FriendCredentialStore credentials, HttpClient http) : IFriendSource
+public sealed class RockstarFriendSource(
+    FriendCredentialStore credentials,
+    HttpClient http,
+    Func<bool, CancellationToken, Task<string?>>? readConnectionsBearerToken = null) : IFriendSource
 {
     internal const string FriendsUrlTemplate = "https://scapi.rockstargames.com/friends/getFriendsFiltered?onlineService=sc&nickname=&pageIndex={0}&pageSize={1}";
     internal const string ProfileUrl = "https://scapi.rockstargames.com/profile/getprofile";
     internal const string AvatarBaseUrl = "https://a.rsg.sc/";
     public const int PageSize = 30;
     private const int MaximumPages = 50;
+
+    private string? _cachedToken;
+    private string? _cachedAccountId;
+    private DateTimeOffset _cachedExpiresAtUtc;
 
     public string Provider => FriendProviders.Rockstar;
     public bool Experimental => true;
@@ -71,40 +78,53 @@ public sealed class RockstarFriendSource(FriendCredentialStore credentials, Http
             RefreshExpiresAtUtc = expiresAt ?? DateTimeOffset.UtcNow.AddDays(14)
         };
         await credentials.SaveAsync(Provider, credential, ct);
+        _cachedToken = bearerToken;
+        _cachedAccountId = credential.AccountId;
+        _cachedExpiresAtUtc = credential.RefreshExpiresAtUtc;
         return credential;
     }
 
-    public Task DisconnectAsync(CancellationToken ct) => credentials.RemoveAsync(Provider, ct);
+    public Task DisconnectAsync(CancellationToken ct)
+    {
+        _cachedToken = null;
+        _cachedAccountId = null;
+        _cachedExpiresAtUtc = default;
+        return credentials.RemoveAsync(Provider, ct);
+    }
 
     public async Task<FriendSourceResult> ReadAsync(FriendReadMode mode, IReadOnlyCollection<StoredFriendAccount> known, CancellationToken ct)
     {
         try
         {
             var saved = await credentials.GetAsync(Provider, ct);
-            if (saved is null) return FriendSourceResult.Failed(Provider, FriendListState.NotConnected);
-            if (saved.RefreshExpiresAtUtc <= DateTimeOffset.UtcNow)
-                return FriendSourceResult.Failed(Provider, FriendListState.NeedsReconnect, LocalizationService.TranslateKey("FriendsStateRockstarReconnect"));
-
-            var friends = new Dictionary<string, FriendIdentity>(StringComparer.Ordinal);
-            var presence = new Dictionary<string, FriendPresence>(StringComparer.Ordinal);
-            var totalFriends = 0;
-
-            for (var page = 0; page < MaximumPages; page++)
+            for (var attempt = 0; attempt < 2; attempt++)
             {
-                using var document = await GetJsonAsync(BuildFriendsUrl(page), saved.RefreshToken, ct);
-                var parsed = ParseFriendsPage(document.RootElement);
-                totalFriends = Math.Max(totalFriends, parsed.TotalFriends);
-                foreach (var friend in parsed.Friends) friends[friend.ExternalId] = friend;
-                foreach (var state in parsed.Presence) presence[state.ExternalId] = state;
+                var (bearerToken, ownerId) = await ResolveTokenAsync(saved, forceRefresh: attempt > 0, ct);
+                if (bearerToken is null)
+                {
+                    return saved is not null
+                        ? FriendSourceResult.Failed(Provider, FriendListState.NeedsReconnect, LocalizationService.TranslateKey("FriendsStateRockstarReconnect"))
+                        : FriendSourceResult.Failed(Provider, FriendListState.NotConnected);
+                }
 
-                if (parsed.Friends.Count < PageSize || (totalFriends > 0 && friends.Count >= totalFriends))
-                    break;
+                try
+                {
+                    return await ReadFriendsWithTokenAsync(bearerToken, ownerId, ct);
+                }
+                catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Unauthorized && attempt == 0 && readConnectionsBearerToken is not null)
+                {
+                    _cachedToken = null;
+                    _cachedExpiresAtUtc = default;
+                }
             }
 
-            var ownerId = string.IsNullOrWhiteSpace(saved.AccountId) ? "me" : saved.AccountId;
-            return new FriendSourceResult(Provider, ownerId, FriendListState.Complete, friends.Values.ToArray(), presence.Values.ToArray(), ListIncluded: true);
+            return FriendSourceResult.Failed(Provider, FriendListState.NeedsReconnect, LocalizationService.TranslateKey("FriendsStateRockstarReconnect"));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (ProviderConnectionRequiredException)
+        {
+            return FriendSourceResult.Failed(Provider, FriendListState.NeedsReconnect, LocalizationService.TranslateKey("FriendsStateRockstarReconnect"));
+        }
         catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Unauthorized)
         {
             return FriendSourceResult.Failed(Provider, FriendListState.NeedsReconnect, LocalizationService.TranslateKey("FriendsStateRockstarReconnect"));
@@ -117,6 +137,70 @@ public sealed class RockstarFriendSource(FriendCredentialStore credentials, Http
         {
             return FriendSourceResult.Failed(Provider, FriendListState.Unavailable, LocalizationService.TranslateKey("FriendsStateUnavailable"));
         }
+    }
+
+    private async Task<(string? Token, string? OwnerId)> ResolveTokenAsync(FriendCredential? saved, bool forceRefresh, CancellationToken ct)
+    {
+        var margin = DateTimeOffset.UtcNow.AddMinutes(1);
+        var ownerId = saved is not null && !string.IsNullOrWhiteSpace(saved.AccountId) ? saved.AccountId : _cachedAccountId;
+
+        if (!forceRefresh && _cachedToken is not null && _cachedExpiresAtUtc > margin)
+            return (_cachedToken, ownerId);
+
+        if (!forceRefresh && saved is not null && saved.RefreshExpiresAtUtc > margin)
+        {
+            _cachedToken = saved.RefreshToken;
+            _cachedAccountId = ownerId;
+            _cachedExpiresAtUtc = saved.RefreshExpiresAtUtc;
+            return (saved.RefreshToken, ownerId);
+        }
+
+        if (readConnectionsBearerToken is not null)
+        {
+            var renewed = await readConnectionsBearerToken(forceRefresh, ct);
+            if (!string.IsNullOrWhiteSpace(renewed))
+            {
+                var (jwtAccountId, jwtName, jwtExpires) = ParseJwtMetadata(renewed);
+                if (!string.IsNullOrWhiteSpace(jwtAccountId)) ownerId = jwtAccountId;
+                _cachedToken = renewed;
+                _cachedAccountId = ownerId;
+                _cachedExpiresAtUtc = jwtExpires ?? DateTimeOffset.UtcNow.AddMinutes(5);
+                if (saved is not null)
+                {
+                    await credentials.SaveAsync(Provider, new FriendCredential
+                    {
+                        AccountId = string.IsNullOrWhiteSpace(ownerId) ? saved.AccountId : ownerId,
+                        DisplayName = string.IsNullOrWhiteSpace(jwtName) ? saved.DisplayName : jwtName,
+                        RefreshToken = renewed,
+                        RefreshExpiresAtUtc = _cachedExpiresAtUtc
+                    }, ct);
+                }
+                return (renewed, ownerId);
+            }
+        }
+
+        return (null, ownerId);
+    }
+
+    private async Task<FriendSourceResult> ReadFriendsWithTokenAsync(string bearerToken, string? ownerId, CancellationToken ct)
+    {
+        var friends = new Dictionary<string, FriendIdentity>(StringComparer.Ordinal);
+        var presence = new Dictionary<string, FriendPresence>(StringComparer.Ordinal);
+        var totalFriends = 0;
+
+        for (var page = 0; page < MaximumPages; page++)
+        {
+            using var document = await GetJsonAsync(BuildFriendsUrl(page), bearerToken, ct);
+            var parsed = ParseFriendsPage(document.RootElement);
+            totalFriends = Math.Max(totalFriends, parsed.TotalFriends);
+            foreach (var friend in parsed.Friends) friends[friend.ExternalId] = friend;
+            foreach (var state in parsed.Presence) presence[state.ExternalId] = state;
+
+            if (parsed.Friends.Count < PageSize || (totalFriends > 0 && friends.Count >= totalFriends))
+                break;
+        }
+
+        return new FriendSourceResult(Provider, string.IsNullOrWhiteSpace(ownerId) ? "me" : ownerId, FriendListState.Complete, friends.Values.ToArray(), presence.Values.ToArray(), ListIncluded: true);
     }
 
     private static string BuildFriendsUrl(int pageIndex) =>
@@ -226,8 +310,20 @@ public sealed class RockstarFriendSource(FriendCredentialStore credentials, Http
             payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
             using var document = JsonDocument.Parse(Convert.FromBase64String(payload));
             var root = document.RootElement;
-            var accountId = FirstNonEmpty(Id(root, "rockstarId"), Id(root, "sub"), Id(root, "nameid"));
-            var name = FirstNonEmpty(Text(root, "nickname"), Text(root, "name"), Text(root, "unique_name"));
+            var accountId = FirstNonEmpty(
+                Id(root, "rockstarId"),
+                Id(root, "sc.rid"),
+                Id(root, "rid"),
+                Id(root, "sub"),
+                Id(root, "nameid"),
+                Id(root, "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"));
+            var name = FirstNonEmpty(
+                Text(root, "nickname"),
+                Text(root, "sc.nickname"),
+                Text(root, "name"),
+                Text(root, "unique_name"),
+                Text(root, "preferred_username"),
+                Text(root, "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"));
             DateTimeOffset? expiresAt = root.TryGetProperty("exp", out var exp) && exp.TryGetInt64(out var seconds) && seconds > 0
                 ? DateTimeOffset.FromUnixTimeSeconds(seconds)
                 : null;

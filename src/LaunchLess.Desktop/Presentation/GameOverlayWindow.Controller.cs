@@ -211,6 +211,7 @@ internal partial class GameOverlayWindow
         AddEntry(nameof(SteamChatPanel), "SteamChat", LocalizationService.TranslateKey("GameOverlaySteamChat"), _panels[4]);
         AddEntry(nameof(BrowserPanel), "Navegador", LocalizationService.TranslateKey("DesktopBrowserTitle"), _panels[5]);
         AddEntry(nameof(AudioPanel), "Sound", LocalizationService.TranslateKey("GameOverlayAudio"), _panels[6]);
+        AddEntry(nameof(NotesPanel), "Checklist", LocalizationService.TranslateKey("GameOverlayNotes"), _panels[7]);
         AddEntry("Minimize", "MinimizarVentanas", LocalizationService.TranslateKey("GameOverlayMinimizeWindows"));
         AddEntry("CloseGame", "Power", LocalizationService.TranslateKey("GameOverlayCloseGame"), isDanger: true);
         if (_railEntries.Count > 0)

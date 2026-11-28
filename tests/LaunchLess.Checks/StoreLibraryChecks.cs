@@ -847,6 +847,182 @@ internal static partial class Program
         {
             LaunchLess.Desktop.ViewModels.ConnectionCardViewModel.OperationStatusAutoClearDelay = previousDelay;
         }
+
+        // Cookie rotation diff helper detects rotated/new EA & Battle.net cookies while ignoring unchanged or foreign-domain cookies.
+        {
+            var now = DateTime.UtcNow;
+            var container = new System.Net.CookieContainer();
+            container.Add(new System.Net.Cookie("remid", "new-remid-value", "/", ".ea.com") { Secure = true, HttpOnly = true, Expires = now.AddDays(30) });
+            container.Add(new System.Net.Cookie("sid", "unchanged-sid", "/connect", "accounts.ea.com") { Secure = true, HttpOnly = true, Expires = now.AddHours(1) });
+            container.Add(new System.Net.Cookie("other", "ignore-me", "/", ".example.com") { Expires = now.AddDays(1) });
+            var initial = new Dictionary<(string Name, string Domain, string Path), (string Value, DateTime Expires)>(StoreAccountLibraryReader.CookieKeyComparer.Instance)
+            {
+                [("remid", ".ea.com", "/")] = ("old-remid-value", now.AddDays(10)),
+                [("sid", "accounts.ea.com", "/connect")] = ("unchanged-sid", now.AddHours(1))
+            };
+            var changed = StoreAccountLibraryReader.FindChangedCookies(container.GetAllCookies(), initial, "ea.com", now);
+            Check(changed.Count == 1 && changed[0].Name == "remid" && changed[0].Value == "new-remid-value",
+                "StoreAccountLibraryReader detecta cookies rotadas del dominio de la tienda para persistirlas en WebView2");
+        }
+
+        // Rockstar Games account library: SCAPI profile + nickname fallback + PC filtering + local installation reconciliation.
+        {
+            Check(StoreAccountLibraryReader.Supports("Rockstar")
+                && LaunchLess.Desktop.Services.Storefronts.ConnectionProviderRegistry.Find("Rockstar")?.ConnectionAvailable == true
+                && LaunchLess.Desktop.Infrastructure.LibraryStore.LaunchScheme("Rockstar") == "rockstar",
+                "Rockstar Games está registrado como proveedor completo de biblioteca de cuenta");
+
+            var futureExp = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds();
+            var jwtPayload = Convert.ToBase64String(Encoding.UTF8.GetBytes($$"""{"rockstarId":"998877","nickname":"RsgTester","exp":{{futureExp}}}"""))
+                .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            var fakeJwt = $"eyJhbGciOiJIUzI1NiJ9.{jwtPayload}.sig1234567890abcdef";
+
+            using var rockstarHttp = new HttpClient(new FakeHandler((request, _) =>
+            {
+                var url = request.RequestUri!.AbsoluteUri;
+                if (url == RockstarAccountClient.ProfileUrl)
+                    return Json("""{"status":true,"accounts":[{"rockstarAccount":{"rockstarId":998877,"name":"RsgTester"}}]}""");
+                if (url.StartsWith("https://scapi.rockstargames.com/profile/getprofile?nickname=RsgTester", StringComparison.Ordinal))
+                    return Json("""
+                        {"status":true,"accounts":[{"rockstarAccount":{"rockstarId":998877,"name":"RsgTester"},"gamesOwned":[
+                            {"name":"gtav","title":"Grand Theft Auto V","platform":"pc","lastPlayed":"2026-06-15T12:00:00Z","isOwned":true},
+                            {"name":"gtav","title":"Grand Theft Auto V","platform":"ps5","isOwned":true},
+                            {"name":"rdr2","title":"Red Dead Redemption 2","platform":"pcros","playtimeMinutes":120,"isOwned":true},
+                            {"name":"bully","title":"Bully","platform":"xboxone","isOwned":true}
+                        ]}]}
+                        """);
+                if (url == RockstarAccountClient.UserJsonUrl)
+                    return Json("""{"rockstarId":998877,"nickname":"RsgTester","games":[{"name":"mp3","title":"Max Payne 3","platform":"windows"}]}""");
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }));
+
+            var rockstarSnap = await new RockstarAccountClient(rockstarHttp).ReadAsync(fakeJwt, default);
+            Check(rockstarSnap.Provider == "Rockstar"
+                && rockstarSnap.AccountId == "998877"
+                && rockstarSnap.DisplayName == "RsgTester"
+                && rockstarSnap.Games.Count == 3
+                && rockstarSnap.Games.Any(g => g.Id == "gta5" && g.LaunchUri == "rockstar://game/gta5")
+                && rockstarSnap.Games.Any(g => g.Id == "rdr2" && g.PlaytimeSeconds == 7200)
+                && rockstarSnap.Games.Any(g => g.Id == "mp3")
+                && !rockstarSnap.Games.Any(g => g.Id == "bully"),
+                "RockstarAccountClient lee identidad, juegos de PC (filtrando consola), horas y combina get-user.json");
+
+            using var rockstarLibrary = new TemporaryLibrary();
+            await rockstarLibrary.Store.InitializeAsync();
+            var rockstarReport = await rockstarLibrary.Store.ApplyAccountLibraryAsync(rockstarSnap);
+            Check(rockstarReport.Added == 3 && rockstarReport.Total == 3,
+                "LibraryStore guarda los juegos de cuenta de Rockstar Games");
+            var summary = await rockstarLibrary.Store.GetAccountLibrarySummaryAsync("Rockstar");
+            Check(summary.IsActive && summary.HasImportedLibrary && summary.ImportedGameCount == 3,
+                "LibraryStore reporta la cuenta de Rockstar como activa con sus juegos importados");
+            await rockstarLibrary.Store.DisconnectAccountLibraryAsync("Rockstar");
+            var disconnectedSummary = await rockstarLibrary.Store.GetAccountLibrarySummaryAsync("Rockstar");
+            Check(!disconnectedSummary.IsActive,
+                "LibraryStore desconecta la cuenta de Rockstar conservando los juegos importados");
+
+            // Bare /profile/getprofile and get-user.json returning HTTP 404 must not abort sign-in when nickname or session verify succeeds.
+            using var rockstar404FallbackHttp = new HttpClient(new FakeHandler((request, _) =>
+            {
+                var url = request.RequestUri!.AbsoluteUri;
+                if (url == RockstarAccountClient.SessionVerifyUrl)
+                    return Json("""{"status":true,"rockstarAccountList":{"rockstarAccounts":[],"totalFriends":0}}""");
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }));
+            var fallbackSnap = await new RockstarAccountClient(rockstar404FallbackHttp).ReadAsync(fakeJwt, default);
+            Check(fallbackSnap.Provider == "Rockstar"
+                && fallbackSnap.AccountId == "998877"
+                && fallbackSnap.DisplayName == "RsgTester"
+                && fallbackSnap.Games.Count == 0,
+                "RockstarAccountClient tolera HTTP 404 en los endpoints de perfil si la sesión SCAPI es válida");
+
+            // Revoked BearerToken still fails with AccountLibrarySignInRequiredException.
+            using var rockstar401Http = new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Unauthorized)));
+            var rejected = false;
+            try { await new RockstarAccountClient(rockstar401Http).ReadAsync(fakeJwt, default); }
+            catch (AccountLibrarySignInRequiredException) { rejected = true; }
+            Check(rejected, "RockstarAccountClient exige volver a iniciar sesión cuando SCAPI responde HTTP 401");
+        }
+
+        // Cross-store automatic merge by canonical title (ignoring ™/®/©/(TM)/(R)), keeping distinct editions separate,
+        // respecting manual splits, and exposing per-copy playtime/last-played on merged games.
+        {
+            using var mergeLibrary = new TemporaryLibrary();
+            await mergeLibrary.Store.InitializeAsync();
+            var steamPlayed = DateTimeOffset.Parse("2026-10-10T10:00:00Z");
+            var ubiPlayed = DateTimeOffset.Parse("2026-11-20T18:00:00Z");
+
+            await mergeLibrary.Store.UpsertSteamGamesAsync([
+                new SteamOwnedGame(2208920, "Assassin's Creed® Valhalla", 5340, steamPlayed)
+            ], "76561198000000042");
+            await mergeLibrary.Store.ApplyAccountLibraryAsync(new AccountLibrarySnapshot("Ubisoft", "ubi-1", "Tester", [
+                new("uplay:valhalla", "Assassin's Creed Valhalla", "uplay://launch/valhalla/0", 3300, ubiPlayed),
+                new("uplay:wd2", "Watch_Dogs™ 2", "uplay://launch/wd2/0", 76260, ubiPlayed)
+            ]));
+            await new LaunchLess.Desktop.Services.Epic.EpicSessionStore(mergeLibrary.Store).SaveAsync(TestSession("epic-merge"));
+            var wd2Epic = new LaunchLess.Desktop.Models.Epic.EpicLibraryItem("ns-wd2", "cat-wd2", "app-wd2", "PUBLIC", null);
+            var gtavEpic = new LaunchLess.Desktop.Models.Epic.EpicLibraryItem("ns-gtav", "cat-gtav", "app-gtav", "PUBLIC", null);
+            var gtavEnhEpic = new LaunchLess.Desktop.Models.Epic.EpicLibraryItem("ns-gtav-enh", "cat-gtav-enh", "app-gtav-enh", "PUBLIC", null);
+            await mergeLibrary.Store.ApplyEpicSnapshotAsync(new LaunchLess.Desktop.Models.Epic.EpicLibrarySnapshot(
+                "epic-merge",
+                [wd2Epic, gtavEpic, gtavEnhEpic],
+                [
+                    new(wd2Epic, "Watch Dogs 2", null),
+                    new(gtavEpic, "Grand Theft Auto V", null),
+                    new(gtavEnhEpic, "Grand Theft Auto V Enhanced", null)
+                ],
+                new([], true), 0, 0));
+            await mergeLibrary.SqlAsync("UPDATE GameCopies SET PlaytimeSeconds=18300, PlaytimeState='Available' WHERE Store='Epic' AND ExternalId='app-wd2';");
+            await mergeLibrary.SqlAsync("UPDATE GameCopies SET PlaytimeSeconds=4050420, PlaytimeState='Available' WHERE Store='Epic' AND ExternalId='app-gtav';");
+            await mergeLibrary.Store.ApplyAccountLibraryAsync(new AccountLibrarySnapshot("Rockstar", "rsg-1", "Tester", [
+                new("gta5", "Grand Theft Auto V", "rockstar://game/gta5")
+            ]));
+
+            var mergedGames = await mergeLibrary.Store.GetGamesAsync("", "all", "Todas las colecciones");
+            var valhalla = mergedGames.Single(g => g.Title == "Assassin's Creed Valhalla");
+            var watchDogs = mergedGames.Single(g => g.Title == "Watch Dogs 2");
+            var gtav = mergedGames.Single(g => g.Title == "Grand Theft Auto V");
+            var gtavEnhanced = mergedGames.Single(g => g.Title == "Grand Theft Auto V Enhanced");
+            Check(mergedGames.Count == 4
+                && valhalla.Copies.Select(c => c.Store).OrderBy(s => s).SequenceEqual(["Steam", "Ubisoft"])
+                && watchDogs.Copies.Select(c => c.Store).OrderBy(s => s).SequenceEqual(["Epic", "Ubisoft"])
+                && gtav.Copies.Select(c => c.Store).OrderBy(s => s).SequenceEqual(["Epic", "Rockstar"])
+                && gtavEnhanced.Copies.Count == 1,
+                "Juegos con el mismo título entre tiendas (ignorando ®/™) se fusionan automáticamente conservando ediciones distintas aparte");
+
+            // Per-copy playtime & last played stay distinct per copy.
+            var valhallaSteam = valhalla.Copies.Single(c => c.Store == "Steam");
+            var valhallaUbi = valhalla.Copies.Single(c => c.Store == "Ubisoft");
+            var gtavEpicCopy = gtav.Copies.Single(c => c.Store == "Epic");
+            var gtavRockstarCopy = gtav.Copies.Single(c => c.Store == "Rockstar");
+            Check(valhallaSteam.PlaytimeSeconds == 5340 && valhallaUbi.PlaytimeSeconds == 3300
+                && valhallaSteam.LastPlayedAtUtc == steamPlayed && valhallaUbi.LastPlayedAtUtc == ubiPlayed
+                && gtavEpicCopy.PlaytimeSeconds == 4050420
+                && gtavRockstarCopy.PlaytimeLabel == LocalizationService.Translate("Horas sin datos"),
+                "Cada copia de un juego fusionado conserva sus propias horas y última partida");
+
+            // Existing legacy duplicates in SQLite merge automatically on InitializeAsync().
+            await mergeLibrary.SqlAsync("""
+                INSERT INTO Games(Title,Platform,ExecutablePath,AddedAtUtc) VALUES
+                  ('DOOM® Eternal','Steam','steam://rungameid/782330','2026-01-01T00:00:00Z'),
+                  ('DOOM Eternal (TM)','GOG','goggalaxy://openGameView/100','2026-01-01T00:00:00Z');
+                INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,SourceTitle)
+                  SELECT Id,'Steam','782330','steam://rungameid/782330','DOOM® Eternal' FROM Games WHERE Title='DOOM® Eternal';
+                INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,SourceTitle)
+                  SELECT Id,'GOG','100','goggalaxy://openGameView/100','DOOM Eternal (TM)' FROM Games WHERE Title='DOOM Eternal (TM)';
+                """);
+            await mergeLibrary.Store.InitializeAsync();
+            var afterInit = await mergeLibrary.Store.GetGamesAsync("", "all", "Todas las colecciones");
+            Check(afterInit.Count(g => g.Title.Contains("DOOM", StringComparison.OrdinalIgnoreCase)) == 1
+                && afterInit.Single(g => g.Title.Contains("DOOM", StringComparison.OrdinalIgnoreCase)).Copies.Count == 2,
+                "InitializeAsync fusiona automáticamente duplicados existentes entre tiendas con marcas ®/(TM)");
+
+            // Manual SplitGameCopiesAsync is respected and never auto-merged back on InitializeAsync().
+            var splitId = await mergeLibrary.Store.SplitGameCopiesAsync(gtav.Id, [gtavRockstarCopy.Id], "Grand Theft Auto V");
+            await mergeLibrary.Store.InitializeAsync();
+            var afterSplitInit = await mergeLibrary.Store.GetGamesAsync("", "all", "Todas las colecciones");
+            Check(afterSplitInit.Count(g => g.Title == "Grand Theft Auto V") == 2 && splitId != gtav.Id,
+                "Separar copias manualmente evita que se vuelvan a fusionar automáticamente");
+        }
     }
 
     private static void CheckBattleNetLogo()

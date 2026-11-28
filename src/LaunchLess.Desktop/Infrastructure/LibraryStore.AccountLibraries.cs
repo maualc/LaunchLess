@@ -7,7 +7,7 @@ public sealed partial class LibraryStore
 {
     public async Task<int> RetireImportedProviderCopiesAsync(string provider, CancellationToken ct = default, IProgress<int>? progress = null)
     {
-        if (provider is not ("Steam" or "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
+        if (provider is not ("Steam" or "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
         await using var connection = await OpenAsync(ct);
         using var transaction = connection.BeginTransaction();
         const string targets = "c.Store=$provider AND c.IsRetired=0 AND EXISTS(SELECT 1 FROM GameCopyOwnership o WHERE o.GameCopyId=c.Id)";
@@ -148,10 +148,9 @@ public sealed partial class LibraryStore
         var accountId = Convert.ToInt64(await find.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
         await using (var absent = EpicCommand(connection, transaction, "UPDATE GameCopyOwnership SET IsPresent=0 WHERE AccountId=$account;", ("$account", accountId))) await absent.ExecuteNonQueryAsync(ct);
         var added = 0; var linked = 0; var updated = 0; var run = Guid.NewGuid().ToString("N"); var now = UtcNow();
-        // EA and Ubisoft register local installations with a different ID from the account catalog.
-        // Battle.net uses the same product ID for recognized games.
-        var reconciles = snapshot.Provider is "EA" or "Ubisoft" or "BattleNet";
-        var localByTitle = snapshot.Provider is "EA" or "Ubisoft"
+        // EA, Ubisoft, Battle.net and Rockstar reconcile account entries with local installations.
+        var reconciles = snapshot.Provider is "EA" or "Ubisoft" or "BattleNet" or "Rockstar";
+        var localByTitle = snapshot.Provider is "EA" or "Ubisoft" or "Rockstar"
             ? await LocalInstallationsByTitleAsync(connection, transaction, snapshot, ct)
             : new Dictionary<string, long>();
         foreach (var game in snapshot.Games)
@@ -201,7 +200,7 @@ public sealed partial class LibraryStore
             }
             working = Directory.Exists(game.InstallDirectory) ? game.InstallDirectory! : working;
             // A local installation keeps its own launch (a Battle.net one also needs its folder: its target is the client).
-            var keepLocal = snapshot.Provider is "GOG" or "EA" or "Ubisoft" or "BattleNet" && File.Exists(localTarget)
+            var keepLocal = snapshot.Provider is "GOG" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" && File.Exists(localTarget)
                 && (snapshot.Provider != "BattleNet" || Directory.Exists(working));
             var installed = snapshot.Provider == "BattleNet" ? keepLocal : File.Exists(localTarget) || Directory.Exists(working);
             var launch = keepLocal ? localTarget! : game.LaunchUri;
@@ -236,6 +235,7 @@ public sealed partial class LibraryStore
             await profile.ExecuteNonQueryAsync(ct);
             if (restoreRemoved) await RestoreRemovedImportsCoreAsync(connection, transaction, snapshot.Provider, snapshot.AccountId, ct);
         }
+        await AutoMergeCrossStoreDuplicatesWithinTransactionAsync(connection, transaction, ct);
         await transaction.CommitAsync(ct);
         return new(added, linked, updated, snapshot.Games.Count);
     }
@@ -248,6 +248,7 @@ public sealed partial class LibraryStore
         "EA" => "origin2",
         "Ubisoft" => "uplay",
         "BattleNet" => "battlenet",
+        "Rockstar" => "rockstar",
         _ => null
     };
 
@@ -271,11 +272,34 @@ public sealed partial class LibraryStore
         return await command.ExecuteNonQueryAsync(ct) > 0;
     }
 
-    // Trademark signs are dropped first: compatibility normalization would turn "™" into the letters "TM".
-    internal static string AccountTitleKey(string title) =>
-        new(StripMarks(title).Normalize(System.Text.NormalizationForm.FormKC).Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+    private static readonly System.Text.RegularExpressions.Regex BracketedTrademarkRegex =
+        new(@"\s*[\(\[]\s*(?:tm|r|c)\s*[\)\]]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    internal static string StripMarks(string value) => string.Concat(value.Where(character => character is not ('™' or '®' or '©' or '℠')));
+    // Trademark signs are dropped first: compatibility normalization would turn "™" into the letters "TM".
+    internal static string AccountTitleKey(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return "";
+        var cleaned = StripMarks(title)
+            .Normalize(System.Text.NormalizationForm.FormKC)
+            .Normalize(System.Text.NormalizationForm.FormD);
+        var chars = new List<char>(cleaned.Length);
+        foreach (var ch in cleaned)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark) continue;
+            if (char.IsLetterOrDigit(ch)) chars.Add(char.ToLowerInvariant(ch));
+        }
+        return new string(chars.ToArray());
+    }
+
+    internal static string StripMarks(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        var withoutSymbols = string.Concat(value.Where(character => character is not ('™' or '®' or '©' or '℠')));
+        return BracketedTrademarkRegex.Replace(withoutSymbols, "");
+    }
+
+    internal static bool HasTrademarkMarks(string value) =>
+        !string.IsNullOrEmpty(value) && (value.Any(ch => ch is '™' or '®' or '©' or '℠') || BracketedTrademarkRegex.IsMatch(value));
 
     private static async Task<Dictionary<(string Store, string ExternalId), (long GameId, string ExternalId)>> FindAccountCopiesForInstallationsAsync(
         Microsoft.Data.Sqlite.SqliteConnection connection, Microsoft.Data.Sqlite.SqliteTransaction transaction,

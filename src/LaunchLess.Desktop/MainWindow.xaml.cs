@@ -140,6 +140,7 @@ public partial class MainWindow : Window
         InitializeFriends();
         InitializeGameLaunchPresentation();
         InitializeGameOverlay();
+        InitializeQuickWinHandlers();
         InitializeNotifications();
         _viewModel.MediaPolicy.Changed += MediaPolicy_Changed;
         _viewModel.MediaJobs.JobsChanged += MediaJobs_JobsChanged;
@@ -626,6 +627,7 @@ public partial class MainWindow : Window
             ConsoleReducedMotionToggle.IsChecked = string.Equals(await ReadPrefAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
 
             LaunchAudioReadinessToggle.IsChecked = await ReadBoolPrefAsync(GameLaunchService.AudioReadinessPreference, true);
+            await LoadQuickWinSettingsAsync();
             SetGameOverlaySettings(await ReadBoolPrefAsync(GameOverlayShortcut.EnabledPreference, true),
                 GameOverlayShortcut.Parse(await ReadPrefAsync(GameOverlayShortcut.ShortcutPreference)));
             await LoadNotificationSettingsControlsAsync();
@@ -641,6 +643,7 @@ public partial class MainWindow : Window
             {
                 await ApplyLibraryStartupPreferencesAsync();
                 ApplyDesktopAccessibility();
+                _ = CheckUpdatesOnStartupIfEnabledAsync();
             }
         }
         finally { _loadingSettings = false; }
@@ -1894,6 +1897,7 @@ public partial class MainWindow : Window
             ConsoleAnimateBackgroundToggle.IsChecked = true;
             ConsoleEntryAnimationToggle.IsChecked = true;
             LaunchAudioReadinessToggle.IsChecked = true;
+            await LoadQuickWinSettingsAsync();
             SetGameOverlaySettings(true, GameOverlayShortcut.Default);
             NotifySessionSummaryToggle.IsChecked = true;
             NotifySoundToggle.IsChecked = true;
@@ -2711,15 +2715,6 @@ public partial class MainWindow : Window
         try { Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true })?.Dispose(); }
         catch { _viewModel.SetStatusMessage("No se pudo abrir el panel de claves de RetroAchievements. Abre retroachievements.org e inicia sesión."); }
         e.Handled = true;
-    }
-    private async void ConnectGuildWars2_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            await _viewModel.ConnectGuildWars2Async(GuildWars2ApiKeyInput.Password);
-            GuildWars2ApiKeyInput.Clear();
-        }
-        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
     }
     private async void DisconnectEpic_Click(object sender, RoutedEventArgs e)
     {

@@ -1890,6 +1890,14 @@
                       </Border>
                     </StackPanel>
                     <DockPanel Margin="30,17,30,8" LastChildFill="False">
+                      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{loc:Loc Key=CompletionStatusLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox x:Name="DesktopGameCompletionStatusCombo" Width="170" Height="34"
+                                  ItemsSource="{Binding DataContext.CompletionStatusOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                                  DisplayMemberPath="Label" SelectedValuePath="Id"
+                                  SelectedValue="{Binding DataContext.SelectedGameCompletionStatus, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
+                                  AutomationProperties.Name="{loc:Loc Key=CompletionStatusLabel}" />
+                      </StackPanel>
                       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <ToggleButton IsChecked="{Binding IsFavorite, Mode=OneWay}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}" ToolTip="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" AutomationProperties.Name="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" Width="38" Height="38" Margin="6,0,0,0">
                           <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent" Padding="7"><Path x:Name="FavoriteHeart" Data="{x:Static converters:ControllerIcons.FavoriteGeometry}" Stretch="Uniform" Stroke="{x:Static converters:ControllerIcons.FavoriteBrush}" StrokeThickness="1.7" Fill="Transparent" /></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="FavoriteHeart" Property="Fill" Value="{x:Static converters:ControllerIcons.FavoriteBrush}" /></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
@@ -1904,6 +1912,7 @@
                                 StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="Uniform" />
                         </Button>
                         <Button Content="{loc:Loc Key=T_2eba946b2e1ee4b62a8d}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" />
+                        <Button Content="{loc:Loc Key=SteamGridDbTitle}" Style="{StaticResource SecondaryButton}" Click="OpenSteamGridDb_Click" Margin="6,0,0,0" />
                         <Button Content="{loc:Loc Key=GameSavesLabel}" Style="{StaticResource SecondaryButton}" Click="ManageGameSaves_Click" Margin="6,0,0,0" />
                         <Button x:Name="DeleteUserGameButton"
                                 Content="{loc:Loc Key=DeleteUserGameAction}"
@@ -1942,6 +1951,26 @@
                             <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataRatings, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
 
                           </Grid>
+                        </Expander>
+                        <Expander x:Name="DesktopGameNotesExpander" Header="{loc:Loc Key=GameNotesHeading}" Margin="0,12,0,0">
+                          <StackPanel Margin="3,10,3,3">
+                            <TextBox AcceptsReturn="True" TextWrapping="Wrap"
+                                     MinHeight="110" MaxHeight="260" VerticalScrollBarVisibility="Auto"
+                                     VerticalContentAlignment="Top" Padding="10,8"
+                                     AutomationProperties.Name="{loc:Loc Key=GameNotesHeading}"
+                                     ToolTip="{loc:Loc Key=GameNotesPlaceholder}"
+                                     Loaded="DesktopGameNotesInput_Loaded" Unloaded="DesktopGameNotesInput_Unloaded"
+                                     TextChanged="DesktopGameNotesInput_TextChanged" LostFocus="DesktopGameNotesInput_LostFocus" />
+                            <DockPanel Margin="0,8,0,0">
+                              <Button DockPanel.Dock="Left" Content="{loc:Loc Key=GameNotesAddCheckbox}"
+                                      Style="{StaticResource SecondaryButton}" Padding="10,5" FontSize="12"
+                                      Click="DesktopGameNotesAddCheckbox_Click" />
+                              <TextBlock DockPanel.Dock="Right"
+                                         Foreground="{DynamicResource MutedBrush}" FontSize="11.5"
+                                         VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"
+                                         Loaded="DesktopGameNotesStatus_Loaded" Unloaded="DesktopGameNotesStatus_Unloaded" />
+                            </DockPanel>
+                          </StackPanel>
                         </Expander>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Margin="20,0,0,0" Loaded="DesktopGameSidebar_Loaded" Unloaded="DesktopGameSidebar_Unloaded">
@@ -2031,6 +2060,44 @@
                               <TextBlock Text="{Binding DataContext.SelectedAchievementProgressLabel, RelativeSource={RelativeSource AncestorType=Window}}"
                                          Foreground="{DynamicResource MutedBrush}" FontSize="11.5" Margin="0,5,0,0" />
                             </StackPanel>
+                          </StackPanel>
+                        </Border>
+                        <Border x:Name="DesktopGameHltbCard" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                                BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,18">
+                          <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                              <Button DockPanel.Dock="Right" Content="{loc:Loc Key=HltbRefresh}" Style="{StaticResource SecondaryButton}"
+                                      Padding="9,4" FontSize="11.5" Click="RefreshHltb_Click"
+                                      IsEnabled="{Binding DataContext.CanRefreshSelectedHltb, RelativeSource={RelativeSource AncestorType=Window}}" />
+                              <TextBlock Text="{loc:Loc Key=HltbTitle}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <UniformGrid Columns="3" Visibility="{Binding DataContext.HasSelectedGameHltb, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}">
+                              <StackPanel Margin="0,0,6,0">
+                                <TextBlock Text="{loc:Loc Key=HltbMainLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding DataContext.SelectedGameHltbMainLabel, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0" />
+                              </StackPanel>
+                              <StackPanel Margin="3,0">
+                                <TextBlock Text="{loc:Loc Key=HltbMainExtraLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding DataContext.SelectedGameHltbExtraLabel, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0" />
+                              </StackPanel>
+                              <StackPanel Margin="6,0,0,0">
+                                <TextBlock Text="{loc:Loc Key=HltbCompletionistLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding DataContext.SelectedGameHltbCompletionistLabel, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0" />
+                              </StackPanel>
+                            </UniformGrid>
+                            <TextBlock Text="{Binding DataContext.SelectedGameHltbStatus, RelativeSource={RelativeSource AncestorType=Window}}"
+                                       Foreground="{DynamicResource MutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       AutomationProperties.LiveSetting="Polite">
+                              <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                  <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DataContext.SelectedGameHltbStatus, RelativeSource={RelativeSource AncestorType=Window}}" Value="">
+                                      <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                  </Style.Triggers>
+                                </Style>
+                              </TextBlock.Style>
+                            </TextBlock>
                           </StackPanel>
                         </Border>
                         <TextBlock Text="{loc:Loc Key=DesktopGameMediaHeading}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" />
@@ -3295,6 +3362,45 @@
                       <CheckBox x:Name="LaunchAudioReadinessToggle" Content="{loc:Loc Key=LaunchAudioReadinessTitle}" Margin="0,5,0,0"
                                 Checked="LaunchAudioReadinessToggle_Changed" Unchecked="LaunchAudioReadinessToggle_Changed" />
                       <TextBlock Text="{loc:Loc Key=LaunchAudioReadinessDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="24,4,0,0" />
+                      <Separator Margin="0,14,0,10" />
+                      <TextBlock Text="{loc:Loc Key=AutoCloseClientsTitle}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
+                      <CheckBox x:Name="AutoCloseClientsEnabledToggle" Content="{loc:Loc Key=AutoCloseClientsEnable}" Margin="0,4,0,0"
+                                Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                      <CheckBox x:Name="AutoCloseClientsOnlyIfStartedToggle" Content="{loc:Loc Key=AutoCloseClientsOnlyIfStarted}" Margin="0,6,0,0"
+                                Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                      <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="{loc:Loc Key=AutoCloseClientsDelayLabel}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <ComboBox x:Name="AutoCloseClientsDelayCombo" Width="90" SelectionChanged="AutoCloseClientsDelay_SelectionChanged">
+                          <ComboBoxItem Content="0 s" Tag="0" />
+                          <ComboBoxItem Content="5 s" Tag="5" />
+                          <ComboBoxItem Content="15 s" Tag="15" />
+                          <ComboBoxItem Content="30 s" Tag="30" />
+                          <ComboBoxItem Content="60 s" Tag="60" />
+                        </ComboBox>
+                      </StackPanel>
+                      <TextBlock Text="{loc:Loc Key=AutoCloseClientsStoresLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,10,0,4" />
+                      <WrapPanel>
+                        <CheckBox x:Name="AutoCloseSteamToggle" Content="Steam" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                        <CheckBox x:Name="AutoCloseEpicToggle" Content="Epic Games" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                        <CheckBox x:Name="AutoCloseGogToggle" Content="GOG Galaxy" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                        <CheckBox x:Name="AutoCloseEaToggle" Content="EA app" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                        <CheckBox x:Name="AutoCloseUbisoftToggle" Content="Ubisoft Connect" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                        <CheckBox x:Name="AutoCloseBattleNetToggle" Content="Battle.net" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                        <CheckBox x:Name="AutoCloseRockstarToggle" Content="Rockstar" Margin="0,4,0,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=AppUpdateSectionTitle}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,6" />
+                      <CheckBox x:Name="UpdateCheckOnStartupToggle" Content="{loc:Loc Key=AppUpdateCheckOnStartup}" Margin="0,4,0,0"
+                                Checked="UpdateCheckOnStartupToggle_Changed" Unchecked="UpdateCheckOnStartupToggle_Changed" />
+                      <WrapPanel Margin="0,10,0,0">
+                        <Button x:Name="CheckUpdatesNowButton" Content="{loc:Loc Key=AppUpdateCheckNow}" Style="{StaticResource SecondaryButton}"
+                                Click="CheckUpdatesNow_Click" Margin="0,0,10,0" />
+                      </WrapPanel>
+                      <TextBlock x:Name="AppUpdateStatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                 Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                   </Border>
                   <Button Content="{loc:Loc Key=T_1d321d8f9e8bb466141d}" Click="ResetSettings_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" />
@@ -4013,7 +4119,7 @@
                   <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="7" Padding="16" Margin="0,14,0,0">
                     <StackPanel>
                       <TextBlock Text="RetroAchievements" FontSize="17" FontWeight="SemiBold" />
-                      <TextBlock Text="Conecta tu cuenta para importar el historial reciente. Los tÃ­tulos remotos no se aÃ±aden a la biblioteca ni se marcan como propiedad o instalaciÃ³n."
+                      <TextBlock Text="{loc:Loc Key=RetroAchievementsHint}"
                                  Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12" />
                       <Grid>
                         <Grid.ColumnDefinitions>
@@ -4022,13 +4128,13 @@
                           <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                          <TextBlock Text="Nombre de usuario" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                          <TextBlock Text="{loc:Loc Key=RetroAchievementsUserNameLabel}" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
                           <TextBox x:Name="RetroAchievementsUserNameInput" Height="36" Padding="9,6"
                                    Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextBrush}"
                                    BorderBrush="{DynamicResource LineBrush}" VerticalContentAlignment="Center"
-                                   ToolTip="El nombre que aparece en tu perfil de RetroAchievements, no tu correo."
-                                   AutomationProperties.Name="Nombre de usuario de RetroAchievements" />
-                          <TextBlock Text="Escribe el nombre que aparece en tu perfil, no tu correo electrÃ³nico."
+                                   ToolTip="{loc:Loc Key=RetroAchievementsUserNameTooltip}"
+                                   AutomationProperties.Name="{loc:Loc Key=RetroAchievementsUserNameAria}" />
+                          <TextBlock Text="{loc:Loc Key=RetroAchievementsUserNameHint}"
                                      Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="2">
@@ -4036,32 +4142,32 @@
                           <PasswordBox x:Name="RetroAchievementsApiKeyInput" Height="36" Padding="9,6"
                                        Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextBrush}"
                                        BorderBrush="{DynamicResource LineBrush}" VerticalContentAlignment="Center"
-                                       ToolTip="Pega la Web API key de tu panel de RetroAchievements."
-                                       AutomationProperties.Name="Web API key de RetroAchievements" />
-                          <TextBlock Text="Usa Web API key; el token Connect API es distinto."
+                                       ToolTip="{loc:Loc Key=RetroAchievementsApiKeyTooltip}"
+                                       AutomationProperties.Name="{loc:Loc Key=RetroAchievementsApiKeyAria}" />
+                          <TextBlock Text="{loc:Loc Key=RetroAchievementsApiKeyHint}"
                                      Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
                         </StackPanel>
                       </Grid>
                       <TextBlock Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,12">
-                        <Run Text="ConsÃ­guela en el panel de usuario, secciÃ³n Keys. " />
+                        <Run Text="{loc:Loc Key=RetroAchievementsKeyInstructions}" />
                         <Hyperlink NavigateUri="https://retroachievements.org/settings?tab=applications"
                                    RequestNavigate="OpenRetroAchievementsKeyPage_Click"
                                    Foreground="{DynamicResource AccentBrush}"
-                                   AutomationProperties.Name="Abrir el panel de claves de RetroAchievements">Abrir panel de claves</Hyperlink>
+                                   AutomationProperties.Name="{loc:Loc Key=RetroAchievementsOpenKeysAria}"><Run Text="{loc:Loc Key=RetroAchievementsOpenKeysLink}" /></Hyperlink>
                       </TextBlock>
                       <WrapPanel VerticalAlignment="Bottom">
                         <StackPanel Margin="0,0,12,0">
-                          <TextBlock Text="Modalidad" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                          <TextBlock Text="{loc:Loc Key=RetroAchievementsModeLabel}" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
                           <ComboBox Width="135" Height="36" SelectedValuePath="Tag"
                                     SelectedValue="{Binding RetroAchievementsMode, Mode=TwoWay}"
-                                    ToolTip="Elige el modo cuyo progreso quieres importar."
-                                    AutomationProperties.Name="Modalidad de RetroAchievements">
+                                    ToolTip="{loc:Loc Key=RetroAchievementsModeTooltip}"
+                                    AutomationProperties.Name="{loc:Loc Key=RetroAchievementsModeAria}">
                             <ComboBoxItem Content="Softcore" Tag="Softcore" />
                             <ComboBoxItem Content="Hardcore" Tag="Hardcore" />
                           </ComboBox>
                         </StackPanel>
-                        <Button Content="Conectar" Click="ConnectRetroAchievements_Click" Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom" Margin="0,0,8,0" />
-                        <Button Content="Desconectar" Command="{Binding DisconnectRetroAchievementsCommand}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Bottom" />
+                        <Button Content="{loc:Loc Key=RetroAchievementsConnect}" Click="ConnectRetroAchievements_Click" Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom" Margin="0,0,8,0" />
+                        <Button Content="{loc:Loc Key=RetroAchievementsDisconnect}" Command="{Binding DisconnectRetroAchievementsCommand}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Bottom" />
                       </WrapPanel>
                       <TextBlock Text="{Binding RetroAchievementsStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
                       <ListBox ItemsSource="{Binding AchievementTitleHistory}" SelectedItem="{Binding SelectedAchievementTitleHistoryItem, Mode=TwoWay}"
@@ -4100,7 +4206,7 @@
                           </DataTemplate>
                         </ListBox.ItemTemplate>
                       </ListBox>
-                      <Button Content="Vincular este tÃ­tulo al juego seleccionado" Command="{Binding BindAchievementTitleToSelectedGameCommand}"
+                      <Button Content="{loc:Loc Key=RetroAchievementsBindTitle}" Command="{Binding BindAchievementTitleToSelectedGameCommand}"
                               Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,4,0,8" />
                       <TextBlock Text="{Binding SelectedAchievementTitleStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,8" />
                       <ListBox ItemsSource="{Binding SelectedAchievementTitleAchievements}" MaxHeight="420" Background="Transparent" BorderThickness="0" Padding="0"
@@ -4128,18 +4234,6 @@
                           </DataTemplate>
                         </ListBox.ItemTemplate>
                       </ListBox>
-                    </StackPanel>
-                  </Border>
-                  <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="7" Padding="16" Margin="0,14,0,0">
-                    <StackPanel>
-                      <TextBlock Text="Guild Wars 2" FontSize="17" FontWeight="SemiBold" />
-                      <TextBlock Text="Usa una clave de ArenaNet de solo lectura con los permisos account y progression. La clave se protege en este equipo; el catÃ¡logo se obtiene de la API oficial." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12" />
-                      <WrapPanel VerticalAlignment="Center">
-                        <PasswordBox x:Name="GuildWars2ApiKeyInput" Width="360" Height="36" Padding="9,6" Margin="0,0,8,8" Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource LineBrush}" VerticalContentAlignment="Center" ToolTip="Clave API de ArenaNet" AutomationProperties.Name="Clave API de Guild Wars 2" />
-                        <Button Content="Conectar" Click="ConnectGuildWars2_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" />
-                        <Button Content="Desconectar" Command="{Binding DisconnectGuildWars2Command}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,8" />
-                      </WrapPanel>
-                      <TextBlock Text="{Binding GuildWars2Status}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                   </Border>
                 </StackPanel>

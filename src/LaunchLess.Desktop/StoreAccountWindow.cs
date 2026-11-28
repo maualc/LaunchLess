@@ -32,7 +32,9 @@ public sealed class StoreAccountWindow : Window
     {
         if (!StoreAccountLibraryReader.Supports(provider)) throw new ArgumentException("Proveedor no compatible", nameof(provider));
         _provider = provider;
-        _loginUri = StoreAccountLibraryReader.LoginUri(provider);
+        _loginUri = provider == "BattleNet" && autoImport && !forceSignIn
+            ? BattleNetAccountClient.SessionRefreshUri
+            : StoreAccountLibraryReader.LoginUri(provider);
         var storeName = Services.Storefronts.ConnectionProviderRegistry.Find(provider)?.Name ?? provider;
         _autoImport = autoImport;
         _forceSignIn = forceSignIn;
@@ -149,9 +151,9 @@ public sealed class StoreAccountWindow : Window
             ProgressChanged?.Invoke("BrowserReady");
             if (_autoImport)
             {
-                if (_provider == "Ubisoft")
+                if (_provider is "Ubisoft" or "BattleNet" or "Rockstar")
                 {
-                    // Ubisoft writes fresh loginData to localStorage after connect.ubisoft.com finishes its login/ready flow.
+                    // These stores complete OAuth/cookie handshakes after the initial page finishes navigating.
                     _waitingForLogin = true;
                     _autoRetryTimer.Start();
                 }

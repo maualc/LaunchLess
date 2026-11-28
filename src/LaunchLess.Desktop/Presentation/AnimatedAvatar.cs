@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using LaunchLess.Desktop.Services;
 
 namespace LaunchLess.Desktop.Presentation;
 
@@ -50,7 +51,8 @@ internal static class AnimatedGifDecoder
 
     private static IReadOnlyList<AnimatedFrame>? DecodeCore(string path, int size)
     {
-        var decoder = new GifBitmapDecoder(new Uri(path), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        using var stream = File.OpenRead(path);
+        var decoder = new GifBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreImageCache, BitmapCacheOption.OnLoad);
         if (decoder.Frames.Count < 2) return null;
         // the canvas is what the frames paint (their union): a logical screen bigger than that left a see-through band
         int width = 0, height = 0;
@@ -169,40 +171,111 @@ internal static class AnimatedAvatar
         if (brush is null) return;
         shape.Fill = brush;
         if (!AnimatedGifDecoder.IsGif(path) || AnimatedGifDecoder.Decode(path, size) is not { Count: > 1 } frames) return;
+        var frameIndex = 0;
+        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render, shape.Dispatcher)
+        {
+            Interval = frames[0].Delay
+        };
         Window? hostWindow = null;
-        void Update()
+
+        bool IsDrawable()
         {
             var window = hostWindow ?? Window.GetWindow(shape);
-            var drawable = shape.IsLoaded && shape.IsVisible && animationAllowed()
+            return shape.IsLoaded && shape.IsVisible && animationAllowed()
                 && (window is null || window.IsVisible && window.WindowState != WindowState.Minimized);
-            if (shape.Fill is not ImageBrush current) return;
-            if (drawable)
+        }
+
+        void Update()
+        {
+            if (!ReferenceEquals(shape.Fill, brush))
             {
-                if (!current.HasAnimatedProperties)
-                    current.BeginAnimation(ImageBrush.ImageSourceProperty, Animation(frames));
+                timer.Stop();
+                return;
             }
-            else if (current.HasAnimatedProperties)
+            if (IsDrawable())
             {
-                current.BeginAnimation(ImageBrush.ImageSourceProperty, null);
+                if (!timer.IsEnabled)
+                {
+                    timer.Interval = frames[frameIndex].Delay;
+                    timer.Start();
+                }
+            }
+            else if (timer.IsEnabled)
+            {
+                timer.Stop();
             }
         }
+
+        timer.Tick += (_, _) =>
+        {
+            if (!ReferenceEquals(shape.Fill, brush) || !IsDrawable())
+            {
+                timer.Stop();
+                return;
+            }
+            frameIndex = (frameIndex + 1) % frames.Count;
+            brush.ImageSource = frames[frameIndex].Image;
+            var nextDelay = frames[frameIndex].Delay;
+            if (timer.Interval != nextDelay) timer.Interval = nextDelay;
+        };
+
         void HostStateChanged(object? sender, EventArgs args) => Update();
+        void HostVisibleChanged(object sender, DependencyPropertyChangedEventArgs args) => Update();
+        void AppearanceChanged(object? sender, EventArgs args) => Update();
+
+        var paletteAttached = false;
+
         void Attach()
         {
+            if (!paletteAttached)
+            {
+                AppearancePaletteService.Changed += AppearanceChanged;
+                paletteAttached = true;
+            }
             var window = Window.GetWindow(shape);
             if (ReferenceEquals(hostWindow, window)) return;
-            if (hostWindow is not null) hostWindow.StateChanged -= HostStateChanged;
+            if (hostWindow is not null)
+            {
+                hostWindow.StateChanged -= HostStateChanged;
+                hostWindow.IsVisibleChanged -= HostVisibleChanged;
+            }
             hostWindow = window;
-            if (hostWindow is not null) hostWindow.StateChanged += HostStateChanged;
+            if (hostWindow is not null)
+            {
+                hostWindow.StateChanged += HostStateChanged;
+                hostWindow.IsVisibleChanged += HostVisibleChanged;
+            }
         }
+
         void Detach()
         {
-            if (hostWindow is not null) hostWindow.StateChanged -= HostStateChanged;
+            timer.Stop();
+            if (paletteAttached)
+            {
+                AppearancePaletteService.Changed -= AppearanceChanged;
+                paletteAttached = false;
+            }
+            if (hostWindow is not null)
+            {
+                hostWindow.StateChanged -= HostStateChanged;
+                hostWindow.IsVisibleChanged -= HostVisibleChanged;
+            }
             hostWindow = null;
         }
-        shape.Loaded += (_, _) => { Attach(); Update(); };
-        shape.Unloaded += (_, _) => { Detach(); if (shape.Fill is ImageBrush current) current.BeginAnimation(ImageBrush.ImageSourceProperty, null); };
-        shape.IsVisibleChanged += (_, _) => Update();
-        if (shape.IsLoaded) { Attach(); Update(); }
+
+        void RefreshLifecycle()
+        {
+            if (shape.IsLoaded) Attach();
+            Update();
+        }
+
+        shape.Loaded += (_, _) =>
+        {
+            RefreshLifecycle();
+            _ = shape.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(RefreshLifecycle));
+        };
+        shape.Unloaded += (_, _) => Detach();
+        shape.IsVisibleChanged += (_, _) => RefreshLifecycle();
+        if (shape.IsLoaded) RefreshLifecycle();
     }
 }

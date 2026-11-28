@@ -577,8 +577,7 @@ internal static partial class Program
         var snapshot = new EpicLibrarySnapshot(session.AccountId,[item],[owned],new([],true),0,0);
         await library.Store.ApplyEpicSnapshotAsync(snapshot);
         var imported = await library.Store.GetGamesAsync("", "all", "Todas las colecciones");
-        Check(imported.Count == 2, "Las copias de tiendas distintas se conservan separadas hasta agruparlas");
-        await library.Store.MergeGamesAsync(1, imported.Single(g => g.Copies.Any(c => c.Store == "Epic")).Id);
+        Check(imported.Count == 1 && imported.Single().Copies.Count == 2, "Las copias con el mismo título entre tiendas distintas se agrupan automáticamente");
         await library.Store.ApplyEpicEnrichmentAsync(session.AccountId,new Dictionary<string,long>{{"app",900}},[]);
         var game = (await library.Store.GetGamesAsync("","all","Todas las colecciones")).Single();
         Check(game.PlaytimeSeconds == 1200, "Suma contadores Steam y Epic");

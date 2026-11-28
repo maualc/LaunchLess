@@ -471,7 +471,15 @@ internal sealed partial class StartupProfileWindow : Window
         {
             if (LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
-                using var input = File.OpenRead(LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile));
+                var path = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile);
+                if (AnimatedGifDecoder.IsGif(path))
+                {
+                    var animated = new Ellipse { Width = size, Height = size };
+                    AnimatedAvatar.Fill(animated, path, (int)Math.Ceiling(size * 2.4),
+                        () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
+                    if (animated.Fill is not null) return animated;
+                }
+                using var input = File.OpenRead(path);
                 var bitmap = new BitmapImage(); bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad; bitmap.DecodePixelWidth = (int)(size * 2.4); bitmap.StreamSource = input; bitmap.EndInit(); bitmap.Freeze();
                 return new Ellipse { Width = size, Height = size, Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill } };
             }

@@ -127,12 +127,15 @@ internal sealed partial class StartupProfileWindow
             chosenAvatar = button;
             if (button is not null) { ApplySingleBorderStyle(button, "AccentBrush"); button.BorderThickness = new Thickness(2); }
         }
-        void ShowPicture(ImageSource source, string? gif = null) => avatarFrame.Child = new Ellipse
+        void ShowPicture(ImageSource source, string? gif = null)
         {
-            Width = EditorAvatarSize, Height = EditorAvatarSize,
-            Fill = (gif is null ? null : AnimatedAvatar.CreateBrush(gif, 128, animate: true))
-                ?? new ImageBrush(source) { Stretch = Stretch.UniformToFill }
-        };
+            var preview = new Ellipse { Width = EditorAvatarSize, Height = EditorAvatarSize };
+            if (gif is not null)
+                AnimatedAvatar.Fill(preview, gif, 256, () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
+            if (preview.Fill is null)
+                preview.Fill = new ImageBrush(source) { Stretch = Stretch.UniformToFill };
+            avatarFrame.Child = preview;
+        }
 
         var choose = Button(LocalizationService.TranslateKey("ProfileEditorChoosePicture"), "SecondaryButton");
         choose.HorizontalAlignment = HorizontalAlignment.Left;
@@ -304,7 +307,7 @@ internal sealed partial class StartupProfileWindow
                 source = new LibraryStore(database, directory);
             }
 
-            var steamId = await source.GetPreferenceAsync("steam.id", avatarToken);
+            var steamId = await new SteamCredentialStore(source).GetConnectedSteamIdAsync(avatarToken);
             var cached = await Task.Run(() => SteamInstallationScanner.AccountAvatarCache(steamId), avatarToken);
             avatarToken.ThrowIfCancellationRequested();
             var local = DecodeAvatarOption(cached);
@@ -312,9 +315,82 @@ internal sealed partial class StartupProfileWindow
             var images = (await new MediaPolicyService(source).LoadAsync(avatarToken)).Images;
             avatarToken.ThrowIfCancellationRequested();
             var allowDownloads = images.NetworkMode != MediaNetworkMode.Off && images.AllowPersistentDownloads;
-            if (local is not null)
-                AddOnlineAvatar(accountLabel, null, () => Task.FromResult<(string?, string?)>((cached, null)),
-                    new ImageBrush(local) { Stretch = Stretch.UniformToFill }, account: true);
+
+            Button? steamAccountButton = null;
+            Ellipse? steamAccountFace = null;
+            string? steamAccountStill = cached;
+            string? steamAccountGif = null;
+            string steamAccountTitle = accountLabel;
+            Task? steamAccountUpgradeTask = null;
+
+            void EnsureSteamAccountTile(BitmapSource? previewBitmap, string? gifPath, string title)
+            {
+                steamAccountTitle = title;
+                if (steamAccountButton is null)
+                {
+                    steamAccountButton = CreateAvatarOption(title, out steamAccountFace);
+                    builtIns.Children.Insert(0, steamAccountButton);
+                    var button = steamAccountButton;
+                    button.Click += async (_, _) =>
+                    {
+                        if (_busy) return;
+                        var request = ++avatarRequest;
+                        avatarLoading = true;
+                        if (steamAccountGif is null && steamAccountUpgradeTask is { IsCompleted: false } pending)
+                        {
+                            pictureStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsDownloading");
+                            try { await pending; }
+                            catch (OperationCanceledException) when (avatarToken.IsCancellationRequested) { }
+                        }
+                        try
+                        {
+                            if (avatarToken.IsCancellationRequested || request != avatarRequest) return;
+                            var bitmap = DecodeAvatarOption(steamAccountStill) ?? DecodeAvatarOption(steamAccountGif);
+                            if (bitmap is null)
+                            {
+                                pictureStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsFailed");
+                                return;
+                            }
+                            picture = bitmap;
+                            animatedPicture = steamAccountGif is null ? null : ControllerWindow.AnimatedAvatarFile(steamAccountGif);
+                            ShowPicture(bitmap, animatedPicture);
+                            MarkAvatar(button);
+                            pictureStatus.Text = steamAccountTitle;
+                        }
+                        finally { if (request == avatarRequest) avatarLoading = false; }
+                    };
+                }
+                else
+                {
+                    steamAccountButton.ToolTip = title;
+                    AutomationProperties.SetName(steamAccountButton, title);
+                }
+
+                if (gifPath is not null)
+                {
+                    AnimatedAvatar.Fill(steamAccountFace!, gifPath, 128, () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
+                    if (steamAccountFace!.Fill is null && previewBitmap is not null)
+                        steamAccountFace.Fill = new ImageBrush(previewBitmap) { Stretch = Stretch.UniformToFill };
+                }
+                else if (previewBitmap is not null)
+                {
+                    steamAccountFace!.Fill = new ImageBrush(previewBitmap) { Stretch = Stretch.UniformToFill };
+                }
+
+                if (ReferenceEquals(chosenAvatar, steamAccountButton) && gifPath is not null)
+                {
+                    var upgradedBitmap = previewBitmap ?? DecodeAvatarOption(gifPath) ?? picture;
+                    if (upgradedBitmap is not null)
+                    {
+                        picture = upgradedBitmap;
+                        animatedPicture = gifPath;
+                        ShowPicture(upgradedBitmap, animatedPicture);
+                        pictureStatus.Text = title;
+                    }
+                }
+            }
+
+            if (local is not null) EnsureSteamAccountTile(local, null, accountLabel);
             if (!allowDownloads)
             {
                 if (avatarRequest == 0 && pictureStatus.Text.Length == 0)
@@ -340,10 +416,17 @@ internal sealed partial class StartupProfileWindow
             async Task LoadSteamAccountAsync()
             {
                 if (string.IsNullOrEmpty(steamId)) return;
-                if (await steam.GetEquippedAsync(steamId, LocalizationService.SteamLanguage, avatarToken) is { AnimatedAvatar: { } item }
-                    && !avatarToken.IsCancellationRequested)
-                    AddOnlineAvatar($"{accountLabel} · {item.Title}", () => steam.DownloadAsync(item, false, avatarToken),
-                        () => DownloadSteamAsync(item), account: true);
+                if (await steam.GetEquippedAsync(steamId, LocalizationService.SteamLanguage, avatarToken) is not { AnimatedAvatar: { } item }
+                    || avatarToken.IsCancellationRequested) return;
+                var gif = item.GifFile is not null ? await steam.DownloadAsync(item, animated: true, avatarToken) : null;
+                var still = await steam.DownloadAsync(item, animated: false, avatarToken);
+                if (avatarToken.IsCancellationRequested) return;
+                var moving = gif is null ? null : ControllerWindow.AnimatedAvatarFile(gif);
+                if (moving is null && still is null) return;
+                steamAccountStill = still ?? steamAccountStill ?? moving;
+                steamAccountGif = moving;
+                var previewBitmap = DecodeAvatarOption(still) ?? DecodeAvatarOption(moving) ?? local;
+                EnsureSteamAccountTile(previewBitmap, moving, $"{accountLabel} · {item.Title}");
             }
 
             async Task LoadSteamLibraryAsync()
@@ -360,7 +443,8 @@ internal sealed partial class StartupProfileWindow
                     AddOnlineAvatar(item.Title, () => steam.DownloadAsync(item, false, avatarToken), () => DownloadSteamAsync(item));
             }
 
-            await Task.WhenAll(LoadSteamAccountAsync(), LoadSteamLibraryAsync());
+            steamAccountUpgradeTask = LoadSteamAccountAsync();
+            await Task.WhenAll(steamAccountUpgradeTask, LoadSteamLibraryAsync());
         }
 
         builtIns.LayoutUpdated += (_, _) => { if (thumbnailLayoutPending) LoadAvatarThumbnails(); };

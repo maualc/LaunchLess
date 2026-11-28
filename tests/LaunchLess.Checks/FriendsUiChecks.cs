@@ -287,7 +287,7 @@ internal static partial class Program
         {
             var redirect = typeof(FriendsSignInWindow).GetMethod("AuthorizationRedirected", BindingFlags.Instance | BindingFlags.NonPublic)!;
             var callback = new Uri("https://example.invalid/return");
-            foreach (var provider in new[] { FriendProviders.Xbox, FriendProviders.PlayStation, FriendProviders.Rockstar })
+            foreach (var provider in new[] { FriendProviders.Xbox, FriendProviders.PlayStation })
             {
                 foreach (var authorized in new[] { false, true })
                 {
@@ -308,6 +308,10 @@ internal static partial class Program
                     Check(!Directory.Exists(browser.ProfilePath), $"{action} el acceso de {provider} borra su perfil web temporal");
                 }
             }
+            var actionConverter = new LaunchLess.Desktop.Presentation.FriendsConnectionActionConverter();
+            Check(Equals(actionConverter.Convert([FriendProviders.Rockstar, FriendListState.NotConnected], typeof(Visibility), "library", System.Globalization.CultureInfo.InvariantCulture), Visibility.Visible)
+                && Equals(actionConverter.Convert([FriendProviders.Rockstar, FriendListState.NotConnected], typeof(Visibility), "connect", System.Globalization.CultureInfo.InvariantCulture), Visibility.Collapsed),
+                "Rockstar usa la conexión persistente de Conexiones en Ajustes de Amigos");
         }
         finally { AppDataPaths.ProfileDataRoot = originalRoot; }
     }

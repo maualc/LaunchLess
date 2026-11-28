@@ -17,7 +17,6 @@ public partial class MainWindow
         "EA" => _viewModel.IsEaConnected,
         "Ubisoft" => _viewModel.IsUbisoftConnected,
         "RetroAchievements" => _viewModel.IsRetroAchievementsConnected,
-        "GuildWars2" => _viewModel.IsGuildWars2Connected,
         _ => false
     };
 
@@ -46,7 +45,7 @@ public partial class MainWindow
                     await _viewModel.ImportAccountLibraryAsync(snapshot, ct, throwOnFailure: true, restoreRemoved: false);
                     count = snapshot.Games.Count;
                     break;
-                case "EA" or "Ubisoft" or "BattleNet":
+                case "EA" or "Ubisoft" or "BattleNet" or "Rockstar":
                     var libraryAccount = await _store.GetStorefrontAccountAsync(provider, ct)
                         ?? throw new ProviderConnectionRequiredException($"Vuelve a conectar {provider} para actualizar la biblioteca.");
                     var library = await reader.ReadAccountLibraryAsync(provider, libraryAccount.AccountId, ct);
@@ -61,7 +60,7 @@ public partial class MainWindow
             card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", count);
             return count;
         }
-        catch (Exception error) when (provider is "GOG" or "EA" or "Ubisoft" or "BattleNet" && SyncFailureClassifier.Classify(error) == SyncFailureCategory.Authentication)
+        catch (Exception error) when (provider is "GOG" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" && SyncFailureClassifier.Classify(error) == SyncFailureCategory.Authentication)
         {
             await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, CancellationToken.None);
             await _viewModel.RefreshConnectionCardsAsync(CancellationToken.None);

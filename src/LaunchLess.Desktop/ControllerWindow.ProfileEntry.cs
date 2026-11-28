@@ -301,7 +301,7 @@ public sealed partial class ControllerWindow
         // and the animated avatar the account wears on its profile replaces it when there is one and downloads are allowed
         _ = Safe(async () =>
         {
-            var steamId = await _store.GetPreferenceAsync("steam.id");
+            var steamId = await new SteamCredentialStore(_store).GetConnectedSteamIdAsync();
             if (string.IsNullOrEmpty(steamId)) return;
             var cached = await Task.Run(() => SteamInstallationScanner.AccountAvatarCache(steamId));
             Button? button = null;
@@ -455,7 +455,7 @@ public sealed partial class ControllerWindow
         {
             onlineStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsDownloading");
             var still = await catalog.DownloadAsync(item, animated: false);
-            var gif = item.Animated && item.SmallImage is { } small && small.EndsWith(".gif", StringComparison.Ordinal)
+            var gif = item.Animated && item.GifFile is not null
                 ? await catalog.DownloadAsync(item, animated: true) : null;
             var picture = still ?? gif;
             if (picture is null) { onlineStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsFailed"); return; }

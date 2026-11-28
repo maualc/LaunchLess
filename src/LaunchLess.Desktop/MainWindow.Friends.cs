@@ -36,7 +36,7 @@ public partial class MainWindow
         var credentials = new FriendCredentialStore(_store);
         _xboxFriends = new XboxFriendSource(credentials, FriendsHttp);
         _playStationFriends = new PlayStationFriendSource(credentials, FriendsHttp);
-        _rockstarFriends = new RockstarFriendSource(credentials, FriendsHttp);
+        _rockstarFriends = new RockstarFriendSource(credentials, FriendsHttp, ReadRockstarConnectionsBearerTokenAsync);
         _viewModel.Friends.AddSource(new GogFriendSource(ReadGogFriendsAccessAsync, FriendsHttp));
         _viewModel.Friends.AddSource(new EaFriendSource(ReadEaFriendsAccessAsync, FriendsHttp));
         _viewModel.Friends.AddSource(new UbisoftFriendSource(ReadUbisoftFriendsSessionAsync, FriendsHttp));
@@ -82,14 +82,90 @@ public partial class MainWindow
         return await RunOnUiAsync(() => CreateSavedStoreSessionReader().ReadGogWebAccessAsync(account.AccountId, ct, profile));
     }
 
+    private readonly SemaphoreSlim _eaWebAccessGate = new(1, 1);
+    private EaWebAccess? _eaWebAccessCache;
+
+    internal void InvalidateEaWebAccessCache() => _eaWebAccessCache = null;
+
     private async Task<EaWebAccess?> ReadEaFriendsAccessAsync(CancellationToken ct)
     {
-        if (await _store.GetStorefrontAccountAsync("EA", ct) is not { } account) return null;
+        if (await _store.GetStorefrontAccountAsync("EA", ct) is not { } account)
+        {
+            _eaWebAccessCache = null;
+            return null;
+        }
         if (_viewModel.AccountLibraryNeedsReconnect("EA")
             || await _store.GetPreferenceAsync(Infrastructure.LibraryStore.AccountLibraryReconnectKey("EA"), ct) == "true")
             throw new ProviderConnectionRequiredException("Vuelve a conectar EA.");
         if (_connectingAccount) throw new InvalidOperationException("Conexión en curso.");
-        return await RunOnUiAsync(() => CreateSavedStoreSessionReader().ReadEaWebAccessAsync(account.AccountId, ct));
+
+        await _eaWebAccessGate.WaitAsync(ct);
+        try
+        {
+            if (_eaWebAccessCache is { } cached
+                && string.Equals(cached.AccountId, account.AccountId, StringComparison.OrdinalIgnoreCase)
+                && cached.ExpiresAtUtc > DateTimeOffset.UtcNow.AddMinutes(2))
+                return cached;
+
+            var fresh = await RunOnUiAsync(() => CreateSavedStoreSessionReader().ReadEaWebAccessAsync(account.AccountId, ct));
+            _eaWebAccessCache = fresh;
+            return fresh;
+        }
+        finally
+        {
+            _eaWebAccessGate.Release();
+        }
+    }
+
+    private readonly SemaphoreSlim _rockstarBearerGate = new(1, 1);
+    private string? _rockstarBearerCache;
+    private DateTimeOffset _rockstarBearerExpiresAtUtc;
+
+    internal void InvalidateRockstarBearerCache()
+    {
+        _rockstarBearerCache = null;
+        _rockstarBearerExpiresAtUtc = default;
+    }
+
+    private async Task<string?> ReadRockstarConnectionsBearerTokenAsync(bool forceRefresh, CancellationToken ct)
+    {
+        var hasConnection = await _store.GetStorefrontAccountAsync("Rockstar", ct) is not null;
+        if (hasConnection && (_viewModel.AccountLibraryNeedsReconnect("Rockstar")
+            || await _store.GetPreferenceAsync(Infrastructure.LibraryStore.AccountLibraryReconnectKey("Rockstar"), ct) == "true"))
+            throw new ProviderConnectionRequiredException("Vuelve a conectar Rockstar Games.");
+        if (_connectingAccount) throw new InvalidOperationException("Conexión en curso.");
+
+        var webProfilesRoot = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!, "WebProfiles");
+        var profilePath = Services.Storefronts.StorefrontSessionManager.ProfilePath("Rockstar", "library-sign-in", webProfilesRoot);
+        if (!hasConnection && !Directory.Exists(profilePath))
+        {
+            InvalidateRockstarBearerCache();
+            return null;
+        }
+
+        await _rockstarBearerGate.WaitAsync(ct);
+        try
+        {
+            if (!forceRefresh && _rockstarBearerCache is not null && _rockstarBearerExpiresAtUtc > DateTimeOffset.UtcNow.AddMinutes(1))
+                return _rockstarBearerCache;
+
+            var fresh = await RunOnUiAsync(() => CreateSavedStoreSessionReader().ReadRockstarBearerTokenAsync(ct, forceRefresh));
+            if (string.IsNullOrWhiteSpace(fresh))
+            {
+                InvalidateRockstarBearerCache();
+                if (hasConnection) throw new ProviderConnectionRequiredException("Vuelve a conectar Rockstar Games.");
+                return null;
+            }
+
+            var (_, _, exp) = RockstarFriendSource.ParseJwtMetadata(fresh);
+            _rockstarBearerCache = fresh;
+            _rockstarBearerExpiresAtUtc = exp ?? DateTimeOffset.UtcNow.AddMinutes(5);
+            return fresh;
+        }
+        finally
+        {
+            _rockstarBearerGate.Release();
+        }
     }
 
     private async Task<Services.AccountLibraries.UbisoftWebSession?> ReadUbisoftFriendsSessionAsync(CancellationToken ct)

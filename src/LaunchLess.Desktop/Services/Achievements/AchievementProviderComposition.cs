@@ -11,14 +11,12 @@ public sealed record AchievementProviderComposition(
     AchievementSyncService SyncService,
     AchievementProviderRegistry Registry,
     RetroAchievementsAchievementProvider RetroAchievements,
-    GuildWars2AchievementProvider GuildWars2,
     IAchievementReadService ReadService);
 
 /// <summary>Single composition point for built-in achievement adapters.</summary>
 public static class AchievementProviderCompositionRoot
 {
     private static readonly HttpClient RetroAchievementsHttp = new();
-    private static readonly HttpClient GuildWars2Http = new();
     private static readonly HttpClient StoreAchievementsHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     public static AchievementProviderComposition Create(LibraryStore store, SteamIntegrationService steam,
@@ -32,8 +30,6 @@ public static class AchievementProviderCompositionRoot
         var retroCredentials = new RetroAchievementsCredentialStore(store);
         var retroAchievements = new RetroAchievementsAchievementProvider(
             new RetroAchievementsApiClient(RetroAchievementsHttp), retroCredentials, store);
-        var guildWars2 = new GuildWars2AchievementProvider(new GuildWars2ApiClient(GuildWars2Http),
-            new GuildWars2CredentialStore(store), store);
         var legacyList = new List<IAchievementProvider>
         {
             new SteamAchievementProvider(steam, steamCredentials, steamWebSessions,
@@ -50,11 +46,10 @@ public static class AchievementProviderCompositionRoot
         IAchievementTargetProvider[] targetProviders =
         [
             .. legacyList.Select(provider => (IAchievementTargetProvider)new LegacyAchievementTargetAdapter(provider)),
-            retroAchievements,
-            guildWars2
+            retroAchievements
         ];
         var syncService = new AchievementSyncService(store, legacyList, iconCache, targetProviders);
-        return new(syncService, syncService.Registry, retroAchievements, guildWars2,
+        return new(syncService, syncService.Registry, retroAchievements,
             new LibraryAchievementReadService(store));
     }
 }

@@ -369,7 +369,9 @@ internal sealed class GameOverlayController : IDisposable
             playStation,
             _audioMixer,
             ct => _launcher.RequestNormalCloseGameAsync(launch.LaunchId, ct),
-            () => _launcher.ForceCloseGame(launch.LaunchId));
+            () => _launcher.ForceCloseGame(launch.LaunchId),
+            _viewModel.LoadGameNoteAsync,
+            _viewModel.SaveGameNoteDirectAsync);
         _overlay = overlay;
         _visibility.Reset();
         _chord.Reset();

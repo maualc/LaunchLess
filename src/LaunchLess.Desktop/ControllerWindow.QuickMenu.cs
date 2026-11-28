@@ -160,7 +160,7 @@ public sealed partial class ControllerWindow
             {
                 var avatar = new Grid { Width = 32, Height = 32 };
                 ProfileAvatarIcon.SetImage(avatar, null);
-                _ = ProfileAvatarIcon.RefreshAsync(avatar, _store);
+                _ = ProfileAvatarIcon.RefreshAsync(avatar, _store, () => !_reducedMotion && !SystemParameters.HighContrast);
                 iconContent = avatar;
             }
             else
@@ -770,7 +770,7 @@ public sealed partial class ControllerWindow
                 if (AnimatedGifDecoder.IsGif(path))
                 {
                     var animated = new Ellipse { Width = size, Height = size, SnapsToDevicePixels = true };
-                    AnimatedAvatar.Fill(animated, path, 256, () => MotionEnabled);
+                    AnimatedAvatar.Fill(animated, path, 256, () => !_reducedMotion && !SystemParameters.HighContrast);
                     if (animated.Fill is not null) return animated;
                 }
                 var bitmap = PreparedImageCache.Get(path, 256);

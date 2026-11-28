@@ -232,6 +232,7 @@ public sealed partial class LibraryStore
             INSERT INTO ProviderSyncRuns(Id,AccountId,CompletedAtUtc,ItemsCount) VALUES($run,$account,$now,$count);
             UPDATE ProviderAccounts SET LastSuccessfulSyncUtc=$now WHERE Id=$account;
             """, ("$run", runId), ("$account", accountId), ("$now", now), ("$count", snapshot.AllItems.Count))) await complete.ExecuteNonQueryAsync(ct);
+        await AutoMergeCrossStoreDuplicatesWithinTransactionAsync(connection, transaction, ct);
         ct.ThrowIfCancellationRequested();
         transaction.Commit();
         return new EpicSyncReport(snapshot.AllItems.Count, added, updated, linked, snapshot.Games.Count(g => installedByApp.ContainsKey(g.Item.AppName)), excluded, snapshot.Pending, snapshot.Installed.IsComplete);

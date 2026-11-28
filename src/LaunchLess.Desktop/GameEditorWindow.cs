@@ -24,6 +24,7 @@ public sealed class GameEditorWindow : Window
     private readonly MediaWorkQueue? _mediaJobs;
     private readonly TextBox _title = Input(), _platform = Input(), _tags = Input(), _newCollection = Input();
     private readonly CheckBox _favorite = new() { Content = LocalizationService.Translate("Favorito") }, _hidden = new() { Content = LocalizationService.Translate("Oculto") };
+    private readonly ComboBox _completionStatus = new() { Width = 240, HorizontalAlignment = HorizontalAlignment.Left, DisplayMemberPath = "Label", SelectedValuePath = "Id" };
     private readonly List<(SidebarCollection Collection, CheckBox Toggle)> _collections = [];
     private readonly List<(GameCopy Copy, TextBox Path, TextBox Arguments, TextBox Directory, TextBox Rom)> _routes = [];
     private readonly Dictionary<GameMetadataField, TextBox> _fields = [];
@@ -118,7 +119,11 @@ public sealed class GameEditorWindow : Window
         if (_routes.Count == 0) general.Children.Add(Label("Las rutas y las identidades de tienda se gestionan desde su cliente."));
         tabs.Items.Add(Tab("Información y rutas", general)); tabs.Items.Add(Tab("Metadatos e imágenes", _metadataPanel)); tabs.Items.Add(Tab("Organización y copias", _organization));
         _favorite.IsChecked = game.IsFavorite; _hidden.IsChecked = game.IsHidden;
+        _completionStatus.ItemsSource = GameCompletionStatus.AllIds
+            .Select(id => new LocalizedOption(id, GameCompletionStatus.TranslateLabel(id))).ToArray();
+        _completionStatus.SelectedValue = GameCompletionStatus.Normalize(game.CompletionStatus);
         _organization.Children.Add(_favorite); _organization.Children.Add(_hidden);
+        Field(_organization, LocalizationService.TranslateKey("CompletionStatusLabel"), _completionStatus);
         _organization.Children.Add(Label("Categorías"));
         Loaded += async (_, _) =>
         {
@@ -300,6 +305,16 @@ public sealed class GameEditorWindow : Window
             new MetadataManagerWindow(_store, _metadata, _game.Id, singleGame: true) { Owner = this }.ShowDialog();
             _images.Clear(); await LoadMetadataAsync();
         }));
+        _metadataPanel.Children.Add(ActionButton(LocalizationService.TranslateKey("SteamGridDbBrowseAction"), async () =>
+        {
+            var sgdbWindow = new SteamGridDbArtworkWindow(_store, _game, _metadata) { Owner = this };
+            sgdbWindow.ShowDialog();
+            if (sgdbWindow.AppliedAnyArtwork)
+            {
+                _images.Clear();
+                await LoadMetadataAsync();
+            }
+        }));
     }
     private static string MediaKindLabel(GameMediaKind kind) => kind switch
     {
@@ -366,8 +381,9 @@ public sealed class GameEditorWindow : Window
                 .Select(row => new LocalCopyUpdate(row.Copy.Id, row.Path.Text.Trim(), row.Arguments.Text, row.Directory.Text.Trim(), row.Rom.Text.Trim())).ToArray();
             var platform = _platform.Text.Trim();
             if (string.Equals(platform, LocalizationService.Translate("Emulación"), StringComparison.OrdinalIgnoreCase)) platform = "Emulación";
+            var completionStatus = _completionStatus.SelectedValue as string ?? GameCompletionStatus.None;
             var update = new GameDetailsUpdate(_game.Id, _title.Text, platform, _tags.Text, _favorite.IsChecked == true, _hidden.IsChecked == true,
-                _collections.Where(row => row.Toggle.IsChecked == true).Select(row => row.Collection.Id).ToArray(), string.IsNullOrWhiteSpace(_newCollection.Text) ? [] : [_newCollection.Text], routes);
+                _collections.Where(row => row.Toggle.IsChecked == true).Select(row => row.Collection.Id).ToArray(), string.IsNullOrWhiteSpace(_newCollection.Text) ? [] : [_newCollection.Text], routes, completionStatus);
             await using (await _gate.EnterAsync()) await _store.SaveGameDetailsAsync(update);
             var savedGame = (await _store.GetGamesAsync("", _hidden.IsChecked == true ? "hidden" : "all", LibraryStore.AllCollectionsId)).First(game => game.Id == _game.Id);
             foreach (var (copy, selector) in _controllerSupport)

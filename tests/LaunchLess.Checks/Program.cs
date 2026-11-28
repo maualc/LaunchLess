@@ -17,6 +17,7 @@ internal static partial class Program
     {
         // runs of the checks must not write into the real trailer log
         LaunchLess.Desktop.Services.Media.TrailerPreviewLog.DirectoryOverride = Path.Combine(Path.GetTempPath(), "LaunchLess-check-logs");
+        if (args.Contains("--quick-wins")) return RunDesktopSettingsChecks(RunQuickWinsChecksAsync, "quick wins");
         if (args.Contains("--offer-artwork"))
         {
             try { RunOfferArtworkChecks(); Console.WriteLine($"PASS: {_checks} offer artwork checks."); return 0; }

@@ -44,7 +44,7 @@ public sealed partial class MainViewModel
     }
 
     // The stores whose library is read with the web session of their sign-in page, besides GOG.
-    public static readonly string[] WebSessionLibraryProviders = ["EA", "Ubisoft", "BattleNet"];
+    public static readonly string[] WebSessionLibraryProviders = ["EA", "Ubisoft", "BattleNet", "Rockstar"];
     private readonly Dictionary<string, bool> _webLibraryVerified = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _webLibraryNeedsReconnect = new(StringComparer.Ordinal);
 

@@ -55,7 +55,7 @@ public sealed partial class LibraryStore
     private static string[] ConnectionPreferenceKeys(string provider) => provider == "Steam"
         ? ["steam.webSession.protected.v1", "steam.libraryAuth.method", "steam.libraryAuth.needsReconnect", "steam.apiKey.protected", "steam.id", "achievement.profile.Steam"]
         : provider == "GOG" ? ["achievement.profile.GOG", "gog.libraryAuth.needsReconnect"]
-        : provider is "EA" or "Ubisoft" or "BattleNet" ? [AccountLibraryReconnectKey(provider)]
+        : provider is "EA" or "Ubisoft" or "BattleNet" or "Rockstar" ? [AccountLibraryReconnectKey(provider)]
         : [$"achievement.profile.{provider}"];
 
     public async Task<(string AccountId, string Name)?> GetStorefrontAccountAsync(string provider, CancellationToken ct = default)
@@ -78,10 +78,10 @@ public sealed partial class LibraryStore
 
     public static string AccountLibraryReconnectKey(string provider) => $"{provider.ToLowerInvariant()}.libraryAuth.needsReconnect";
 
-    /// <summary>Stops using the account of a web-session library (EA, Ubisoft, Battle.net). Its games stay in the library.</summary>
+    /// <summary>Stops using the account of a web-session library (EA, Ubisoft, Battle.net, Rockstar). Its games stay in the library.</summary>
     public async Task DisconnectAccountLibraryAsync(string provider, CancellationToken ct = default)
     {
-        if (provider is not ("EA" or "Ubisoft" or "BattleNet")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
+        if (provider is not ("EA" or "Ubisoft" or "BattleNet" or "Rockstar")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
         await using var connection = await OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider; DELETE FROM Preferences WHERE Key=$key;";

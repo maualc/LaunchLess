@@ -500,7 +500,7 @@ internal static partial class Program
                 && overlay.ControllerTopRightCard.Visibility == Visibility.Visible
                 && overlay.DesktopHeader.Visibility == Visibility.Collapsed
                 && overlay.CategoryDock.Visibility == Visibility.Collapsed
-                && overlay.ControllerRailCount == 9
+                && overlay.ControllerRailCount == 10
                 && overlay.ControllerGuideText.Text == "PS",
                 "Controller overlay hides desktop chrome and renders the vertically centered left icon rail and top-right PlayStation status card");
 

@@ -128,7 +128,7 @@ public sealed partial class ControllerWindow
 
     // ---- achievements ----
 
-    private void AddGameAchievementsBand(StackPanel page, Game game)
+    private void AddGameAchievementsBand(StackPanel page, Game game, GameCopy? initialCopy = null)
     {
         if (!game.SourceCopies.Any(copy => Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(copy.Store))) return;
         var heading = GameBandHeading("Logros");
@@ -137,25 +137,38 @@ public sealed partial class ControllerWindow
         section.HorizontalAlignment = HorizontalAlignment.Left;
         section.MaxWidth = 820;
         section.Visibility = Visibility.Collapsed;
-        var summary = CreateAchievementSummary(game, false, showAchievements =>
+        var container = new StackPanel();
+        container.Children.Add(heading);
+        section.Child = container;
+
+        void ApplyCopy(GameCopy? forcedCopy)
         {
-            var hadFocus = !showAchievements && section.IsKeyboardFocusWithin;
-            section.Visibility = showAchievements ? Visibility.Visible : Visibility.Collapsed;
-            if (hadFocus && _gameBands.IndexOf(band) is > 0 and var index
-                && _gameBands.Take(index).Reverse().Select(previous => (Band: previous, Item: previous.Items.FirstOrDefault(IsUsableGameItem)))
-                    .FirstOrDefault(candidate => candidate.Item is not null) is { Item: { } rescue } target)
-                FocusGameItem(target.Band, rescue);
-        });
-        summary.Margin = new Thickness(0, 8, 0, 0);
-        if (summary.Children.OfType<Button>().FirstOrDefault() is { } card)
-        {
-            card.SetResourceReference(StyleProperty, "ConsoleKeyboardKey");
-            card.Padding = new Thickness(16, 12, 16, 12);
-            card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            band.Items.Add(card);
+            while (container.Children.Count > 1) container.Children.RemoveAt(1);
+            band.Items.Clear();
+            section.Visibility = Visibility.Collapsed;
+            var summary = CreateAchievementSummary(game, false, showAchievements =>
+            {
+                var hadFocus = !showAchievements && section.IsKeyboardFocusWithin;
+                section.Visibility = showAchievements ? Visibility.Visible : Visibility.Collapsed;
+                if (hadFocus && _gameBands.IndexOf(band) is > 0 and var index
+                    && _gameBands.Take(index).Reverse().Select(previous => (Band: previous, Item: previous.Items.FirstOrDefault(IsUsableGameItem)))
+                        .FirstOrDefault(candidate => candidate.Item is not null) is { Item: { } rescue } target)
+                    FocusGameItem(target.Band, rescue);
+            }, forcedCopy: forcedCopy);
+            summary.Margin = new Thickness(0, 8, 0, 0);
+            if (summary.Children.OfType<Button>().FirstOrDefault() is { } card)
+            {
+                card.SetResourceReference(StyleProperty, "ConsoleKeyboardKey");
+                card.Padding = new Thickness(16, 12, 16, 12);
+                card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                band.Items.Add(card);
+            }
+            container.Children.Add(summary);
+            ConsoleFontScaling.Apply(summary, LibraryTextScale, _accessibilitySettings.BoldText);
         }
 
-        section.Child = new StackPanel { Children = { heading, summary } };
+        _updateDetailAchievementsCopy = ApplyCopy;
+        ApplyCopy(initialCopy);
         page.Children.Add(section);
         _gameBands.Add(band);
     }

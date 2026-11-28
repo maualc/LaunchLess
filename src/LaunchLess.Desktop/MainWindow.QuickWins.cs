@@ -1,0 +1,324 @@
+using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.Metadata;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+
+namespace LaunchLess.Desktop;
+
+public partial class MainWindow
+{
+    private readonly DispatcherTimer _desktopNotesSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(750) };
+    private TextBox? _desktopNotesInput;
+    private TextBlock? _desktopNotesStatus;
+    private long? _desktopNotesGameId;
+    private bool _syncingDesktopNotes;
+    private bool _desktopNotesDirty;
+    private bool _savingQuickWinSettings;
+    private bool _checkingForUpdates;
+    private AppReleaseInfo? _pendingUpdateRelease;
+
+    private void InitializeQuickWinHandlers()
+    {
+        _desktopNotesSaveTimer.Tick += async (_, _) =>
+        {
+            _desktopNotesSaveTimer.Stop();
+            await FlushDesktopNotesAsync();
+        };
+        _viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(ViewModels.MainViewModel.SelectedGameNote) or nameof(ViewModels.MainViewModel.SelectedGame))
+                SyncDesktopNotesEditor();
+        };
+        Closed += (_, _) =>
+        {
+            _desktopNotesSaveTimer.Stop();
+            if (_desktopNotesDirty && _desktopNotesGameId is { } id && _desktopNotesInput is not null)
+            {
+                try { _store.SaveGameNoteAsync(id, _desktopNotesInput.Text).GetAwaiter().GetResult(); }
+                catch { }
+            }
+        };
+    }
+
+    private void DesktopGameNotesInput_Loaded(object sender, RoutedEventArgs e)
+    {
+        _desktopNotesInput = sender as TextBox;
+        SyncDesktopNotesEditor();
+    }
+
+    private void DesktopGameNotesInput_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(_desktopNotesInput, sender))
+        {
+            _desktopNotesSaveTimer.Stop();
+            _ = FlushDesktopNotesAsync();
+            _desktopNotesInput = null;
+        }
+    }
+
+    private void DesktopGameNotesStatus_Loaded(object sender, RoutedEventArgs e) => _desktopNotesStatus = sender as TextBlock;
+
+    private void DesktopGameNotesStatus_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(_desktopNotesStatus, sender)) _desktopNotesStatus = null;
+    }
+
+    private void SyncDesktopNotesEditor()
+    {
+        if (_desktopNotesInput is null) return;
+        var selected = _viewModel.SelectedGame;
+        if (_desktopNotesDirty && _desktopNotesGameId is { } previousId && previousId != selected?.Id)
+        {
+            _desktopNotesSaveTimer.Stop();
+            _ = FlushDesktopNotesAsync();
+        }
+
+        _desktopNotesGameId = selected?.Id;
+        var text = _viewModel.SelectedGameNote?.GameId == selected?.Id
+            ? _viewModel.SelectedGameNote?.Content ?? string.Empty
+            : string.Empty;
+        _syncingDesktopNotes = true;
+        try
+        {
+            _desktopNotesInput.Text = text;
+            _desktopNotesDirty = false;
+            if (_desktopNotesStatus is not null)
+                _desktopNotesStatus.Text = string.Empty;
+        }
+        finally { _syncingDesktopNotes = false; }
+    }
+
+    private void DesktopGameNotesInput_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingDesktopNotes || _desktopNotesGameId is null) return;
+        _desktopNotesDirty = true;
+        if (_desktopNotesStatus is not null)
+            _desktopNotesStatus.Text = LocalizationService.TranslateKey("GameNotesSaving");
+        _desktopNotesSaveTimer.Stop();
+        _desktopNotesSaveTimer.Start();
+    }
+
+    private async void DesktopGameNotesInput_LostFocus(object sender, RoutedEventArgs e)
+    {
+        _desktopNotesSaveTimer.Stop();
+        await FlushDesktopNotesAsync();
+    }
+
+    private void DesktopGameNotesAddCheckbox_Click(object sender, RoutedEventArgs e)
+    {
+        if (_desktopNotesInput is null) return;
+        var prefix = _desktopNotesInput.Text.Length > 0 && !_desktopNotesInput.Text.EndsWith('\n') ? "\n[ ] " : "[ ] ";
+        var caret = _desktopNotesInput.CaretIndex;
+        _desktopNotesInput.Text = _desktopNotesInput.Text.Insert(caret, prefix);
+        _desktopNotesInput.CaretIndex = caret + prefix.Length;
+        _desktopNotesInput.Focus();
+    }
+
+    private async Task FlushDesktopNotesAsync()
+    {
+        if (!_desktopNotesDirty || _desktopNotesGameId is not { } gameId || _desktopNotesInput is null) return;
+        var content = _desktopNotesInput.Text;
+        _desktopNotesDirty = false;
+        try
+        {
+            await _viewModel.SaveSelectedGameNoteAsync(gameId, content);
+            if (_desktopNotesGameId == gameId && _desktopNotesStatus is not null)
+                _desktopNotesStatus.Text = LocalizationService.TranslateKey("GameNotesSaved");
+        }
+        catch (Exception error)
+        {
+            if (_desktopNotesStatus is not null)
+                _desktopNotesStatus.Text = LocalizationService.Translate(error.Message);
+        }
+    }
+
+    private async void RefreshHltb_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.RefreshSelectedHltbAsync(forceRefresh: true);
+    }
+
+    private async void OpenSteamGridDb_Click(object sender, RoutedEventArgs e)
+    {
+        var game = _viewModel.SelectedGame;
+        if (game is null) return;
+        var credentials = new IgdbCredentialStore(_store);
+        using var provider = new IgdbMetadataProvider(credentials);
+        using var images = new MetadataImageStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
+        var metadata = new GameMetadataService(_store, provider, images, _libraryOperationGate, credentials, _exitCancellation.Token);
+        var dialog = new SteamGridDbArtworkWindow(_store, game, metadata) { Owner = this };
+        dialog.ShowDialog();
+        if (dialog.AppliedAnyArtwork && !_exitCancellation.IsCancellationRequested)
+            await _viewModel.RefreshAsync(preserveGallery: true);
+    }
+
+    // ---- Auto-close third-party storefront clients settings ----
+
+    private async Task LoadQuickWinSettingsAsync()
+    {
+        _savingQuickWinSettings = true;
+        try
+        {
+            var autoClose = await _viewModel.ClientAutoClose.LoadSettingsAsync(_exitCancellation.Token);
+            if (AutoCloseClientsEnabledToggle is not null) AutoCloseClientsEnabledToggle.IsChecked = autoClose.Enabled;
+            if (AutoCloseClientsOnlyIfStartedToggle is not null) AutoCloseClientsOnlyIfStartedToggle.IsChecked = autoClose.OnlyIfStartedByLaunchLess;
+            if (AutoCloseClientsDelayCombo is not null) SelectComboItemByTag(AutoCloseClientsDelayCombo, autoClose.DelaySeconds.ToString(CultureInfo.InvariantCulture));
+            SetAutoCloseStoreCheck(AutoCloseSteamToggle, autoClose, "Steam");
+            SetAutoCloseStoreCheck(AutoCloseEpicToggle, autoClose, "Epic");
+            SetAutoCloseStoreCheck(AutoCloseGogToggle, autoClose, "GOG");
+            SetAutoCloseStoreCheck(AutoCloseEaToggle, autoClose, "EA");
+            SetAutoCloseStoreCheck(AutoCloseUbisoftToggle, autoClose, "Ubisoft");
+            SetAutoCloseStoreCheck(AutoCloseBattleNetToggle, autoClose, "BattleNet");
+            SetAutoCloseStoreCheck(AutoCloseRockstarToggle, autoClose, "Rockstar");
+
+            if (UpdateCheckOnStartupToggle is not null)
+            {
+                var checkPref = await _store.GetPreferenceAsync(AppUpdateService.CheckOnStartupPreference, _exitCancellation.Token);
+                UpdateCheckOnStartupToggle.IsChecked = !string.Equals(checkPref, "false", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        finally { _savingQuickWinSettings = false; }
+    }
+
+    private static void SetAutoCloseStoreCheck(CheckBox? box, ExternalClientAutoCloseSettings settings, string store)
+    {
+        if (box is not null) box.IsChecked = settings.EnabledStores.Contains(store);
+    }
+
+    private async void AutoCloseClientsSetting_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings || _savingQuickWinSettings) return;
+        await SaveAutoCloseClientsSettingsAsync();
+    }
+
+    private async void AutoCloseClientsDelay_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings || _savingQuickWinSettings) return;
+        await SaveAutoCloseClientsSettingsAsync();
+    }
+
+    private async Task SaveAutoCloseClientsSettingsAsync()
+    {
+        var enabled = AutoCloseClientsEnabledToggle?.IsChecked == true;
+        var onlyIfStarted = AutoCloseClientsOnlyIfStartedToggle?.IsChecked != false;
+        var delay = int.TryParse((AutoCloseClientsDelayCombo?.SelectedItem as ComboBoxItem)?.Tag as string, out var parsed)
+            ? parsed
+            : ExternalClientAutoCloseSettings.DefaultDelaySeconds;
+
+        var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (AutoCloseSteamToggle?.IsChecked == true) stores.Add("Steam");
+        if (AutoCloseEpicToggle?.IsChecked == true) stores.Add("Epic");
+        if (AutoCloseGogToggle?.IsChecked == true) stores.Add("GOG");
+        if (AutoCloseEaToggle?.IsChecked == true) stores.Add("EA");
+        if (AutoCloseUbisoftToggle?.IsChecked == true) stores.Add("Ubisoft");
+        if (AutoCloseBattleNetToggle?.IsChecked == true) stores.Add("BattleNet");
+        if (AutoCloseRockstarToggle?.IsChecked == true) stores.Add("Rockstar");
+
+        try
+        {
+            await _viewModel.ClientAutoClose.SaveSettingsAsync(
+                new ExternalClientAutoCloseSettings(enabled, delay, onlyIfStarted, stores),
+                _exitCancellation.Token);
+        }
+        catch { }
+    }
+
+    // ---- In-app auto-updater ----
+
+    private async void UpdateCheckOnStartupToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings || _savingQuickWinSettings) return;
+        try
+        {
+            await _store.SetPreferenceAsync(
+                AppUpdateService.CheckOnStartupPreference,
+                UpdateCheckOnStartupToggle.IsChecked == true ? "true" : "false",
+                _exitCancellation.Token);
+        }
+        catch { }
+    }
+
+    private async void CheckUpdatesNow_Click(object sender, RoutedEventArgs e) =>
+        await RunUpdateCheckAsync(silent: false);
+
+    private async Task CheckUpdatesOnStartupIfEnabledAsync()
+    {
+        try
+        {
+            var checkPref = await _store.GetPreferenceAsync(AppUpdateService.CheckOnStartupPreference, _exitCancellation.Token);
+            var enabled = !string.Equals(checkPref, "false", StringComparison.OrdinalIgnoreCase);
+            if (!enabled || _exitCancellation.IsCancellationRequested) return;
+            await Task.Delay(TimeSpan.FromSeconds(4), _exitCancellation.Token);
+            await RunUpdateCheckAsync(silent: true);
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+    }
+
+    private async Task RunUpdateCheckAsync(bool silent)
+    {
+        if (_checkingForUpdates) return;
+        _checkingForUpdates = true;
+        if (!silent && AppUpdateStatusText is not null)
+        {
+            AppUpdateStatusText.Text = LocalizationService.TranslateKey("AppUpdateChecking");
+            AppUpdateStatusText.Visibility = Visibility.Visible;
+        }
+        if (CheckUpdatesNowButton is not null) CheckUpdatesNowButton.IsEnabled = false;
+        try
+        {
+            var result = await _viewModel.AppUpdater.CheckForUpdatesAsync(ct: _exitCancellation.Token);
+            if (result.UpdateAvailable && result.LatestRelease is { } release)
+            {
+                _pendingUpdateRelease = release;
+                if (AppUpdateStatusText is not null)
+                {
+                    AppUpdateStatusText.Text = LocalizationService.FormatKey("AppUpdateAvailableHeading", release.Version);
+                    AppUpdateStatusText.Visibility = Visibility.Visible;
+                }
+                if (silent)
+                {
+                    _viewModel.Notifications.Enqueue(new InAppNotification(
+                        "app-update-" + release.Version,
+                        InAppNotificationKind.Notice,
+                        LocalizationService.TranslateKey("AppUpdateNoticeTitle"),
+                        LocalizationService.FormatKey("AppUpdateNoticeBody", release.Version)), DateTimeOffset.UtcNow);
+                }
+                else
+                {
+                    ShowAppUpdateDialog(result.CurrentVersion, release);
+                }
+            }
+            else if (!silent && AppUpdateStatusText is not null)
+            {
+                AppUpdateStatusText.Text = LocalizationService.FormatKey("AppUpdateUpToDate", result.CurrentVersion);
+                AppUpdateStatusText.Visibility = Visibility.Visible;
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            if (!silent && AppUpdateStatusText is not null)
+            {
+                AppUpdateStatusText.Text = LocalizationService.FormatKey("AppUpdateCheckFailed", LocalizationService.Translate(error.Message));
+                AppUpdateStatusText.Visibility = Visibility.Visible;
+            }
+        }
+        finally
+        {
+            _checkingForUpdates = false;
+            if (CheckUpdatesNowButton is not null) CheckUpdatesNowButton.IsEnabled = true;
+        }
+    }
+
+    private void ShowAppUpdateDialog(string currentVersion, AppReleaseInfo release)
+    {
+        var dialog = new AppUpdateWindow(_viewModel.AppUpdater, currentVersion, release) { Owner = this };
+        if (dialog.ShowDialog() == true && dialog.InstallerLaunched)
+        {
+            Application.Current.Shutdown();
+        }
+    }
+}

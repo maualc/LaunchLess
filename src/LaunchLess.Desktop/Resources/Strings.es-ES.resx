@@ -278,7 +278,7 @@ Conservando el primero: {5}</value>
     <value>Actividad</value>
   </data>
   <data name="T_9e49ccfb9b70bfc8a7de" xml:space="preserve">
-    <value>Actualiza manualmente los logros de Steam y Epic. La cola limita la simultaneidad y reutiliza resultados recientes durante 24 horas.</value>
+    <value>Actualiza manualmente los logros de tus plataformas conectadas. La cola limita la simultaneidad y reutiliza resultados recientes durante 24 horas.</value>
   </data>
   <data name="T_efd4acd6d8c4a66d2f27" xml:space="preserve">
     <value>Actualizado con datos pendientes</value>
@@ -5539,4 +5539,97 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="OffersRefreshingSources" xml:space="preserve"><value>Actualizando ({0}/{1})…</value></data>
   <data name="OffersRefreshingGeneric" xml:space="preserve"><value>Actualizando ofertas…</value></data>
   <data name="DownloadsQueueAction" xml:space="preserve"><value>Descargar o actualizar</value></data>
+  <data name="RetroAchievementsHint" xml:space="preserve"><value>Conecta tu cuenta para importar el historial reciente. Los títulos remotos no se añaden a la biblioteca ni se marcan como propiedad o instalación.</value></data>
+  <data name="RetroAchievementsUserNameLabel" xml:space="preserve"><value>Nombre de usuario</value></data>
+  <data name="RetroAchievementsUserNameTooltip" xml:space="preserve"><value>El nombre que aparece en tu perfil de RetroAchievements, no tu correo.</value></data>
+  <data name="RetroAchievementsUserNameAria" xml:space="preserve"><value>Nombre de usuario de RetroAchievements</value></data>
+  <data name="RetroAchievementsUserNameHint" xml:space="preserve"><value>Escribe el nombre que aparece en tu perfil, no tu correo electrónico.</value></data>
+  <data name="RetroAchievementsApiKeyTooltip" xml:space="preserve"><value>Pega la Web API key de tu panel de RetroAchievements.</value></data>
+  <data name="RetroAchievementsApiKeyAria" xml:space="preserve"><value>Web API key de RetroAchievements</value></data>
+  <data name="RetroAchievementsApiKeyHint" xml:space="preserve"><value>Usa Web API key; el token Connect API es distinto.</value></data>
+  <data name="RetroAchievementsKeyInstructions" xml:space="preserve"><value>Consíguela en el panel de usuario, sección Keys. </value></data>
+  <data name="RetroAchievementsOpenKeysLink" xml:space="preserve"><value>Abrir panel de claves</value></data>
+  <data name="RetroAchievementsOpenKeysAria" xml:space="preserve"><value>Abrir el panel de claves de RetroAchievements</value></data>
+  <data name="RetroAchievementsModeLabel" xml:space="preserve"><value>Modalidad</value></data>
+  <data name="RetroAchievementsModeTooltip" xml:space="preserve"><value>Elige el modo cuyo progreso quieres importar.</value></data>
+  <data name="RetroAchievementsModeAria" xml:space="preserve"><value>Modalidad de RetroAchievements</value></data>
+  <data name="RetroAchievementsConnect" xml:space="preserve"><value>Conectar</value></data>
+  <data name="RetroAchievementsDisconnect" xml:space="preserve"><value>Desconectar</value></data>
+  <data name="RetroAchievementsBindTitle" xml:space="preserve"><value>Vincular este título al juego seleccionado</value></data>
+  <data name="RetroAchievementsNotConnected" xml:space="preserve"><value>Sin conexión</value></data>
+  <data name="RetroAchievementsSelectTitleHint" xml:space="preserve"><value>Selecciona un título del historial para ver sus logros.</value></data>
+  <data name="RetroAchievementsEnterUserName" xml:space="preserve"><value>Escribe el nombre de usuario que aparece en tu perfil de RetroAchievements.</value></data>
+  <data name="RetroAchievementsEnterApiKey" xml:space="preserve"><value>Pega la Web API key de la sección Keys de tu panel de usuario.</value></data>
+  <data name="RetroAchievementsValidating" xml:space="preserve"><value>Validando la cuenta de RetroAchievements…</value></data>
+  <data name="RetroAchievementsConnectedAs" xml:space="preserve"><value>Conectada como {0}.</value></data>
+  <data name="RetroAchievementsDisconnected" xml:space="preserve"><value>RetroAchievements desconectado. El historial local se conserva.</value></data>
+  <data name="RetroAchievementsKeyUnreadable" xml:space="preserve"><value>La clave guardada no se pudo leer. Reconecta RetroAchievements.</value></data>
+  <data name="CompletionStatusLabel" xml:space="preserve"><value>Estado de progreso</value></data>
+  <data name="CompletionStatusNone" xml:space="preserve"><value>Sin estado</value></data>
+  <data name="CompletionStatusPlanToPlay" xml:space="preserve"><value>Por jugar</value></data>
+  <data name="CompletionStatusPlaying" xml:space="preserve"><value>Jugando</value></data>
+  <data name="CompletionStatusOnHold" xml:space="preserve"><value>En pausa</value></data>
+  <data name="CompletionStatusBeaten" xml:space="preserve"><value>Completado</value></data>
+  <data name="CompletionStatusCompleted" xml:space="preserve"><value>100 %</value></data>
+  <data name="CompletionStatusAbandoned" xml:space="preserve"><value>Abandonado</value></data>
+  <data name="GameNotesHeading" xml:space="preserve"><value>Notas personales</value></data>
+  <data name="GameNotesPlaceholder" xml:space="preserve"><value>Anota recordatorios, códigos, guías o listas de tareas ([ ] tarea)…</value></data>
+  <data name="GameNotesAddCheckbox" xml:space="preserve"><value>+ Casilla</value></data>
+  <data name="GameNotesSaved" xml:space="preserve"><value>Guardado</value></data>
+  <data name="GameNotesSaving" xml:space="preserve"><value>Guardando…</value></data>
+  <data name="GameOverlayNotes" xml:space="preserve"><value>Notas</value></data>
+  <data name="AutoCloseClientsTitle" xml:space="preserve"><value>Auto-cierre de clientes de tienda</value></data>
+  <data name="AutoCloseClientsEnable" xml:space="preserve"><value>Cerrar el lanzador externo al salir del juego</value></data>
+  <data name="AutoCloseClientsOnlyIfStarted" xml:space="preserve"><value>Cerrar solo clientes abiertos por LaunchLess</value></data>
+  <data name="AutoCloseClientsDelayLabel" xml:space="preserve"><value>Espera antes de cerrar (segundos, para guardados en la nube)</value></data>
+  <data name="AutoCloseClientsStoresLabel" xml:space="preserve"><value>Clientes permitidos para auto-cierre</value></data>
+  <data name="HltbTitle" xml:space="preserve"><value>HowLongToBeat</value></data>
+  <data name="HltbMainLabel" xml:space="preserve"><value>Historia principal</value></data>
+  <data name="HltbMainExtraLabel" xml:space="preserve"><value>Historia + extras</value></data>
+  <data name="HltbCompletionistLabel" xml:space="preserve"><value>Completista</value></data>
+  <data name="HltbMainShort" xml:space="preserve"><value>Principal</value></data>
+  <data name="HltbMainExtraShort" xml:space="preserve"><value>Extras</value></data>
+  <data name="HltbCompletionistShort" xml:space="preserve"><value>100 %</value></data>
+  <data name="HltbRefresh" xml:space="preserve"><value>Consultar</value></data>
+  <data name="HltbSearching" xml:space="preserve"><value>Consultando HowLongToBeat…</value></data>
+  <data name="HltbNotFound" xml:space="preserve"><value>No se encontraron duraciones en HowLongToBeat.</value></data>
+  <data name="HltbLookupFailed" xml:space="preserve"><value>No se pudo consultar HowLongToBeat en este momento.</value></data>
+  <data name="HltbNoData" xml:space="preserve"><value>Sin datos de duración</value></data>
+  <data name="HltbClickRefreshHint" xml:space="preserve"><value>Pulsa Consultar para obtener tiempos de duración.</value></data>
+  <data name="SteamGridDbTitle" xml:space="preserve"><value>Arte de SteamGridDB</value></data>
+  <data name="SteamGridDbBrowseAction" xml:space="preserve"><value>Buscar arte en SteamGridDB…</value></data>
+  <data name="SteamGridDbApiKeyHeader" xml:space="preserve"><value>Clave API de SteamGridDB (guardada en local con DPAPI)</value></data>
+  <data name="SteamGridDbSaveKey" xml:space="preserve"><value>Guardar clave</value></data>
+  <data name="SteamGridDbRemoveKey" xml:space="preserve"><value>Quitar clave</value></data>
+  <data name="SteamGridDbGetKey" xml:space="preserve"><value>Obtener clave API</value></data>
+  <data name="SteamGridDbKeyConfigured" xml:space="preserve"><value>Clave API configurada en este equipo.</value></data>
+  <data name="SteamGridDbKeyMissing" xml:space="preserve"><value>Introduce tu clave API gratuita de SteamGridDB para buscar arte comunitario.</value></data>
+  <data name="SteamGridDbSearch" xml:space="preserve"><value>Buscar</value></data>
+  <data name="SteamGridDbSearching" xml:space="preserve"><value>Buscando en SteamGridDB…</value></data>
+  <data name="SteamGridDbLoadingAssets" xml:space="preserve"><value>Cargando imágenes…</value></data>
+  <data name="SteamGridDbNoMatches" xml:space="preserve"><value>No se encontraron juegos en SteamGridDB.</value></data>
+  <data name="SteamGridDbNoAssets" xml:space="preserve"><value>No hay imágenes compatibles para este tipo.</value></data>
+  <data name="SteamGridDbAssetCount" xml:space="preserve"><value>{0} imágenes encontradas. Selecciona una y pulsa Aplicar.</value></data>
+  <data name="SteamGridDbApply" xml:space="preserve"><value>Aplicar imagen</value></data>
+  <data name="SteamGridDbApplying" xml:space="preserve"><value>Descargando y validando imagen…</value></data>
+  <data name="SteamGridDbApplied" xml:space="preserve"><value>Imagen aplicada al juego.</value></data>
+  <data name="SteamGridDbApplyFailed" xml:space="preserve"><value>No se pudo aplicar la imagen seleccionada.</value></data>
+  <data name="AppUpdateSectionTitle" xml:space="preserve"><value>Actualizaciones</value></data>
+  <data name="AppUpdateCheckOnStartup" xml:space="preserve"><value>Comprobar actualizaciones de LaunchLess al iniciar</value></data>
+  <data name="AppUpdateCheckNow" xml:space="preserve"><value>Buscar actualizaciones</value></data>
+  <data name="AppUpdateChecking" xml:space="preserve"><value>Comprobando GitHub Releases…</value></data>
+  <data name="AppUpdateUpToDate" xml:space="preserve"><value>Tienes instalada la última versión ({0}).</value></data>
+  <data name="AppUpdateCheckFailed" xml:space="preserve"><value>No se pudo comprobar actualizaciones: {0}</value></data>
+  <data name="AppUpdateDialogTitle" xml:space="preserve"><value>Actualización de LaunchLess</value></data>
+  <data name="AppUpdateAvailableHeading" xml:space="preserve"><value>LaunchLess {0} está disponible</value></data>
+  <data name="AppUpdateVersionCompare" xml:space="preserve"><value>Versión instalada: {0} → Nueva versión: {1}</value></data>
+  <data name="AppUpdateDownloadInstall" xml:space="preserve"><value>Descargar e instalar</value></data>
+  <data name="AppUpdateOpenGitHub" xml:space="preserve"><value>Abrir en GitHub</value></data>
+  <data name="AppUpdateNoReleaseNotes" xml:space="preserve"><value>Esta versión no incluye notas de cambio.</value></data>
+  <data name="AppUpdateDownloading" xml:space="preserve"><value>Descargando instalador…</value></data>
+  <data name="AppUpdateDownloadProgress" xml:space="preserve"><value>Descargando instalador… {0} %</value></data>
+  <data name="AppUpdateLaunchingInstaller" xml:space="preserve"><value>Iniciando instalador…</value></data>
+  <data name="AppUpdateCancelled" xml:space="preserve"><value>Descarga cancelada.</value></data>
+  <data name="AppUpdateNoticeTitle" xml:space="preserve"><value>Actualización disponible</value></data>
+  <data name="AppUpdateNoticeBody" xml:space="preserve"><value>LaunchLess {0} está listo para descargar en Ajustes → General.</value></data>
 </root>
