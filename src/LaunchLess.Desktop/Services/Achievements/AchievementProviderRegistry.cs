@@ -75,11 +75,14 @@ public sealed class LibraryAchievementReadService(LibraryStore store) : IAchieve
 /// </summary>
 public sealed class AchievementProviderRegistry
 {
+    public static bool SupportsStoreAchievements(string? store) =>
+        store is "Steam" or "Epic" or "GOG" or "EA" or "Ubisoft";
+
     private static readonly AchievementProviderDescriptor[] Definitions =
     [
         Remote("Steam", "Steam", AchievementProviderImplementation.Implemented, "OAuth/web session", "Default", "AppID"),
         Remote("Epic", "Epic Games", AchievementProviderImplementation.Implemented, "Epic session", "Default", "Namespace"),
-        Remote("GOG", "GOG", AchievementProviderImplementation.Planned, "Existing GOG session", "Default", "Client ID"),
+        Remote("GOG", "GOG", AchievementProviderImplementation.Implemented, "Existing GOG session", "Default", "Client ID"),
         new("RetroAchievements", "RetroAchievements", "Remote",
             AchievementProviderCapabilities.ReadCatalog | AchievementProviderCapabilities.ReadProgress |
             AchievementProviderCapabilities.DiscoverHistory | AchievementProviderCapabilities.LinkTitles,
@@ -88,18 +91,14 @@ public sealed class AchievementProviderRegistry
         Remote("Xbox", "Xbox", AchievementProviderImplementation.Planned, "Microsoft OAuth + XSTS", "Default", "Title ID", "Platform"),
         Remote("PlayStationNetwork", "PlayStation Network", AchievementProviderImplementation.Experimental, "PSN session", "Default", "Trophy set", "Platform"),
         Remote("Battle.net", "Battle.net", AchievementProviderImplementation.Planned, "Battle.net profile", "Default", "Product", "Region", "Character"),
-        Remote("EA", "EA", AchievementProviderImplementation.Experimental, "EA session", "Default", "Product", "Set"),
+        Remote("EA", "EA", AchievementProviderImplementation.Implemented, "EA session", "Default", "Product", "Set"),
+        Remote("Ubisoft", "Ubisoft Connect", AchievementProviderImplementation.Implemented, "Ubisoft session", "Default", "Space ID"),
         Remote("GameJolt", "Game Jolt", AchievementProviderImplementation.Experimental, "Game Jolt session", "Default", "Game ID"),
         Remote("Riot", "Riot Games", AchievementProviderImplementation.Experimental, "Riot developer API", "Default", "PUUID", "Region", "Challenge"),
         Local("RPCS3", "RPCS3", AchievementProviderImplementation.Planned, "PS3 profile", "Title ID"),
         Local("ShadPS4", "ShadPS4", AchievementProviderImplementation.Planned, "PS4 profile", "Title ID"),
         Local("Xenia", "Xenia", AchievementProviderImplementation.Planned, "Xbox 360 profile", "Title ID"),
         Remote("FinalFantasyXIV", "Final Fantasy XIV", AchievementProviderImplementation.Experimental, "Lodestone character", "Default", "Character ID"),
-        new("GuildWars2", "Guild Wars 2", "Remote",
-            AchievementProviderCapabilities.DiscoverHistory | AchievementProviderCapabilities.ReadCatalog |
-            AchievementProviderCapabilities.ReadProgress | AchievementProviderCapabilities.LinkTitles,
-            ["ArenaNet API key (account + progression)"], ["Default"], "Remote", AchievementProviderImplementation.Implemented,
-            AssociationTypes: ["Account", "Achievement ID"]),
         Remote("Hypixel", "Hypixel", AchievementProviderImplementation.Experimental, "Public player profile", "Default", "Player", "Challenge"),
         Import("HoYoverse", "HoYoverse", AchievementProviderImplementation.Planned, "Versioned tracker export", "Game", "Account"),
         Remote("Exophase", "Exophase", AchievementProviderImplementation.Experimental, "Public profile", "Default", "Platform", "Title"),

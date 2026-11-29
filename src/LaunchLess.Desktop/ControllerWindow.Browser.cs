@@ -1279,7 +1279,7 @@ public sealed partial class ControllerWindow
             if (File.Exists(path) && new FileInfo(path).Length > 1024 * 1024) File.Move(path, path + ".previous", true);
             File.AppendAllText(path, $"{DateTime.UtcNow:O} {operation} {error?.GetType().Name} HResult={error?.HResult}\n{error?.StackTrace}\n");
         }
-        catch (Exception) { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("ControllerWindow.Browser", "ControllerWindow.Browser suppressed exception", diagnosticError); }
     }
 
 }

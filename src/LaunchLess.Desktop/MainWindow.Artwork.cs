@@ -26,7 +26,7 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    private void GameCoverImage_Failed(object sender, ExceptionRoutedEventArgs e)
+    internal void GameCoverImage_Failed(object sender, ExceptionRoutedEventArgs e)
     {
         if (sender is not Image image || image.DataContext is not Models.Game game) return;
         var candidates = game.ArtworkCandidates.ToArray();

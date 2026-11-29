@@ -48,10 +48,10 @@ public partial class MainWindow
 
                 if (canLoadImages && _mediaGalleryService is { } gallery)
                 {
-                    try { await gallery.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, includeEpicStore: true); }
+                    try { await gallery.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, includeEpicStore: true, preferSteam: true); }
                     catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
                     catch (MediaPolicyDeniedException) { }
-                    catch (Exception) { }
+                    catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainWindow.GameDescription", "MainWindow.GameDescription suppressed exception", diagnosticError); }
                 }
 
                 if (canStreamImages && ResolveDesktopSteamAppId(game, copy, null!, null) is { } appId)
@@ -70,7 +70,7 @@ public partial class MainWindow
                             }
                         }
                         catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
-                        catch (Exception) { }
+                        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainWindow.GameDescription", "MainWindow.GameDescription suppressed exception", diagnosticError); }
                     }
                 }
 
@@ -83,7 +83,7 @@ public partial class MainWindow
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception) { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainWindow.GameDescription", "MainWindow.GameDescription suppressed exception", diagnosticError); }
     }
 
     private void DesktopGameDescription_Loaded(object sender, RoutedEventArgs e)

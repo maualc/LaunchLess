@@ -626,7 +626,7 @@ public partial class ControllerWindow
                 });
             }
             // a picture that cannot be read leaves the card with its mark
-            catch (Exception) { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("ControllerWindow.PersonalCaptures", "ControllerWindow.PersonalCaptures suppressed exception", diagnosticError); }
             finally { gate.Release(); }
         }));
     }

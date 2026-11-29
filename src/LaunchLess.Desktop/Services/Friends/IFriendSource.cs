@@ -17,17 +17,19 @@ public interface IFriendSource
 /// <summary>The marks and names of the platforms that can have friends, in the order they are shown.</summary>
 public static class FriendProviders
 {
-    public const string Steam = "Steam", Epic = "Epic", Gog = "GOG", Xbox = "Xbox", PlayStation = "PlayStation";
-    public static IReadOnlyList<string> All { get; } = [Steam, Epic, Gog, Xbox, PlayStation];
+    public const string Steam = "Steam", Epic = "Epic", Gog = "GOG", EA = "EA", Ubisoft = "Ubisoft", Rockstar = "Rockstar", Xbox = "Xbox", PlayStation = "PlayStation";
+    public static IReadOnlyList<string> All { get; } = [Steam, Epic, Gog, EA, Ubisoft, Rockstar, Xbox, PlayStation];
 
     public static string DisplayName(string provider) => provider switch
     {
         Epic => "Epic Games",
+        Ubisoft => "Ubisoft Connect",
+        Rockstar => "Rockstar Games",
         PlayStation => "PlayStation Network",
         _ => provider
     };
 
-    public static bool IsExperimental(string provider) => provider is Epic or Gog or PlayStation or Xbox;
+    public static bool IsExperimental(string provider) => provider is Epic or Gog or EA or Ubisoft or Rockstar or PlayStation or Xbox;
 
     /// <summary>An address that opens a chat with the friend in the platform's own client, where it has one.</summary>
     public static Uri? ChatUri(string provider, string externalId) => provider switch

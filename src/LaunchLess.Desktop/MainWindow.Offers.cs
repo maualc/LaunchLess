@@ -190,7 +190,7 @@ public partial class MainWindow
         return bounds.Bottom >= -margin && bounds.Top <= viewportHeight + margin;
     }
 
-    private void OfferStoreShelf_SizeChanged(object sender, SizeChangedEventArgs e)
+    internal void OfferStoreShelf_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: OfferStoreShelf shelf })
         {
@@ -203,14 +203,14 @@ public partial class MainWindow
     private readonly OffersCacheStore _offersCache;
     private readonly OfferPriceWatchService _offerPriceWatch;
 
-    private void ClearOffersSearchField_Click(object sender, RoutedEventArgs e)
+    internal void ClearOffersSearchField_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { TemplatedParent: TextBox search }) return;
         search.SetCurrentValue(TextBox.TextProperty, string.Empty);
         search.Focus();
     }
 
-    private void OpenOfferWishlist_Click(object sender, RoutedEventArgs e)
+    internal void OpenOfferWishlist_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.OfferWishlistError = null;
         _viewModel.IsOfferWishlistOpen = true;
@@ -219,9 +219,9 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => OfferWishlistSearchInput.Focus()));
     }
 
-    private void CloseOfferWishlist_Click(object sender, RoutedEventArgs e) => CloseOfferWishlist();
+    internal void CloseOfferWishlist_Click(object sender, RoutedEventArgs e) => CloseOfferWishlist();
 
-    private void OfferWishlist_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    internal void OfferWishlist_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
         CloseOfferWishlist();
@@ -236,7 +236,7 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => OfferWishlistButton.Focus()));
     }
 
-    private async void RemoveOfferWishlistItem_Click(object sender, RoutedEventArgs e)
+    internal async void RemoveOfferWishlistItem_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: ViewModels.OfferWishlistEntry entry } button) return;
         var restoreFocus = button.IsKeyboardFocusWithin;
@@ -255,7 +255,7 @@ public partial class MainWindow
         finally { button.IsEnabled = true; }
     }
 
-    private async void SaveIsThereAnyDealKey_Click(object sender, RoutedEventArgs e)
+    internal async void SaveIsThereAnyDealKey_Click(object sender, RoutedEventArgs e)
     {
         var apiKey = IsThereAnyDealApiKeyInput.Password;
         if (string.IsNullOrWhiteSpace(apiKey))
@@ -277,7 +277,7 @@ public partial class MainWindow
         }
     }
 
-    private async void RemoveIsThereAnyDealKey_Click(object sender, RoutedEventArgs e)
+    internal async void RemoveIsThereAnyDealKey_Click(object sender, RoutedEventArgs e)
     {
         try
         {
@@ -291,7 +291,7 @@ public partial class MainWindow
         }
     }
 
-    private async void OpenOffer_Click(object sender, RoutedEventArgs e)
+    internal async void OpenOffer_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Button { Tag: string rawUrl }
             || !Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri)
@@ -313,7 +313,7 @@ public partial class MainWindow
             await CheckOfferPricesAndNotifyAsync(_exitCancellation.Token);
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainWindow.Offers", "MainWindow.Offers suppressed exception", diagnosticError); }
     }
 
     private async Task CheckOfferPricesAndNotifyAsync(CancellationToken cancellationToken)
@@ -359,7 +359,7 @@ public partial class MainWindow
         }
     }
 
-    private async void LinkOffer_Click(object sender, RoutedEventArgs e)
+    internal async void LinkOffer_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: ViewModels.OfferListing listing }) return;
         var dialog = new OfferGameLinkWindow(_viewModel.OfferLinkCandidates, listing.IsLinked) { Owner = this };
@@ -372,7 +372,7 @@ public partial class MainWindow
         catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el vínculo: {0}", LocalizationService.Translate(error.Message))); }
     }
 
-    private async void ConfigureOfferWatch_Click(object sender, RoutedEventArgs e)
+    internal async void ConfigureOfferWatch_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: ViewModels.OfferListing listing }) return;
         try

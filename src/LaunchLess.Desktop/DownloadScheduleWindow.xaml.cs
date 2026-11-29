@@ -12,23 +12,16 @@ public partial class DownloadScheduleWindow : Window
     public DownloadScheduleWindow(DateTimeOffset? initialScheduledForUtc = null)
     {
         InitializeComponent();
-        var workArea = SystemParameters.WorkArea;
-        MaxWidth = Math.Max(1, workArea.Width);
-        MaxHeight = Math.Max(1, workArea.Height);
-        Width = Math.Min(Width, MaxWidth);
-        Height = Math.Min(Height, MaxHeight);
-        MinWidth = Math.Min(MinWidth, Width);
-        MinHeight = Math.Min(MinHeight, Height);
+        DialogWindowAppearance.UseTitleBar(this);
         Title = LocalizationService.Translate("Schedule download");
         var suggested = initialScheduledForUtc?.ToLocalTime().LocalDateTime ?? DateTime.Now.AddHours(1);
         DateInput.SelectedDate = suggested.Date;
         TimeInput.Text = suggested.ToString("HH:mm", CultureInfo.InvariantCulture);
         UpdatePreview();
+        Loaded += (_, _) => DateInput.Focus();
     }
 
     private void Input_Changed(object sender, RoutedEventArgs e) => UpdatePreview();
-
-    private void Close_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
     private void UpdatePreview()
     {

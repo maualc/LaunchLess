@@ -159,6 +159,24 @@ internal static partial class Program
             Check(Math.Abs(centeredImage.RenderSize.Width - 356) < 0.01 && Math.Abs(centeredImage.RenderSize.Height - 200) < 0.01,
                 "UniformToFill OfferArtworkImage arranges to the exact card viewport without overflowing");
 
+            var localMultiA = converter.Convert(panorama, typeof(ImageSource), 320, System.Globalization.CultureInfo.InvariantCulture) as BitmapImage;
+            var localMultiB = converter.Convert(panorama, typeof(ImageSource), 1600, System.Globalization.CultureInfo.InvariantCulture) as BitmapImage;
+            Check(localMultiA is not null && localMultiB is not null
+                && !ReferenceEquals(localMultiA, localMultiB)
+                && localMultiA.CreateOptions.HasFlag(BitmapCreateOptions.IgnoreImageCache)
+                && localMultiB.CreateOptions.HasFlag(BitmapCreateOptions.IgnoreImageCache),
+                "Local artwork bypasses WPF's URI-only decoder cache across decode widths");
+
+            var croppedBackdrop = new CenteredCropImage
+            {
+                Source = localMultiB,
+                Stretch = Stretch.UniformToFill
+            };
+            croppedBackdrop.Measure(new System.Windows.Size(1536, 864));
+            croppedBackdrop.Arrange(new System.Windows.Rect(0, 0, 1536, 864));
+            Check(Math.Abs(croppedBackdrop.RenderSize.Width - 1536) < 0.01 && Math.Abs(croppedBackdrop.RenderSize.Height - 864) < 0.01,
+                "CenteredCropImage bounds oversized UniformToFill Console backgrounds to the exact viewport");
+
             string CreateArtwork(string name, int width, int height, Color color)
             {
                 var pixels = new byte[width * height * 4];

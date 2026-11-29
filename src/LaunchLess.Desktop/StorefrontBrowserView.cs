@@ -563,7 +563,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         else if (point.X < 0 || point.Y < 0 || point.X >= view.ActualWidth || point.Y >= view.ActualHeight) return;
         WebViewInput.Mouse(view, kind, _mouseDown ? CoreWebView2MouseEventVirtualKeys.LeftButton : CoreWebView2MouseEventVirtualKeys.None, data, point);
     }
-    private void ReleaseMouse() { if (!_mouseDown) return; _mouseDown = false; try { SendMouse(CoreWebView2MouseEventKind.LeftButtonUp); } catch { } }
+    private void ReleaseMouse() { if (!_mouseDown) return; _mouseDown = false; try { SendMouse(CoreWebView2MouseEventKind.LeftButtonUp); } catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("StorefrontBrowserView", "StorefrontBrowserView suppressed exception", diagnosticError); } }
     private void SwitchStore(int delta)
     {
         var stores = StorefrontDefinition.All; var index = stores.ToList().FindIndex(s => s.Id == _current?.Store.Id);

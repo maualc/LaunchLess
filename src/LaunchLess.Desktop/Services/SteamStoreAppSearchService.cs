@@ -221,7 +221,30 @@ public sealed class SteamStoreAppSearchService : IDisposable
             results.Add(stripped);
             current = stripped;
         }
+        foreach (var candidate in new[] { normalized, current }.Distinct(StringComparer.Ordinal))
+        {
+            if (TryReplaceTrailingRomanNumeral(candidate, out var arabic) && !results.Contains(arabic, StringComparer.Ordinal))
+                results.Add(arabic);
+        }
         return results;
+    }
+
+    private static bool TryReplaceTrailingRomanNumeral(string normalized, out string replaced)
+    {
+        foreach (var (roman, arabic) in new[] { (" ii", " 2"), (" iii", " 3"), (" iv", " 4"), (" vi", " 6") })
+        {
+            if (normalized.EndsWith(roman, StringComparison.Ordinal))
+            {
+                var stem = normalized[..^roman.Length];
+                if (stem.Replace(" ", "", StringComparison.Ordinal).Length >= 4)
+                {
+                    replaced = stem + arabic;
+                    return true;
+                }
+            }
+        }
+        replaced = string.Empty;
+        return false;
     }
 
     private static string StripAllEditionSuffixes(string normalized)

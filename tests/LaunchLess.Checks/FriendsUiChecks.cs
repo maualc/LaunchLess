@@ -308,6 +308,10 @@ internal static partial class Program
                     Check(!Directory.Exists(browser.ProfilePath), $"{action} el acceso de {provider} borra su perfil web temporal");
                 }
             }
+            var actionConverter = new LaunchLess.Desktop.Presentation.FriendsConnectionActionConverter();
+            Check(Equals(actionConverter.Convert([FriendProviders.Rockstar, FriendListState.NotConnected], typeof(Visibility), "library", System.Globalization.CultureInfo.InvariantCulture), Visibility.Visible)
+                && Equals(actionConverter.Convert([FriendProviders.Rockstar, FriendListState.NotConnected], typeof(Visibility), "connect", System.Globalization.CultureInfo.InvariantCulture), Visibility.Collapsed),
+                "Rockstar usa la conexión persistente de Conexiones en Ajustes de Amigos");
         }
         finally { AppDataPaths.ProfileDataRoot = originalRoot; }
     }
@@ -484,7 +488,7 @@ internal static partial class Program
             await Task.Delay(600);
             window.UpdateLayout();
             var providers = (ItemsControl)window.FindName("FriendsSettingsProviders");
-            Check(providers.IsVisible && providers.Items.Count == 5, "Ajustes › Amigos muestra las cinco plataformas");
+            Check(providers.IsVisible && providers.Items.Count == FriendProviders.All.Count, "Ajustes › Amigos muestra todas las plataformas de amigos");
             CaptureFriends(window, null, "friends-4-settings");
 
             // the page of a game shows the friends playing it now

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace LaunchLess.Desktop.Presentation;
 
@@ -27,7 +28,10 @@ public sealed class CenteredCropImage : Image
         if (Stretch == Stretch.UniformToFill && Source is { Width: > 0, Height: > 0 } source
             && RenderSize.Width > 0 && RenderSize.Height > 0)
         {
-            var rect = OfferArtworkImage.ComputeUniformToFillRect(RenderSize, new Size(source.Width, source.Height));
+            var sourceSize = source is BitmapSource { PixelWidth: > 0, PixelHeight: > 0 } bitmap
+                ? new Size(bitmap.PixelWidth, bitmap.PixelHeight)
+                : new Size(source.Width, source.Height);
+            var rect = OfferArtworkImage.ComputeUniformToFillRect(RenderSize, sourceSize);
             dc.PushClip(new RectangleGeometry(new Rect(RenderSize)));
             dc.DrawImage(source, rect);
             dc.Pop();

@@ -33,6 +33,7 @@ public partial class AddGameWindow : Window
         SteamAddGameLookupService? steamLookup = null)
     {
         InitializeComponent();
+        DialogWindowAppearance.UseTitleBar(this, allowMinimize: true, allowMaximize: true);
         var resolvedDataRoot = string.IsNullOrWhiteSpace(dataRoot) ? AppDataPaths.ProfileDataRoot : dataRoot;
         _ownsSteamLookup = steamLookup is null;
         _steamLookup = steamLookup ?? new SteamAddGameLookupService(resolvedDataRoot);
@@ -97,16 +98,6 @@ public partial class AddGameWindow : Window
         base.OnClosed(e);
     }
 
-    private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
-
-    private void MaximizeWindow_Click(object sender, RoutedEventArgs e)
-    {
-        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
-        else SystemCommands.MaximizeWindow(this);
-    }
-
-    private void CloseWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
-
     private void SteamSearchInput_TextChanged(object sender, TextChangedEventArgs e)
     {
         var text = SteamSearchInput.Text;
@@ -140,7 +131,7 @@ public partial class AddGameWindow : Window
         {
             e.Handled = true;
             _searchDebounce.Stop();
-            await ExecuteSteamSearchAsync(SteamSearchInput.Text);
+            await AppDiagnosticsLog.RunSafelyAsync(() => ExecuteSteamSearchAsync(SteamSearchInput.Text), "AddGame");
             return;
         }
 
@@ -164,7 +155,7 @@ public partial class AddGameWindow : Window
             _searchDebounce.Stop();
         }
 
-        await ExecuteSteamSearchAsync(query);
+        await AppDiagnosticsLog.RunSafelyAsync(() => ExecuteSteamSearchAsync(query), "AddGame");
     }
 
     private void SteamSearchClear_Click(object sender, RoutedEventArgs e)
@@ -258,9 +249,7 @@ public partial class AddGameWindow : Window
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
         }
-        catch
-        {
-        }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("AddGameWindow", "AddGameWindow suppressed exception", diagnosticError); }
     }
 
     private async void SteamMatch_Click(object sender, RoutedEventArgs e)

@@ -426,7 +426,7 @@ internal sealed class ConsoleIdleScreen : Grid
         _clockTick.Interval = TimeSpan.FromSeconds(Math.Max(1, 60 - now.Second));
     }
 
-    private static Image NewPicture() => new()
+    private static Image NewPicture() => new CenteredCropImage
     {
         Stretch = Stretch.UniformToFill, Opacity = 0, RenderTransformOrigin = new Point(.5, .5), IsHitTestVisible = false
     };

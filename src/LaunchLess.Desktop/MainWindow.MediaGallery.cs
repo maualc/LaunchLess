@@ -139,7 +139,7 @@ public partial class MainWindow
             _viewModel.SetSelectedGameResolvedLogo(game.Id, logoPath);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception) { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainWindow.MediaGallery", "MainWindow.MediaGallery suppressed exception", diagnosticError); }
         finally
         {
             if (ReferenceEquals(_selectedTitleLogoCancellation, cts)) _selectedTitleLogoCancellation = null;
@@ -168,9 +168,12 @@ public partial class MainWindow
         _mediaGalleryDebounce.Stop();
         var game = _viewModel.SelectedGame;
         if (game is null || _mediaGalleryService is null) return;
-        var cancellation = BeginMediaGalleryRequest(game.Id);
-        await LoadDesktopGalleryAsync(game, _viewModel.SelectedGameCopy, cancellation, tryNetwork: true);
-        EndMediaGalleryRequest(cancellation);
+        await AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            var cancellation = BeginMediaGalleryRequest(game.Id);
+            try { await LoadDesktopGalleryAsync(game, _viewModel.SelectedGameCopy, cancellation, tryNetwork: true); }
+            finally { EndMediaGalleryRequest(cancellation); }
+        }, "MediaGallery");
     }
 
     private CancellationToken BeginMediaGalleryRequest(long gameId) => _mediaGallerySelectionGate.Begin(gameId, _exitCancellation.Token);
@@ -244,7 +247,7 @@ public partial class MainWindow
         var bitmap = new BitmapImage();
         bitmap.BeginInit();
         bitmap.CacheOption = BitmapCacheOption.OnLoad;
-        bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+        bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile | BitmapCreateOptions.IgnoreImageCache;
         bitmap.DecodePixelWidth = decodeWidth;
         bitmap.UriSource = new Uri(path, UriKind.Absolute);
         bitmap.EndInit();

@@ -278,7 +278,7 @@ Keeping the first one: {5}</value>
     <value>Activity</value>
   </data>
   <data name="T_9e49ccfb9b70bfc8a7de" xml:space="preserve">
-    <value>Manually update achievements Steam and Epic. The queue limits concurrency and reuses recent results for 24 hours.</value>
+    <value>Manually update achievements from your connected platforms. The queue limits concurrency and reuses recent results for 24 hours.</value>
   </data>
   <data name="T_efd4acd6d8c4a66d2f27" xml:space="preserve">
     <value>Updated with pending data</value>
@@ -5172,6 +5172,9 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsNicknameKeyboardTitle" xml:space="preserve"><value>Nickname for {0}</value></data>
   <data name="FriendsNicknameKeyboardSubmit" xml:space="preserve"><value>Save</value></data>
   <data name="FriendsStateGogReconnect" xml:space="preserve"><value>GOG needs to be connected again to read your friends.</value></data>
+  <data name="FriendsStateEaReconnect" xml:space="preserve"><value>EA needs to be connected again to read your friends.</value></data>
+  <data name="FriendsStateUbisoftReconnect" xml:space="preserve"><value>Ubisoft Connect needs to be connected again to read your friends.</value></data>
+  <data name="FriendsStateRockstarReconnect" xml:space="preserve"><value>Sign in to Rockstar Games again to read your friends.</value></data>
   <data name="FriendsStateXboxReconnect" xml:space="preserve"><value>Sign in to Xbox again to read your friends.</value></data>
   <data name="FriendsStatePlayStationReconnect" xml:space="preserve"><value>Sign in to PlayStation Network again to read your friends.</value></data>
   <data name="FriendsStatePlayStationPrivate" xml:space="preserve"><value>PlayStation does not let this account's friends list be read. Check who can see your friends in its privacy settings.</value></data>
@@ -5536,4 +5539,89 @@ Do you want to open the official {1} download page?</value></data>
   <data name="OffersRefreshingSources" xml:space="preserve"><value>Updating ({0}/{1})…</value></data>
   <data name="OffersRefreshingGeneric" xml:space="preserve"><value>Updating offers…</value></data>
   <data name="DownloadsQueueAction" xml:space="preserve"><value>Download or update</value></data>
+  <data name="RetroAchievementsHint" xml:space="preserve"><value>Connect your account to import recent history. Remote titles are not added to the library or marked as owned or installed.</value></data>
+  <data name="RetroAchievementsUserNameLabel" xml:space="preserve"><value>Username</value></data>
+  <data name="RetroAchievementsUserNameTooltip" xml:space="preserve"><value>The username shown on your RetroAchievements profile, not your email.</value></data>
+  <data name="RetroAchievementsUserNameAria" xml:space="preserve"><value>RetroAchievements username</value></data>
+  <data name="RetroAchievementsUserNameHint" xml:space="preserve"><value>Enter the name shown on your profile, not your email address.</value></data>
+  <data name="RetroAchievementsApiKeyTooltip" xml:space="preserve"><value>Paste the Web API key from your RetroAchievements settings.</value></data>
+  <data name="RetroAchievementsApiKeyAria" xml:space="preserve"><value>RetroAchievements Web API key</value></data>
+  <data name="RetroAchievementsApiKeyHint" xml:space="preserve"><value>Use your Web API key; the Connect API token is different.</value></data>
+  <data name="RetroAchievementsKeyInstructions" xml:space="preserve"><value>Get it from your user settings under Keys. </value></data>
+  <data name="RetroAchievementsOpenKeysLink" xml:space="preserve"><value>Open keys page</value></data>
+  <data name="RetroAchievementsOpenKeysAria" xml:space="preserve"><value>Open RetroAchievements keys page</value></data>
+  <data name="RetroAchievementsModeLabel" xml:space="preserve"><value>Mode</value></data>
+  <data name="RetroAchievementsModeTooltip" xml:space="preserve"><value>Choose the mode whose progress you want to import.</value></data>
+  <data name="RetroAchievementsModeAria" xml:space="preserve"><value>RetroAchievements mode</value></data>
+  <data name="RetroAchievementsConnect" xml:space="preserve"><value>Connect</value></data>
+  <data name="RetroAchievementsDisconnect" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="RetroAchievementsBindTitle" xml:space="preserve"><value>Link this title to the selected game</value></data>
+  <data name="RetroAchievementsNotConnected" xml:space="preserve"><value>Not connected</value></data>
+  <data name="RetroAchievementsSelectTitleHint" xml:space="preserve"><value>Select a title from the history to view its achievements.</value></data>
+  <data name="RetroAchievementsEnterUserName" xml:space="preserve"><value>Enter the username shown on your RetroAchievements profile.</value></data>
+  <data name="RetroAchievementsEnterApiKey" xml:space="preserve"><value>Paste the Web API key from the Keys section of your user settings.</value></data>
+  <data name="RetroAchievementsValidating" xml:space="preserve"><value>Validating RetroAchievements account…</value></data>
+  <data name="RetroAchievementsConnectedAs" xml:space="preserve"><value>Connected as {0}.</value></data>
+  <data name="RetroAchievementsDisconnected" xml:space="preserve"><value>RetroAchievements disconnected. Local history is preserved.</value></data>
+  <data name="RetroAchievementsKeyUnreadable" xml:space="preserve"><value>The saved key could not be read. Reconnect RetroAchievements.</value></data>
+  <data name="CompletionStatusLabel" xml:space="preserve"><value>Progress status</value></data>
+  <data name="CompletionStatusNone" xml:space="preserve"><value>No status</value></data>
+  <data name="CompletionStatusPlanToPlay" xml:space="preserve"><value>Plan to play</value></data>
+  <data name="CompletionStatusPlaying" xml:space="preserve"><value>Playing</value></data>
+  <data name="CompletionStatusOnHold" xml:space="preserve"><value>On hold</value></data>
+  <data name="CompletionStatusBeaten" xml:space="preserve"><value>Beaten</value></data>
+  <data name="CompletionStatusCompleted" xml:space="preserve"><value>Completed 100%</value></data>
+  <data name="CompletionStatusAbandoned" xml:space="preserve"><value>Abandoned</value></data>
+  <data name="GameNotesHeading" xml:space="preserve"><value>Personal notes</value></data>
+  <data name="GameNotesPlaceholder" xml:space="preserve"><value>Write reminders, puzzle codes, builds, or checklists ([ ] task)…</value></data>
+  <data name="GameNotesAddCheckbox" xml:space="preserve"><value>+ Checklist item</value></data>
+  <data name="GameNotesSaved" xml:space="preserve"><value>Saved</value></data>
+  <data name="GameNotesSaving" xml:space="preserve"><value>Saving…</value></data>
+  <data name="GameOverlayNotes" xml:space="preserve"><value>Notes</value></data>
+  <data name="AutoCloseClientsTitle" xml:space="preserve"><value>Auto-close store clients</value></data>
+  <data name="AutoCloseClientsModeLabel" xml:space="preserve"><value>After exiting a game</value></data>
+  <data name="AutoCloseClientsModeDisabled" xml:space="preserve"><value>Do not close clients</value></data>
+  <data name="AutoCloseClientsModeOnlyStarted" xml:space="preserve"><value>Only close clients opened by LaunchLess</value></data>
+  <data name="AutoCloseClientsModeAlways" xml:space="preserve"><value>Always close selected clients</value></data>
+  <data name="AutoCloseClientsEnable" xml:space="preserve"><value>Close third-party launcher after exiting a game</value></data>
+  <data name="AutoCloseClientsOnlyIfStarted" xml:space="preserve"><value>Only close clients that LaunchLess opened</value></data>
+  <data name="AutoCloseClientsDelayLabel" xml:space="preserve"><value>Grace delay before closing (seconds, for cloud saves)</value></data>
+  <data name="AutoCloseClientsStoresLabel" xml:space="preserve"><value>Clients allowed to auto-close</value></data>
+  <data name="HltbTitle" xml:space="preserve"><value>HowLongToBeat</value></data>
+  <data name="HltbMainLabel" xml:space="preserve"><value>Main story</value></data>
+  <data name="HltbMainExtraLabel" xml:space="preserve"><value>Main + sides</value></data>
+  <data name="HltbCompletionistLabel" xml:space="preserve"><value>Completionist</value></data>
+  <data name="HltbMainShort" xml:space="preserve"><value>Main</value></data>
+  <data name="HltbMainExtraShort" xml:space="preserve"><value>Extra</value></data>
+  <data name="HltbCompletionistShort" xml:space="preserve"><value>100%</value></data>
+  <data name="HltbRefresh" xml:space="preserve"><value>Lookup</value></data>
+  <data name="HltbSearching" xml:space="preserve"><value>Searching HowLongToBeat…</value></data>
+  <data name="HltbNotFound" xml:space="preserve"><value>No duration found on HowLongToBeat.</value></data>
+  <data name="HltbLookupFailed" xml:space="preserve"><value>Could not reach HowLongToBeat right now.</value></data>
+  <data name="HltbNoData" xml:space="preserve"><value>No duration data</value></data>
+  <data name="HltbClickRefreshHint" xml:space="preserve"><value>Click Lookup to fetch completion times.</value></data>
+  <data name="AppUpdateSectionTitle" xml:space="preserve"><value>Updates</value></data>
+  <data name="AppUpdateCheckOnStartup" xml:space="preserve"><value>Check for LaunchLess updates on startup</value></data>
+  <data name="AppUpdateCheckNow" xml:space="preserve"><value>Check for updates</value></data>
+  <data name="AppUpdateChecking" xml:space="preserve"><value>Checking GitHub Releases…</value></data>
+  <data name="AppUpdateUpToDate" xml:space="preserve"><value>You are running the latest version ({0}).</value></data>
+  <data name="AppUpdateCheckFailed" xml:space="preserve"><value>Could not check for updates: {0}</value></data>
+  <data name="AppUpdateDialogTitle" xml:space="preserve"><value>LaunchLess Update</value></data>
+  <data name="AppUpdateAvailableHeading" xml:space="preserve"><value>LaunchLess {0} is available</value></data>
+  <data name="AppUpdateVersionCompare" xml:space="preserve"><value>Installed version: {0} → New version: {1}</value></data>
+  <data name="AppUpdateDownloadInstall" xml:space="preserve"><value>Download &amp; install</value></data>
+  <data name="AppUpdateOpenGitHub" xml:space="preserve"><value>Open on GitHub</value></data>
+  <data name="AppUpdateNoReleaseNotes" xml:space="preserve"><value>No release notes provided for this version.</value></data>
+  <data name="AppUpdateDownloading" xml:space="preserve"><value>Downloading installer…</value></data>
+  <data name="AppUpdateDownloadProgress" xml:space="preserve"><value>Downloading installer… {0}%</value></data>
+  <data name="AppUpdateLaunchingInstaller" xml:space="preserve"><value>Launching installer…</value></data>
+  <data name="AppUpdateCancelled" xml:space="preserve"><value>Download cancelled.</value></data>
+  <data name="AppUpdateNoticeTitle" xml:space="preserve"><value>Update available</value></data>
+  <data name="AppUpdateNoticeBody" xml:space="preserve"><value>LaunchLess {0} is ready to download in Settings → General.</value></data>
+  <data name="AppUpdateNoticeActionHint" xml:space="preserve"><value>Click to view release notes and install</value></data>
+  <data name="AppUpdateInstallAvailable" xml:space="preserve"><value>Install v{0}</value></data>
+  <data name="DiagnosticsExportButton" xml:space="preserve"><value>Export diagnostics</value></data>
+  <data name="DiagnosticsExportTitle" xml:space="preserve"><value>Export LaunchLess diagnostics</value></data>
+  <data name="DiagnosticsExportSuccess" xml:space="preserve"><value>Sanitized diagnostic report saved (no credentials, tokens, or cookies included).</value></data>
+  <data name="DiagnosticsExportFailed" xml:space="preserve"><value>Could not export diagnostics</value></data>
 </root>

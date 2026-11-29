@@ -82,12 +82,13 @@ public sealed class MediaStorageInventoryService(LibraryStore store)
             roots.Sum(root => root.TotalBytes), roots, inaccessible);
     }, cancellationToken);
 
-    public async Task<MediaCleanupPreview> PreviewCleanupAsync(GameMediaKind kind, CancellationToken cancellationToken = default)
-    {
-        var roots = await ExistingManagedRootsAsync(cancellationToken);
-        var preview = await store.GetMediaCacheCleanupPreviewAsync(kind, roots, cancellationToken);
-        return new MediaCleanupPreview(kind, preview.AssetCount, preview.OriginalBytes, preview.ProtectedAssetCount);
-    }
+    public Task<MediaCleanupPreview> PreviewCleanupAsync(GameMediaKind kind, CancellationToken cancellationToken = default) =>
+        Task.Run(async () =>
+        {
+            var roots = await ExistingManagedRootsAsync(cancellationToken);
+            var preview = await store.GetMediaCacheCleanupPreviewAsync(kind, roots, cancellationToken);
+            return new MediaCleanupPreview(kind, preview.AssetCount, preview.OriginalBytes, preview.ProtectedAssetCount);
+        }, cancellationToken);
 
     public Task<MediaCleanupResult> ClearCachedContentAsync(GameMediaKind kind, CancellationToken cancellationToken = default) =>
         Task.Run(() => ClearCachedContentCoreAsync(kind, cancellationToken), cancellationToken);

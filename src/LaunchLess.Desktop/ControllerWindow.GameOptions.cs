@@ -31,6 +31,12 @@ public sealed partial class ControllerWindow
                 Dismiss();
                 OpenGameAchievements(game, achievementCopy, fromHome: false);
             }));
+        panel.Children.Add(CreateConsoleActionButton("game-option-status",
+            LocalizationService.TranslateKey("CompletionStatusLabel") + ": " + game.CompletionStatusLabel, "Checklist", () =>
+            {
+                Dismiss();
+                ShowCompletionStatusSelector(game, anchor, generation);
+            }));
         panel.Children.Add(CreateConsoleActionButton("game-option-favorite",
             game.IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos", game.IsFavorite ? "Quitar favorito" : "Favorito", () =>
             {
@@ -67,6 +73,34 @@ public sealed partial class ControllerWindow
             _desktop(0);
             _vm.EditGameCommand.Execute(null);
         }));
+        ShowSelectorPopup(panel, anchor);
+    }
+
+    private void ShowCompletionStatusSelector(Game game, FrameworkElement? anchor, int generation)
+    {
+        var panel = new StackPanel();
+        var heading = Text(LocalizationService.TranslateKey("CompletionStatusLabel"), 28);
+        heading.Margin = new Thickness(4, 0, 0, 10);
+        panel.Children.Add(heading);
+        foreach (var statusId in GameCompletionStatus.AllIds)
+        {
+            var isCurrent = string.Equals(game.CompletionStatus, statusId, StringComparison.Ordinal);
+            var label = GameCompletionStatus.TranslateLabel(statusId) + (isCurrent ? "  ✓" : "");
+            panel.Children.Add(CreateConsoleActionButton("game-status-" + statusId, label, "Checklist", () =>
+            {
+                Dismiss();
+                _ = Safe(async () =>
+                {
+                    await _vm.SetGameCompletionStatusAsync(game.Id, statusId);
+                    var updated = _vm.FindLibraryGame(game.Id);
+                    if (updated is not null && _detail?.Id == game.Id && generation == _detailsRenderGeneration)
+                    {
+                        _detail = updated;
+                        RenderGameDetails(updated);
+                    }
+                });
+            }));
+        }
         ShowSelectorPopup(panel, anchor);
     }
 }

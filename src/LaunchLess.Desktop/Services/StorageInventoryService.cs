@@ -63,14 +63,15 @@ public sealed class StorageDriveSummary
 
 public sealed class StorageInventoryService
 {
-    public async Task<IReadOnlyList<StorageDriveSummary>> ScanAsync(
+    public Task<IReadOnlyList<StorageDriveSummary>> ScanAsync(
         LibraryStore store,
         string defaultInstallPath,
-        CancellationToken cancellationToken = default)
-    {
-        var games = await store.GetGamesAsync(string.Empty, "includingHidden", LibraryStore.AllCollectionsId, cancellationToken);
-        return await Task.Run(() => Scan(games, defaultInstallPath, cancellationToken), cancellationToken);
-    }
+        CancellationToken cancellationToken = default) =>
+        Task.Run(async () =>
+        {
+            var games = await store.GetGamesAsync(string.Empty, "includingHidden", LibraryStore.AllCollectionsId, cancellationToken);
+            return Scan(games, defaultInstallPath, cancellationToken);
+        }, cancellationToken);
 
     private static IReadOnlyList<StorageDriveSummary> Scan(IReadOnlyList<Game> games, string defaultInstallPath, CancellationToken cancellationToken)
     {
@@ -86,7 +87,7 @@ public sealed class StorageInventoryService
                     var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(copy.WorkingDirectory));
                     if (Directory.Exists(path)) installations.TryAdd(path, (game, copy));
                 }
-                catch (Exception) { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("StorageInventoryService", "StorageInventoryService suppressed exception", diagnosticError); }
             }
         }
 
@@ -112,7 +113,7 @@ public sealed class StorageInventoryService
                 driveSnapshots[root] = new DriveSnapshot(root, drive.VolumeLabel, drive.DriveType, drive.TotalSize,
                     Math.Clamp(drive.AvailableFreeSpace, 0, drive.TotalSize));
             }
-            catch (Exception) { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("StorageInventoryService", "StorageInventoryService suppressed exception", diagnosticError); }
         }
 
         foreach (var root in installedRoots)
@@ -126,7 +127,7 @@ public sealed class StorageInventoryService
                     driveSnapshots[root] = new DriveSnapshot(root, drive.VolumeLabel, drive.DriveType, drive.TotalSize,
                         Math.Clamp(drive.AvailableFreeSpace, 0, drive.TotalSize));
             }
-            catch (Exception) { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("StorageInventoryService", "StorageInventoryService suppressed exception", diagnosticError); }
         }
 
         var groups = installations

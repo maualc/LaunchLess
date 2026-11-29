@@ -211,9 +211,12 @@ public sealed partial class MainViewModel
     {
         try
         {
-            await _store.SetPreferenceAsync(ActivityResumeAfterDaysKey, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             var generation = ++_profileDiscoveryGeneration;
-            var profile = await _store.GetProfileAsync(resumeAfterDays: value);
+            var profile = await Task.Run(async () =>
+            {
+                await _store.SetPreferenceAsync(ActivityResumeAfterDaysKey, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                return await _store.GetProfileAsync(resumeAfterDays: value);
+            });
             if (!_disposed && generation == _profileDiscoveryGeneration) Profile = profile;
         }
         catch { if (!_disposed) StatusMessage = LocalizationService.TranslateKey("ActivityUpdateFailed"); }
@@ -250,7 +253,8 @@ public sealed partial class MainViewModel
         var generation = ++_profileDiscoveryGeneration;
         try
         {
-            var profile = await _store.GetProfileAsync(cancellationToken, ActivityResumeAfterDays);
+            var resumeAfterDays = ActivityResumeAfterDays;
+            var profile = await Task.Run(() => _store.GetProfileAsync(cancellationToken, resumeAfterDays), cancellationToken);
             if (!_disposed && generation == _profileDiscoveryGeneration) Profile = profile;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }

@@ -120,7 +120,7 @@ internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProce
                 catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             }
             try { if (process.HasExited || processStarted is null || ct.IsCancellationRequested) await process.WaitForExitAsync(CancellationToken.None); } catch (InvalidOperationException) { }
-            try { await Task.WhenAll(stdout, stderr); } catch { }
+            try { await Task.WhenAll(stdout, stderr); } catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("DownloadEngineProcessRunner", "DownloadEngineProcessRunner suppressed exception", diagnosticError); }
             throw;
         }
         }

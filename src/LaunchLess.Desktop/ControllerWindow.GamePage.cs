@@ -37,6 +37,9 @@ public sealed partial class ControllerWindow
     private StackPanel? _gamePage;
     private GameBand? _gameFocusedBand;
     private CancellationTokenSource? _gamePageCancellation;
+    private TextBlock? _detailPlaytimeValue;
+    private TextBlock? _detailLastPlayedValue;
+    private Action<GameCopy?>? _updateDetailAchievementsCopy;
 
     private bool GamePageActive => _detail is not null && !_achievementPage;
 
@@ -55,6 +58,9 @@ public sealed partial class ControllerWindow
         _gameDescriptionScroll = null;
         _descriptionPageScroller = null;
         _detailTrailerHost = null;
+        _detailPlaytimeValue = null;
+        _detailLastPlayedValue = null;
+        _updateDetailAchievementsCopy = null;
         _gameTrailerReady = false;
         _gameTrailerDelayElapsed = false;
         _gameTrailerRevealed = false;
@@ -88,7 +94,7 @@ public sealed partial class ControllerWindow
 
         page.Children.Add(BuildGameHero(game, actionCopies, selectedCopy, generation, Current, cancellation.Token));
         AddGameScreenshotsBand(page, game, Current, cancellation.Token);
-        AddGameAchievementsBand(page, game);
+        AddGameAchievementsBand(page, game, actionCopies.Count > 1 ? selectedCopy : null);
         AddGameNewsBand(page, game, Current, cancellation.Token);
         AddGameSimilarLibraryBand(page, game);
         AddGameSimilarOffersBand(page, game, Current, cancellation.Token);
@@ -136,6 +142,9 @@ public sealed partial class ControllerWindow
     }
 
     // A small caption over a value, in the way of the facts of the page.
+    private static string FormatGameDetailLastPlayed(DateTimeOffset? lastPlayedAtUtc) =>
+        lastPlayedAtUtc is { } played ? played.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) : "—";
+
     private static StackPanel GameFact(string caption, UIElement value)
     {
         var fact = new StackPanel { Margin = new Thickness(0, 0, 34, 10) };
@@ -319,6 +328,11 @@ public sealed partial class ControllerWindow
                 var selected = actionCopies.FirstOrDefault(copy => copy.Id.ToString(CultureInfo.InvariantCulture) == value);
                 if (selected is null) return;
                 _detailPlayCopyId = selected.Id;
+                if (_detailPlaytimeValue is not null) _detailPlaytimeValue.Text = selected.PlaytimeLabel;
+                if (_detailLastPlayedValue is not null) _detailLastPlayedValue.Text = FormatGameDetailLastPlayed(selected.LastPlayedAtUtc);
+                if (Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(selected.Store))
+                    _ = Safe(() => _store.SetPreferenceAsync(AchievementCopyPreference(game.Id), selected.Id.ToString(CultureInfo.InvariantCulture), token));
+                _updateDetailAchievementsCopy?.Invoke(selected);
                 ScheduleSteamTrailerPreview(game, selected);
                 _ = RefreshDetailActionAsync(game, selected, generation);
                 if (partialSupportNotice is not null) _ = RefreshPartialSupportNoticeAsync(game, selected, generation, partialSupportNotice);
@@ -340,11 +354,25 @@ public sealed partial class ControllerWindow
         _gameBands.Add(actionsBand);
 
         var facts = new WrapPanel { Margin = new Thickness(2, 12, 0, 0) };
-        facts.Children.Add(GameFact("Tiempo de juego", GameText(game.PlaytimeLabel, 18)));
-        facts.Children.Add(GameFact("Última partida", GameText(game.LastPlayedAtUtc is { } played
-            ? played.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) : "—", 18)));
+        _detailPlaytimeValue = GameText(selectedCopy?.PlaytimeLabel ?? game.PlaytimeLabel, 18);
+        _detailLastPlayedValue = GameText(FormatGameDetailLastPlayed(selectedCopy?.LastPlayedAtUtc ?? game.LastPlayedAtUtc), 18);
+        facts.Children.Add(GameFact("Tiempo de juego", _detailPlaytimeValue));
+        facts.Children.Add(GameFact("Última partida", _detailLastPlayedValue));
         var release = GameText("—", 18);
         facts.Children.Add(GameFact("Lanzamiento", release));
+        if (game.HasCompletionStatus)
+            facts.Children.Add(GameFact(LocalizationService.TranslateKey("CompletionStatusLabel"), GameText(game.CompletionStatusLabel, 18)));
+        var hltbText = GameText("", 18);
+        var hltbFact = GameFact(LocalizationService.TranslateKey("HltbTitle"), hltbText);
+        hltbFact.Visibility = Visibility.Collapsed;
+        facts.Children.Add(hltbFact);
+        _ = Safe(async () =>
+        {
+            var hltb = await _vm.HowLongToBeat.GetCachedAsync(game.Id, token);
+            if (!current() || hltb is not { HasAnyEstimate: true }) return;
+            hltbText.Text = hltb.CompactSummary;
+            hltbFact.Visibility = Visibility.Visible;
+        });
         // the store of the game is already named above the buttons
         hero.Children.Add(facts);
 
@@ -644,6 +672,6 @@ public sealed partial class ControllerWindow
             if (ResolveArtwork(path, 700) is { } artwork) attachLogo(path, artwork);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception) { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("ControllerWindow.GamePage", "ControllerWindow.GamePage suppressed exception", diagnosticError); }
     }
 }

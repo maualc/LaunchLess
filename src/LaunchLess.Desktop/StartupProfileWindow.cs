@@ -271,7 +271,8 @@ internal sealed partial class StartupProfileWindow : Window
         var avatar = new Border
         {
             Width = 50, Height = 50, CornerRadius = new CornerRadius(25),
-            ClipToBounds = true, Background = new SolidColorBrush(Color.FromArgb(72, 40, 40, 40)),
+            ClipToBounds = true, SnapsToDevicePixels = false, CacheMode = null,
+            Background = new SolidColorBrush(Color.FromArgb(72, 40, 40, 40)),
             Child = Avatar(profile)
         };
         avatar.VerticalAlignment = VerticalAlignment.Center;
@@ -471,7 +472,15 @@ internal sealed partial class StartupProfileWindow : Window
         {
             if (LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
-                using var input = File.OpenRead(LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile));
+                var path = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile);
+                if (AnimatedGifDecoder.IsGif(path))
+                {
+                    var animated = new Ellipse { Width = size, Height = size, SnapsToDevicePixels = false, CacheMode = null };
+                    AnimatedAvatar.Fill(animated, path, 256,
+                        () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
+                    if (animated.Fill is not null) return animated;
+                }
+                using var input = File.OpenRead(path);
                 var bitmap = new BitmapImage(); bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad; bitmap.DecodePixelWidth = (int)(size * 2.4); bitmap.StreamSource = input; bitmap.EndInit(); bitmap.Freeze();
                 return new Ellipse { Width = size, Height = size, Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill } };
             }
@@ -548,7 +557,7 @@ internal sealed partial class StartupProfileWindow : Window
             if (switchedDirectly && !string.IsNullOrEmpty(activeId))
             {
                 try { await _store.SwitchLocalProfileAsync(activeId); ProfileChanged = false; }
-                catch { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("StartupProfileWindow", "StartupProfileWindow suppressed exception", diagnosticError); }
             }
             ResetSelection();
             ShowError(error);

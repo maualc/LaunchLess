@@ -158,7 +158,11 @@ public partial class EpicAuthenticationWindow : Window
             await AuthenticateCodeAsync(code, manual: true, Volatile.Read(ref _authorizationVersion));
         }
         catch (EpicApiException error) { StatusText.Text = LocalizationService.Translate(error.Message); }
-
+        catch (Exception error)
+        {
+            AppDiagnosticsLog.Error("EpicAuth", "Unexpected error while authenticating Epic code", error);
+            StatusText.Text = LocalizationService.Translate(error.Message);
+        }
     }
 
     private async Task AuthenticateCapturedCodeAsync(string code)

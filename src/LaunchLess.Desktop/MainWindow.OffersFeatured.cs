@@ -26,7 +26,7 @@ public partial class MainWindow
 
     public FeaturedOfferMedia FeaturedMedia { get; } = new();
 
-    private void OffersFeaturedCarousel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    internal void OffersFeaturedCarousel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         RefreshFeaturedOfferMedia();
         UpdateOfferCarouselTimer();
@@ -153,23 +153,23 @@ public partial class MainWindow
         _featuredMediaCancellation = null;
     }
 
-    private void FeaturedPrevious_Click(object sender, RoutedEventArgs e) => _viewModel.MoveFeaturedOffer(-1);
+    internal void FeaturedPrevious_Click(object sender, RoutedEventArgs e) => _viewModel.MoveFeaturedOffer(-1);
 
-    private void FeaturedNext_Click(object sender, RoutedEventArgs e) => _viewModel.MoveFeaturedOffer(1);
+    internal void FeaturedNext_Click(object sender, RoutedEventArgs e) => _viewModel.MoveFeaturedOffer(1);
 
-    private void FeaturedScreenshot_Entered(object sender, RoutedEventArgs e)
+    internal void FeaturedScreenshot_Entered(object sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: FeaturedOfferScreenshot screenshot })
             FeaturedMedia.Preview(screenshot);
     }
 
-    private void FeaturedScreenshot_Left(object sender, RoutedEventArgs e)
+    internal void FeaturedScreenshot_Left(object sender, RoutedEventArgs e)
     {
         if (sender is Button { IsMouseOver: false, IsKeyboardFocused: false })
             FeaturedMedia.Preview(null);
     }
 
-    private void FeaturedScreenshot_Click(object sender, RoutedEventArgs e)
+    internal void FeaturedScreenshot_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: FeaturedOfferScreenshot screenshot })
             FeaturedMedia.ToggleScreenshot(screenshot);

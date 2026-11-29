@@ -65,7 +65,7 @@ public partial class MainWindow : ITrailerPreviewHost
         CloseGameHoverPreview();
     }
 
-    private void GameCover_MouseEnter(object sender, MouseEventArgs e)
+    internal void GameCover_MouseEnter(object sender, MouseEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: Game game } target) return;
         if (ReferenceEquals(_hoverPendingTarget, target) && _hoverPendingGame?.Id == game.Id) return;
@@ -81,7 +81,7 @@ public partial class MainWindow : ITrailerPreviewHost
         _hoverOpenTimer.Start();
     }
 
-    private void GameCover_MouseLeave(object sender, MouseEventArgs e)
+    internal void GameCover_MouseLeave(object sender, MouseEventArgs e)
     {
         if (ReferenceEquals(_hoverPendingTarget, sender)) CancelPendingGameHover();
         if (_hoverCard is not null && ReferenceEquals(_hoverTarget, sender)) _hoverCloseTimer.Start();
@@ -226,7 +226,7 @@ public partial class MainWindow : ITrailerPreviewHost
             else await RefreshHoverResolvedArtworkAsync();
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception) { }
+        catch (Exception diagnosticError) { LaunchLess.Desktop.Services.AppDiagnosticsLog.Warning("MainWindow.GameHoverPreview", "MainWindow.GameHoverPreview suppressed exception", diagnosticError); }
     }
 
     private async Task RefreshHoverResolvedArtworkAsync()
@@ -234,7 +234,7 @@ public partial class MainWindow : ITrailerPreviewHost
         if (_exitCancellation.IsCancellationRequested) return;
         try { await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true); }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception) { }
+        catch (Exception diagnosticError) { LaunchLess.Desktop.Services.AppDiagnosticsLog.Warning("MainWindow.GameHoverPreview", "MainWindow.GameHoverPreview suppressed exception", diagnosticError); }
     }
 
     void ITrailerPreviewHost.AttachTrailerBackground(UIElement surface)
@@ -320,7 +320,7 @@ public partial class MainWindow : ITrailerPreviewHost
                 SetGameHoverTrailer(true);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception) { }
+        catch (Exception diagnosticError) { LaunchLess.Desktop.Services.AppDiagnosticsLog.Warning("MainWindow.GameHoverPreview", "MainWindow.GameHoverPreview suppressed exception", diagnosticError); }
     }
 
     private async Task LoadGameHoverScreenshotsAsync(Game game, GameCopy? copy, CancellationToken token)
@@ -505,6 +505,11 @@ public partial class MainWindow : ITrailerPreviewHost
                     if (!ReferenceEquals(_hoverCard, card)) return;
                 }
                 else embed.MutePreviewAudio(_hoverTrailerHost);
+            }
+            catch (Exception error)
+            {
+                AppDiagnosticsLog.Warning("HoverPreview", "Failed to toggle hover trailer audio", error);
+                return;
             }
             finally { button.IsEnabled = true; }
         }

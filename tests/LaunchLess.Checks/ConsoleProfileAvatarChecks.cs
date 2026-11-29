@@ -130,9 +130,11 @@ internal static partial class Program
             // the tiles sit in a ScrollViewer, whose template is only built by a layout pass
             List<Button> Tiles() { window.UpdateLayout(); return ControllerDescendants(window).OfType<Button>().Where(button => Equals(button.Tag, "console-avatar-choice")).ToList(); }
             Button? AccountTile() => Tiles().FirstOrDefault(button => System.Windows.Automation.AutomationProperties.GetAutomationId(button) == "console-steam-account-avatar");
-            await WaitUntilAsync(() => Task.FromResult(AccountTile() is { Content: System.Windows.Shapes.Ellipse { Fill: ImageBrush brush } }
-                && brush.HasAnimatedProperties), TimeSpan.FromSeconds(15));
+            await WaitUntilAsync(() => Task.FromResult(AccountTile() is { Content: System.Windows.Shapes.Ellipse { Fill: ImageBrush } }), TimeSpan.FromSeconds(15));
             var account = AccountTile()!;
+            var accountBrush = (ImageBrush)((System.Windows.Shapes.Ellipse)account.Content).Fill;
+            var initialAccountFrame = accountBrush.ImageSource;
+            await WaitUntilAsync(() => Task.FromResult(!ReferenceEquals(accountBrush.ImageSource, initialAccountFrame)), TimeSpan.FromSeconds(5));
             var ownGrid = (System.Windows.Controls.Primitives.UniformGrid)account.Parent;
             Check(ownGrid.Children.IndexOf(account) == 1,
                 "El avatar de la cuenta de Steam va justo después de la imagen propia y se mueve cuando la cuenta lleva uno animado");

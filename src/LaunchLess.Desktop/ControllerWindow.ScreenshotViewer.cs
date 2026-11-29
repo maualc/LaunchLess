@@ -218,6 +218,7 @@ public sealed partial class ControllerWindow
                 var bitmap = new BitmapImage();
                 bitmap.BeginInit();
                 bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
                 if (decoder.Frames[0].PixelWidth > ViewerPictureDecodeWidth) bitmap.DecodePixelWidth = ViewerPictureDecodeWidth;
                 bitmap.UriSource = uri;
                 bitmap.EndInit();

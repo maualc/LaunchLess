@@ -7,9 +7,9 @@ namespace LaunchLess.Desktop;
 public partial class MainWindow
 {
     private YouTubeApiKeyStore YouTubeKeys => new(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
-    private void YouTubeBrand_Click(object sender, RoutedEventArgs e) => Presentation.YouTubeBranding.OpenHome();
+    internal void YouTubeBrand_Click(object sender, RoutedEventArgs e) => Presentation.YouTubeBranding.OpenHome();
 
-    private async void YouTubeKeyPanel_Loaded(object sender, RoutedEventArgs e)
+    internal async void YouTubeKeyPanel_Loaded(object sender, RoutedEventArgs e)
     {
         UpdateYouTubeKeyStatus();
         try { await UpdateYouTubeConsentStatusAsync(); }
@@ -26,7 +26,7 @@ public partial class MainWindow
         YouTubeConsentStatus.Text = LocalizationService.TranslateKey(accepted == "true" ? "YouTubeConsentEnabled" : "YouTubeConsentDisabled");
     }
 
-    private async void YouTubeReviewConsent_Click(object sender, RoutedEventArgs e)
+    internal async void YouTubeReviewConsent_Click(object sender, RoutedEventArgs e)
     {
         if (new YouTubePrivacyWindow(this).ShowDialog() != true) return;
         try
@@ -38,7 +38,7 @@ public partial class MainWindow
         catch { YouTubeConsentStatus.Text = LocalizationService.TranslateKey("YouTubeConsentSaveFailed"); }
     }
 
-    private async void YouTubeRevokeConsent_Click(object sender, RoutedEventArgs e)
+    internal async void YouTubeRevokeConsent_Click(object sender, RoutedEventArgs e)
     {
         try
         {
@@ -49,7 +49,7 @@ public partial class MainWindow
         catch { YouTubeConsentStatus.Text = LocalizationService.TranslateKey("YouTubeConsentSaveFailed"); }
     }
 
-    private async void YouTubeSaveKey_Click(object sender, RoutedEventArgs e)
+    internal async void YouTubeSaveKey_Click(object sender, RoutedEventArgs e)
     {
         try
         {
@@ -61,7 +61,7 @@ public partial class MainWindow
         finally { YouTubeApiKeyInput.Clear(); }
     }
 
-    private void YouTubeRemoveKey_Click(object sender, RoutedEventArgs e)
+    internal void YouTubeRemoveKey_Click(object sender, RoutedEventArgs e)
     {
         try { YouTubeKeys.Remove(); UpdateYouTubeKeyStatus(); }
         catch { YouTubeKeyStatus.Text = LocalizationService.TranslateKey("YouTubeKeySaveFailed"); }

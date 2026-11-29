@@ -21,6 +21,7 @@ internal static partial class Program
         await CheckUbisoftAccountClientAsync();
         await CheckBattleNetAccountClientAsync();
         await CheckStoreLibraryImportAsync();
+        await CheckStoreAchievementProvidersAsync();
         await CheckBattleNetArtworkAsync();
         await CheckImportedSteamMediaAsync();
         await CheckGogArtworkFallbackAsync();
@@ -296,6 +297,7 @@ internal static partial class Program
             $$$$$"""{"data":{"me":{"pd":"1001","ownedGameProducts":{"next":null,"totalCount":7,"items":[{{{{{Item("OFB-5", "Trial Game", "trial", trial: "{\"trialType\":\"PLAY_FIRST_TRIAL\"}")}}}}},{{{{{Item("OFB-6", "Disabled Game", "disabled", status: "DISABLED")}}}}},{{{{{Item("OFB-7", "Bought And Vault", "both", methods: "\"VAULT\",\"PURCHASE\"")}}}}}]}}}}"""
         };
         var queries = new List<JsonDocument>();
+        var recentQueries = 0;
         using var http = new HttpClient(new FakeHandler((request, number) =>
         {
             if (request.RequestUri!.Host == "accounts.ea.com")
@@ -307,9 +309,15 @@ internal static partial class Program
             Check(request.RequestUri.AbsoluteUri == EaAccountClient.ServiceUrl && request.Headers.Authorization?.Parameter == "synthetic-token",
                 "EA consulta su servicio de biblioteca con el acceso de la cuenta");
             var body = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            var queryText = body.RootElement.GetProperty("query").GetString()!;
+            if (queryText.Contains("GetRecentGames", StringComparison.Ordinal))
+            {
+                recentQueries++;
+                return Json("""{"data":{"me":{"recentGames":{"items":[{"gameSlug":"owned","lastSessionEndDate":"2026-11-20T18:30:00Z","totalPlayTimeSeconds":7260},{"gameSlug":"both","lastSessionEndDate":"0001-01-01T00:00:00Z","totalPlayTimeSeconds":0}]}}}}""");
+            }
             queries.Add(body);
-            if (body.RootElement.GetProperty("query").GetString()!.Contains("GetUserPlayer", StringComparison.Ordinal))
-                return Json("""{"data":{"me":{"pd":"1001","player":{"pd":"1001","displayName":"EA Tester"}}}}""");
+            if (queryText.Contains("GetUserPlayer", StringComparison.Ordinal))
+                return Json("""{"data":{"me":{"pd":"1001","player":{"pd":"1001","psd":"psd-1001","displayName":"EA Tester"}}}}""");
             var next = body.RootElement.GetProperty("variables").GetProperty("next").GetString();
             return Json(next == "0" ? pages[0] : pages[1]);
         }));
@@ -318,11 +326,29 @@ internal static partial class Program
         Check(snapshot is { Provider: "EA", AccountId: "1001", DisplayName: "EA Tester" } && ids.SequenceEqual(["ea-game:both", "ea-game:owned"]),
             "EA importa juegos base comprados y deja fuera ediciones repetidas, expansiones, EA Play, pruebas y licencias desactivadas");
         var owned = snapshot.Games.Single(game => game.Id == "ea-game:owned");
-        Check(owned.Title == "Owned Game" && owned.LaunchUri == "origin2://game/launch?offerIds=OFB-1&autoDownload=1",
-            "Un juego de EA se abre en EA app con su oferta");
+        var both = snapshot.Games.Single(game => game.Id == "ea-game:both");
+        Check(owned.Title == "Owned Game" && owned.LaunchUri == "origin2://game/launch?offerIds=OFB-1&autoDownload=1"
+            && owned.PlaytimeSeconds == 7260 && owned.LastPlayedAtUtc == DateTimeOffset.Parse("2026-11-20T18:30:00Z")
+            && both.PlaytimeSeconds == 0 && both.LastPlayedAtUtc is null && recentQueries == 1,
+            "EA importa horas jugadas y última partida desde recentGames e ignora fechas vacías");
         var variables = queries.Last().RootElement.GetProperty("variables");
         Check(variables.GetProperty("storefronts")[0].GetString() == "EA" && variables.GetProperty("platforms")[0].GetString() == "PC"
             && variables.GetProperty("next").GetString() == "100", "EA lee todas las páginas de la tienda EA para PC");
+        var eaAccess = await new EaAccountClient(http).ReadWebAccessAsync(default);
+        Check(eaAccess.AccountId == "1001" && eaAccess.PlayerPsd == "psd-1001",
+            "EA conserva el identificador psd necesario para consultar logros");
+
+        using var recentFailsHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            if (request.RequestUri!.Host == "accounts.ea.com") return Json("""{"access_token":"t","expires_in":600}""");
+            var text = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            if (text.Contains("GetUserPlayer", StringComparison.Ordinal)) return Json("""{"data":{"me":{"pd":"1001","player":{"pd":"1001","psd":"psd-1001","displayName":"EA Tester"}}}}""");
+            if (text.Contains("GetRecentGames", StringComparison.Ordinal)) return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            return Json($$$$$"""{"data":{"me":{"pd":"1001","ownedGameProducts":{"next":null,"totalCount":1,"items":[{{{{{Item("OFB-1", "Owned Game", "owned")}}}}}]}}}}""");
+        }));
+        var resilientEa = await new EaAccountClient(recentFailsHttp).ReadAsync(default);
+        Check(resilientEa.Games.Count == 1 && resilientEa.Games[0].PlaytimeSeconds is null,
+            "Un fallo al leer horas de EA conserva los juegos importados");
 
         using var signedOut = new HttpClient(new FakeHandler((_, _) => Json("""{"error_code":"login_required","error":"login_required"}""")));
         try { await new EaAccountClient(signedOut).ReadAsync(default); Check(false, "EA sin sesión debe pedir el inicio de sesión"); }
@@ -370,6 +396,12 @@ internal static partial class Program
             seen.Add($"{request.Method} {request.RequestUri!.AbsolutePath} {app} {authorization}");
             if (request.RequestUri.AbsoluteUri == UbisoftAccountClient.SessionsUrl)
                 return Json("""{"ticket":"app-ticket","sessionId":"app-session","expiration":"2026-01-01T00:00:00Z"}""");
+            if (request.RequestUri.AbsolutePath.Contains("/statscard", StringComparison.Ordinal))
+            {
+                if (request.RequestUri.Query.Contains("space-1", StringComparison.Ordinal))
+                    return Json("""{"statscards":[{"statName":"Playtime","displayName":"Playtime","format":"LongTimespan","unit":"Seconds","value":"5400","lastModified":"2026-11-21T15:00:00Z"}]}""");
+                return new HttpResponseMessage(HttpStatusCode.PreconditionFailed);
+            }
             if (authorization == "Ubi_v1 t=web-ticket")
                 return Json("""{"errors":[{"message":"Application is unauthorized","extensions":{"code":"UNAUTHORIZED_APPLICATION"}}]}""");
             Check(request.Headers.GetValues("Ubi-SessionId").Single() == "app-session", "Ubisoft usa la sesión de la aplicación aceptada");
@@ -380,8 +412,45 @@ internal static partial class Program
             && snapshot.Games.Select(game => game.Id).Order().SequenceEqual(["uplay-space:space-1", "uplay-space:space-3"])
             && snapshot.Games.All(game => game.LaunchUri == "uplay://"),
             "Ubisoft importa solo los juegos de PC de la cuenta");
-        Check(seen.Count == 3 && seen[1].StartsWith("POST /v3/profiles/sessions", StringComparison.Ordinal),
+        var space1 = snapshot.Games.Single(game => game.Id == "uplay-space:space-1");
+        var space3 = snapshot.Games.Single(game => game.Id == "uplay-space:space-3");
+        Check(space1.PlaytimeSeconds == 5400 && space1.LastPlayedAtUtc == DateTimeOffset.Parse("2026-11-21T15:00:00Z")
+            && space3.PlaytimeSeconds is null && space3.LastPlayedAtUtc is null,
+            "Ubisoft enriquece horas y última partida con statscard y tolera juegos sin estadísticas (HTTP 412)");
+        Check(seen.Count >= 3 && seen[1].StartsWith("POST /v3/profiles/sessions", StringComparison.Ordinal),
             "Ubisoft canjea el ticket de la página de acceso cuando el servicio lo rechaza");
+
+        using (var splitStats = JsonDocument.Parse("""{"statscards":[{"statName":"pvpTime","displayName":"PvP","format":"LongTimespan","unit":"Minutes","value":"30","lastModified":"2026-11-10T10:00:00Z"},{"statName":"pveTime","displayName":"PvE","format":"LongTimespan","unit":"Hours","value":"2","lastModified":"2026-11-15T12:00:00Z"}]}"""))
+        {
+            var (playtime, lastPlayed) = UbisoftAccountClient.ParseStatscards(splitStats.RootElement);
+            Check(playtime == 9000 && lastPlayed == DateTimeOffset.Parse("2026-11-15T12:00:00Z"),
+                "Ubisoft suma tiempos PvP+PvE con unidades mixtas y toma la última modificación más reciente");
+        }
+        using (var anteriaStats = JsonDocument.Parse("""{"statscards":[{"statName":"TotalDuration","displayName":"Playtime","format":"LongTimespan","unit":"Hours","value":"3600000"}]}"""))
+        {
+            var (playtime, _) = UbisoftAccountClient.ParseStatscards(anteriaStats.RootElement, "4b20d5ee-461e-4d27-8c56-e258577c5ed3");
+            Check(playtime == 3600, "Ubisoft corrige la unidad anómala de Champions of Anteria");
+        }
+
+        using (var fallbackStatsHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            if (request.RequestUri!.AbsoluteUri == UbisoftAccountClient.SessionsUrl)
+                return new HttpResponseMessage(HttpStatusCode.Forbidden);
+            if (request.RequestUri.AbsolutePath.Contains("/statscard", StringComparison.Ordinal))
+            {
+                var app = request.Headers.GetValues("Ubi-AppId").Single();
+                if (app != UbisoftAccountClient.SignInApplication)
+                    return new HttpResponseMessage(HttpStatusCode.Forbidden);
+                return Json("""{"statscards":[{"statName":"TotalTimePlayed","displayName":"Time Played","format":"Decimal","unit":"Minutes","value":"4061","lastModified":"2026-05-10T18:00:00Z"}]}""");
+            }
+            return Json(library);
+        })))
+        {
+            var fallbackSnapshot = await new UbisoftAccountClient(fallbackStatsHttp).ReadAsync(session!, default);
+            var r6 = fallbackSnapshot.Games.Single(game => game.Id == "uplay-space:space-1");
+            Check(r6.PlaytimeSeconds == 4061 * 60 && r6.LastPlayedAtUtc == DateTimeOffset.Parse("2026-05-10T18:00:00Z"),
+                "Ubisoft cambia de AppId ante 403 en statscard y lee tiempo jugado incluso sin formato LongTimespan");
+        }
 
         using var partial = new HttpClient(new FakeHandler((_, _) => Json(library.Replace("\"totalCount\":3", "\"totalCount\":4"))));
         try { await new UbisoftAccountClient(partial).ReadAsync(session!, default); Check(false, "Ubisoft no debe aceptar una lista incompleta"); }
@@ -394,6 +463,72 @@ internal static partial class Program
         using var denied = new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Unauthorized)));
         try { await new UbisoftAccountClient(denied).ReadAsync(session!, default); Check(false, "Ubisoft caducado debe pedir el inicio de sesión"); }
         catch (AccountLibrarySignInRequiredException) { Check(true, "Una sesión de Ubisoft caducada pide volver a iniciar sesión"); }
+
+        // Verify Ubisoft expiration parsing, DPAPI session persistence, and rememberMeTicket rotation across restarts.
+        var expiredLogin = """{"ticket":"old-ticket","sessionId":"old-session","userId":"user-1","nameOnPlatform":"UbiTester","rememberMeTicket":"rm-old","expiration":"2020-01-01T00:00:00Z"}""";
+        var parsedExpired = UbisoftWebSession.Parse(expiredLogin);
+        Check(parsedExpired is { RememberMeTicket: "rm-old" } && !parsedExpired.IsTicketFresh(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1)),
+            "UbisoftWebSession detecta tickets caducados a partir del campo expiration");
+
+        using var ubiPersistence = new TemporaryLibrary();
+        await ubiPersistence.Store.InitializeAsync();
+        var ubiSessionStore = new UbisoftSessionStore(ubiPersistence.Store);
+        await ubiSessionStore.SaveAsync(parsedExpired!);
+        var rawUbiPref = await ubiPersistence.Store.GetPreferenceAsync(UbisoftSessionStore.PreferenceKey);
+        Check(rawUbiPref is not null && !rawUbiPref.Contains("rm-old", StringComparison.Ordinal) && !rawUbiPref.Contains("old-ticket", StringComparison.Ordinal),
+            "UbisoftSessionStore cifra los tickets con DPAPI en SQLite");
+
+        UbisoftWebSession? rotatedCaptured = null;
+        var usedRmAuth = false;
+        using var rotateHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            var auth = request.Headers.GetValues("Authorization").Single();
+            if (request.RequestUri!.AbsoluteUri == UbisoftAccountClient.SessionsUrl)
+            {
+                if (auth == "rm_v1 t=rm-old")
+                {
+                    usedRmAuth = true;
+                    return Json("""{"ticket":"fresh-ticket","sessionId":"fresh-session","rememberMeTicket":"rm-rotated","userId":"user-1","nameOnPlatform":"UbiTester","expiration":"2099-01-01T00:00:00Z"}""");
+                }
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            }
+            if (request.RequestUri.AbsolutePath.Contains("/statscard", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.PreconditionFailed);
+            if (auth == "Ubi_v1 t=fresh-ticket")
+                return Json(library);
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }));
+        var reloadedUbi = await ubiSessionStore.GetAsync();
+        var renewedSnapshot = await new UbisoftAccountClient(rotateHttp).ReadAsync(reloadedUbi!, default, onSessionUpdated: async (updated, ct) =>
+        {
+            rotatedCaptured = updated;
+            await ubiSessionStore.SaveAsync(updated, ct);
+        });
+        var persistedAfterRotation = await ubiSessionStore.GetAsync();
+        Check(usedRmAuth && renewedSnapshot.Games.Count == 2
+            && rotatedCaptured is { Ticket: "fresh-ticket", RememberMeTicket: "rm-rotated" }
+            && persistedAfterRotation is { Ticket: "fresh-ticket", RememberMeTicket: "rm-rotated" }
+            && persistedAfterRotation.IsTicketFresh(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1)),
+            "Ubisoft renueva un ticket caducado con rm_v1 y persiste el rememberMeTicket rotado para futuros reinicios");
+
+        // Verify BattleNetSessionStore DPAPI cookie persistence and disconnect cleanup.
+        var bnetStore = new BattleNetSessionStore(ubiPersistence.Store);
+        await bnetStore.SaveAsync("987", [
+            new StoredWebCookie("SESSION", "secret-session-cookie", "account.battle.net", "/", true, true, null),
+            new StoredWebCookie("BA-tassadar", "sso-cookie", ".battle.net", "/", true, true, DateTime.UtcNow.AddDays(30)),
+            new StoredWebCookie("foreign", "drop-me", "example.com", "/", true, true, DateTime.UtcNow.AddDays(30))
+        ]);
+        var rawBnetPref = await ubiPersistence.Store.GetPreferenceAsync(BattleNetSessionStore.PreferenceKey);
+        var loadedBnet = await bnetStore.GetAsync();
+        Check(rawBnetPref is not null && !rawBnetPref.Contains("secret-session-cookie", StringComparison.Ordinal)
+            && loadedBnet is { AccountId: "987", Cookies.Count: 2 }
+            && loadedBnet.Cookies.Any(c => c.Name == "SESSION")
+            && loadedBnet.Cookies.All(c => BattleNetSessionStore.IsBattleNetDomain(c.Domain)),
+            "BattleNetSessionStore cifra y restaura las cookies de battle.net filtrando dominios ajenos");
+        await ubiPersistence.Store.DisconnectAccountLibraryAsync("Ubisoft");
+        await ubiPersistence.Store.DisconnectAccountLibraryAsync("BattleNet");
+        Check(await ubiSessionStore.GetAsync() is null && await bnetStore.GetAsync() is null,
+            "Desconectar Ubisoft o Battle.net elimina las sesiones cifradas guardadas");
     }
 
     private static async Task CheckBattleNetAccountClientAsync()
@@ -480,15 +615,20 @@ internal static partial class Program
         Check(other.OwnershipStatus == "CurrentAccount" && GameInstallService.ClientInstallTarget(other)?.Label == "Instalar en EA app",
             "Un juego de la cuenta de EA se instala desde EA app");
 
-        await library.Store.ApplyAccountLibraryAsync(new AccountLibrarySnapshot("Ubisoft", "user-1", "UbiTester", [new("uplay-space:s1", "Ubi Game", "uplay://")]));
+        var ubiLastPlayed = DateTimeOffset.Parse("2026-10-20T18:30:00Z");
+        await library.Store.ApplyAccountLibraryAsync(new AccountLibrarySnapshot("Ubisoft", "user-1", "UbiTester", [new("uplay-space:s1", "Ubi Game", "uplay://", PlaytimeSeconds: 5400, LastPlayedAtUtc: ubiLastPlayed)]));
         var ubi = (await library.Store.GetGamesAsync("", "Todos", "Todas las colecciones")).SelectMany(game => game.Copies).Single(copy => copy.Store == "Ubisoft");
-        Check(GameInstallService.ClientInstallTarget(ubi)?.Label == "Abrir Ubisoft Connect", "Un juego de la cuenta de Ubisoft abre Ubisoft Connect");
+        Check(GameInstallService.ClientInstallTarget(ubi)?.Label == "Abrir Ubisoft Connect"
+            && ubi.PlaytimeSeconds == 5400 && ubi.LastPlayedAtUtc == ubiLastPlayed,
+            "Un juego de la cuenta de Ubisoft abre Ubisoft Connect y conserva sus horas y última partida");
         var localUbi = new InstalledGameImport("Ubisoft", "uplay:1", "Ubi Game", exe, "", root);
         var ubiReport = await library.Store.UpsertInstalledGamesAsync([localUbi]);
         await library.Store.ApplyAccountLibraryAsync(new AccountLibrarySnapshot("Ubisoft", "user-1", "UbiTester", [new("uplay-space:s1", "Ubi Game", "uplay://")]));
+        var ubiAfterNullSync = (await library.Store.GetGamesAsync("", "Todos", "Todas las colecciones")).SelectMany(game => game.Copies).Single(copy => copy.Store == "Ubisoft");
         Check(ubiReport.LinkedCopies == 1 && await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='Ubisoft'") == 1
-            && await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='Ubisoft' AND ExternalId='uplay:1' AND CatalogItemId='uplay-space:s1' AND LaunchTarget LIKE '%Game.exe'") == 1,
-            "Detectar una instalación después de importar Ubisoft conserva la copia y el ejecutable local");
+            && await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='Ubisoft' AND ExternalId='uplay:1' AND CatalogItemId='uplay-space:s1' AND LaunchTarget LIKE '%Game.exe'") == 1
+            && ubiAfterNullSync.PlaytimeSeconds == 5400 && ubiAfterNullSync.LastPlayedAtUtc == ubiLastPlayed,
+            "Detectar una instalación después de importar Ubisoft conserva la copia, el ejecutable local, las horas y la última partida");
         try
         {
             await library.Store.ApplyAccountLibraryAsync(new AccountLibrarySnapshot("EA", "1001", "EA Tester", [new("ea-game:x", "X", "https://example.com")]));
@@ -499,6 +639,456 @@ internal static partial class Program
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM ProviderAccounts WHERE Provider='EA' AND IsActive=1") == 0
             && await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='EA' AND IsRetired=0") == 2,
             "Desconectar EA conserva sus juegos");
+    }
+
+    private static async Task CheckStoreAchievementProvidersAsync()
+    {
+        // EA achievements via Juno GraphQL + LibraryStore persistence.
+        var eaCalls = 0;
+        using (var eaHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            eaCalls++;
+            var body = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            var query = body.RootElement.GetProperty("query").GetString()!;
+            if (query.Contains("GetOwnedGameProducts", StringComparison.Ordinal))
+                return Json("""{"data":{"me":{"ownedGameProducts":{"next":null,"items":[{"originOfferId":"OFB-LOCAL-1","product":{"gameSlug":"local-game","baseItem":{"baseGameSlug":"local-game","gameType":"BASE_GAME"}}}]}}}}""");
+            var offerId = body.RootElement.GetProperty("variables").GetProperty("offerId").GetString();
+            if (offerId == "OFB-EMPTY")
+                return Json("""{"data":{"achievements":[]}}""");
+            return Json("""{"data":{"achievements":[{"id":"set-1","achievements":[{"id":"a1","name":"First Win","description":"Win once","awardCount":1,"date":"2026-10-15T12:00:00Z"},{"id":"a2","name":"Master","description":"Finish all","awardCount":0,"date":"0001-01-01T00:00:00Z"}]}]}}""");
+        })))
+        {
+            var provider = new LaunchLess.Desktop.Services.Achievements.EaAchievementProvider(
+                _ => Task.FromResult<LaunchLess.Desktop.Services.Friends.EaWebAccess?>(
+                    new("ea-acct-1", "ea-token", DateTimeOffset.UtcNow.AddHours(1), "ea-psd-1")),
+                eaHttp);
+            var copy = new GameCopy(1, 1, "EA", "ea-game:owned", EaAccountClient.LaunchUri("OFB-1"), "", "", 0, null);
+            var snap = await provider.ReadAsync(copy, default);
+            Check(snap.Catalog.Definitions.Count == 2 && snap.Progress.States.Count(s => s.State == "Unlocked") == 1
+                && snap.Progress.States.Single(s => s.ExternalId == "a1").UnlockedAtUtc == DateTimeOffset.Parse("2026-10-15T12:00:00Z")
+                && snap.Progress.States.Single(s => s.ExternalId == "a2").UnlockedAtUtc is null,
+                "EA lee logros desbloqueados y pendientes desde Juno GraphQL");
+
+            var localCopy = new GameCopy(2, 2, "EA", "ea:local-1", @"C:\Games\Local.exe", "", "", 0, null, CatalogItemId: "ea-game:local-game");
+            var localSnap = await provider.ReadAsync(localCopy, default);
+            Check(localSnap.Catalog.Definitions.Count == 2 && localSnap.Catalog.ScopeId == "ea:local-1",
+                "EA resuelve el offerId desde el catálogo cuando la copia usa un ejecutable local");
+
+            var emptyCopy = new GameCopy(3, 3, "EA", "ea-game:empty", EaAccountClient.LaunchUri("OFB-EMPTY"), "", "", 0, null);
+            var emptySnap = await provider.ReadAsync(emptyCopy, default);
+            Check(emptySnap.Catalog.Status == "Unsupported" && emptySnap.Progress.Status == "Unsupported",
+                "EA marca como sin logros los juegos con respuesta vacía");
+
+            using var library = new TemporaryLibrary();
+            await library.Store.InitializeAsync();
+            await library.Store.ApplyAccountLibraryAsync(new("EA", "ea-acct-1", "EA Tester", [new("ea-game:owned", "Owned Game", EaAccountClient.LaunchUri("OFB-1"), 7200)]));
+            var candidates = await library.Store.GetAchievementSyncCandidatesAsync();
+            var eaCandidate = candidates.Single(c => c.Store == "EA");
+            Check(eaCandidate.LaunchTarget.Contains("OFB-1", StringComparison.Ordinal),
+                "Los candidatos de logros conservan LaunchTarget para resolver el offerId de EA");
+            var sync = new LaunchLess.Desktop.Services.Achievements.AchievementSyncService(
+                library.Store, [provider], targetProviders: [new LaunchLess.Desktop.Services.Achievements.LegacyAchievementTargetAdapter(provider)]);
+            var summary = await sync.SyncAsync(eaCandidate);
+            var view = await library.Store.GetAchievementViewAsync(eaCandidate.Id);
+            Check(summary.Definitions == 2 && summary.Unlocked == 1 && view.ProgressComplete && view.Achievements.Count == 2,
+                "Los logros de EA se guardan y leen completos en la biblioteca local");
+        }
+
+        // Ubisoft Connect achievements via PUT /v3/profiles/sessions + entitlements + GraphQL.
+        using (var ubiHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            if (request.RequestUri!.AbsoluteUri == UbisoftAccountClient.SessionsUrl)
+            {
+                Check(request.Method == HttpMethod.Put && request.Headers.GetValues("Ubi-AppId").Single() == UbisoftAccountClient.DesktopClientApplication,
+                    "Ubisoft reemite el ticket con PUT para la aplicación de escritorio sin cerrar la sesión web");
+                return Json("""{"ticket":"desk-ticket","sessionId":"desk-session","userId":"ubi-user-1","nameOnPlatform":"UbiTester","expiration":"2099-01-01T00:00:00Z"}""");
+            }
+            if (request.RequestUri.AbsoluteUri == LaunchLess.Desktop.Services.Achievements.UbisoftAchievementProvider.EntitlementsUrl)
+                return Json("""{"entitlements":[{"type":"game","spaceId":"space-1","productId":7021},{"type":"addon","spaceId":"space-x","productId":9999}]}""");
+            var body = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            var spaceId = body.RootElement.GetProperty("variables").GetProperty("spaceId").GetString();
+            if (spaceId == "space-missing")
+                return Json("""{"errors":[{"message":"Not found","extensions":{"code":"NOT_FOUND"}}]}""");
+            Check(body.RootElement.GetProperty("variables").GetProperty("productId").GetInt64() == 7021,
+                "Ubisoft resuelve productId desde entitlements para consultar logros");
+            return Json("""{"data":{"game":{"id":"g1","name":"Ubi Game","viewer":{"meta":{"id":"m","achievements":{"totalCount":2,"completedCount":1,"nodes":[{"id":"n1","achievementId":101,"title":"Unlocked One","description":"Done","icon":"https://cdn.ubisoft.com/a1.png","viewer":{"meta":{"id":"vm1","completionDate":"2026-11-01T14:20:00","isCompleted":true}}},{"id":"n2","achievementId":102,"title":"Locked One","description":"Todo","icon":"https://cdn.ubisoft.com/a2.png","viewer":{"meta":{"id":"vm2","completionDate":null,"isCompleted":false}}}]}}}}}}""");
+        })))
+        {
+            var provider = new LaunchLess.Desktop.Services.Achievements.UbisoftAchievementProvider(
+                _ => Task.FromResult<UbisoftWebSession?>(new("ubi-user-1", "UbiTester", "web-ticket", "web-session", "rem")),
+                ubiHttp);
+            var accountCopy = new GameCopy(10, 10, "Ubisoft", "uplay-space:space-1", "uplay://", "", "", 0, null);
+            var snap = await provider.ReadAsync(accountCopy, default);
+            Check(snap.Catalog.Definitions.Count == 2 && snap.Progress.States.Count(s => s.State == "Unlocked") == 1
+                && snap.Catalog.Definitions.Single(d => d.ExternalId == "101").UnlockedIconUrl == "https://cdn.ubisoft.com/a1.png"
+                && snap.Progress.States.Single(s => s.ExternalId == "101").UnlockedAtUtc == DateTimeOffset.Parse("2026-11-01T14:20:00Z"),
+                "Ubisoft lee logros, iconos y fechas UTC desde uplay/graphql");
+
+            var localCopy = new GameCopy(11, 11, "Ubisoft", "uplay:7021", @"C:\Games\Ubi.exe", "", "", 0, null);
+            var localSnap = await provider.ReadAsync(localCopy, default);
+            Check(localSnap.Catalog.Definitions.Count == 2 && localSnap.Catalog.ScopeId == "uplay:7021",
+                "Ubisoft resuelve spaceId desde una copia local uplay:<productId>");
+
+            var missingCopy = new GameCopy(12, 12, "Ubisoft", "uplay-space:space-missing", "uplay://", "", "", 0, null);
+            var missingSnap = await provider.ReadAsync(missingCopy, default);
+            Check(missingSnap.Catalog.Status == "Unsupported" && missingSnap.Progress.Status == "Unsupported",
+                "Ubisoft trata NOT_FOUND como juego sin logros");
+        }
+
+        // Ubisoft playtime: PascalCase "Statscards" payload + ClubApplication session exchange fallback.
+        {
+            using var pascalDoc = JsonDocument.Parse("""{"Statscards":[{"StatName":"Playtime","DisplayName":"Time Played","Format":"LongTimespan","Unit":"Seconds","Value":"243660","LastModified":"2026-05-10T12:00:00Z"}]}""");
+            var (pascalSeconds, pascalLast) = UbisoftAccountClient.ParseStatscards(pascalDoc.RootElement);
+            Check(pascalSeconds == 243660 && pascalLast == DateTimeOffset.Parse("2026-05-10T12:00:00Z"),
+                "Ubisoft interpreta Statscards con mayúscula inicial y campos PascalCase");
+
+            var clubExchanged = false;
+            using var ubiStatsHttp = new HttpClient(new FakeHandler((request, _) =>
+            {
+                var url = request.RequestUri!.AbsoluteUri;
+                if (url == UbisoftAccountClient.ServiceUrl)
+                    return Json("""{"data":{"viewer":{"id":"ubi-1","ownedGames":{"totalCount":1,"nodes":[{"id":"g1","spaceId":"sp-r6","name":"Rainbow Six Siege","viewer":{"meta":{"id":"m1","ownedPlatformGroups":[{"id":"pc","name":"PC","type":"PC"}]}}}]}}}}""");
+                if (url == UbisoftAccountClient.SessionsUrl && request.Method == HttpMethod.Put)
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                if (url == UbisoftAccountClient.SessionsUrl && request.Method == HttpMethod.Post
+                    && request.Headers.GetValues("Ubi-AppId").Single() == UbisoftAccountClient.ClubApplication)
+                {
+                    clubExchanged = true;
+                    return Json("""{"ticket":"club-ticket","sessionId":"club-session"}""");
+                }
+                if (url.Contains("/statscard?", StringComparison.Ordinal))
+                {
+                    var app = request.Headers.GetValues("Ubi-AppId").Single();
+                    if (app != UbisoftAccountClient.ClubApplication)
+                        return new HttpResponseMessage(HttpStatusCode.Forbidden);
+                    return Json("""{"Statscards":[{"statName":"TotalPlaytime","displayName":"Playtime","format":"LongTimespan","unit":"Seconds","value":"7200","lastModified":"2026-05-10T15:00:00Z"}]}""");
+                }
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }));
+            var ubiSnap = await new UbisoftAccountClient(ubiStatsHttp).ReadAsync(
+                new UbisoftWebSession("ubi-1", "UbiTester", "web-ticket", "web-session", "rem-ticket"), default);
+            Check(clubExchanged && ubiSnap.Games.Single().PlaytimeSeconds == 7200
+                && ubiSnap.Games.Single().LastPlayedAtUtc == DateTimeOffset.Parse("2026-05-10T15:00:00Z"),
+                "Ubisoft intercambia sesión Club para leer Statscards con mayúscula inicial");
+        }
+
+        // EA playtime: partial GraphQL errors, float seconds, and batch-bisect fallback on bad slugs.
+        using (var eaPlaytimeHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            if (request.RequestUri!.AbsoluteUri == EaAccountClient.TokenUrl)
+                return Json("""{"access_token":"ea-tok","expires_in":600}""");
+            var body = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            var query = body.RootElement.GetProperty("query").GetString()!;
+            if (query.Contains("GetUserPlayer", StringComparison.Ordinal))
+                return Json("""{"data":{"me":{"pd":"ea-1","player":{"pd":"ea-1","psd":"psd-1","displayName":"EATester"}}}}""");
+            if (query.Contains("getOwnedGames", StringComparison.Ordinal))
+                return Json("""
+                    {"data":{"me":{"pd":"ea-1","ownedGameProducts":{"next":null,"totalCount":2,"items":[
+                    {"originOfferId":"OFB-A","status":"ACTIVE","product":{"id":"p1","name":"Good Game","gameSlug":"good-game","baseItem":{"title":"Good Game","baseGameSlug":"good-game","gameType":"BASE_GAME"},"gameProductUser":{"ownershipMethods":["PURCHASE"],"status":"ACTIVE"}}},
+                    {"originOfferId":"OFB-B","status":"ACTIVE","product":{"id":"p2","name":"Bad Slug Game","gameSlug":"bad-slug","baseItem":{"title":"Bad Slug Game","baseGameSlug":"bad-slug","gameType":"BASE_GAME"},"gameProductUser":{"ownershipMethods":["PURCHASE"],"status":"ACTIVE"}}}]}}}}
+                    """);
+            var slugs = body.RootElement.GetProperty("variables").GetProperty("gameSlugs").EnumerateArray().Select(s => s.GetString()!).ToArray();
+            if (slugs.Contains("bad-slug"))
+                return Json("""{"errors":[{"message":"Unknown slug"}],"data":{"me":{"recentGames":{"items":[]}}}}""");
+            return Json("""{"errors":[{"message":"Partial warning"}],"data":{"me":{"recentGames":{"items":[{"gameSlug":"good-game","totalPlayTimeSeconds":3660.75,"lastSessionEndDate":"2026-05-09T10:00:00Z"}]}}}}""");
+        })))
+        {
+            var eaSnap = await new EaAccountClient(eaPlaytimeHttp).ReadAsync(default);
+            var good = eaSnap.Games.Single(g => g.Id == "ea-game:good-game");
+            Check(good.PlaytimeSeconds == 3660 && good.LastPlayedAtUtc == DateTimeOffset.Parse("2026-05-09T10:00:00Z"),
+                "EA divide lotes fallidos de recentGames, tolera errores parciales y acepta segundos decimales");
+        }
+
+        // Ubisoft achievements: nodes entitlement wrapper, multi-productId fallback (Assassin's Creed editions), and partial GraphQL errors.
+        using (var ubiMultiHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            if (request.RequestUri!.AbsoluteUri == UbisoftAccountClient.SessionsUrl)
+                return Json("""{"ticket":"desk-t","sessionId":"desk-s","userId":"ubi-user-2","nameOnPlatform":"UbiAC","expiration":"2099-01-01T00:00:00Z"}""");
+            if (request.RequestUri.AbsoluteUri == LaunchLess.Desktop.Services.Achievements.UbisoftAchievementProvider.EntitlementsUrl)
+                return Json("""
+                    {"entitlements":{"nodes":[
+                    {"type":"game","spaceId":"space-ac","productId":1001,"accessLevel":"subscription","availability":"expired"},
+                    {"type":"game","spaceId":"space-ac","productId":2002,"accessLevel":"owned","availability":"available"},
+                    {"type":"game","spaceId":"space-ac","productId":3003,"accessLevel":"owned","availability":"available"}]}}
+                    """);
+            var body = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            var vars = body.RootElement.GetProperty("variables");
+            var hasPid = vars.TryGetProperty("productId", out var pidEl);
+            var pid = hasPid ? pidEl.GetInt64() : (long?)null;
+            if (pid == 2002)
+                return Json("""{"data":{"game":{"id":"g-ac","name":"Assassin's Creed","viewer":{"meta":{"id":"m","achievements":{"totalCount":0,"completedCount":0,"nodes":[]}}}}}}""");
+            if (pid == 3003)
+                return Json("""{"errors":[{"message":"minor warning"}],"data":{"game":{"id":"g-ac","name":"Assassin's Creed","viewer":{"meta":{"id":"m","achievements":{"totalCount":1,"completedCount":1,"nodes":[{"id":"ac1","achievementId":501,"title":"Leap of Faith","description":"Synchronize","icon":"https://cdn.ubisoft.com/ac1.png","viewer":{"meta":{"id":"v1","completionDate":"2026-04-01T10:00:00","isCompleted":true}}}]}}}}}}""");
+            return Json("""{"data":{"game":{"id":"g-ac","viewer":{"meta":{"achievements":{"nodes":[]}}}}}}""");
+        })))
+        {
+            var provider = new LaunchLess.Desktop.Services.Achievements.UbisoftAchievementProvider(
+                _ => Task.FromResult<UbisoftWebSession?>(new("ubi-user-2", "UbiAC", "wt", "ws", "rm")),
+                ubiMultiHttp);
+            var acCopy = new GameCopy(30, 30, "Ubisoft", "uplay-space:space-ac", "uplay://", "", "", 0, null);
+            var acSnap = await provider.ReadAsync(acCopy, default);
+            Check(acSnap.Catalog.Status == "Supported" && acSnap.Catalog.Definitions.Count == 1
+                && acSnap.Catalog.Definitions[0].ExternalId == "501"
+                && acSnap.Progress.States.Single().State == "Unlocked",
+                "Ubisoft prioriza entitlements activos, prueba todos los productId del mismo spaceId y tolera errores GraphQL parciales");
+        }
+
+        // GOG achievements via gameplay.gog.com + content-system clientId fallback (including zlib manifest).
+        byte[] zlibManifest;
+        using (var ms = new MemoryStream())
+        {
+            using (var zlib = new System.IO.Compression.ZLibStream(ms, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+                zlib.Write(Encoding.UTF8.GetBytes("""{"clientId":"client-9000"}"""));
+            zlibManifest = ms.ToArray();
+        }
+        using (var gogHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            var url = request.RequestUri!.AbsoluteUri;
+            if (url.Contains("/clients/1001/", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            if (url.Contains("content-system.gog.com/products/1001/", StringComparison.Ordinal))
+                return Json("""{"items":[{"link":"https://cdn.gog.com/meta/1001.zlib"}]}""");
+            if (url == "https://cdn.gog.com/meta/1001.zlib")
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(zlibManifest) };
+            if (url.Contains("/clients/client-9000/users/42/achievements", StringComparison.Ordinal))
+                return Json("""{"total_count":2,"items":[{"achievement_key":"k1","name":"Hero","description":"Win","image_url_unlocked":"https://images.gog.com/u.png","image_url_locked":"https://images.gog.com/l.png","date_unlocked":"2026-11-12T08:00:00+00:00","rarity":12.5,"visible":true},{"achievement_key":"k2","name":"Hidden","description":"Secret","image_url_unlocked":"https://images.gog.com/h.png","image_url_locked":"https://images.gog.com/hl.png","date_unlocked":null,"rarity":2.1,"visible":false}]}""");
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        })))
+        {
+            var provider = new LaunchLess.Desktop.Services.Achievements.GogAchievementProvider(
+                _ => Task.FromResult<LaunchLess.Desktop.Services.Friends.GogWebAccess?>(
+                    new("42", "gog-token", DateTimeOffset.UtcNow.AddHours(1))),
+                gogHttp);
+            var gogCopy = new GameCopy(20, 20, "GOG", "1001", "goggalaxy://openGameView/1001", "", "", 0, null);
+            var snap = await provider.ReadAsync(gogCopy, default);
+            Check(snap.Catalog.Definitions.Count == 2 && snap.Progress.States.Count(s => s.State == "Unlocked") == 1
+                && snap.Catalog.Definitions.Single(d => d.ExternalId == "k1").RarityPercent == 12.5
+                && snap.Catalog.Definitions.Single(d => d.ExternalId == "k2").IsSecret,
+                "GOG resuelve clientId desde content-system (zlib) y lee logros, rareza y secretos");
+
+            var noAchCopy = new GameCopy(21, 21, "GOG", "9999", "goggalaxy://openGameView/9999", "", "", 0, null);
+            var emptySnap = await provider.ReadAsync(noAchCopy, default);
+            Check(emptySnap.Catalog.Status == "Unsupported" && emptySnap.Progress.Status == "Unsupported",
+                "GOG marca HTTP 404 sin clientId alternativo como juego sin logros");
+        }
+
+        // Connection card status/error messages auto-clear after 10 seconds once the operation finishes.
+        Check(LaunchLess.Desktop.ViewModels.ConnectionCardViewModel.DefaultOperationStatusAutoClearDelay == TimeSpan.FromSeconds(10),
+            "Las tarjetas de conexión ocultan mensajes de estado y error tras 10 segundos por defecto");
+        var previousDelay = LaunchLess.Desktop.ViewModels.ConnectionCardViewModel.OperationStatusAutoClearDelay;
+        try
+        {
+            LaunchLess.Desktop.ViewModels.ConnectionCardViewModel.OperationStatusAutoClearDelay = TimeSpan.FromMilliseconds(80);
+            var card = new LaunchLess.Desktop.ViewModels.ConnectionCardViewModel("EA", "EA", "ea",
+                LaunchLess.Desktop.Services.Storefronts.StorefrontCapability.AccountIdentity
+                | LaunchLess.Desktop.Services.Storefronts.StorefrontCapability.AccountLibrary);
+            card.IsBusy = true;
+            card.OperationStatus = "Connecting…";
+            await Task.Delay(140);
+            Check(card.OperationStatus == "Connecting…",
+                "Mientras la tarjeta está ocupada el mensaje de progreso no desaparece");
+
+            card.OperationStatus = "Connection completed.";
+            card.IsBusy = false;
+            await Task.Delay(160);
+            Check(string.IsNullOrEmpty(card.OperationStatus) && !card.HasOperationError,
+                "Al terminar la conexión el mensaje de conexión completada desaparece tras el tiempo configurado");
+
+            card.HasOperationError = true;
+            card.OperationStatus = "Error de conexión.";
+            await Task.Delay(160);
+            Check(string.IsNullOrEmpty(card.OperationStatus) && !card.HasOperationError,
+                "Los mensajes de error en tarjetas de conexión desaparecen y limpian el estado de error tras el tiempo configurado");
+
+            card.OperationStatus = "Primer mensaje.";
+            await Task.Delay(45);
+            card.IsBusy = true;
+            card.OperationStatus = "Reconectando…";
+            await Task.Delay(120);
+            Check(card.OperationStatus == "Reconectando…",
+                "Iniciar una nueva operación cancela el temporizador del mensaje anterior");
+            card.CancelOperationStatusAutoClear();
+        }
+        finally
+        {
+            LaunchLess.Desktop.ViewModels.ConnectionCardViewModel.OperationStatusAutoClearDelay = previousDelay;
+        }
+
+        // Cookie rotation diff helper detects rotated/new EA & Battle.net cookies while ignoring unchanged or foreign-domain cookies.
+        {
+            var now = DateTime.UtcNow;
+            var container = new System.Net.CookieContainer();
+            container.Add(new System.Net.Cookie("remid", "new-remid-value", "/", ".ea.com") { Secure = true, HttpOnly = true, Expires = now.AddDays(30) });
+            container.Add(new System.Net.Cookie("sid", "unchanged-sid", "/connect", "accounts.ea.com") { Secure = true, HttpOnly = true, Expires = now.AddHours(1) });
+            container.Add(new System.Net.Cookie("other", "ignore-me", "/", ".example.com") { Expires = now.AddDays(1) });
+            var initial = new Dictionary<(string Name, string Domain, string Path), (string Value, DateTime Expires)>(StoreAccountLibraryReader.CookieKeyComparer.Instance)
+            {
+                [("remid", ".ea.com", "/")] = ("old-remid-value", now.AddDays(10)),
+                [("sid", "accounts.ea.com", "/connect")] = ("unchanged-sid", now.AddHours(1))
+            };
+            var changed = StoreAccountLibraryReader.FindChangedCookies(container.GetAllCookies(), initial, "ea.com", now);
+            Check(changed.Count == 1 && changed[0].Name == "remid" && changed[0].Value == "new-remid-value",
+                "StoreAccountLibraryReader detecta cookies rotadas del dominio de la tienda para persistirlas en WebView2");
+        }
+
+        // Rockstar Games account library: SCAPI profile + nickname fallback + PC filtering + local installation reconciliation.
+        {
+            Check(StoreAccountLibraryReader.Supports("Rockstar")
+                && LaunchLess.Desktop.Services.Storefronts.ConnectionProviderRegistry.Find("Rockstar")?.ConnectionAvailable == true
+                && LaunchLess.Desktop.Infrastructure.LibraryStore.LaunchScheme("Rockstar") == "rockstar",
+                "Rockstar Games está registrado como proveedor completo de biblioteca de cuenta");
+
+            var futureExp = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeSeconds();
+            var jwtPayload = Convert.ToBase64String(Encoding.UTF8.GetBytes($$"""{"rockstarId":"998877","nickname":"RsgTester","exp":{{futureExp}}}"""))
+                .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            var fakeJwt = $"eyJhbGciOiJIUzI1NiJ9.{jwtPayload}.sig1234567890abcdef";
+
+            using var rockstarHttp = new HttpClient(new FakeHandler((request, _) =>
+            {
+                var url = request.RequestUri!.AbsoluteUri;
+                if (url == RockstarAccountClient.ProfileUrl)
+                    return Json("""{"status":true,"accounts":[{"rockstarAccount":{"rockstarId":998877,"name":"RsgTester"}}]}""");
+                if (url.StartsWith("https://scapi.rockstargames.com/profile/getprofile?nickname=RsgTester", StringComparison.Ordinal))
+                    return Json("""
+                        {"status":true,"accounts":[{"rockstarAccount":{"rockstarId":998877,"name":"RsgTester"},"gamesOwned":[
+                            {"name":"gtav","title":"Grand Theft Auto V","platform":"pc","lastPlayed":"2026-06-15T12:00:00Z","isOwned":true},
+                            {"name":"gtav","title":"Grand Theft Auto V","platform":"ps5","isOwned":true},
+                            {"name":"rdr2","title":"Red Dead Redemption 2","platform":"pcros","playtimeMinutes":120,"isOwned":true},
+                            {"name":"bully","title":"Bully","platform":"xboxone","isOwned":true}
+                        ]}]}
+                        """);
+                if (url == RockstarAccountClient.UserJsonUrl)
+                    return Json("""{"rockstarId":998877,"nickname":"RsgTester","games":[{"name":"mp3","title":"Max Payne 3","platform":"windows"}]}""");
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }));
+
+            var rockstarSnap = await new RockstarAccountClient(rockstarHttp).ReadAsync(fakeJwt, default);
+            Check(rockstarSnap.Provider == "Rockstar"
+                && rockstarSnap.AccountId == "998877"
+                && rockstarSnap.DisplayName == "RsgTester"
+                && rockstarSnap.Games.Count == 3
+                && rockstarSnap.Games.Any(g => g.Id == "gta5" && g.LaunchUri == "rockstar://game/gta5")
+                && rockstarSnap.Games.Any(g => g.Id == "rdr2" && g.PlaytimeSeconds == 7200)
+                && rockstarSnap.Games.Any(g => g.Id == "mp3")
+                && !rockstarSnap.Games.Any(g => g.Id == "bully"),
+                "RockstarAccountClient lee identidad, juegos de PC (filtrando consola), horas y combina get-user.json");
+
+            using var rockstarLibrary = new TemporaryLibrary();
+            await rockstarLibrary.Store.InitializeAsync();
+            var rockstarReport = await rockstarLibrary.Store.ApplyAccountLibraryAsync(rockstarSnap);
+            Check(rockstarReport.Added == 3 && rockstarReport.Total == 3,
+                "LibraryStore guarda los juegos de cuenta de Rockstar Games");
+            var summary = await rockstarLibrary.Store.GetAccountLibrarySummaryAsync("Rockstar");
+            Check(summary.IsActive && summary.HasImportedLibrary && summary.ImportedGameCount == 3,
+                "LibraryStore reporta la cuenta de Rockstar como activa con sus juegos importados");
+            await rockstarLibrary.Store.DisconnectAccountLibraryAsync("Rockstar");
+            var disconnectedSummary = await rockstarLibrary.Store.GetAccountLibrarySummaryAsync("Rockstar");
+            Check(!disconnectedSummary.IsActive,
+                "LibraryStore desconecta la cuenta de Rockstar conservando los juegos importados");
+
+            // Bare /profile/getprofile and get-user.json returning HTTP 404 must not abort sign-in when nickname or session verify succeeds.
+            using var rockstar404FallbackHttp = new HttpClient(new FakeHandler((request, _) =>
+            {
+                var url = request.RequestUri!.AbsoluteUri;
+                if (url == RockstarAccountClient.SessionVerifyUrl)
+                    return Json("""{"status":true,"rockstarAccountList":{"rockstarAccounts":[],"totalFriends":0}}""");
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }));
+            var fallbackSnap = await new RockstarAccountClient(rockstar404FallbackHttp).ReadAsync(fakeJwt, default);
+            Check(fallbackSnap.Provider == "Rockstar"
+                && fallbackSnap.AccountId == "998877"
+                && fallbackSnap.DisplayName == "RsgTester"
+                && fallbackSnap.Games.Count == 0,
+                "RockstarAccountClient tolera HTTP 404 en los endpoints de perfil si la sesión SCAPI es válida");
+
+            // Revoked BearerToken still fails with AccountLibrarySignInRequiredException.
+            using var rockstar401Http = new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Unauthorized)));
+            var rejected = false;
+            try { await new RockstarAccountClient(rockstar401Http).ReadAsync(fakeJwt, default); }
+            catch (AccountLibrarySignInRequiredException) { rejected = true; }
+            Check(rejected, "RockstarAccountClient exige volver a iniciar sesión cuando SCAPI responde HTTP 401");
+        }
+
+        // Cross-store automatic merge by canonical title (ignoring ™/®/©/(TM)/(R)), keeping distinct editions separate,
+        // respecting manual splits, and exposing per-copy playtime/last-played on merged games.
+        {
+            using var mergeLibrary = new TemporaryLibrary();
+            await mergeLibrary.Store.InitializeAsync();
+            var steamPlayed = DateTimeOffset.Parse("2026-10-10T10:00:00Z");
+            var ubiPlayed = DateTimeOffset.Parse("2026-11-20T18:00:00Z");
+
+            await mergeLibrary.Store.UpsertSteamGamesAsync([
+                new SteamOwnedGame(2208920, "Assassin's Creed® Valhalla", 5340, steamPlayed)
+            ], "76561198000000042");
+            await mergeLibrary.Store.ApplyAccountLibraryAsync(new AccountLibrarySnapshot("Ubisoft", "ubi-1", "Tester", [
+                new("uplay:valhalla", "Assassin's Creed Valhalla", "uplay://launch/valhalla/0", 3300, ubiPlayed),
+                new("uplay:wd2", "Watch_Dogs™ 2", "uplay://launch/wd2/0", 76260, ubiPlayed)
+            ]));
+            await new LaunchLess.Desktop.Services.Epic.EpicSessionStore(mergeLibrary.Store).SaveAsync(TestSession("epic-merge"));
+            var wd2Epic = new LaunchLess.Desktop.Models.Epic.EpicLibraryItem("ns-wd2", "cat-wd2", "app-wd2", "PUBLIC", null);
+            var gtavEpic = new LaunchLess.Desktop.Models.Epic.EpicLibraryItem("ns-gtav", "cat-gtav", "app-gtav", "PUBLIC", null);
+            var gtavEnhEpic = new LaunchLess.Desktop.Models.Epic.EpicLibraryItem("ns-gtav-enh", "cat-gtav-enh", "app-gtav-enh", "PUBLIC", null);
+            await mergeLibrary.Store.ApplyEpicSnapshotAsync(new LaunchLess.Desktop.Models.Epic.EpicLibrarySnapshot(
+                "epic-merge",
+                [wd2Epic, gtavEpic, gtavEnhEpic],
+                [
+                    new(wd2Epic, "Watch Dogs 2", null),
+                    new(gtavEpic, "Grand Theft Auto V", null),
+                    new(gtavEnhEpic, "Grand Theft Auto V Enhanced", null)
+                ],
+                new([], true), 0, 0));
+            await mergeLibrary.SqlAsync("UPDATE GameCopies SET PlaytimeSeconds=18300, PlaytimeState='Available' WHERE Store='Epic' AND ExternalId='app-wd2';");
+            await mergeLibrary.SqlAsync("UPDATE GameCopies SET PlaytimeSeconds=4050420, PlaytimeState='Available' WHERE Store='Epic' AND ExternalId='app-gtav';");
+            await mergeLibrary.Store.ApplyAccountLibraryAsync(new AccountLibrarySnapshot("Rockstar", "rsg-1", "Tester", [
+                new("gta5", "Grand Theft Auto V", "rockstar://game/gta5")
+            ]));
+
+            var mergedGames = await mergeLibrary.Store.GetGamesAsync("", "all", "Todas las colecciones");
+            var valhalla = mergedGames.Single(g => g.Title == "Assassin's Creed Valhalla");
+            var watchDogs = mergedGames.Single(g => g.Title == "Watch Dogs 2");
+            var gtav = mergedGames.Single(g => g.Title == "Grand Theft Auto V");
+            var gtavEnhanced = mergedGames.Single(g => g.Title == "Grand Theft Auto V Enhanced");
+            Check(mergedGames.Count == 4
+                && valhalla.Copies.Select(c => c.Store).OrderBy(s => s).SequenceEqual(["Steam", "Ubisoft"])
+                && watchDogs.Copies.Select(c => c.Store).OrderBy(s => s).SequenceEqual(["Epic", "Ubisoft"])
+                && gtav.Copies.Select(c => c.Store).OrderBy(s => s).SequenceEqual(["Epic", "Rockstar"])
+                && gtavEnhanced.Copies.Count == 1,
+                "Juegos con el mismo título entre tiendas (ignorando ®/™) se fusionan automáticamente conservando ediciones distintas aparte");
+
+            // Per-copy playtime & last played stay distinct per copy.
+            var valhallaSteam = valhalla.Copies.Single(c => c.Store == "Steam");
+            var valhallaUbi = valhalla.Copies.Single(c => c.Store == "Ubisoft");
+            var gtavEpicCopy = gtav.Copies.Single(c => c.Store == "Epic");
+            var gtavRockstarCopy = gtav.Copies.Single(c => c.Store == "Rockstar");
+            Check(valhallaSteam.PlaytimeSeconds == 5340 && valhallaUbi.PlaytimeSeconds == 3300
+                && valhallaSteam.LastPlayedAtUtc == steamPlayed && valhallaUbi.LastPlayedAtUtc == ubiPlayed
+                && gtavEpicCopy.PlaytimeSeconds == 4050420
+                && gtavRockstarCopy.PlaytimeLabel == LocalizationService.Translate("Horas sin datos"),
+                "Cada copia de un juego fusionado conserva sus propias horas y última partida");
+
+            // Existing legacy duplicates in SQLite merge automatically on InitializeAsync().
+            await mergeLibrary.SqlAsync("""
+                INSERT INTO Games(Title,Platform,ExecutablePath,AddedAtUtc) VALUES
+                  ('DOOM® Eternal','Steam','steam://rungameid/782330','2026-01-01T00:00:00Z'),
+                  ('DOOM Eternal (TM)','GOG','goggalaxy://openGameView/100','2026-01-01T00:00:00Z');
+                INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,SourceTitle)
+                  SELECT Id,'Steam','782330','steam://rungameid/782330','DOOM® Eternal' FROM Games WHERE Title='DOOM® Eternal';
+                INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,SourceTitle)
+                  SELECT Id,'GOG','100','goggalaxy://openGameView/100','DOOM Eternal (TM)' FROM Games WHERE Title='DOOM Eternal (TM)';
+                """);
+            await mergeLibrary.Store.InitializeAsync();
+            var afterInit = await mergeLibrary.Store.GetGamesAsync("", "all", "Todas las colecciones");
+            Check(afterInit.Count(g => g.Title.Contains("DOOM", StringComparison.OrdinalIgnoreCase)) == 1
+                && afterInit.Single(g => g.Title.Contains("DOOM", StringComparison.OrdinalIgnoreCase)).Copies.Count == 2,
+                "InitializeAsync fusiona automáticamente duplicados existentes entre tiendas con marcas ®/(TM)");
+
+            // Manual SplitGameCopiesAsync is respected and never auto-merged back on InitializeAsync().
+            var splitId = await mergeLibrary.Store.SplitGameCopiesAsync(gtav.Id, [gtavRockstarCopy.Id], "Grand Theft Auto V");
+            await mergeLibrary.Store.InitializeAsync();
+            var afterSplitInit = await mergeLibrary.Store.GetGamesAsync("", "all", "Todas las colecciones");
+            Check(afterSplitInit.Count(g => g.Title == "Grand Theft Auto V") == 2 && splitId != gtav.Id,
+                "Separar copias manualmente evita que se vuelvan a fusionar automáticamente");
+        }
     }
 
     private static void CheckBattleNetLogo()

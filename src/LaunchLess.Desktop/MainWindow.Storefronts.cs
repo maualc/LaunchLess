@@ -63,7 +63,15 @@ public partial class MainWindow
                 if (dialog.ShowDialog() == true && dialog.Result is { } library)
                     validation = provider == "GOG"
                         ? new() { Provider = provider, AccountId = library.AccountId, DisplayName = library.DisplayName, Gog = library }
-                        : new() { Provider = provider, AccountId = library.AccountId, DisplayName = library.DisplayName, AccountLibrary = library };
+                        : new()
+                        {
+                            Provider = provider,
+                            AccountId = library.AccountId,
+                            DisplayName = library.DisplayName,
+                            AccountLibrary = library,
+                            UbisoftSession = dialog.CapturedUbisoftSession,
+                            BattleNetCookies = dialog.CapturedBattleNetCookies
+                        };
                 else if (dialog.RequiresReauthentication)
                 {
                     await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, _exitCancellation.Token);
@@ -89,13 +97,29 @@ public partial class MainWindow
                 finally { if (previousProfile is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(previousProfile); }
             }
             if (validation is null) return false;
+            if (provider == "EA") InvalidateEaWebAccessCache();
+            if (provider == "Ubisoft") InvalidateUbisoftSessionCache();
+            if (provider == "Rockstar") InvalidateRockstarBearerCache();
             await ActivateStorefrontAccountAsync(validation, progress);
+            if (_viewModel.Friends is not null && Services.Friends.FriendProviders.All.Contains(validation.Provider))
+                _ = RefreshFriendsAfterConnectionAsync();
             return true;
         }
         finally { _connectingAccount = false; }
     }
 
-    private async void ConnectEpicWithCode_Click(object sender, RoutedEventArgs e)
+    private async Task RefreshFriendsAfterConnectionAsync()
+    {
+        try
+        {
+            await Task.Delay(2000, _exitCancellation.Token);
+            if (_viewModel.Friends is { } friends && !_connectingAccount)
+                await friends.RefreshAsync();
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    internal async void ConnectEpicWithCode_Click(object sender, RoutedEventArgs e)
     {
         try { await ConnectProviderAsync("Epic", manualCode: true); }
         catch { _viewModel.SetStatusMessage("No se pudo completar el acceso de Epic con código. La conexión anterior se conserva."); }
@@ -122,10 +146,18 @@ public partial class MainWindow
                     throw new InvalidOperationException("La cuenta se guardó, pero la biblioteca Epic no se pudo actualizar. Reintenta la activación.");
                 await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", total, attempt.Token);
             }
-            else if (validation.Gog is { } gog) await _viewModel.ImportAccountLibraryAsync(gog, attempt.Token, throwOnFailure: true);
+            else if (validation.Gog is { } gog)
+            {
+                await _viewModel.ImportAccountLibraryAsync(gog, attempt.Token, throwOnFailure: true);
+                await _syncCoordinator.RecordManualLibrarySuccessAsync("GOG", gog.Games.Count, attempt.Token);
+            }
             else if (validation.AccountLibrary is { } library)
             {
                 await _viewModel.ImportAccountLibraryAsync(library, attempt.Token, throwOnFailure: true);
+                if (library.Provider == "Ubisoft" && validation.UbisoftSession is { } ubiSession)
+                    await SaveUbisoftSessionAsync(ubiSession, attempt.Token);
+                else if (library.Provider == "BattleNet" && validation.BattleNetCookies is { Count: > 0 } bnetCookies)
+                    await new Services.AccountLibraries.BattleNetSessionStore(_store).SaveAsync(library.AccountId, bnetCookies, attempt.Token);
                 await _syncCoordinator.RecordManualLibrarySuccessAsync(library.Provider, library.Games.Count, attempt.Token);
             }
         }
@@ -146,7 +178,17 @@ public partial class MainWindow
         if (provider == "Steam") await _viewModel.DisconnectSteamAsync(_exitCancellation.Token);
         else if (provider == "Epic") await _viewModel.DisconnectEpicAsync();
         else if (provider == "Amazon") await _viewModel.DisconnectAmazonLibraryAsync(_exitCancellation.Token);
-        else if (provider is "EA" or "Ubisoft" or "BattleNet") await _viewModel.DisconnectAccountLibraryAsync(provider, _exitCancellation.Token);
+        else if (provider is "EA" or "Ubisoft" or "BattleNet" or "Rockstar")
+        {
+            if (provider == "EA") InvalidateEaWebAccessCache();
+            if (provider == "Ubisoft") InvalidateUbisoftSessionCache();
+            if (provider == "Rockstar")
+            {
+                InvalidateRockstarBearerCache();
+                if (_rockstarFriends is not null) await _rockstarFriends.DisconnectAsync(_exitCancellation.Token);
+            }
+            await _viewModel.DisconnectAccountLibraryAsync(provider, _exitCancellation.Token);
+        }
         else
         {
             await _viewModel.DisconnectGogForStorefrontDisconnectAsync(_exitCancellation.Token);

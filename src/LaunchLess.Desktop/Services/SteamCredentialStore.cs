@@ -64,6 +64,31 @@ public sealed class SteamCredentialStore(LibraryStore store)
     public Task<string?> GetSteamIdAsync(CancellationToken cancellationToken = default) =>
         store.GetPreferenceAsync("steam.id", cancellationToken);
 
+    /// <summary>
+    /// Resolves the SteamID64 of the currently connected Steam account, regardless of whether the user connected via
+    /// Steam Web Session, API key, or an active Steam provider account record.
+    /// </summary>
+    public async Task<string?> GetConnectedSteamIdAsync(CancellationToken cancellationToken = default)
+    {
+        var method = await store.GetPreferenceAsync("steam.libraryAuth.method", cancellationToken);
+        string? webAccountId = null;
+        try { webAccountId = (await new Authentication.SteamWebSessionStore(store).GetAsync(cancellationToken))?.AccountId; }
+        catch (CryptographicException) { }
+
+        var apiSteamId = await GetSteamIdAsync(cancellationToken);
+        var ordered = string.Equals(method, "web", StringComparison.OrdinalIgnoreCase)
+            ? new[] { webAccountId, apiSteamId }
+            : new[] { apiSteamId, webAccountId };
+        foreach (var candidate in ordered)
+            if (IsValidSteamId64(candidate)) return candidate;
+
+        var providerAccountId = await store.GetActiveProviderAccountExternalIdAsync("Steam", cancellationToken);
+        return IsValidSteamId64(providerAccountId) ? providerAccountId : null;
+    }
+
+    private static bool IsValidSteamId64(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length is >= 15 and <= 20 && value.All(char.IsAsciiDigit);
+
     public Task RemoveAsync(CancellationToken cancellationToken = default) =>
         store.DeletePreferencesAsync(["steam.apiKey.protected", "steam.id", "steam.libraryAuth.method"], cancellationToken);
 

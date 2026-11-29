@@ -42,9 +42,14 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        DispatcherUnhandledException += (_, args) =>
+            AppDiagnosticsLog.Error("UnhandledUI", "Unhandled dispatcher exception", args.Exception);
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+            AppDiagnosticsLog.Warning("UnobservedTask", "Unobserved background task exception", args.Exception);
         try { await StartAsync(e); }
         catch (Exception error)
         {
+            AppDiagnosticsLog.Error("Startup", "Fatal startup failure", error);
             StartupDiagnostics.ReportFailure(error);
             Shutdown(1);
         }
@@ -83,7 +88,7 @@ public partial class App : Application
         _ = Task.Run(async () =>
         {
             try { await profiles.PurgeRemovedProfilesAsync(activeProfileId); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("App", "App suppressed exception", diagnosticError); }
         });
         var store = await OpenProfileStoreAsync(activeProfileId, CancellationToken.None);
         var launchToTray = e.Args.Any(argument => string.Equals(argument, "--tray", StringComparison.OrdinalIgnoreCase));

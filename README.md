@@ -32,7 +32,7 @@
 ## Install
 
 1. Download `LaunchLess-Setup-<version>.exe` from the [latest release](https://github.com/maualc/LaunchLess/releases/latest).
-2. Run the per-user installer (no administrator privileges required). Upgrades back up your local database automatically; uninstalling keeps your library in `%LocalAppData%\LaunchLess`.
+2. Run the per-user installer (no administrator privileges required). Upgrades back up your local database automatically; uninstalling keeps your library in `%LocalAppData%\LaunchLess`. Built-in GitHub Releases update checks let you download and install new versions directly from **Settings → General** or the update notification.
 3. Open **Connections** to link your storefronts, scan installed games, or add local and emulated titles.
 
 **Requirements:** Windows 10 (22H2+) or Windows 11 (x64), Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 systems), and an optional controller for Console mode and the in-game overlay.
@@ -93,19 +93,19 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 
 ### Desktop mode
 
-- **Library & organization:** Familiar dark PC layout with a persistent left game rail, cover shelves, favorites, hidden items, custom collections, duplicate grouping/splitting, and multi-copy launch source switching.
-- **Rich game pages:** Artwork headers, Steam/Epic/Battle.net screenshots, embedded trailers (`dash.js` & YouTube), descriptions, Metacritic ratings, optional IGDB metadata lookup, playtime tracking, and per-store achievements.
+- **Library & organization:** Familiar dark PC layout with a persistent left game rail, cover shelves, backlog progress statuses (*To Play, Playing, On Hold, Completed, 100%, Dropped*), favorites, hidden items, custom collections, duplicate grouping/splitting, multi-copy launch source switching, and optional automatic closing of third-party storefront clients after a game exits.
+- **Rich game pages:** Artwork headers, Steam/Epic/Battle.net screenshots, embedded trailers (`dash.js` & YouTube), descriptions, Metacritic ratings, automatic HowLongToBeat completion times, personal per-game notes with checklists, optional IGDB metadata lookup, playtime tracking, and per-store achievements.
 - **Offers hub:** Featured & Recommended carousel, store carousels, category/store/country filters, wishlist, and opt-in price target alerts across PC and console storefronts.
 - **Integrated downloads:** Persistent install, update, repair, pause/resume, cancel, retry, schedule, and verified-uninstall queue for Epic Games, GOG, and Amazon Games, with live speed and disk activity charts.
 - **Saves & backups:** Per-game local save snapshots (manual or automatic after a game session) with pre-restore recovery copies, optional Ludusavi CLI integration, and full `.llbackup` library backups with merge/replace restore.
-- **Extras:** Friends panel, personal Captures gallery, Profile & Activity timeline (7-day, 14-day, and 52-week views + profile platinums), Surprise Wheel, Internet speed test, and system tray memory trimming.
+- **Extras:** Friends panel, personal Captures gallery, Profile & Activity timeline (7-day, 14-day, and 52-week views + profile platinums), Surprise Wheel, Internet speed test, sanitized local diagnostics export, and system tray memory trimming.
 
 ### Console mode
 
 - **10-foot controller UI:** Fullscreen home rail with recent games and live backdrops, adaptive compatible-game library, inline search, and an on-screen virtual keyboard.
 - **Built-in browser & storefronts:** Up to 8 browser tabs plus persistent Steam, Epic Games, GOG, PlayStation Store, Xbox, and Amazon Games web sessions, navigated with a virtual stick pointer and scroll.
 - **Quick Menu & ambience:** Ambient or personal music player, Windows audio output switcher, power actions, gaming/esports/official RSS news feeds, achievements, trophies, and a captures/clip viewer.
-- **In-game overlay:** Opens over running games with a configurable controller or desktop shortcut; includes a per-app audio mixer, session timer, friends list, Steam Chat, browser, virtual keyboard, and window minimize controls.
+- **In-game overlay:** Opens over games launched from LaunchLess or externally while LaunchLess is running, using a configurable controller or desktop shortcut; includes a per-app audio mixer, per-game notes with checklists, session timer, friends list, Steam Chat, browser, virtual keyboard, and close/minimize controls.
 
 ## Support
 
@@ -115,12 +115,12 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | **Steam** | Yes | Yes | Remote & local | Yes | Via Steam | Yes | Yes |
 | **Epic Games** | Yes | Yes | Remote & local | Yes | Yes (`legendary`) | Yes | Yes |
-| **GOG** | Yes | Yes | Remote & local | — | Yes (`gogdl`) | Yes | Yes |
+| **GOG** | Yes | Yes | Remote & local | Yes | Yes (`gogdl`) | Yes | Yes |
 | **Amazon Games** | Yes | — | Local | — | Yes (`nile`) | Yes | — |
 | **Battle.net** | Yes | Yes | Local | — | Via client | — | — |
-| **EA app** | Yes | Yes | Local | — | Via client | — | — |
-| **Ubisoft Connect** | Yes | Yes | Local | — | Via client | — | — |
-| **Rockstar Games** | — | Yes | Local | — | Via client | — | — |
+| **EA app** | Yes | Yes | Remote & local | Yes | Via client | — | Yes |
+| **Ubisoft Connect** | Yes | Yes | Remote & local | Yes | Via client | — | Yes |
+| **Rockstar Games** | Yes | Yes | Local | — | Via client | — | Yes |
 | **Local `.exe` & Emulators** | Manual | Manual | Local | — | — | — | — |
 | **PlayStation** | — | — | — | — | — | Yes | Yes |
 | **Xbox** | — | — | — | — | — | Yes | Yes |
@@ -137,7 +137,7 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 - **18 named color themes** (available in both Desktop and Console, each with WCAG-checked contrast, accent color, and paired wallpaper): *Catppuccin*, *Nord*, *Gruvbox*, *Tokyo Night*, *Rosé Pine*, *Kanagawa*, *Everforest*, *Ethereal*, *Hackerman*, *Matte Black*, *Osaka Jade*, *Retro 82*, *Ristretto*, *Vantablack*, *Glaciar*, *Miasma*, *Solitude*, and *Last Horizon*.
 - **Desktop palettes:** 9 built-in palettes (*Charcoal*, *Black*, *Dark Gray*, *Midnight Blue*, *Warm Charcoal*, *Violet*, *Green*, *Red*, and *Windows Accent*), dark / light / system modes, plus custom user-created palettes.
 - **Console backgrounds:** 5 native, resolution-independent 48-second looping backgrounds (*Black Stars*, *Black Waves*, *Blue Waves*, *Pink Waves*, *Red Waves*), **76 built-in curated wallpapers**, and automatic theme-linked backdrops.
-- **Avatars:** Local profiles supporting 6 bundled Pixel Art presets, 435 on-demand Xbox gamer pictures across 20 packs, Steam Community animated avatars & avatar frames, or any local image.
+- **Avatars:** Local profiles supporting 6 bundled Pixel Art presets, 435 on-demand Xbox gamer pictures across 20 packs, Steam Community animated avatars & avatar frames, or any local image and animated GIF (with cropping and live playback across Desktop, profile picker, and Console).
 
 | Console customization | Ambient background picker |
 | --- | --- |

@@ -242,11 +242,36 @@ public sealed class ProfileDirectory
         await WritePreferenceAsync(connection, null, key, value, ct);
     }
 
+    public async Task SetPreferencesAsync(IEnumerable<KeyValuePair<string, string>> values, CancellationToken ct = default)
+    {
+        var items = values.ToArray();
+        if (items.Length == 0) return;
+        await using var connection = await OpenAsync(ct);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        foreach (var (key, value) in items)
+            await WritePreferenceAsync(connection, transaction, key, value, ct);
+        await transaction.CommitAsync(ct);
+    }
+
     public async Task DeletePreferenceAsync(string key, CancellationToken ct = default)
     {
         await using var connection = await OpenAsync(ct);
         await using var command = Command(connection, null, "DELETE FROM Preferences WHERE Key=$key;", ("$key", key));
         await command.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task DeletePreferencesAsync(IEnumerable<string> keys, CancellationToken ct = default)
+    {
+        var items = keys.ToArray();
+        if (items.Length == 0) return;
+        await using var connection = await OpenAsync(ct);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        foreach (var key in items)
+        {
+            await using var command = Command(connection, transaction, "DELETE FROM Preferences WHERE Key=$key;", ("$key", key));
+            await command.ExecuteNonQueryAsync(ct);
+        }
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>Reads a setting of another profile without opening its session (for example, the background of its card).</summary>

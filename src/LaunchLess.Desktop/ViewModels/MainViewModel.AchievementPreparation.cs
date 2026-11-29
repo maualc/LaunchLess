@@ -47,7 +47,7 @@ public sealed partial class MainViewModel
     public async Task PrepareAchievementViewsAsync(IEnumerable<GameCopy> copies, CancellationToken ct)
     {
         var locale = LocalizationService.CurrentCode;
-        var page = copies.Where(copy => copy.Store is "Steam" or "Epic").DistinctBy(copy => copy.Id).Take(12).ToArray();
+        var page = copies.Where(copy => Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(copy.Store)).DistinctBy(copy => copy.Id).Take(12).ToArray();
         // Finish all local reads first, so one slow provider cannot delay the rest of the page.
         foreach (var copy in page)
         {

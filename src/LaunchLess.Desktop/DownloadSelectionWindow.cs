@@ -33,9 +33,8 @@ public partial class DownloadSelectionWindow : Window
             .OrderBy(entry => entry.Game.Title, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(entry => entry.Copy.Store, StringComparer.CurrentCultureIgnoreCase).ToList();
         InitializeComponent();
+        DialogWindowAppearance.UseTitleBar(this, allowMinimize: true);
         Title = Label("Download or update games", "Descargar o actualizar juegos");
-        MinimizeButton.ToolTip = Label("Minimize", "Minimizar");
-        CloseButton.ToolTip = Label("Close", "Cerrar");
         SearchHint.Text = Label("Search games", "Buscar juegos");
         AutomationProperties.SetName(Search, SearchHint.Text);
         AutomationProperties.SetName(Filter, Label("Filter games", "Filtrar juegos"));
@@ -80,8 +79,6 @@ public partial class DownloadSelectionWindow : Window
     }
     private void Filter_Changed(object sender, SelectionChangedEventArgs e) => RefreshItems();
     private void Selection_Click(object sender, RoutedEventArgs e) => UpdateSelection();
-    private void Minimize_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
     private void Continue_Click(object sender, RoutedEventArgs e)
     {
         if (_entries.Any(entry => entry.Selected)) DialogResult = true;

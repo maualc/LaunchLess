@@ -538,7 +538,7 @@ public sealed partial class ControllerWindow
     // The achievements the game's account has won, read once per game; the line stays hidden for a game that has none.
     private void LoadActivityAchievements(Game game, UIElement line, TextBlock text)
     {
-        var copy = game.SourceCopies.FirstOrDefault(item => item.Store is "Steam" or "Epic" && !item.IsRetired);
+        var copy = game.SourceCopies.FirstOrDefault(item => Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(item.Store) && !item.IsRetired);
         if (copy is null) return;
         if (_activityAchievementText.TryGetValue(copy.Id, out var known))
         {

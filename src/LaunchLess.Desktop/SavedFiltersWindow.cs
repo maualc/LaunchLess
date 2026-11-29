@@ -39,7 +39,12 @@ public sealed class SavedFiltersWindow : Window
         async Task Load(ControllerFilter? editing = null)
         {
             panel.Children.Clear(); status.Text = ""; panel.Children.Add(status);
-            var presets = await service.PresetsAsync();
+            var (presets, sidebarCollections) = await Task.Run(async () =>
+            {
+                var loadedPresets = await service.PresetsAsync();
+                var loadedCollections = await store.GetSidebarCollectionsAsync();
+                return (loadedPresets, loadedCollections);
+            });
             foreach (var preset in presets)
             {
                 var row = new StackPanel { Margin = new Thickness(0, 8, 0, 12) };
@@ -73,7 +78,7 @@ public sealed class SavedFiltersWindow : Window
             var provider = new ComboBox { ItemsSource = ControllerLibraryService.ProviderOptions(editing?.Provider), DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id), SelectedValue = editing?.Provider ?? "", MinHeight = 34 };
             panel.Children.Add(provider);
             Label("Colección");
-            var collections = new[] { new SidebarCollection(0, LocalizationService.Translate("Todas las colecciones"), new HashSet<long>()) }.Concat(await store.GetSidebarCollectionsAsync()).ToList();
+            var collections = new[] { new SidebarCollection(0, LocalizationService.Translate("Todas las colecciones"), new HashSet<long>()) }.Concat(sidebarCollections).ToList();
             if (editing?.CollectionId is { } missingId && collections.All(collection => collection.Id != missingId))
                 collections.Add(new SidebarCollection(missingId, LocalizationService.Format("Colección desconocida: {0}", missingId), new HashSet<long>()));
             var category = new ComboBox { ItemsSource = collections, DisplayMemberPath = nameof(SidebarCollection.Name), SelectedItem = collections.FirstOrDefault(collection => collection.Id == editing?.CollectionId) ?? collections[0], MinHeight = 34 }; panel.Children.Add(category);
@@ -85,7 +90,7 @@ public sealed class SavedFiltersWindow : Window
             panel.Children.Add(favorite); panel.Children.Add(installed); panel.Children.Add(hidden);
             Label("Ordenar por");
             var sort = new ComboBox { ItemsSource = ControllerLibraryService.SortOptions(editing?.Sort), DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id), SelectedValue = editing?.Sort ?? "Title", MinHeight = 34 }; panel.Children.Add(sort);
-            var save = ActionButton("Guardar filtro", true); save.Margin = new Thickness(0, 16, 0, 0);
+            var save = ActionButton("Guardar filtro", true); save.Margin = new Thickness(0, 16, 0, 0); save.IsDefault = true;
             save.Click += async (_, _) =>
             {
                 try
@@ -105,6 +110,8 @@ public sealed class SavedFiltersWindow : Window
             var clear = ActionButton("Quitar filtro guardado de la biblioteca"); clear.Margin = new Thickness(0, 8, 0, 0);
             clear.Click += async (_, _) => { try { await vm.ApplyControllerPresetAsync(null); Close(); } catch (Exception error) { status.Text = LocalizationService.Translate(error.Message); } };
             panel.Children.Add(clear);
+            title.Focus();
+            title.SelectAll();
         }
         Loaded += async (_, _) => { try { await Load(); } catch (Exception error) { status.Text = LocalizationService.Translate(error.Message); } };
         PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; Close(); } };

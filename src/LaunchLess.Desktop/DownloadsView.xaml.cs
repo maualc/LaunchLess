@@ -15,7 +15,7 @@ public partial class DownloadsView : UserControl
             if (System.Windows.Window.GetWindow(this) is MainWindow window)
                 await window.OpenDownloadSelectionAsync();
         }
-        catch { }
+        catch (Exception diagnosticError) { LaunchLess.Desktop.Services.AppDiagnosticsLog.Warning("DownloadsView", "DownloadsView suppressed exception", diagnosticError); }
     }
 
     private void ActiveMenu_Click(object sender, System.Windows.RoutedEventArgs e)

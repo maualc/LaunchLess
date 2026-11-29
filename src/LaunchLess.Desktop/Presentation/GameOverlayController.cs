@@ -28,6 +28,9 @@ internal sealed class GameOverlayController : IDisposable
     private nint _foreground;
     private nint _lastGameForeground;
     private long _lastGameForegroundAt;
+    private nint _cachedExternalHwnd;
+    private GameLaunchSnapshot? _cachedExternalTarget;
+    private long _cachedExternalAt;
     private long? _retryActivationAt;
     private int _activationRetriesRemaining;
     private bool _guideWasDown;
@@ -45,6 +48,7 @@ internal sealed class GameOverlayController : IDisposable
     internal Func<int, bool> ReadKeyDown { get; set; } = IsSystemKeyDown;
     internal Func<long> ReadTickCount { get; set; } = () => Environment.TickCount64;
     internal Func<GameOverlayWindow, nint, GameOverlayForeground>? ResolveOverlayForegroundForTesting { get; set; }
+    internal Func<nint, GameLaunchSnapshot?>? ResolveExternalOverlayTargetForTesting { get; set; }
     internal bool SkipNativeFocusForTesting { get; set; }
 
     internal GameOverlayController(MainWindow launcherWindow, MainViewModel viewModel,
@@ -65,7 +69,7 @@ internal sealed class GameOverlayController : IDisposable
         _audioMixer = audioMixer ?? new WindowsGameOverlayAudioMixer();
         _timer = new DispatcherTimer(DispatcherPriority.Input, launcherWindow.Dispatcher)
         {
-            Interval = TimeSpan.FromMilliseconds(16)
+            Interval = TimeSpan.FromMilliseconds(500)
         };
         _timer.Tick += Poll;
         _launcher.LaunchChanged += LaunchChanged;
@@ -86,6 +90,7 @@ internal sealed class GameOverlayController : IDisposable
         _steamSuppressor.Reset();
         _lastGameForeground = 0;
         _lastGameForegroundAt = 0;
+        ClearExternalTargetCache();
         ResetGamepadInput();
         CloseOverlay(returnToGame: false);
         UpdateTimer();
@@ -109,19 +114,72 @@ internal sealed class GameOverlayController : IDisposable
 
     private void UpdateTimer()
     {
-        if (!_disposed && _enabled && (_overlay is not null || _launcher.HasOverlayTarget))
+        if (!_disposed && _enabled)
         {
+            var now = ReadTickCount();
+            var hasActiveTarget = _overlay is not null
+                || _launcher.HasOverlayTarget
+                || (_lastGameForeground != 0 && now - _lastGameForegroundAt <= 3000)
+                || _steamSuppressor.IsActive(now)
+                || IsOverlayTargetWindow(_foreground, now, forceRefresh: false);
+            var desiredInterval = hasActiveTarget ? TimeSpan.FromMilliseconds(16) : TimeSpan.FromMilliseconds(500);
+            if (_timer.Interval != desiredInterval) _timer.Interval = desiredInterval;
             _timer.Start();
+            if (!hasActiveTarget)
+                ReleaseOwnedGamepad();
             return;
         }
         _timer.Stop();
         _foreground = 0;
         _lastGameForeground = 0;
         _lastGameForegroundAt = 0;
+        ClearExternalTargetCache();
         _chord.Reset();
         _steamSuppressor.Reset();
         ResetGamepadInput();
         ReleaseOwnedGamepad();
+    }
+
+    private void PruneEndedExternalLayouts(string keepLaunchId)
+    {
+        if (_layouts.Count == 0) return;
+        List<string>? stale = null;
+        foreach (var id in _layouts.Keys)
+        {
+            if (id == keepLaunchId || !ExternalGameOverlayDetector.IsExternalLaunchId(id)) continue;
+            if (!ExternalGameOverlayDetector.IsExternalLaunchAlive(id))
+                (stale ??= []).Add(id);
+        }
+        if (stale is null) return;
+        foreach (var id in stale) _layouts.Remove(id);
+    }
+
+    private void ClearExternalTargetCache()
+    {
+        _cachedExternalHwnd = 0;
+        _cachedExternalTarget = null;
+        _cachedExternalAt = 0;
+    }
+
+    private bool IsOverlayTargetWindow(nint window, long now, bool forceRefresh) =>
+        window != 0 && (_launcher.IsOverlayWindow(window) || ResolveExternalTarget(window, now, forceRefresh) is not null);
+
+    private GameLaunchSnapshot? FindAnyOverlayTarget(nint window, long now) =>
+        _launcher.FindOverlayTarget(window) ?? ResolveExternalTarget(window, now, forceRefresh: true);
+
+    private GameLaunchSnapshot? ResolveExternalTarget(nint window, long now, bool forceRefresh)
+    {
+        if (window == 0) return null;
+        if (!forceRefresh && _cachedExternalHwnd == window && now - _cachedExternalAt <= 3000)
+            return _cachedExternalTarget;
+
+        var detected = ResolveExternalOverlayTargetForTesting is not null
+            ? ResolveExternalOverlayTargetForTesting(window)
+            : ExternalGameOverlayDetector.TryDetect(window, _viewModel.AllLibraryGames);
+        _cachedExternalHwnd = window;
+        _cachedExternalTarget = detected;
+        _cachedExternalAt = now;
+        return detected;
     }
 
     private void ReleaseOwnedGamepad()
@@ -165,16 +223,18 @@ internal sealed class GameOverlayController : IDisposable
         {
             if (!steamIntercepted && !KeepOverlayOpen(overlay, foreground, foregroundChanged, now)) return;
         }
-        else if (_launcher.IsOverlayWindow(foreground))
+        else if (IsOverlayTargetWindow(foreground, now, foregroundChanged))
         {
             _lastGameForeground = foreground;
             _lastGameForegroundAt = now;
+            if (_timer.Interval != TimeSpan.FromMilliseconds(16))
+                _timer.Interval = TimeSpan.FromMilliseconds(16);
         }
         else
         {
             var recentGame = _lastGameForeground != 0
                 && now - _lastGameForegroundAt <= 1000
-                && _launcher.IsOverlayWindow(_lastGameForeground);
+                && IsOverlayTargetWindow(_lastGameForeground, now, forceRefresh: false);
             if (recentGame && _steamSuppressor.IsSteamClientWindow(foreground))
             {
                 if (TryPollGamepad(_lastGameForeground, now, foreground)) return;
@@ -184,7 +244,17 @@ internal sealed class GameOverlayController : IDisposable
                 TryTrackGuideReleaseOnly(now);
             }
             _chord.Reset();
-            if (!_steamSuppressor.IsActive(now)) _guideWasDown = false;
+            if (!_steamSuppressor.IsActive(now))
+            {
+                _guideWasDown = false;
+                if (!_launcher.HasOverlayTarget)
+                {
+                    ReleaseOwnedGamepad();
+                    if ((_lastGameForeground == 0 || now - _lastGameForegroundAt > 3000)
+                        && _timer.Interval != TimeSpan.FromMilliseconds(500))
+                        _timer.Interval = TimeSpan.FromMilliseconds(500);
+                }
+            }
             ResetGamepadInput();
             return;
         }
@@ -205,7 +275,7 @@ internal sealed class GameOverlayController : IDisposable
         if (!_chord.Update(modifiers == ModifierKeys.None && !keyDown, matches, conflicting)) return;
 
         if (_overlay is not null) CloseOverlay(returnToGame: true);
-        else if (_launcher.FindOverlayTarget(foreground) is { } launch)
+        else if (FindAnyOverlayTarget(foreground, now) is { } launch)
             OpenOverlay(launch, GameOverlayPresentationMode.Desktop, playStation: false);
     }
 
@@ -251,7 +321,7 @@ internal sealed class GameOverlayController : IDisposable
     private bool PollGamepad(nint targetWindow, long now, nint actualForeground)
     {
         _gamepad ??= SdlGamepadBackend.AcquireShared();
-        if (_overlay is null && _gamepad.HasGamepad && _launcher.IsOverlayWindow(targetWindow))
+        if (_overlay is null && _gamepad.HasGamepad && IsOverlayTargetWindow(targetWindow, now, forceRefresh: false))
             _steamSuppressor.NotifyGamepadActiveOnGame(now, targetWindow);
 
         var sample = _gamepad.ReadSample();
@@ -262,14 +332,14 @@ internal sealed class GameOverlayController : IDisposable
 
         if (guidePressed)
         {
-            var gameHandle = _overlay?.GameHandle ?? (_launcher.IsOverlayWindow(targetWindow) ? targetWindow : 0);
+            var gameHandle = _overlay?.GameHandle ?? (IsOverlayTargetWindow(targetWindow, now, forceRefresh: false) ? targetWindow : 0);
             _steamSuppressor.NotifyGuidePressed(now, gameHandle);
             if (actualForeground != 0 && _steamSuppressor.IsSteamClientWindow(actualForeground))
                 _steamSuppressor.MinimizeWindow(actualForeground);
             ResetGamepadInput();
             if (_overlay is not null)
                 CloseOverlay(returnToGame: true);
-            else if (_launcher.FindOverlayTarget(targetWindow) is { } launch)
+            else if (FindAnyOverlayTarget(targetWindow, now) is { } launch)
                 OpenOverlay(launch, GameOverlayPresentationMode.Controller, _gamepad.PlayStation);
             return true;
         }
@@ -356,9 +426,11 @@ internal sealed class GameOverlayController : IDisposable
 
     private void OpenOverlay(GameLaunchSnapshot launch, GameOverlayPresentationMode mode, bool playStation)
     {
+        PruneEndedExternalLayouts(launch.LaunchId);
         if (!_layouts.TryGetValue(launch.LaunchId, out var layout))
             _layouts[launch.LaunchId] = layout = new GameOverlayLayout();
-        var game = _viewModel.Games.FirstOrDefault(game => game.Id == launch.GameId);
+        var game = launch.GameId > 0 ? _viewModel.AllLibraryGames.FirstOrDefault(game => game.Id == launch.GameId) : null;
+        var isExternal = ExternalGameOverlayDetector.IsExternalLaunchId(launch.LaunchId);
         var overlay = new GameOverlayWindow(launch, game, _shortcut, layout,
             _viewModel.Friends, _viewModel.ReadOverlayAchievementsAsync,
             () => new DesktopBrowserView(_viewModel.DatabaseLocation, inGameOverlay: true),
@@ -368,8 +440,14 @@ internal sealed class GameOverlayController : IDisposable
             mode,
             playStation,
             _audioMixer,
-            ct => _launcher.RequestNormalCloseGameAsync(launch.LaunchId, ct),
-            () => _launcher.ForceCloseGame(launch.LaunchId));
+            isExternal
+                ? ct => ExternalGameOverlayDetector.RequestNormalCloseAsync(launch.Process, ct)
+                : ct => _launcher.RequestNormalCloseGameAsync(launch.LaunchId, ct),
+            isExternal
+                ? () => ExternalGameOverlayDetector.ForceClose(launch.Process)
+                : () => _launcher.ForceCloseGame(launch.LaunchId),
+            launch.GameId > 0 ? _viewModel.LoadGameNoteAsync : null,
+            launch.GameId > 0 ? _viewModel.SaveGameNoteDirectAsync : null);
         _overlay = overlay;
         _visibility.Reset();
         _chord.Reset();

@@ -25,7 +25,6 @@ public partial class MainWindow
     private string? _currentLaunchId;
     private string? _finishedLaunchId;
     private string? _handedOffLaunchId;
-    private bool _keepGameLaunchStatusVisible;
     private bool _minimizedForGameLaunch;
 
     private void InitializeGameLaunchPresentation()
@@ -123,12 +122,11 @@ public partial class MainWindow
             }
             return;
         }
-        if (_handedOffLaunchId == snapshot.LaunchId && !_keepGameLaunchStatusVisible) return;
+        if (_handedOffLaunchId == snapshot.LaunchId) return;
         if ((snapshot.State is GameLaunchState.WindowAvailable or GameLaunchState.Running)
-            && snapshot.Process is { WindowHandle: not 0 } && !_keepGameLaunchStatusVisible)
+            && snapshot.Process is { WindowHandle: not 0 })
         {
-            // Closing the cover must not depend on Windows granting foreground permission.
-            // Keep the launcher alive behind the game even if that best-effort request fails.
+            // Keep the launcher alive behind the game even if Windows denies foreground handoff.
             _handedOffLaunchId = snapshot.LaunchId;
             CloseGameLaunchStatusWindow();
             _minimizedForGameLaunch = true;
@@ -136,7 +134,7 @@ public partial class MainWindow
             _ = _viewModel.GameLauncher.HandOverToGameAsync(snapshot.LaunchId, new WindowInteropHelper(this).Handle);
             return;
         }
-        ShowGameLaunchStatus(snapshot);
+        // Fullscreen game launch cover scenes are exclusive to Console mode; Desktop launches silently in the background.
     }
 
     private void CancelDesktopGameLaunchWatch()
@@ -170,43 +168,10 @@ public partial class MainWindow
         _launchLifetime?.Dispose();
         _launchLifetime = new GameLaunchLifetimeWatch(ReturnHomeAfterGameLaunch);
         _launchLifetime.Observe(snapshot);
-        ShowGameLaunchStatus(snapshot);
-        _keepGameLaunchStatusVisible = true;
-        _gameLaunchStatusWindow?.Scene.Update(snapshot, snapshot.Process is { WindowHandle: not 0 }, showStatus: true);
-    }
-
-    private void ShowGameLaunchStatus(GameLaunchSnapshot snapshot)
-    {
-        if (_gameLaunchStatusWindow is null)
-        {
-            var game = _viewModel.Games.FirstOrDefault(item => item.Id == snapshot.GameId);
-            var scene = new GameLaunchScene(game, snapshot.GameTitle,
-                ConsoleReducedMotionToggle.IsChecked != true, ReturnHomeAfterGameLaunch, () =>
-                {
-                    _gameLaunchStatusWindow?.ReleaseForGame();
-                    if (_viewModel.GameLauncher.TryFocusActiveGame(out var message))
-                    {
-                        _handedOffLaunchId = snapshot.LaunchId;
-                        CloseGameLaunchStatusWindow();
-                        _minimizedForGameLaunch = true;
-                        WindowState = WindowState.Minimized;
-                    }
-                    else
-                    {
-                        _gameLaunchStatusWindow?.KeepCover();
-                        _gameLaunchStatusWindow?.Scene.Update(snapshot, true, message);
-                    }
-                });
-            _gameLaunchStatusWindow = new GameLaunchCoverWindow(this, scene, ReturnHomeAfterGameLaunch);
-            _gameLaunchStatusWindow.Show();
-        }
-        _gameLaunchStatusWindow.Scene.Update(snapshot, snapshot.Process is { WindowHandle: not 0 }, showStatus: _keepGameLaunchStatusVisible);
-        _gameLaunchStatusWindow.SetAccountPrompt(snapshot.State == GameLaunchState.WaitingForAccount);
     }
 
     private void CloseGameLaunchStatusWindow()
     {
-        _keepGameLaunchStatusVisible = false;
         var window = _gameLaunchStatusWindow;
         _gameLaunchStatusWindow = null;
         window?.Close();

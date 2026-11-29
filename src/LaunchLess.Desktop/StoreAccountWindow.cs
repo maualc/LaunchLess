@@ -20,8 +20,13 @@ public sealed class StoreAccountWindow : Window
     private readonly bool _autoImport;
     private readonly bool _forceSignIn;
     private bool _waitingForLogin;
+    private bool _retryPending;
+    private string? _lastRejectedUbisoftFingerprint;
     private DateTimeOffset _lastAutoRetryUtc;
+    private readonly System.Windows.Threading.DispatcherTimer _autoRetryTimer;
     public AccountLibrarySnapshot? Result { get; private set; }
+    public UbisoftWebSession? CapturedUbisoftSession { get; private set; }
+    public IReadOnlyList<StoredWebCookie>? CapturedBattleNetCookies { get; private set; }
     public bool RequiresReauthentication { get; private set; }
     public event Action<string>? ProgressChanged;
 
@@ -29,7 +34,9 @@ public sealed class StoreAccountWindow : Window
     {
         if (!StoreAccountLibraryReader.Supports(provider)) throw new ArgumentException("Proveedor no compatible", nameof(provider));
         _provider = provider;
-        _loginUri = StoreAccountLibraryReader.LoginUri(provider);
+        _loginUri = provider == "BattleNet" && autoImport && !forceSignIn
+            ? BattleNetAccountClient.SessionRefreshUri
+            : StoreAccountLibraryReader.LoginUri(provider);
         var storeName = Services.Storefronts.ConnectionProviderRegistry.Find(provider)?.Name ?? provider;
         _autoImport = autoImport;
         _forceSignIn = forceSignIn;
@@ -61,7 +68,9 @@ public sealed class StoreAccountWindow : Window
         Content = grid;
         DialogWindowAppearance.UseTitleBar(this);
         Loaded += InitializeAsync; _import.Click += ImportAsync; _reset.Click += ResetAsync;
-        _browser.OfficialPageCompleted += _ => RetryAfterSignIn();
+        _autoRetryTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _autoRetryTimer.Tick += async (_, _) => await RetryFromTimerAsync();
+        _browser.OfficialPageCompleted += _ => RetryAfterSignIn(fromTimer: false);
         _browser.NavigationRejected += () =>
         {
             if (_closed) return;
@@ -69,14 +78,66 @@ public sealed class StoreAccountWindow : Window
                 ? LocalizationService.Translate("Utiliza el formulario oficial de GOG; las páginas externas no se abren en esta ventana.")
                 : LocalizationService.Format("Use the official {0} sign-in; external pages do not open in this window.", storeName);
         };
-        Closed += (_, _) => { _closed = true; _cancellation.Cancel(); _browser.Dispose(); _cancellation.Dispose(); };
+        Closed += (_, _) => { _closed = true; _autoRetryTimer.Stop(); _cancellation.Cancel(); _browser.Dispose(); _cancellation.Dispose(); };
     }
 
     private readonly Uri _loginUri;
 
-    private void RetryAfterSignIn()
+    private async Task RetryFromTimerAsync()
     {
-        if (!_autoImport || !_waitingForLogin || _closed || _isImporting || DateTimeOffset.UtcNow - _lastAutoRetryUtc < TimeSpan.FromSeconds(3)) return;
+        if (!_autoImport || !_waitingForLogin || _closed || _isImporting || _browser.Browser.CoreWebView2 is not { } core) return;
+        if (_provider == "Ubisoft")
+        {
+            var fingerprint = await ReadUbisoftStorageFingerprintAsync(core);
+            if (string.IsNullOrEmpty(fingerprint) || string.Equals(fingerprint, _lastRejectedUbisoftFingerprint, StringComparison.Ordinal))
+                return;
+        }
+        RetryAfterSignIn(fromTimer: true);
+    }
+
+    private static async Task<string?> ReadUbisoftStorageFingerprintAsync(Microsoft.Web.WebView2.Core.CoreWebView2 core)
+    {
+        if (!Uri.TryCreate(core.Source, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !uri.Host.Equals("connect.ubisoft.com", StringComparison.OrdinalIgnoreCase))
+            return null;
+        try
+        {
+            var raw = System.Text.Json.JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync("""
+                (() => {
+                  try {
+                    const parts = [];
+                    for (let i = 0; i < localStorage.length; i++) {
+                      const key = localStorage.key(i);
+                      if (/loginData$/i.test(key) || /rememberMe$/i.test(key)) {
+                        const value = localStorage.getItem(key) || '';
+                        parts.push(key + ':' + value.length + ':' + value.slice(0, 24) + ':' + value.slice(-16));
+                      }
+                    }
+                    return parts.length ? parts.sort().join('|') : '';
+                  } catch (e) { return ''; }
+                })()
+                """));
+            return string.IsNullOrWhiteSpace(raw) ? null : uri.AbsolutePath + "|" + raw;
+        }
+        catch { return null; }
+    }
+
+    private void RetryAfterSignIn(bool fromTimer = false)
+    {
+        if (!_autoImport || !_waitingForLogin || _closed) return;
+        if (_isImporting)
+        {
+            if (!fromTimer) _retryPending = true;
+            return;
+        }
+        var cooldown = fromTimer ? TimeSpan.FromSeconds(2) : TimeSpan.FromMilliseconds(900);
+        if (DateTimeOffset.UtcNow - _lastAutoRetryUtc < cooldown)
+        {
+            if (!fromTimer) _retryPending = true;
+            return;
+        }
+        _retryPending = false;
         _lastAutoRetryUtc = DateTimeOffset.UtcNow;
         _ = ImportLibraryAsync();
     }
@@ -90,7 +151,19 @@ public sealed class StoreAccountWindow : Window
             _status.Text = LocalizationService.Translate("La sesión web se guarda en este equipo. LaunchLess no solicita tu contraseña fuera del formulario oficial.");
             _import.IsEnabled = true; _reset.IsEnabled = true;
             ProgressChanged?.Invoke("BrowserReady");
-            if (_autoImport) await ImportLibraryAsync();
+            if (_autoImport)
+            {
+                if (_provider is "Ubisoft" or "BattleNet" or "Rockstar")
+                {
+                    // These stores complete OAuth/cookie handshakes after the initial page finishes navigating.
+                    _waitingForLogin = true;
+                    _autoRetryTimer.Start();
+                }
+                else
+                {
+                    await ImportLibraryAsync();
+                }
+            }
         }
         catch
         {
@@ -100,10 +173,8 @@ public sealed class StoreAccountWindow : Window
         }
     }
 
-    private async void ImportAsync(object sender, RoutedEventArgs e)
-    {
-        await ImportLibraryAsync();
-    }
+    private async void ImportAsync(object sender, RoutedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(ImportLibraryAsync, "StoreAccount", null, _cancellation.Token);
 
     private async Task ImportLibraryAsync()
     {
@@ -121,10 +192,24 @@ public sealed class StoreAccountWindow : Window
                 ProgressChanged?.Invoke($"ImportProgress:{percent}");
             });
             var core = _browser.Browser.CoreWebView2;
-            var result = await StoreAccountLibraryReader.ReadAsync(_provider, core, interactive: true, _cancellation.Token, progress);
+            UbisoftWebSession? capturedUbi = null;
+            IReadOnlyList<StoredWebCookie>? capturedBnet = null;
+            var result = await StoreAccountLibraryReader.ReadAsync(
+                _provider,
+                core,
+                interactive: true,
+                _cancellation.Token,
+                progress,
+                onUbisoftSessionUpdated: (ubi, _) => { capturedUbi = ubi; return Task.CompletedTask; },
+                onBattleNetCookiesUpdated: (_, cookies, _) => { capturedBnet = cookies; return Task.CompletedTask; });
             if (_closed) return;
             _waitingForLogin = false;
+            _retryPending = false;
+            _lastRejectedUbisoftFingerprint = null;
+            _autoRetryTimer.Stop();
             RequiresReauthentication = false;
+            CapturedUbisoftSession = capturedUbi;
+            CapturedBattleNetCookies = capturedBnet;
             ProgressChanged?.Invoke("LibraryRead"); Result = result; DialogResult = true;
         }
         catch (OperationCanceledException) when (_cancellation.IsCancellationRequested) { }
@@ -140,6 +225,9 @@ public sealed class StoreAccountWindow : Window
         {
             RequiresReauthentication = exception.Code is "Http401" or "Http403";
             _waitingForLogin = _autoImport && RequiresReauthentication;
+            if (_provider == "Ubisoft" && _browser.Browser.CoreWebView2 is { } coreForError)
+                _lastRejectedUbisoftFingerprint = await ReadUbisoftStorageFingerprintAsync(coreForError);
+            if (_waitingForLogin && !_closed) _autoRetryTimer.Start();
             ProgressChanged?.Invoke("ImportRejected:" + (RequiresReauthentication ? "AuthenticationRequired" : exception.Code) + "|" + exception.Message);
             if (!_closed) _status.Text = exception.Message + (_waitingForLogin ? " " + LocalizationService.Translate("Complete sign-in in this window; the library import will retry automatically.") : "");
         }
@@ -147,6 +235,9 @@ public sealed class StoreAccountWindow : Window
         {
             RequiresReauthentication = StoreAccountLibraryReader.IsSignInRequired(exception);
             _waitingForLogin = _autoImport && RequiresReauthentication;
+            if (_provider == "Ubisoft" && _browser.Browser.CoreWebView2 is { } coreForError)
+                _lastRejectedUbisoftFingerprint = await ReadUbisoftStorageFingerprintAsync(coreForError);
+            if (_waitingForLogin && !_closed) _autoRetryTimer.Start();
             ProgressChanged?.Invoke("ImportRejected:" + (RequiresReauthentication ? "AuthenticationRequired" : "InvalidInventory") + "|" + exception.Message);
             if (!_closed) _status.Text = exception.Message + (_waitingForLogin ? " " + LocalizationService.Translate("Complete sign-in in this window; the library import will retry automatically.") : "");
         }
@@ -158,7 +249,17 @@ public sealed class StoreAccountWindow : Window
                 ProgressChanged?.Invoke("ImportFailed|" + _status.Text);
             }
         }
-        finally { _isImporting = false; if (!_closed) { _import.IsEnabled = true; _reset.IsEnabled = true; } }
+        finally
+        {
+            _isImporting = false;
+            if (!_closed)
+            {
+                _import.IsEnabled = true;
+                _reset.IsEnabled = true;
+                if (_retryPending && _autoImport && _waitingForLogin)
+                    _ = Dispatcher.InvokeAsync(() => RetryAfterSignIn(fromTimer: false), System.Windows.Threading.DispatcherPriority.Background);
+            }
+        }
     }
 
     private async void ResetAsync(object sender, RoutedEventArgs e)

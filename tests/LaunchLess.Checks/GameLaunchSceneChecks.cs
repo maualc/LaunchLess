@@ -152,15 +152,14 @@ internal static partial class Program
             var changed = typeof(MainWindow).GetMethod("MainGameLaunchChanged", flags)!;
             var statusField = typeof(MainWindow).GetField("_gameLaunchStatusWindow", flags)!;
             changed.Invoke(desktop, [snapshot with { State = GameLaunchState.Requested }]);
-            var status = (Window)statusField.GetValue(desktop)!;
-            Check(status.Content is GameLaunchScene && status.Topmost && !status.ShowInTaskbar,
-                "Desktop usa una pantalla independiente que permanece por encima de las otras ventanas");
+            Check(statusField.GetValue(desktop) is null,
+                "Desktop no muestra la pantalla de lanzamiento a pantalla completa (es exclusiva del modo Consola)");
             changed.Invoke(desktop, [snapshot with { State = GameLaunchState.Running }]);
-            Check(ReferenceEquals(status, statusField.GetValue(desktop)) && status.IsVisible,
-                "Desktop sigue esperando cuando el proceso no tiene ventana");
+            Check(statusField.GetValue(desktop) is null,
+                "Desktop mantiene la ventana sin pantalla de cobertura mientras arranca el juego");
             changed.Invoke(desktop, [snapshot with { State = GameLaunchState.Ended }]);
-            Check(statusField.GetValue(desktop) is null && !status.IsVisible,
-                "Desktop retira la escena cuando termina el lanzamiento");
+            Check(statusField.GetValue(desktop) is null,
+                "Desktop finaliza el lanzamiento sin abrir ni dejar abierta ninguna escena de cobertura");
             await CheckLaunchWindowReadinessAsync();
         }
         finally

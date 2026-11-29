@@ -38,6 +38,7 @@ public sealed partial class ControllerWindow
     private Button? _homeFavoriteButton;
     private Button? _homeAchievementButton;
     private Button? _homePlatformButton;
+    private UIElement? _homeSourcePlaytime;
     // the platform chosen on Home for a game that is on more than one (by game, the id of its copy), while the app runs
     private readonly Dictionary<long, long> _homeChosenCopies = new();
     private string[] _previewArtworkCandidates = [];
@@ -156,9 +157,9 @@ public sealed partial class ControllerWindow
         }
         AnimateHomeGameTitle(titleSlot);
         _homeInfo.Children.Add(titleSlot);
-        _homeInfo.Children.Add(HomeSourceAndPlaytime(game));
-
-        var (actions, summary) = CreateHomeActionsAndSummary(game);
+        var (actions, summary, playCopy) = CreateHomeActionsAndSummary(game);
+        _homeSourcePlaytime = HomeSourceAndPlaytime(game, playCopy);
+        _homeInfo.Children.Add(_homeSourcePlaytime);
         _homeInfo.Children.Add(actions);
         _homeInfo.Children.Add(summary);
         _homeMediaRefreshRequired = false;
@@ -270,7 +271,7 @@ public sealed partial class ControllerWindow
     // The buttons of the game in focus and its achievements. A game on more than one platform has a button with the logo of
     // the platform in use between the main action and the options: pressing it moves to the next platform, and the main
     // action and the achievements follow it.
-    private (WrapPanel Actions, StackPanel Summary) CreateHomeActionsAndSummary(Game game)
+    private (WrapPanel Actions, StackPanel Summary, GameCopy? PlayCopy) CreateHomeActionsAndSummary(Game game)
     {
         _homePrimaryActionButton = null;
         _homePlatformButton = null;
@@ -307,7 +308,7 @@ public sealed partial class ControllerWindow
         var summary = CreateAchievementSummary(game, true, forcedCopy: _homePlatformButton is not null ? playCopy : null);
         _homeAchievementButton = summary.Children.OfType<Button>().FirstOrDefault();
         if (Height < 900) summary.Margin = new Thickness(0);
-        return (actions, summary);
+        return (actions, summary, playCopy);
     }
 
     // One copy per platform (the one Play would choose there: installed first), in the order the game lists them.
@@ -350,12 +351,18 @@ public sealed partial class ControllerWindow
     {
         if (_closed || _screen != "Inicio" || _detail is not null || _previewGame?.Id != game.Id) return;
         _homeChosenCopies[game.Id] = copy.Id;
-        if (copy.Store is "Steam" or "Epic")
+        if (Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(copy.Store))
             _ = Safe(() => _store.SetPreferenceAsync(AchievementCopyPreference(game.Id), copy.Id.ToString(CultureInfo.InvariantCulture), _discoveryCancellation.Token));
         // (the summary always follows the buttons)
         if (_homeInfo.Children.OfType<WrapPanel>().FirstOrDefault() is not { } oldActions) return;
         var position = _homeInfo.Children.IndexOf(oldActions);
-        var (actions, summary) = CreateHomeActionsAndSummary(game);
+        var (actions, summary, playCopy) = CreateHomeActionsAndSummary(game);
+        if (_homeSourcePlaytime is not null && _homeInfo.Children.IndexOf(_homeSourcePlaytime) is >= 0 and var sourcePosition)
+        {
+            _homeSourcePlaytime = HomeSourceAndPlaytime(game, playCopy);
+            _homeInfo.Children.RemoveAt(sourcePosition);
+            _homeInfo.Children.Insert(sourcePosition, _homeSourcePlaytime);
+        }
         _homeInfo.Children.RemoveRange(position, Math.Min(2, _homeInfo.Children.Count - position));
         _homeInfo.Children.Insert(position, actions);
         _homeInfo.Children.Insert(position + 1, summary);
@@ -486,9 +493,18 @@ public sealed partial class ControllerWindow
         }
     }
 
-    private UIElement HomeSourceAndPlaytime(Game game)
+    private UIElement HomeSourceAndPlaytime(Game game, GameCopy? activeCopy = null)
     {
         var line = RawText("", 20);
+        if (activeCopy is not null)
+        {
+            if (HomeCopyLogo(activeCopy, 21, Brushes.White) is { } logo)
+                line.Inlines.Add(new InlineUIContainer(logo) { BaselineAlignment = BaselineAlignment.Center });
+            line.Inlines.Add(new Run(activeCopy.DisplayLabel));
+            line.Inlines.Add(new Run(" · "));
+            line.Inlines.Add(new Run(activeCopy.PlaytimeLabel));
+            return line;
+        }
         var copies = game.SourceCopies.GroupBy(copy => copy.DisplayLabel, StringComparer.Ordinal).Select(group => group.First()).ToArray();
         for (var index = 0; index < copies.Length; index++)
         {
@@ -862,7 +878,7 @@ public sealed partial class ControllerWindow
         var summaryHeight = fromHome ? (Height < 900 ? 80 : 100) : 96;
         var panel = new StackPanel { Margin = new Thickness(0, 18, 0, 4), MaxWidth = fromHome ? 620 : double.PositiveInfinity, MinHeight = summaryHeight,
             HorizontalAlignment = fromHome ? HorizontalAlignment.Left : HorizontalAlignment.Stretch };
-        var achievementCopies = game.SourceCopies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
+        var achievementCopies = game.SourceCopies.Where(copy => Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(copy.Store)).ToArray();
         if (forcedCopy is not null)
             achievementCopies = achievementCopies.Where(copy => copy.Id == forcedCopy.Id).ToArray() is { Length: > 0 } forced ? forced
                 : achievementCopies.Where(copy => string.Equals(copy.Store, forcedCopy.Store, StringComparison.OrdinalIgnoreCase)).Take(1).ToArray();
@@ -943,6 +959,16 @@ public sealed partial class ControllerWindow
                         : _detail?.Id == gameId), onVisibilityResolved, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+            catch (Exception)
+            {
+                if (request == selectionGeneration && generation == _achievementSummaryGeneration)
+                {
+                    count.Text = string.Empty;
+                    card.Visibility = Visibility.Hidden;
+                    panel.Visibility = Visibility.Visible;
+                    onVisibilityResolved?.Invoke(false);
+                }
+            }
         }
 
         var initializing = true;
@@ -958,7 +984,8 @@ public sealed partial class ControllerWindow
                 var preferred = await _store.GetPreferenceAsync(AchievementCopyPreference(gameId), cancellationToken);
                 var selectedCopy = achievementCopies.FirstOrDefault(copy => copy.Id.ToString(CultureInfo.InvariantCulture) == preferred)
                     ?? achievementCopies.FirstOrDefault(copy => copy.Store == "Steam")
-                    ?? achievementCopies.First(copy => copy.Store == "Epic");
+                    ?? achievementCopies.FirstOrDefault(copy => copy.Store == "Epic")
+                    ?? achievementCopies[0];
                 selector.SelectedItem = selectedCopy;
                 initializing = false;
                 if (preferred != selectedCopy.Id.ToString(CultureInfo.InvariantCulture))
@@ -966,6 +993,16 @@ public sealed partial class ControllerWindow
                 await SelectCopyAsync(selectedCopy, false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+            catch (Exception)
+            {
+                if (generation == _achievementSummaryGeneration)
+                {
+                    count.Text = string.Empty;
+                    card.Visibility = Visibility.Hidden;
+                    panel.Visibility = Visibility.Visible;
+                    onVisibilityResolved?.Invoke(false);
+                }
+            }
         });
         return panel;
     }
@@ -1137,10 +1174,11 @@ public sealed partial class ControllerWindow
         if (_previewGame?.Id != game.Id) _background.Source = null;
         ApplyPreviewArtwork(WithCachedPreviewArtwork(game));
         _vm.SelectedGame = game;
-        var available = game.SourceCopies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
+        var available = game.SourceCopies.Where(copy => Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(copy.Store)).ToArray();
         var chosen = available.FirstOrDefault(copy => copy.Id == _achievementCopyId)
             ?? available.FirstOrDefault(copy => copy.Store == "Steam")
             ?? available.FirstOrDefault(copy => copy.Store == "Epic")
+            ?? available.FirstOrDefault()
             ?? game.SourceCopies.FirstOrDefault();
         if (chosen is not null)
         {

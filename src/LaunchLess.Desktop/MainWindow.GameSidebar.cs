@@ -261,7 +261,7 @@ public partial class MainWindow
     private async void DesktopGameFriendHistory_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.SelectedGame is not { } game || DesktopSteamAppId(game) is not { } appId) return;
-        await LoadDesktopFriendHistoryAsync(game, appId, append: true);
+        await AppDiagnosticsLog.RunSafelyAsync(() => LoadDesktopFriendHistoryAsync(game, appId, append: true), "Friends");
     }
 
     private void DesktopAchievementTilesRow_SizeChanged(object sender, SizeChangedEventArgs e)

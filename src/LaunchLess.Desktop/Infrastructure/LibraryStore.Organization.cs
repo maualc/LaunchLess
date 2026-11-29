@@ -158,6 +158,168 @@ public sealed partial class LibraryStore
         return previous[m];
     }
 
+    private static readonly HashSet<string> AutoMergeStores = new(StringComparer.Ordinal)
+    {
+        "Steam", "Epic", "GOG", "Amazon", "EA", "Ubisoft", "BattleNet", "Rockstar"
+    };
+
+    private static int AutoMergeStorePriority(string store) => store switch
+    {
+        "Steam" => 0,
+        "Epic" => 1,
+        "GOG" => 2,
+        "Ubisoft" => 3,
+        "EA" => 4,
+        "BattleNet" => 5,
+        "Rockstar" => 6,
+        "Amazon" => 7,
+        _ => 100
+    };
+
+    private static async Task EnsureAutoMergeExclusionsTableAsync(SqliteConnection connection, SqliteTransaction transaction, CancellationToken ct)
+    {
+        await using var create = connection.CreateCommand();
+        create.Transaction = transaction;
+        create.CommandText = """
+            CREATE TABLE IF NOT EXISTS AutoMergeExclusions (
+                LeftCopyStableId TEXT NOT NULL,
+                RightCopyStableId TEXT NOT NULL,
+                PRIMARY KEY(LeftCopyStableId, RightCopyStableId)
+            );
+            """;
+        await create.ExecuteNonQueryAsync(ct);
+    }
+
+    private static (string Left, string Right) OrderedStablePair(string first, string second) =>
+        string.Compare(first, second, StringComparison.Ordinal) <= 0 ? (first, second) : (second, first);
+
+    internal static async Task<int> AutoMergeCrossStoreDuplicatesWithinTransactionAsync(
+        SqliteConnection connection, SqliteTransaction transaction, CancellationToken ct)
+    {
+        await EnsureAutoMergeExclusionsTableAsync(connection, transaction, ct);
+
+        var exclusions = new HashSet<(string Left, string Right)>();
+        await using (var readExclusions = connection.CreateCommand())
+        {
+            readExclusions.Transaction = transaction;
+            readExclusions.CommandText = "SELECT LeftCopyStableId, RightCopyStableId FROM AutoMergeExclusions;";
+            await using var reader = await readExclusions.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                exclusions.Add((reader.GetString(0), reader.GetString(1)));
+        }
+
+        var busyGames = new HashSet<long>();
+        await using (var readBusy = connection.CreateCommand())
+        {
+            readBusy.Transaction = transaction;
+            readBusy.CommandText = """
+                SELECT GameId FROM PlaySessions WHERE State='Running'
+                UNION
+                SELECT GameId FROM DownloadJobs WHERE State IN ('Queued','Downloading');
+                """;
+            await using var reader = await readBusy.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) busyGames.Add(reader.GetInt64(0));
+        }
+
+        var games = new Dictionary<long, AutoMergeGameEntry>();
+        await using (var readGames = connection.CreateCommand())
+        {
+            readGames.Transaction = transaction;
+            readGames.CommandText = """
+                SELECT g.Id, g.Title, c.Store, c.StableId, c.InstallState, c.PlaytimeSeconds
+                FROM Games g
+                JOIN GameCopies c ON c.GameId = g.Id
+                WHERE c.IsRetired = 0;
+                """;
+            await using var reader = await readGames.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var gameId = reader.GetInt64(0);
+                var title = reader.GetString(1);
+                var store = reader.GetString(2);
+                var stableId = reader.IsDBNull(3) ? "" : reader.GetString(3);
+                var installed = string.Equals(reader.GetString(4), "Installed", StringComparison.Ordinal);
+                var playtime = reader.GetInt64(5);
+                if (!games.TryGetValue(gameId, out var entry))
+                {
+                    entry = new AutoMergeGameEntry(gameId, title, AccountTitleKey(title));
+                    games[gameId] = entry;
+                }
+                entry.Stores.Add(store);
+                if (!string.IsNullOrWhiteSpace(stableId)) entry.CopyStableIds.Add(stableId);
+                if (installed) entry.HasInstalled = true;
+                entry.TotalPlaytime += Math.Max(0, playtime);
+                if (!AutoMergeStores.Contains(store)) entry.HasNonStoreCopy = true;
+            }
+        }
+
+        var mergedCount = 0;
+        var groups = games.Values
+            .Where(entry => entry.TitleKey.Length > 0 && !entry.HasNonStoreCopy && !busyGames.Contains(entry.GameId))
+            .GroupBy(entry => entry.TitleKey, StringComparer.Ordinal)
+            .Where(group => group.Count() >= 2);
+
+        foreach (var group in groups)
+        {
+            ct.ThrowIfCancellationRequested();
+            // Rank primary candidates: Steam > Epic > GOG > other stores, installed first, higher playtime, clean title, lowest Id.
+            var ordered = group
+                .OrderBy(entry => entry.Stores.Min(AutoMergeStorePriority))
+                .ThenByDescending(entry => entry.HasInstalled)
+                .ThenByDescending(entry => entry.TotalPlaytime)
+                .ThenBy(entry => HasTrademarkMarks(entry.Title))
+                .ThenBy(entry => entry.GameId)
+                .ToList();
+
+            // Skip if the exact same store appears in multiple distinct games within this title group (ambiguous same-store editions).
+            var storeCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var entry in ordered)
+                foreach (var store in entry.Stores)
+                    storeCounts[store] = storeCounts.GetValueOrDefault(store) + 1;
+
+            var keep = ordered[0];
+            if (keep.Stores.Any(store => storeCounts[store] > 1)) continue;
+
+            for (var index = 1; index < ordered.Count; index++)
+            {
+                var candidate = ordered[index];
+                if (candidate.Stores.Any(store => storeCounts[store] > 1 || keep.Stores.Contains(store))) continue;
+                var excluded = keep.CopyStableIds.Any(left =>
+                    candidate.CopyStableIds.Any(right => exclusions.Contains(OrderedStablePair(left, right))));
+                if (excluded) continue;
+
+                await MergeGamesWithinTransactionAsync(connection, transaction, keep.GameId, candidate.GameId, ct);
+                foreach (var store in candidate.Stores) keep.Stores.Add(store);
+                foreach (var stableId in candidate.CopyStableIds) keep.CopyStableIds.Add(stableId);
+
+                if (HasTrademarkMarks(keep.Title) && !HasTrademarkMarks(candidate.Title))
+                {
+                    await using var cleanTitle = connection.CreateCommand();
+                    cleanTitle.Transaction = transaction;
+                    cleanTitle.CommandText = "UPDATE Games SET Title=$title WHERE Id=$keep;";
+                    cleanTitle.Parameters.AddWithValue("$title", candidate.Title);
+                    cleanTitle.Parameters.AddWithValue("$keep", keep.GameId);
+                    await cleanTitle.ExecuteNonQueryAsync(ct);
+                    keep.Title = candidate.Title;
+                }
+                mergedCount++;
+            }
+        }
+        return mergedCount;
+    }
+
+    private sealed class AutoMergeGameEntry(long gameId, string title, string titleKey)
+    {
+        public long GameId { get; } = gameId;
+        public string Title { get; set; } = title;
+        public string TitleKey { get; } = titleKey;
+        public HashSet<string> Stores { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> CopyStableIds { get; } = new(StringComparer.Ordinal);
+        public bool HasInstalled { get; set; }
+        public long TotalPlaytime { get; set; }
+        public bool HasNonStoreCopy { get; set; }
+    }
+
     public async Task MergeGamesAsync(long keepGameId, long mergeGameId, CancellationToken ct = default)
     {
         if (keepGameId == mergeGameId) throw new InvalidOperationException("Selecciona dos juegos diferentes.");
@@ -175,10 +337,34 @@ public sealed partial class LibraryStore
         if (games.Count != 2) throw new InvalidOperationException("Uno de los juegos seleccionados ya no está en la biblioteca.");
         await EnsureNoActiveSessionsAsync(connection, (SqliteTransaction)transaction, [keepGameId, mergeGameId], ct);
         await EnsureNoActiveDownloadJobsAsync(connection, (SqliteTransaction)transaction, [keepGameId, mergeGameId], ct);
+        await ClearAutoMergeExclusionsBetweenGamesAsync(connection, (SqliteTransaction)transaction, keepGameId, mergeGameId, ct);
+        await MergeGamesWithinTransactionAsync(connection, (SqliteTransaction)transaction, keepGameId, mergeGameId, ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    private static async Task ClearAutoMergeExclusionsBetweenGamesAsync(SqliteConnection connection, SqliteTransaction transaction, long keepGameId, long mergeGameId, CancellationToken ct)
+    {
+        await EnsureAutoMergeExclusionsTableAsync(connection, transaction, ct);
+        await using var clear = connection.CreateCommand();
+        clear.Transaction = transaction;
+        clear.CommandText = """
+            DELETE FROM AutoMergeExclusions
+            WHERE (LeftCopyStableId IN (SELECT StableId FROM GameCopies WHERE GameId=$keep)
+                   AND RightCopyStableId IN (SELECT StableId FROM GameCopies WHERE GameId=$merge))
+               OR (LeftCopyStableId IN (SELECT StableId FROM GameCopies WHERE GameId=$merge)
+                   AND RightCopyStableId IN (SELECT StableId FROM GameCopies WHERE GameId=$keep));
+            """;
+        clear.Parameters.AddWithValue("$keep", keepGameId);
+        clear.Parameters.AddWithValue("$merge", mergeGameId);
+        await clear.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task MergeGamesWithinTransactionAsync(SqliteConnection connection, SqliteTransaction transaction, long keepGameId, long mergeGameId, CancellationToken ct)
+    {
         var profileStates = new Dictionary<(string ProfileId, long GameId), (string Tags, bool Favorite, bool Hidden)>();
         await using (var readStates = connection.CreateCommand())
         {
-            readStates.Transaction = (SqliteTransaction)transaction;
+            readStates.Transaction = transaction;
             readStates.CommandText = "SELECT ProfileId,GameId,Tags,IsFavorite,IsHidden FROM ProfileGameState WHERE GameId IN ($keep,$merge);";
             readStates.Parameters.AddWithValue("$keep", keepGameId); readStates.Parameters.AddWithValue("$merge", mergeGameId);
             await using var reader = await readStates.ExecuteReaderAsync(ct);
@@ -192,7 +378,7 @@ public sealed partial class LibraryStore
             profileStates.TryGetValue((profileId, mergeGameId), out var merge);
             var tags = string.Join(", ", ParseTags(keep.Tags ?? string.Empty).Concat(ParseTags(merge.Tags ?? string.Empty)).Distinct(StringComparer.OrdinalIgnoreCase));
             await using var upsertState = connection.CreateCommand();
-            upsertState.Transaction = (SqliteTransaction)transaction;
+            upsertState.Transaction = transaction;
             upsertState.CommandText = "INSERT INTO ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden) VALUES($profile,$game,$tags,$favorite,$hidden) ON CONFLICT(ProfileId,GameId) DO UPDATE SET Tags=excluded.Tags,IsFavorite=excluded.IsFavorite,IsHidden=excluded.IsHidden;";
             upsertState.Parameters.AddWithValue("$profile", profileId); upsertState.Parameters.AddWithValue("$game", keepGameId);
             upsertState.Parameters.AddWithValue("$tags", tags); upsertState.Parameters.AddWithValue("$favorite", keep.Favorite || merge.Favorite ? 1 : 0);
@@ -201,15 +387,15 @@ public sealed partial class LibraryStore
         }
         await using (var collections = connection.CreateCommand())
         {
-            collections.Transaction = (SqliteTransaction)transaction;
+            collections.Transaction = transaction;
             collections.CommandText = "INSERT OR IGNORE INTO ProfileGameCollections(ProfileId,GameId,CollectionId) SELECT ProfileId,$keep,CollectionId FROM ProfileGameCollections WHERE GameId=$merge;";
             collections.Parameters.AddWithValue("$keep", keepGameId); collections.Parameters.AddWithValue("$merge", mergeGameId);
             await collections.ExecuteNonQueryAsync(ct);
         }
-        await MergeMetadataWithinTransactionAsync(connection, (SqliteTransaction)transaction, keepGameId, mergeGameId, ct);
+        await MergeMetadataWithinTransactionAsync(connection, transaction, keepGameId, mergeGameId, ct);
         await using (var move = connection.CreateCommand())
         {
-            move.Transaction = (SqliteTransaction)transaction;
+            move.Transaction = transaction;
             move.CommandText = """
                 UPDATE GameMediaLinks AS kept SET IsPinned=MAX(IsPinned,COALESCE((
                     SELECT MAX(incoming.IsPinned) FROM GameMediaLinks incoming
@@ -249,12 +435,14 @@ public sealed partial class LibraryStore
                     SELECT $keep,Provider,ExternalProductId,Revision,ConfirmedAtUtc FROM MediaSourceBindings WHERE GameId=$merge;
                 UPDATE PlaySessions SET GameId=$keep WHERE GameId=$merge;
                 UPDATE DownloadJobs SET GameId=$keep WHERE GameId=$merge;
+                UPDATE AchievementTitleBindings SET GameId=$keep WHERE GameId=$merge;
+                UPDATE MediaAssets SET SuggestedGameId=$keep WHERE SuggestedGameId=$merge;
+                UPDATE GameSaveTargets SET GameId=$keep WHERE GameId=$merge;
                 DELETE FROM Games WHERE Id=$merge;
                 """;
             move.Parameters.AddWithValue("$keep", keepGameId); move.Parameters.AddWithValue("$merge", mergeGameId);
             await move.ExecuteNonQueryAsync(ct);
         }
-        await transaction.CommitAsync(ct);
     }
 
     public async Task<long> SplitGameCopiesAsync(long gameId, IReadOnlyCollection<long> copyIds, string? newTitle = null, CancellationToken ct = default)
@@ -327,6 +515,22 @@ public sealed partial class LibraryStore
             move.Parameters.AddWithValue("$new", newGameId); move.Parameters.AddWithValue("$old", gameId);
             for (var i = 0; i < selected.Length; i++) { move.Parameters.AddWithValue("$copy" + i, selected[i]); move.Parameters.AddWithValue("$media" + i, selected[i]); move.Parameters.AddWithValue("$session" + i, selected[i]); move.Parameters.AddWithValue("$job" + i, selected[i]); }
             await move.ExecuteNonQueryAsync(ct);
+        }
+        await EnsureAutoMergeExclusionsTableAsync(connection, (SqliteTransaction)transaction, ct);
+        await using (var recordSplit = connection.CreateCommand())
+        {
+            recordSplit.Transaction = (SqliteTransaction)transaction;
+            recordSplit.CommandText = """
+                INSERT OR IGNORE INTO AutoMergeExclusions(LeftCopyStableId, RightCopyStableId)
+                SELECT CASE WHEN a.StableId <= b.StableId THEN a.StableId ELSE b.StableId END,
+                       CASE WHEN a.StableId <= b.StableId THEN b.StableId ELSE a.StableId END
+                FROM GameCopies a
+                JOIN GameCopies b ON a.GameId = $old AND b.GameId = $new
+                WHERE COALESCE(a.StableId,'') <> '' AND COALESCE(b.StableId,'') <> '';
+                """;
+            recordSplit.Parameters.AddWithValue("$old", gameId);
+            recordSplit.Parameters.AddWithValue("$new", newGameId);
+            await recordSplit.ExecuteNonQueryAsync(ct);
         }
         await transaction.CommitAsync(ct);
         return newGameId;
@@ -431,6 +635,6 @@ public sealed partial class LibraryStore
     }
 
     private static IEnumerable<string> ParseTags(string value) => value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(tag => tag.Length > 0);
-    private static string NormalizeTitle(string value) => Regex.Replace(value.Normalize(NormalizationForm.FormKC).ToLowerInvariant(), "[^\\p{L}\\p{N}]+", " ").Trim();
+    private static string NormalizeTitle(string value) => Regex.Replace(StripMarks(value).Normalize(NormalizationForm.FormKC).ToLowerInvariant(), "[^\\p{L}\\p{N}]+", " ").Trim();
     private static HashSet<string> EditionMarkersIn(string value) => value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(EditionMarkers.Contains).ToHashSet(StringComparer.OrdinalIgnoreCase);
 }

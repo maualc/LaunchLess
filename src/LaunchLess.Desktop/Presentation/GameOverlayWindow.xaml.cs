@@ -52,6 +52,8 @@ internal partial class GameOverlayWindow : Window
     private const double OverviewHeight = 200;
     private const double AchievementsWidth = 340;
     private const double AchievementsHeight = 332;
+    private const double NotesWidth = 340;
+    private const double NotesHeight = 332;
     private const double TimerHeight = 304;
     private const double FriendsWidth = 285;
     private const double FriendsHeight = 450;
@@ -73,6 +75,12 @@ internal partial class GameOverlayWindow : Window
     private readonly IGameOverlayAudioMixer _audioMixer;
     private readonly Func<CancellationToken, Task<GameCloseResult>>? _requestNormalClose;
     private readonly Func<GameCloseResult>? _forceClose;
+    private readonly Func<long, CancellationToken, Task<GameNote>>? _loadNote;
+    private readonly Func<long, string, CancellationToken, Task<GameNote>>? _saveNote;
+    private readonly DispatcherTimer _notesSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(750) };
+    private bool _notesLoaded;
+    private bool _syncingNotes;
+    private bool _notesDirty;
     private readonly PanelControls[] _panels;
     private readonly CollectionViewSource _friendsView;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -104,7 +112,9 @@ internal partial class GameOverlayWindow : Window
         Action? onTimerCompleted = null, GameOverlayPresentationMode presentationMode = GameOverlayPresentationMode.Desktop,
         bool playStationController = false, IGameOverlayAudioMixer? audioMixer = null,
         Func<CancellationToken, Task<GameCloseResult>>? requestNormalClose = null,
-        Func<GameCloseResult>? forceClose = null)
+        Func<GameCloseResult>? forceClose = null,
+        Func<long, CancellationToken, Task<GameNote>>? loadNote = null,
+        Func<long, string, CancellationToken, Task<GameNote>>? saveNote = null)
     {
         _launch = launch;
         _layout = layout;
@@ -118,6 +128,8 @@ internal partial class GameOverlayWindow : Window
         _audioMixer = audioMixer ?? new WindowsGameOverlayAudioMixer();
         _requestNormalClose = requestNormalClose;
         _forceClose = forceClose;
+        _loadNote = loadNote;
+        _saveNote = saveNote;
         InitializeComponent();
 
         _panels =
@@ -128,10 +140,12 @@ internal partial class GameOverlayWindow : Window
             new(FriendsPanel, FriendsCategory, FriendsWidth, FriendsHeight, AlignRight: true),
             new(SteamChatPanel, SteamChatCategory, SteamChatWidth, SteamChatHeight, AlignRight: true),
             new(BrowserPanel, BrowserCategory, BrowserWidth, BrowserHeight),
-            new(AudioPanel, AudioCategory, AudioWidth, AudioHeight)
+            new(AudioPanel, AudioCategory, AudioWidth, AudioHeight),
+            new(NotesPanel, NotesCategory, NotesWidth, NotesHeight)
         ];
         OverviewCategory.Content = CreateIcon("Actividad", 20);
         AchievementsCategory.Content = CreateIcon("Logros", 20);
+        NotesCategory.Content = CreateIcon("Checklist", 20);
         TimerCategory.Content = CreateIcon("Temporizador", 20);
         FriendsCategory.Content = CreateIcon("Amigos", 20);
         SteamChatCategory.Content = CreateIcon("SteamChat", 20);
@@ -160,14 +174,28 @@ internal partial class GameOverlayWindow : Window
             FriendsList.ItemsSource = _friendsView.View;
         }
         FriendsPanel.IsVisibleChanged += (_, _) => FriendsVisibilityChanged?.Invoke();
+        NotesPanel.IsVisibleChanged += NotesPanel_IsVisibleChanged;
         SteamChatPanel.IsVisibleChanged += SteamChatPanel_IsVisibleChanged;
         BrowserPanel.IsVisibleChanged += BrowserPanel_IsVisibleChanged;
         AudioPanel.IsVisibleChanged += AudioPanel_IsVisibleChanged;
+        _notesSaveTimer.Tick += async (_, _) =>
+        {
+            _notesSaveTimer.Stop();
+            await FlushOverlayNotesAsync();
+        };
         _syncingCategories = true;
         try
         {
             foreach (var panel in _panels)
             {
+                var available = !ReferenceEquals(panel.Panel, NotesPanel) || _saveNote is not null;
+                if (!available)
+                {
+                    panel.Toggle.Visibility = Visibility.Collapsed;
+                    panel.Toggle.IsChecked = false;
+                    panel.Panel.Visibility = Visibility.Collapsed;
+                    continue;
+                }
                 var open = _layout.OpenPanels.Contains(panel.Panel.Name);
                 panel.Toggle.IsChecked = open;
                 panel.Panel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
@@ -203,9 +231,16 @@ internal partial class GameOverlayWindow : Window
         Closed += (_, _) =>
         {
             _clock.Stop();
+            _notesSaveTimer.Stop();
+            if (_notesDirty && _saveNote is not null)
+            {
+                try { _saveNote(_launch.GameId, OverlayNotesInput.Text, CancellationToken.None).GetAwaiter().GetResult(); }
+                catch (Exception diagnosticError) { LaunchLess.Desktop.Services.AppDiagnosticsLog.Warning("GameOverlayWindow", "GameOverlayWindow suppressed exception", diagnosticError); }
+            }
             _lifetime.Cancel();
             _lifetime.Dispose();
             HideVirtualKeyboard();
+            NotesPanel.IsVisibleChanged -= NotesPanel_IsVisibleChanged;
             SteamChatPanel.IsVisibleChanged -= SteamChatPanel_IsVisibleChanged;
             if (_steamChat is not null) DetachSteamChatKeyboardHooks(_steamChat);
             _steamChat?.Dispose();
@@ -218,6 +253,83 @@ internal partial class GameOverlayWindow : Window
             FriendsList.ItemsSource = null;
             _friendsView.Source = null;
         };
+    }
+
+    private void NotesPanel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true)
+        {
+            _ = LoadOverlayNotesAsync();
+        }
+        else
+        {
+            _notesSaveTimer.Stop();
+            _ = FlushOverlayNotesAsync();
+        }
+    }
+
+    private async Task LoadOverlayNotesAsync()
+    {
+        if (_notesLoaded || _loadNote is null) return;
+        _notesLoaded = true;
+        try
+        {
+            var note = await _loadNote(_launch.GameId, _lifetime.Token);
+            if (_lifetime.IsCancellationRequested) return;
+            _syncingNotes = true;
+            try
+            {
+                OverlayNotesInput.Text = note.Content;
+                _notesDirty = false;
+                OverlayNotesStatusText.Text = string.Empty;
+            }
+            finally { _syncingNotes = false; }
+        }
+        catch (OperationCanceledException) { }
+        catch { _notesLoaded = false; }
+    }
+
+    private void OverlayNotesInput_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingNotes || _saveNote is null) return;
+        _notesDirty = true;
+        OverlayNotesStatusText.Text = LocalizationService.TranslateKey("GameNotesSaving");
+        _notesSaveTimer.Stop();
+        _notesSaveTimer.Start();
+    }
+
+    private async void OverlayNotesInput_LostFocus(object sender, RoutedEventArgs e)
+    {
+        _notesSaveTimer.Stop();
+        await AppDiagnosticsLog.RunSafelyAsync(FlushOverlayNotesAsync, "GameOverlay");
+    }
+
+    private void OverlayNotesAddCheckbox_Click(object sender, RoutedEventArgs e)
+    {
+        var prefix = OverlayNotesInput.Text.Length > 0 && !OverlayNotesInput.Text.EndsWith('\n') ? "\n[ ] " : "[ ] ";
+        var caret = OverlayNotesInput.CaretIndex;
+        OverlayNotesInput.Text = OverlayNotesInput.Text.Insert(caret, prefix);
+        OverlayNotesInput.CaretIndex = caret + prefix.Length;
+        OverlayNotesInput.Focus();
+    }
+
+    private async Task FlushOverlayNotesAsync()
+    {
+        if (!_notesDirty || _saveNote is null) return;
+        var text = OverlayNotesInput.Text;
+        _notesDirty = false;
+        try
+        {
+            await _saveNote(_launch.GameId, text, _lifetime.Token);
+            if (!_lifetime.IsCancellationRequested)
+                OverlayNotesStatusText.Text = LocalizationService.TranslateKey("GameNotesSaved");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            if (!_lifetime.IsCancellationRequested)
+                OverlayNotesStatusText.Text = LocalizationService.Translate(error.Message);
+        }
     }
 
     private void SteamChatPanel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -383,6 +495,7 @@ internal partial class GameOverlayWindow : Window
         {
             BringPanelForward(controls.Panel);
             if (ReferenceEquals(controls.Panel, AchievementsPanel)) _ = LoadAchievementsAsync();
+            if (ReferenceEquals(controls.Panel, NotesPanel)) _ = LoadOverlayNotesAsync();
             if (ReferenceEquals(controls.Panel, TimerPanel)) UpdateTimerDisplay(DateTimeOffset.UtcNow);
             if (ReferenceEquals(controls.Panel, AudioPanel)) RefreshAudioMixer();
         }
@@ -431,6 +544,12 @@ internal partial class GameOverlayWindow : Window
             {
                 topInset = achievementsTop;
                 panel.Height = achievementsHeight;
+            }
+            else if (ReferenceEquals(panel, NotesPanel))
+            {
+                topInset = rightColumnTop;
+                panel.Height = Math.Min(controls.Height, Math.Max(180, height - rightColumnTop));
+                defaultLeft = Math.Max(0, Math.Min(width - panel.Width, leftColumn + panelGap));
             }
             else if (ReferenceEquals(panel, TimerPanel))
             {

@@ -132,8 +132,8 @@ public partial class MainWindow
         _startupPresentationDelivered.TrySetResult();
     }
 
-    private void SavedFilters_Click(object sender, RoutedEventArgs e) => new SavedFiltersWindow(_store, _viewModel) { Owner = this }.ShowDialog();
-    private void ControllerMode_Click(object sender, RoutedEventArgs e) => OpenControllerMode();
+    internal void SavedFilters_Click(object sender, RoutedEventArgs e) => new SavedFiltersWindow(_store, _viewModel) { Owner = this }.ShowDialog();
+    internal void ControllerMode_Click(object sender, RoutedEventArgs e) => OpenControllerMode();
     private void OpenControllerMode(bool playEntryAnimation = true)
     {
         var entryRequestedAt = System.Diagnostics.Stopwatch.GetTimestamp();

@@ -252,7 +252,7 @@ internal sealed class EngineDownloadProxy : IAsyncDisposable
         foreach (var client in _clients.Values) client.Dispose();
         try { await _acceptLoop; } catch (OperationCanceledException) { }
         var handlers = _handlers.Values.ToArray();
-        try { await Task.WhenAll(handlers); } catch (Exception) { }
+        try { await Task.WhenAll(handlers); } catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("EngineDownloadProxy", "EngineDownloadProxy suppressed exception", diagnosticError); }
         _shutdown.Dispose();
     }
 

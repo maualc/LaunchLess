@@ -399,7 +399,7 @@ public sealed class InternetSpeedTestService : IDisposable
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("InternetSpeedTestService", "InternetSpeedTestService suppressed exception", diagnosticError); }
 
         return results;
     }
@@ -460,7 +460,7 @@ public sealed class InternetSpeedTestService : IDisposable
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("InternetSpeedTestService", "InternetSpeedTestService suppressed exception", diagnosticError); }
 
         var samples = new List<double>(6);
         for (var i = 0; i < 6; i++)
@@ -472,7 +472,7 @@ public sealed class InternetSpeedTestService : IDisposable
                 if (rtt.HasValue) samples.Add(rtt.Value);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("InternetSpeedTestService", "InternetSpeedTestService suppressed exception", diagnosticError); }
         }
 
         return ComputeMedian(samples);
@@ -705,7 +705,7 @@ public sealed class InternetSpeedTestService : IDisposable
                 }
             }
             catch (OperationCanceledException) { break; }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("InternetSpeedTestService", "InternetSpeedTestService suppressed exception", diagnosticError); }
 
             try { await Task.Delay(550, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { break; }
@@ -834,7 +834,7 @@ public sealed class InternetSpeedTestService : IDisposable
     private static async Task AwaitQuietlyAsync(IEnumerable<Task> tasks)
     {
         try { await Task.WhenAll(tasks).ConfigureAwait(false); }
-        catch { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("InternetSpeedTestService", "InternetSpeedTestService suppressed exception", diagnosticError); }
     }
 
     private static byte[] CreateUploadBuffer()

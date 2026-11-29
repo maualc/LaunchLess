@@ -30,6 +30,7 @@ public sealed class StoreWebViewHost : Grid, IDisposable
             "PLAYSTATION" => "PlayStation",
             "EA" => "EA",
             "UBISOFT" => "Ubisoft",
+            "ROCKSTAR" => "Rockstar",
             "BATTLENET" => "BattleNet",
             _ => throw new ArgumentOutOfRangeException(nameof(provider), "Proveedor de acceso no compatible.")
         };
@@ -43,7 +44,7 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         if (profileId != "default" && !_profilePath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("El perfil web debe estar dentro de la carpeta de LaunchLess.", nameof(profileId));
 
-        _profileLease = WebProfileLifetime.AcquirePath(_profilePath);
+        _profileLease = WebProfileLifetime.AcquirePath(_profilePath, interactive: true);
         Browser = new WebView2();
         Children.Add(Browser);
     }

@@ -20,6 +20,10 @@ public sealed class StorefrontValidation
     public AccountLibrarySnapshot? Gog { get; init; }
     /// <summary>The library read while connecting EA, Ubisoft or Battle.net.</summary>
     public AccountLibrarySnapshot? AccountLibrary { get; init; }
+    /// <summary>The Ubisoft session (including remember-me ticket) captured while connecting Ubisoft Connect.</summary>
+    public UbisoftWebSession? UbisoftSession { get; init; }
+    /// <summary>The Battle.net cookies captured while connecting Battle.net.</summary>
+    public IReadOnlyList<StoredWebCookie>? BattleNetCookies { get; init; }
 }
 
 public sealed class StorefrontSignInRequiredException() : InvalidOperationException("Completa el acceso en la página oficial y pulsa Validar sesión.");

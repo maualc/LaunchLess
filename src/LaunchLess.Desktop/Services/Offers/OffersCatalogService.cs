@@ -350,7 +350,7 @@ public sealed class OffersCatalogService : IDisposable
         foreach (Action<OfferFeedSnapshot> handler in handlers.GetInvocationList())
         {
             try { handler(feed); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("OffersCatalogService", "OffersCatalogService suppressed exception", diagnosticError); }
         }
     }
 
@@ -361,7 +361,7 @@ public sealed class OffersCatalogService : IDisposable
         foreach (Action<OfferRefreshProgress> handler in handlers.GetInvocationList())
         {
             try { handler(progress); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("OffersCatalogService", "OffersCatalogService suppressed exception", diagnosticError); }
         }
     }
 

@@ -27,6 +27,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
     public event Action? SessionChanged;
     public event Action? TrackingFailed;
     public event Action<GameLaunchSnapshot>? LaunchChanged;
+    public event Action<string, GameCopy>? LaunchRequested;
     public event Action<GameSessionSummary>? SessionCompleted;
     public const string AudioReadinessPreference = "launch.audioReadiness";
     internal Func<int, bool> AudibleProcess { get; set; } = GameAudioActivity.IsAudible;
@@ -56,7 +57,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         if (LaunchChanged is { } handlers)
             foreach (Action<GameLaunchSnapshot> handler in handlers.GetInvocationList())
                 try { handler(snapshot); }
-                catch { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("GameLaunchService", "GameLaunchService suppressed exception", diagnosticError); }
     }
 
     internal bool IsOverlayWindow(nint window)
@@ -124,7 +125,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             Math.Max(0, durationSeconds), total, persisted);
         foreach (Action<GameSessionSummary> handler in SessionCompleted.GetInvocationList())
             try { handler(summary); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("GameLaunchService", "GameLaunchService suppressed exception", diagnosticError); }
     }
 
     private void Publish(LaunchReservation reservation, GameLaunchState state, string? detail = null,
@@ -145,7 +146,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         if (LaunchChanged is { } handlers)
             foreach (Action<GameLaunchSnapshot> handler in handlers.GetInvocationList())
                 try { handler(snapshot); }
-                catch { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("GameLaunchService", "GameLaunchService suppressed exception", diagnosticError); }
     }
 
     private static bool IsSameProcess(GameProcessEvidence evidence)
@@ -319,6 +320,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         if (copy.IsRetired) throw new InvalidOperationException("Esta copia se ha retirado. Restáurala antes de iniciarla.");
         var capturedProfileId = profileId ?? await store.GetActiveLocalProfileIdAsync(cancellationToken);
         var (reservationKey, reservation) = ReserveLaunch(game, copy, capturedProfileId);
+        LaunchRequested?.Invoke(reservation.Id, copy);
         Publish(reservation, GameLaunchState.Requested, LocalizationService.TranslateKey("GameLaunchRequested"));
         try { await LaunchReservedAsync(game, copy, cancellationToken, reservationKey, reservation); }
         catch
@@ -335,6 +337,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         if (copy.IsRetired) throw new InvalidOperationException("Esta copia se ha retirado. Restáurala antes de iniciarla.");
         var capturedProfileId = profileId ?? await store.GetActiveLocalProfileIdAsync(_shutdown.Token);
         var (reservationKey, reservation) = ReserveLaunch(game, copy, capturedProfileId);
+        LaunchRequested?.Invoke(reservation.Id, copy);
         Publish(reservation, GameLaunchState.Requested, LocalizationService.TranslateKey("GameLaunchRequested"));
         try
         {
@@ -395,9 +398,21 @@ public sealed partial class GameLaunchService(LibraryStore store)
         }
         if (copy.Store == "Rockstar")
         {
-            if (!File.Exists(copy.LaunchTarget) || !Directory.Exists(copy.WorkingDirectory)) throw new FileNotFoundException("No se encuentra la instalación de Rockstar. Vuelve a buscar los juegos instalados.");
             var launcher = AccountLibraries.InstalledLauncherScanner.FindRockstarLauncher();
             if (launcher is null) throw new FileNotFoundException("No se encuentra Rockstar Games Launcher. Instálalo o vuelve a abrir su cliente oficial.");
+            if (!File.Exists(copy.LaunchTarget) || !Directory.Exists(copy.WorkingDirectory))
+            {
+                if (Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var rockstarUri) && rockstarUri.Scheme == "rockstar")
+                {
+                    var openClient = new ProcessStartInfo(launcher) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(launcher)! };
+                    using var clientProcess = Process.Start(openClient) ?? throw new InvalidOperationException("Windows no pudo abrir Rockstar Games Launcher.");
+                    reservation.SetDeadline(DateTimeOffset.UtcNow + ProtocolHandoffTimeout);
+                    Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
+                    QueueProtocolTimeout(reservationKey, reservation);
+                    return;
+                }
+                throw new FileNotFoundException("No se encuentra la instalación de Rockstar. Vuelve a buscar los juegos instalados.");
+            }
             if (!_launcherSessions.TryAdd(copy.Id, reservation.Id)) throw new InvalidOperationException("Ya se está registrando una sesión de este juego.");
             try
             {

@@ -14,6 +14,7 @@ public static class StoreNavigationPolicy
         ["GOG"] = new(StringComparer.OrdinalIgnoreCase) { "accounts.google.com", "www.facebook.com" },
         ["EA"] = new(StringComparer.OrdinalIgnoreCase) { "accounts.google.com", "www.facebook.com", "appleid.apple.com" },
         ["UBISOFT"] = new(StringComparer.OrdinalIgnoreCase) { "accounts.google.com", "www.facebook.com", "appleid.apple.com" },
+        ["ROCKSTAR"] = new(StringComparer.OrdinalIgnoreCase) { "accounts.google.com", "login.live.com", "id.sonyentertainmentnetwork.com" },
         ["BATTLENET"] = new(StringComparer.OrdinalIgnoreCase) { "accounts.google.com", "www.facebook.com", "appleid.apple.com" }
     };
 
@@ -47,9 +48,10 @@ public static class StoreNavigationPolicy
         {
             "XBOX" => ["live.com", "microsoft.com", "microsoftonline.com", "xbox.com", "msauth.net", "msftauth.net"],
             "PLAYSTATION" => ["sony.com", "playstation.com", "sonyentertainmentnetwork.com"],
-            // the sign-ins of the account libraries of EA, Ubisoft and Battle.net
+            // the sign-ins of the account libraries of EA, Ubisoft and Battle.net, and Rockstar friends
             "EA" => ["ea.com"],
             "UBISOFT" => ["ubisoft.com", "ubi.com"],
+            "ROCKSTAR" => ["rockstargames.com"],
             "BATTLENET" => ["battle.net", "blizzard.com"],
             _ => null
         };

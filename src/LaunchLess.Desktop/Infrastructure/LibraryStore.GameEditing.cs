@@ -7,7 +7,8 @@ namespace LaunchLess.Desktop.Infrastructure;
 public sealed record LocalCopyUpdate(long CopyId, string Executable, string Arguments, string Directory, string Rom);
 
 public sealed record GameDetailsUpdate(long GameId, string Title, string Platform, string Tags, bool Favorite, bool Hidden,
-    IReadOnlyList<long> CollectionIds, IReadOnlyList<string> NewCollections, IReadOnlyList<LocalCopyUpdate>? LocalCopies = null);
+    IReadOnlyList<long> CollectionIds, IReadOnlyList<string> NewCollections, IReadOnlyList<LocalCopyUpdate>? LocalCopies = null,
+    string? CompletionStatus = null);
 
 public sealed partial class LibraryStore
 {
@@ -207,7 +208,15 @@ public sealed partial class LibraryStore
         update.Parameters.AddWithValue("$title", edit.Title.Trim()); update.Parameters.AddWithValue("$platform", edit.Platform.Trim());
         update.Parameters.AddWithValue("$game", edit.GameId);
         if (await update.ExecuteNonQueryAsync(ct) != 1) throw new InvalidOperationException("El juego ya no existe.");
-        update.CommandText = "INSERT INTO ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden) VALUES($profile,$game,$tags,$favorite,$hidden) ON CONFLICT(ProfileId,GameId) DO UPDATE SET Tags=excluded.Tags,IsFavorite=excluded.IsFavorite,IsHidden=excluded.IsHidden;";
+        if (edit.CompletionStatus is not null)
+        {
+            update.CommandText = "INSERT INTO ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden,CompletionStatus) VALUES($profile,$game,$tags,$favorite,$hidden,$completionStatus) ON CONFLICT(ProfileId,GameId) DO UPDATE SET Tags=excluded.Tags,IsFavorite=excluded.IsFavorite,IsHidden=excluded.IsHidden,CompletionStatus=excluded.CompletionStatus;";
+            update.Parameters.AddWithValue("$completionStatus", GameCompletionStatus.Normalize(edit.CompletionStatus));
+        }
+        else
+        {
+            update.CommandText = "INSERT INTO ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden) VALUES($profile,$game,$tags,$favorite,$hidden) ON CONFLICT(ProfileId,GameId) DO UPDATE SET Tags=excluded.Tags,IsFavorite=excluded.IsFavorite,IsHidden=excluded.IsHidden;";
+        }
         update.Parameters.AddWithValue("$profile", profileId);
         update.Parameters.AddWithValue("$tags", edit.Tags.Trim()); update.Parameters.AddWithValue("$favorite", edit.Favorite ? 1 : 0);
         update.Parameters.AddWithValue("$hidden", edit.Hidden ? 1 : 0);

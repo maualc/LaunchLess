@@ -32,7 +32,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private readonly AchievementSyncService _achievementSync;
     private readonly IAchievementReadService _achievementRead;
     private readonly RetroAchievementsAchievementProvider _retroAchievements;
-    private readonly GuildWars2AchievementProvider _guildWars2;
     private readonly AchievementIconCache _achievementIcons;
     private IReadOnlyList<Game> _libraryGames = Array.Empty<Game>();
     private IReadOnlyDictionary<string, HashSet<long>> _collectionMemberships = new Dictionary<string, HashSet<long>>();
@@ -93,13 +92,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private bool _isAchievementQueueBusy;
     private bool _isRetroAchievementsConnected;
     private string _retroAchievementsUserName = "";
-    private string _retroAchievementsStatus = "Sin conexión";
+    private string _retroAchievementsStatus = "RetroAchievementsNotConnected";
     private string _retroAchievementsMode = AchievementMode.Softcore;
-    private bool _isGuildWars2Connected;
-    private string _guildWars2AccountName = "";
-    private string _guildWars2Status = "Sin conexión";
     private AchievementTitleHistoryItem? _selectedAchievementTitleHistoryItem;
-    private string _selectedAchievementTitleStatus = "Selecciona un título del historial para ver sus logros.";
+    private string _selectedAchievementTitleStatus = "RetroAchievementsSelectTitleHint";
     private int _achievementTitleViewGeneration;
 
     public MainViewModel(
@@ -144,11 +140,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         InitializeEpic();
         InitializeDownloadCommands();
         var achievementProviders = AchievementProviderCompositionRoot.Create(_store, _steam, _steamCredentials,
-            _steamWebSessions, () => SteamProfileId, EpicApi, _epicSessions, _achievementIcons);
+            _steamWebSessions, () => SteamProfileId, EpicApi, _epicSessions, _achievementIcons,
+            ct => ReadGogAchievementAccessAsync is { } reader ? reader(ct) : Task.FromResult<Services.Friends.GogWebAccess?>(null),
+            ct => ReadEaAchievementAccessAsync is { } reader ? reader(ct) : Task.FromResult<Services.Friends.EaWebAccess?>(null),
+            ct => ReadUbisoftAchievementSessionAsync is { } reader ? reader(ct) : Task.FromResult<Services.AccountLibraries.UbisoftWebSession?>(null),
+            (session, ct) => SaveUbisoftAchievementSessionAsync is { } saver ? saver(session, ct) : Task.CompletedTask,
+            ct => InvalidateUbisoftAchievementSessionAsync is { } invalidator ? invalidator(ct) : Task.CompletedTask);
         _achievementSync = achievementProviders.SyncService;
         _achievementRead = achievementProviders.ReadService;
         _retroAchievements = achievementProviders.RetroAchievements;
-        _guildWars2 = achievementProviders.GuildWars2;
         NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 9); if (page == 0) IsLibraryHome = true; });
         ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
         SelectLibraryGameCommand = new RelayCommand<Game>(game =>
@@ -174,12 +174,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         SyncAllAchievementsCommand = new AsyncRelayCommand(SyncAllAchievementsAsync, () => CanSyncAllAchievements && !IsAchievementQueueBusy);
         DisconnectRetroAchievementsCommand = new AsyncRelayCommand(DisconnectRetroAchievementsAsync,
             () => IsRetroAchievementsConnected);
-        DisconnectGuildWars2Command = new AsyncRelayCommand(DisconnectGuildWars2Async,
-            () => IsGuildWars2Connected);
         BindAchievementTitleToSelectedGameCommand = new AsyncRelayCommand(BindAchievementTitleToSelectedGameAsync,
             () => SelectedGame is not null && SelectedAchievementTitleHistoryItem is not null);
         ManageGroupsCommand = new RelayCommand(() => ManageGroupsRequested?.Invoke(this, EventArgs.Empty), () => SelectedGame is not null);
         InitializeOffers();
+        InitializeQuickWins(databasePath);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -216,7 +215,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         try { await GameSaveSnapshots.CreateAfterSessionEndAsync(gameId, _saveBackupShutdown.Token); }
         catch (OperationCanceledException) when (_saveBackupShutdown.IsCancellationRequested) { }
-        catch { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainViewModel", "MainViewModel suppressed exception", diagnosticError); }
     }
     public AudioPlaybackCoordinator Audio { get; }
 
@@ -237,6 +236,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private void ForwardOffersRefreshProgress(OfferRefreshProgress progress) => OffersRefreshProgressChanged?.Invoke(progress);
 
     public ObservableCollection<Game> Games { get; } = new ResettableObservableCollection<Game>();
+    internal IReadOnlyList<Game> AllLibraryGames => _libraryGames;
     public ObservableCollection<LibraryGridRow> GalleryRows { get; } = new ResettableObservableCollection<LibraryGridRow>();
     public ObservableCollection<Game> DesktopSidebarGames { get; } = new ResettableObservableCollection<Game>();
     public ObservableCollection<object> DesktopSidebarEntries { get; } = new ResettableObservableCollection<object>();
@@ -301,7 +301,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
     public string SelectedAchievementTitleStatus
     {
-        get => _selectedAchievementTitleStatus;
+        get => LocalizationService.Translate(_selectedAchievementTitleStatus);
         private set { if (_selectedAchievementTitleStatus == value) return; _selectedAchievementTitleStatus = value; OnPropertyChanged(); }
     }
     public Game? FindLibraryGame(long gameId) => _libraryGames.FirstOrDefault(game => game.Id == gameId);
@@ -319,10 +319,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 "Steam" => 0,
                 "Epic" => 1,
                 "GOG" => 2,
-                "Amazon" => 3,
+                "Ubisoft" => 3,
                 "BattleNet" => 4,
                 "EA" => 5,
-                "Ubisoft" => 6,
+                "Amazon" => 6,
                 "Rockstar" => 7,
                 _ => int.MaxValue
             })
@@ -341,7 +341,21 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             card.IsOperationBlocked = IsLoading || card.Provider == "Epic" && IsEpicBusy;
     }
 
-    public IReadOnlyList<LocalizedOption> Filters { get; private set; } = Options(("all", "Todos"), ("recent", "Recientes"), ("favorites", "Favoritos"), ("installed", "Instalados"), ("hidden", "Ocultos"));
+    public IReadOnlyList<LocalizedOption> Filters { get; private set; } = CreateFilterOptions();
+    private static IReadOnlyList<LocalizedOption> CreateFilterOptions() =>
+    [
+        new("all", LocalizationService.Translate("Todos")),
+        new("recent", LocalizationService.Translate("Recientes")),
+        new("favorites", LocalizationService.Translate("Favoritos")),
+        new("installed", LocalizationService.Translate("Instalados")),
+        new(CompletionStatusFilterPrefix + GameCompletionStatus.PlanToPlay, GameCompletionStatus.TranslateLabel(GameCompletionStatus.PlanToPlay)),
+        new(CompletionStatusFilterPrefix + GameCompletionStatus.Playing, GameCompletionStatus.TranslateLabel(GameCompletionStatus.Playing)),
+        new(CompletionStatusFilterPrefix + GameCompletionStatus.OnHold, GameCompletionStatus.TranslateLabel(GameCompletionStatus.OnHold)),
+        new(CompletionStatusFilterPrefix + GameCompletionStatus.Beaten, GameCompletionStatus.TranslateLabel(GameCompletionStatus.Beaten)),
+        new(CompletionStatusFilterPrefix + GameCompletionStatus.Completed, GameCompletionStatus.TranslateLabel(GameCompletionStatus.Completed)),
+        new(CompletionStatusFilterPrefix + GameCompletionStatus.Abandoned, GameCompletionStatus.TranslateLabel(GameCompletionStatus.Abandoned)),
+        new("hidden", LocalizationService.Translate("Ocultos"))
+    ];
     public IReadOnlyList<LocalizedOption> SortOptions { get; private set; } = Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado"));
     public IReadOnlyList<LocalizedOption> CoverSizeOptions { get; private set; } = Options(("small", "Pequeño"), ("medium", "Mediano"), ("large", "Grande"));
     public IReadOnlyList<LocalizedOption> DensityOptions { get; private set; } = Options(("compact", "Compacta"), ("comfortable", "Cómoda"));
@@ -414,6 +428,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             QueueSelectedDownloadCommand.NotifyCanExecuteChanged();
             RepairSelectedDownloadCommand.NotifyCanExecuteChanged();
             OnSelectedGameChanged(value);
+            _ = LoadSelectedQuickWinDetailsAsync(value);
         }
     }
 
@@ -432,6 +447,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _selectedHeroArtworkCandidateIndex = 0;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedCopyStatus));
+            OnPropertyChanged(nameof(SelectedGamePlaytimeLabel));
+            OnPropertyChanged(nameof(SelectedGameLastPlayedLabel));
             OnPropertyChanged(nameof(SelectedLaunchLabel));
             OnPropertyChanged(nameof(SelectedLaunchToolTip));
             OnPropertyChanged(nameof(IsEpicInstallAction));
@@ -451,8 +468,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public string SelectedCopyStatus => LocalizationService.Translate(SelectedGameCopy?.StatusLabel ?? "Sin una copia disponible");
     public string SelectedGameSourcesLabel => SelectedGame?.SourcesLabel ?? "";
-    public string SelectedGamePlaytimeLabel => SelectedGame?.PlaytimeLabel ?? "";
-    public string SelectedGameLastPlayedLabel => SelectedGame?.LastPlayedLabel ?? "";
+    public string SelectedGamePlaytimeLabel => SelectedGameCopy?.PlaytimeLabel ?? SelectedGame?.PlaytimeLabel ?? "";
+    public string SelectedGameLastPlayedLabel => SelectedGameCopy?.LastPlayedLabel ?? SelectedGame?.LastPlayedLabel ?? "";
     public string SelectedGameTagsLabel => string.IsNullOrWhiteSpace(SelectedGame?.Tags) ? LocalizationService.Translate("Sin etiquetas") : SelectedGame.Tags;
     public bool HasSteamCopy => SelectedGame?.HasSteamCopy == true;
     public bool CanDeleteSelectedGame => SelectedGame?.IsUserAdded == true;
@@ -460,12 +477,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         "Steam" => IsSteamConnected,
         "Epic" => IsEpicConnected,
+        "GOG" => IsGogConnected,
+        "EA" => IsEaConnected,
+        "Ubisoft" => IsUbisoftConnected,
         _ => false
     };
     public string SelectedAchievementProviderLabel => SelectedGameCopy?.Store switch
     {
         "Steam" => LocalizationService.Translate("Sincronizar Steam"),
         "Epic" => LocalizationService.Translate("Sincronizar Epic"),
+        "GOG" => LocalizationService.Translate("Sincronizar GOG"),
+        "EA" => LocalizationService.Translate("Sincronizar EA"),
+        "Ubisoft" => LocalizationService.Translate("Sincronizar Ubisoft"),
         _ => LocalizationService.Translate("Sincronizar logros")
     };
     public string SelectedAchievementStatus
@@ -784,7 +807,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public AsyncRelayCommand SyncAchievementsCommand { get; }
     public AsyncRelayCommand SyncAllAchievementsCommand { get; }
     public AsyncRelayCommand DisconnectRetroAchievementsCommand { get; }
-    public AsyncRelayCommand DisconnectGuildWars2Command { get; }
     public AsyncRelayCommand BindAchievementTitleToSelectedGameCommand { get; }
     public IAchievementReadService AchievementReads => _achievementRead;
     public bool IsRetroAchievementsConnected
@@ -801,22 +823,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
     public string RetroAchievementsUserName { get => _retroAchievementsUserName; private set { _retroAchievementsUserName = value; OnPropertyChanged(); } }
-    public string RetroAchievementsStatus { get => _retroAchievementsStatus; private set { _retroAchievementsStatus = value; OnPropertyChanged(); } }
-    public bool IsGuildWars2Connected
-    {
-        get => _isGuildWars2Connected;
-        private set
-        {
-            if (_isGuildWars2Connected == value) return;
-            _isGuildWars2Connected = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(CanSyncAllAchievements));
-            (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
-            (DisconnectGuildWars2Command as AsyncRelayCommand)?.NotifyCanExecuteChanged();
-        }
-    }
-    public string GuildWars2AccountName { get => _guildWars2AccountName; private set { _guildWars2AccountName = value; OnPropertyChanged(); } }
-    public string GuildWars2Status { get => _guildWars2Status; private set { _guildWars2Status = value; OnPropertyChanged(); } }
+    public string RetroAchievementsStatus { get => LocalizationService.Translate(_retroAchievementsStatus); private set { _retroAchievementsStatus = value; OnPropertyChanged(); } }
     public string RetroAchievementsMode
     {
         get => _retroAchievementsMode;
@@ -836,7 +843,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         private set { if (_isAchievementQueueBusy == value) return; _isAchievementQueueBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsAchievementQueueIdle)); (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); }
     }
     public bool IsAchievementQueueIdle => !IsAchievementQueueBusy;
-    public bool CanSyncAllAchievements => IsSteamConnected || IsEpicConnected || IsRetroAchievementsConnected || IsGuildWars2Connected;
+    public bool CanSyncAllAchievements => IsSteamConnected || IsEpicConnected || IsGogConnected || IsEaConnected || IsUbisoftConnected || IsRetroAchievementsConnected;
     public string AchievementQueueStatus
     {
         get => LocalizationService.Translate(_achievementQueueStatus);
@@ -860,7 +867,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
             try { await Audio.LoadAsync(cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainViewModel", "MainViewModel suppressed exception", diagnosticError); }
             if (!deferSecondary) await LoadOffersAsync(cancellationToken, prefetchedPreferences);
             _coverSizePreference = ResolveOption(Pref("library.coverSize") ?? _coverSizePreference, CoverSizeOptions, "medium");
             _densityPreference = ResolveOption(Pref("library.density") ?? _densityPreference, DensityOptions, "comfortable");
@@ -929,7 +936,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _retroAchievementsMode = raMode is AchievementMode.Hardcore ? AchievementMode.Hardcore : AchievementMode.Softcore;
         OnPropertyChanged(nameof(RetroAchievementsMode));
         await LoadRetroAchievementsConnectionStateAsync(cancellationToken, refreshHistory: false);
-        await LoadGuildWars2ConnectionStateAsync(cancellationToken, refreshHistory: false);
         await RefreshAchievementTitleHistoryAsync(cancellationToken);
         if (prefetchedPreferences is null)
             LoadActivityPeriod(await _store.GetPreferenceAsync("profile.activityPeriod", cancellationToken));
@@ -1056,6 +1062,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         IEnumerable<Game> games = (_controllerPresetGames ?? _libraryGames).Where(game => _controllerPreset?.Hidden == true || SelectedFilter == HiddenFilterId ? game.IsHidden : !game.IsHidden);
         if (SelectedFilter == FavoritesFilterId) games = games.Where(game => game.IsFavorite);
         if (SelectedFilter == InstalledFilterId) games = games.Where(game => game.IsInstalled);
+        if (SelectedFilter.StartsWith(CompletionStatusFilterPrefix, StringComparison.Ordinal))
+        {
+            var requiredStatus = GameCompletionStatus.Normalize(SelectedFilter[CompletionStatusFilterPrefix.Length..]);
+            games = games.Where(game => string.Equals(game.CompletionStatus, requiredStatus, StringComparison.Ordinal));
+        }
         if (SelectedFilter == RecentFilterId) games = games.Where(game => game.LastPlayedAtUtc.HasValue)
             .OrderByDescending(game => game.LastPlayedAtUtc).Take(20);
         if (SelectedCollection == SteamSourceFilter)
@@ -1156,7 +1167,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (SelectedGameCopy is not null) _ = LoadSelectedAchievementsAsync();
             if (SelectedGame is not null) OnSelectedGameChanged(SelectedGame);
         }
-        RefreshOptionLabels(Filters, Options(("all", "Todos"), ("recent", "Recientes"), ("favorites", "Favoritos"), ("installed", "Instalados"), ("hidden", "Ocultos")));
+        RefreshOptionLabels(Filters, CreateFilterOptions());
+        RefreshQuickWinLocalizedOptions();
         RefreshOptionLabels(SortOptions, Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado")));
         RefreshOptionLabels(CoverSizeOptions, Options(("small", "Pequeño"), ("medium", "Mediano"), ("large", "Grande")));
         RefreshOptionLabels(DensityOptions, Options(("compact", "Compacta"), ("comfortable", "Cómoda")));
@@ -1241,6 +1253,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(GogConnectionStatus)); OnPropertyChanged(nameof(ControllerOfferFeedStatus));
         OnPropertyChanged(nameof(SteamConnectionStatus)); OnPropertyChanged(nameof(StatusMessage));
         OnPropertyChanged(nameof(SelectedAchievementStatus)); OnPropertyChanged(nameof(AchievementQueueStatus));
+        OnPropertyChanged(nameof(RetroAchievementsStatus)); OnPropertyChanged(nameof(SelectedAchievementTitleStatus));
         foreach (var card in ConnectionCards) card.RefreshLocalization();
         (SidebarGames as ICollectionView)?.Refresh();
         RebuildDesktopSidebarGroups(DesktopSidebarGames.ToArray());
@@ -1340,689 +1353,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         IsLibraryHome = SelectedGame is null;
     }
 
-    private IProgress<int> SteamSyncProgress(Action<string>? reportToCard = null) => new Progress<int>(percent =>
-    {
-        var message = LocalizationService.Format("Syncing the Steam library: {0}%", Math.Clamp(percent, 0, 100));
-        StatusMessage = message;
-        reportToCard?.Invoke(message);
-    });
-
-    public async Task<int> SyncSteamLibraryAsync(string apiKey, string steamId, CancellationToken cancellationToken = default, Action<string>? reportToCard = null)
-    {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(apiKey)) apiKey = await _steamCredentials.GetApiKeyAsync(cancellationToken) ?? "";
-            SteamIntegrationService.ValidateCredentials(apiKey, steamId);
-            IsLoading = true;
-            StatusMessage = LocalizationService.Translate("Syncing the Steam library.");
-            SteamWebSessionCandidate? matchingWebSession = null;
-            try { matchingWebSession = await _steamWebSessions.GetAsync(cancellationToken); }
-            catch (System.Security.Cryptography.CryptographicException) { }
-            SteamSyncReport report;
-            if (matchingWebSession?.AccountId == steamId)
-            {
-                // Validate the replacement key before saving it; keep the family-capable session.
-                await _steam.ReadApiLibraryAsync(apiKey, steamId, cancellationToken);
-                report = await SyncSteamWebLibraryAsync(matchingWebSession, cancellationToken, SteamSyncProgress(reportToCard));
-            }
-            else report = await _steam.SyncLibraryAsync(apiKey, steamId, cancellationToken, SteamSyncProgress(reportToCard));
-            await _store.RestoreRemovedImportsAsync("Steam", steamId, cancellationToken);
-            await _steamCredentials.SaveAsync(apiKey, steamId, cancellationToken);
-            await SetSteamReconnectRequiredAsync(false, cancellationToken);
-            await LoadSteamConnectionStateAsync(cancellationToken);
-            if (report.TotalGames > 0)
-            {
-                ResetLibraryFilters();
-            }
-
-            if (!await RefreshAsync(cancellationToken, throwOnFailure: true))
-            {
-                return report.TotalGames;
-            }
-
-            if (report.TotalGames > 0)
-            {
-                SelectedPageIndex = 0;
-                StatusMessage = LocalizationService.Format("Steam sincronizado: {0} juegos · {1} añadidos · {2} copias agrupadas · {3} actualizados · {4} fichas completadas.", report.TotalGames, report.AddedGames, report.LinkedCopies, report.UpdatedGames, report.MetadataGamesUpdated);
-                if (report.HasPendingMetadata) StatusMessage += " " + LocalizationService.Translate("Quedan fichas por completar en próximas sincronizaciones.");
-            }
-            else
-            {
-                StatusMessage = "Steam se conectó, pero no devolvió juegos. Comprueba que el perfil tenga los detalles del juego visibles.";
-            }
-            return report.TotalGames;
-        }
-        catch (ProviderConnectionRequiredException exception)
-        {
-            // A rejected replacement key must not invalidate the previously saved connection.
-            StatusMessage = LocalizationService.Format("No se pudo sincronizar Steam: {0}", LocalizationService.Translate(exception.Message));
-            throw;
-        }
-        catch (Exception exception)
-        {
-            StatusMessage = LocalizationService.Format("No se pudo sincronizar Steam: {0}", LocalizationService.Translate(exception.Message));
-            throw;
-        }
-        finally
-        {
-            IsLoading = false;
-        }
-    }
-
-    public async Task<SteamSyncReport> ActivateSteamWebSessionAsync(SteamWebSessionValidation validation, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(validation);
-        SteamIntegrationService.ValidateSteamId(validation.Candidate.AccountId);
-        await _steamWebSessions.SaveAsync(validation, ct);
-        await SetSteamReconnectRequiredAsync(false, ct);
-        await LoadSteamConnectionStateAsync(ct);
-        StatusMessage = LocalizationService.Format("Sesión web de Steam verificada. Conectado como {0}. Guardando biblioteca…", DisplaySteamAccount(validation.Candidate.DisplayName, validation.Candidate.AccountId));
-        var report = await _steam.SaveLibrarySnapshotAsync(validation.Games, validation.Candidate.AccountId, ct);
-        await _store.RestoreRemovedImportsAsync("Steam", validation.Candidate.AccountId, ct);
-        return report;
-    }
-
-    public async Task<int> CompleteSteamWebImportAsync(SteamSyncReport report, CancellationToken ct = default, Action<string>? reportToCard = null)
-    {
-        var enriched = await _steam.EnrichLibraryMetadataAsync(report, ct, SteamSyncProgress(reportToCard));
-        ResetLibraryFilters();
-        await RefreshAsync(ct);
-        if (enriched.TotalGames > 0) SelectedPageIndex = 0;
-        SteamConnectionStatus = IsSteamLibraryConnected
-            ? LocalizationService.Format("{0} · biblioteca actualizada: {1} juegos", SteamConnectionStatus, enriched.TotalGames)
-            : SteamConnectionStatus;
-        var webSession = await _steamWebSessions.GetAsync(ct);
-        var achievementAccess = webSession?.AchievementsAvailable == true
-            ? "Los logros se pueden sincronizar con la sesión de Steam Community."
-            : "Para sincronizar logros, conecta Steam Community o configura una clave API.";
-        StatusMessage = LocalizationService.Format("Steam sincronizado: {0} juegos · {1} añadidos · {2} copias agrupadas · {3} actualizados · {4} fichas completadas. {5}", enriched.TotalGames, enriched.AddedGames, enriched.LinkedCopies, enriched.UpdatedGames, enriched.MetadataGamesUpdated, LocalizationService.Translate(achievementAccess));
-        if (enriched.HasPendingMetadata) StatusMessage += " " + LocalizationService.Translate("Quedan fichas por completar en próximas sincronizaciones.");
-        return enriched.TotalGames;
-    }
-
-    public async Task<int> SyncSteamInBackgroundAsync(CancellationToken ct = default, Action<string>? reportToCard = null, bool restoreRemoved = false)
-    {
-        try
-        {
-            var activeMethod = await _steamWebSessions.GetActiveMethodAsync(ct);
-            LaunchLess.Desktop.Services.Authentication.SteamWebSessionCandidate? webSession = null;
-            if (string.IsNullOrWhiteSpace(activeMethod))
-            {
-                webSession = await _steamWebSessions.GetAsync(ct);
-                if (webSession is not null) activeMethod = "web";
-            }
-            if (activeMethod == "web")
-            {
-                webSession ??= await _steamWebSessions.GetAsync(ct);
-                if (webSession is null)
-                    throw new ProviderConnectionRequiredException("La sesión web de Steam necesita reconexión. Vuelve a conectar Steam.");
-                var webReport = await SyncSteamWebLibraryAsync(webSession, ct, SteamSyncProgress(reportToCard));
-                await SetSteamReconnectRequiredAsync(false, ct);
-                if (restoreRemoved) await _store.RestoreRemovedImportsAsync("Steam", webSession.AccountId, ct);
-                await RefreshAsync(ct, throwOnFailure: true);
-                return webReport.TotalGames;
-            }
-
-            var apiKey = await _steamCredentials.GetApiKeyAsync(ct);
-            var steamId = await _steamCredentials.GetSteamIdAsync(ct);
-            if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(steamId))
-                throw new ProviderConnectionRequiredException("Vuelve a conectar Steam para actualizar la biblioteca.");
-            SteamIntegrationService.ValidateCredentials(apiKey, steamId);
-            var report = await _steam.SyncLibraryAsync(apiKey, steamId, ct, SteamSyncProgress(reportToCard));
-            await SetSteamReconnectRequiredAsync(false, ct);
-            if (restoreRemoved) await _store.RestoreRemovedImportsAsync("Steam", steamId, ct);
-            await RefreshAsync(ct, throwOnFailure: true);
-            return report.TotalGames;
-        }
-        catch (ProviderConnectionRequiredException)
-        {
-            IsSteamLibraryConnected = false;
-            IsSteamConnected = false;
-            await SetSteamReconnectRequiredAsync(true, ct);
-            SteamConnectionStatus = "La sesión de Steam necesita reconexión. La biblioteca guardada se conserva.";
-            throw;
-        }
-    }
-
-    public async Task<int> SyncSteamMetadataAsync(CancellationToken ct = default)
-    {
-        var report = await _steam.EnrichLibraryMetadataAsync(new SteamSyncReport(0, 0, 0, 0), ct, batchSize: 30);
-        if (report.MetadataGamesUpdated > 0) await RefreshAsync(ct, preserveGallery: true, throwOnFailure: true);
-        return report.MetadataGamesUpdated;
-    }
-
-    public async Task<int> SyncAchievementsInBackgroundAsync(string provider, bool full, CancellationToken ct = default)
-    {
-        if (!_achievementSync.Registry.IsAvailable(provider))
-            throw new InvalidOperationException(LocalizationService.Format("{0} aún no tiene un conector de logros habilitado.", provider));
-        if (provider is "RetroAchievements" or "GuildWars2")
-        {
-            if (provider == "RetroAchievements" && !IsRetroAchievementsConnected
-                || provider == "GuildWars2" && !IsGuildWars2Connected)
-                throw new InvalidOperationException($"Conecta {provider} para sincronizar su historial.");
-            var mode = provider == "RetroAchievements" ? RetroAchievementsMode : AchievementMode.Default;
-            var titleSummary = await _achievementSync.SyncAllTitlesAsync(provider, mode,
-                ct: ct, forceRefresh: full);
-            await RefreshAchievementTitleHistoryAsync(ct);
-            await RefreshAsync(ct, preserveGallery: true, throwOnFailure: true);
-            if (titleSummary.Failed > 0)
-                throw new AchievementProviderException(titleSummary.FailureKind ?? AchievementSyncFailureKind.Unknown,
-                    LocalizationService.Format("No se pudieron actualizar los logros de {0} juegos. Los datos guardados se conservan.", titleSummary.Failed));
-            return titleSummary.Updated;
-        }
-        var candidates = await _store.GetAchievementSyncCandidatesAsync(ct);
-        if (!full)
-        {
-            var cutoff = DateTimeOffset.UtcNow.AddDays(-30);
-            candidates = candidates.Where(copy => copy.GameAddedAtUtc >= cutoff || copy.LastPlayedAtUtc >= cutoff).ToArray();
-        }
-        var matching = candidates.Where(copy => copy.Store == provider).ToArray();
-        var summary = await _achievementSync.SyncAllAsync(matching, ct: ct, forceRefresh: full);
-        await RefreshAsync(ct, preserveGallery: true, throwOnFailure: true);
-        if (SelectedGameCopy is { } selected) await LoadSelectedAchievementsAsync();
-        if (summary.Failed > 0)
-            throw new AchievementProviderException(summary.FailureKind ?? AchievementSyncFailureKind.Unknown,
-                LocalizationService.Format("No se pudieron actualizar los logros de {0} juegos. Los datos guardados se conservan.", summary.Failed));
-        return summary.Updated;
-    }
-
-    public async Task ScanInstalledStoreGamesAsync(CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            IsInstalledScanBusy = true;
-            IsLoading = true;
-            StatusMessage = LocalizationService.Translate("Searching for installed games from Epic, GOG, Battle.net, EA, Ubisoft Connect, and Rockstar…");
-            InstalledScanStatus = StatusMessage;
-            var epicScan=await Task.Run(()=>new Services.Epic.EpicInstalledGameScanner().Scan(),cancellationToken);
-            var steamInstallations = await Task.Run(() => Services.SteamInstallationScanner.Scan().Values.ToArray(), cancellationToken);
-            var gogGames = await Task.Run(InstalledStoreScanner.ScanGogGames, cancellationToken);
-            var otherStoreInstallations = epicScan.Games.Select(game => game.WorkingDirectory)
-                .Concat(gogGames.Select(game => game.WorkingDirectory)).Concat(steamInstallations).ToArray();
-            var importedGames=epicScan.Games.Concat(gogGames)
-                .Concat(await Task.Run(() => new Services.AccountLibraries.EaInstalledGameScanner().Scan(otherStoreInstallations), cancellationToken))
-                .Concat(await Task.Run(() => new Services.AccountLibraries.UbisoftInstalledGameScanner().Scan(otherStoreInstallations), cancellationToken))
-                .Concat(await Task.Run(() => new Services.AccountLibraries.BattleNetInstalledGameScanner().Scan(otherStoreInstallations), cancellationToken))
-                .Concat(await Task.Run(() => new Services.AccountLibraries.InstalledLauncherScanner().Scan(otherStoreInstallations), cancellationToken))
-                .GroupBy(g=>$"{g.Store}:{g.ExternalId}",StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).ToArray();
-            await _store.ReconcileEpicInstallationsAsync(epicScan,cancellationToken);
-            if (importedGames.Length == 0)
-            {
-                await RefreshAsync(cancellationToken);
-                StatusMessage = LocalizationService.Translate("No Epic, GOG, Battle.net, EA, Ubisoft Connect, or Rockstar installations were found on this computer.");
-                InstalledScanStatus = StatusMessage;
-                return;
-            }
-
-            var report = await _store.UpsertInstalledGamesAsync(importedGames, cancellationToken);
-            await RefreshAsync(cancellationToken);
-            StatusMessage = LocalizationService.Format("Tiendas: {0} instalaciones · {1} juegos añadidos · {2} copias agrupadas · {3} actualizadas.", report.TotalGames, report.AddedGames, report.LinkedCopies, report.UpdatedCopies);
-            InstalledScanStatus = StatusMessage;
-        }
-        catch (Exception exception)
-        {
-            StatusMessage = LocalizationService.Format("No se pudieron importar las instalaciones: {0}", LocalizationService.Translate(exception.Message));
-            InstalledScanStatus = StatusMessage;
-        }
-        finally
-        {
-            IsInstalledScanBusy = false;
-            IsLoading = false;
-        }
-    }
-
-    public async Task DisconnectSteamAsync(CancellationToken cancellationToken = default)
-    {
-        await _store.DisconnectAchievementProviderAsync("Steam", cancellationToken);
-        await _steamWebSessions.RemoveAllAsync(cancellationToken);
-        await LoadSteamConnectionStateAsync(cancellationToken);
-        await LoadSelectedAchievementsAsync();
-        StatusMessage = "Steam desconectado. Los juegos, horas y logros importados siguen en la biblioteca local.";
-    }
-
-    public async Task<bool> ConnectRetroAchievementsAsync(string userName, string apiKey, CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(userName))
-        {
-            RetroAchievementsStatus = "Escribe el nombre de usuario que aparece en tu perfil de RetroAchievements.";
-            return false;
-        }
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            RetroAchievementsStatus = "Pega la Web API key de la sección Keys de tu panel de usuario.";
-            return false;
-        }
-
-        RetroAchievementsStatus = "Validando la cuenta de RetroAchievements…";
-        try
-        {
-            var account = await _retroAchievements.ConnectAsync(userName, apiKey, ct);
-            IsRetroAchievementsConnected = true;
-            RetroAchievementsUserName = account.DisplayName;
-            RetroAchievementsStatus = $"Conectada como {account.DisplayName}.";
-            await RefreshAchievementTitleHistoryAsync(ct);
-            return true;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception exception)
-        {
-            RetroAchievementsStatus = exception.Message;
-            return false;
-        }
-    }
-
-    private async Task DisconnectRetroAchievementsAsync()
-    {
-        await _retroAchievements.DisconnectAsync(CancellationToken.None);
-        IsRetroAchievementsConnected = false;
-        RetroAchievementsUserName = "";
-        RetroAchievementsStatus = "RetroAchievements desconectado. El historial local se conserva.";
-        await RefreshAchievementTitleHistoryAsync();
-    }
-
-    private async Task LoadRetroAchievementsConnectionStateAsync(CancellationToken ct, bool refreshHistory = true)
-    {
-        try
-        {
-            var account = await _retroAchievements.GetSavedAccountAsync(ct);
-            IsRetroAchievementsConnected = account is not null;
-            RetroAchievementsUserName = account?.DisplayName ?? "";
-            RetroAchievementsStatus = account is null ? "Sin conexión" : $"Conectada como {account.DisplayName}.";
-            if (refreshHistory) await RefreshAchievementTitleHistoryAsync(ct);
-        }
-        catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or FormatException)
-        {
-            IsRetroAchievementsConnected = false;
-            RetroAchievementsStatus = "La clave guardada no se pudo leer. Reconecta RetroAchievements.";
-        }
-    }
-
-    private async Task RefreshAchievementTitleHistoryAsync(CancellationToken ct = default)
-    {
-        var previous = SelectedAchievementTitleHistoryItem;
-        var retroTitles = await _achievementRead.GetTitleHistoryAsync("RetroAchievements", RetroAchievementsMode, ct);
-        var guildWarsTitles = await _achievementRead.GetTitleHistoryAsync("GuildWars2", AchievementMode.Default, ct);
-        var titles = retroTitles.Concat(guildWarsTitles).OrderByDescending(item => item.LastObservedAtUtc).ToArray();
-        Replace(AchievementTitleHistory, titles);
-        SelectedAchievementTitleHistoryItem = previous is null ? titles.FirstOrDefault()
-            : titles.FirstOrDefault(item => item.Provider == previous.Provider && item.ExternalTitleId == previous.ExternalTitleId
-                && item.PlatformVariant == previous.PlatformVariant && item.AccountId == previous.AccountId) ?? titles.FirstOrDefault();
-    }
-
-    private async Task BindAchievementTitleToSelectedGameAsync()
-    {
-        if (SelectedGame is not { } game || SelectedAchievementTitleHistoryItem is not { } title) return;
-        try
-        {
-            await _store.BindAchievementTitleAsync(title.Provider, title.ExternalTitleId, title.PlatformVariant,
-                game.Id, null, "UserConfirmed");
-            StatusMessage = $"{title.Title} vinculado a {game.Title}.";
-            await RefreshAchievementTitleHistoryAsync();
-        }
-        catch (Exception exception)
-        {
-            StatusMessage = LocalizationService.Format("No se pudo vincular el título de logros: {0}", exception.Message);
-        }
-    }
-
-    private async Task LoadSelectedAchievementTitleAsync(AchievementTitleHistoryItem? item)
-    {
-        var generation = Interlocked.Increment(ref _achievementTitleViewGeneration);
-        if (item is null)
-        {
-            Replace(SelectedAchievementTitleAchievements, Array.Empty<GameAchievement>());
-            SelectedAchievementTitleStatus = "Selecciona un título del historial para ver sus logros.";
-            return;
-        }
-        try
-        {
-            var mode = item.Provider == "RetroAchievements" ? RetroAchievementsMode : AchievementMode.Default;
-            var view = await _achievementRead.GetTitleViewAsync(item.Provider, item.ExternalTitleId, item.PlatformVariant, mode);
-            if (generation != Volatile.Read(ref _achievementTitleViewGeneration)) return;
-            Replace(SelectedAchievementTitleAchievements, view.Achievements);
-            SelectedAchievementTitleStatus = view.Status;
-        }
-        catch (Exception exception)
-        {
-            if (generation != Volatile.Read(ref _achievementTitleViewGeneration)) return;
-            Replace(SelectedAchievementTitleAchievements, Array.Empty<GameAchievement>());
-            SelectedAchievementTitleStatus = exception.Message;
-        }
-    }
-
-    public async Task ConnectGuildWars2Async(string apiKey, CancellationToken ct = default)
-    {
-        GuildWars2Status = "Validando la clave de Guild Wars 2…";
-        try
-        {
-            var account = await _guildWars2.ConnectAsync(apiKey, ct);
-            IsGuildWars2Connected = true;
-            GuildWars2AccountName = account.DisplayName;
-            GuildWars2Status = $"Conectada como {account.DisplayName}.";
-            await RefreshAchievementTitleHistoryAsync(ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception exception) { GuildWars2Status = exception.Message; }
-    }
-
-    private async Task DisconnectGuildWars2Async()
-    {
-        await _guildWars2.DisconnectAsync(CancellationToken.None);
-        IsGuildWars2Connected = false;
-        GuildWars2AccountName = "";
-        GuildWars2Status = "Guild Wars 2 desconectado. El historial local se conserva.";
-        await RefreshAchievementTitleHistoryAsync();
-    }
-
-    private async Task LoadGuildWars2ConnectionStateAsync(CancellationToken ct, bool refreshHistory = true)
-    {
-        try
-        {
-            var account = await _guildWars2.GetSavedAccountAsync(ct);
-            IsGuildWars2Connected = account is not null;
-            GuildWars2AccountName = account?.DisplayName ?? "";
-            GuildWars2Status = account is null ? "Sin conexión" : $"Conectada como {account.DisplayName}.";
-            if (refreshHistory) await RefreshAchievementTitleHistoryAsync(ct);
-        }
-        catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or FormatException)
-        {
-            IsGuildWars2Connected = false;
-            GuildWars2Status = "La clave guardada no se pudo leer. Reconecta Guild Wars 2.";
-        }
-    }
-
-    private async Task LoadSteamConnectionStateAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            SteamNeedsReconnect = await _store.GetPreferenceAsync("steam.libraryAuth.needsReconnect", cancellationToken) == "true";
-            SteamProfileId = await _steamCredentials.GetSteamIdAsync(cancellationToken) ?? string.Empty;
-            var apiKeyUnavailable = false;
-            string? apiKey;
-            try { apiKey = await _steamCredentials.GetApiKeyAsync(cancellationToken); }
-            catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or FormatException)
-            { apiKey = null; apiKeyUnavailable = true; }
-            var hasApiCredentials = !string.IsNullOrWhiteSpace(SteamProfileId) && !string.IsNullOrWhiteSpace(apiKey);
-            SteamApiKeyConfigured = hasApiCredentials;
-            var activeMethod = await _steamWebSessions.GetActiveMethodAsync(cancellationToken);
-            var webSessionUnavailable = false;
-            LaunchLess.Desktop.Services.Authentication.SteamWebSessionCandidate? webSession;
-            try { webSession = await _steamWebSessions.GetAsync(cancellationToken); }
-            catch (System.Security.Cryptography.CryptographicException) { webSession = null; webSessionUnavailable = true; }
-            if (activeMethod == "api" && webSession?.AccountId == SteamProfileId)
-            {
-                // Older builds switched away from the family-capable session when saving a key.
-                activeMethod = "web";
-                await _store.SetPreferenceAsync("steam.libraryAuth.method", activeMethod, cancellationToken);
-            }
-            if (string.IsNullOrWhiteSpace(activeMethod))
-            {
-                activeMethod = webSession is not null ? "web" : hasApiCredentials ? "api" : null;
-                if (activeMethod is not null) await _store.SetPreferenceAsync("steam.libraryAuth.method", activeMethod, cancellationToken);
-            }
-            IsSteamLibraryConnected = activeMethod switch
-            {
-                "web" => webSession is not null,
-                "api" => hasApiCredentials,
-                _ => false
-            } && !SteamNeedsReconnect;
-            if (string.IsNullOrWhiteSpace(SteamProfileId) && webSession is not null) SteamProfileId = webSession.AccountId;
-            var matchingApiCredentials = hasApiCredentials && webSession is not null
-                && string.Equals(SteamProfileId, webSession.AccountId, StringComparison.Ordinal);
-            IsSteamConnected = activeMethod switch
-            {
-                "web" => webSession?.AchievementsAvailable == true || matchingApiCredentials,
-                "api" => hasApiCredentials,
-                _ => hasApiCredentials || webSession?.AchievementsAvailable == true
-            } && !SteamNeedsReconnect;
-            SteamConnectionStatus = activeMethod == "web" && webSession is not null
-                ? LocalizationService.Format("Biblioteca conectada como {0} · {1}", DisplaySteamAccount(webSession.DisplayName, webSession.AccountId),
-                    LocalizationService.Translate(webSession.AchievementsAvailable || matchingApiCredentials ? "logros disponibles" : "logros requieren clave API o reconexión"))
-                : IsSteamConnected ? LocalizationService.Format("Clave API conectada · SteamID {0}", SteamProfileId)
-                : activeMethod == "web" || webSessionUnavailable ? "La sesión web de Steam necesita reconexión. Los datos guardados se conservan."
-                : apiKeyUnavailable ? "La clave API de Steam no se pudo descifrar. Vuelve a conectarla desde las opciones avanzadas."
-                : "Sin conexión";
-        }
-        catch (Exception)
-        {
-            IsSteamConnected = false;
-            IsSteamLibraryConnected = false;
-            SteamApiKeyConfigured = false;
-            SteamNeedsReconnect = true;
-            SteamConnectionStatus = "La conexión de Steam necesita reconexión. Los juegos guardados se conservan.";
-            StatusMessage = "No se pudo leer la conexión guardada de Steam. Vuelve a conectar la cuenta; los juegos locales se conservan.";
-        }
-    }
-
-    private async Task SetSteamReconnectRequiredAsync(bool required, CancellationToken ct = default)
-    {
-        SteamNeedsReconnect = required;
-        if (required) await _store.SetPreferenceAsync("steam.libraryAuth.needsReconnect", "true", ct);
-        else await _store.DeletePreferencesAsync(["steam.libraryAuth.needsReconnect"], ct);
-    }
-
-    private static string DisplaySteamAccount(string displayName, string accountId) =>
-        string.IsNullOrWhiteSpace(displayName) ? $"SteamID {accountId}" : displayName;
-
-    private async Task SyncSelectedAchievementsAsync()
-    {
-        var copy = SelectedGameCopy;
-        if (SelectedGame is null || copy is null || !CanSyncSelectedCopy)
-        {
-            StatusMessage = "Selecciona una copia de Steam o Epic para sincronizar sus logros.";
-            return;
-        }
-
-        _achievementSyncCancellation?.Cancel();
-        _achievementSyncCancellation?.Dispose();
-        var syncCancellation = new CancellationTokenSource();
-        _achievementSyncCancellation = syncCancellation;
-        try
-        {
-            StatusMessage = LocalizationService.Translate("Sincronizando bibliotecas y logros…") + " (0%)";
-            var summary = await _achievementSync.SyncAsync(copy, syncCancellation.Token);
-            if (SelectedGameCopy?.Id == copy.Id)
-            {
-                await LoadSelectedAchievementsAsync();
-            }
-            Profile = await Task.Run(() => _store.GetProfileAsync());
-            StatusMessage = summary.Status switch
-            {
-                "Unsupported" => LocalizationService.Format("{0} no publica logros para este juego.", copy.Store),
-                "NotExposed" or "PrivateOrUnavailable" => LocalizationService.Format("{0} no expone el progreso de esta cuenta para este juego.", copy.Store),
-                "Private" => "Steam mantiene privados los detalles de juegos de esta cuenta. Revisa su configuración de privacidad antes de sincronizar los logros.",
-                "AuthenticationRequired" => LocalizationService.Format("Vuelve a conectar {0} para consultar el progreso.", copy.Store),
-                _ when summary.ProgressComplete => LocalizationService.Format("Logros de {0} actualizados: {1} desbloqueados de {2}.", copy.Store, summary.Unlocked, summary.Definitions),
-                _ => LocalizationService.Format("{0} devolvió datos parciales. Se conservó el progreso completo anterior.", copy.Store)
-            };
-        }
-        catch (OperationCanceledException) when (syncCancellation.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception)
-        {
-            StatusMessage = LocalizationService.Format("No se pudieron sincronizar los logros: {0}", LocalizationService.Translate(exception.Message));
-        }
-        finally
-        {
-            if (ReferenceEquals(_achievementSyncCancellation, syncCancellation)) _achievementSyncCancellation = null;
-            syncCancellation.Dispose();
-        }
-    }
-
-    private async Task SyncAllAchievementsAsync()
-    {
-        _achievementQueueCancellation?.Cancel();
-        _achievementQueueCancellation?.Dispose();
-        var cancellation = new CancellationTokenSource();
-        _achievementQueueCancellation = cancellation;
-        IsAchievementQueueBusy = true;
-        AchievementQueueStatus = "Preparando logros…";
-        try
-        {
-            var candidates = (await _store.GetAchievementSyncCandidatesAsync(cancellation.Token)).ToArray();
-            candidates = candidates.Where(copy => _achievementSync.Registry.IsAvailable(copy.Store)).ToArray();
-            var includeRetroAchievements = IsRetroAchievementsConnected
-                && _achievementSync.Registry.IsAvailable("RetroAchievements");
-            var includeGuildWars2 = IsGuildWars2Connected
-                && _achievementSync.Registry.IsAvailable("GuildWars2");
-            if (candidates.Length == 0 && !includeRetroAchievements && !includeGuildWars2)
-            {
-                AchievementQueueStatus = "Conecta una fuente de logros o sincroniza una biblioteca compatible antes de importar logros.";
-                return;
-            }
-            var progress = new Progress<AchievementSyncQueueProgress>(update =>
-                AchievementQueueStatus = LocalizationService.Format("{0}/{1} · {2} · {3}", update.Finished, update.Total, update.Item, LocalizationService.Translate(update.Outcome)) + $" ({(update.Total == 0 ? 100 : update.Finished * 100 / update.Total)}%)");
-            var result = candidates.Length == 0
-                ? new AchievementBatchSummary(0, 0, 0, 0, 0, 0)
-                : await _achievementSync.SyncAllAsync(candidates, progress, cancellation.Token, forceRefresh: true);
-            if (includeRetroAchievements)
-            {
-                var retro = await _achievementSync.SyncAllTitlesAsync("RetroAchievements", RetroAchievementsMode,
-                    progress, cancellation.Token, forceRefresh: true);
-                result = new(result.Total + retro.Total, result.Updated + retro.Updated, result.Cached + retro.Cached,
-                    result.Unsupported + retro.Unsupported, result.NotExposed + retro.NotExposed, result.Failed + retro.Failed);
-                await RefreshAchievementTitleHistoryAsync(cancellation.Token);
-            }
-            if (includeGuildWars2)
-            {
-                var guildWars = await _achievementSync.SyncAllTitlesAsync("GuildWars2", AchievementMode.Default,
-                    progress, cancellation.Token, forceRefresh: true);
-                result = new(result.Total + guildWars.Total, result.Updated + guildWars.Updated, result.Cached + guildWars.Cached,
-                    result.Unsupported + guildWars.Unsupported, result.NotExposed + guildWars.NotExposed, result.Failed + guildWars.Failed);
-                await RefreshAchievementTitleHistoryAsync(cancellation.Token);
-            }
-            Profile = await Task.Run(() => _store.GetProfileAsync(cancellation.Token), cancellation.Token);
-            AchievementQueueStatus = LocalizationService.Format("Terminada · {0} actualizados · {1} en caché · {2} sin logros · {3} progreso privado/no expuesto · {4} errores.", result.Updated, result.Cached, result.Unsupported, result.NotExposed, result.Failed);
-            StatusMessage = AchievementQueueStatus;
-            if (SelectedGameCopy is { } selected) await LoadSelectedAchievementsAsync();
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-        {
-            AchievementQueueStatus = "Sincronización cancelada. Se conservan los juegos ya actualizados.";
-        }
-        catch (Exception exception)
-        {
-            AchievementQueueStatus = LocalizationService.Format("No se pudo completar la sincronización: {0}", LocalizationService.Translate(exception.Message));
-        }
-        finally
-        {
-            if (ReferenceEquals(_achievementQueueCancellation, cancellation)) _achievementQueueCancellation = null;
-            cancellation.Dispose();
-            IsAchievementQueueBusy = false;
-        }
-    }
-
-    public void CancelAchievementQueue() => _achievementQueueCancellation?.Cancel();
-
-    public Task ReloadSelectedAchievementCacheAsync() => LoadSelectedAchievementsAsync();
-
-    private async Task LoadSelectedAchievementsAsync()
-    {
-        _achievementCancellation?.Cancel();
-        _achievementCancellation?.Dispose();
-        _achievementCancellation = new CancellationTokenSource();
-        var cancellationToken = _achievementCancellation.Token;
-        var gameCopy = SelectedGameCopy;
-        var locale = LocalizationService.CurrentCode;
-        AchievementCopyView? preparedView = null;
-        if (gameCopy is not null) TryGetPreparedAchievementView(gameCopy, locale, out preparedView);
-        if (preparedView is not null)
-        {
-            ApplySelectedAchievementView(gameCopy!, locale, preparedView);
-            NotifyAchievementSummary();
-            ApplyAchievementFilters();
-        }
-        else if (_displayedAchievementCopyId != gameCopy?.Id || _displayedAchievementLocale != locale)
-        {
-            Replace(SelectedAchievements, []);
-            Replace(VisibleAchievements, []);
-            OnPropertyChanged(nameof(DesktopAchievementPreview));
-            _selectedAchievementCatalogComplete = false;
-            _selectedAchievementProgressComplete = false;
-            _selectedAchievementAwards = [];
-            _selectedAchievementAccountLabel = "";
-            OnPropertyChanged(nameof(SelectedAchievementAccountLabel));
-            NotifyAchievementSummary();
-            if (gameCopy is not null) SelectedAchievementStatus = LocalizationService.Format("Cargando logros de {0}…", gameCopy.DisplayLabel);
-        }
-        try
-        {
-            if (gameCopy is null)
-            {
-                Replace(SelectedAchievements, []);
-                _selectedAchievementAccountLabel = "";
-                OnPropertyChanged(nameof(SelectedAchievementAccountLabel));
-                SelectedAchievementStatus = "Selecciona una copia para ver sus logros.";
-            }
-            else if (gameCopy.Store == "Amazon")
-            {
-                SelectedAchievementStatus = "Los logros de Amazon Games no están disponibles.";
-            }
-            else
-            {
-                var view = await Task.Run(() => _achievementRead.GetCopyViewAsync(gameCopy.Id, ct: cancellationToken), cancellationToken);
-                if (cancellationToken.IsCancellationRequested || SelectedGameCopy?.Id != gameCopy.Id || locale != LocalizationService.CurrentCode) return;
-                RememberAchievementView(gameCopy, locale, view);
-                ApplySelectedAchievementView(gameCopy, locale, view);
-                if (!DeferAchievementPreparation) _ = PrepareSelectedAchievementsAfterIdleAsync(gameCopy, cancellationToken);
-            }
-            NotifyAchievementSummary();
-            ApplyAchievementFilters();
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception exception)
-        {
-            _selectedAchievementCatalogComplete = false;
-            _selectedAchievementProgressComplete = false;
-            _selectedAchievementAwards = [];
-            NotifyAchievementSummary();
-            SelectedAchievementStatus = "No se pudieron cargar los logros guardados.";
-            StatusMessage = LocalizationService.Format("No se pudieron cargar los logros: {0}", LocalizationService.Translate(exception.Message));
-        }
-    }
-
-    private void NotifyAchievementSummary()
-    {
-        OnPropertyChanged(nameof(SelectedAchievementsUnlocked));
-        OnPropertyChanged(nameof(SelectedAchievementCountLabel));
-        OnPropertyChanged(nameof(SelectedAchievementProgress));
-        OnPropertyChanged(nameof(SelectedAchievementCatalogComplete));
-        OnPropertyChanged(nameof(HasVerifiedAchievementProgress));
-        OnPropertyChanged(nameof(SelectedAchievementProgressLabel));
-        OnPropertyChanged(nameof(SelectedPlatinumLabel));
-        OnPropertyChanged(nameof(SelectedAchievementAwards));
-        OnPropertyChanged(nameof(SelectedOfficialAwardLabel));
-        OnPropertyChanged(nameof(DesktopAchievementPreview));
-        OnPropertyChanged(nameof(HasSelectedAchievements));
-        OnPropertyChanged(nameof(DesktopAchievementSeeAllLabel));
-    }
-
-    private void ApplyAchievementFilters()
-    {
-        IEnumerable<GameAchievement> filtered = SelectedAchievements;
-        filtered = SelectedAchievementFilter switch
-        {
-            "unlocked" => filtered.Where(item => item.IsUnlocked),
-            "pending" => filtered.Where(item => item.IsVerified && item.State == AchievementState.Locked),
-            "secret" => filtered.Where(item => item.IsSecret),
-            _ => filtered
-        };
-        var query = SelectedAchievementSearchText.Trim();
-        if (query.Length > 0)
-            filtered = filtered.Where(item => item.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-                || item.Description.Contains(query, StringComparison.CurrentCultureIgnoreCase));
-        filtered = SelectedAchievementSort switch
-        {
-            "recent" => filtered.OrderByDescending(item => item.UnlockedAtUtc).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
-            "name" => filtered.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
-            _ => filtered.OrderByDescending(item => item.IsUnlocked).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
-        };
-        Replace(VisibleAchievements, filtered);
-        OnPropertyChanged(nameof(DesktopAchievementPreview));
-    }
 
     private async Task LaunchSelectedAsync()
     {
@@ -2244,6 +1574,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _ludusaviTools.Dispose();
         YouTubeTrailers.Dispose();
         Audio.Dispose();
+        DisposeQuickWins();
         DisposeDiscovery();
         MediaJobs.CancelAllNetworkWork();
         _ = MediaJobs.DisposeAsync().AsTask();

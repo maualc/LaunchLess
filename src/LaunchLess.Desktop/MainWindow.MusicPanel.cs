@@ -220,6 +220,10 @@ public partial class MainWindow
                 AudioCoverBrush.ImageSource = image;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            AppDiagnosticsLog.Warning("AudioArtwork", "Failed to load desktop audio panel artwork", error);
+        }
         finally
         {
             if (ReferenceEquals(request, _audioArtworkRequest)) _audioArtworkRequest = null;

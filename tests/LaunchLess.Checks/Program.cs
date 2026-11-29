@@ -17,6 +17,7 @@ internal static partial class Program
     {
         // runs of the checks must not write into the real trailer log
         LaunchLess.Desktop.Services.Media.TrailerPreviewLog.DirectoryOverride = Path.Combine(Path.GetTempPath(), "LaunchLess-check-logs");
+        if (args.Contains("--quick-wins")) return RunDesktopSettingsChecks(RunQuickWinsChecksAsync, "quick wins");
         if (args.Contains("--offer-artwork"))
         {
             try { RunOfferArtworkChecks(); Console.WriteLine($"PASS: {_checks} offer artwork checks."); return 0; }
@@ -37,6 +38,7 @@ internal static partial class Program
         if (args.Contains("--profile-picker")) return RunProfilePickerChecks();
         if (args.Contains("--desktop-profile-ui")) return RunDesktopProfileUiChecks();
         if (args.Contains("--news-settings-ui")) return RunDesktopSettingsChecks(CheckDesktopNewsFeedSettingsAsync, "desktop news settings");
+        if (args.Contains("--game-overlay-controller")) return RunDesktopSettingsChecks(CheckGameOverlayControllerAsync, "game overlay controller");
         if (args.Contains("--game-overlay")) return RunDesktopSettingsChecks(CheckGameOverlayAsync, "game overlay");
         if (args.Contains("--desktop-news-ui")) return RunDesktopSettingsChecks(CheckDesktopNewsPageAndMoreMenuAsync, "desktop news page and more menu");
         if (args.Contains("--desktop-browser-ui")) return RunDesktopSettingsChecks(CheckDesktopBrowserAsync, "desktop embedded browser");
@@ -258,8 +260,10 @@ internal static partial class Program
     private static async Task RunAsync()
     {
         var failures = new List<string>();
+        var totalGroups = 0;
         async Task RunGroup(string name, Func<Task> action)
         {
+            totalGroups++;
             var before = _checks;
             try
             {
@@ -335,7 +339,7 @@ internal static partial class Program
         await RunGroup("media", RunMediaChecksAsync);
         await RunGroup("offers (en-US/es-ES)", () => RunInSpanishAndEnglishAsync(RunOfferChecksAsync));
         await RunGroup("resilience (en-US/es-ES)", () => RunInSpanishAndEnglishAsync(RunResilienceChecksAsync));
-        Console.WriteLine($"Resumen: {16 - failures.Count}/16 grupos correctos; {_checks} comprobaciones completadas.");
+        Console.WriteLine($"Resumen: {totalGroups - failures.Count}/{totalGroups} grupos correctos; {_checks} comprobaciones completadas.");
         if (failures.Count > 0)
             throw new InvalidOperationException("Grupos con error: " + string.Join(", ", failures) + ". Consulta el diagnóstico de cada grupo.");
     }

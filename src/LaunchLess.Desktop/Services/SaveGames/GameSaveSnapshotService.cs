@@ -84,7 +84,7 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
         if (AutomaticBackupStatusChanged is { } handlers)
             foreach (Action<GameSaveAutomaticBackupStatus> handler in handlers.GetInvocationList())
                 try { handler(status); }
-                catch { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("GameSaveSnapshotService", "GameSaveSnapshotService suppressed exception", diagnosticError); }
     }
 
     private async Task<bool> WaitForStableTargetsAsync(IReadOnlyList<GameSaveTarget> targets, CancellationToken ct)
@@ -376,7 +376,7 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
                         await RollBackRestoreAsync(plan.GameId, identity, journal, CancellationToken.None);
                         if (File.Exists(journalPath)) File.Delete(journalPath);
                     }
-                    catch { }
+                    catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("GameSaveSnapshotService", "GameSaveSnapshotService suppressed exception", diagnosticError); }
                 }
                 throw;
             }

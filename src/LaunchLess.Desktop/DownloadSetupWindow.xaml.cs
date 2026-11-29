@@ -43,6 +43,7 @@ public partial class DownloadSetupWindow : Window
         long maxDownloadBytesPerSecond = 0)
     {
         InitializeComponent();
+        DialogWindowAppearance.UseTitleBar(this, allowMinimize: true);
         _game = game;
         _copy = copy;
         DataContext = game;
@@ -362,10 +363,6 @@ public partial class DownloadSetupWindow : Window
         Continue_Click(sender, e);
         if (DialogResult != true) { _isScheduling = false; ScheduledForUtc = null; }
     }
-
-    private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
-
-    private void CloseWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
     internal static string FormatBytes(long bytes)
     {

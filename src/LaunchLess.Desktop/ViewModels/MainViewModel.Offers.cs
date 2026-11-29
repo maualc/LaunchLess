@@ -507,6 +507,8 @@ public sealed partial class MainViewModel
     {
         if (_disposed) return;
         _lastOfferFeed = feed;
+        _lastOfferExpiryFeed = feed;
+        _lastOfferExpiryRefreshUtc = DateTimeOffset.UtcNow;
         OnPropertyChanged(nameof(FeaturedOffersNotice));
         var listings = feed.Offers.Where(IsSupportedOfferDestination).Select(CreateOfferListing).ToArray();
         OfferListings.ReplaceWith(listings);
@@ -562,6 +564,8 @@ public sealed partial class MainViewModel
 
                 if (_disposed) return;
                 _lastOfferFeed = current;
+                _lastOfferExpiryFeed = current;
+                _lastOfferExpiryRefreshUtc = DateTimeOffset.UtcNow;
                 OnPropertyChanged(nameof(FeaturedOffersNotice));
                 OfferListings.ReplaceWith(prepared.Listings);
                 OnPropertyChanged(nameof(OfferEmptyState));
@@ -786,9 +790,24 @@ public sealed partial class MainViewModel
         FreeOfferShelf.SetResponsiveLayout(columns);
     }
 
-    public void RefreshOfferExpiry()
+    private DateTimeOffset _lastOfferExpiryRefreshUtc;
+    private OfferFeedSnapshot? _lastOfferExpiryFeed;
+
+    public void RefreshOfferExpiry(bool force = false)
     {
         if (FilteredOfferListings is null) return;
+        var now = DateTimeOffset.UtcNow;
+        if (!force
+            && ReferenceEquals(_lastOfferExpiryFeed, _lastOfferFeed)
+            && _lastOfferExpiryRefreshUtc != default
+            && now - _lastOfferExpiryRefreshUtc < TimeSpan.FromMinutes(1)
+            && !OfferListings.Any(listing => listing.Offer.EndsAtUtc is { } ends
+                && ends > _lastOfferExpiryRefreshUtc && ends <= now))
+        {
+            return;
+        }
+        _lastOfferExpiryRefreshUtc = now;
+        _lastOfferExpiryFeed = _lastOfferFeed;
         ScheduleOfferSearch(resetPage: false);
         RefreshOfferEditorial();
         RefreshOfferWishlist();

@@ -298,7 +298,7 @@ public sealed class MediaPolicyService(LibraryStore store)
         lock (_state.EventGate) handlers = _state.Changed;
         if (handlers is null) return;
         foreach (Action<MediaSettingsSnapshot> handler in handlers.GetInvocationList())
-            try { handler(snapshot); } catch { }
+            try { handler(snapshot); } catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MediaPolicyService", "MediaPolicyService suppressed exception", diagnosticError); }
     }
 
     private sealed class PolicyState

@@ -124,7 +124,7 @@ public partial class MainWindow
         }
     }
 
-    private async void AudioAddMusicFiles_Click(object sender, RoutedEventArgs e)
+    internal async void AudioAddMusicFiles_Click(object sender, RoutedEventArgs e)
     {
         var picker = new OpenFileDialog
         {
@@ -139,7 +139,7 @@ public partial class MainWindow
         catch { _viewModel.SetStatusMessage(LocalizationService.TranslateKey("AudioSettingsSaveFailed")); }
     }
 
-    private async void AudioEditMusicTrackName_Click(object sender, RoutedEventArgs e)
+    internal async void AudioEditMusicTrackName_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.Audio.SelectedTrack is not { IsAmbient: false } track) return;
         var dialog = new MusicTrackNameWindow(this, track);
@@ -152,7 +152,7 @@ public partial class MainWindow
         catch { _viewModel.SetStatusMessage(LocalizationService.TranslateKey("AudioSettingsSaveFailed")); }
     }
 
-    private async void AudioRemoveMusicTrack_Click(object sender, RoutedEventArgs e)
+    internal async void AudioRemoveMusicTrack_Click(object sender, RoutedEventArgs e)
     {
         try { await _viewModel.Audio.RemoveMusicTrackAsync(_viewModel.Audio.SelectedTrack, _exitCancellation.Token); }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }

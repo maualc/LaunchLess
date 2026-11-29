@@ -139,11 +139,12 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     }
     private long[] SelectedGameIds => Rows.Where(row => row.IsSelected && (IncludeHidden || !row.IsHidden)).Select(row => row.Game.Id).Distinct().ToArray();
 
-    private async void Window_Loaded(object sender, RoutedEventArgs e)
-    {
-        await LoadRowsAsync();
-        await LoadProviderStatusAsync();
-    }
+    private async void Window_Loaded(object sender, RoutedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            await LoadRowsAsync();
+            await LoadProviderStatusAsync();
+        }, "MetadataManager", null, _windowCancellation.Token);
 
     private async Task LoadRowsAsync()
     {
@@ -310,7 +311,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     private async void LoadCandidateDetails_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedCandidate is null) return;
-        await LoadCandidateDetailsAsync(SelectedCandidate.Candidate);
+        await AppDiagnosticsLog.RunSafelyAsync(() => LoadCandidateDetailsAsync(SelectedCandidate.Candidate), "MetadataManager", null, _windowCancellation.Token);
     }
 
     private async Task LoadCandidateDetailsAsync(MetadataCandidate candidate)
@@ -451,7 +452,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             var bitmap = await _service.LoadPreviewImageAsync(url, _windowCancellation.Token);
             if (ReferenceEquals(SelectedCandidate, row)) row.Thumbnail = bitmap;
         }
-        catch { }
+        catch (Exception diagnosticError) { LaunchLess.Desktop.Services.AppDiagnosticsLog.Warning("MetadataManagerWindow", "MetadataManagerWindow suppressed exception", diagnosticError); }
     }
 
     private async Task LoadCandidateBackgroundPreviewAsync(CandidateImageReview review, string url)

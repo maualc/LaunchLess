@@ -500,7 +500,7 @@ internal static partial class Program
                 && overlay.ControllerTopRightCard.Visibility == Visibility.Visible
                 && overlay.DesktopHeader.Visibility == Visibility.Collapsed
                 && overlay.CategoryDock.Visibility == Visibility.Collapsed
-                && overlay.ControllerRailCount == 9
+                && overlay.ControllerRailCount == 10
                 && overlay.ControllerGuideText.Text == "PS",
                 "Controller overlay hides desktop chrome and renders the vertically centered left icon rail and top-right PlayStation status card");
 
@@ -756,6 +756,11 @@ internal static partial class Program
                 "Console background return shortcut resumes once the in-game overlay closes");
         }
 
+        await CheckGameOverlayControllerAsync();
+    }
+
+    private static async Task CheckGameOverlayControllerAsync()
+    {
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
         await library.SqlAsync("""
@@ -917,6 +922,46 @@ internal static partial class Program
             await WaitUntilAsync(() => Task.FromResult(SdlGamepadBackend.SharedRefCountForTesting == baselineRefs), TimeSpan.FromSeconds(5));
             Check(SdlGamepadBackend.SharedRefCountForTesting == baselineRefs,
                 "GameOverlayController releases its shared SDL gamepad lease once the game exits");
+
+            // 8) External games not launched through LaunchLess still open the overlay while LaunchLess is running
+            Check(ExternalGameOverlayDetector.IsKnownGameInstallPath(@"C:\Program Files (x86)\Steam\steamapps\common\Portal 2\portal2.exe")
+                && ExternalGameOverlayDetector.IsKnownGameInstallPath(@"D:\XboxGames\Halo Infinite\Content\game.exe")
+                && !ExternalGameOverlayDetector.IsKnownGameInstallPath(@"C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe")
+                && ExternalGameOverlayDetector.IsIgnoredExecutable("chrome.exe", @"C:\Program Files\Google\Chrome\Application\chrome.exe")
+                && ExternalGameOverlayDetector.IsIgnoredExecutable("steam.exe", @"C:\Program Files (x86)\Steam\steam.exe")
+                && !ExternalGameOverlayDetector.IsIgnoredExecutable("portal2.exe", @"C:\Program Files (x86)\Steam\steamapps\common\Portal 2\portal2.exe"),
+                "ExternalGameOverlayDetector distinguishes real game paths from browsers and storefront launchers");
+
+            var externalLaunch = new GameLaunchSnapshot(
+                "external:4242", 0, 0, "", "External Game", GameLaunchState.Running, DateTimeOffset.UtcNow, "ExternalGame",
+                new GameProcessEvidence(4242, 0, @"C:\Games\External\game.exe", gameHwnd, false));
+            using var externalController = new GameOverlayController(launcherHost, model, null, new FakeOverlayGamepadBackend(), mixer)
+            {
+                SkipNativeFocusForTesting = true,
+                ReadForegroundWindow = () => currentForeground,
+                ReadKeyDown = vk => downKeys.Contains(vk),
+                ReadTickCount = () => currentTick,
+                ResolveExternalOverlayTargetForTesting = hwnd => hwnd == gameHwnd ? externalLaunch : null
+            };
+            externalController.Configure(true, GameOverlayShortcut.Default);
+            currentForeground = gameHwnd;
+            downKeys.Clear();
+            currentTick += 16; externalController.PollNowForTesting();
+            downKeys.Add(0x11); downKeys.Add(0x12);
+            currentTick += 16; externalController.PollNowForTesting();
+            downKeys.Clear();
+            currentTick += 16; externalController.PollNowForTesting();
+            Check(externalController.IsOverlayOpen && externalController.CurrentOverlay?.LaunchId == "external:4242",
+                "Ctrl+Alt opens the overlay for an external game not launched through LaunchLess");
+            currentForeground = externalController.CurrentOverlay!.Handle;
+            downKeys.Clear();
+            currentTick += 16; externalController.PollNowForTesting();
+            downKeys.Add(0x11); downKeys.Add(0x12);
+            currentTick += 16; externalController.PollNowForTesting();
+            downKeys.Clear();
+            currentTick += 16; externalController.PollNowForTesting();
+            Check(!externalController.IsOverlayOpen,
+                "Ctrl+Alt closes the overlay cleanly for an external game");
         }
         finally
         {

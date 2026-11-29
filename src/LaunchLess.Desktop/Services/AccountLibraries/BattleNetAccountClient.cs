@@ -97,6 +97,8 @@ public sealed class BattleNetAccountClient(HttpClient http)
     private async Task<JsonDocument> GetAsync(string url, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation("User-Agent", UbisoftAccountClient.BrowserUserAgent);
+        request.Headers.TryAddWithoutValidation("Referer", "https://account.battle.net/games");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         try { return await AccountLibraryClient.SendJsonAsync(http, request, ct); }
         catch (AccountLibraryException error) when (error.Code is "Http401" or "Http403" or "Http302")

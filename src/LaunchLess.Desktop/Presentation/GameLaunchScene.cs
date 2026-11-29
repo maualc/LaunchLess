@@ -14,7 +14,7 @@ namespace LaunchLess.Desktop.Presentation;
 // One scene per launch attempt: progress changes must not restart the artwork or its motion.
 internal sealed class GameLaunchScene : Grid
 {
-    private readonly Image _art = new() { Stretch = Stretch.UniformToFill, RenderTransformOrigin = new Point(.5, .5) };
+    private readonly Image _art = new CenteredCropImage { Stretch = Stretch.UniformToFill, RenderTransformOrigin = new Point(.5, .5) };
     private readonly Image _logo = new() { Stretch = Stretch.Uniform };
     private readonly TextBlock _title;
     private readonly TextBlock _status = new() { FontSize = 22, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };

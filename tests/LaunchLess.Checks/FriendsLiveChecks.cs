@@ -38,6 +38,8 @@ internal static partial class Program
     private static async Task CheckFriendsLiveAsync()
     {
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LaunchLess");
+        if (!File.Exists(Path.Combine(root, "profiles.db")))
+            root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess");
         string active;
         await using (var registry = new SqliteConnection($"Data Source={Path.Combine(root, "profiles.db")};Mode=ReadOnly;Pooling=False"))
         {
@@ -112,6 +114,24 @@ internal static partial class Program
                 Report("GOG", await gog.ReadAsync(FriendReadMode.Full, [], CancellationToken.None));
             }
 
+            // EA, with the access of its saved sign-in
+            if (await store.GetStorefrontAccountAsync("EA") is not { } eaAccount) Console.WriteLine("EA: not connected");
+            else
+            {
+                using var eaHttp = new HttpClient();
+                var ea = new EaFriendSource(ct => reader.ReadEaWebAccessAsync(eaAccount.AccountId, ct)!, eaHttp);
+                Report("EA", await ea.ReadAsync(FriendReadMode.Full, [], CancellationToken.None));
+            }
+
+            // Ubisoft Connect, with the saved web session
+            if (await store.GetStorefrontAccountAsync("Ubisoft") is not { } ubiAccount) Console.WriteLine("Ubisoft: not connected");
+            else
+            {
+                using var ubiHttp = new HttpClient();
+                var ubi = new UbisoftFriendSource(ct => reader.ReadUbisoftSessionAsync(ubiAccount.AccountId, ct)!, ubiHttp);
+                Report("Ubisoft", await ubi.ReadAsync(FriendReadMode.Full, [], CancellationToken.None));
+            }
+
             // Epic, only while the saved access is still valid
             using var epicApi = new EpicApiClient();
             var session = await new EpicSessionStore(store).LoadAsync();
@@ -134,7 +154,7 @@ internal static partial class Program
                 });
                 await Attempt("Epic last online", async () => (await epicApi.GetFriendLastOnlineAsync(session)).Count + " dates");
             }
-            Console.WriteLine("Xbox, PlayStation: sign in from Settings › Friends to read them.");
+            Console.WriteLine("Xbox, PlayStation, Rockstar: sign in from Settings › Friends to read them.");
         }
         finally
         {

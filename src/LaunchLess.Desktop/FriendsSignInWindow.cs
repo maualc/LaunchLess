@@ -44,7 +44,8 @@ internal sealed class FriendsSignInWindow : Window
         _status = new TextBlock { Text = LocalizationService.FormatKey("FriendsSignInHint", name), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 2, 12) };
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
         grid.Children.Add(_status);
-        _browser = new StoreWebViewHost(provider, "friends-sign-in-" + Guid.NewGuid().ToString("N"));
+        var persistentProfile = provider == Services.Friends.FriendProviders.Rockstar;
+        _browser = new StoreWebViewHost(provider, persistentProfile ? "library-sign-in" : "friends-sign-in-" + Guid.NewGuid().ToString("N"));
         Grid.SetRow(_browser, 1);
         grid.Children.Add(_browser);
         var cancel = new Button
@@ -61,20 +62,21 @@ internal sealed class FriendsSignInWindow : Window
         _browser.AuthorizationRedirected += AuthorizationRedirected;
         _browser.NavigationRejected += () => { if (!_closed) _status.Text = LocalizationService.TranslateKey("FriendsSignInBlocked"); };
         if (provider == Services.Friends.FriendProviders.PlayStation) _browser.OfficialPageCompleted += core => _ = ReadSessionCookieAsync(core);
-        Loaded += (_, _) => _browserInitialization ??= InitializeBrowserAsync();
+        else if (provider == Services.Friends.FriendProviders.Rockstar) _browser.OfficialPageCompleted += core => _ = ReadRockstarCookieAsync(core);
+        Loaded += (_, _) => _browserInitialization ??= InitializeBrowserAsync(clearSession: !persistentProfile);
         Closed += async (_, _) =>
         {
             _closed = true;
             _browser.Dispose();
             // WebView2 may still be creating the temporary profile when the window closes.
             if (_browserInitialization is not null) await _browserInitialization;
-            await WebProfileLifetime.RetirePathAsync(_browser.ProfilePath);
+            if (!persistentProfile) await WebProfileLifetime.RetirePathAsync(_browser.ProfilePath);
         };
     }
 
-    private async Task InitializeBrowserAsync()
+    private async Task InitializeBrowserAsync(bool clearSession)
     {
-        try { await _browser.InitializeAsync(_loginUri, _isCallback, null, CancellationToken.None, clearSession: true); }
+        try { await _browser.InitializeAsync(_loginUri, _isCallback, null, CancellationToken.None, clearSession: clearSession); }
         catch (Exception)
         {
             if (!_closed) _status.Text = LocalizationService.TranslateKey("FriendsSignInFailedToOpen");
@@ -108,6 +110,30 @@ internal sealed class FriendsSignInWindow : Window
                 _status.Text = LocalizationService.TranslateKey("FriendsSignInSaving");
                 DialogResult = true;
                 return;
+            }
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+    }
+
+    // Once signed in on rockstargames.com, its web session is kept in the BearerToken cookie.
+    private async Task ReadRockstarCookieAsync(CoreWebView2 core)
+    {
+        if (_closed || DialogResult is not null) return;
+        try
+        {
+            foreach (var origin in Services.Friends.RockstarAuthorization.CookieOrigins)
+            {
+                foreach (var cookie in await core.CookieManager.GetCookiesAsync(origin))
+                {
+                    if (!string.Equals(cookie.Name, Services.Friends.RockstarAuthorization.BearerCookieName, StringComparison.Ordinal)
+                        || !Services.Friends.RockstarAuthorization.IsValidBearerToken(cookie.Value))
+                        continue;
+                    if (_closed || DialogResult is not null) return;
+                    SessionCookie = cookie.Value;
+                    _status.Text = LocalizationService.TranslateKey("FriendsSignInSaving");
+                    DialogResult = true;
+                    return;
+                }
             }
         }
         catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException) { }

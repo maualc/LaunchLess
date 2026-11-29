@@ -97,6 +97,9 @@ internal static class ConsoleWallpapers
             image.BeginInit();
             image.UriSource = new Uri($"pack://application:,,,/LaunchLess;component/Assets/Wallpapers/{id}.jpg", UriKind.Absolute);
             image.CacheOption = BitmapCacheOption.OnLoad;
+            // Bypass WPF's URI-only ImagingCache so decoding the same wallpaper at thumbnail width (220/360)
+            // and full-screen width (1280/native) cannot reuse a WIC JPEG decoder with stale DCT LOD state.
+            image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
             if (decode > 0) image.DecodePixelWidth = decode;
             image.EndInit();
             image.Freeze();

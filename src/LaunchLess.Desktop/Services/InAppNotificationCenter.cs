@@ -20,6 +20,8 @@ public sealed record InAppNotification(
     long? TotalSeconds = null)
 {
     public TimeSpan Hold { get; init; } = TimeSpan.FromSeconds(6);
+    public Action? OnClick { get; init; }
+    public string? ActionHint { get; init; }
 }
 
 // Preference keys for the notifications. Each profile has its own values; a value that was never set means "on".
@@ -102,6 +104,23 @@ public sealed class InAppNotificationCenter
         }
         if (changed) Changed?.Invoke();
         return shown;
+    }
+
+    // Dismisses the currently visible notification immediately (for example, when the user clicks an interactive notice).
+    public void DismissCurrent()
+    {
+        var changed = false;
+        lock (_gate)
+        {
+            if (_current is not null)
+            {
+                _current = null;
+                _currentExpiresAt = default;
+                _nextAt = DateTimeOffset.UtcNow + Gap;
+                changed = true;
+            }
+        }
+        if (changed) Changed?.Invoke();
     }
 
     // Takes queued notifications out for a window that can't show them (a balloon in the tray). Expired ones are dropped.

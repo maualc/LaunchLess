@@ -328,16 +328,15 @@ public sealed partial class ControllerWindow
             var playerName = profile.Name.Trim();
             name.Text = string.IsNullOrWhiteSpace(playerName) ? LocalizationService.Translate("Jugador") : playerName;
             initials.Text = GetProfileInitials(name.Text);
-            if (values[1] is not null && LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
+            if (LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
                 var imagePath = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile);
                 if (File.Exists(imagePath))
                 {
-                    avatar.BeginAnimation(Image.SourceProperty, null);
+                    AnimatedAvatar.StopImageAnimation(avatar);
                     if (AnimatedGifDecoder.IsGif(imagePath) && AnimatedGifDecoder.Decode(imagePath, 256) is { Count: > 1 } gifFrames)
                     {
-                        avatar.Source = gifFrames[0].Image;
-                        if (MotionEnabled) avatar.BeginAnimation(Image.SourceProperty, AnimatedAvatar.Animation(gifFrames));
+                        AnimatedAvatar.AnimateImage(avatar, gifFrames, () => !_reducedMotion && !SystemParameters.HighContrast);
                     }
                     else
                     {
@@ -1030,6 +1029,7 @@ public sealed partial class ControllerWindow
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+        AnimatedAvatar.StopImageAnimation(avatar);
         avatar.Source = null;
         avatar.Visibility = Visibility.Collapsed;
         initials.Text = GetProfileInitials(name.Text);
@@ -1142,7 +1142,7 @@ public sealed partial class ControllerWindow
             Multiselect = false
         };
         if (dialog.ShowDialog(this) != true) return;
-        try { ShowProfileAvatarCrop(DecodeProfileImage(dialog.FileName), AnimatedAvatarFile(dialog.FileName), avatar, initials, removeAvatar); }
+        try { ShowProfileAvatarCrop(DecodeProfileImage(dialog.FileName), AnimatedAvatarSourceFile(dialog.FileName), avatar, initials, removeAvatar); }
         catch (Exception error) { Fail(error); }
     }
 
@@ -1225,7 +1225,7 @@ public sealed partial class ControllerWindow
         var top = (AvatarCropViewport - imageHeight) / 2;
         var image = new Image { Source = source, Width = imageWidth, Height = imageHeight, Stretch = Stretch.Fill, RenderTransform = new TranslateTransform(left, top) };
         if (sourceGifPath is not null && AnimatedGifDecoder.Decode(sourceGifPath, 512) is { Count: > 1 } previewFrames)
-            image.BeginAnimation(Image.SourceProperty, AnimatedAvatar.Animation(previewFrames));
+            AnimatedAvatar.AnimateImage(image, previewFrames, () => !_reducedMotion && !SystemParameters.HighContrast);
         var crop = new Canvas
         {
             Width = AvatarCropViewport,
@@ -1395,6 +1395,7 @@ public sealed partial class ControllerWindow
         slider.LostKeyboardFocus += (_, _) => SetAvatarCropZoomEditing(false);
         panel.Unloaded += (_, _) =>
         {
+            AnimatedAvatar.StopImageAnimation(image);
             if (!ReferenceEquals(_avatarCropZoomSlider, slider)) return;
             SetAvatarCropZoomEditing(false);
             _avatarCropZoomSlider = null;
@@ -1469,11 +1470,10 @@ public sealed partial class ControllerWindow
             File.Move(temp, target, overwrite: true);
             await _store.SetPreferenceAsync(ProfileAvatarKey, relativePath);
             LocalProfileAvatarStorage.DeleteOtherFormat(_store.AppDataRoot, profile, relativePath);
-            avatar.BeginAnimation(Image.SourceProperty, null);
+            AnimatedAvatar.StopImageAnimation(avatar);
             if (isAnimated && AnimatedGifDecoder.Decode(target, 256) is { Count: > 1 } gifFrames)
             {
-                avatar.Source = gifFrames[0].Image;
-                if (MotionEnabled) avatar.BeginAnimation(Image.SourceProperty, AnimatedAvatar.Animation(gifFrames));
+                AnimatedAvatar.AnimateImage(avatar, gifFrames, () => !_reducedMotion && !SystemParameters.HighContrast);
             }
             else
             {

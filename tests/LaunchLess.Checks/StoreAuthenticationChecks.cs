@@ -18,20 +18,15 @@ internal static partial class Program
         var providers = ConnectionProviderRegistry.All;
         Check(providers.Select(provider => provider.Id).Distinct(StringComparer.Ordinal).Count() == providers.Count
             && providers.Where(provider => provider.ConnectionAvailable).Select(provider => provider.Id)
-                .SequenceEqual(["Steam", "Epic", "GOG", "BattleNet", "EA", "Ubisoft", "Amazon"])
-            && providers.Where(provider => !provider.ConnectionAvailable).Select(provider => provider.Id).SequenceEqual(["Rockstar"]),
+                .SequenceEqual(["Steam", "Epic", "GOG", "BattleNet", "EA", "Ubisoft", "Rockstar", "Amazon"])
+            && !providers.Any(provider => !provider.ConnectionAvailable),
             "El catálogo ofrece conexión para los proveedores con importación de cuenta");
-        foreach (var id in new[] { "BattleNet", "EA", "Ubisoft" })
+        foreach (var id in new[] { "BattleNet", "EA", "Ubisoft", "Rockstar" })
         {
             var provider = providers.Single(provider => provider.Id == id);
             Check(provider.Capabilities.Has(StorefrontCapability.LocalInstallDiscovery | StorefrontCapability.AccountLibrary)
                 && provider.CanOpenClient, $"{id} ofrece detección local, biblioteca de cuenta y cliente oficial");
         }
-        var rockstarProvider = providers.Single(provider => provider.Id == "Rockstar");
-        Check(rockstarProvider.Capabilities.Has(LaunchLess.Desktop.Services.Storefronts.StorefrontCapability.LocalInstallDiscovery)
-            && rockstarProvider.CanOpenClient
-            && !rockstarProvider.Capabilities.Has(LaunchLess.Desktop.Services.Storefronts.StorefrontCapability.AccountLibrary),
-            "Rockstar expone detección y cliente local mientras la biblioteca de cuenta queda pendiente");
         Check(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":\"abcdefghijklmnop\"}") == "abcdefghijklmnop",
             "Epic acepta la respuesta JSON completa del navegador");
         try

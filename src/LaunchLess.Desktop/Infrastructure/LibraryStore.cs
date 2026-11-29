@@ -67,6 +67,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 ended.Value = observedEnd.ToString("O", CultureInfo.InvariantCulture);
                 await recover.ExecuteNonQueryAsync(cancellationToken);
             }
+            await AutoMergeCrossStoreDuplicatesWithinTransactionAsync(connection, (SqliteTransaction)transaction, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
     }
@@ -99,7 +100,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                              FROM ProfileCollections c JOIN ProfileGameCollections gc
                                ON gc.ProfileId=c.ProfileId AND gc.CollectionId=c.Id
                              WHERE gc.GameId = g.Id AND c.ProfileId=$profile), '')
-                   ,g.StableId, mediaSteam.ExternalProductId
+                   ,g.StableId, mediaSteam.ExternalProductId, COALESCE(personal.CompletionStatus, 'None')
             FROM Games g
             LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
             LEFT JOIN MediaSourceBindings mediaSteam ON mediaSteam.GameId=g.Id AND mediaSteam.Provider='Steam'
@@ -827,17 +828,21 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
     {
         if (values.Count == 0) return;
         var library = values.Where(pair => profiles is null || !ProfileDirectory.IsMachinePreference(pair.Key)).ToArray();
-        foreach (var (key, value) in values.Except(library)) await profiles!.SetPreferenceAsync(key, value, cancellationToken);
-        if (library.Length == 0) return;
-        if (profiles is not null && library.FirstOrDefault(pair => pair.Key == "profile.displayName") is { Key: not null } name)
-            await profiles.EnsureNameAvailableAsync(await GetActiveLocalProfileIdAsync(cancellationToken), name.Value, cancellationToken);
-        await using (var connection = await OpenAsync(cancellationToken))
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        var machine = values.Where(pair => profiles is not null && ProfileDirectory.IsMachinePreference(pair.Key)).ToArray();
+        if (library.Length > 0)
         {
-            foreach (var (key, value) in library)
-                await SetPreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, value, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (profiles is not null && library.FirstOrDefault(pair => pair.Key == "profile.displayName") is { Key: not null } name)
+                await profiles.EnsureNameAvailableAsync(await GetActiveLocalProfileIdAsync(cancellationToken), name.Value, cancellationToken);
+            await using (var connection = await OpenAsync(cancellationToken))
+            await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+            {
+                foreach (var (key, value) in library)
+                    await SetPreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, value, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
         }
+        if (machine.Length > 0)
+            await profiles!.SetPreferencesAsync(machine, cancellationToken);
         if (library.Any(pair => pair.Key is "profile.displayName" or "profile.avatarPath")) await SyncProfileIdentityAsync(cancellationToken);
     }
 
@@ -845,14 +850,17 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
     {
         var all = keys.ToArray();
         var library = all.Where(key => profiles is null || !ProfileDirectory.IsMachinePreference(key)).ToArray();
-        foreach (var key in all.Except(library)) await profiles!.DeletePreferenceAsync(key, cancellationToken);
-        await using (var connection = await OpenAsync(cancellationToken))
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        var machine = all.Where(key => profiles is not null && ProfileDirectory.IsMachinePreference(key)).ToArray();
+        if (library.Length > 0)
         {
+            await using var connection = await OpenAsync(cancellationToken);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
             foreach (var key in library)
                 await DeletePreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
+        if (machine.Length > 0)
+            await profiles!.DeletePreferencesAsync(machine, cancellationToken);
         if (library.Any(key => key is "profile.displayName" or "profile.avatarPath")) await SyncProfileIdentityAsync(cancellationToken);
     }
 
@@ -1021,6 +1029,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             await completed.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        await AutoMergeCrossStoreDuplicatesWithinTransactionAsync(connection, (SqliteTransaction)transaction, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new SteamSyncReport(added, linked, updated, steamGames.Count);
     }
@@ -1144,6 +1153,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             await insertCopy.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        await AutoMergeCrossStoreDuplicatesWithinTransactionAsync(connection, (SqliteTransaction)transaction, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new InstalledImportReport(added, linked, updated, importedGames.Count);
     }
@@ -1278,7 +1288,8 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                ) AS recent) AS LastPlayed,
                COALESCE((SELECT group_concat(c.Name, ', ') FROM ProfileCollections c
                          JOIN ProfileGameCollections gc ON gc.ProfileId=c.ProfileId AND gc.CollectionId = c.Id
-                         WHERE gc.GameId = g.Id AND c.ProfileId=$profile), ''), g.StableId, mediaSteam.ExternalProductId
+                         WHERE gc.GameId = g.Id AND c.ProfileId=$profile), ''), g.StableId, mediaSteam.ExternalProductId,
+               COALESCE(personal.CompletionStatus, 'None')
         FROM Games g LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
         LEFT JOIN MediaSourceBindings mediaSteam ON mediaSteam.GameId=g.Id AND mediaSteam.Provider='Steam'
         """;
@@ -1303,7 +1314,10 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                     reader.GetInt64(10), lastPlayed, reader.GetString(12))
                 {
                     StableId = reader.IsDBNull(13) ? null : reader.GetString(13),
-                    MediaSteamAppId = reader.IsDBNull(14) ? null : reader.GetString(14)
+                    MediaSteamAppId = reader.IsDBNull(14) ? null : reader.GetString(14),
+                    CompletionStatus = reader.FieldCount > 15 && !reader.IsDBNull(15)
+                        ? GameCompletionStatus.Normalize(reader.GetString(15))
+                        : GameCompletionStatus.None
                 });
             }
         }
@@ -1334,7 +1348,13 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                            SELECT SUM(s.DurationSeconds) FROM PlaySessions s
                        WHERE s.GameCopyId = c.Id AND (s.ProfileId=$profile)
                          AND s.State IN ('Running', 'Finished', 'Interrupted') AND c.PlaytimeState NOT IN ('Available','Stale')), 0),
-                       c.LastPlayedAtUtc, c.IconUrl,c.ProviderNamespace,c.CatalogItemId,c.ArtifactId,c.InstallState,
+                       (SELECT MAX(recent.PlayedAt) FROM (
+                           SELECT c.LastPlayedAtUtc AS PlayedAt
+                           UNION ALL
+                           SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
+                           WHERE s.GameCopyId = c.Id AND (s.ProfileId=$profile)
+                             AND s.State IN ('Running', 'Finished', 'Interrupted')
+                       ) AS recent), c.IconUrl,c.ProviderNamespace,c.CatalogItemId,c.ArtifactId,c.InstallState,
                        CASE
                          WHEN c.Store='Steam' AND EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1 AND o.IsFamilyShared=1) THEN 'SharedAccount'
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1) THEN 'CurrentAccount'

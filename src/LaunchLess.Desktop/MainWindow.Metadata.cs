@@ -7,7 +7,7 @@ public partial class MainWindow
 {
     private MetadataManagerWindow? _metadataWindow;
 
-    private async void OpenMetadata_Click(object sender, RoutedEventArgs e)
+    internal async void OpenMetadata_Click(object sender, RoutedEventArgs e)
     {
         if (_metadataWindow is { IsVisible: true } existing)
         {
@@ -28,6 +28,6 @@ public partial class MainWindow
         };
         window.ShowDialog();
         if (!_exitCancellation.IsCancellationRequested)
-            await _viewModel.RefreshAsync(preserveGallery: true);
+            await AppDiagnosticsLog.RunSafelyAsync(() => _viewModel.RefreshAsync(preserveGallery: true), "Metadata", _viewModel.SetStatusMessage, _exitCancellation.Token);
     }
 }

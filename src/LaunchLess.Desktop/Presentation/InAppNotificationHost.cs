@@ -70,6 +70,7 @@ internal sealed class InAppNotificationHost : Grid
     {
         _shown = notification;
         _card = CreateCard(notification);
+        IsHitTestVisible = notification.OnClick is not null;
         _slot.Children.Clear();
         _slot.Children.Add(_card);
         AutomationProperties.SetName(_slot, notification.Message is { Length: > 0 } message ? notification.Title + ". " + message : notification.Title);
@@ -94,6 +95,7 @@ internal sealed class InAppNotificationHost : Grid
     {
         if (_shown is null) return;
         _shown = null;
+        IsHitTestVisible = false;
         var leaving = _card;
         _card = null;
         if (leaving is null || !_motion())
@@ -177,7 +179,7 @@ internal sealed class InAppNotificationHost : Grid
     }
 
     // a short line: a left bar in the accent colour (the error colour for a launch that did not happen), a title, a message
-    private static FrameworkElement NoticeCard(InAppNotification notification)
+    private FrameworkElement NoticeCard(InAppNotification notification)
     {
         var bar = new Border { Width = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 14, 0) };
         bar.SetResourceReference(Border.BackgroundProperty, notification.Kind == InAppNotificationKind.Warning ? "ErrorBrush" : "AccentBrush");
@@ -191,11 +193,28 @@ internal sealed class InAppNotificationHost : Grid
             message.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
             text.Children.Add(message);
         }
+        if (notification.OnClick is not null && !string.IsNullOrWhiteSpace(notification.ActionHint))
+        {
+            var hint = new TextBlock { Text = notification.ActionHint, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+            hint.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+            text.Children.Add(hint);
+        }
         var row = new DockPanel();
         DockPanel.SetDock(bar, Dock.Left);
         row.Children.Add(bar);
         row.Children.Add(text);
-        return Frame(row, 340, 520, new Thickness(16, 14, 18, 14));
+        var frame = Frame(row, 340, 520, new Thickness(16, 14, 18, 14));
+        if (notification.OnClick is { } onClick)
+        {
+            frame.Cursor = System.Windows.Input.Cursors.Hand;
+            frame.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                _center.DismissCurrent();
+                onClick();
+            };
+        }
+        return frame;
     }
 
     private static Border Frame(UIElement content, double minWidth, double maxWidth, Thickness padding)
