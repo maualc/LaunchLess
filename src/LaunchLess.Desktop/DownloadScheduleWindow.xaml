@@ -2,58 +2,38 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:LaunchLess.Desktop.Presentation"
-        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="{loc:Loc Key=T_95e3826e69c1071d7ea0}" Width="440" Height="345" MinWidth="410" MinHeight="310"
-        WindowStartupLocation="CenterOwner" WindowStyle="None" ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip" ShowInTaskbar="False"
         Background="{DynamicResource CanvasBrush}"
         Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI" AutomationProperties.Name="{loc:Loc Key=T_95e3826e69c1071d7ea0}">
-  <shell:WindowChrome.WindowChrome>
-    <shell:WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
-  </shell:WindowChrome.WindowChrome>
-  <Grid>
-    <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-    <Border Grid.Row="0" Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}"
-            BorderThickness="0,0,0,1">
-      <Grid Margin="22,0,6,0">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
-                   FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" />
-        <Button Grid.Column="1" Style="{StaticResource CloseWindowButton}"
-                ToolTip="{loc:Loc Key=T_aeccae342e4bd0a70ded}" Click="Close_Click">
-          <Path Data="M0,0 L10,10 M10,0 L0,10" Width="10" Height="10"
-                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" />
-        </Button>
-      </Grid>
-    </Border>
-    <Grid Grid.Row="1" Margin="22,14,22,22">
-      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel>
-          <TextBlock Text="{loc:Loc Key=T_019b1f75b5cd1e2141e8}" Foreground="{DynamicResource MutedBrush}"
-                     TextWrapping="Wrap" Margin="0,0,0,16" />
-          <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="104"/></Grid.ColumnDefinitions>
-            <StackPanel Margin="0,0,12,0">
-              <TextBlock Text="{loc:Loc Key=T_99c40ab405926cb5ad1d}" FontWeight="SemiBold" Margin="0,0,0,5" />
-              <DatePicker x:Name="DateInput" SelectedDateChanged="Input_Changed" AutomationProperties.Name="{loc:Loc Key=T_99c40ab405926cb5ad1d}" />
-            </StackPanel>
-            <StackPanel Grid.Column="1">
-              <TextBlock Text="{loc:Loc Key=T_33b93476cf597a333065}" FontWeight="SemiBold" Margin="0,0,0,5" />
-              <TextBox x:Name="TimeInput" Text="18:00" MaxLength="5" MinHeight="30" Padding="7,4" VerticalContentAlignment="Center"
-                       TextChanged="Input_Changed" AutomationProperties.Name="{loc:Loc Key=T_33b93476cf597a333065}" />
-            </StackPanel>
-          </Grid>
-          <TextBlock x:Name="ValidationText" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap"
-                     Margin="0,10,0,0" Visibility="Collapsed" />
-        </StackPanel>
-      </ScrollViewer>
-      <Grid Grid.Row="1" Margin="0,18,0,0">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <Button Content="{loc:Loc Key=T_bb9dbb406dcbd5248bab}" IsCancel="True" MinHeight="40" Margin="0,0,6,0"
-                Style="{StaticResource SecondaryButton}" />
-        <Button x:Name="ConfirmButton" Grid.Column="1" Content="{loc:Loc Key=T_e8d7e5993572c01fdcba}" IsDefault="True"
-                MinHeight="40" Margin="6,0,0,0" Style="{StaticResource PrimaryButton}" Click="Confirm_Click" />
-      </Grid>
+  <Grid Margin="22,14,22,22">
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+        <TextBlock Text="{loc:Loc Key=T_019b1f75b5cd1e2141e8}" Foreground="{DynamicResource MutedBrush}"
+                   TextWrapping="Wrap" Margin="0,0,0,16" />
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="104"/></Grid.ColumnDefinitions>
+          <StackPanel Margin="0,0,12,0">
+            <TextBlock Text="{loc:Loc Key=T_99c40ab405926cb5ad1d}" FontWeight="SemiBold" Margin="0,0,0,5" />
+            <DatePicker x:Name="DateInput" SelectedDateChanged="Input_Changed" AutomationProperties.Name="{loc:Loc Key=T_99c40ab405926cb5ad1d}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1">
+            <TextBlock Text="{loc:Loc Key=T_33b93476cf597a333065}" FontWeight="SemiBold" Margin="0,0,0,5" />
+            <TextBox x:Name="TimeInput" Text="18:00" MaxLength="5" MinHeight="30" Padding="7,4" VerticalContentAlignment="Center"
+                     TextChanged="Input_Changed" AutomationProperties.Name="{loc:Loc Key=T_33b93476cf597a333065}" />
+          </StackPanel>
+        </Grid>
+        <TextBlock x:Name="ValidationText" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap"
+                   Margin="0,10,0,0" Visibility="Collapsed" />
+      </StackPanel>
+    </ScrollViewer>
+    <Grid Grid.Row="1" Margin="0,18,0,0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Button Content="{loc:Loc Key=T_bb9dbb406dcbd5248bab}" IsCancel="True" MinHeight="40" Margin="0,0,6,0"
+              Style="{StaticResource SecondaryButton}" />
+      <Button x:Name="ConfirmButton" Grid.Column="1" Content="{loc:Loc Key=T_e8d7e5993572c01fdcba}" IsDefault="True"
+              MinHeight="40" Margin="6,0,0,0" Style="{StaticResource PrimaryButton}" Click="Confirm_Click" />
     </Grid>
   </Grid>
 </Window>

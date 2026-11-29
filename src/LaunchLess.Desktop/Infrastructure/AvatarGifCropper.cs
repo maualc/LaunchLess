@@ -12,6 +12,20 @@ internal static class AvatarGifCropper
     public const int StillOutputSize = 512;
     public const int AnimatedOutputSize = 256;
     private const long MaximumOriginalPassthroughBytes = 8L * 1024 * 1024;
+    internal static string TempDirectory => Path.Combine(Path.GetTempPath(), "LaunchLess-avatar-crop");
+
+    public static void TryDeleteTempFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            var full = Path.GetFullPath(path);
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(TempDirectory)) + Path.DirectorySeparatorChar;
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return;
+            if (File.Exists(full)) File.Delete(full);
+        }
+        catch { }
+    }
 
     public static BitmapSource CropStill(BitmapSource source, Rect cropRect, double viewportSize, int outputSize = StillOutputSize)
     {
@@ -34,7 +48,7 @@ internal static class AvatarGifCropper
 
     public static string CropGifToTempFile(string sourceGifPath, Rect cropRect, double viewportSize, int outputSize = AnimatedOutputSize)
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), "LaunchLess-avatar-crop");
+        var tempDir = TempDirectory;
         Directory.CreateDirectory(tempDir);
         var tempFile = Path.Combine(tempDir, $"avatar-{Guid.NewGuid():N}.gif");
 

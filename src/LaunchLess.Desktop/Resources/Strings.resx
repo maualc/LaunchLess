@@ -5618,4 +5618,10 @@ Do you want to open the official {1} download page?</value></data>
   <data name="AppUpdateCancelled" xml:space="preserve"><value>Download cancelled.</value></data>
   <data name="AppUpdateNoticeTitle" xml:space="preserve"><value>Update available</value></data>
   <data name="AppUpdateNoticeBody" xml:space="preserve"><value>LaunchLess {0} is ready to download in Settings → General.</value></data>
+  <data name="AppUpdateNoticeActionHint" xml:space="preserve"><value>Click to view release notes and install</value></data>
+  <data name="AppUpdateInstallAvailable" xml:space="preserve"><value>Install v{0}</value></data>
+  <data name="DiagnosticsExportButton" xml:space="preserve"><value>Export diagnostics</value></data>
+  <data name="DiagnosticsExportTitle" xml:space="preserve"><value>Export LaunchLess diagnostics</value></data>
+  <data name="DiagnosticsExportSuccess" xml:space="preserve"><value>Sanitized diagnostic report saved (no credentials, tokens, or cookies included).</value></data>
+  <data name="DiagnosticsExportFailed" xml:space="preserve"><value>Could not export diagnostics</value></data>
 </root>

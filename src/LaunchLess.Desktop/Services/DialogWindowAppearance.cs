@@ -21,7 +21,7 @@ internal static class DialogWindowAppearance
         else DesktopAccessibilityService.ApplyToSecondaryWindow(window, window.Owner);
     }
 
-    internal static void UseTitleBar(Window window)
+    internal static void UseTitleBar(Window window, bool allowMinimize = false, bool allowMaximize = false)
     {
         window.WindowStyle = WindowStyle.None;
         var resizeBorder = window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip ? 6 : 0;
@@ -35,10 +35,42 @@ internal static class DialogWindowAppearance
         });
         window.SetResourceReference(Control.TemplateProperty, "DialogWindowTemplate");
         window.CommandBindings.Add(new CommandBinding(SystemCommands.CloseWindowCommand, (_, _) => window.Close()));
+        if (allowMinimize)
+            window.CommandBindings.Add(new CommandBinding(SystemCommands.MinimizeWindowCommand, (_, _) => SystemCommands.MinimizeWindow(window)));
+        if (allowMaximize)
+        {
+            window.CommandBindings.Add(new CommandBinding(SystemCommands.MaximizeWindowCommand, (_, _) =>
+            {
+                if (window.WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(window);
+                else SystemCommands.MaximizeWindow(window);
+            }));
+            window.CommandBindings.Add(new CommandBinding(SystemCommands.RestoreWindowCommand, (_, _) => SystemCommands.RestoreWindow(window)));
+        }
+
+        void SyncMaximizeButton()
+        {
+            if (!allowMaximize || window.Template?.FindName("DialogMaximizeButton", window) is not Button maximize) return;
+            var maximized = window.WindowState == WindowState.Maximized;
+            maximize.ToolTip = LocalizationService.Translate(maximized ? "Restore" : "Maximize");
+            if (window.Template.FindName("DialogMaximizeIcon", window) is System.Windows.Shapes.Path icon)
+                icon.Data = System.Windows.Media.Geometry.Parse(maximized ? "M2,2 V0 H10 V8 H8 M0,2 H8 V10 H0 Z" : "M0,0 H10 V10 H0 Z");
+        }
+
+        if (allowMaximize) window.StateChanged += (_, _) => SyncMaximizeButton();
         window.Loaded += (_, _) =>
         {
             if (window.Template?.FindName("DialogCloseButton", window) is Button close)
                 close.ToolTip = LocalizationService.TranslateKey("CloseWindowLabel");
+            if (allowMinimize && window.Template?.FindName("DialogMinimizeButton", window) is Button minimize)
+            {
+                minimize.Visibility = Visibility.Visible;
+                minimize.ToolTip = LocalizationService.Translate("Minimize");
+            }
+            if (allowMaximize && window.Template?.FindName("DialogMaximizeButton", window) is Button maximize)
+            {
+                maximize.Visibility = Visibility.Visible;
+                SyncMaximizeButton();
+            }
         };
         Apply(window);
     }

@@ -33,6 +33,7 @@ public partial class AddGameWindow : Window
         SteamAddGameLookupService? steamLookup = null)
     {
         InitializeComponent();
+        DialogWindowAppearance.UseTitleBar(this, allowMinimize: true, allowMaximize: true);
         var resolvedDataRoot = string.IsNullOrWhiteSpace(dataRoot) ? AppDataPaths.ProfileDataRoot : dataRoot;
         _ownsSteamLookup = steamLookup is null;
         _steamLookup = steamLookup ?? new SteamAddGameLookupService(resolvedDataRoot);
@@ -96,16 +97,6 @@ public partial class AddGameWindow : Window
         if (_ownsSteamLookup) _steamLookup.Dispose();
         base.OnClosed(e);
     }
-
-    private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
-
-    private void MaximizeWindow_Click(object sender, RoutedEventArgs e)
-    {
-        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
-        else SystemCommands.MaximizeWindow(this);
-    }
-
-    private void CloseWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
     private void SteamSearchInput_TextChanged(object sender, TextChangedEventArgs e)
     {

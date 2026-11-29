@@ -13,8 +13,12 @@ public sealed partial class MainViewModel
         if (_disposed || !await _controllerDiscovery.WaitAsync(0, cancellationToken)) return 0;
         try
         {
-            var games = await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, cancellationToken);
-            var preferences = await _store.GetControllerPreferencesAsync();
+            var (games, preferences) = await Task.Run(async () =>
+            {
+                var loadedGames = await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, cancellationToken);
+                var loadedPreferences = await _store.GetControllerPreferencesAsync();
+                return (loadedGames, loadedPreferences);
+            }, cancellationToken);
             var changed = 0;
             var storefrontIds = LaunchLess.Desktop.Services.Storefronts.ConnectionProviderRegistry.All
                 .Select(provider => provider.Id).ToHashSet(StringComparer.Ordinal);

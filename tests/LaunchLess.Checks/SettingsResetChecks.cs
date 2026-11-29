@@ -1,3 +1,4 @@
+using System.IO;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Media;
 using Microsoft.Data.Sqlite;
@@ -57,5 +58,52 @@ internal static partial class Program
         Check(await library.Store.GetPreferenceAsync(GameOverlayShortcut.EnabledPreference) == "true"
             && GameOverlayShortcut.Parse(await library.Store.GetPreferenceAsync(GameOverlayShortcut.ShortcutPreference)) == GameOverlayShortcut.Default,
             "Restablecer los ajustes activa el overlay y recupera Ctrl+Alt");
+
+        // Verify machine preferences in profiles.db are not mutated if library.db fails before commit.
+        var profilesRoot = Path.Combine(Path.GetTempPath(), "LaunchLessResetMachineChecks-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(profilesRoot);
+        try
+        {
+            var directory = new LaunchLess.Desktop.Infrastructure.ProfileDirectory(profilesRoot);
+            await directory.InitializeAsync();
+            var profile = (await directory.GetProfilesAsync())[0];
+            var profiledStore = await directory.OpenStoreAsync(profile.Id);
+            await profiledStore.SetPreferencesAsync(new Dictionary<string, string>
+            {
+                ["startup.enabled"] = "true",
+                ["startup.tray"] = "true",
+                ["sync.enabled"] = "false"
+            });
+            await using (var conn = new SqliteConnection($"Data Source={profiledStore.DatabasePath}"))
+            {
+                await conn.OpenAsync();
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    CREATE TRIGGER FailProfileReset BEFORE INSERT ON Preferences
+                    WHEN NEW.Key = 'controller.labels'
+                    BEGIN SELECT RAISE(ABORT, 'synthetic machine reset failure'); END;
+                    """;
+                await cmd.ExecuteNonQueryAsync();
+            }
+            var profiledReset = new SettingsResetService(profiledStore);
+            try
+            {
+                await profiledReset.ResetAsync();
+                throw new InvalidOperationException("The synthetic profiled settings reset failure was ignored.");
+            }
+            catch (SqliteException)
+            {
+                Check(await directory.GetPreferenceAsync("startup.enabled") == "true"
+                    && await directory.GetPreferenceAsync("startup.tray") == "true"
+                    && await profiledStore.GetPreferenceAsync("sync.enabled") == "false",
+                    "Un fallo al restablecer library.db no altera las preferencias de máquina en profiles.db");
+            }
+            SqliteConnection.ClearAllPools();
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { Directory.Delete(profilesRoot, recursive: true); } catch { }
+        }
     }
 }

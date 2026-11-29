@@ -6,12 +6,8 @@ using LaunchLess.Desktop.Services.Media;
 using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Shell;
-using Shape = System.Windows.Shapes.Shape;
-using ShapePath = System.Windows.Shapes.Path;
 
 namespace LaunchLess.Desktop;
 
@@ -48,52 +44,12 @@ public sealed class GameEditorWindow : Window
     {
         _store = store; _game = game; _metadata = metadata; _gate = gate; _mediaJobs = mediaJobs;
         Title = LocalizationService.Translate("Editar · ") + game.Title; Width = 780; Height = 760; MinWidth = 590; MinHeight = 480;
-        WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.CanResize;
-        WindowChrome.SetWindowChrome(this, new WindowChrome
-        {
-            CaptionHeight = 40,
-            ResizeBorderThickness = new Thickness(6),
-            GlassFrameThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(0),
-            UseAeroCaptionButtons = false
-        });
+        ResizeMode = ResizeMode.CanResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
-        var root = new DockPanel(); root.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush"); Content = root;
-        var captionContent = new DockPanel();
-        var captionButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(captionButtons, Dock.Right); captionContent.Children.Add(captionButtons);
-        captionButtons.Children.Add(CreateCaptionButton("Minimize", "M0,5 L10,5", (_, _) => SystemCommands.MinimizeWindow(this)));
-        var maximizeButton = CreateCaptionButton("Maximize", "M0,0 H10 V10 H0 Z", (_, _) =>
-        {
-            if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
-            else SystemCommands.MaximizeWindow(this);
-        });
-        var maximizeIcon = (ShapePath)maximizeButton.Content;
-        void UpdateMaximizeButton()
-        {
-            var maximized = WindowState == WindowState.Maximized;
-            maximizeIcon.Data = Geometry.Parse(maximized ? "M2,2 V0 H10 V8 H8 M0,2 H8 V10 H0 Z" : "M0,0 H10 V10 H0 Z");
-            maximizeButton.ToolTip = LocalizationService.Translate(maximized ? "Restore" : "Maximize");
-        }
-        StateChanged += (_, _) => UpdateMaximizeButton();
-        UpdateMaximizeButton();
-        captionButtons.Children.Add(maximizeButton);
-        captionButtons.Children.Add(CreateCaptionButton("Close window", "M0,0 L10,10 M10,0 L0,10", (_, _) => SystemCommands.CloseWindow(this), close: true));
-        var titleText = new TextBlock
-        {
-            Text = Title,
-            Margin = new Thickness(24, 0, 0, 0),
-            FontSize = 13,
-            FontWeight = FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        };
-        titleText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush"); captionContent.Children.Add(titleText);
-        var caption = new Border { Height = 40, BorderThickness = new Thickness(0, 0, 0, 1), Child = captionContent };
-        caption.SetResourceReference(Border.BackgroundProperty, "CanvasBrush"); caption.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        DockPanel.SetDock(caption, Dock.Top); root.Children.Add(caption);
-        var body = new DockPanel { Margin = new Thickness(22) }; body.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush"); root.Children.Add(body);
+        var body = new DockPanel { Margin = new Thickness(22) }; body.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
+        Content = body;
+        DialogWindowAppearance.UseTitleBar(this, allowMinimize: true, allowMaximize: true);
         var actions = new DockPanel { Margin = new Thickness(0, 14, 0, 0) }; DockPanel.SetDock(actions, Dock.Bottom); body.Children.Add(actions);
         System.Windows.Automation.AutomationProperties.SetLiveSetting(_status, System.Windows.Automation.AutomationLiveSetting.Polite);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -155,15 +111,6 @@ public sealed class GameEditorWindow : Window
         };
         Closing += (_, e) => { if (_saving) e.Cancel = true; };
         Closed += (_, _) => { _windowCancellation.Cancel(); _windowCancellation.Dispose(); };
-    }
-    private Button CreateCaptionButton(string label, string geometry, RoutedEventHandler click, bool close = false)
-    {
-        var button = new Button { ToolTip = LocalizationService.Translate(label) };
-        button.SetResourceReference(StyleProperty, close ? "CloseWindowButton" : "WindowCaptionButton");
-        var icon = new ShapePath { Data = Geometry.Parse(geometry), Width = 10, Height = 10, StrokeThickness = 1 };
-        icon.SetBinding(Shape.StrokeProperty, new Binding(nameof(Button.Foreground)) { Source = button });
-        button.Content = icon; button.Click += click;
-        return button;
     }
     private async Task LoadMetadataAsync()
     {

@@ -202,6 +202,7 @@ internal sealed class AvatarCropDialog : Window
         var frame = new Border { BorderThickness = new Thickness(1, 0, 1, 1), Child = root };
         frame.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         Content = frame;
+        Closed += (_, _) => AnimatedAvatar.StopImageAnimation(_image);
 
         var dragging = false;
         var previous = new Point();

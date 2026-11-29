@@ -197,8 +197,8 @@ internal static partial class Program
         Check(await fresh.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_PlaySessions_Copy_State_Duration';") == 1
             && Directory.GetFiles(Path.Combine(fresh.Root, "Backups"), "*.db").Length == 1,
             "La migración desde v10 crea el índice de sesiones y conserva una copia previa");
-        var combined = await library.Store.GetGamesAsync("", "includingHidden", "Todas las colecciones");
-        Check(combined.Count == 4 && combined.Count(game => game.IsHidden) == 1,
+        var combined = await library.Store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId);
+        Check(combined.Count == 3 && combined.Count(game => game.IsHidden) == 1 && combined.Select(game => game.Id).Distinct().Count() == 3,
             "La lectura única para refrescar incluye juegos visibles y ocultos sin duplicarlos");
         using var interrupted = new TemporaryLibrary(); await interrupted.Store.InitializeAsync();
         await DowngradeAchievementsToV26Async(interrupted);

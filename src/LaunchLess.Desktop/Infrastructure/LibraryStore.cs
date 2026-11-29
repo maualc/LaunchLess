@@ -828,17 +828,21 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
     {
         if (values.Count == 0) return;
         var library = values.Where(pair => profiles is null || !ProfileDirectory.IsMachinePreference(pair.Key)).ToArray();
-        foreach (var (key, value) in values.Except(library)) await profiles!.SetPreferenceAsync(key, value, cancellationToken);
-        if (library.Length == 0) return;
-        if (profiles is not null && library.FirstOrDefault(pair => pair.Key == "profile.displayName") is { Key: not null } name)
-            await profiles.EnsureNameAvailableAsync(await GetActiveLocalProfileIdAsync(cancellationToken), name.Value, cancellationToken);
-        await using (var connection = await OpenAsync(cancellationToken))
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        var machine = values.Where(pair => profiles is not null && ProfileDirectory.IsMachinePreference(pair.Key)).ToArray();
+        if (library.Length > 0)
         {
-            foreach (var (key, value) in library)
-                await SetPreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, value, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (profiles is not null && library.FirstOrDefault(pair => pair.Key == "profile.displayName") is { Key: not null } name)
+                await profiles.EnsureNameAvailableAsync(await GetActiveLocalProfileIdAsync(cancellationToken), name.Value, cancellationToken);
+            await using (var connection = await OpenAsync(cancellationToken))
+            await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+            {
+                foreach (var (key, value) in library)
+                    await SetPreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, value, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
         }
+        if (machine.Length > 0)
+            await profiles!.SetPreferencesAsync(machine, cancellationToken);
         if (library.Any(pair => pair.Key is "profile.displayName" or "profile.avatarPath")) await SyncProfileIdentityAsync(cancellationToken);
     }
 
@@ -846,14 +850,17 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
     {
         var all = keys.ToArray();
         var library = all.Where(key => profiles is null || !ProfileDirectory.IsMachinePreference(key)).ToArray();
-        foreach (var key in all.Except(library)) await profiles!.DeletePreferenceAsync(key, cancellationToken);
-        await using (var connection = await OpenAsync(cancellationToken))
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        var machine = all.Where(key => profiles is not null && ProfileDirectory.IsMachinePreference(key)).ToArray();
+        if (library.Length > 0)
         {
+            await using var connection = await OpenAsync(cancellationToken);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
             foreach (var key in library)
                 await DeletePreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
+        if (machine.Length > 0)
+            await profiles!.DeletePreferencesAsync(machine, cancellationToken);
         if (library.Any(key => key is "profile.displayName" or "profile.avatarPath")) await SyncProfileIdentityAsync(cancellationToken);
     }
 

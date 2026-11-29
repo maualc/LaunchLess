@@ -5618,4 +5618,10 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="AppUpdateCancelled" xml:space="preserve"><value>Descarga cancelada.</value></data>
   <data name="AppUpdateNoticeTitle" xml:space="preserve"><value>Actualización disponible</value></data>
   <data name="AppUpdateNoticeBody" xml:space="preserve"><value>LaunchLess {0} está listo para descargar en Ajustes → General.</value></data>
+  <data name="AppUpdateNoticeActionHint" xml:space="preserve"><value>Haz clic para ver los cambios e instalar</value></data>
+  <data name="AppUpdateInstallAvailable" xml:space="preserve"><value>Instalar v{0}</value></data>
+  <data name="DiagnosticsExportButton" xml:space="preserve"><value>Exportar diagnóstico</value></data>
+  <data name="DiagnosticsExportTitle" xml:space="preserve"><value>Exportar diagnóstico de LaunchLess</value></data>
+  <data name="DiagnosticsExportSuccess" xml:space="preserve"><value>Informe de diagnóstico sanitizado guardado (sin credenciales, tokens ni cookies).</value></data>
+  <data name="DiagnosticsExportFailed" xml:space="preserve"><value>No se pudo exportar el diagnóstico</value></data>
 </root>

@@ -42,9 +42,14 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        DispatcherUnhandledException += (_, args) =>
+            AppDiagnosticsLog.Error("UnhandledUI", "Unhandled dispatcher exception", args.Exception);
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+            AppDiagnosticsLog.Warning("UnobservedTask", "Unobserved background task exception", args.Exception);
         try { await StartAsync(e); }
         catch (Exception error)
         {
+            AppDiagnosticsLog.Error("Startup", "Fatal startup failure", error);
             StartupDiagnostics.ReportFailure(error);
             Shutdown(1);
         }

@@ -52,6 +52,7 @@ internal static partial class Program
 
             var now = DateTimeOffset.UtcNow;
             var pid = Esc(activeProfile.Id);
+            var noon = new DateTimeOffset(now.UtcDateTime.Date.AddHours(12), TimeSpan.Zero);
             var sql = $"""
                 INSERT INTO Games(Id,Title,Platform,ExecutablePath,CoverPath,Tags,AddedAtUtc) VALUES
                 (1,'Elden Ring','Steam','','{Esc(cover1)}','Souls, Favorito','2024-01-01'),
@@ -95,12 +96,12 @@ internal static partial class Program
                 ('{pid}','Multijugador');
 
                 INSERT INTO PlaySessions(ProfileId,GameId,StartedAtUtc,EndedAtUtc,DurationSeconds,State) VALUES
-                ('{pid}',1,'{now.AddDays(-1).AddHours(-3):O}','{now.AddDays(-1):O}',10800,'Finished'),
-                ('{pid}',2,'{now.AddDays(-2).AddHours(-2):O}','{now.AddDays(-2):O}',7200,'Finished'),
-                ('{pid}',5,'{now.AddDays(-3).AddHours(-1):O}','{now.AddDays(-3):O}',3600,'Finished'),
-                ('{pid}',1,'{now.AddDays(-4).AddHours(-4):O}','{now.AddDays(-4):O}',14400,'Finished'),
-                ('{pid}',3,'{now.AddDays(-6).AddHours(-2):O}','{now.AddDays(-6):O}',5400,'Finished'),
-                ('{pid}',4,'{now.AddDays(-120).AddHours(-5):O}','{now.AddDays(-120):O}',18000,'Finished');
+                ('{pid}',1,'{noon.AddDays(-1).AddHours(-3):O}','{noon.AddDays(-1):O}',10800,'Finished'),
+                ('{pid}',2,'{noon.AddDays(-2).AddHours(-2):O}','{noon.AddDays(-2):O}',7200,'Finished'),
+                ('{pid}',5,'{noon.AddDays(-3).AddHours(-1):O}','{noon.AddDays(-3):O}',3600,'Finished'),
+                ('{pid}',1,'{noon.AddDays(-4).AddHours(-4):O}','{noon.AddDays(-4):O}',14400,'Finished'),
+                ('{pid}',3,'{noon.AddDays(-6).AddHours(-2):O}','{noon.AddDays(-6):O}',5400,'Finished'),
+                ('{pid}',4,'{noon.AddDays(-120).AddHours(-5):O}','{noon.AddDays(-120):O}',18000,'Finished');
 
                 INSERT INTO MediaAssets(Id,Kind,StorageKind,LocalPath,CreatedAtUtc,Availability) VALUES
                 ('cap-1','PersonalScreenshot','Managed','{Esc(heroPath)}','{now.AddDays(-1):O}','LocalReady'),

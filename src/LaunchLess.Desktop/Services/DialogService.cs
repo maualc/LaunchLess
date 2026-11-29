@@ -127,7 +127,7 @@ internal sealed class AppDialogWindow : Window
         foreach (var (label, result) in actions)
         {
             var button = new Button { Content = LocalizationService.Translate(result == AppDialogResult.OK && confirmLabel is not null ? confirmLabel : label), MinHeight = 38, MinWidth = 90, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(6, 3, 0, 3), IsDefault = result == Result, IsCancel = result == Result && result is AppDialogResult.Cancel or AppDialogResult.No };
-            button.SetResourceReference(StyleProperty, result == Result ? "SecondaryButton" : "PrimaryButton");
+            button.SetResourceReference(StyleProperty, buttons == AppDialogButtons.OK || result != Result ? "PrimaryButton" : "SecondaryButton");
             button.Click += (_, _) => { Result = result; DialogResult = true; };
             footer.Children.Add(button);
             if (result == Result) initial = button;

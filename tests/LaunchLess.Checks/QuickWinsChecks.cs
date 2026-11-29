@@ -16,6 +16,7 @@ internal static partial class Program
         await CheckExternalClientAutoCloseAsync();
         await CheckHowLongToBeatAsync();
         await CheckAppUpdaterAsync();
+        CheckDiagnosticsLogAndInteractiveNotifications();
     }
 
     private static async Task CheckBacklogStatusesAndNotesAsync()
@@ -139,6 +140,20 @@ internal static partial class Program
         await autoClose.HandleLaunchChangedAsync(new GameLaunchSnapshot("launch-3", 1, 10, "p1", "Game", GameLaunchState.Ended, DateTimeOffset.UtcNow));
         Check(closedStores.Count == 0,
             "Las instalaciones gestionadas por LaunchLess no cierran clientes externos");
+
+        // Case 3b: Overlapping or back-to-back launches on a client started by LaunchLess must still auto-close once the last game exits.
+        closedStores.Clear();
+        running.Remove("Epic");
+        var epicCopyTwo = new GameCopy(12, 3, "Epic", "epic-2", "com.epicgames.launcher://apps/b", "", "", 0, null);
+        autoClose.NoteLaunchStarting("launch-overlap-1", epicCopy);
+        running.Add("Epic");
+        autoClose.NoteLaunchStarting("launch-overlap-2", epicCopyTwo);
+        await autoClose.HandleLaunchChangedAsync(new GameLaunchSnapshot("launch-overlap-1", 1, 10, "p1", "Game", GameLaunchState.Ended, DateTimeOffset.UtcNow));
+        Check(closedStores.Count == 0,
+            "No cierra el cliente mientras queda otro juego de esa tienda ejecutándose");
+        await autoClose.HandleLaunchChangedAsync(new GameLaunchSnapshot("launch-overlap-2", 3, 12, "p1", "Game 3", GameLaunchState.Ended, DateTimeOffset.UtcNow));
+        Check(closedStores.SequenceEqual(["Epic"]),
+            "Tras cerrar el segundo juego solapado, auto-cierre conserva la propiedad y cierra el cliente que inició LaunchLess");
 
         // Case 4: Verify store shutdown plans follow reliable full-close rules.
         Check(ExternalClientAutoCloseService.TryGetShutdownPlan("Steam", out var steamPlan)
@@ -280,6 +295,81 @@ internal static partial class Program
         var fallbackCheck = await listFallbackUpdater.CheckForUpdatesAsync("0.15.6");
         Check(fallbackCheck.UpdateAvailable && fallbackCheck.LatestRelease is { Version: "0.16.0" },
             "Si /releases/latest devuelve 404, el comprobador consulta la lista de releases como respaldo");
+
+        // Ensure a preferred LaunchLess-Setup-*.exe asset without digest does not inherit an earlier .exe asset's digest.
+        var multiAssetJson = """
+            {
+              "tag_name": "v0.16.1",
+              "name": "LaunchLess 0.16.1",
+              "body": "",
+              "html_url": "https://github.com/maualc/LaunchLess/releases/tag/v0.16.1",
+              "assets": [
+                {
+                  "name": "helper-tool.exe",
+                  "browser_download_url": "https://github.com/maualc/LaunchLess/releases/download/v0.16.1/helper-tool.exe",
+                  "size": 123,
+                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                {
+                  "name": "LaunchLess-Setup-0.16.1.exe",
+                  "browser_download_url": "https://github.com/maualc/LaunchLess/releases/download/v0.16.1/LaunchLess-Setup-0.16.1.exe",
+                  "size": 456
+                }
+              ]
+            }
+            """;
+        using var multiAssetHttp = new HttpClient(new StubHttpHandler(_ => QuickWinJsonResponse(multiAssetJson)));
+        using var multiAssetUpdater = new AppUpdateService(library.Root, multiAssetHttp);
+        var multiAssetCheck = await multiAssetUpdater.CheckForUpdatesAsync("0.15.6");
+        Check(multiAssetCheck.LatestRelease is { InstallerFileName: "LaunchLess-Setup-0.16.1.exe", ExpectedSha256: null },
+            "Elegir LaunchLess-Setup-*.exe reinicia el SHA-256 si el activo preferido no publica digest");
+    }
+
+    private static void CheckDiagnosticsLogAndInteractiveNotifications()
+    {
+        AppDiagnosticsLog.Clear();
+        var raw = "Authorization: Bearer eyJhbGciOi.secret123 rm_v1 t=ubi-remember-secret Ubi_v1 t=ubi-ticket-secret api_key=MYSECRETKEY \"refresh_token\":\"ref-999\" C:\\Users\\AlvaroReal\\AppData\\Local\\LaunchLess";
+        var sanitized = AppDiagnosticsLog.Sanitize(raw);
+        Check(!sanitized.Contains("eyJhbGciOi", StringComparison.Ordinal)
+            && !sanitized.Contains("ubi-remember-secret", StringComparison.Ordinal)
+            && !sanitized.Contains("ubi-ticket-secret", StringComparison.Ordinal)
+            && !sanitized.Contains("MYSECRETKEY", StringComparison.Ordinal)
+            && !sanitized.Contains("ref-999", StringComparison.Ordinal)
+            && !sanitized.Contains("AlvaroReal", StringComparison.Ordinal)
+            && sanitized.Contains("[REDACTED]", StringComparison.Ordinal)
+            && sanitized.Contains("<user>", StringComparison.Ordinal),
+            "AppDiagnosticsLog redacta tokens, tickets de Ubisoft, claves API y nombres de usuario");
+
+        for (var i = 0; i < AppDiagnosticsLog.MaxEntries + 25; i++)
+            AppDiagnosticsLog.Info("TestRing", $"Entry {i} token=secret_{i}");
+        var snapshot = AppDiagnosticsLog.Snapshot();
+        Check(snapshot.Count == AppDiagnosticsLog.MaxEntries
+            && snapshot[0].Message.StartsWith("Entry 25 ", StringComparison.Ordinal)
+            && !snapshot[^1].Message.Contains("secret_", StringComparison.Ordinal),
+            "AppDiagnosticsLog mantiene un anillo acotado FIFO con entradas sanitizadas");
+
+        var report = AppDiagnosticsLog.ExportReport("0.15.7", @"C:\Users\AlvaroReal\AppData\Local\LaunchLess");
+        Check(report.Contains("AppVersion: 0.15.7", StringComparison.Ordinal)
+            && !report.Contains("AlvaroReal", StringComparison.Ordinal)
+            && !report.Contains("secret_", StringComparison.Ordinal),
+            "El informe de diagnóstico exportado incluye metadatos y nunca expone secretos ni rutas personales");
+
+        // Verify interactive notification OnClick + DismissCurrent behavior.
+        var center = new InAppNotificationCenter();
+        var clicked = false;
+        var now = DateTimeOffset.UtcNow;
+        center.Enqueue(new InAppNotification("app-update-0.16.0", InAppNotificationKind.Notice, "Update", "Body")
+        {
+            ActionHint = "Click to install",
+            OnClick = () => clicked = true
+        }, now);
+        var shown = center.Pump(now, canShow: true);
+        Check(shown is { OnClick: not null, ActionHint: "Click to install" },
+            "InAppNotification conserva ActionHint y OnClick al mostrarse");
+        center.DismissCurrent();
+        shown!.OnClick!();
+        Check(center.Current is null && clicked,
+            "DismissCurrent cierra la notificación interactiva inmediatamente y ejecuta la acción");
     }
 
     private static HttpResponseMessage QuickWinJsonResponse(string json) =>

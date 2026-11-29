@@ -111,7 +111,7 @@ public sealed class UbisoftAccountClient(HttpClient http)
                 try
                 {
                     using var document = await QueryAsync(application, current.Ticket, current.SessionId, ct);
-                    return await FinishWithStatsAsync(document, current, application, current.Ticket, current.SessionId, ct, progress);
+                    return await FinishWithStatsAsync(document, current, application, current.Ticket, current.SessionId, ct, progress, onSessionUpdated);
                 }
                 catch (AccountLibrarySignInRequiredException) { }
                 // A ticket of another Ubisoft application can open a session of this one.
@@ -119,7 +119,7 @@ public sealed class UbisoftAccountClient(HttpClient http)
                 {
                     var exchanged = await CreateSessionAsync(application, "Ubi_v1 t=" + current.Ticket, null, ct);
                     using var document = await QueryAsync(application, exchanged.Ticket, exchanged.SessionId, ct);
-                    return await FinishWithStatsAsync(document, current, application, exchanged.Ticket, exchanged.SessionId, ct, progress);
+                    return await FinishWithStatsAsync(document, current, application, exchanged.Ticket, exchanged.SessionId, ct, progress, onSessionUpdated);
                 }
                 catch (AccountLibrarySignInRequiredException) { }
             }
@@ -141,7 +141,7 @@ public sealed class UbisoftAccountClient(HttpClient http)
                     if (onSessionUpdated is not null)
                         await onSessionUpdated(current, ct);
                     using var document = await QueryAsync(application, renewed.Ticket, renewed.SessionId, ct);
-                    return await FinishWithStatsAsync(document, current, application, renewed.Ticket, renewed.SessionId, ct, progress);
+                    return await FinishWithStatsAsync(document, current, application, renewed.Ticket, renewed.SessionId, ct, progress, onSessionUpdated);
                 }
                 catch (AccountLibrarySignInRequiredException) { }
             }
@@ -156,11 +156,12 @@ public sealed class UbisoftAccountClient(HttpClient http)
         string ticket,
         string sessionId,
         CancellationToken ct,
-        IProgress<int>? progress)
+        IProgress<int>? progress,
+        Func<UbisoftWebSession, CancellationToken, Task>? onSessionUpdated)
     {
         var snapshot = Parse(document.RootElement, session);
         progress?.Report(50);
-        var enriched = await EnrichPlaytimeAsync(snapshot, session, application, ticket, sessionId, ct, progress);
+        var enriched = await EnrichPlaytimeAsync(snapshot, session, application, ticket, sessionId, ct, progress, onSessionUpdated);
         progress?.Report(100);
         return enriched;
     }
@@ -172,7 +173,8 @@ public sealed class UbisoftAccountClient(HttpClient http)
         string ticket,
         string sessionId,
         CancellationToken ct,
-        IProgress<int>? progress)
+        IProgress<int>? progress,
+        Func<UbisoftWebSession, CancellationToken, Task>? onSessionUpdated)
     {
         if (snapshot.Games.Count == 0) return snapshot;
 
@@ -197,7 +199,7 @@ public sealed class UbisoftAccountClient(HttpClient http)
             try
             {
                 if (clubExchanged) return clubCandidate;
-                clubCandidate = await TryExchangeClubSessionAsync(webSession, ct);
+                clubCandidate = await TryExchangeClubSessionAsync(webSession, onSessionUpdated, ct);
                 Volatile.Write(ref clubExchanged, true);
                 return clubCandidate;
             }
@@ -262,7 +264,10 @@ public sealed class UbisoftAccountClient(HttpClient http)
         return snapshot with { Games = updated };
     }
 
-    private async Task<(string App, string Ticket, string SessionId)?> TryExchangeClubSessionAsync(UbisoftWebSession webSession, CancellationToken ct)
+    private async Task<(string App, string Ticket, string SessionId)?> TryExchangeClubSessionAsync(
+        UbisoftWebSession webSession,
+        Func<UbisoftWebSession, CancellationToken, Task>? onSessionUpdated,
+        CancellationToken ct)
     {
         try
         {
@@ -277,6 +282,15 @@ public sealed class UbisoftAccountClient(HttpClient http)
             try
             {
                 var renewed = await CreateSessionAsync(ClubApplication, "rm_v1 t=" + remember, new { rememberMe = true }, ct);
+                if (onSessionUpdated is not null && renewed.RememberMeTicket is { Length: > 0 } rotated)
+                {
+                    await onSessionUpdated(webSession with
+                    {
+                        UserId = renewed.UserId is { Length: > 0 } uid ? uid : webSession.UserId,
+                        Name = renewed.Name is { Length: > 0 } name ? name : webSession.Name,
+                        RememberMeTicket = rotated
+                    }, ct);
+                }
                 return (ClubApplication, renewed.Ticket, renewed.SessionId);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

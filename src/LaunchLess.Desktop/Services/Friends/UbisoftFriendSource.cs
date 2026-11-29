@@ -14,7 +14,8 @@ namespace LaunchLess.Desktop.Services.Friends;
 public sealed class UbisoftFriendSource(
     Func<CancellationToken, Task<UbisoftWebSession?>> readSession,
     HttpClient http,
-    Func<UbisoftWebSession, CancellationToken, Task>? onSessionUpdated = null) : IFriendSource
+    Func<UbisoftWebSession, CancellationToken, Task>? onSessionUpdated = null,
+    Func<CancellationToken, Task>? onSessionInvalidated = null) : IFriendSource
 {
     internal const string FriendsV2Url = "https://public-ubiservices.ubi.com/v2/profiles/me/friends";
     internal const string FriendsV3Url = "https://public-ubiservices.ubi.com/v3/profiles/me/friends";
@@ -60,6 +61,11 @@ public sealed class UbisoftFriendSource(
                 catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Unauthorized)
                 {
                     _active = null;
+                    if (attempt == 0 && onSessionInvalidated is not null)
+                    {
+                        await onSessionInvalidated(ct);
+                        continue;
+                    }
                     return FriendSourceResult.Failed(Provider, FriendListState.NeedsReconnect, LocalizationService.TranslateKey("FriendsStateUbisoftReconnect"));
                 }
                 catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Forbidden)

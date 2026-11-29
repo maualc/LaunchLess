@@ -97,6 +97,7 @@ public sealed partial class MainViewModel
     {
         _hltbCancellation?.Cancel();
         _hltbCancellation?.Dispose();
+        _hltbCancellation = null;
         ClientAutoClose?.Dispose();
         HowLongToBeat?.Dispose();
         AppUpdater?.Dispose();
@@ -142,10 +143,11 @@ public sealed partial class MainViewModel
 
         try
         {
-            SelectedGameNote = await _store.GetGameNoteAsync(game.Id, ct);
+            var note = await _store.GetGameNoteAsync(game.Id, ct);
             var cached = await HowLongToBeat.GetCachedAsync(game.Id, ct);
             if (ct.IsCancellationRequested || SelectedGame?.Id != game.Id) return;
 
+            SelectedGameNote = note;
             SelectedGameHltb = cached;
             var hasFreshCache = cached is { HasAnyEstimate: true }
                 && DateTimeOffset.UtcNow - cached.ObservedAtUtc < TimeSpan.FromDays(30);
@@ -163,10 +165,14 @@ public sealed partial class MainViewModel
                 return;
             }
 
-            await FetchHltbForGameAsync(game, forceRefresh: false, ct);
+            await FetchHltbForGameAsync(game, forceRefresh: false, cts);
         }
         catch (OperationCanceledException) { }
-        catch { }
+        catch
+        {
+            if (ReferenceEquals(_hltbCancellation, cts))
+                IsLoadingSelectedHltb = false;
+        }
     }
 
     public async Task RefreshSelectedHltbAsync(bool forceRefresh = true)
@@ -178,11 +184,12 @@ public sealed partial class MainViewModel
         var cts = new CancellationTokenSource();
         _hltbCancellation = cts;
         _hltbMissesInSession.Remove(game.Id);
-        await FetchHltbForGameAsync(game, forceRefresh, cts.Token);
+        await FetchHltbForGameAsync(game, forceRefresh, cts);
     }
 
-    private async Task FetchHltbForGameAsync(Game game, bool forceRefresh, CancellationToken ct)
+    private async Task FetchHltbForGameAsync(Game game, bool forceRefresh, CancellationTokenSource cts)
     {
+        var ct = cts.Token;
         IsLoadingSelectedHltb = true;
         SelectedGameHltbStatus = LocalizationService.TranslateKey("HltbSearching");
         try
@@ -209,7 +216,7 @@ public sealed partial class MainViewModel
         }
         finally
         {
-            if (_hltbCancellation?.Token == ct)
+            if (ReferenceEquals(_hltbCancellation, cts))
                 IsLoadingSelectedHltb = false;
         }
     }

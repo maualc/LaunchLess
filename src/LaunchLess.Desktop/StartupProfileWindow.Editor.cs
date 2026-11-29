@@ -161,6 +161,8 @@ internal sealed partial class StartupProfileWindow
             {
                 var cropped = AvatarCropDialog.Show(this, dialog.FileName);
                 if (cropped is null) return;
+                if (!string.Equals(animatedPicture, cropped.CroppedGifPath, StringComparison.OrdinalIgnoreCase))
+                    AvatarGifCropper.TryDeleteTempFile(animatedPicture);
                 picture = cropped.PreviewBitmap;
                 animatedPicture = cropped.CroppedGifPath;
                 avatarRequest++;
@@ -581,6 +583,7 @@ internal sealed partial class StartupProfileWindow
         name.KeyDown += async (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; await SaveAsync(); } };
 
         ShowScreen(panel);
+        panel.Unloaded += (_, _) => AvatarGifCropper.TryDeleteTempFile(animatedPicture);
         name.Focus();
         name.SelectAll();
         _ = InitializeAvatarSourcesAsync();

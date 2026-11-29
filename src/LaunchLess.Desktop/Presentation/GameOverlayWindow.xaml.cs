@@ -188,6 +188,14 @@ internal partial class GameOverlayWindow : Window
         {
             foreach (var panel in _panels)
             {
+                var available = !ReferenceEquals(panel.Panel, NotesPanel) || _saveNote is not null;
+                if (!available)
+                {
+                    panel.Toggle.Visibility = Visibility.Collapsed;
+                    panel.Toggle.IsChecked = false;
+                    panel.Panel.Visibility = Visibility.Collapsed;
+                    continue;
+                }
                 var open = _layout.OpenPanels.Contains(panel.Panel.Name);
                 panel.Toggle.IsChecked = open;
                 panel.Panel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
@@ -283,7 +291,7 @@ internal partial class GameOverlayWindow : Window
 
     private void OverlayNotesInput_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (_syncingNotes) return;
+        if (_syncingNotes || _saveNote is null) return;
         _notesDirty = true;
         OverlayNotesStatusText.Text = LocalizationService.TranslateKey("GameNotesSaving");
         _notesSaveTimer.Stop();

@@ -39,7 +39,7 @@ public partial class MainWindow
         _rockstarFriends = new RockstarFriendSource(credentials, FriendsHttp, ReadRockstarConnectionsBearerTokenAsync);
         _viewModel.Friends.AddSource(new GogFriendSource(ReadGogFriendsAccessAsync, FriendsHttp));
         _viewModel.Friends.AddSource(new EaFriendSource(ReadEaFriendsAccessAsync, FriendsHttp));
-        _viewModel.Friends.AddSource(new UbisoftFriendSource(ReadUbisoftFriendsSessionAsync, FriendsHttp, SaveUbisoftSessionAsync));
+        _viewModel.Friends.AddSource(new UbisoftFriendSource(ReadUbisoftFriendsSessionAsync, FriendsHttp, SaveUbisoftSessionAsync, InvalidateUbisoftSessionAsync));
         _viewModel.Friends.AddSource(_rockstarFriends);
         _viewModel.Friends.AddSource(_xboxFriends);
         _viewModel.Friends.AddSource(_playStationFriends);
@@ -178,7 +178,21 @@ public partial class MainWindow
         _ubisoftSessionCache = session;
         try { await new Services.AccountLibraries.UbisoftSessionStore(_store).SaveAsync(session, ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch { }
+        catch (Exception error) { AppDiagnosticsLog.Warning("UbisoftSession", "Failed to save Ubisoft session", error); }
+    }
+
+    internal async Task InvalidateUbisoftSessionAsync(CancellationToken ct)
+    {
+        await _ubisoftSessionGate.WaitAsync(ct);
+        try
+        {
+            _ubisoftSessionCache = null;
+            await new Services.AccountLibraries.UbisoftSessionStore(_store).ClearAsync(ct);
+            AppDiagnosticsLog.Info("UbisoftSession", "Invalidated cached Ubisoft session for WebView2 fallback");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception error) { AppDiagnosticsLog.Warning("UbisoftSession", "Failed to clear Ubisoft session", error); }
+        finally { _ubisoftSessionGate.Release(); }
     }
 
     private async Task<Services.AccountLibraries.UbisoftWebSession?> ReadUbisoftFriendsSessionAsync(CancellationToken ct)

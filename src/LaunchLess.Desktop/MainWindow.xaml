@@ -24,6 +24,10 @@
   </Window.InputBindings>
   <Window.CommandBindings><CommandBinding Command="ApplicationCommands.Find" Executed="SearchLibrary_Executed" /></Window.CommandBindings>
   <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Resources/MainWindowStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
     <converters:PlayingTrackConverter x:Key="PlayingTrackConverter" />
     <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
     <converters:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibility" />
@@ -95,242 +99,6 @@
         </Grid>
       </Button>
     </DataTemplate>
-    <converters:SelectedGameConverter x:Key="SelectedGameMatch" />
-    <Thickness x:Key="ConnectionCardMargin">7,0,7,14</Thickness>
-    <LinearGradientBrush x:Key="HeroOverlayBrush" StartPoint="0,0" EndPoint="0,1">
-      <GradientStop Color="#05000000" Offset="0" /><GradientStop Color="#ED000000" Offset="1" />
-    </LinearGradientBrush>
-    <Style x:Key="MetricNumber" TargetType="TextBlock"><Setter Property="FontSize" Value="24" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
-    <Style x:Key="ProfileCardBorder" TargetType="Border">
-      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Padding" Value="20,18" />
-    </Style>
-    <Style x:Key="ProfileKpiCardBorder" TargetType="Border" BasedOn="{StaticResource ProfileCardBorder}">
-      <Setter Property="Padding" Value="18,16" />
-    </Style>
-    <Style x:Key="ProfileRowButton" TargetType="Button">
-      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="8,7" />
-      <Setter Property="Margin" Value="-8,0,-8,2" />
-      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="RowSurface" Background="{TemplateBinding Background}"
-                    CornerRadius="8" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="RowSurface" Property="Background" Value="{DynamicResource HoverBrush}" />
-              </Trigger>
-              <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="RowSurface" Property="Background" Value="{DynamicResource SelectedBrush}" />
-              </Trigger>
-              <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Cursor" Value="Arrow" />
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="ProfileAvatarButton" TargetType="Button">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Grid>
-              <Border x:Name="AvatarRing" CornerRadius="48" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" Padding="3" Background="{DynamicResource RaisedBrush}">
-                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
-              <Border x:Name="AvatarHoverTint" CornerRadius="48" Background="#30000000" Visibility="Collapsed" IsHitTestVisible="False" />
-            </Grid>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="AvatarHoverTint" Property="Visibility" Value="Visible" />
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="ProfileSegmentButton" TargetType="Button">
-      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="10,5" />
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="SegSurface" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="SegSurface" Property="Opacity" Value="0.88" />
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="ProfileMeterBar" TargetType="ProgressBar">
-      <Setter Property="Minimum" Value="0" />
-      <Setter Property="Maximum" Value="1" />
-      <Setter Property="Height" Value="5" />
-      <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-      <Setter Property="IsHitTestVisible" Value="False" />
-      <Setter Property="Focusable" Value="False" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="ProgressBar">
-            <Grid x:Name="TemplateRoot" SnapsToDevicePixels="True">
-              <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="3" />
-              <Grid x:Name="PART_Indicator" HorizontalAlignment="Left" ClipToBounds="True">
-                <Border Background="{TemplateBinding Foreground}" CornerRadius="3" />
-              </Grid>
-            </Grid>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="ProfileChipBorder" TargetType="Border">
-      <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="11" />
-      <Setter Property="Padding" Value="10,4" />
-    </Style>
-    <Style x:Key="LaunchActionButton" TargetType="Button" BasedOn="{StaticResource PlayButton}">
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Style.Triggers><DataTrigger Binding="{Binding DataContext.IsLauncherOpenAction, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Background" Value="{DynamicResource AccentBrush}" /><Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" /></DataTrigger></Style.Triggers>
-    </Style>
-    <Style x:Key="QuickLaunchArtworkHover" TargetType="Border">
-      <Setter Property="Background" Value="#A6000000" />
-      <Setter Property="Visibility" Value="Collapsed" />
-      <Setter Property="IsHitTestVisible" Value="False" />
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
-          <Setter Property="Visibility" Value="Visible" />
-        </DataTrigger>
-      </Style.Triggers>
-    </Style>
-    <Style x:Key="TopNavigation" TargetType="Button" BasedOn="{StaticResource NavigationButton}">
-      <Setter Property="FontSize" Value="18" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="8,10,8,12" /><Setter Property="Margin" Value="0,0,28,0" /><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-    </Style>
-    <Style x:Key="NavLibrary" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="0"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="NavProfile" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="1"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="NavConnections" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="3"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="NavSettings" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="2"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="AudioToolbarButton" TargetType="Button" BasedOn="{StaticResource TopNavigation}">
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding IsOpen, ElementName=AudioControlsPopup}" Value="True">
-          <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-          <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
-        </DataTrigger>
-      </Style.Triggers>
-    </Style>
-    <Style x:Key="AudioTransportButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
-      <Setter Property="Width" Value="46" /><Setter Property="Height" Value="36" /><Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-    </Style>
-    <Style x:Key="AudioTransportIcon" TargetType="Path">
-      <Setter Property="Width" Value="16" /><Setter Property="Height" Value="16" /><Setter Property="Stretch" Value="Uniform" />
-      <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-      <Setter Property="StrokeThickness" Value="1.6" /><Setter Property="StrokeLineJoin" Value="Round" />
-      <Setter Property="IsHitTestVisible" Value="False" />
-    </Style>
-    <Style x:Key="AudioMuteToggle" TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
-      <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="ToggleButton">
-            <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="3">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverBrush}" /></Trigger>
-              <Trigger Property="IsChecked" Value="True"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="NavOffers" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="4"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="NavStorefronts" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="5"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="NavDownloads" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="6"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="DesktopSectionButton" TargetType="Button" BasedOn="{StaticResource NavigationButton}">
-      <Setter Property="Height" Value="44" /><Setter Property="Margin" Value="6,1" /><Setter Property="Padding" Value="11,0" />
-      <Setter Property="FontSize" Value="13" /><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-      <Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="BorderThickness" Value="1" />
-    </Style>
-    <Style x:Key="DesktopLibraryButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="0"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="DesktopOffersButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="4"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="DesktopStoresButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="5"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="DesktopConnectionsButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="3"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="DesktopDownloadsButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="6"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="DesktopMoreButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}">
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding SelectedPageIndex}" Value="7"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger>
-        <DataTrigger Binding="{Binding SelectedPageIndex}" Value="8"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger>
-        <DataTrigger Binding="{Binding SelectedPageIndex}" Value="9"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger>
-      </Style.Triggers>
-    </Style>
-    <Style x:Key="DesktopMoreMenuItem" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}">
-      <Setter Property="Height" Value="44" />
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="Padding" Value="12,0" />
-      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-    </Style>
-    <Style x:Key="DesktopMoreCapturesMenuItem" TargetType="Button" BasedOn="{StaticResource DesktopMoreMenuItem}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="7"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="DesktopMoreNewsMenuItem" TargetType="Button" BasedOn="{StaticResource DesktopMoreMenuItem}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="8"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="DesktopMoreBrowserMenuItem" TargetType="Button" BasedOn="{StaticResource DesktopMoreMenuItem}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="9"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="LibraryCoverDownloadButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
-      <Setter Property="Width" Value="36" /><Setter Property="Height" Value="36" /><Setter Property="MinWidth" Value="0" />
-      <Setter Property="Padding" Value="0" /><Setter Property="HorizontalAlignment" Value="Right" /><Setter Property="VerticalAlignment" Value="Bottom" />
-      <Setter Property="Margin" Value="0,0,8,8" /><Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderBrush" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Visibility" Value="Collapsed" />
-      <Setter Property="ToolTip" Value="{loc:Loc Key=T_5463cd0e293002f5d997}" />
-      <Setter Property="AutomationProperties.Name" Value="{loc:Loc Key=T_5463cd0e293002f5d997}" />
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="Surface" Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter TargetName="Surface" Property="BorderThickness" Value="1" /></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.75" /></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.45" /></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding Content.HasJob, RelativeSource={RelativeSource Self}}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
-        <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsInstalled}" Value="False" /><Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger>
-        <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsInstalled}" Value="False" /><Condition Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger>
-      </Style.Triggers>
-    </Style>
     <DataTemplate x:Key="CoverCard" DataType="{x:Type models:Game}">
       <Grid Width="{DynamicResource LibraryCoverWidth}" Margin="0,0,16,20">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -432,60 +200,6 @@
         </Button>
       </Grid>
     </DataTemplate>
-    <Style x:Key="OfferViewToggle" TargetType="{x:Type ToggleButton}">
-      <Setter Property="Width" Value="37" /><Setter Property="Height" Value="34" /><Setter Property="Padding" Value="8" />
-      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /><Setter Property="BorderThickness" Value="1" />
-      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="{x:Type ToggleButton}">
-        <Border x:Name="ToggleSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0" Padding="{TemplateBinding Padding}">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ToggleSurface" Property="Background" Value="{DynamicResource HoverBrush}" /></Trigger>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="ToggleSurface" Property="Background" Value="{DynamicResource AccentBrush}" /><Setter TargetName="ToggleSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" /></Trigger>
-          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ToggleSurface" Property="BorderBrush" Value="{DynamicResource TextBrush}" /></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ToggleSurface" Property="Opacity" Value="0.45" /></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
-    <Style x:Key="OffersFilterComboBox" TargetType="{x:Type ComboBox}" BasedOn="{StaticResource {x:Type ComboBox}}">
-      <Setter Property="Template"><Setter.Value>
-        <ControlTemplate TargetType="{x:Type ComboBox}">
-          <Grid>
-            <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
-              <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
-                <Border x:Name="DropBorder" Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4">
-                  <Path Data="M0,0 L4,4 8,0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" Width="8" Height="4" HorizontalAlignment="Right" Margin="0,0,11,0" />
-                </Border>
-                <ControlTemplate.Triggers><DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=ComboBox}}" Value="True"><Setter TargetName="DropBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></DataTrigger></ControlTemplate.Triggers>
-              </ControlTemplate></ToggleButton.Template>
-            </ToggleButton>
-            <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" Margin="10,6,28,6" VerticalAlignment="Center" />
-            <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-              <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="320" Padding="3">
-                <ScrollViewer CanContentScroll="True" Focusable="False"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" /></ScrollViewer>
-              </Border>
-            </Popup>
-          </Grid>
-          <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger></ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value></Setter>
-    </Style>
-    <Style x:Key="OffersFilterButton" TargetType="{x:Type Button}" BasedOn="{StaticResource SecondaryButton}">
-      <Setter Property="Template"><Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Border x:Name="ButtonSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
-            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
-          </Border>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.8" /></Trigger>
-            <Trigger Property="IsPressed" Value="True"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.8" /></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.42" /></Trigger>
-          </ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value></Setter>
-    </Style>
     <Style x:Key="OffersSearchField" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
       <Setter Property="Height" Value="36" />
       <Setter Property="Padding" Value="0" />
@@ -518,10 +232,6 @@
           </ControlTemplate>
         </Setter.Value>
       </Setter>
-    </Style>
-    <Style x:Key="OfferActionIconButton" TargetType="{x:Type Button}" BasedOn="{StaticResource SecondaryButton}">
-      <Setter Property="Width" Value="31" /><Setter Property="Height" Value="30" /><Setter Property="Padding" Value="6" />
-      <Setter Property="ToolTipService.ShowDuration" Value="12000" />
     </Style>
     <Style x:Key="OfferFollowButton" TargetType="{x:Type ToggleButton}">
       <Setter Property="Width" Value="31" /><Setter Property="Height" Value="30" /><Setter Property="Padding" Value="6" />
@@ -698,47 +408,6 @@
         </Grid>
       </Border>
     </DataTemplate>
-    <Style x:Key="FeaturedMediaButton" TargetType="Button">
-      <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="1" CornerRadius="4">
-              <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
-              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value="0.75" /></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="FeaturedOfferDot" TargetType="ListBoxItem">
-      <Setter Property="Margin" Value="1,0" />
-      <Setter Property="ToolTip" Value="{Binding Offer.Title}" />
-      <Setter Property="AutomationProperties.Name" Value="{Binding Offer.Title}" />
-      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="ListBoxItem">
-            <Grid Width="27" Height="26" Background="Transparent">
-              <Border x:Name="Dot" Width="17" Height="5" CornerRadius="2.5" Background="{DynamicResource LineBrush}" />
-            </Grid>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Dot" Property="Background" Value="{DynamicResource MutedBrush}" /></Trigger>
-              <Trigger Property="IsSelected" Value="True"><Setter TargetName="Dot" Property="Background" Value="{DynamicResource AccentBrush}" /></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
     <DataTemplate x:Key="OfferEditorialCompactCardTemplate">
       <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="5" Padding="8" Margin="0,0,9,8" ClipToBounds="True" ToolTip="{Binding Offer.Conditions}">
         <Grid>
@@ -971,6 +640,7 @@
         </StackPanel>
       </Border>
     </DataTemplate>
+    </ResourceDictionary>
   </Window.Resources>
   <Grid Background="{DynamicResource CanvasBrush}">
     <Grid.RowDefinitions><RowDefinition Height="94" /><RowDefinition Height="*" /></Grid.RowDefinitions>
@@ -3403,12 +3073,17 @@
                       <WrapPanel Margin="0,10,0,0">
                         <Button x:Name="CheckUpdatesNowButton" Content="{loc:Loc Key=AppUpdateCheckNow}" Style="{StaticResource SecondaryButton}"
                                 Click="CheckUpdatesNow_Click" Margin="0,0,10,0" />
+                        <Button x:Name="InstallPendingUpdateButton" Style="{StaticResource PrimaryButton}"
+                                Click="InstallPendingUpdate_Click" Visibility="Collapsed" />
                       </WrapPanel>
                       <TextBlock x:Name="AppUpdateStatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
                                  Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                   </Border>
-                  <Button Content="{loc:Loc Key=T_1d321d8f9e8bb466141d}" Click="ResetSettings_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" />
+                  <WrapPanel>
+                    <Button Content="{loc:Loc Key=T_1d321d8f9e8bb466141d}" Click="ResetSettings_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0" />
+                    <Button x:Name="ExportDiagnosticsButton" Content="{loc:Loc Key=DiagnosticsExportButton}" Click="ExportDiagnostics_Click" Style="{StaticResource SecondaryButton}" />
+                  </WrapPanel>
                 </StackPanel>
                 <StackPanel Tag="appearance" Visibility="Collapsed">
                   <TextBlock Text="{loc:Loc Key=T_4c0d26d4dfdcfb42a4f1}" FontSize="26" FontWeight="SemiBold" />

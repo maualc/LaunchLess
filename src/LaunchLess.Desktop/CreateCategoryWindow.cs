@@ -4,9 +4,6 @@ using LaunchLess.Desktop.Models;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Automation;
-using System.Windows.Shell;
-using System.Windows.Media;
-using System.Windows.Data;
 
 namespace LaunchLess.Desktop;
 
@@ -28,12 +25,6 @@ internal sealed class CreateCategoryWindow : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
-        WindowStyle = WindowStyle.None;
-        WindowChrome.SetWindowChrome(this, new WindowChrome
-        {
-            CaptionHeight = 40, ResizeBorderThickness = new Thickness(0),
-            GlassFrameThickness = new Thickness(0), UseAeroCaptionButtons = false
-        });
         SetResourceReference(BackgroundProperty, "CanvasBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
 
@@ -85,29 +76,8 @@ internal sealed class CreateCategoryWindow : Window
         panel.Children.Add(name);
         panel.Children.Add(error);
         panel.Children.Add(buttons);
-        var root = new DockPanel();
-        var caption = new DockPanel();
-        var close = new System.Windows.Controls.Button { ToolTip = LocalizationService.Translate("Close window") };
-        close.SetResourceReference(StyleProperty, "CloseWindowButton");
-        AutomationProperties.SetName(close, (string)close.ToolTip);
-        var icon = new System.Windows.Shapes.Path
-        {
-            Data = Geometry.Parse("M0,0 L10,10 M10,0 L0,10"), Width = 10, Height = 10, StrokeThickness = 1
-        };
-        icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new Binding("Foreground") { Source = close });
-        close.Content = icon;
-        close.Click += (_, _) => Close();
-        DockPanel.SetDock(close, Dock.Right);
-        caption.Children.Add(close);
-        caption.Children.Add(new TextBlock { Text = Title, FontSize = 13, FontWeight = FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(20, 0, 0, 0) });
-        var titleBar = new Border { Height = 40, BorderThickness = new Thickness(0, 0, 0, 1), Child = caption };
-        titleBar.SetResourceReference(Border.BackgroundProperty, "SidebarBrush");
-        titleBar.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        DockPanel.SetDock(titleBar, Dock.Top);
-        root.Children.Add(titleBar);
-        root.Children.Add(panel);
-        Content = root;
+        Content = panel;
+        DialogWindowAppearance.UseTitleBar(this);
         Loaded += (_, _) => { name.Focus(); if (isRenaming) name.SelectAll(); };
     }
 }

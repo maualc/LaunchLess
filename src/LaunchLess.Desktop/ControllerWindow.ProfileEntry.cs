@@ -257,6 +257,8 @@ public sealed partial class ControllerWindow
                         var croppedGif = gifPath is not null
                             ? AvatarGifCropper.CropGifToTempFile(gifPath, cropRect, AvatarCropViewport)
                             : null;
+                        if (!string.Equals(selectedAnimated, croppedGif, StringComparison.OrdinalIgnoreCase))
+                            AvatarGifCropper.TryDeleteTempFile(selectedAnimated);
                         selected = preview;
                         selectedAnimated = croppedGif;
                         if (own is not null) SelectAvatar(own);
@@ -493,6 +495,7 @@ public sealed partial class ControllerWindow
             onlineStatus.Text = item.Title;
         }
 
+        content.Unloaded += (_, _) => AvatarGifCropper.TryDeleteTempFile(selectedAnimated);
         return () => selected is null ? null : new ConsoleAvatarChoice(selected, selectedAnimated);
     }
 

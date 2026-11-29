@@ -286,6 +286,7 @@ public sealed class AppUpdateService : IDisposable
                         installerName = name;
                         installerUrl = download;
                         installerSize = asset.TryGetProperty("size", out var aSize) && aSize.TryGetInt64(out var sz) ? sz : null;
+                        expectedSha256 = null;
                         if (asset.TryGetProperty("digest", out var digestEl) && digestEl.ValueKind == JsonValueKind.String)
                         {
                             var digest = digestEl.GetString() ?? string.Empty;

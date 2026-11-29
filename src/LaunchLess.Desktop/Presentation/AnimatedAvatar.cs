@@ -173,7 +173,56 @@ internal static class AnimatedGifDecoder
 
 internal static class AnimatedAvatar
 {
-    private static readonly ConditionalWeakTable<DependencyObject, EventHandler> ActivePaletteWatchers = new();
+    private sealed class PaletteAnimationState(
+        IReadOnlyList<AnimatedFrame> frames,
+        Func<bool> animationAllowed,
+        ImageBrush? brush)
+    {
+        public IReadOnlyList<AnimatedFrame> Frames { get; } = frames;
+        public Func<bool> AnimationAllowed { get; } = animationAllowed;
+        public ImageBrush? Brush { get; } = brush;
+        public bool Animating { get; set; }
+        public EventHandler? PaletteHandler { get; set; }
+        public RoutedEventHandler? UnloadedHandler { get; set; }
+        public RoutedEventHandler? LoadedHandler { get; set; }
+
+        public void Apply(DependencyObject target)
+        {
+            if (Brush is not null)
+            {
+                if (target is not Shape shape || !ReferenceEquals(shape.Fill, Brush))
+                {
+                    DetachPaletteWatcher(target);
+                    return;
+                }
+                var shouldAnimate = AnimationAllowed();
+                if (shouldAnimate == Animating) return;
+                Animating = shouldAnimate;
+                Brush.BeginAnimation(ImageBrush.ImageSourceProperty, shouldAnimate ? Animation(Frames) : null);
+                return;
+            }
+
+            if (target is Image image)
+            {
+                var shouldAnimate = AnimationAllowed();
+                if (shouldAnimate == Animating) return;
+                Animating = shouldAnimate;
+                image.BeginAnimation(Image.SourceProperty, shouldAnimate ? Animation(Frames) : null);
+            }
+        }
+
+        public void Pause(DependencyObject target)
+        {
+            if (!Animating) return;
+            Animating = false;
+            if (Brush is not null)
+                Brush.BeginAnimation(ImageBrush.ImageSourceProperty, null);
+            else if (target is Image image)
+                image.BeginAnimation(Image.SourceProperty, null);
+        }
+    }
+
+    private static readonly ConditionalWeakTable<DependencyObject, PaletteAnimationState> ActiveStates = new();
 
     /// <summary>A brush for a round avatar: the still picture, or the GIF playing via WPF keyframe animation (Selene pattern).</summary>
     public static ImageBrush? CreateBrush(string path, int size, bool animate)
@@ -232,24 +281,9 @@ internal static class AnimatedAvatar
         image.Source = frames[0].Image;
         if (frames.Count < 2) return;
 
-        var animating = false;
-        void ApplyState()
-        {
-            var shouldAnimate = animationAllowed();
-            if (shouldAnimate == animating) return;
-            animating = shouldAnimate;
-            if (shouldAnimate)
-                image.BeginAnimation(Image.SourceProperty, Animation(frames));
-            else
-                image.BeginAnimation(Image.SourceProperty, null);
-        }
-
-        ApplyState();
-        AttachPaletteWatcher(image, () =>
-        {
-            if (image.Dispatcher.CheckAccess()) ApplyState();
-            else _ = image.Dispatcher.BeginInvoke(new Action(ApplyState));
-        });
+        var state = new PaletteAnimationState(frames, animationAllowed, brush: null);
+        AttachPaletteWatcher(image, state);
+        state.Apply(image);
     }
 
     /// <summary>
@@ -269,29 +303,9 @@ internal static class AnimatedAvatar
             var brush = new ImageBrush(frames[0].Image) { Stretch = Stretch.UniformToFill };
             shape.Fill = brush;
 
-            var animating = false;
-            void ApplyState()
-            {
-                if (!ReferenceEquals(shape.Fill, brush))
-                {
-                    DetachPaletteWatcher(shape);
-                    return;
-                }
-                var shouldAnimate = animationAllowed();
-                if (shouldAnimate == animating) return;
-                animating = shouldAnimate;
-                if (shouldAnimate)
-                    brush.BeginAnimation(ImageBrush.ImageSourceProperty, Animation(frames));
-                else
-                    brush.BeginAnimation(ImageBrush.ImageSourceProperty, null);
-            }
-
-            ApplyState();
-            AttachPaletteWatcher(shape, () =>
-            {
-                if (shape.Dispatcher.CheckAccess()) ApplyState();
-                else _ = shape.Dispatcher.BeginInvoke(new Action(ApplyState));
-            });
+            var state = new PaletteAnimationState(frames, animationAllowed, brush);
+            AttachPaletteWatcher(shape, state);
+            state.Apply(shape);
             return;
         }
 
@@ -299,30 +313,74 @@ internal static class AnimatedAvatar
         if (stillBrush is not null) shape.Fill = stillBrush;
     }
 
-    private static void AttachPaletteWatcher(DependencyObject target, Action onChanged)
+    private static void AttachPaletteWatcher(DependencyObject target, PaletteAnimationState state)
     {
         DetachPaletteWatcher(target);
+        ActiveStates.AddOrUpdate(target, state);
+
+        // Hold only a WeakReference<DependencyObject> in the static event handler so closed windows and replaced controls are never rooted.
         var weakTarget = new WeakReference<DependencyObject>(target);
-        EventHandler? handler = null;
-        handler = (_, _) =>
+        EventHandler? paletteHandler = null;
+        paletteHandler = (_, _) =>
         {
-            if (!weakTarget.TryGetTarget(out _))
+            if (!weakTarget.TryGetTarget(out var liveTarget) || !ActiveStates.TryGetValue(liveTarget, out var liveState) || !ReferenceEquals(liveState, state))
             {
-                AppearancePaletteService.Changed -= handler;
+                AppearancePaletteService.Changed -= paletteHandler;
                 return;
             }
-            onChanged();
+            if (liveTarget.Dispatcher.CheckAccess()) liveState.Apply(liveTarget);
+            else _ = liveTarget.Dispatcher.BeginInvoke(new Action(() => liveState.Apply(liveTarget)));
         };
-        AppearancePaletteService.Changed += handler;
-        ActivePaletteWatchers.AddOrUpdate(target, handler);
+        state.PaletteHandler = paletteHandler;
+        AppearancePaletteService.Changed += paletteHandler;
+
+        if (target is FrameworkElement element)
+        {
+            RoutedEventHandler unloaded = (_, _) =>
+            {
+                if (!weakTarget.TryGetTarget(out var liveTarget) || !ActiveStates.TryGetValue(liveTarget, out var liveState) || !ReferenceEquals(liveState, state))
+                    return;
+                liveState.Pause(liveTarget);
+                if (liveState.PaletteHandler is { } activeHandler)
+                {
+                    AppearancePaletteService.Changed -= activeHandler;
+                    liveState.PaletteHandler = null;
+                }
+            };
+            RoutedEventHandler loaded = (_, _) =>
+            {
+                if (!weakTarget.TryGetTarget(out var liveTarget) || !ActiveStates.TryGetValue(liveTarget, out var liveState) || !ReferenceEquals(liveState, state))
+                    return;
+                if (liveState.PaletteHandler is null)
+                {
+                    liveState.PaletteHandler = paletteHandler;
+                    AppearancePaletteService.Changed += paletteHandler;
+                }
+                liveState.Apply(liveTarget);
+            };
+            state.UnloadedHandler = unloaded;
+            state.LoadedHandler = loaded;
+            element.Unloaded += unloaded;
+            element.Loaded += loaded;
+        }
     }
 
     private static void DetachPaletteWatcher(DependencyObject target)
     {
-        if (ActivePaletteWatchers.TryGetValue(target, out var existing))
+        if (ActiveStates.TryGetValue(target, out var existing))
         {
-            ActivePaletteWatchers.Remove(target);
-            AppearancePaletteService.Changed -= existing;
+            ActiveStates.Remove(target);
+            existing.Pause(target);
+            if (existing.PaletteHandler is { } handler)
+            {
+                AppearancePaletteService.Changed -= handler;
+                existing.PaletteHandler = null;
+            }
+            if (target is FrameworkElement element)
+            {
+                if (existing.UnloadedHandler is { } unloaded) element.Unloaded -= unloaded;
+                if (existing.LoadedHandler is { } loaded) element.Loaded -= loaded;
+            }
         }
     }
 }

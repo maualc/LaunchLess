@@ -2,11 +2,6 @@ using LaunchLess.Desktop.Services;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Media;
-using System.Windows.Shell;
-using Shape = System.Windows.Shapes.Shape;
-using ShapePath = System.Windows.Shapes.Path;
 
 namespace LaunchLess.Desktop;
 
@@ -39,53 +34,15 @@ public sealed class AppUpdateWindow : Window
         Height = 460;
         MinWidth = 440;
         MinHeight = 360;
-        WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.CanResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        WindowChrome.SetWindowChrome(this, new WindowChrome
-        {
-            CaptionHeight = 40,
-            ResizeBorderThickness = new Thickness(6),
-            GlassFrameThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(0),
-            UseAeroCaptionButtons = false
-        });
+        ShowInTaskbar = false;
         SetResourceReference(BackgroundProperty, "CanvasBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
 
-        var root = new DockPanel();
-        root.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
-        Content = root;
-
-        var captionContent = new DockPanel();
-        var closeBtn = new Button { ToolTip = LocalizationService.Translate("Close window") };
-        closeBtn.SetResourceReference(StyleProperty, "CloseWindowButton");
-        var icon = new ShapePath { Data = Geometry.Parse("M0,0 L10,10 M10,0 L0,10"), Width = 10, Height = 10, StrokeThickness = 1 };
-        icon.SetBinding(Shape.StrokeProperty, new Binding(nameof(Button.Foreground)) { Source = closeBtn });
-        closeBtn.Content = icon;
-        closeBtn.Click += (_, _) => Close();
-        DockPanel.SetDock(closeBtn, Dock.Right);
-        captionContent.Children.Add(closeBtn);
-
-        var captionTitle = new TextBlock
-        {
-            Text = Title,
-            Margin = new Thickness(20, 0, 0, 0),
-            FontSize = 13,
-            FontWeight = FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        captionTitle.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        captionContent.Children.Add(captionTitle);
-
-        var caption = new Border { Height = 40, BorderThickness = new Thickness(0, 0, 0, 1), Child = captionContent };
-        caption.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
-        caption.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        DockPanel.SetDock(caption, Dock.Top);
-        root.Children.Add(caption);
-
         var body = new DockPanel { Margin = new Thickness(22, 16, 22, 18) };
-        root.Children.Add(body);
+        Content = body;
+        DialogWindowAppearance.UseTitleBar(this);
 
         var headerPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
         DockPanel.SetDock(headerPanel, Dock.Top);

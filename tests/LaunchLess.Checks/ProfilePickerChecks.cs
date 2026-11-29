@@ -82,7 +82,9 @@ internal static partial class Program
             Check(Grid.GetRow(toolbar) == 1 && Grid.GetColumnSpan(toolbar) == 2
                 && toolbar.Children.OfType<Control>().All(control => control.ActualWidth > 0 && Grid.GetRow(control) == 0),
                 "With both side panels expanded, all library controls share a row underneath the heading");
-            window.Width = 1680;
+            leftPanel.Width = new GridLength(60);
+            rightPanel.Width = new GridLength(60);
+            window.Width = Math.Min(1680, SystemParameters.WorkArea.Width);
             window.UpdateLayout();
             Check(Grid.GetRow(toolbar) == 0 && Grid.GetColumn(toolbar) == 1,
                 "With room for the heading and toolbar, both share the top row");

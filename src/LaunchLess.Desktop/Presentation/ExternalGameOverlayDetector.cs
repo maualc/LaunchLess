@@ -109,7 +109,8 @@ internal static class ExternalGameOverlayDetector
         var fileName = Path.GetFileName(exePath);
         if (IsIgnoredExecutable(fileName, exePath)) return null;
 
-        var matchedGame = MatchLibraryGame(exePath, libraryGames);
+        var matched = MatchLibraryGameWithCopy(exePath, libraryGames);
+        var matchedGame = matched?.Game;
         var isGame = matchedGame is not null
             || IsKnownGameInstallPath(exePath)
             || IsFullscreenGameWindow(hwnd);
@@ -138,16 +139,20 @@ internal static class ExternalGameOverlayDetector
         }
 
         var evidence = new GameProcessEvidence(checked((int)rawPid), creationTicks, exePath, hwnd, isElevated);
+        var observedAtUtc = creationTicks > 0 ? new DateTimeOffset(creationTicks, TimeSpan.Zero) : (DateTimeOffset?)null;
         return new GameLaunchSnapshot(
             LaunchId: $"external:{rawPid}",
             GameId: matchedGame?.Id ?? 0,
-            GameCopyId: 0,
+            GameCopyId: matched?.Copy?.Id ?? 0,
             ProfileId: string.Empty,
             GameTitle: title,
             State: GameLaunchState.Running,
             UpdatedAtUtc: DateTimeOffset.UtcNow,
             Detail: "ExternalGame",
-            Process: evidence);
+            Process: evidence)
+        {
+            ObservedAtUtc = observedAtUtc
+        };
     }
 
     internal static bool IsIgnoredExecutable(string fileName, string fullPath)
@@ -175,26 +180,50 @@ internal static class ExternalGameOverlayDetector
         return false;
     }
 
-    internal static Game? MatchLibraryGame(string exePath, IReadOnlyList<Game> libraryGames)
+    internal static Game? MatchLibraryGame(string exePath, IReadOnlyList<Game> libraryGames) =>
+        MatchLibraryGameWithCopy(exePath, libraryGames)?.Game;
+
+    internal static (Game Game, GameCopy? Copy)? MatchLibraryGameWithCopy(string exePath, IReadOnlyList<Game> libraryGames)
     {
         if (string.IsNullOrWhiteSpace(exePath) || libraryGames.Count == 0) return null;
         string normalizedExe;
         try { normalizedExe = Path.GetFullPath(exePath); }
         catch { return null; }
 
-        Game? directoryMatch = null;
+        (Game Game, GameCopy? Copy)? directoryMatch = null;
         int bestDirLength = 0;
         foreach (var game in libraryGames)
         {
+            var sourceCopies = game.SourceCopies.Count > 0 ? game.SourceCopies : game.Copies;
+            foreach (var copy in sourceCopies)
+            {
+                if (IsExactPathMatch(normalizedExe, copy.LaunchTarget))
+                    return (game, copy);
+                if (TryGetContainingDirectory(copy.LaunchTarget, out var copyTargetDir)
+                    && IsPathInsideDirectory(normalizedExe, copyTargetDir)
+                    && copyTargetDir.Length > bestDirLength)
+                {
+                    bestDirLength = copyTargetDir.Length;
+                    directoryMatch = (game, copy);
+                }
+                if (!string.IsNullOrWhiteSpace(copy.WorkingDirectory)
+                    && IsPathInsideDirectory(normalizedExe, copy.WorkingDirectory)
+                    && copy.WorkingDirectory.Length > bestDirLength)
+                {
+                    bestDirLength = copy.WorkingDirectory.Length;
+                    directoryMatch = (game, copy);
+                }
+            }
+
             if (IsExactPathMatch(normalizedExe, game.ExecutablePath))
-                return game;
+                return (game, sourceCopies.FirstOrDefault(copy => copy.IsInstalled) ?? sourceCopies.FirstOrDefault());
 
             if (TryGetContainingDirectory(game.ExecutablePath, out var gameDir)
                 && IsPathInsideDirectory(normalizedExe, gameDir)
                 && gameDir.Length > bestDirLength)
             {
                 bestDirLength = gameDir.Length;
-                directoryMatch = game;
+                directoryMatch = (game, sourceCopies.FirstOrDefault(copy => copy.IsInstalled) ?? sourceCopies.FirstOrDefault());
             }
 
             if (!string.IsNullOrWhiteSpace(game.WorkingDirectory)
@@ -202,30 +231,24 @@ internal static class ExternalGameOverlayDetector
                 && game.WorkingDirectory.Length > bestDirLength)
             {
                 bestDirLength = game.WorkingDirectory.Length;
-                directoryMatch = game;
-            }
-
-            foreach (var copy in game.Copies)
-            {
-                if (IsExactPathMatch(normalizedExe, copy.LaunchTarget))
-                    return game;
-                if (TryGetContainingDirectory(copy.LaunchTarget, out var copyTargetDir)
-                    && IsPathInsideDirectory(normalizedExe, copyTargetDir)
-                    && copyTargetDir.Length > bestDirLength)
-                {
-                    bestDirLength = copyTargetDir.Length;
-                    directoryMatch = game;
-                }
-                if (!string.IsNullOrWhiteSpace(copy.WorkingDirectory)
-                    && IsPathInsideDirectory(normalizedExe, copy.WorkingDirectory)
-                    && copy.WorkingDirectory.Length > bestDirLength)
-                {
-                    bestDirLength = copy.WorkingDirectory.Length;
-                    directoryMatch = game;
-                }
+                directoryMatch = (game, sourceCopies.FirstOrDefault(copy => copy.IsInstalled) ?? sourceCopies.FirstOrDefault());
             }
         }
         return directoryMatch;
+    }
+
+    internal static bool IsExternalLaunchAlive(string launchId)
+    {
+        if (!IsExternalLaunchId(launchId)) return true;
+        if (!int.TryParse(launchId["external:".Length..], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var pid) || pid <= 0)
+            return false;
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (ArgumentException) { return false; }
+        catch { return true; }
     }
 
     internal static async Task<GameCloseResult> RequestNormalCloseAsync(GameProcessEvidence? evidence, CancellationToken ct)

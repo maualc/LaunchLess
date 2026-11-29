@@ -1395,6 +1395,7 @@ public sealed partial class ControllerWindow
         slider.LostKeyboardFocus += (_, _) => SetAvatarCropZoomEditing(false);
         panel.Unloaded += (_, _) =>
         {
+            AnimatedAvatar.StopImageAnimation(image);
             if (!ReferenceEquals(_avatarCropZoomSlider, slider)) return;
             SetAvatarCropZoomEditing(false);
             _avatarCropZoomSlider = null;

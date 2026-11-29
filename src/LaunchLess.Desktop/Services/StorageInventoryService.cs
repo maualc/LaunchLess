@@ -63,14 +63,15 @@ public sealed class StorageDriveSummary
 
 public sealed class StorageInventoryService
 {
-    public async Task<IReadOnlyList<StorageDriveSummary>> ScanAsync(
+    public Task<IReadOnlyList<StorageDriveSummary>> ScanAsync(
         LibraryStore store,
         string defaultInstallPath,
-        CancellationToken cancellationToken = default)
-    {
-        var games = await store.GetGamesAsync(string.Empty, "includingHidden", LibraryStore.AllCollectionsId, cancellationToken);
-        return await Task.Run(() => Scan(games, defaultInstallPath, cancellationToken), cancellationToken);
-    }
+        CancellationToken cancellationToken = default) =>
+        Task.Run(async () =>
+        {
+            var games = await store.GetGamesAsync(string.Empty, "includingHidden", LibraryStore.AllCollectionsId, cancellationToken);
+            return Scan(games, defaultInstallPath, cancellationToken);
+        }, cancellationToken);
 
     private static IReadOnlyList<StorageDriveSummary> Scan(IReadOnlyList<Game> games, string defaultInstallPath, CancellationToken cancellationToken)
     {

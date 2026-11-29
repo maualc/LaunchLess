@@ -48,6 +48,7 @@ public partial class MainWindow : Window
     private bool _sessionsStopped;
     private bool _allowExit;
     private bool _loadingSettings;
+    private bool _resettingSettings;
     private bool _applyingLibraryPresentation;
     private bool _libraryPresentationSettingsReady;
     private int _desktopTextScale = 100;
@@ -174,6 +175,7 @@ public partial class MainWindow : Window
         _viewModel.ReadEaAchievementAccessAsync = ReadEaFriendsAccessAsync;
         _viewModel.ReadUbisoftAchievementSessionAsync = ReadUbisoftFriendsSessionAsync;
         _viewModel.SaveUbisoftAchievementSessionAsync = SaveUbisoftSessionAsync;
+        _viewModel.InvalidateUbisoftAchievementSessionAsync = InvalidateUbisoftSessionAsync;
         _syncCoordinator = new SyncCoordinator(store,
             provider => Dispatcher.CheckAccess()
                 ? _viewModel.ConnectionCards.Any(card => card.Provider == provider && card.IsConnected && !card.NeedsReconnect)
@@ -382,6 +384,7 @@ public partial class MainWindow : Window
         ct.ThrowIfCancellationRequested();
         _syncTimer.Start();
         UpdateOfferCarouselTimer();
+        _ = CheckUpdatesOnStartupIfEnabledAsync();
         _ = _syncCoordinator.TickAsync();
         RequestTrayMemoryTrim();
     }
@@ -512,824 +515,6 @@ public partial class MainWindow : Window
         catch (Exception) { }
     }
 
-    private async Task LoadSettingsControlsAsync(
-        IReadOnlyDictionary<string, string>? prefetchedPreferences = null,
-        bool chromeAlreadyLoaded = false)
-    {
-        _loadingSettings = true;
-        try
-        {
-            async Task<string?> ReadPrefAsync(string key) =>
-                prefetchedPreferences is not null
-                    ? prefetchedPreferences.GetValueOrDefault(key)
-                    : await _store.GetPreferenceAsync(key);
-
-            async Task<bool> ReadBoolPrefAsync(string key, bool defaultValue)
-            {
-                var value = await ReadPrefAsync(key);
-                return value is null ? defaultValue : string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
-            }
-
-            if (!chromeAlreadyLoaded) await AppearancePaletteService.LoadAsync(_store);
-            RefreshAppearancePalettePanel();
-            DesktopHighContrastToggle.IsChecked = AppearancePaletteService.HighContrast;
-            if (!chromeAlreadyLoaded)
-            {
-                _desktopTextScale = int.TryParse(await ReadPrefAsync("desktop.accessibility.textScale"), out var desktopScale) && desktopScale is 125 or 150 ? desktopScale : 100;
-                _desktopBoldText = await ReadBoolPrefAsync("desktop.accessibility.boldText", false);
-                _desktopStrongFocus = await ReadBoolPrefAsync("desktop.accessibility.strongFocus", false);
-                SelectComboItemByTag(DesktopTextScaleCombo, _desktopTextScale.ToString(CultureInfo.InvariantCulture));
-                DesktopBoldTextToggle.IsChecked = _desktopBoldText;
-                DesktopStrongFocusToggle.IsChecked = _desktopStrongFocus;
-            }
-            var savedPresentations = await ReadPrefAsync("library.presentation.saved");
-            try
-            {
-                _savedLibraryPresentations.Clear();
-                var loadedPresentations = JsonSerializer.Deserialize<List<LibraryPresentationPreset>>(savedPresentations ?? "[]") ?? [];
-                var seenIds = new HashSet<string>(StringComparer.Ordinal);
-                var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var item in loadedPresentations)
-                {
-                    if (string.IsNullOrWhiteSpace(item.Id) || item.Name is null || item.Name.Trim().Length is < 1 or > 40
-                        || !seenIds.Add(item.Id) || !seenNames.Add(item.Name.Trim())) continue;
-                    _savedLibraryPresentations.Add(item with
-                    {
-                        Name = item.Name.Trim(),
-                        CoverSize = item.CoverSize is "small" or "large" ? item.CoverSize : "medium",
-                        Density = item.Density == "compact" ? "compact" : "comfortable",
-                        ImageFit = item.ImageFit == "cover" ? "cover" : "contain"
-                    });
-                }
-            }
-            catch (JsonException) { _savedLibraryPresentations.Clear(); }
-            SavedLibraryPresentationCombo.ItemsSource = null;
-            SavedLibraryPresentationCombo.ItemsSource = _savedLibraryPresentations;
-            var activePresentation = await ReadPrefAsync("library.presentation.active") ?? "actual";
-            if (activePresentation.StartsWith("user:", StringComparison.Ordinal))
-                SavedLibraryPresentationCombo.SelectedItem = _savedLibraryPresentations.FirstOrDefault(item => item.Id == activePresentation[5..]);
-            else SelectComboItemByTag(LibraryPresentationPresetCombo, activePresentation);
-            if (!chromeAlreadyLoaded)
-            {
-                var savedHomeStart = await ReadPrefAsync("library.homeStart");
-                _libraryHomeStart = savedHomeStart is "recent" or "favorites" or "installed" or "all" ? savedHomeStart : "home";
-                var savedViewOnOpen = await ReadPrefAsync("library.viewOnOpen");
-                _libraryViewOnOpen = savedViewOnOpen is "grid" or "list" ? savedViewOnOpen : "remember";
-                _rememberLibraryFilters = await ReadBoolPrefAsync("library.rememberFilters", false);
-                _rememberLibrarySearch = await ReadBoolPrefAsync("library.rememberSearch", false);
-            }
-            SelectComboItemByTag(LibraryHomeStartCombo, _libraryHomeStart);
-            SelectComboItemByTag(LibraryViewOnOpenCombo, _libraryViewOnOpen);
-            LibraryRememberFiltersToggle.IsChecked = _rememberLibraryFilters;
-            LibraryRememberSearchToggle.IsChecked = _rememberLibrarySearch;
-            _syncCoordinator.IsPaused = string.Equals(await ReadPrefAsync("sync.paused"), "true", StringComparison.OrdinalIgnoreCase);
-            SyncPauseToggle.IsChecked = _syncCoordinator.IsPaused;
-            AutoSyncToggle.IsChecked = !string.Equals(await ReadPrefAsync("sync.enabled"), "false", StringComparison.OrdinalIgnoreCase);
-            SyncIntervalCombo.SelectedItem = await ReadPrefAsync("sync.intervalHours") ?? "4";
-            var savedLanguage = await ReadPrefAsync(LocalizationService.PreferenceKey);
-            LanguageCombo.SelectedValue = LocalizationService.NormalizeCode(savedLanguage ?? LocalizationService.CurrentCode);
-            StartWithWindowsToggle.IsChecked = StartupRegistryService.IsEnabled();
-            StartInTrayToggle.IsChecked = string.Equals(await ReadPrefAsync("startup.tray"), "true", StringComparison.OrdinalIgnoreCase);
-            _closeToTrayOnWindowClose = !string.Equals(await ReadPrefAsync("startup.closeToTray"), "false", StringComparison.OrdinalIgnoreCase);
-            CloseToTrayToggle.IsChecked = _closeToTrayOnWindowClose;
-            if (!chromeAlreadyLoaded)
-            {
-                var sidebarContentMode = await ReadPrefAsync("desktop.sidebarContent");
-                _desktopSidebarContentMode = string.Equals(sidebarContentMode, "quick", StringComparison.OrdinalIgnoreCase) ? "quick" : "all";
-                SetDesktopSidebarContentMode(_desktopSidebarContentMode);
-            }
-            DesktopSidebarContentModeCombo.SelectedValue = _desktopSidebarContentMode;
-
-            InstallFolderInput.Text = await ReadPrefAsync("downloads.installRoot")
-                ?? Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
-            MediaFolderInput.Text = await MediaStorageSettings.GetRootAsync(_store, _exitCancellation.Token);
-            var mediaPolicy = await _viewModel.MediaPolicy.LoadAsync(_exitCancellation.Token);
-            _viewModel.MediaJobs.SetPauseHeavyWorkWhileGameRuns(mediaPolicy.PauseHeavyWorkWhileGameRuns);
-            RefreshMediaJobsPresentation();
-            GogContentLanguageCombo.ItemsSource = DownloadContentLanguage.SupportedCodes.OrderBy(code => code, StringComparer.Ordinal).ToArray();
-            GogContentLanguageCombo.SelectedItem = DownloadContentLanguage.RequireSupported(
-                await ReadPrefAsync("downloads.language") ?? DownloadContentLanguage.DefaultCode);
-
-            ConsoleStartupToggle.IsChecked = string.Equals(await ReadPrefAsync("controller.startup"), "true", StringComparison.OrdinalIgnoreCase);
-            var labels = await ReadPrefAsync("controller.labels");
-            SelectComboItemByTag(ControllerLabelsCombo, string.IsNullOrWhiteSpace(labels) ? "automatic" : labels);
-            _consoleAccessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
-            SelectComboItemByTag(NavigationRepeatCombo, ConsoleAccessibilitySettings.RepeatValue(_consoleAccessibilitySettings.NavigationRepeat));
-            SelectComboItemByTag(ConsoleTextScaleCombo, _consoleAccessibilitySettings.TextScale.ToString(CultureInfo.InvariantCulture));
-            SelectComboItemByTag(ConsoleFocusStyleCombo, ConsoleAccessibilitySettings.FocusStyleValue(_consoleAccessibilitySettings.FocusStyle));
-            SelectComboItemByTag(ConsoleFocusColorCombo, ConsoleAccessibilitySettings.FocusColorValue(_consoleAccessibilitySettings.FocusColor));
-            ConsoleBoldTextToggle.IsChecked = _consoleAccessibilitySettings.BoldText;
-            ConsoleHighContrastToggle.IsChecked = _consoleAccessibilitySettings.HighContrast;
-            ConsoleStrongFocusToggle.IsChecked = _consoleAccessibilitySettings.StrongFocus;
-            ConsoleFocusTransitionToggle.IsChecked = _consoleAccessibilitySettings.FocusTransition;
-            ConsoleFocusCoverZoomToggle.IsChecked = _consoleAccessibilitySettings.FocusCoverZoom;
-            ConsoleAnimateBackgroundToggle.IsChecked = _consoleAccessibilitySettings.AnimateBackground;
-            ConsoleEntryAnimationToggle.IsChecked = _consoleAccessibilitySettings.EntryAnimation;
-            ConsoleReducedMotionToggle.IsChecked = string.Equals(await ReadPrefAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
-
-            LaunchAudioReadinessToggle.IsChecked = await ReadBoolPrefAsync(GameLaunchService.AudioReadinessPreference, true);
-            await LoadQuickWinSettingsAsync();
-            SetGameOverlaySettings(await ReadBoolPrefAsync(GameOverlayShortcut.EnabledPreference, true),
-                GameOverlayShortcut.Parse(await ReadPrefAsync(GameOverlayShortcut.ShortcutPreference)));
-            await LoadNotificationSettingsControlsAsync();
-            lock (_downloadNotificationGate)
-            {
-                foreach (var job in _viewModel.Downloads.Jobs)
-                    _downloadNotificationStates[job.Id] = job.State;
-            }
-            SettingsCategoryList.SelectedIndex = 0;
-            UpdateSettingsCategoryPage();
-            _libraryPresentationSettingsReady = true;
-            if (!chromeAlreadyLoaded)
-            {
-                await ApplyLibraryStartupPreferencesAsync();
-                ApplyDesktopAccessibility();
-                _ = CheckUpdatesOnStartupIfEnabledAsync();
-            }
-        }
-        finally { _loadingSettings = false; }
-    }
-
-    private void SettingsCategoryList_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSettingsCategoryPage();
-
-    private void SystemParameters_StaticPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is not ("HighContrast" or "WindowGlassColor")) return;
-        Dispatcher.BeginInvoke(new Action(AppearancePaletteService.Refresh));
-    }
-
-    private void UpdateSettingsCategoryPage()
-    {
-        if (SettingsCategoryPages is null || SettingsCategoryList?.SelectedItem is not ListBoxItem { Tag: string selectedTag }) return;
-        foreach (var page in SettingsCategoryPages.Children.OfType<FrameworkElement>())
-            page.Visibility = string.Equals(page.Tag as string, selectedTag, StringComparison.Ordinal)
-                ? Visibility.Visible : Visibility.Collapsed;
-        SettingsScroll?.ScrollToTop();
-        if (selectedTag != "speedtest") DesktopSpeedTestView?.CancelActiveTest();
-        if (selectedTag == "storage") _ = RefreshStorageInventoryAsync();
-        else if (selectedTag == "media") _ = RefreshMediaInventoryAsync();
-    }
-
-    private void MediaPolicy_Changed(MediaSettingsSnapshot settings) => Dispatcher.BeginInvoke(new Action(() =>
-    {
-        if (!IsLoaded) return;
-        if (_mediaGalleryService is not null && settings.Images.NetworkMode == MediaNetworkMode.OnSelection)
-            StartSteamArtworkTimer();
-        RefreshFeaturedOfferMedia(force: true);
-    }));
-
-    private void MediaJobs_JobsChanged() => Dispatcher.BeginInvoke(new Action(RefreshMediaJobsPresentation));
-
-    private void RefreshMediaJobsPresentation()
-    {
-        if (!IsLoaded) return;
-        var jobs = _viewModel.MediaJobs.GetJobs();
-        MediaJobsList.ItemsSource = jobs;
-        MediaJobsEmptyText.Visibility = jobs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private async void ClearMediaCache_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: string kindName } || !Enum.TryParse<GameMediaKind>(kindName, out var kind)) return;
-        try
-        {
-            var service = new MediaStorageInventoryService(_store);
-            var preview = await service.PreviewCleanupAsync(kind, _exitCancellation.Token);
-            if (preview.AssetCount == 0)
-            {
-                _viewModel.SetStatusMessage(LocalizationService.TranslateKey("MediaCleanupNothing"));
-                return;
-            }
-            var name = LocalizationService.TranslateKey(kind switch
-            {
-                GameMediaKind.PromotionalScreenshot => "MediaImagesTitle",
-                GameMediaKind.Trailer => "MediaTrailersTitle",
-                _ => "MediaMusicTitle"
-            });
-            var message = LocalizationService.FormatKey("MediaCleanupConfirm", name, preview.AssetCount,
-                FormatMediaBytes(preview.BytesToFree), preview.ProtectedAssetsKept);
-            if (!DialogService.Confirm(this, message, LocalizationService.TranslateKey("MediaCleanupTitle"),
-                LocalizationService.TranslateKey("MediaCleanupAction"))) return;
-            var result = await service.ClearCachedContentAsync(kind, _exitCancellation.Token);
-            _viewModel.SetStatusMessage(LocalizationService.FormatKey("MediaCleanupResult", result.AssetsCleared,
-                FormatMediaBytes(result.BytesFreed), result.FilesRetainedAfterError));
-            await RefreshMediaInventoryAsync();
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.TranslateKey("MediaCleanupError"),
-                AppDialogButtons.OK, AppDialogKind.Warning);
-        }
-    }
-
-    private async void RefreshMediaUsage_Click(object sender, RoutedEventArgs e) => await RefreshMediaInventoryAsync();
-
-    private async void CancelMediaJob_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string id }) await _viewModel.MediaJobs.CancelAsync(id, _exitCancellation.Token);
-    }
-
-    private async void RetryMediaJob_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: string id }) return;
-        try { await _viewModel.MediaJobs.RetryAsync(id, _exitCancellation.Token); }
-        catch (Exception error)
-        {
-            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.TranslateKey("MediaSettingsSaveError"),
-                AppDialogButtons.OK, AppDialogKind.Warning);
-        }
-    }
-
-    private async Task RefreshMediaInventoryAsync()
-    {
-        if (_exitCancellation.IsCancellationRequested || !IsLoaded) return;
-        MediaStorageUsageText.Text = LocalizationService.TranslateKey("MediaStorageLoading");
-        try
-        {
-            var usage = await new MediaStorageInventoryService(_store).GetUsageAsync(_exitCancellation.Token);
-            if (_exitCancellation.IsCancellationRequested) return;
-            var summary = LocalizationService.FormatKey("MediaStorageUsageSummary", usage.ActiveRoot,
-                FormatMediaBytes(usage.ActiveRootUsedBytes), FormatMediaBytes(usage.ActiveRootLimitBytes),
-                FormatMediaBytes(usage.ActiveRootAvailableBytes), FormatMediaBytes(usage.AllKnownRootsUsedBytes));
-            var imageBytes = usage.Roots.Sum(root => root.OriginalBytesByKind.GetValueOrDefault(GameMediaKind.PromotionalScreenshot));
-            var trailerBytes = usage.Roots.Sum(root => root.OriginalBytesByKind.GetValueOrDefault(GameMediaKind.Trailer));
-            MediaStorageUsageText.Text = summary + Environment.NewLine + LocalizationService.FormatKey("MediaStorageUsageByType",
-                FormatMediaBytes(imageBytes), FormatMediaBytes(trailerBytes));
-            if (usage.InaccessibleRoots.Count > 0)
-                MediaStorageUsageText.Text += Environment.NewLine + LocalizationService.FormatKey("MediaStorageInaccessible", usage.InaccessibleRoots.Count);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception)
-        {
-            MediaStorageUsageText.Text = LocalizationService.TranslateKey("MediaStorageUnavailable");
-        }
-    }
-
-    private static string FormatMediaBytes(long bytes)
-    {
-        string[] units = ["B", "KiB", "MiB", "GiB", "TiB"];
-        double value = Math.Max(0, bytes);
-        var unit = 0;
-        while (value >= 1024 && unit < units.Length - 1) { value /= 1024; unit++; }
-        return $"{value:0.##} {units[unit]}";
-    }
-
-    private static void SelectComboItemByTag(ComboBox comboBox, string tag)
-    {
-        foreach (var item in comboBox.Items.OfType<ComboBoxItem>())
-        {
-            if (!string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase)) continue;
-            comboBox.SelectedItem = item;
-            return;
-        }
-    }
-
-    private async void LibraryPresentationPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loadingSettings || LibraryPresentationPresetCombo.SelectedItem is not ComboBoxItem { Tag: string preset } || preset == "custom") return;
-        _applyingLibraryPresentation = true;
-        try
-        {
-            switch (preset)
-            {
-                case "minimalist":
-                    _viewModel.CoverSizePreference = "large"; _viewModel.DensityPreference = "comfortable";
-                    _viewModel.ShowCardTitles = true; _viewModel.ShowCardStores = false; _viewModel.ShowCardPlaytime = false;
-                    _viewModel.ShowInstalledBadge = false; _viewModel.ShowFavoriteBadge = false; break;
-                case "collector":
-                    _viewModel.CoverSizePreference = "medium"; _viewModel.DensityPreference = "comfortable";
-                    _viewModel.ShowCardTitles = true; _viewModel.ShowCardStores = true; _viewModel.ShowCardPlaytime = true;
-                    _viewModel.ShowInstalledBadge = true; _viewModel.ShowFavoriteBadge = true; break;
-                case "compact":
-                    _viewModel.CoverSizePreference = "small"; _viewModel.DensityPreference = "compact";
-                    _viewModel.ShowCardTitles = true; _viewModel.ShowCardStores = true; _viewModel.ShowCardPlaytime = false;
-                    _viewModel.ShowInstalledBadge = true; _viewModel.ShowFavoriteBadge = true; break;
-                default:
-                    _viewModel.CoverSizePreference = "medium"; _viewModel.DensityPreference = "comfortable";
-                    _viewModel.ShowCardTitles = true; _viewModel.ShowCardStores = true; _viewModel.ShowCardPlaytime = false;
-                    _viewModel.ShowInstalledBadge = true; _viewModel.ShowFavoriteBadge = true; break;
-            }
-            await _store.SetPreferenceAsync("library.presentation.active", preset);
-        }
-        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message)); }
-        finally { _applyingLibraryPresentation = false; }
-    }
-
-    private void LibraryPresentation_PropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(MainViewModel.IsLibraryListView) or nameof(MainViewModel.ShowShelf)) UpdateLibraryGameRows();
-        if (!_libraryPresentationSettingsReady || _loadingSettings || _applyingLibraryPresentation) return;
-        if (e.PropertyName is not (nameof(MainViewModel.CoverSizePreference) or nameof(MainViewModel.DensityPreference) or nameof(MainViewModel.CoverImageFit)
-            or nameof(MainViewModel.ShowCardTitles) or nameof(MainViewModel.ShowCardStores) or nameof(MainViewModel.ShowCardPlaytime)
-            or nameof(MainViewModel.ShowInstalledBadge) or nameof(MainViewModel.ShowFavoriteBadge))) return;
-        SelectComboItemByTag(LibraryPresentationPresetCombo, "custom");
-        _ = _store.SetPreferenceAsync("library.presentation.active", "custom");
-    }
-
-    private async void LibraryPersistence_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_loadingSettings || !IsLoaded) return;
-        try
-        {
-            if (ReferenceEquals(sender, LibraryHomeStartCombo)
-                && LibraryHomeStartCombo.SelectedItem is ComboBoxItem { Tag: string start })
-            {
-                _libraryHomeStart = start is "recent" or "favorites" or "installed" or "all" ? start : "home";
-                await _store.SetPreferenceAsync("library.homeStart", _libraryHomeStart);
-            }
-            else if (ReferenceEquals(sender, LibraryViewOnOpenCombo)
-                && LibraryViewOnOpenCombo.SelectedItem is ComboBoxItem { Tag: string view })
-            {
-                _libraryViewOnOpen = view is "grid" or "list" ? view : "remember";
-                await _store.SetPreferenceAsync("library.viewOnOpen", _libraryViewOnOpen);
-                if (_libraryViewOnOpen == "grid") _viewModel.IsLibraryListView = false;
-                else if (_libraryViewOnOpen == "list") _viewModel.IsLibraryListView = true;
-            }
-            else if (ReferenceEquals(sender, LibraryRememberFiltersToggle))
-            {
-                _rememberLibraryFilters = LibraryRememberFiltersToggle.IsChecked == true;
-                await _store.SetPreferenceAsync("library.rememberFilters", _rememberLibraryFilters ? "true" : "false");
-            }
-            else if (ReferenceEquals(sender, LibraryRememberSearchToggle))
-            {
-                _rememberLibrarySearch = LibraryRememberSearchToggle.IsChecked == true;
-                await _store.SetPreferenceAsync("library.rememberSearch", _rememberLibrarySearch ? "true" : "false");
-            }
-        }
-        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message)); }
-    }
-
-    private async void SavedLibraryPresentation_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loadingSettings || SavedLibraryPresentationCombo.SelectedItem is not LibraryPresentationPreset preset) return;
-        _applyingLibraryPresentation = true;
-        try
-        {
-            _viewModel.CoverSizePreference = preset.CoverSize;
-            _viewModel.DensityPreference = preset.Density;
-            _viewModel.CoverImageFit = preset.ImageFit;
-            _viewModel.ShowCardTitles = preset.ShowTitles;
-            _viewModel.ShowCardStores = preset.ShowStores;
-            _viewModel.ShowCardPlaytime = preset.ShowPlaytime;
-            _viewModel.ShowInstalledBadge = preset.ShowInstalled;
-            _viewModel.ShowFavoriteBadge = preset.ShowFavorite;
-            SelectComboItemByTag(LibraryPresentationPresetCombo, "custom");
-            await _store.SetPreferenceAsync("library.presentation.active", "user:" + preset.Id);
-        }
-        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message)); }
-        finally { _applyingLibraryPresentation = false; }
-    }
-
-    private async void SaveLibraryPresentation_Click(object sender, RoutedEventArgs e)
-    {
-        var prompted = DialogService.PromptText(this, "Escribe un nombre para la presentación.", "Guardar presentación", LocalizationService.Translate("Mi presentación"), maxLength: 40);
-        if (prompted is null) return;
-        var name = prompted.Trim();
-        if (name.Length is < 1 or > 40) { _viewModel.SetStatusMessage(LocalizationService.Translate("El nombre debe tener entre 1 y 40 caracteres.")); return; }
-        if (_savedLibraryPresentations.Any(item => string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)))
-        { _viewModel.SetStatusMessage(LocalizationService.Translate("Ya existe una presentación con ese nombre.")); return; }
-        var preset = CaptureLibraryPresentation(Guid.NewGuid().ToString("N"), name);
-        _savedLibraryPresentations.Add(preset);
-        if (!await SaveLibraryPresentationsAsync()) { _savedLibraryPresentations.Remove(preset); return; }
-        SavedLibraryPresentationCombo.ItemsSource = null;
-        SavedLibraryPresentationCombo.ItemsSource = _savedLibraryPresentations;
-        SavedLibraryPresentationCombo.SelectedItem = preset;
-    }
-
-    private async void RenameLibraryPresentation_Click(object sender, RoutedEventArgs e)
-    {
-        if (SavedLibraryPresentationCombo.SelectedItem is not LibraryPresentationPreset preset) return;
-        var prompted = DialogService.PromptText(this, "Escribe un nombre para la presentación.", "Cambiar nombre", preset.Name, maxLength: 40);
-        if (prompted is null) return;
-        var name = prompted.Trim();
-        if (name.Length is < 1 or > 40) { _viewModel.SetStatusMessage(LocalizationService.Translate("El nombre debe tener entre 1 y 40 caracteres.")); return; }
-        if (_savedLibraryPresentations.Any(item => item.Id != preset.Id && string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)))
-        { _viewModel.SetStatusMessage(LocalizationService.Translate("Ya existe una presentación con ese nombre.")); return; }
-        var index = _savedLibraryPresentations.FindIndex(item => item.Id == preset.Id);
-        _savedLibraryPresentations[index] = preset with { Name = name };
-        if (!await SaveLibraryPresentationsAsync()) { _savedLibraryPresentations[index] = preset; return; }
-        SavedLibraryPresentationCombo.ItemsSource = null;
-        SavedLibraryPresentationCombo.ItemsSource = _savedLibraryPresentations;
-        SavedLibraryPresentationCombo.SelectedItem = _savedLibraryPresentations[index];
-    }
-
-    private async void DeleteLibraryPresentation_Click(object sender, RoutedEventArgs e)
-    {
-        if (SavedLibraryPresentationCombo.SelectedItem is not LibraryPresentationPreset preset) return;
-        if (!DialogService.Confirm(this, LocalizationService.Format("¿Eliminar la presentación {0}?", preset.Name), "Eliminar presentación", "Eliminar")) return;
-        var index = _savedLibraryPresentations.FindIndex(item => item.Id == preset.Id);
-        _savedLibraryPresentations.RemoveAt(index);
-        if (!await SaveLibraryPresentationsAsync()) { _savedLibraryPresentations.Insert(index, preset); return; }
-        SavedLibraryPresentationCombo.ItemsSource = null;
-        SavedLibraryPresentationCombo.ItemsSource = _savedLibraryPresentations;
-        SavedLibraryPresentationCombo.SelectedItem = null;
-        if (await _store.GetPreferenceAsync("library.presentation.active") == "user:" + preset.Id)
-            await _store.SetPreferenceAsync("library.presentation.active", "custom");
-    }
-
-    private LibraryPresentationPreset CaptureLibraryPresentation(string id, string name) => new(
-        id, name, _viewModel.CoverSizePreference, _viewModel.DensityPreference, _viewModel.CoverImageFit,
-        _viewModel.ShowCardTitles, _viewModel.ShowCardStores, _viewModel.ShowCardPlaytime, _viewModel.ShowInstalledBadge, _viewModel.ShowFavoriteBadge);
-
-    private async Task<bool> SaveLibraryPresentationsAsync()
-    {
-        try { await _store.SetPreferenceAsync("library.presentation.saved", JsonSerializer.Serialize(_savedLibraryPresentations)); return true; }
-        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message)); return false; }
-    }
-
-    private async void DesktopHighContrast_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_loadingSettings || !IsLoaded) return;
-        try { await AppearancePaletteService.SetHighContrastAsync(_store, DesktopHighContrastToggle.IsChecked == true); }
-        catch (Exception error)
-        {
-            _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message));
-            DesktopHighContrastToggle.IsChecked = AppearancePaletteService.HighContrast;
-        }
-    }
-
-    private async void DesktopAccessibility_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_loadingSettings || _loadingDesktopAccessibility || !IsLoaded) return;
-        string key;
-        string value;
-        if (ReferenceEquals(sender, DesktopTextScaleCombo))
-        {
-            if (DesktopTextScaleCombo.SelectedItem is not ComboBoxItem { Tag: string scaleValue }) return;
-            _desktopTextScale = int.TryParse(scaleValue, out var parsed) && parsed is 125 or 150 ? parsed : 100;
-            key = "desktop.accessibility.textScale";
-            value = _desktopTextScale.ToString(CultureInfo.InvariantCulture);
-        }
-        else if (ReferenceEquals(sender, DesktopBoldTextToggle)) { _desktopBoldText = DesktopBoldTextToggle.IsChecked == true; key = "desktop.accessibility.boldText"; value = _desktopBoldText ? "true" : "false"; }
-        else if (ReferenceEquals(sender, DesktopStrongFocusToggle)) { _desktopStrongFocus = DesktopStrongFocusToggle.IsChecked == true; key = "desktop.accessibility.strongFocus"; value = _desktopStrongFocus ? "true" : "false"; }
-        else return;
-        try
-        {
-            await _store.SetPreferenceAsync(key, value);
-            ApplyDesktopAccessibility();
-        }
-        catch (Exception error)
-        {
-            _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message));
-            await LoadDesktopAccessibilitySettingsAsync();
-        }
-    }
-
-    private async Task LoadDesktopAccessibilitySettingsAsync(IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
-    {
-        _loadingDesktopAccessibility = true;
-        try
-        {
-            async Task<string?> ReadPrefAsync(string key) =>
-                prefetchedPreferences is not null
-                    ? prefetchedPreferences.GetValueOrDefault(key)
-                    : await _store.GetPreferenceAsync(key);
-
-            _desktopTextScale = int.TryParse(await ReadPrefAsync("desktop.accessibility.textScale"), out var scale) && scale is 125 or 150 ? scale : 100;
-            _desktopBoldText = string.Equals(await ReadPrefAsync("desktop.accessibility.boldText"), "true", StringComparison.OrdinalIgnoreCase);
-            _desktopStrongFocus = string.Equals(await ReadPrefAsync("desktop.accessibility.strongFocus"), "true", StringComparison.OrdinalIgnoreCase);
-            SelectComboItemByTag(DesktopTextScaleCombo, _desktopTextScale.ToString(CultureInfo.InvariantCulture));
-            DesktopBoldTextToggle.IsChecked = _desktopBoldText;
-            DesktopStrongFocusToggle.IsChecked = _desktopStrongFocus;
-        }
-        finally { _loadingDesktopAccessibility = false; }
-        ApplyDesktopAccessibility();
-    }
-
-    private void ApplyDesktopAccessibility()
-    {
-        if (!IsInitialized) return;
-        DesktopAccessibilityService.Apply(this, _desktopTextScale, _desktopBoldText, _desktopStrongFocus);
-        UpdateOfferCarouselTimer();
-    }
-
-    private async Task<bool> ReadBooleanPreferenceAsync(string key, bool defaultValue)
-    {
-        var value = await _store.GetPreferenceAsync(key);
-        return value is null ? defaultValue : string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private async Task ApplyLibraryStartupPreferencesAsync(IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
-    {
-        async Task<string?> ReadPrefAsync(string key) =>
-            prefetchedPreferences is not null
-                ? prefetchedPreferences.GetValueOrDefault(key)
-                : await _store.GetPreferenceAsync(key);
-
-        if (prefetchedPreferences is not null)
-        {
-            var savedHomeStart = prefetchedPreferences.GetValueOrDefault("library.homeStart");
-            _libraryHomeStart = savedHomeStart is "recent" or "favorites" or "installed" or "all" ? savedHomeStart : "home";
-            var savedViewOnOpen = prefetchedPreferences.GetValueOrDefault("library.viewOnOpen");
-            _libraryViewOnOpen = savedViewOnOpen is "grid" or "list" ? savedViewOnOpen : "remember";
-            _rememberLibraryFilters = string.Equals(prefetchedPreferences.GetValueOrDefault("library.rememberFilters"), "true", StringComparison.OrdinalIgnoreCase);
-            _rememberLibrarySearch = string.Equals(prefetchedPreferences.GetValueOrDefault("library.rememberSearch"), "true", StringComparison.OrdinalIgnoreCase);
-        }
-
-        if (_libraryViewOnOpen == "grid") _viewModel.IsLibraryListView = false;
-        else if (_libraryViewOnOpen == "list") _viewModel.IsLibraryListView = true;
-        if (!_viewModel.IsLibraryHome) return;
-        var destination = _libraryHomeStart switch { "recent" => "recent", "favorites" => "favorites", "installed" => "installed", "all" => "all", _ => "all" };
-        _viewModel.SelectedFilter = destination;
-        _viewModel.IsLibraryHome = true;
-        if (_rememberLibraryFilters)
-        {
-            var savedFilter = await ReadPrefAsync("library.lastFilter");
-            if (!_viewModel.IsLibraryHome) return;
-            if (_viewModel.Filters.Any(option => option.Id == savedFilter)) _viewModel.SelectedFilter = savedFilter!;
-            var savedCollection = await ReadPrefAsync("library.lastCollection");
-            if (!_viewModel.IsLibraryHome) return;
-            if (_viewModel.CollectionFilters.Any(option => option.Id == savedCollection)) _viewModel.SelectedCollection = savedCollection!;
-        }
-        if (_rememberLibrarySearch)
-        {
-            var savedSearch = await ReadPrefAsync("library.lastSearch") ?? string.Empty;
-            if (!_viewModel.IsLibraryHome) return;
-            _viewModel.SearchText = savedSearch;
-        }
-    }
-
-    private async Task SaveLibraryStartupStateAsync()
-    {
-        if (_rememberLibraryFilters)
-        {
-            await _store.SetPreferenceAsync("library.lastFilter", _viewModel.SelectedFilter);
-            await _store.SetPreferenceAsync("library.lastCollection", _viewModel.SelectedCollection);
-        }
-        if (_rememberLibrarySearch) await _store.SetPreferenceAsync("library.lastSearch", _viewModel.SearchText);
-    }
-
-    private async Task SaveSettingPreferenceAsync(string key, string value)
-    {
-        try { await _store.SetPreferenceAsync(key, value, _exitCancellation.Token); }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch { _viewModel.SetStatusMessage("No se pudo guardar uno de los ajustes."); }
-    }
-
-    private async void CloseToTrayToggle_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings) return;
-        _closeToTrayOnWindowClose = CloseToTrayToggle.IsChecked == true;
-        await SaveSettingPreferenceAsync("startup.closeToTray", _closeToTrayOnWindowClose ? "true" : "false");
-    }
-
-    private async void SyncPauseToggle_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings) return;
-        _syncCoordinator.IsPaused = SyncPauseToggle.IsChecked == true;
-        await SaveSettingPreferenceAsync("sync.paused", _syncCoordinator.IsPaused ? "true" : "false");
-    }
-
-    private async void SyncNow_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            await _syncCoordinator.SyncNowAsync(_exitCancellation.Token);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo completar la sincronización: {0}", LocalizationService.Translate(error.Message)));
-        }
-    }
-
-    private void ManageConnections_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedPageIndex = 3;
-
-    private void OpenDownloads_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedPageIndex = 6;
-
-    private async void ChangeInstallRoot_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFolderDialog
-        {
-            Title = LocalizationService.Translate("Choose the default folder for managed installs.")
-        };
-        try
-        {
-            if (Directory.Exists(InstallFolderInput.Text)) dialog.InitialDirectory = InstallFolderInput.Text;
-            if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FolderName)) return;
-            var selectedPath = Path.GetFullPath(dialog.FolderName);
-            InstallFolderInput.Text = selectedPath;
-            await SaveSettingPreferenceAsync("downloads.installRoot", selectedPath);
-            await RefreshStorageInventoryAsync();
-        }
-        catch (Exception error)
-        {
-            DialogService.Show(this, error.Message, LocalizationService.Translate("Could not change folder"), AppDialogButtons.OK, AppDialogKind.Warning);
-        }
-    }
-
-    private async void ChangeMediaRoot_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFolderDialog
-        {
-            Title = MediaFolderDescription.Text
-        };
-        try
-        {
-            if (Directory.Exists(MediaFolderInput.Text)) dialog.InitialDirectory = MediaFolderInput.Text;
-            if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FolderName)) return;
-            await MediaStorageSettings.SetRootAsync(_store, dialog.FolderName, _exitCancellation.Token);
-            MediaFolderInput.Text = await MediaStorageSettings.GetRootAsync(_store, _exitCancellation.Token);
-            await RefreshMediaInventoryAsync();
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            DialogService.Show(this, error.Message, LocalizationService.Translate("Could not change folder"), AppDialogButtons.OK, AppDialogKind.Warning);
-        }
-    }
-
-    private async void CopyExistingMedia_Click(object sender, RoutedEventArgs e)
-    {
-        if (!DialogService.Confirm(this,
-            "Se copiarán los medios gestionados disponibles a la carpeta seleccionada y se actualizarán sus referencias. Los archivos anteriores permanecerán para recuperación y la copia puede ocupar espacio adicional. ¿Continuar?",
-            "Copiar medios existentes", "Copiar medios")) return;
-        CopyExistingMediaButton.IsEnabled = false; ChangeMediaRootButton.IsEnabled = false;
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
-        _mediaRelocationCancellation = cancellation;
-        CancelMediaCopyButton.Visibility = Visibility.Visible; CancelMediaCopyButton.IsEnabled = true;
-        MediaRelocationStatus.Visibility = Visibility.Visible;
-        MediaRelocationStatus.Text = LocalizationService.Translate("Copiando medios existentes…");
-        try
-        {
-            _viewModel.MediaJobs.CancelAllNetworkWork();
-            await using var lease = await EnterBackupMaintenanceAsync(cancellation.Token);
-            var result = await new MediaRelocationService(_store).CopyExistingAsync(cancellation.Token);
-            MediaRelocationStatus.Text = LocalizationService.Format("Copiados: {0} · Ya estaban en la carpeta: {1} · No disponibles: {2}",
-                result.Copied, result.AlreadyInFolder, result.Unavailable);
-            if (result.PreviousFolders.Count > 0)
-                MediaRelocationStatus.Text += Environment.NewLine + LocalizationService.Translate("Archivos anteriores conservados en:")
-                    + " " + string.Join("; ", result.PreviousFolders);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-        {
-            MediaRelocationStatus.Text = LocalizationService.Translate("Copia cancelada; se conservan las referencias anteriores.");
-        }
-        catch (Exception error)
-        {
-            MediaRelocationStatus.Text = LocalizationService.Translate("No se pudieron copiar los medios; las referencias anteriores se conservan.");
-            DialogService.Show(this, error.Message, LocalizationService.Translate("No se pudieron copiar los medios"), AppDialogButtons.OK, AppDialogKind.Warning);
-        }
-        finally
-        {
-            _mediaRelocationCancellation = null;
-            CancelMediaCopyButton.Visibility = Visibility.Collapsed;
-            CopyExistingMediaButton.IsEnabled = true; ChangeMediaRootButton.IsEnabled = true;
-        }
-    }
-
-    private void CancelMediaCopy_Click(object sender, RoutedEventArgs e)
-    {
-        CancelMediaCopyButton.IsEnabled = false;
-        _mediaRelocationCancellation?.Cancel();
-    }
-
-    private async Task RefreshStorageInventoryAsync()
-    {
-        _storageRefreshCancellation?.Cancel();
-        var refresh = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
-        _storageRefreshCancellation = refresh;
-        StorageScanProgress.Visibility = Visibility.Visible;
-        LoadingRotation.SetIsActive(StorageRefreshIcon, true);
-        StorageStatusText.Text = LocalizationService.Translate("Calculating installed game sizes…");
-        StorageStatusText.Visibility = Visibility.Visible;
-
-        try
-        {
-            var drives = await _storageInventoryService.ScanAsync(_store, InstallFolderInput.Text, refresh.Token);
-            if (!ReferenceEquals(_storageRefreshCancellation, refresh)) return;
-
-            StorageDrives.Clear();
-            foreach (var drive in drives) StorageDrives.Add(drive);
-            StorageDriveCombo.SelectedItem = drives.FirstOrDefault(drive => drive.IsDefault)
-                ?? drives.FirstOrDefault(drive => drive.Games.Count > 0)
-                ?? drives.FirstOrDefault();
-            StorageStatusText.Text = drives.Count == 0
-                ? LocalizationService.Translate("Unable to calculate storage for this drive.")
-                : string.Empty;
-            StorageStatusText.Visibility = drives.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
-        catch (OperationCanceledException) when (refresh.IsCancellationRequested) { }
-        catch (Exception)
-        {
-            if (!ReferenceEquals(_storageRefreshCancellation, refresh)) return;
-            StorageStatusText.Text = LocalizationService.Translate("Unable to calculate storage for this drive.");
-            StorageStatusText.Visibility = Visibility.Visible;
-        }
-        finally
-        {
-            if (ReferenceEquals(_storageRefreshCancellation, refresh))
-            {
-                _storageRefreshCancellation = null;
-                StorageScanProgress.Visibility = Visibility.Collapsed;
-                LoadingRotation.SetIsActive(StorageRefreshIcon, false);
-                if (string.IsNullOrEmpty(StorageStatusText.Text)) StorageStatusText.Visibility = Visibility.Collapsed;
-            }
-            refresh.Dispose();
-        }
-    }
-
-    private async void RefreshStorage_Click(object sender, RoutedEventArgs e) => await RefreshStorageInventoryAsync();
-
-    private async void GogContentLanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings || GogContentLanguageCombo.SelectedItem is not string language) return;
-        await SaveSettingPreferenceAsync("downloads.language", language);
-    }
-
-    private async void ConsoleStartupToggle_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings) return;
-        await SaveSettingPreferenceAsync("controller.startup", ConsoleStartupToggle.IsChecked == true ? "true" : "false");
-    }
-
-    private async void ControllerSettingsCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings || sender is not ComboBox comboBox
-            || comboBox.SelectedItem is not ComboBoxItem { Tag: not null } selected) return;
-        var key = comboBox.Name switch
-        {
-            nameof(ControllerLabelsCombo) => "controller.labels",
-            nameof(NavigationRepeatCombo) => ConsoleAccessibilitySettings.NavigationRepeatKey,
-            _ => null
-        };
-        if (key is not null) await SaveSettingPreferenceAsync(key, selected.Tag.ToString() ?? "");
-    }
-
-    private async void ConsoleAccessibilityCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings || sender is not ComboBox comboBox
-            || comboBox.SelectedItem is not ComboBoxItem { Tag: not null } selected) return;
-        var value = selected.Tag.ToString() ?? "";
-        var key = comboBox.Name switch
-        {
-            nameof(ConsoleTextScaleCombo) => ConsoleAccessibilitySettings.TextScaleKey,
-            nameof(ConsoleFocusStyleCombo) => ConsoleAccessibilitySettings.FocusStyleKey,
-            nameof(ConsoleFocusColorCombo) => ConsoleAccessibilitySettings.FocusColorKey,
-            _ => null
-        };
-        if (key is null) return;
-        _consoleAccessibilitySettings = comboBox.Name switch
-        {
-            nameof(ConsoleTextScaleCombo) when int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var scale)
-                => _consoleAccessibilitySettings with { TextScale = ConsoleAccessibilitySettings.ParseTextScale(scale.ToString(CultureInfo.InvariantCulture)) },
-            nameof(ConsoleFocusStyleCombo) => _consoleAccessibilitySettings with { FocusStyle = ConsoleAccessibilitySettings.ParseFocusStyle(value) },
-            nameof(ConsoleFocusColorCombo) => _consoleAccessibilitySettings with { FocusColor = ConsoleAccessibilitySettings.ParseFocusColor(value) },
-            _ => _consoleAccessibilitySettings
-        };
-        await SaveSettingPreferenceAsync(key, value);
-    }
-
-    private async void ConsoleAccessibilityToggle_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings || sender is not CheckBox checkBox) return;
-        var value = checkBox.IsChecked == true;
-        var key = checkBox.Name switch
-        {
-            nameof(ConsoleBoldTextToggle) => ConsoleAccessibilitySettings.BoldTextKey,
-            nameof(ConsoleHighContrastToggle) => ConsoleAccessibilitySettings.HighContrastKey,
-            nameof(ConsoleStrongFocusToggle) => ConsoleAccessibilitySettings.StrongFocusKey,
-            nameof(ConsoleFocusTransitionToggle) => ConsoleAccessibilitySettings.FocusTransitionKey,
-            nameof(ConsoleFocusCoverZoomToggle) => ConsoleAccessibilitySettings.FocusCoverZoomKey,
-            nameof(ConsoleAnimateBackgroundToggle) => ConsoleAccessibilitySettings.AnimateBackgroundKey,
-            nameof(ConsoleEntryAnimationToggle) => ConsoleAccessibilitySettings.EntryAnimationKey,
-            nameof(ConsoleReducedMotionToggle) => "controller.reducedMotion",
-            _ => null
-        };
-        if (key is null) return;
-        _consoleAccessibilitySettings = checkBox.Name switch
-        {
-            nameof(ConsoleBoldTextToggle) => _consoleAccessibilitySettings with { BoldText = value },
-            nameof(ConsoleHighContrastToggle) => _consoleAccessibilitySettings with { HighContrast = value },
-            nameof(ConsoleStrongFocusToggle) => _consoleAccessibilitySettings with { StrongFocus = value },
-            nameof(ConsoleFocusTransitionToggle) => _consoleAccessibilitySettings with { FocusTransition = value },
-            nameof(ConsoleFocusCoverZoomToggle) => _consoleAccessibilitySettings with { FocusCoverZoom = value },
-            nameof(ConsoleAnimateBackgroundToggle) => _consoleAccessibilitySettings with { AnimateBackground = value },
-            nameof(ConsoleEntryAnimationToggle) => _consoleAccessibilitySettings with { EntryAnimation = value },
-            _ => _consoleAccessibilitySettings
-        };
-        await SaveSettingPreferenceAsync(key, value ? "true" : "false");
-    }
-
-    private async void NotificationToggle_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded || _loadingSettings || sender is not CheckBox checkBox) return;
-        var key = checkBox.Name switch
-        {
-            nameof(NotifySessionSummaryToggle) => NotificationPreferences.SessionSummary,
-            nameof(NotifySoundToggle) => NotificationPreferences.Sound,
-            nameof(NotifyReconnectToggle) => "notifications.reconnect",
-            nameof(NotifyPriceAlertsToggle) => "notifications.priceAlerts",
-            nameof(NotifyDownloadsCompletedToggle) => "notifications.downloadCompleted",
-            nameof(NotifyDownloadsFailedToggle) => "notifications.downloadFailed",
-            _ => null
-        };
-        if (key is null) return;
-        await SaveSettingPreferenceAsync(key, checkBox.IsChecked == true ? "true" : "false");
-        if (key == NotificationPreferences.Sound) await _viewModel.RefreshNotificationPreferencesAsync(_exitCancellation.Token);
-    }
 
     private async Task ShowReconnectNotificationAsync(string provider)
     {
@@ -1414,28 +599,29 @@ public partial class MainWindow : Window
         _sessionsStopped = true;
     }
 
-    private async void Window_Activated(object? sender, EventArgs e)
-    {
-        UpdateOfferCarouselTimer();
-        if (StorefrontsTab.IsSelected)
+    private async void Window_Activated(object? sender, EventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(async () =>
         {
-            _storefrontView.ActivatePresentation();
-            _ = _storefrontView.EnsureInitialPageAsync();
-        }
-        // The loader already imported recent games and applied this profile's avatars and preferences.
-        if (_firstPreparedDesktopActivation)
-        {
-            _firstPreparedDesktopActivation = false;
-            return;
-        }
-        _ = RefreshNotificationSettingsIfProfileChangedAsync();
-        if (_viewModel.IsEpicConnected && !_exitCancellation.IsCancellationRequested)
-        {
-            var imported = await _viewModel.ImportEpicRecentGamesAsync(_exitCancellation.Token);
-            if (imported > 0) await _viewModel.RefreshAsync(_exitCancellation.Token);
-        }
-        if (_profileIconReady) await RefreshProfileAvatarsAsync();
-    }
+            UpdateOfferCarouselTimer();
+            if (StorefrontsTab.IsSelected)
+            {
+                _storefrontView.ActivatePresentation();
+                _ = _storefrontView.EnsureInitialPageAsync();
+            }
+            // The loader already imported recent games and applied this profile's avatars and preferences.
+            if (_firstPreparedDesktopActivation)
+            {
+                _firstPreparedDesktopActivation = false;
+                return;
+            }
+            _ = RefreshNotificationSettingsIfProfileChangedAsync();
+            if (_viewModel.IsEpicConnected && !_exitCancellation.IsCancellationRequested)
+            {
+                var imported = await _viewModel.ImportEpicRecentGamesAsync(_exitCancellation.Token);
+                if (imported > 0) await _viewModel.RefreshAsync(_exitCancellation.Token);
+            }
+            if (_profileIconReady) await RefreshProfileAvatarsAsync();
+        }, "WindowActivation", cancellationToken: _exitCancellation.Token);
 
     private async Task RefreshProfileAvatarsAsync()
     {
@@ -1444,10 +630,10 @@ public partial class MainWindow : Window
     }
 
     private async void OpenLocalProfiles_Click(object sender, RoutedEventArgs e) =>
-        await OpenLocalProfilesWindowAsync(editActiveProfile: false);
+        await AppDiagnosticsLog.RunSafelyAsync(() => OpenLocalProfilesWindowAsync(editActiveProfile: false), "Profiles", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
     private async void EditActiveProfile_Click(object sender, RoutedEventArgs e) =>
-        await OpenInlineProfileEditorAsync();
+        await AppDiagnosticsLog.RunSafelyAsync(OpenInlineProfileEditorAsync, "ProfileEditor", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
     private async Task OpenLocalProfilesWindowAsync(bool editActiveProfile)
     {
@@ -1831,197 +1017,6 @@ public partial class MainWindow : Window
             catch (Exception error) { DialogService.Show(this, error.Message, "No se pudo actualizar el inicio de Windows", AppDialogButtons.OK, AppDialogKind.Warning); }
     }
 
-    private async void ResetSettings_Click(object sender, RoutedEventArgs e)
-    {
-        var resetMessage = _savedLibraryPresentations.Count > 0
-            ? "¿Restaurar todos los ajustes? También se eliminarán las presentaciones de biblioteca guardadas."
-            : "¿Restaurar los ajustes predeterminados de la aplicación?";
-        if (!DialogService.Confirm(this, LocalizationService.Translate(resetMessage), "Restaurar ajustes", "Restaurar ajustes")) return;
-
-        try
-        {
-            await Task.Run(() => _settingsResetService.ResetAsync(_exitCancellation.Token), _exitCancellation.Token);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { return; }
-        catch (Exception error)
-        {
-            _viewModel.SetStatusMessage("No se restauraron los ajustes porque no se pudieron guardar de forma segura.");
-            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudieron restaurar los ajustes"), AppDialogButtons.OK, AppDialogKind.Warning);
-            return;
-        }
-
-        try { await _viewModel.MediaPolicy.ReloadAsync(_viewModel.MediaJobs, _exitCancellation.Token); }
-        catch (Exception error)
-        {
-            _viewModel.SetStatusMessage("Los ajustes multimedia no se pudieron volver a cargar.");
-            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.TranslateKey("MediaSettingsSaveError"),
-                AppDialogButtons.OK, AppDialogKind.Warning);
-            return;
-        }
-
-        _loadingSettings = true;
-        try
-        {
-            _viewModel.ApplyDefaultSettingsInMemory();
-            _libraryHomeStart = "home"; _libraryViewOnOpen = "remember"; _rememberLibraryFilters = _rememberLibrarySearch = false;
-            SelectComboItemByTag(LibraryHomeStartCombo, "home"); SelectComboItemByTag(LibraryViewOnOpenCombo, "remember");
-            LibraryRememberFiltersToggle.IsChecked = false; LibraryRememberSearchToggle.IsChecked = false;
-            SelectComboItemByTag(LibraryPresentationPresetCombo, "actual");
-            AppearancePaletteService.ApplyInMemory("charcoal", "neutral", false);
-            RefreshAppearancePalettePanel();
-            DesktopHighContrastToggle.IsChecked = false;
-            _desktopTextScale = 100; _desktopBoldText = _desktopStrongFocus = false;
-            SelectComboItemByTag(DesktopTextScaleCombo, "100");
-            DesktopBoldTextToggle.IsChecked = false; DesktopStrongFocusToggle.IsChecked = false;
-            ApplyDesktopAccessibility();
-            DesktopSidebarContentModeCombo.SelectedValue = "all";
-            SetDesktopSidebarContentMode("all");
-            SetDesktopSidebarCollapsed(false);
-            AutoSyncToggle.IsChecked = true; SyncIntervalCombo.SelectedItem = "4";
-            StartWithWindowsToggle.IsChecked = false; StartInTrayToggle.IsChecked = false;
-            CloseToTrayToggle.IsChecked = true; _closeToTrayOnWindowClose = true;
-            _syncCoordinator.IsPaused = false;
-            SyncPauseToggle.IsChecked = false;
-            ConsoleStartupToggle.IsChecked = false;
-            _consoleAccessibilitySettings = new ConsoleAccessibilitySettings();
-            SelectComboItemByTag(ControllerLabelsCombo, "automatic");
-            SelectComboItemByTag(NavigationRepeatCombo, "normal");
-            SelectComboItemByTag(ConsoleTextScaleCombo, "100");
-            SelectComboItemByTag(ConsoleFocusStyleCombo, "frame");
-            SelectComboItemByTag(ConsoleFocusColorCombo, "accent");
-            ConsoleBoldTextToggle.IsChecked = false;
-            ConsoleHighContrastToggle.IsChecked = false;
-            ConsoleStrongFocusToggle.IsChecked = false;
-            ConsoleFocusTransitionToggle.IsChecked = true;
-            ConsoleReducedMotionToggle.IsChecked = false;
-            ConsoleFocusCoverZoomToggle.IsChecked = true;
-            ConsoleAnimateBackgroundToggle.IsChecked = true;
-            ConsoleEntryAnimationToggle.IsChecked = true;
-            LaunchAudioReadinessToggle.IsChecked = true;
-            await LoadQuickWinSettingsAsync();
-            SetGameOverlaySettings(true, GameOverlayShortcut.Default);
-            NotifySessionSummaryToggle.IsChecked = true;
-            NotifySoundToggle.IsChecked = true;
-            NotifyReconnectToggle.IsChecked = true;
-            NotifyPriceAlertsToggle.IsChecked = true;
-            NotifyDownloadsCompletedToggle.IsChecked = true;
-            NotifyDownloadsFailedToggle.IsChecked = true;
-            await _viewModel.RefreshNotificationPreferencesAsync(_exitCancellation.Token);
-            InstallFolderInput.Text = Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
-            MediaFolderInput.Text = MediaStorageSettings.DefaultRoot(_store);
-            GogContentLanguageCombo.SelectedItem = DownloadContentLanguage.DefaultCode;
-            _savedLibraryPresentations.Clear();
-            SavedLibraryPresentationCombo.ItemsSource = null;
-        }
-        catch (Exception error)
-        {
-            _viewModel.SetStatusMessage("Los ajustes predeterminados se guardaron, pero la interfaz no pudo aplicarlos todos.");
-            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudieron aplicar todos los ajustes"), AppDialogButtons.OK, AppDialogKind.Warning);
-            return;
-        }
-        finally { _loadingSettings = false; }
-
-        var additionalErrors = new List<string>();
-        try { StartupRegistryService.SetEnabled(false, false); }
-        catch (Exception error)
-        {
-            additionalErrors.Add("No se pudo cambiar el inicio de Windows: " + error.Message);
-            _loadingSettings = true;
-            try
-            {
-                try { StartWithWindowsToggle.IsChecked = StartupRegistryService.IsEnabled(); }
-                catch { StartWithWindowsToggle.IsChecked = null; }
-            }
-            finally { _loadingSettings = false; }
-        }
-        try
-        {
-            await _viewModel.Downloads.SetQueuePausedAsync(false, _exitCancellation.Token, persistPreference: false);
-            await _viewModel.Downloads.SetMaxDownloadBytesPerSecondAsync(0, _exitCancellation.Token, persistPreference: false);
-        }
-        catch (Exception error) { additionalErrors.Add("No se pudo reanudar completamente la cola de descargas: " + error.Message); }
-        if (SettingsCategoryList.SelectedItem is ListBoxItem { Tag: "storage" })
-        {
-            try { await RefreshStorageInventoryAsync(); }
-            catch (Exception error) { additionalErrors.Add("No se pudo actualizar el inventario de almacenamiento: " + error.Message); }
-        }
-        else if (SettingsCategoryList.SelectedItem is ListBoxItem { Tag: "media" })
-        {
-            try { await RefreshMediaInventoryAsync(); }
-            catch (Exception error) { additionalErrors.Add("No se pudo actualizar el inventario multimedia: " + error.Message); }
-        }
-        _viewModel.SetStatusMessage(additionalErrors.Count == 0
-            ? "Se restauraron los ajustes predeterminados."
-            : "Se guardaron los ajustes predeterminados con excepciones en una operación externa.");
-        if (additionalErrors.Count > 0)
-            DialogService.Show(this, string.Join(Environment.NewLine, additionalErrors), LocalizationService.Translate("Ajustes restaurados parcialmente"), AppDialogButtons.OK, AppDialogKind.Warning);
-    }
-
-    private async void ExportBackup_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new SaveFileDialog { Filter = "LaunchLess backup (*.llbackup)|*.llbackup", DefaultExt = ".llbackup", AddExtension = true, FileName = $"LaunchLess-{DateTime.Now:yyyy-MM-dd}.llbackup" };
-        if (dialog.ShowDialog(this) != true) return;
-        try
-        {
-            await using var maintenance = await EnterBackupMaintenanceAsync(_exitCancellation.Token);
-            await Task.Run(() => _backupService.ExportAsync(dialog.FileName, _exitCancellation.Token), _exitCancellation.Token);
-            _viewModel.SetStatusMessage("Copia de seguridad exportada. Incluye juegos, sesiones, logros, preferencias e imágenes personalizadas manuales; las cuentas deben volver a conectarse al restaurarla.");
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error) { DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo exportar la copia"), AppDialogButtons.OK, AppDialogKind.Warning); }
-    }
-
-    private async void ImportBackup_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFileDialog { Filter = "LaunchLess backup (*.llbackup)|*.llbackup", CheckFileExists = true, Multiselect = false };
-        if (dialog.ShowDialog(this) != true) return;
-        try
-        {
-            var preview = await Task.Run(() => _backupService.InspectAsync(dialog.FileName, _exitCancellation.Token), _exitCancellation.Token);
-            if (_exitCancellation.IsCancellationRequested) return;
-            var details = LocalizationService.Format("Copia {0} · {1}\n{2} juegos · {3} copias · {4} sesiones · {5} logros · esquema {6}.\n\nElige si quieres reemplazar la biblioteca actual o combinarla con esta copia.",
-                preview.ApplicationVersion, preview.CreatedAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture),
-                preview.Games.ToString("N0", CultureInfo.CurrentCulture), preview.Copies.ToString("N0", CultureInfo.CurrentCulture),
-                preview.Sessions.ToString("N0", CultureInfo.CurrentCulture), preview.Achievements.ToString("N0", CultureInfo.CurrentCulture), preview.SchemaVersion);
-            var choice = DialogService.Show(this, details, LocalizationService.Translate("Restaurar copia de seguridad"), AppDialogButtons.ReplaceMergeCancel, AppDialogKind.Question);
-            if (choice is not (AppDialogResult.Replace or AppDialogResult.Merge)) return;
-            if (choice == AppDialogResult.Merge)
-            {
-                var merge = await Task.Run(() => _backupService.InspectMergeAsync(dialog.FileName, _exitCancellation.Token), _exitCancellation.Token);
-                if (_exitCancellation.IsCancellationRequested) return;
-                if (merge.GroupingConflicts > 0)
-                {
-                    DialogService.Show(this, LocalizationService.Format("La copia contiene {0} juego(s) cuyas copias corresponden a varios grupos de esta biblioteca. No se han cambiado datos; separa o agrupa esas copias y vuelve a revisar el respaldo.", merge.GroupingConflicts), LocalizationService.Translate("Hay grupos incompatibles"), AppDialogButtons.OK, AppDialogKind.Warning);
-                    return;
-                }
-                var conflictExamples = merge.ExampleTitleConflicts.Count == 0 ? "" : "\n\n" + LocalizationService.Format("Títulos distintos:\n{0}", string.Join("\n", merge.ExampleTitleConflicts));
-                var mergeDetails = LocalizationService.Format("Juegos nuevos: {0} · coincidentes: {1}\nConflictos de título: {2} · de portada: {3}\nConflictos manuales de metadatos e imágenes: {4}\nSesiones nuevas: {5}\n\nSe conservarán títulos, portadas y grupos actuales en los juegos coincidentes. Se unirán etiquetas, colecciones y favoritos; las horas de tienda tomarán la observación más reciente.{6}\n\n¿Combinar esta copia?",
-                    merge.NewGames.ToString("N0", CultureInfo.CurrentCulture), merge.MatchingGames.ToString("N0", CultureInfo.CurrentCulture),
-                    merge.TitleConflicts.ToString("N0", CultureInfo.CurrentCulture), merge.CoverConflicts.ToString("N0", CultureInfo.CurrentCulture),
-                    merge.MetadataConflicts.ToString("N0", CultureInfo.CurrentCulture), merge.NewSessions.ToString("N0", CultureInfo.CurrentCulture), conflictExamples);
-                if (!DialogService.Confirm(this, mergeDetails, "Vista previa de la combinación", "Combinar")) return;
-            }
-            await _viewModel.StopDownloadsForLibraryMaintenanceAsync();
-            try
-            {
-                await using var maintenance = await EnterBackupMaintenanceAsync(_exitCancellation.Token);
-                if (choice == AppDialogResult.Replace)
-                {
-                    await Task.Run(() => _backupService.RestoreReplaceAsync(dialog.FileName, _exitCancellation.Token), _exitCancellation.Token);
-                    await _viewModel.InvalidateEpicSessionAfterLibraryReplaceAsync(CancellationToken.None);
-                }
-                else await Task.Run(() => _backupService.RestoreMergeAsync(dialog.FileName, _exitCancellation.Token), _exitCancellation.Token);
-                await _viewModel.LoadAsync();
-                await LoadSettingsControlsAsync();
-                _viewModel.SetStatusMessage(choice == AppDialogResult.Replace
-                    ? "Biblioteca restaurada. Las cuentas están desconectadas; vuelve a conectarlas y verifica las rutas instaladas. Se creó una copia automática anterior a la restauración."
-                    : "Biblioteca combinada. Se conservaron tus cuentas y agrupaciones actuales; se creó una copia automática anterior al cambio.");
-            }
-            finally { await _viewModel.RestartDownloadsAfterLibraryMaintenanceAsync(CancellationToken.None); }
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error) { DialogService.Show(this, error.Message, "No se pudo restaurar la copia", AppDialogButtons.OK, AppDialogKind.Warning); }
-    }
 
     private void OpenRepository_Click(object sender, RoutedEventArgs e) =>
         Process.Start(new ProcessStartInfo(RepositoryUrl) { UseShellExecute = true });
@@ -2078,10 +1073,11 @@ public partial class MainWindow : Window
     internal static bool DesktopSidebarDragCollapses(bool startCollapsed, double pull) =>
         startCollapsed ? pull < DesktopSidebarDragThreshold : pull <= -DesktopSidebarDragThreshold;
 
-    private async void DesktopSidebarResize_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
-    {
-        if (_desktopSidebarCollapsed != _desktopSidebarDragStartCollapsed) await SaveDesktopSidebarCollapsedAsync(_desktopSidebarCollapsed);
-    }
+    private async void DesktopSidebarResize_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            if (_desktopSidebarCollapsed != _desktopSidebarDragStartCollapsed) await SaveDesktopSidebarCollapsedAsync(_desktopSidebarCollapsed);
+        }, "Sidebar", cancellationToken: _exitCancellation.Token);
 
     private async Task LoadDesktopSidebarStateAsync(
         CancellationToken cancellationToken,
@@ -2150,26 +1146,27 @@ public partial class MainWindow : Window
         DesktopSidebarCollapsedRecentPanel.Visibility = _desktopSidebarCollapsed ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private async void DesktopQuickLaunch_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (sender is not FrameworkElement { DataContext: Game game }) return;
-        var current = _viewModel.FindLibraryGame(game.Id);
-        var copy = current?.Copies
-            .OrderByDescending(candidate => candidate.IsInstalled)
-            .ThenByDescending(candidate => candidate.LastPlayedAtUtc)
-            .FirstOrDefault();
-        if (current is null || copy is null)
+    private async void DesktopQuickLaunch_Click(object sender, RoutedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(async () =>
         {
-            var message = LocalizationService.Translate("No available copy");
-            _viewModel.SetStatusMessage(message);
-            ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"), message);
-            return;
-        }
-        _viewModel.SelectedGame = current;
-        _viewModel.SelectedGameCopy = copy;
-        await _viewModel.LaunchGameCommand.ExecuteAsync();
-    }
+            e.Handled = true;
+            if (sender is not FrameworkElement { DataContext: Game game }) return;
+            var current = _viewModel.FindLibraryGame(game.Id);
+            var copy = current?.Copies
+                .OrderByDescending(candidate => candidate.IsInstalled)
+                .ThenByDescending(candidate => candidate.LastPlayedAtUtc)
+                .FirstOrDefault();
+            if (current is null || copy is null)
+            {
+                var message = LocalizationService.Translate("No available copy");
+                _viewModel.SetStatusMessage(message);
+                ShowClientOrActionWarning(LocalizationService.TranslateKey("ExternalClientLaunchUnavailableTitle"), message);
+                return;
+            }
+            _viewModel.SelectedGame = current;
+            _viewModel.SelectedGameCopy = copy;
+            await _viewModel.LaunchGameCommand.ExecuteAsync();
+        }, "QuickLaunch", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
     private void SearchLibrary_Executed(object sender, ExecutedRoutedEventArgs e)
     {
@@ -2243,45 +1240,48 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => UpdateLibraryGridColumns()));
     }
 
-    private async void AddGameRequested(object? sender, EventArgs e)
-    {
-        var dialog = new AddGameWindow(dataRoot: Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))) { Owner = this };
-        if (dialog.ShowDialog() != true || dialog.Draft is null)
+    private async void AddGameRequested(object? sender, EventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(async () =>
         {
-            return;
-        }
+            var dialog = new AddGameWindow(dataRoot: Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))) { Owner = this };
+            if (dialog.ShowDialog() != true || dialog.Draft is null)
+            {
+                return;
+            }
 
-        await SaveFromDialogAsync(dialog);
-    }
+            await SaveFromDialogAsync(dialog);
+        }, "AddGame", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
-    private async void EditGameRequested(object? sender, EventArgs e)
-    {
-        if (_viewModel.SelectedGame is null)
+    private async void EditGameRequested(object? sender, EventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(async () =>
         {
-            return;
-        }
+            if (_viewModel.SelectedGame is null)
+            {
+                return;
+            }
 
-        var credentials = new LaunchLess.Desktop.Services.Metadata.IgdbCredentialStore(_store);
-        using var provider = new LaunchLess.Desktop.Services.Metadata.IgdbMetadataProvider(credentials);
-        using var images = new LaunchLess.Desktop.Services.Metadata.MetadataImageStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
-        var metadata = new LaunchLess.Desktop.Services.Metadata.GameMetadataService(_store, provider, images, _libraryOperationGate, credentials, _exitCancellation.Token);
-        var editedId = _viewModel.SelectedGame.Id;
-        var dialog = new GameEditorWindow(_store, _viewModel.SelectedGame, metadata, _libraryOperationGate, _viewModel.MediaJobs) { Owner = this };
-        dialog.ShowDialog();
-        await _viewModel.RefreshAsync(preserveGallery: true);
-        if (dialog.OrganizeCopiesRequested)
+            var credentials = new LaunchLess.Desktop.Services.Metadata.IgdbCredentialStore(_store);
+            using var provider = new LaunchLess.Desktop.Services.Metadata.IgdbMetadataProvider(credentials);
+            using var images = new LaunchLess.Desktop.Services.Metadata.MetadataImageStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
+            var metadata = new LaunchLess.Desktop.Services.Metadata.GameMetadataService(_store, provider, images, _libraryOperationGate, credentials, _exitCancellation.Token);
+            var editedId = _viewModel.SelectedGame.Id;
+            var dialog = new GameEditorWindow(_store, _viewModel.SelectedGame, metadata, _libraryOperationGate, _viewModel.MediaJobs) { Owner = this };
+            dialog.ShowDialog();
+            await _viewModel.RefreshAsync(preserveGallery: true);
+            if (dialog.OrganizeCopiesRequested)
+            {
+                new GameGroupManagerWindow(_store, editedId, _libraryOperationGate) { Owner = this }.ShowDialog();
+                await _viewModel.ReloadDownloadQueueAsync(_exitCancellation.Token);
+                await _viewModel.RefreshAfterGroupChangeAsync();
+            }
+        }, "EditGame", _viewModel.SetStatusMessage, _exitCancellation.Token);
+
+    private async void DeleteGameRequested(object? sender, EventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(async () =>
         {
-            new GameGroupManagerWindow(_store, editedId, _libraryOperationGate) { Owner = this }.ShowDialog();
-            await _viewModel.ReloadDownloadQueueAsync(_exitCancellation.Token);
-            await _viewModel.RefreshAfterGroupChangeAsync();
-        }
-    }
-
-    private async void DeleteGameRequested(object? sender, EventArgs e)
-    {
-        if (_viewModel.SelectedGame is not { } game) return;
-        await DeleteUserAddedGameFromUiAsync(game.Id);
-    }
+            if (_viewModel.SelectedGame is not { } game) return;
+            await DeleteUserAddedGameFromUiAsync(game.Id);
+        }, "DeleteGame", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
     private async void CreateSidebarCategory_Click(object sender, RoutedEventArgs e)
     {
@@ -2350,378 +1350,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void SyncSteam_Click(object sender, RoutedEventArgs e)
-    {
-        if (_viewModel.IsLoading || _viewModel.IsEpicBusy)
-        {
-            return;
-        }
-
-        var keyBox = FindDescendant<PasswordBox>(ConnectionsScroll);
-        var card = _viewModel.ConnectionCards.First(item => item.Provider == "Steam");
-        card.IsBusy = true;
-        card.HasOperationError = false;
-        card.OperationStatus = LocalizationService.Translate("Syncing the Steam library.");
-        try
-        {
-            await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
-            var imported = await _viewModel.SyncSteamLibraryAsync(keyBox?.Password ?? "", _viewModel.SteamProfileId.Trim(), _exitCancellation.Token,
-                message => UpdateConnectionProgress(card, message));
-            if (keyBox is not null) keyBox.Clear();
-            if (_viewModel.IsSteamConnected) await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", imported);
-            card.OperationStatus = LocalizationService.Translate("Syncing Steam achievements…");
-            var achievements = await _viewModel.SyncAchievementsInBackgroundAsync("Steam", true, _exitCancellation.Token);
-            await _syncCoordinator.RecordManualSyncSuccessAsync("achievements-weekly", "Steam", achievements,
-                TimeSpan.FromDays(7), _exitCancellation.Token);
-            card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games. Achievements updated for {1} games.", imported, achievements);
-            await _viewModel.RefreshConnectionCardsAsync(_exitCancellation.Token);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception exception)
-        {
-            card.OperationStatus = LocalizationService.Translate(exception.Message);
-            card.HasOperationError = true;
-            await _viewModel.RefreshConnectionCardsAsync(CancellationToken.None);
-        }
-        finally
-        {
-            card.IsBusy = false;
-        }
-    }
-
-    private void RemoveImportedGames_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: string provider })
-        {
-            var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
-            if (card.CanRunAction) card.ConfirmRemoval = true;
-        }
-    }
-
-    private void CancelRemoveImportedGames_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: string provider })
-            _viewModel.ConnectionCards.First(item => item.Provider == provider).ConfirmRemoval = false;
-    }
-
-    private async void ConfirmRemoveImportedGames_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { Tag: string provider }) return;
-        var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
-        if (!card.CanRunAction) return;
-        card.ConfirmRemoval = false;
-        card.IsBusy = true;
-        card.HasOperationError = false;
-        try
-        {
-            await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
-            card.OperationStatus = LocalizationService.Format("Removing imported games… {0}%", 0);
-            var progress = new Progress<int>(value => card.OperationStatus = LocalizationService.Format("Removing imported games… {0}%", value));
-            var count = await Task.Run(() => _store.RetireImportedProviderCopiesAsync(provider, _exitCancellation.Token, progress));
-            await _viewModel.RefreshAsync(_exitCancellation.Token);
-            await _viewModel.RefreshConnectionCardsAsync(_exitCancellation.Token);
-            card.OperationStatus = LocalizationService.Format("Removed {0} imported games from the library.", count);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error) { card.OperationStatus = LocalizationService.Translate(error.Message); card.HasOperationError = true; }
-        finally { card.IsBusy = false; }
-    }
-
-    private async void ConnectionPrimaryAction_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { Tag: string provider }) return;
-        var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
-        if (!card.CanRunAction) return;
-        card.IsBusy = true;
-        card.HasOperationError = false;
-        card.OperationStatus = LocalizationService.Translate(card.HasAccountLibraryCapability ? "Connecting…" : "Opening official client…");
-        try
-        {
-            if (!card.HasAccountLibraryCapability && card.CanOpenClient)
-            {
-                await OpenOfficialStoreClientAsync(provider);
-                card.OperationStatus = LocalizationService.Format("Opened the official {0} client. Scan installed games from Library.", card.Name);
-            }
-            else if (provider == "Steam" && card.IsConnected)
-            {
-                await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
-                var count = await _viewModel.SyncSteamInBackgroundAsync(_exitCancellation.Token,
-                    message => UpdateConnectionProgress(card, message), restoreRemoved: true);
-                await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", count, _exitCancellation.Token);
-                card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", count);
-            }
-            else if (provider == "Epic" && card.IsConnected)
-            {
-                await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
-                var epicCount = await _viewModel.SyncEpicAsync(_exitCancellation.Token, connectionProgress: message => UpdateConnectionProgress(card, message), restoreRemoved: true);
-                if (epicCount is { } count)
-                {
-                    await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", count, _exitCancellation.Token);
-                }
-                if (epicCount is { } successfulCount && !_viewModel.EpicLastOperationFailed)
-                    card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", successfulCount);
-                else
-                {
-                    card.OperationStatus = _viewModel.EpicStatus;
-                    card.HasOperationError = _viewModel.EpicLastOperationFailed;
-                }
-            }
-            else if (Services.AccountLibraries.StoreAccountLibraryReader.Supports(provider) && card.IsConnected)
-            {
-                await using var attempt = _storeAuthenticationCoordinator.TryBegin(provider, _exitCancellation.Token)
-                    ?? throw new InvalidOperationException("Ya hay una conexión de esta tienda en curso.");
-                await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(attempt.Token);
-                var dialog = new StoreAccountWindow(provider, autoImport: true) { Owner = this };
-                dialog.ProgressChanged += message => UpdateConnectionProgress(card, message);
-                if (dialog.ShowDialog() == true && dialog.Result is { } snapshot)
-                {
-                    await _viewModel.ImportAccountLibraryAsync(snapshot, attempt.Token, throwOnFailure: true);
-                    await _syncCoordinator.RecordManualLibrarySuccessAsync(provider, snapshot.Games.Count, attempt.Token);
-                    card.OperationStatus = LocalizationService.Translate("Library synchronized.");
-                }
-                else if (dialog.RequiresReauthentication)
-                {
-                    await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, _exitCancellation.Token);
-                    card.OperationStatus = ReconnectMessage(card);
-                    card.HasOperationError = true;
-                }
-                else card.OperationStatus = LocalizationService.Translate("Sync cancelled.");
-            }
-            else if (provider == "Amazon" && card.IsConnected)
-            {
-                await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
-                card.OperationStatus = LocalizationService.Translate("Sincronizando la biblioteca de Amazon…");
-                var count = await _viewModel.SyncAmazonLibraryAsync(_exitCancellation.Token);
-                card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", count);
-            }
-            else
-            {
-                var connected = await ConnectProviderAsync(provider, progress: message => UpdateConnectionProgress(card, message));
-                if (!connected && _viewModel.AccountLibraryNeedsReconnect(provider))
-                {
-                    card.OperationStatus = ReconnectMessage(card);
-                    card.HasOperationError = true;
-                }
-                else if (!card.HasOperationError)
-                    card.OperationStatus = LocalizationService.Translate(connected ? "Connection completed." : "Connection cancelled.");
-            }
-            await _viewModel.RefreshConnectionCardsAsync(_exitCancellation.Token);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            card.OperationStatus = LocalizationService.Translate(error.Message);
-            card.HasOperationError = true;
-            await _viewModel.RefreshConnectionCardsAsync(CancellationToken.None);
-        }
-        finally { card.IsBusy = false; }
-    }
-
-    private static string ReconnectMessage(ConnectionCardViewModel card) => card.Provider == "GOG"
-        ? LocalizationService.Translate("Reconnect to GOG to update this library.")
-        : LocalizationService.Format("Reconnect to {0} to update this library.", card.Name);
-
-    private void UpdateConnectionProgress(ConnectionCardViewModel card, string status)
-    {
-        if (!Services.AccountLibraries.StoreAccountLibraryReader.Supports(card.Provider))
-        {
-            card.OperationStatus = status;
-            card.HasOperationError = false;
-            return;
-        }
-        if (status.StartsWith("ImportProgress:", StringComparison.Ordinal)
-            && int.TryParse(status.AsSpan("ImportProgress:".Length), out var progress))
-            card.OperationStatus = card.Provider == "GOG"
-                ? LocalizationService.Format("Importing the GOG library… {0}%", Math.Clamp(progress, 0, 100))
-                : LocalizationService.Format("Importing the {0} library… {1}%", card.Name, Math.Clamp(progress, 0, 100));
-        else if (status.StartsWith("ImportRejected:AuthenticationRequired|", StringComparison.Ordinal)
-            || status == "ReauthenticationRequired")
-        {
-            if (card.Provider == "GOG") _viewModel.MarkGogReconnectRequired();
-            card.OperationStatus = ReconnectMessage(card);
-            card.HasOperationError = true;
-        }
-        else if (status.StartsWith("ImportRejected:", StringComparison.Ordinal) || status.StartsWith("ImportFailed|", StringComparison.Ordinal))
-        {
-            var separator = status.IndexOf('|');
-            card.OperationStatus = separator >= 0 ? LocalizationService.Translate(status[(separator + 1)..]) : LocalizationService.Translate("La tienda no devolvió una biblioteca válida. Comprueba la sesión y vuelve a intentar; los juegos guardados se conservan.");
-            card.HasOperationError = true;
-        }
-        else if (status is "ImportStarted" or "BrowserReady")
-        {
-        card.OperationStatus = LocalizationService.Translate("Connecting…");
-            card.HasOperationError = false;
-        }
-        else if (status == "LibraryRead")
-        {
-            card.OperationStatus = LocalizationService.Translate("Library synchronized.");
-            card.HasOperationError = false;
-        }
-        else if (status.StartsWith("ImportProgress:", StringComparison.Ordinal)) card.HasOperationError = false;
-    }
-
-    private async void ConnectionDisconnect_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { Tag: string provider }) return;
-        var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
-        if (card.IsBusy) return;
-        card.IsBusy = true;
-        card.HasOperationError = false;
-        try
-        {
-            await DisconnectStorefrontAccountAsync(provider);
-            card.OperationStatus = LocalizationService.Format("Disconnected from {0}. Your imported games are kept.", provider);
-            await _viewModel.RefreshConnectionCardsAsync(_exitCancellation.Token);
-        }
-        catch (Exception error) { card.OperationStatus = LocalizationService.Translate(error.Message); card.HasOperationError = true; }
-        finally { card.IsBusy = false; }
-    }
-
-    private async void ConnectGogDownloads_Click(object sender, RoutedEventArgs e) => await ConnectGogDownloadsInteractivelyAsync();
-
-    private async void ChangeConnectionAccount_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { Tag: string provider }) return;
-        var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
-        if (card.IsBusy) return;
-        card.IsBusy = true;
-        card.HasOperationError = false;
-        card.OperationStatus = LocalizationService.Translate("Connecting…");
-        try
-        {
-            var changed = await ConnectProviderAsync(provider, changeAccount: true,
-                progress: message => UpdateConnectionProgress(card, message));
-            if (!changed && _viewModel.AccountLibraryNeedsReconnect(provider))
-            {
-                card.OperationStatus = ReconnectMessage(card);
-                card.HasOperationError = true;
-            }
-            else if (!card.HasOperationError)
-                card.OperationStatus = LocalizationService.Translate(changed ? "Connection completed." : "Connection cancelled.");
-            await _viewModel.RefreshConnectionCardsAsync(_exitCancellation.Token);
-        }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error)
-        {
-            card.OperationStatus = LocalizationService.Translate(error.Message);
-            card.HasOperationError = true;
-            await _viewModel.RefreshConnectionCardsAsync(CancellationToken.None);
-        }
-        finally { card.IsBusy = false; }
-    }
-
-    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); index++)
-        {
-            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, index);
-            if (child is T found) return found;
-            if (FindDescendant<T>(child) is { } nested) return nested;
-        }
-        return null;
-    }
-
-    private void ConnectionsScroll_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        UpdateConnectionCardLayout();
-    }
-
-    private void ConnectionsScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
-    {
-        if (ReferenceEquals(e.OriginalSource, ConnectionsScroll) && e.ViewportWidthChange != 0)
-            UpdateConnectionCardLayout();
-    }
-
-    private void UpdateConnectionCardLayout()
-    {
-        var viewportWidth = ConnectionsScroll.ViewportWidth > 0
-            ? ConnectionsScroll.ViewportWidth
-            : ConnectionsScroll.ActualWidth;
-        if (double.IsNaN(viewportWidth) || double.IsInfinity(viewportWidth) || viewportWidth <= 0) return;
-
-        var available = Math.Min(MaxConnectionContentWidth, viewportWidth);
-        var columns = available >= TwoColumnConnectionBreakpoint ? 2 : 1;
-        var cardMargin = (Thickness)FindResource("ConnectionCardMargin");
-        var horizontalMargins = cardMargin.Left + cardMargin.Right;
-        var cardWidth = (available - horizontalMargins * columns) / columns;
-        _viewModel.ConnectionToolColumns = columns;
-        _viewModel.ConnectionCardWidth = Math.Max(260, cardWidth);
-    }
-
-    private async void DisconnectSteam_Click(object sender, RoutedEventArgs e)
-    {
-        try { await DisconnectStorefrontAccountAsync("Steam"); }
-        catch { _viewModel.SetStatusMessage("No se pudo desconectar Steam. Vuelve a intentarlo."); }
-    }
-
-    private async void ScanInstalledStores_Click(object sender, RoutedEventArgs e)
-    {
-        if (_viewModel.IsLoading || _viewModel.IsEpicBusy || _viewModel.IsInstalledScanBusy)
-        {
-            return;
-        }
-
-        await _viewModel.ScanInstalledStoreGamesAsync();
-    }
-
-    private void OpenSteamKeyPage_Click(object sender, RequestNavigateEventArgs e)
-    {
-        Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
-        e.Handled = true;
-    }
-
-    private async void ConnectEpic_Click(object sender, RoutedEventArgs e)
-    {
-        try { await ConnectProviderAsync("Epic"); }
-        catch { _viewModel.SetStatusMessage("No se pudo abrir el acceso de Epic. Vuelve a intentarlo."); }
-    }
-
-    private async void ConnectSteamWeb_Click(object sender, RoutedEventArgs e)
-    {
-        try { await ConnectProviderAsync("Steam"); }
-        catch { _viewModel.SetStatusMessage("No se pudo abrir el acceso de Steam. Vuelve a intentarlo."); }
-    }
-    private async void ConnectAccountStore_Click(object sender, RoutedEventArgs e)
-    {
-        try { if (sender is System.Windows.Controls.Button { Tag: string provider }) await ConnectProviderAsync(provider); }
-        catch { _viewModel.SetStatusMessage("No se pudo abrir el acceso de la tienda. Vuelve a intentarlo."); }
-    }
-
-    private async void SyncEpic_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
-            if (await _viewModel.SyncEpicAsync(_exitCancellation.Token) is { } imported) await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", imported);
-        }
-        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo sincronizar Epic: {0}", LocalizationService.Translate(error.Message))); }
-    }
-    private void CancelEpic_Click(object sender, RoutedEventArgs e) => _viewModel.CancelEpicSync();
-    private void CancelAchievementQueue_Click(object sender, RoutedEventArgs e) => _viewModel.CancelAchievementQueue();
-
-    private async void ConnectRetroAchievements_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            if (await _viewModel.ConnectRetroAchievementsAsync(RetroAchievementsUserNameInput.Text, RetroAchievementsApiKeyInput.Password))
-            {
-                RetroAchievementsApiKeyInput.Clear();
-                RetroAchievementsUserNameInput.Text = _viewModel.RetroAchievementsUserName;
-            }
-        }
-        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
-    }
-    private void OpenRetroAchievementsKeyPage_Click(object sender, RequestNavigateEventArgs e)
-    {
-        try { Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true })?.Dispose(); }
-        catch { _viewModel.SetStatusMessage("No se pudo abrir el panel de claves de RetroAchievements. Abre retroachievements.org e inicia sesión."); }
-        e.Handled = true;
-    }
-    private async void DisconnectEpic_Click(object sender, RoutedEventArgs e)
-    {
-        try { await DisconnectStorefrontAccountAsync("Epic"); }
-        catch { _viewModel.SetStatusMessage("No se pudo desconectar Epic. Vuelve a intentarlo."); }
-    }
 
     private static void ApplyCoverSize(string size)
     {

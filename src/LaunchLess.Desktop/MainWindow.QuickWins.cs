@@ -17,7 +17,7 @@ public partial class MainWindow
     private bool _desktopNotesDirty;
     private bool _savingQuickWinSettings;
     private bool _checkingForUpdates;
-    private AppReleaseInfo? _pendingUpdateRelease;
+    private (string CurrentVersion, AppReleaseInfo Release)? _pendingUpdate;
 
     private void InitializeQuickWinHandlers()
     {
@@ -227,7 +227,7 @@ public partial class MainWindow
                 new ExternalClientAutoCloseSettings(enabled, delay, onlyIfStarted, stores),
                 _exitCancellation.Token);
         }
-        catch { }
+        catch (Exception error) { AppDiagnosticsLog.Warning("AutoClose", "Failed to save auto-close settings", error); }
     }
 
     // ---- In-app auto-updater ----
@@ -242,11 +242,44 @@ public partial class MainWindow
                 UpdateCheckOnStartupToggle.IsChecked == true ? "true" : "false",
                 _exitCancellation.Token);
         }
-        catch { }
+        catch (Exception error) { AppDiagnosticsLog.Warning("Updater", "Failed to save startup update preference", error); }
     }
 
     private async void CheckUpdatesNow_Click(object sender, RoutedEventArgs e) =>
         await RunUpdateCheckAsync(silent: false);
+
+    private void InstallPendingUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingUpdate is { } pending)
+            ShowAppUpdateDialog(pending.CurrentVersion, pending.Release);
+    }
+
+    private void ExportDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = LocalizationService.TranslateKey("DiagnosticsExportTitle"),
+            Filter = "Diagnostic report (*.log)|*.log|Text files (*.txt)|*.txt",
+            DefaultExt = ".log",
+            AddExtension = true,
+            FileName = $"LaunchLess-diagnostics-{DateTime.Now:yyyy-MM-dd-HHmm}.log"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            var report = AppDiagnosticsLog.ExportReport(_viewModel.ApplicationVersion, _store.AppDataRoot);
+            System.IO.File.WriteAllText(dialog.FileName, report, System.Text.Encoding.UTF8);
+            var message = LocalizationService.TranslateKey("DiagnosticsExportSuccess");
+            _viewModel.SetStatusMessage(message);
+            ShowAppNotice(LocalizationService.TranslateKey("DiagnosticsExportTitle"), message, System.Windows.Forms.ToolTipIcon.Info, 4000);
+        }
+        catch (Exception error)
+        {
+            AppDiagnosticsLog.Error("Diagnostics", "Failed to export diagnostic report", error);
+            DialogService.Show(this, LocalizationService.Translate(error.Message),
+                LocalizationService.TranslateKey("DiagnosticsExportFailed"), AppDialogButtons.OK, AppDialogKind.Warning);
+        }
+    }
 
     private async Task CheckUpdatesOnStartupIfEnabledAsync()
     {
@@ -259,7 +292,7 @@ public partial class MainWindow
             await RunUpdateCheckAsync(silent: true);
         }
         catch (OperationCanceledException) { }
-        catch { }
+        catch (Exception error) { AppDiagnosticsLog.Warning("Updater", "Startup update check failed", error); }
     }
 
     private async Task RunUpdateCheckAsync(bool silent)
@@ -277,7 +310,12 @@ public partial class MainWindow
             var result = await _viewModel.AppUpdater.CheckForUpdatesAsync(ct: _exitCancellation.Token);
             if (result.UpdateAvailable && result.LatestRelease is { } release)
             {
-                _pendingUpdateRelease = release;
+                _pendingUpdate = (result.CurrentVersion, release);
+                if (InstallPendingUpdateButton is not null)
+                {
+                    InstallPendingUpdateButton.Content = LocalizationService.FormatKey("AppUpdateInstallAvailable", release.Version);
+                    InstallPendingUpdateButton.Visibility = Visibility.Visible;
+                }
                 if (AppUpdateStatusText is not null)
                 {
                     AppUpdateStatusText.Text = LocalizationService.FormatKey("AppUpdateAvailableHeading", release.Version);
@@ -285,11 +323,17 @@ public partial class MainWindow
                 }
                 if (silent)
                 {
+                    var currentVersion = result.CurrentVersion;
                     _viewModel.Notifications.Enqueue(new InAppNotification(
                         "app-update-" + release.Version,
                         InAppNotificationKind.Notice,
                         LocalizationService.TranslateKey("AppUpdateNoticeTitle"),
-                        LocalizationService.FormatKey("AppUpdateNoticeBody", release.Version)), DateTimeOffset.UtcNow);
+                        LocalizationService.FormatKey("AppUpdateNoticeBody", release.Version))
+                    {
+                        Hold = TimeSpan.FromSeconds(10),
+                        ActionHint = LocalizationService.TranslateKey("AppUpdateNoticeActionHint"),
+                        OnClick = () => Dispatcher.BeginInvoke(new Action(() => ShowAppUpdateDialog(currentVersion, release)))
+                    }, DateTimeOffset.UtcNow);
                 }
                 else
                 {
@@ -298,6 +342,8 @@ public partial class MainWindow
             }
             else if (!silent && AppUpdateStatusText is not null)
             {
+                _pendingUpdate = null;
+                if (InstallPendingUpdateButton is not null) InstallPendingUpdateButton.Visibility = Visibility.Collapsed;
                 AppUpdateStatusText.Text = LocalizationService.FormatKey("AppUpdateUpToDate", result.CurrentVersion);
                 AppUpdateStatusText.Visibility = Visibility.Visible;
             }
@@ -305,6 +351,7 @@ public partial class MainWindow
         catch (OperationCanceledException) { }
         catch (Exception error)
         {
+            AppDiagnosticsLog.Warning("Updater", "Update check failed", error);
             if (!silent && AppUpdateStatusText is not null)
             {
                 AppUpdateStatusText.Text = LocalizationService.FormatKey("AppUpdateCheckFailed", LocalizationService.Translate(error.Message));
@@ -323,7 +370,8 @@ public partial class MainWindow
         var dialog = new AppUpdateWindow(_viewModel.AppUpdater, currentVersion, release) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.InstallerLaunched)
         {
-            Application.Current.Shutdown();
+            _allowExit = true;
+            Close();
         }
     }
 }

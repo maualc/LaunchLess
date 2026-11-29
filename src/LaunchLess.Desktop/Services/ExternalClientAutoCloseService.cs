@@ -161,6 +161,7 @@ public sealed class ExternalClientAutoCloseService : IDisposable
     private readonly LibraryStore _store;
     private readonly GameLaunchService _launcher;
     private readonly ConcurrentDictionary<string, TrackedLaunch> _launches = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _startedByLaunchLessStores = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _pendingClosures = new(StringComparer.OrdinalIgnoreCase);
     private readonly CancellationTokenSource _shutdown = new();
     private bool _attached;
@@ -229,8 +230,20 @@ public sealed class ExternalClientAutoCloseService : IDisposable
         if (string.IsNullOrWhiteSpace(launchId) || copy.IsManagedInstallation) return;
         if (!ShutdownPlans.ContainsKey(copy.Store)) return;
         CancelPendingClosure(copy.Store);
-        var wasRunning = SafeIsClientRunning(copy.Store);
+        var wasRunning = RecordLaunchStoreOwnership(copy.Store);
         _launches[launchId] = new TrackedLaunch(copy.Store, wasRunning);
+    }
+
+    private bool RecordLaunchStoreOwnership(string store)
+    {
+        var isRunning = SafeIsClientRunning(store);
+        if (!isRunning)
+        {
+            _startedByLaunchLessStores[store] = 0;
+            return false;
+        }
+        // If LaunchLess already started this client for an overlapping or just-ended game, keep ownership.
+        return !_startedByLaunchLessStores.ContainsKey(store);
     }
 
     internal Task HandleLaunchChangedAsync(GameLaunchSnapshot snapshot) => ProcessLaunchChangedAsync(snapshot);
@@ -253,7 +266,7 @@ public sealed class ExternalClientAutoCloseService : IDisposable
                     if (store is not null)
                     {
                         CancelPendingClosure(store);
-                        _launches.TryAdd(snapshot.LaunchId, new TrackedLaunch(store, SafeIsClientRunning(store)));
+                        _launches.TryAdd(snapshot.LaunchId, new TrackedLaunch(store, RecordLaunchStoreOwnership(store)));
                     }
                 }
                 return;
@@ -261,7 +274,13 @@ public sealed class ExternalClientAutoCloseService : IDisposable
 
             if (!snapshot.IsTerminal) return;
             if (!_launches.TryRemove(snapshot.LaunchId, out var tracked)) return;
-            if (snapshot.State != GameLaunchState.Ended) return;
+            if (snapshot.State != GameLaunchState.Ended)
+            {
+                if (!_launches.Values.Any(active => active.Store.Equals(tracked.Store, StringComparison.OrdinalIgnoreCase))
+                    && !SafeIsClientRunning(tracked.Store))
+                    _startedByLaunchLessStores.TryRemove(tracked.Store, out _);
+                return;
+            }
 
             var settings = await LoadSettingsAsync(_shutdown.Token);
             if (!settings.Enabled || !settings.EnabledStores.Contains(tracked.Store)) return;
@@ -270,7 +289,7 @@ public sealed class ExternalClientAutoCloseService : IDisposable
             await ScheduleStoreCloseAsync(tracked.Store, settings.DelaySeconds);
         }
         catch (OperationCanceledException) { }
-        catch { }
+        catch (Exception error) { AppDiagnosticsLog.Warning("AutoClose", $"Launch state transition failed for {snapshot.LaunchId}", error); }
     }
 
     private async Task<string?> ResolveCopyStoreAsync(long gameId, long copyId, CancellationToken ct)
@@ -282,32 +301,49 @@ public sealed class ExternalClientAutoCloseService : IDisposable
             if (copy is null || copy.IsManagedInstallation || !ShutdownPlans.ContainsKey(copy.Store)) return null;
             return copy.Store;
         }
-        catch { return null; }
+        catch (Exception error)
+        {
+            AppDiagnosticsLog.Warning("AutoClose", $"Failed to resolve store copy {copyId} for game {gameId}", error);
+            return null;
+        }
     }
 
     private async Task ScheduleStoreCloseAsync(string store, int delaySeconds)
     {
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
+        var token = cts.Token;
         var previous = _pendingClosures.AddOrUpdate(store, cts, (_, existing) =>
         {
-            try { existing.Cancel(); existing.Dispose(); } catch { }
+            try { existing.Cancel(); } catch (ObjectDisposedException) { }
             return cts;
         });
-        if (!ReferenceEquals(previous, cts)) return;
+        if (!ReferenceEquals(previous, cts))
+        {
+            cts.Dispose();
+            return;
+        }
 
         try
         {
             if (delaySeconds > 0)
-                await DelayAsync(TimeSpan.FromSeconds(delaySeconds), cts.Token);
-            cts.Token.ThrowIfCancellationRequested();
+                await DelayAsync(TimeSpan.FromSeconds(delaySeconds), token);
+            token.ThrowIfCancellationRequested();
 
             // Do not close the client if another active LaunchLess game is still using this store.
             if (_launches.Values.Any(active => active.Store.Equals(store, StringComparison.OrdinalIgnoreCase)))
                 return;
 
-            if (!SafeIsClientRunning(store)) return;
-            if (await CloseStoreClientAsync(store, cts.Token))
+            if (!SafeIsClientRunning(store))
+            {
+                _startedByLaunchLessStores.TryRemove(store, out _);
+                return;
+            }
+            if (await CloseStoreClientAsync(store, token))
+            {
+                _startedByLaunchLessStores.TryRemove(store, out _);
+                AppDiagnosticsLog.Info("AutoClose", $"Closed store client {store}");
                 ClientClosed?.Invoke(store);
+            }
         }
         catch (OperationCanceledException) { }
         finally
@@ -321,7 +357,7 @@ public sealed class ExternalClientAutoCloseService : IDisposable
     {
         if (_pendingClosures.TryRemove(store, out var existing))
         {
-            try { existing.Cancel(); existing.Dispose(); } catch { }
+            try { existing.Cancel(); } catch (ObjectDisposedException) { }
         }
     }
 
@@ -529,9 +565,10 @@ public sealed class ExternalClientAutoCloseService : IDisposable
         _shutdown.Cancel();
         foreach (var pair in _pendingClosures)
         {
-            try { pair.Value.Cancel(); pair.Value.Dispose(); } catch { }
+            try { pair.Value.Cancel(); } catch (ObjectDisposedException) { }
         }
         _pendingClosures.Clear();
+        _startedByLaunchLessStores.Clear();
         _shutdown.Dispose();
     }
 }

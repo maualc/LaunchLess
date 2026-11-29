@@ -260,8 +260,10 @@ internal static partial class Program
     private static async Task RunAsync()
     {
         var failures = new List<string>();
+        var totalGroups = 0;
         async Task RunGroup(string name, Func<Task> action)
         {
+            totalGroups++;
             var before = _checks;
             try
             {
@@ -337,7 +339,7 @@ internal static partial class Program
         await RunGroup("media", RunMediaChecksAsync);
         await RunGroup("offers (en-US/es-ES)", () => RunInSpanishAndEnglishAsync(RunOfferChecksAsync));
         await RunGroup("resilience (en-US/es-ES)", () => RunInSpanishAndEnglishAsync(RunResilienceChecksAsync));
-        Console.WriteLine($"Resumen: {16 - failures.Count}/16 grupos correctos; {_checks} comprobaciones completadas.");
+        Console.WriteLine($"Resumen: {totalGroups - failures.Count}/{totalGroups} grupos correctos; {_checks} comprobaciones completadas.");
         if (failures.Count > 0)
             throw new InvalidOperationException("Grupos con error: " + string.Join(", ", failures) + ". Consulta el diagnóstico de cada grupo.");
     }

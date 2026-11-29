@@ -18,7 +18,8 @@ namespace LaunchLess.Desktop.Services.Achievements;
 public sealed class UbisoftAchievementProvider(
     Func<CancellationToken, Task<UbisoftWebSession?>> readSession,
     HttpClient http,
-    Func<UbisoftWebSession, CancellationToken, Task>? onSessionUpdated = null) : IAchievementProvider
+    Func<UbisoftWebSession, CancellationToken, Task>? onSessionUpdated = null,
+    Func<CancellationToken, Task>? onSessionInvalidated = null) : IAchievementProvider
 {
     internal const string ClientAppId = UbisoftAccountClient.DesktopClientApplication;
     internal const string SessionsUrl = UbisoftAccountClient.SessionsUrl;
@@ -72,14 +73,16 @@ public sealed class UbisoftAchievementProvider(
 
         for (var attempt = 0; attempt < 2; attempt++)
         {
-            var session = await GetActiveSessionAsync(forceRefresh: attempt > 0, ct);
             try
             {
+                var session = await GetActiveSessionAsync(forceRefresh: attempt > 0, ct);
                 return await ReadWithSessionAsync(copy, scopeId, session, ct);
             }
             catch (AchievementProviderException error) when (error.Kind == AchievementSyncFailureKind.Authentication && attempt == 0)
             {
                 _active = null;
+                if (onSessionInvalidated is not null)
+                    await onSessionInvalidated(ct);
             }
         }
         throw new AchievementProviderException(AchievementSyncFailureKind.Authentication, "La sesión de Ubisoft Connect ha caducado. Vuelve a conectar Ubisoft Connect.");

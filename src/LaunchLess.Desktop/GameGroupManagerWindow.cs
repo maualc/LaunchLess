@@ -154,19 +154,28 @@ public sealed class GameGroupManagerWindow : Window
         try
         {
             var selectedCollectionId = (_collections.SelectedItem as SidebarCollection)?.Id;
-            _games = (await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId))
-                .Concat(await _store.GetGamesAsync("", "hidden", LibraryStore.AllCollectionsId))
-                .GroupBy(game => game.Id).Select(group => group.First()).OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
-            _duplicateSuggestions = await _store.GetDuplicateSuggestionsAsync();
+            var ownerSelectedId = OwnerSelectedGameId();
+            var (games, duplicateSuggestions, collections) = await Task.Run(async () =>
+            {
+                var loadedGames = (await _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId))
+                    .OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase)
+                    .ToList();
+                var loadedSuggestions = await _store.GetDuplicateSuggestionsAsync();
+                var loadedCollections = await _store.GetSidebarCollectionsAsync();
+                return (loadedGames, loadedSuggestions, loadedCollections);
+            });
+            _games = games;
+            _duplicateSuggestions = duplicateSuggestions;
             _suggestions.ItemsSource = _duplicateSuggestions;
             foreach (var combo in new[] { _first, _second, _canonical, _splitGame, _manageGame }) combo.ItemsSource = _games;
             if (_games.Count > 0)
             {
-                _first.SelectedItem = _games.FirstOrDefault(game => game.Id == OwnerSelectedGameId()) ?? _games[0]; _second.SelectedItem = _games.FirstOrDefault(game => game.Id != ((Game)_first.SelectedItem).Id) ?? _games[0]; _canonical.SelectedItem = _first.SelectedItem;
-                _splitGame.SelectedItem = _games.FirstOrDefault(game => game.Id == OwnerSelectedGameId()) ?? _games[0];
-                _manageGame.SelectedItem = _games.FirstOrDefault(game => game.Id == OwnerSelectedGameId()) ?? _games[0];
+                _first.SelectedItem = _games.FirstOrDefault(game => game.Id == ownerSelectedId) ?? _games[0];
+                _second.SelectedItem = _games.FirstOrDefault(game => game.Id != ((Game)_first.SelectedItem).Id) ?? _games[0];
+                _canonical.SelectedItem = _first.SelectedItem;
+                _splitGame.SelectedItem = _games.FirstOrDefault(game => game.Id == ownerSelectedId) ?? _games[0];
+                _manageGame.SelectedItem = _games.FirstOrDefault(game => game.Id == ownerSelectedId) ?? _games[0];
             }
-            var collections = await _store.GetSidebarCollectionsAsync();
             _collections.ItemsSource = collections;
             _collections.SelectedItem = collections.FirstOrDefault(collection => collection.Id == selectedCollectionId);
             UpdateSplitCopies(); UpdateManagedCopies(); UpdateCollectionName(); UpdateSuggestionPreview();
@@ -214,7 +223,9 @@ public sealed class GameGroupManagerWindow : Window
             ? LocalizationService.Format("Restaurar «{0}» de {1}?", title, copy.DisplayLabel)
             : LocalizationService.Format("Retirar «{0}» de {1}?\n\nSe conservarán los archivos, las sesiones y el historial. La operación se bloqueará si hay una partida o un trabajo activo.", title, copy.DisplayLabel);
         if (!DialogService.Confirm(this, preview, "Confirmar cambio de copia", copy.IsRetired ? "Restaurar copia" : "Retirar copia")) return;
-        await ExecuteAsync(() => _store.SetGameCopyRetiredAsync(copy.Id, !copy.IsRetired));
+        var copyId = copy.Id;
+        var retire = !copy.IsRetired;
+        await ExecuteAsync(() => _store.SetGameCopyRetiredAsync(copyId, retire));
         _manageGame.SelectedItem = _games.FirstOrDefault(candidate => candidate.Id == copy.GameId);
         _manageCopies.SelectedItem = (_manageGame.SelectedItem as Game)?.Copies.FirstOrDefault(candidate => candidate.StableId == copy.StableId);
         UpdateCopyManagementAction();
@@ -225,7 +236,8 @@ public sealed class GameGroupManagerWindow : Window
     private async Task RenameCollectionAsync()
     {
         if (_collections.SelectedItem is not SidebarCollection collection) { DialogService.Show(this, LocalizationService.Translate("Selecciona una colección.")); return; }
-        await ExecuteAsync(() => _store.RenameCollectionAsync(collection.Id, _collectionName.Text));
+        var newName = _collectionName.Text;
+        await ExecuteAsync(() => _store.RenameCollectionAsync(collection.Id, newName));
     }
 
     private async Task DeleteCollectionAsync()
@@ -261,7 +273,9 @@ public sealed class GameGroupManagerWindow : Window
         var copies = _copies.SelectedItems.Cast<GameCopy>().ToArray();
         if (copies.Length == 0 || copies.Length >= game.Copies.Count) { DialogService.Show(this, LocalizationService.Translate("Elige al menos una copia y deja otra en el grupo original.")); return; }
         if (!DialogService.Confirm(this, LocalizationService.Format("Separar {0} copia(s) de «{1}» como «{2}»?", copies.Length, game.Title, _splitTitle.Text.Trim()), "Confirmar separación", "Separar")) return;
-        await ExecuteAsync(async () => await _store.SplitGameCopiesAsync(game.Id, copies.Select(copy => copy.Id).ToArray(), _splitTitle.Text));
+        var copyIds = copies.Select(copy => copy.Id).ToArray();
+        var splitTitle = _splitTitle.Text;
+        await ExecuteAsync(async () => await _store.SplitGameCopiesAsync(game.Id, copyIds, splitTitle));
     }
 
     private async Task ExecuteAsync(Func<Task> action)
@@ -270,14 +284,20 @@ public sealed class GameGroupManagerWindow : Window
         {
             if (_operationGate is null)
             {
-                await action();
-                await CollectMetadataImagesAsync();
+                await Task.Run(async () =>
+                {
+                    await action();
+                    await CollectMetadataImagesAsync();
+                });
             }
             else
             {
                 await using var lease = await _operationGate.EnterAsync();
-                await action();
-                await CollectMetadataImagesAsync();
+                await Task.Run(async () =>
+                {
+                    await action();
+                    await CollectMetadataImagesAsync();
+                });
             }
             await ReloadAsync();
         }

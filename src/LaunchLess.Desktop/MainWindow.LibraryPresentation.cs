@@ -552,10 +552,9 @@ public partial class MainWindow
         try
         {
             if (pending.Store == "Epic")
-                await _store.ReconcileEpicInstallationsAsync(await Task.Run(() => new Services.Epic.EpicInstalledGameScanner().Scan(), _exitCancellation.Token), _exitCancellation.Token);
+                await Task.Run(async () => await _store.ReconcileEpicInstallationsAsync(new Services.Epic.EpicInstalledGameScanner().Scan(), _exitCancellation.Token), _exitCancellation.Token);
             await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
-            var games = (await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, _exitCancellation.Token))
-                .Concat(await _store.GetGamesAsync("", "hidden", LibraryStore.AllCollectionsId, _exitCancellation.Token));
+            var games = await Task.Run(() => _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId, _exitCancellation.Token), _exitCancellation.Token);
             var copy = games.SelectMany(game => game.Copies).FirstOrDefault(copy => copy.Id == pending.Id);
             if (copy is { IsInstalled: false }) { _pendingUninstall = null; _viewModel.SetStatusMessage("La copia ya no está instalada. Se conserva su historial."); }
             else _viewModel.SetStatusMessage("La copia sigue instalada; la desinstalación puede estar pendiente o haberse cancelado.");

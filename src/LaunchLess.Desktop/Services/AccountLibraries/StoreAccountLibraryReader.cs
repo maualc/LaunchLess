@@ -493,7 +493,7 @@ public static class StoreAccountLibraryReader
         {
             Timeout = TimeSpan.FromSeconds(30)
         };
-        return new StoreCookieSession(client, cookies, initial, domain, address);
+        return new StoreCookieSession(client, cookies, initial, domain, address, additionalDomain);
     }
 
     internal static bool MatchesDomain(string cookieDomain, string storeDomain)
@@ -507,12 +507,14 @@ public static class StoreAccountLibraryReader
         CookieCollection current,
         IReadOnlyDictionary<(string Name, string Domain, string Path), (string Value, DateTime Expires)> initial,
         string domain,
-        DateTime nowUtc)
+        DateTime nowUtc,
+        string? additionalDomain = null)
     {
         var changed = new List<Cookie>();
         foreach (Cookie cookie in current)
         {
-            if (cookie.Expired || string.IsNullOrEmpty(cookie.Name) || !MatchesDomain(cookie.Domain, domain)) continue;
+            if (cookie.Expired || string.IsNullOrEmpty(cookie.Name)
+                || (!MatchesDomain(cookie.Domain, domain) && (additionalDomain is null || !MatchesDomain(cookie.Domain, additionalDomain)))) continue;
             var expiresUtc = cookie.Expires > DateTime.MinValue ? cookie.Expires.ToUniversalTime() : DateTime.MinValue;
             if (expiresUtc > DateTime.MinValue && expiresUtc <= nowUtc) continue;
             var path = string.IsNullOrEmpty(cookie.Path) ? "/" : cookie.Path;
@@ -545,7 +547,8 @@ public static class StoreAccountLibraryReader
         CookieContainer cookies,
         Dictionary<(string Name, string Domain, string Path), (string Value, DateTime Expires)> initial,
         string domain,
-        string flushAddress) : IDisposable
+        string flushAddress,
+        string? additionalDomain = null) : IDisposable
     {
         public HttpClient Client { get; } = client;
 
@@ -553,7 +556,7 @@ public static class StoreAccountLibraryReader
         {
             try
             {
-                var updated = FindChangedCookies(cookies.GetAllCookies(), initial, domain, DateTime.UtcNow);
+                var updated = FindChangedCookies(cookies.GetAllCookies(), initial, domain, DateTime.UtcNow, additionalDomain);
                 if (updated.Count == 0) return;
                 foreach (var cookie in updated)
                 {

@@ -26,7 +26,8 @@ public static class AchievementProviderCompositionRoot
         Func<CancellationToken, Task<GogWebAccess?>>? readGogAccess = null,
         Func<CancellationToken, Task<EaWebAccess?>>? readEaAccess = null,
         Func<CancellationToken, Task<UbisoftWebSession?>>? readUbisoftSession = null,
-        Func<UbisoftWebSession, CancellationToken, Task>? saveUbisoftSession = null)
+        Func<UbisoftWebSession, CancellationToken, Task>? saveUbisoftSession = null,
+        Func<CancellationToken, Task>? invalidateUbisoftSession = null)
     {
         var retroCredentials = new RetroAchievementsCredentialStore(store);
         var retroAchievements = new RetroAchievementsAchievementProvider(
@@ -42,7 +43,7 @@ public static class AchievementProviderCompositionRoot
         if (readEaAccess is not null)
             legacyList.Add(new EaAchievementProvider(readEaAccess, StoreAchievementsHttp));
         if (readUbisoftSession is not null)
-            legacyList.Add(new UbisoftAchievementProvider(readUbisoftSession, StoreAchievementsHttp, saveUbisoftSession));
+            legacyList.Add(new UbisoftAchievementProvider(readUbisoftSession, StoreAchievementsHttp, saveUbisoftSession, invalidateUbisoftSession));
 
         IAchievementTargetProvider[] targetProviders =
         [

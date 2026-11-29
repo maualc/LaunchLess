@@ -78,6 +78,7 @@ public partial class MainWindow
             steamCatalog?.Dispose();
             steamCatalog = null;
             try { editorCts.Dispose(); } catch (ObjectDisposedException) { }
+            AvatarGifCropper.TryDeleteTempFile(animatedPicture);
         }
         _inlineProfileEditorCleanup = CleanupEditor;
 
@@ -248,6 +249,8 @@ public partial class MainWindow
             {
                 var cropped = AvatarCropDialog.Show(this, dialog.FileName);
                 if (cropped is null) return;
+                if (!string.Equals(animatedPicture, cropped.CroppedGifPath, StringComparison.OrdinalIgnoreCase))
+                    AvatarGifCropper.TryDeleteTempFile(animatedPicture);
                 picture = cropped.PreviewBitmap;
                 animatedPicture = cropped.CroppedGifPath;
                 avatarRequest++;
@@ -656,7 +659,7 @@ public partial class MainWindow
 
                 async Task LoadSteamLibraryAsync()
                 {
-                    var games = await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, avatarToken);
+                    var games = await Task.Run(() => _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, avatarToken), avatarToken);
                     var apps = games.Where(game => !game.IsHidden).OrderByDescending(game => game.PlaytimeSeconds)
                         .SelectMany(game => game.SourceCopies.Where(copy => copy.Store == "Steam" && uint.TryParse(copy.ExternalId, out _))
                             .Select(copy => uint.Parse(copy.ExternalId)))
@@ -685,16 +688,24 @@ public partial class MainWindow
 
     private UIElement CreateInlineProfileAvatarVisual(LocalProfileInfo profile, double size)
     {
-        if (LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile) is { } path && File.Exists(path))
+        if (LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
         {
-            if (AnimatedGifDecoder.IsGif(path))
+            try
             {
-                var animated = new Ellipse { Width = size, Height = size, SnapsToDevicePixels = false, CacheMode = null };
-                AnimatedAvatar.Fill(animated, path, 256, () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
-                if (animated.Fill is not null) return animated;
+                var path = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile);
+                if (File.Exists(path))
+                {
+                    if (AnimatedGifDecoder.IsGif(path))
+                    {
+                        var animated = new Ellipse { Width = size, Height = size, SnapsToDevicePixels = false, CacheMode = null };
+                        AnimatedAvatar.Fill(animated, path, 256, () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
+                        if (animated.Fill is not null) return animated;
+                    }
+                    if (DecodeInlineAvatarOption(path) is { } bitmap)
+                        return new Ellipse { Width = size, Height = size, Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill } };
+                }
             }
-            if (DecodeInlineAvatarOption(path) is { } bitmap)
-                return new Ellipse { Width = size, Height = size, Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill } };
+            catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException) { }
         }
         return CreateInlineInitialVisual(profile.Name, size);
     }
