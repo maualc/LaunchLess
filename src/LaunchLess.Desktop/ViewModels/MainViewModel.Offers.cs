@@ -2,6 +2,7 @@ using LaunchLess.Desktop.Models.Offers;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services.Offers;
 using LaunchLess.Desktop.Infrastructure;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Net;
@@ -27,6 +28,9 @@ public sealed partial class MainViewModel
     private bool _offerXboxEnabled = true;
     private bool _offerPlayStationEnabled;
     private string _selectedOfferCountry = GetDefaultOfferCountry();
+    private readonly ObservableCollection<OfferCountry> _offerCountries = CreateOfferCountries();
+    private CancellationTokenSource? _offerCountryChange;
+    private bool _offerCountrySelectedByUser;
     private string _selectedOfferKind = "all";
     private string _selectedOfferStore = "all";
     private string _offerSearchText = string.Empty;
@@ -138,7 +142,9 @@ public sealed partial class MainViewModel
     public IReadOnlyList<OfferListing> NextOfferPageListings => CanGoToNextOfferPage
         ? _filteredOfferMatches.Skip(_offerPage * _offerPageSize).Take(_offerPageSize).ToArray()
         : [];
-    public IReadOnlyList<OfferCountry> OfferCountries { get; } = CreateOfferCountries();
+    public IReadOnlyList<OfferCountry> OfferCountries => _offerCountries;
+    public OfferCountry SelectedOfferMarket => _offerCountries.First(country => country.Code == _selectedOfferCountry);
+    internal bool IsChangingOfferCurrency => _offerCountryChange is not null;
 
     public RelayCommand<OfferListing> ToggleOfferTrackedCommand { get; private set; } = null!;
     public RelayCommand PreviousOfferPageCommand { get; private set; } = null!;
@@ -185,17 +191,22 @@ public sealed partial class MainViewModel
 
     public bool IsRefreshingOffers
     {
-        get => _isRefreshingOffers;
+        get => _isRefreshingOffers || IsChangingOfferCurrency;
         private set
         {
             if (_isRefreshingOffers == value) return;
             _isRefreshingOffers = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(FeaturedOffersNotice));
-            OnPropertyChanged(nameof(OffersRefreshProgressText));
-            OnPropertyChanged(nameof(HasOffersRefreshProgress));
-            RefreshOffersCommand?.NotifyCanExecuteChanged();
+            NotifyOfferRefreshState();
         }
+    }
+
+    private void NotifyOfferRefreshState()
+    {
+        OnPropertyChanged(nameof(IsRefreshingOffers));
+        OnPropertyChanged(nameof(FeaturedOffersNotice));
+        OnPropertyChanged(nameof(OffersRefreshProgressText));
+        OnPropertyChanged(nameof(HasOffersRefreshProgress));
+        RefreshOffersCommand?.NotifyCanExecuteChanged();
     }
 
     public string? OffersRefreshProgressText
@@ -203,6 +214,7 @@ public sealed partial class MainViewModel
         get
         {
             if (!IsRefreshingOffers) return null;
+            if (IsChangingOfferCurrency) return LocalizationService.FormatKey("OfferCurrencyLoading", SelectedOfferMarket.Label);
             if (_offersRefreshProgress is { TotalSources: > 0 } progress)
             {
                 return progress.LoadedOffers > 0
@@ -261,24 +273,35 @@ public sealed partial class MainViewModel
         foreach (var listing in VisibleOfferListings) listing.RefreshLocalization();
     }
 
-    private static IReadOnlyList<OfferCountry> CreateOfferCountries() =>
-    [
-        new("ES", LocalizationService.Translate("España")), new("US", LocalizationService.Translate("Estados Unidos")), new("GB", LocalizationService.Translate("Reino Unido")),
-        new("DE", LocalizationService.Translate("Alemania")), new("FR", LocalizationService.Translate("Francia")), new("CA", LocalizationService.Translate("Canadá")),
-        new("AU", LocalizationService.Translate("Australia")), new("PL", LocalizationService.Translate("Polonia")), new("JP", LocalizationService.Translate("Japón"))
-    ];
+    private static ObservableCollection<OfferCountry> CreateOfferCountries()
+    {
+        string[] markets = ["ES", "US", "GB", "MX", "CA", "BR", "AU", "JP", "PL", "KR", "CL", "CO", "CH", "NZ", "DE", "FR"];
+        return new(markets.Append(GetDefaultOfferCountry()).Distinct().Select(code => new OfferCountry(code)));
+    }
 
     public string SelectedOfferCountry
     {
         get => _selectedOfferCountry;
         set
         {
+            if (string.IsNullOrWhiteSpace(value)) return;
             var normalized = IsThereAnyDealOffersProvider.NormalizeCountry(value);
             if (_selectedOfferCountry == normalized) return;
-            _selectedOfferCountry = normalized;
-            OnPropertyChanged();
-            if (!_loadingOfferSettings) _ = SaveAndReloadOffersSettingAsync("offers.country", normalized);
+            _offerCountrySelectedByUser = true;
+            SetOfferCountry(normalized);
+            _ = ChangeOfferCountryAsync(normalized);
         }
+    }
+
+    private void SetOfferCountry(string country)
+    {
+        if (_selectedOfferCountry == country) return;
+        if (!_offerCountries.Any(option => option.Code == country))
+            _offerCountries.Add(new OfferCountry(country));
+        _selectedOfferCountry = country;
+        OnPropertyChanged(nameof(SelectedOfferCountry));
+        OnPropertyChanged(nameof(SelectedOfferMarket));
+        OnPropertyChanged(nameof(CurrentOfferCountry));
     }
 
     public string SelectedOfferKind
@@ -433,7 +456,9 @@ public sealed partial class MainViewModel
             _loadingOfferSettings = true;
             try
             {
-                SelectedOfferCountry = await ReadPrefAsync("offers.country") ?? _selectedOfferCountry;
+                var savedCountry = await ReadPrefAsync("offers.country");
+                if (!_offerCountrySelectedByUser && !string.IsNullOrWhiteSpace(savedCountry))
+                    SetOfferCountry(IsThereAnyDealOffersProvider.NormalizeCountry(savedCountry));
                 OffersAutoRefreshEnabled = !string.Equals(await ReadPrefAsync("offers.autoRefresh"), "false", StringComparison.OrdinalIgnoreCase);
                 var storesJson = await ReadPrefAsync("offers.stores");
                 var storeSettingsVersion = await ReadPrefAsync("offers.storesVersion");
@@ -505,7 +530,7 @@ public sealed partial class MainViewModel
 
     public void ApplyOffersFeed(OfferFeedSnapshot feed)
     {
-        if (_disposed) return;
+        if (_disposed || !IsSelectedOfferFeed(feed)) return;
         _lastOfferFeed = feed;
         _lastOfferExpiryFeed = feed;
         _lastOfferExpiryRefreshUtc = DateTimeOffset.UtcNow;
@@ -523,7 +548,7 @@ public sealed partial class MainViewModel
 
     internal async Task ApplyOffersFeedAsync(OfferFeedSnapshot feed, CancellationToken cancellationToken = default)
     {
-        if (_disposed) return;
+        if (_disposed || !IsSelectedOfferFeed(feed)) return;
         if (_applyingOffersFeed)
         {
             _pendingOfferFeed = feed;
@@ -563,6 +588,12 @@ public sealed partial class MainViewModel
                 }, cancellationToken);
 
                 if (_disposed) return;
+                if (!IsSelectedOfferFeed(current))
+                {
+                    if (_pendingOfferFeed is not { } pending) break;
+                    current = pending;
+                    continue;
+                }
                 _lastOfferFeed = current;
                 _lastOfferExpiryFeed = current;
                 _lastOfferExpiryRefreshUtc = DateTimeOffset.UtcNow;
@@ -588,6 +619,9 @@ public sealed partial class MainViewModel
         finally { _applyingOffersFeed = false; }
     }
 
+    private bool IsSelectedOfferFeed(OfferFeedSnapshot feed) =>
+        feed.CountryCode is null || feed.CountryCode == SelectedOfferCountry;
+
     internal async Task PrepareConsoleOffersAsync(CancellationToken cancellationToken)
     {
         if (_offersService is null) return;
@@ -610,7 +644,8 @@ public sealed partial class MainViewModel
         var result = await RefreshOffersInBackgroundAsync(cancellationToken, forceRefresh: true);
         cancellationToken.ThrowIfCancellationRequested();
         ApplyOffersFeed(result.Feed);
-        if (result.SuccessfulProviders > 0) OffersManuallyRefreshed?.Invoke(result.Feed.Offers.Count);
+        if (IsSelectedOfferFeed(result.Feed) && result.SuccessfulProviders > 0)
+            OffersManuallyRefreshed?.Invoke(result.Feed.Offers.Count);
     }
 
     public Task SetControllerOfferTrackedAsync(GameOffer offer, bool tracked, CancellationToken cancellationToken = default) =>
@@ -634,7 +669,8 @@ public sealed partial class MainViewModel
             var result = await RefreshOffersInBackgroundAsync(cancellationToken, forceRefresh);
             cancellationToken.ThrowIfCancellationRequested();
             await ApplyOffersFeedAsync(result.Feed, cancellationToken);
-            if (forceRefresh && result.SuccessfulProviders > 0) OffersManuallyRefreshed?.Invoke(result.Feed.Offers.Count);
+            if (forceRefresh && IsSelectedOfferFeed(result.Feed) && result.SuccessfulProviders > 0)
+                OffersManuallyRefreshed?.Invoke(result.Feed.Offers.Count);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception error)
@@ -662,6 +698,8 @@ public sealed partial class MainViewModel
                 return (Links: links, Feed: feed);
             }, cancellationToken);
             await LoadOfferTrackingAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!IsSelectedOfferFeed(loaded.Feed)) return;
             _offerProductLinks = loaded.Links;
             ApplyOffersFeed(loaded.Feed);
         }
@@ -740,10 +778,49 @@ public sealed partial class MainViewModel
         catch (Exception error) { OffersStatus = LocalizationService.Format("No se pudo guardar la selección de tiendas: {0}", LocalizationService.Translate(error.Message)); }
     }
 
-    private async Task SaveAndReloadOffersSettingAsync(string key, string value)
+    private async Task ChangeOfferCountryAsync(string country)
     {
-        await SaveSettingAsync(key, value);
-        await ReloadOffersFromCacheAsync();
+        _offerCountryChange?.Cancel();
+        using var change = new CancellationTokenSource();
+        _offerCountryChange = change;
+        var token = change.Token;
+        NotifyOfferRefreshState();
+        try
+        {
+            if (_offersService is not null)
+            {
+                _filteredOfferMatches = [];
+                UpdateVisibleOfferListings();
+                ApplyOffersFeed(new OfferFeedSnapshot([], null, false, "", CountryCode: country));
+            }
+
+            await _store.SetPreferenceAsync("offers.country", country, token);
+            if (_offersService is null) return;
+            token.ThrowIfCancellationRequested();
+            await ReloadOffersFromCacheAsync(token);
+            token.ThrowIfCancellationRequested();
+            var result = await RefreshOffersInBackgroundAsync(token);
+            token.ThrowIfCancellationRequested();
+            await ApplyOffersFeedAsync(result.Feed);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            if (!token.IsCancellationRequested)
+                OffersStatus = LocalizationService.FormatKey("OfferCurrencyChangeFailed", LocalizationService.Translate(error.Message));
+        }
+        finally
+        {
+            if (ReferenceEquals(_offerCountryChange, change))
+            {
+                _offerCountryChange = null;
+                if (!_disposed)
+                {
+                    NotifyOfferRefreshState();
+                    PublishControllerOfferCatalog();
+                }
+            }
+        }
     }
 
     private void RefreshOfferFilters(bool refreshEditorial = false)
@@ -1073,13 +1150,34 @@ public sealed partial class MainViewModel
 
 internal sealed record OfferFilterPreferences(string SearchText, string Kind, string Store, int PageSize, bool IsListView);
 
-public sealed class OfferCountry(string code, string sourceName) : INotifyPropertyChanged
+public sealed class OfferCountry(string code) : INotifyPropertyChanged
 {
     public string Code { get; } = code;
-    public string Name => LocalizationService.Translate(sourceName);
+    private readonly RegionInfo? _region = GetRegion(code);
+    public string Currency => _region?.ISOCurrencySymbol ?? Code;
+    public string Name => Localize("OfferMarket" + Code, _region?.EnglishName ?? Code);
+    public string CurrencyName => Localize("OfferCurrencyName" + Currency, _region?.CurrencyEnglishName ?? Currency);
+    public string Label => $"{Currency} · {Name}";
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    internal void RefreshLocalization() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Name)));
+    internal void RefreshLocalization()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Name)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrencyName)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label)));
+    }
+
+    private static RegionInfo? GetRegion(string code)
+    {
+        try { return new RegionInfo(code); }
+        catch (ArgumentException) { return null; }
+    }
+
+    private static string Localize(string key, string fallback)
+    {
+        var text = LocalizationService.TranslateKey(key);
+        return text == key ? fallback : text;
+    }
 }
 
 public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGameId, string? linkedGameTitle,

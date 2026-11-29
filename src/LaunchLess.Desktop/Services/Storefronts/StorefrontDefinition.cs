@@ -14,13 +14,31 @@ public sealed record StorefrontDefinition(string Id, string Name, Uri Home, Uri 
         new("Amazon", "Amazon Games", new("https://gaming.amazon.com/"), new("https://www.amazon.com/ap/signin"))
     ];
 
-    public static StorefrontDefinition Get(string id) => All.FirstOrDefault(s => s.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+    internal static IReadOnlyList<StorefrontDefinition> DesktopOnly { get; } =
+    [
+        DesktopStore("Ubisoft", "Ubisoft Store", "https://store.ubisoft.com/"),
+        DesktopStore("BattleNet", "Battle.net", "https://shop.battle.net/"),
+        DesktopStore("Rockstar", "Rockstar Store", "https://store.rockstargames.com/view-all-games"),
+        DesktopStore("EA", "EA", "https://www.ea.com/games")
+    ];
+
+    private static StorefrontDefinition DesktopStore(string id, string name, string url)
+    {
+        var home = new Uri(url);
+        return new(id, name, home, home);
+    }
+
+    public static StorefrontDefinition Get(string id) => Find(id)
         ?? throw new ArgumentException("Tienda no compatible.", nameof(id));
+
+    internal static StorefrontDefinition? Find(string id) =>
+        All.Concat(DesktopOnly).FirstOrDefault(store => store.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 
     public bool Owns(Uri uri) => IsWebUri(uri) && (Id switch
     {
         "PlayStation" => uri.IdnHost == Home.IdnHost,
         "Xbox" => uri.IdnHost is "xbox.com" or "www.xbox.com",
+        "Ubisoft" or "BattleNet" or "Rockstar" or "EA" => uri.IdnHost == Home.IdnHost,
         _ => StoreNavigationPolicy.IsProviderHost(Id, uri.IdnHost)
     });
 

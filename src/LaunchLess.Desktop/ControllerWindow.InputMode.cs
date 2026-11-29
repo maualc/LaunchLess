@@ -120,6 +120,10 @@ public sealed partial class ControllerWindow
     // What the bottom bar offers right now: the same actions for every device, named with that device's buttons.
     private List<ConsoleHint> BuildHints(bool browser)
     {
+        if (_modal?.Tag is OfferCurrencyPicker)
+            return [new(ConsoleControl.Back, LocalizationService.Translate("Volver")),
+                new(ConsoleControl.Confirm, LocalizationService.TranslateKey("OfferCurrencyConfirm"))];
+
         var mode = _inputMode.Mode;
         var keyboardVisible = _searchOpen || (_screen == "Tiendas" ? _storefrontView?.KeyboardVisible == true : _browserKeyboard.Visibility == Visibility.Visible);
         var hints = new List<ConsoleHint>();
@@ -149,7 +153,8 @@ public sealed partial class ControllerWindow
             return hints;
         }
         if (_modal is not null) return hints;
-        if (ContextHintAvailable()) hints.Add(new(ConsoleControl.Context, LocalizationService.TranslateKey("ConsoleHintOptions")));
+        if (_screen == "Ofertas") hints.Add(new(ConsoleControl.Context, LocalizationService.TranslateKey("OfferCurrencyShort")));
+        else if (ContextHintAvailable()) hints.Add(new(ConsoleControl.Context, LocalizationService.TranslateKey("ConsoleHintOptions")));
         if (!IsHomeTileScreen(_screen)) hints.Add(new(ConsoleControl.Search, LocalizationService.TranslateKey("ConsoleHintSearch")));
         hints.Add(new(ConsoleControl.Menu, LocalizationService.TranslateKey("ConsoleHintMenu")));
         if (CanToggleHomeTrailerAudio)
@@ -190,13 +195,19 @@ public sealed partial class ControllerWindow
         _storefrontView?.SetControllerLabels(playStation, showBadges, CurrentConsoleFocusBrush);
         var hints = BuildHints(browser);
         var family = ControllerFamilyInUse;
-        var signature = $"{_inputMode.Mode}|{family}|" + string.Join('|', hints.Select(hint => $"{hint.Control}:{hint.Label}"));
-        if (signature == _hintSignature && _hints.Children.Count == hints.Count(hint => ConsoleButtonGlyphs.Label(hint.Control, _inputMode.Mode, family) is not null)) return;
+        var currencyFooter = (_modal?.Tag as OfferCurrencyPicker)?.Hints;
+        Panel target = currencyFooter is not null ? currencyFooter : _hints;
+        var signature = $"{_inputMode.Mode}|{family}|{currencyFooter is not null}|" + string.Join('|', hints.Select(hint => $"{hint.Control}:{hint.Label}"));
+        if (signature == _hintSignature && target.Children.Count == hints.Count(hint => ConsoleButtonGlyphs.Label(hint.Control, _inputMode.Mode, family) is not null)) return;
         _hintSignature = signature;
-        _hints.Children.Clear();
-        _hints.HorizontalAlignment = HorizontalAlignment.Left;
+        target.Children.Clear();
         foreach (var hint in hints)
-            if (CreateHintElement(hint) is { } element) _hints.Children.Add(element);
+        {
+            if (CreateHintElement(hint) is not { } element) continue;
+            if (currencyFooter is not null)
+                DockPanel.SetDock(element, hint.Control == ConsoleControl.Confirm ? Dock.Right : Dock.Left);
+            target.Children.Add(element);
+        }
     }
 
     // A glyph of the device in use followed by what it does. Clicking it does what pressing that button would.

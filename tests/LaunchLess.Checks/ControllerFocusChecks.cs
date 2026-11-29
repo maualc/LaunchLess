@@ -273,7 +273,7 @@ internal static partial class Program
             Check(ReferenceEquals(outgoing.Source, previousSource) && outgoing.Visibility == Visibility.Visible
                 && background.HasAnimatedProperties && background.Opacity < 1,
                 $"El fondo anterior permanece durante el fundido del nuevo: previous={previousSource is not null}, outgoing={outgoing.Source is not null}, visible={outgoing.Visibility}, animated={background.HasAnimatedProperties}, opacity={background.Opacity}, same={ReferenceEquals(outgoing.Source, previousSource)}");
-            await Task.Delay(340);
+            await WaitUntilAsync(() => Task.FromResult(outgoing.Source is null), TimeSpan.FromSeconds(2));
             Check(outgoing.Source is null && background.Opacity == 1,
                 "El fundido libera el fondo anterior y deja visible el nuevo");
             typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, true);

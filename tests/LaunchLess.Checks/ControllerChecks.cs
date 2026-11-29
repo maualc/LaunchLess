@@ -361,6 +361,7 @@ internal static partial class Program
                 snapshotField.SetValue(window, catalog.Create(listingItems, null, false, false, "fixture", now));
                 typeof(ControllerWindow).GetField("_storeItems", flags)!.SetValue(window, listingItems);
                 typeof(ControllerWindow).GetMethod("SetControllerStoreCategory", flags)!.Invoke(window, [ControllerStoreCategory.All]);
+                ((ConsoleInputModeTracker)typeof(ControllerWindow).GetField("_inputMode", flags)!.GetValue(window)!).ObserveGamepad();
                 typeof(ControllerWindow).GetMethod("UpdateControllerHints", flags)!.Invoke(window, [false]);
                 await Task.Delay(80); window.UpdateLayout();
                 var scroller = (System.Windows.Controls.ScrollViewer)typeof(ControllerWindow).GetField("_storeScroller", flags)!.GetValue(window)!;
@@ -451,6 +452,49 @@ internal static partial class Program
                 window.Width = 1280; window.Height = 720;
                 await Task.Delay(80); window.UpdateLayout();
                 SaveReview("detail-1280");
+
+                var activeCountry = vm.SelectedOfferCountry;
+                var currencyButton = tools.Single(button => Equals(button.Tag, "store:tool:currency"));
+                Check(Equals(currencyButton.Content, vm.SelectedOfferMarket.Currency), "La barra de Ofertas en Console muestra la divisa activa");
+                navigateStore.Invoke(window, [ControllerAction.Context]);
+                await Task.Delay(160); window.UpdateLayout();
+                var modalField = typeof(ControllerWindow).GetField("_modal", flags)!;
+                var currencyModal = (FrameworkElement)modalField.GetValue(window)!;
+                var currencyGrid = ControllerDescendants(currencyModal).OfType<System.Windows.Controls.Primitives.UniformGrid>().Single();
+                var currencyTiles = currencyGrid.Children.OfType<System.Windows.Controls.Button>().ToArray();
+                var currentTile = currencyTiles.Single(button => Equals(button.Tag, activeCountry));
+                Check(currencyModal.RenderSize == ((FrameworkElement)window.Content).RenderSize
+                    && currencyGrid.Columns > 1 && currencyTiles.Length == vm.OfferCountries.Count && currentTile.IsKeyboardFocused,
+                    "X abre el selector de divisas a pantalla completa con la opción activa enfocada");
+                var motion = (bool)typeof(ControllerWindow).GetProperty("MotionEnabled", flags)!.GetValue(window)!;
+                Check(!motion || currencyTiles[0].HasAnimatedProperties && currencyTiles[0].Opacity > currencyTiles[^1].Opacity,
+                    "Las tarjetas de divisas se revelan en cascada");
+                Check(ControllerDescendants(currencyModal).OfType<System.Windows.Controls.TextBlock>()
+                    .Any(text => text.Text == LocalizationService.TranslateKey("OfferCurrencyConfirm")),
+                    "La pantalla completa contiene la indicación de confirmar");
+                var inputAction = typeof(ControllerWindow).GetMethod("Input", flags)!;
+                currencyTiles[0].Focus();
+                inputAction.Invoke(window, [ControllerAction.Down]);
+                Check(currencyTiles[currencyGrid.Columns].IsKeyboardFocused, "Abajo mantiene la columna en el selector de divisas");
+                inputAction.Invoke(window, [ControllerAction.Back]);
+                Check(!motion || ReferenceEquals(modalField.GetValue(window), currencyModal),
+                    "El selector permanece visible durante el fundido de salida");
+                await WaitUntilAsync(() => Task.FromResult(modalField.GetValue(window) is null), TimeSpan.FromSeconds(5));
+                Check(vm.SelectedOfferCountry == activeCountry,
+                    "Volver cierra el selector sin aplicar la divisa enfocada");
+
+                var newCountry = activeCountry == "MX" ? "JP" : "MX";
+                vm.ApplyOffersFeed(new OfferFeedSnapshot([], now, false, "Fixture"));
+                navigateStore.Invoke(window, [ControllerAction.Context]);
+                await Task.Delay(60); window.UpdateLayout();
+                currencyModal = (FrameworkElement)modalField.GetValue(window)!;
+                currencyGrid = ControllerDescendants(currencyModal).OfType<System.Windows.Controls.Primitives.UniformGrid>().Single();
+                currencyGrid.Children.OfType<System.Windows.Controls.Button>().Single(button => Equals(button.Tag, newCountry)).Focus();
+                inputAction.Invoke(window, [ControllerAction.Confirm]);
+                await WaitUntilAsync(async () => await library.Store.GetPreferenceAsync("offers.country") == newCountry, TimeSpan.FromSeconds(5));
+                Check(vm.SelectedOfferCountry == newCountry, "Aceptar en Console actualiza la preferencia compartida de Ofertas");
+                vm.ApplyOffersFeed(new OfferFeedSnapshot([bannerOffer], now, false, "Previous market", CountryCode: activeCountry));
+                Check(vm.OfferListings.Count == 0, "Un resultado tardío del mercado previo se descarta al cambiar de divisa");
                 return;
 
             }

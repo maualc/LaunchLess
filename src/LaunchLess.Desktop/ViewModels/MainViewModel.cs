@@ -1581,6 +1581,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _offerSearchCancellation?.Cancel();
         _offerSearchCancellation?.Dispose();
         _offerSearchCancellation = null;
+        _offerCountryChange?.Cancel();
         _offerFilterSaveCancellation?.Cancel();
         _offerFilterSaveCancellation?.Dispose();
         _offerFilterSaveCancellation = null;

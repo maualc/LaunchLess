@@ -281,7 +281,7 @@ public sealed class OffersCatalogService : IDisposable
             .Where(source => source.FetchedAtUtc.HasValue)
             .GroupBy(source => source.Provider, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.Max(source => source.FetchedAtUtc!.Value), StringComparer.OrdinalIgnoreCase);
-        return new OfferFeedSnapshot(offers, latest, stale, string.Join(" · ", messages), hasPartial, sourceFetchedAt, sourceSummaries);
+        return new OfferFeedSnapshot(offers, latest, stale, string.Join(" · ", messages), hasPartial, sourceFetchedAt, sourceSummaries, country);
     }
 
     private static string FormatSourceMessage(
@@ -396,7 +396,8 @@ public sealed record OfferFeedSnapshot(
     string StatusMessage,
     bool IsPartial = false,
     IReadOnlyDictionary<string, DateTimeOffset>? SourceFetchedAtUtc = null,
-    IReadOnlyList<OfferSourceSnapshot>? Sources = null);
+    IReadOnlyList<OfferSourceSnapshot>? Sources = null,
+    string? CountryCode = null);
 
 public sealed record OfferRefreshProgress(int CompletedSources, int TotalSources, int LoadedOffers);
 

@@ -5289,6 +5289,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="DesktopNewsSubtitle" xml:space="preserve"><value>Latest headlines from your followed feeds.</value></data>
   <data name="DesktopBrowserTitle" xml:space="preserve"><value>Browser</value></data>
   <data name="DesktopBrowserNewTab" xml:space="preserve"><value>New tab</value></data>
+  <data name="StorefrontMoreStores" xml:space="preserve"><value>More stores</value></data>
   <data name="DesktopBrowserCloseTab" xml:space="preserve"><value>Close tab</value></data>
   <data name="DesktopBrowserAddressLabel" xml:space="preserve"><value>Web address or Google search</value></data>
   <data name="DesktopBrowserAddressPlaceholder" xml:space="preserve"><value>Search with Google or enter a web address</value></data>
@@ -5624,4 +5625,41 @@ Do you want to open the official {1} download page?</value></data>
   <data name="DiagnosticsExportTitle" xml:space="preserve"><value>Export LaunchLess diagnostics</value></data>
   <data name="DiagnosticsExportSuccess" xml:space="preserve"><value>Sanitized diagnostic report saved (no credentials, tokens, or cookies included).</value></data>
   <data name="DiagnosticsExportFailed" xml:space="preserve"><value>Could not export diagnostics</value></data>
+  <data name="OfferCurrencyTitle" xml:space="preserve"><value>Currency and market</value></data>
+  <data name="OfferCurrencyShort" xml:space="preserve"><value>Currency</value></data>
+  <data name="OfferCurrencyHelp" xml:space="preserve"><value>Prices come from the selected market. Some stores use their own currency.</value></data>
+  <data name="OfferCurrencyConfirm" xml:space="preserve"><value>Use this currency</value></data>
+  <data name="OfferCurrencyLoading" xml:space="preserve"><value>Loading prices for {0}…</value></data>
+  <data name="OfferCurrencyChangeFailed" xml:space="preserve"><value>Could not update the offer currency. {0}</value></data>
+  <data name="OfferCurrencyCurrent" xml:space="preserve"><value>{0} · {1} · Selected</value></data>
+  <data name="OfferMarketES" xml:space="preserve"><value>Spain</value></data>
+  <data name="OfferMarketUS" xml:space="preserve"><value>United States</value></data>
+  <data name="OfferMarketGB" xml:space="preserve"><value>United Kingdom</value></data>
+  <data name="OfferMarketMX" xml:space="preserve"><value>Mexico</value></data>
+  <data name="OfferMarketCA" xml:space="preserve"><value>Canada</value></data>
+  <data name="OfferMarketBR" xml:space="preserve"><value>Brazil</value></data>
+  <data name="OfferMarketAU" xml:space="preserve"><value>Australia</value></data>
+  <data name="OfferMarketJP" xml:space="preserve"><value>Japan</value></data>
+  <data name="OfferMarketPL" xml:space="preserve"><value>Poland</value></data>
+  <data name="OfferMarketKR" xml:space="preserve"><value>South Korea</value></data>
+  <data name="OfferMarketCL" xml:space="preserve"><value>Chile</value></data>
+  <data name="OfferMarketCO" xml:space="preserve"><value>Colombia</value></data>
+  <data name="OfferMarketCH" xml:space="preserve"><value>Switzerland</value></data>
+  <data name="OfferMarketNZ" xml:space="preserve"><value>New Zealand</value></data>
+  <data name="OfferMarketDE" xml:space="preserve"><value>Germany</value></data>
+  <data name="OfferMarketFR" xml:space="preserve"><value>France</value></data>
+  <data name="OfferCurrencyNameEUR" xml:space="preserve"><value>Euro</value></data>
+  <data name="OfferCurrencyNameUSD" xml:space="preserve"><value>US dollar</value></data>
+  <data name="OfferCurrencyNameGBP" xml:space="preserve"><value>Pound sterling</value></data>
+  <data name="OfferCurrencyNameMXN" xml:space="preserve"><value>Mexican peso</value></data>
+  <data name="OfferCurrencyNameCAD" xml:space="preserve"><value>Canadian dollar</value></data>
+  <data name="OfferCurrencyNameBRL" xml:space="preserve"><value>Brazilian real</value></data>
+  <data name="OfferCurrencyNameAUD" xml:space="preserve"><value>Australian dollar</value></data>
+  <data name="OfferCurrencyNameJPY" xml:space="preserve"><value>Japanese yen</value></data>
+  <data name="OfferCurrencyNamePLN" xml:space="preserve"><value>Polish złoty</value></data>
+  <data name="OfferCurrencyNameKRW" xml:space="preserve"><value>South Korean won</value></data>
+  <data name="OfferCurrencyNameCLP" xml:space="preserve"><value>Chilean peso</value></data>
+  <data name="OfferCurrencyNameCOP" xml:space="preserve"><value>Colombian peso</value></data>
+  <data name="OfferCurrencyNameCHF" xml:space="preserve"><value>Swiss franc</value></data>
+  <data name="OfferCurrencyNameNZD" xml:space="preserve"><value>New Zealand dollar</value></data>
 </root>

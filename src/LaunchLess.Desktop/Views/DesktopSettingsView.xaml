@@ -351,8 +351,9 @@
                       </ItemsControl>
                       <CheckBox Content="{loc:Loc Key=T_fe3ee1137c19c746f31a}" IsChecked="{Binding OffersAutoRefreshEnabled}" Margin="0,7,0,0" />
                       <TextBlock Text="{loc:Loc Key=T_fb6bde710e1e3eb977a8}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,7,0,4" />
-                      <TextBlock Text="{loc:Loc Key=T_8cbd3bc35b42100d86f8}" Margin="0,7,0,4" />
-                      <ComboBox Width="220" HorizontalAlignment="Left" ItemsSource="{Binding OfferCountries}" DisplayMemberPath="Name" SelectedValuePath="Code" SelectedValue="{Binding SelectedOfferCountry, UpdateSourceTrigger=PropertyChanged}" />
+                      <TextBlock Text="{loc:Loc Key=OfferCurrencyTitle}" Margin="0,7,0,4" />
+                      <ComboBox Width="220" HorizontalAlignment="Left" ItemsSource="{Binding OfferCountries}" DisplayMemberPath="Label" SelectedValuePath="Code" SelectedValue="{Binding SelectedOfferCountry, UpdateSourceTrigger=PropertyChanged}"
+                                AutomationProperties.Name="{loc:Loc Key=OfferCurrencyTitle}" ToolTip="{loc:Loc Key=OfferCurrencyHelp}" />
                       <TextBlock Text="{loc:Loc Key=T_109bce09be85aac09054}" Margin="0,12,0,4" />
                       <WrapPanel>
                         <CheckBox Content="{loc:Loc Key=T_f71a850301976cee8f8f}" IsChecked="{Binding OfferSteamEnabled}" Margin="0,5,16,0" />

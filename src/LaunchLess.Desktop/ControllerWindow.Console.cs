@@ -420,7 +420,8 @@ public sealed partial class ControllerWindow
 
     private void UpdateConsoleFocus(bool animateTransition = true)
     {
-        if (_consoleProfileSigningIn || _modal?.Tag is "console-quick-menu" or "rare-trophy-detail" or ScreenshotViewerTag)
+        if (_consoleProfileSigningIn || _modal?.Tag is "console-quick-menu" or "rare-trophy-detail" or ScreenshotViewerTag
+            or OfferCurrencyPicker { IsClosing: true })
         { HideConsoleFocus(); return; }
         var target = _focusTarget is { IsKeyboardFocusWithin: true, IsVisible: true } focused
             ? focused
@@ -794,8 +795,14 @@ public sealed partial class ControllerWindow
         }
         // The previous image remains opaque until the new one has fully arrived.
         var generation = ++_backgroundAnimationGeneration;
-        var fade = new DoubleAnimation(0, _background.Opacity, TimeSpan.FromMilliseconds(280))
-        { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
+        var homeCrossfade = ShowingHome && _outgoingGameBackground.Visibility == Visibility.Visible;
+        var fade = new DoubleAnimation(0, _background.Opacity, TimeSpan.FromMilliseconds(homeCrossfade ? 450 : 280))
+        {
+            EasingFunction = homeCrossfade
+                ? new QuadraticEase { EasingMode = EasingMode.EaseInOut }
+                : new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        };
         fade.Completed += (_, _) =>
         {
             if (generation == _backgroundAnimationGeneration) ClearOutgoingGameBackground();

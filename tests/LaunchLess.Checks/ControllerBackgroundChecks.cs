@@ -22,12 +22,23 @@ internal static partial class Program
         void Call(string name, params object[] args) => typeof(ControllerWindow)
             .GetMethod(name, flags, null, args.Select(argument => argument.GetType()).ToArray(), null)!.Invoke(window, args);
         var imagePath = Path.Combine(Path.GetDirectoryName(databasePath)!, "background-fixture.png");
-        var bitmap = BitmapSource.Create(1920, 620, 96, 96, PixelFormats.Bgra32, null, new byte[1920 * 620 * 4], 1920 * 4);
+        const int width = 1920;
+        const int height = 620;
+        var panorama = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            var offset = (y * width + x) * 4;
+            panorama[offset] = (byte)(x / 8);
+            panorama[offset + 3] = 255;
+        }
+        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, panorama, width * 4);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var output = File.Create(imagePath)) encoder.Save(output);
         var game = ((IEnumerable<Game>)Field("_games")).First() with { MetadataBackgroundPath = imagePath };
         var background = (Image)Field("_background");
+        var outgoingBackground = (Image)Field("_outgoingGameBackground");
         var ambient = (FrameworkElement)Field("_ambientBackground");
         var scrim = (FrameworkElement)Field("_scrim");
         async Task Choose(string mode)
@@ -41,11 +52,14 @@ internal static partial class Program
 
         await Choose("game");
         Call("PreviewGame", game);
-        await Task.Delay(340);
+        await WaitUntilAsync(() => Task.FromResult(background.Source is not null && background.Opacity == 1 && outgoingBackground.Source is null),
+            TimeSpan.FromSeconds(2));
         window.UpdateLayout();
-        var origin = background.TranslatePoint(new Point(0, 0), window);
-        Check(background.ActualWidth > window.ActualWidth
-            && Math.Abs(origin.X + background.ActualWidth / 2 - window.ActualWidth / 2) < 1,
+        var renderedBackground = new RenderTargetBitmap((int)background.ActualWidth, (int)background.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        renderedBackground.Render(background);
+        var centerPixel = new byte[4];
+        renderedBackground.CopyPixels(new Int32Rect(renderedBackground.PixelWidth / 2, renderedBackground.PixelHeight / 2, 1, 1), centerPixel, 4, 0);
+        Check(centerPixel[3] == 255 && Math.Abs(centerPixel[0] - width / 16) <= 2,
             "Un fondo panorámico de Steam se recorta centrado en lugar de quedar alineado a la izquierda");
         Check(background.Source is not null && background.Visibility == Visibility.Visible && background.Opacity > .9,
             "Inicio muestra la imagen real del juego seleccionado");
@@ -64,8 +78,8 @@ internal static partial class Program
             Check(background.Visibility == Visibility.Collapsed && background.Opacity == 0 && scrim.Opacity == 0,
                 "No queda imagen residual del juego en " + screen);
         }
-        await Task.Delay(340);
-        Check(background.Visibility == Visibility.Collapsed && background.Opacity == 0,
+        Check(background.Visibility == Visibility.Collapsed && background.Opacity == 0
+            && !background.HasAnimatedProperties && outgoingBackground.Source is null,
             "La animación pendiente no vuelve a mostrar el juego");
 
         Set("_screen", "Inicio");

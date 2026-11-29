@@ -48,6 +48,7 @@ internal static partial class Program
             offerTab.IsSelected = true;
             await WaitUntilAsync(() => Task.FromResult(vm.FilteredOfferCount == 5000), TimeSpan.FromSeconds(5));
             var storeSelector = (ComboBox)window.FindName("OfferStoreSelector");
+            var currencySelector = (ComboBox)window.FindName("OfferCurrencySelector");
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             Check(storeSelector.SelectedItem is LocalizedOption { Id: "all" },
                 "La primera visita a Ofertas selecciona Todas las tiendas");
@@ -66,6 +67,9 @@ internal static partial class Program
                         "Traducir los filtros conserva la tienda seleccionada");
                     Check(vm.OfferStoreFilters[0].Label == LocalizationService.Translate("Todas las tiendas"),
                         "Todas las tiendas muestra su etiqueta traducida");
+                    Check(currencySelector.SelectedValue as string == vm.SelectedOfferCountry
+                        && currencySelector.SelectedItem is OfferCountry market && market.Label.StartsWith(market.Currency, StringComparison.Ordinal),
+                        "El filtro de Escritorio muestra la divisa del mercado y conserva la selección al cambiar el idioma");
                 }
             }
             finally
