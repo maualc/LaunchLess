@@ -306,7 +306,7 @@ public sealed class MediaWorkQueue : IAsyncDisposable
     private void PublishChanged()
     {
         try { JobsChanged?.Invoke(); }
-        catch { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MediaWorkQueue", "MediaWorkQueue suppressed exception", diagnosticError); }
     }
 
     private void PruneHistory()

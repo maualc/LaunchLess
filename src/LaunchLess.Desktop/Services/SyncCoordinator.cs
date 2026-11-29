@@ -344,7 +344,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
                     if (await _offersNeedContinuation(ct).ConfigureAwait(false)) cadence = TimeSpan.FromMinutes(2);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                catch { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("SyncCoordinator", "SyncCoordinator suppressed exception", diagnosticError); }
             }
             await RunTrackedJobAsync("offers-refresh", provider, cadence, false,
                 token => _syncOffers!(token), ct, networkToken, callerToken).ConfigureAwait(false);
@@ -542,7 +542,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
         if (cancellation is not null)
         {
             try { await cancellation.ConfigureAwait(false); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("SyncCoordinator", "SyncCoordinator suppressed exception", diagnosticError); }
         }
         if (activeTick is not null)
         {
@@ -555,7 +555,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
     private static async Task CancelAndDisposeAsync(CancellationTokenSource source)
     {
         try { await source.CancelAsync().ConfigureAwait(false); }
-        catch { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("SyncCoordinator", "SyncCoordinator suppressed exception", diagnosticError); }
         source.Dispose();
     }
 
@@ -623,7 +623,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
         lock (_stateGate) _failedJobs++;
         if (SyncFailed is { } handlers)
             foreach (Action<string, SyncFailureCategory> handler in handlers.GetInvocationList())
-                try { handler(provider, category); } catch { }
+                try { handler(provider, category); } catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("SyncCoordinator", "SyncCoordinator suppressed exception", diagnosticError); }
     }
 
     private SyncCoordinatorStatus SnapshotUnsafe() => new(
@@ -641,7 +641,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
         if (handlers is null) return;
         foreach (Action<SyncCoordinatorStatus> handler in handlers.GetInvocationList())
             try { handler(status); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("SyncCoordinator", "SyncCoordinator suppressed exception", diagnosticError); }
     }
 
     private void RaiseReconnectRequired(string provider)
@@ -650,7 +650,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
         if (handlers is null) return;
         foreach (Action<string> handler in handlers.GetInvocationList())
             try { handler(provider); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("SyncCoordinator", "SyncCoordinator suppressed exception", diagnosticError); }
     }
 
     private void RaiseSyncCompleted(string summary)
@@ -659,7 +659,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
         if (handlers is null) return;
         foreach (Action<string> handler in handlers.GetInvocationList())
             try { handler(summary); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("SyncCoordinator", "SyncCoordinator suppressed exception", diagnosticError); }
     }
 
     private void ReleaseMaintenance()
@@ -713,11 +713,11 @@ public sealed class SyncCoordinator : IAsyncDisposable
         if (debounce is not null)
         {
             try { await debounce.CancelAsync().ConfigureAwait(false); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("SyncCoordinator", "SyncCoordinator suppressed exception", diagnosticError); }
         }
         debounce?.Dispose();
-        try { await _lifetime.CancelAsync().ConfigureAwait(false); } catch { }
-        try { await networkCancellation.ConfigureAwait(false); } catch { }
+        try { await _lifetime.CancelAsync().ConfigureAwait(false); } catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("SyncCoordinator", "SyncCoordinator suppressed exception", diagnosticError); }
+        try { await networkCancellation.ConfigureAwait(false); } catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("SyncCoordinator", "SyncCoordinator suppressed exception", diagnosticError); }
         if (active is not null)
         {
             try { await active.ConfigureAwait(false); }

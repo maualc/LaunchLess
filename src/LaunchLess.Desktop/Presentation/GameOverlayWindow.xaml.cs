@@ -235,7 +235,7 @@ internal partial class GameOverlayWindow : Window
             if (_notesDirty && _saveNote is not null)
             {
                 try { _saveNote(_launch.GameId, OverlayNotesInput.Text, CancellationToken.None).GetAwaiter().GetResult(); }
-                catch { }
+                catch (Exception diagnosticError) { LaunchLess.Desktop.Services.AppDiagnosticsLog.Warning("GameOverlayWindow", "GameOverlayWindow suppressed exception", diagnosticError); }
             }
             _lifetime.Cancel();
             _lifetime.Dispose();
@@ -301,7 +301,7 @@ internal partial class GameOverlayWindow : Window
     private async void OverlayNotesInput_LostFocus(object sender, RoutedEventArgs e)
     {
         _notesSaveTimer.Stop();
-        await FlushOverlayNotesAsync();
+        await AppDiagnosticsLog.RunSafelyAsync(FlushOverlayNotesAsync, "GameOverlay");
     }
 
     private void OverlayNotesAddCheckbox_Click(object sender, RoutedEventArgs e)

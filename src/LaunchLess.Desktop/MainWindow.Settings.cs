@@ -162,7 +162,7 @@ public partial class MainWindow
         finally { _loadingSettings = false; }
     }
 
-    private void SettingsCategoryList_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSettingsCategoryPage();
+    internal void SettingsCategoryList_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSettingsCategoryPage();
 
     private void SystemParameters_StaticPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -200,7 +200,7 @@ public partial class MainWindow
         MediaJobsEmptyText.Visibility = jobs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private async void ClearMediaCache_Click(object sender, RoutedEventArgs e)
+    internal async void ClearMediaCache_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string kindName } || !Enum.TryParse<GameMediaKind>(kindName, out var kind)) return;
         try
@@ -235,14 +235,16 @@ public partial class MainWindow
         }
     }
 
-    private async void RefreshMediaUsage_Click(object sender, RoutedEventArgs e) => await RefreshMediaInventoryAsync();
+    internal async void RefreshMediaUsage_Click(object sender, RoutedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(RefreshMediaInventoryAsync, "MediaSettings", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
-    private async void CancelMediaJob_Click(object sender, RoutedEventArgs e)
+    internal async void CancelMediaJob_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: string id }) await _viewModel.MediaJobs.CancelAsync(id, _exitCancellation.Token);
+        if (sender is Button { Tag: string id })
+            await AppDiagnosticsLog.RunSafelyAsync(() => _viewModel.MediaJobs.CancelAsync(id, _exitCancellation.Token), "MediaSettings", _viewModel.SetStatusMessage, _exitCancellation.Token);
     }
 
-    private async void RetryMediaJob_Click(object sender, RoutedEventArgs e)
+    internal async void RetryMediaJob_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string id }) return;
         try { await _viewModel.MediaJobs.RetryAsync(id, _exitCancellation.Token); }
@@ -297,7 +299,7 @@ public partial class MainWindow
         }
     }
 
-    private async void LibraryPresentationPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    internal async void LibraryPresentationPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loadingSettings || LibraryPresentationPresetCombo.SelectedItem is not ComboBoxItem { Tag: string preset } || preset == "custom") return;
         _applyingLibraryPresentation = true;
@@ -339,7 +341,7 @@ public partial class MainWindow
         _ = _store.SetPreferenceAsync("library.presentation.active", "custom");
     }
 
-    private async void LibraryPersistence_Changed(object sender, RoutedEventArgs e)
+    internal async void LibraryPersistence_Changed(object sender, RoutedEventArgs e)
     {
         if (_loadingSettings || !IsLoaded) return;
         try
@@ -372,7 +374,7 @@ public partial class MainWindow
         catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message)); }
     }
 
-    private async void SavedLibraryPresentation_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    internal async void SavedLibraryPresentation_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loadingSettings || SavedLibraryPresentationCombo.SelectedItem is not LibraryPresentationPreset preset) return;
         _applyingLibraryPresentation = true;
@@ -393,7 +395,7 @@ public partial class MainWindow
         finally { _applyingLibraryPresentation = false; }
     }
 
-    private async void SaveLibraryPresentation_Click(object sender, RoutedEventArgs e) =>
+    internal async void SaveLibraryPresentation_Click(object sender, RoutedEventArgs e) =>
         await AppDiagnosticsLog.RunSafelyAsync(async () =>
         {
             var prompted = DialogService.PromptText(this, "Escribe un nombre para la presentación.", "Guardar presentación", LocalizationService.Translate("Mi presentación"), maxLength: 40);
@@ -410,7 +412,7 @@ public partial class MainWindow
             SavedLibraryPresentationCombo.SelectedItem = preset;
         }, "LibraryPresentation", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
-    private async void RenameLibraryPresentation_Click(object sender, RoutedEventArgs e) =>
+    internal async void RenameLibraryPresentation_Click(object sender, RoutedEventArgs e) =>
         await AppDiagnosticsLog.RunSafelyAsync(async () =>
         {
             if (SavedLibraryPresentationCombo.SelectedItem is not LibraryPresentationPreset preset) return;
@@ -428,7 +430,7 @@ public partial class MainWindow
             SavedLibraryPresentationCombo.SelectedItem = _savedLibraryPresentations[index];
         }, "LibraryPresentation", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
-    private async void DeleteLibraryPresentation_Click(object sender, RoutedEventArgs e) =>
+    internal async void DeleteLibraryPresentation_Click(object sender, RoutedEventArgs e) =>
         await AppDiagnosticsLog.RunSafelyAsync(async () =>
         {
             if (SavedLibraryPresentationCombo.SelectedItem is not LibraryPresentationPreset preset) return;
@@ -453,7 +455,7 @@ public partial class MainWindow
         catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message)); return false; }
     }
 
-    private async void DesktopHighContrast_Changed(object sender, RoutedEventArgs e)
+    internal async void DesktopHighContrast_Changed(object sender, RoutedEventArgs e)
     {
         if (_loadingSettings || !IsLoaded) return;
         try { await AppearancePaletteService.SetHighContrastAsync(_store, DesktopHighContrastToggle.IsChecked == true); }
@@ -464,7 +466,7 @@ public partial class MainWindow
         }
     }
 
-    private async void DesktopAccessibility_Changed(object sender, RoutedEventArgs e)
+    internal async void DesktopAccessibility_Changed(object sender, RoutedEventArgs e)
     {
         if (_loadingSettings || _loadingDesktopAccessibility || !IsLoaded) return;
         string key;
@@ -586,21 +588,25 @@ public partial class MainWindow
         }
     }
 
-    private async void CloseToTrayToggle_Changed(object sender, RoutedEventArgs e)
+    internal async void CloseToTrayToggle_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings) return;
         _closeToTrayOnWindowClose = CloseToTrayToggle.IsChecked == true;
-        await SaveSettingPreferenceAsync("startup.closeToTray", _closeToTrayOnWindowClose ? "true" : "false");
+        await AppDiagnosticsLog.RunSafelyAsync(
+            () => SaveSettingPreferenceAsync("startup.closeToTray", _closeToTrayOnWindowClose ? "true" : "false"),
+            "Settings");
     }
 
-    private async void SyncPauseToggle_Changed(object sender, RoutedEventArgs e)
+    internal async void SyncPauseToggle_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings) return;
         _syncCoordinator.IsPaused = SyncPauseToggle.IsChecked == true;
-        await SaveSettingPreferenceAsync("sync.paused", _syncCoordinator.IsPaused ? "true" : "false");
+        await AppDiagnosticsLog.RunSafelyAsync(
+            () => SaveSettingPreferenceAsync("sync.paused", _syncCoordinator.IsPaused ? "true" : "false"),
+            "Settings");
     }
 
-    private async void SyncNow_Click(object sender, RoutedEventArgs e)
+    internal async void SyncNow_Click(object sender, RoutedEventArgs e)
     {
         try
         {
@@ -613,11 +619,11 @@ public partial class MainWindow
         }
     }
 
-    private void ManageConnections_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedPageIndex = 3;
+    internal void ManageConnections_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedPageIndex = 3;
 
-    private void OpenDownloads_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedPageIndex = 6;
+    internal void OpenDownloads_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedPageIndex = 6;
 
-    private async void ChangeInstallRoot_Click(object sender, RoutedEventArgs e)
+    internal async void ChangeInstallRoot_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog
         {
@@ -638,7 +644,7 @@ public partial class MainWindow
         }
     }
 
-    private async void ChangeMediaRoot_Click(object sender, RoutedEventArgs e)
+    internal async void ChangeMediaRoot_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog
         {
@@ -659,7 +665,7 @@ public partial class MainWindow
         }
     }
 
-    private async void CopyExistingMedia_Click(object sender, RoutedEventArgs e)
+    internal async void CopyExistingMedia_Click(object sender, RoutedEventArgs e)
     {
         if (!DialogService.Confirm(this,
             "Se copiarán los medios gestionados disponibles a la carpeta seleccionada y se actualizarán sus referencias. Los archivos anteriores permanecerán para recuperación y la copia puede ocupar espacio adicional. ¿Continuar?",
@@ -699,7 +705,7 @@ public partial class MainWindow
         }
     }
 
-    private void CancelMediaCopy_Click(object sender, RoutedEventArgs e)
+    internal void CancelMediaCopy_Click(object sender, RoutedEventArgs e)
     {
         CancelMediaCopyButton.IsEnabled = false;
         _mediaRelocationCancellation?.Cancel();
@@ -750,22 +756,24 @@ public partial class MainWindow
         }
     }
 
-    private async void RefreshStorage_Click(object sender, RoutedEventArgs e) =>
+    internal async void RefreshStorage_Click(object sender, RoutedEventArgs e) =>
         await AppDiagnosticsLog.RunSafelyAsync(RefreshStorageInventoryAsync, "StorageInventory", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
-    private async void GogContentLanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    internal async void GogContentLanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings || GogContentLanguageCombo.SelectedItem is not string language) return;
-        await SaveSettingPreferenceAsync("downloads.language", language);
+        await AppDiagnosticsLog.RunSafelyAsync(() => SaveSettingPreferenceAsync("downloads.language", language), "Settings");
     }
 
-    private async void ConsoleStartupToggle_Changed(object sender, RoutedEventArgs e)
+    internal async void ConsoleStartupToggle_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings) return;
-        await SaveSettingPreferenceAsync("controller.startup", ConsoleStartupToggle.IsChecked == true ? "true" : "false");
+        await AppDiagnosticsLog.RunSafelyAsync(
+            () => SaveSettingPreferenceAsync("controller.startup", ConsoleStartupToggle.IsChecked == true ? "true" : "false"),
+            "Settings");
     }
 
-    private async void ControllerSettingsCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    internal async void ControllerSettingsCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings || sender is not ComboBox comboBox
             || comboBox.SelectedItem is not ComboBoxItem { Tag: not null } selected) return;
@@ -775,10 +783,11 @@ public partial class MainWindow
             nameof(NavigationRepeatCombo) => ConsoleAccessibilitySettings.NavigationRepeatKey,
             _ => null
         };
-        if (key is not null) await SaveSettingPreferenceAsync(key, selected.Tag.ToString() ?? "");
+        if (key is not null)
+            await AppDiagnosticsLog.RunSafelyAsync(() => SaveSettingPreferenceAsync(key, selected.Tag.ToString() ?? ""), "Settings");
     }
 
-    private async void ConsoleAccessibilityCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    internal async void ConsoleAccessibilityCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings || sender is not ComboBox comboBox
             || comboBox.SelectedItem is not ComboBoxItem { Tag: not null } selected) return;
@@ -799,10 +808,10 @@ public partial class MainWindow
             nameof(ConsoleFocusColorCombo) => _consoleAccessibilitySettings with { FocusColor = ConsoleAccessibilitySettings.ParseFocusColor(value) },
             _ => _consoleAccessibilitySettings
         };
-        await SaveSettingPreferenceAsync(key, value);
+        await AppDiagnosticsLog.RunSafelyAsync(() => SaveSettingPreferenceAsync(key, value), "Settings");
     }
 
-    private async void ConsoleAccessibilityToggle_Changed(object sender, RoutedEventArgs e)
+    internal async void ConsoleAccessibilityToggle_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings || sender is not CheckBox checkBox) return;
         var value = checkBox.IsChecked == true;
@@ -830,10 +839,10 @@ public partial class MainWindow
             nameof(ConsoleEntryAnimationToggle) => _consoleAccessibilitySettings with { EntryAnimation = value },
             _ => _consoleAccessibilitySettings
         };
-        await SaveSettingPreferenceAsync(key, value ? "true" : "false");
+        await AppDiagnosticsLog.RunSafelyAsync(() => SaveSettingPreferenceAsync(key, value ? "true" : "false"), "Settings");
     }
 
-    private async void NotificationToggle_Changed(object sender, RoutedEventArgs e) =>
+    internal async void NotificationToggle_Changed(object sender, RoutedEventArgs e) =>
         await AppDiagnosticsLog.RunSafelyAsync(async () =>
         {
             if (!IsLoaded || _loadingSettings || sender is not CheckBox checkBox) return;

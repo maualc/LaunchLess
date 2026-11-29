@@ -25,7 +25,7 @@ namespace LaunchLess.Desktop;
 
 public partial class MainWindow
 {
-    private async void SyncSteam_Click(object sender, RoutedEventArgs e)
+    internal async void SyncSteam_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.IsLoading || _viewModel.IsEpicBusy)
         {
@@ -64,7 +64,7 @@ public partial class MainWindow
         }
     }
 
-    private void RemoveImportedGames_Click(object sender, RoutedEventArgs e)
+    internal void RemoveImportedGames_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string provider })
         {
@@ -73,13 +73,13 @@ public partial class MainWindow
         }
     }
 
-    private void CancelRemoveImportedGames_Click(object sender, RoutedEventArgs e)
+    internal void CancelRemoveImportedGames_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string provider })
             _viewModel.ConnectionCards.First(item => item.Provider == provider).ConfirmRemoval = false;
     }
 
-    private async void ConfirmRemoveImportedGames_Click(object sender, RoutedEventArgs e)
+    internal async void ConfirmRemoveImportedGames_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: string provider }) return;
         var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
@@ -102,7 +102,7 @@ public partial class MainWindow
         finally { card.IsBusy = false; }
     }
 
-    private async void ConnectionPrimaryAction_Click(object sender, RoutedEventArgs e)
+    internal async void ConnectionPrimaryAction_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: string provider }) return;
         var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
@@ -240,7 +240,7 @@ public partial class MainWindow
         else if (status.StartsWith("ImportProgress:", StringComparison.Ordinal)) card.HasOperationError = false;
     }
 
-    private async void ConnectionDisconnect_Click(object sender, RoutedEventArgs e)
+    internal async void ConnectionDisconnect_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: string provider }) return;
         var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
@@ -257,9 +257,10 @@ public partial class MainWindow
         finally { card.IsBusy = false; }
     }
 
-    private async void ConnectGogDownloads_Click(object sender, RoutedEventArgs e) => await ConnectGogDownloadsInteractivelyAsync();
+    internal async void ConnectGogDownloads_Click(object sender, RoutedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(ConnectGogDownloadsInteractivelyAsync, "Connections", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
-    private async void ChangeConnectionAccount_Click(object sender, RoutedEventArgs e)
+    internal async void ChangeConnectionAccount_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: string provider }) return;
         var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
@@ -301,12 +302,12 @@ public partial class MainWindow
         return null;
     }
 
-    private void ConnectionsScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+    internal void ConnectionsScroll_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         UpdateConnectionCardLayout();
     }
 
-    private void ConnectionsScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    internal void ConnectionsScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         if (ReferenceEquals(e.OriginalSource, ConnectionsScroll) && e.ViewportWidthChange != 0)
             UpdateConnectionCardLayout();
@@ -328,7 +329,7 @@ public partial class MainWindow
         _viewModel.ConnectionCardWidth = Math.Max(260, cardWidth);
     }
 
-    private async void ScanInstalledStores_Click(object sender, RoutedEventArgs e) =>
+    internal async void ScanInstalledStores_Click(object sender, RoutedEventArgs e) =>
         await AppDiagnosticsLog.RunSafelyAsync(async () =>
         {
             if (_viewModel.IsLoading || _viewModel.IsEpicBusy || _viewModel.IsInstalledScanBusy)
@@ -339,15 +340,15 @@ public partial class MainWindow
             await _viewModel.ScanInstalledStoreGamesAsync();
         }, "InstalledScan", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
-    private void OpenSteamKeyPage_Click(object sender, RequestNavigateEventArgs e)
+    internal void OpenSteamKeyPage_Click(object sender, RequestNavigateEventArgs e)
     {
         Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
         e.Handled = true;
     }
 
-    private void CancelAchievementQueue_Click(object sender, RoutedEventArgs e) => _viewModel.CancelAchievementQueue();
+    internal void CancelAchievementQueue_Click(object sender, RoutedEventArgs e) => _viewModel.CancelAchievementQueue();
 
-    private async void ConnectRetroAchievements_Click(object sender, RoutedEventArgs e)
+    internal async void ConnectRetroAchievements_Click(object sender, RoutedEventArgs e)
     {
         try
         {
@@ -359,7 +360,7 @@ public partial class MainWindow
         }
         catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
     }
-    private void OpenRetroAchievementsKeyPage_Click(object sender, RequestNavigateEventArgs e)
+    internal void OpenRetroAchievementsKeyPage_Click(object sender, RequestNavigateEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true })?.Dispose(); }
         catch { _viewModel.SetStatusMessage("No se pudo abrir el panel de claves de RetroAchievements. Abre retroachievements.org e inicia sesión."); }

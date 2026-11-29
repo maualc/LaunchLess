@@ -57,7 +57,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         if (LaunchChanged is { } handlers)
             foreach (Action<GameLaunchSnapshot> handler in handlers.GetInvocationList())
                 try { handler(snapshot); }
-                catch { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("GameLaunchService", "GameLaunchService suppressed exception", diagnosticError); }
     }
 
     internal bool IsOverlayWindow(nint window)
@@ -125,7 +125,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             Math.Max(0, durationSeconds), total, persisted);
         foreach (Action<GameSessionSummary> handler in SessionCompleted.GetInvocationList())
             try { handler(summary); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("GameLaunchService", "GameLaunchService suppressed exception", diagnosticError); }
     }
 
     private void Publish(LaunchReservation reservation, GameLaunchState state, string? detail = null,
@@ -146,7 +146,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         if (LaunchChanged is { } handlers)
             foreach (Action<GameLaunchSnapshot> handler in handlers.GetInvocationList())
                 try { handler(snapshot); }
-                catch { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("GameLaunchService", "GameLaunchService suppressed exception", diagnosticError); }
     }
 
     private static bool IsSameProcess(GameProcessEvidence evidence)

@@ -215,7 +215,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         try { await GameSaveSnapshots.CreateAfterSessionEndAsync(gameId, _saveBackupShutdown.Token); }
         catch (OperationCanceledException) when (_saveBackupShutdown.IsCancellationRequested) { }
-        catch { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainViewModel", "MainViewModel suppressed exception", diagnosticError); }
     }
     public AudioPlaybackCoordinator Audio { get; }
 
@@ -867,7 +867,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
             try { await Audio.LoadAsync(cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainViewModel", "MainViewModel suppressed exception", diagnosticError); }
             if (!deferSecondary) await LoadOffersAsync(cancellationToken, prefetchedPreferences);
             _coverSizePreference = ResolveOption(Pref("library.coverSize") ?? _coverSizePreference, CoverSizeOptions, "medium");
             _densityPreference = ResolveOption(Pref("library.density") ?? _densityPreference, DensityOptions, "comfortable");

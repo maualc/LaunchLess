@@ -25,7 +25,7 @@ namespace LaunchLess.Desktop;
 
 public partial class MainWindow
 {
-    private async void ResetSettings_Click(object sender, RoutedEventArgs e)
+    internal async void ResetSettings_Click(object sender, RoutedEventArgs e)
     {
         if (_resettingSettings) return;
         var resetMessage = _savedLibraryPresentations.Count > 0
@@ -161,7 +161,7 @@ public partial class MainWindow
         finally { _resettingSettings = false; }
     }
 
-    private async void ExportBackup_Click(object sender, RoutedEventArgs e)
+    internal async void ExportBackup_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new SaveFileDialog { Filter = "LaunchLess backup (*.llbackup)|*.llbackup", DefaultExt = ".llbackup", AddExtension = true, FileName = $"LaunchLess-{DateTime.Now:yyyy-MM-dd}.llbackup" };
         if (dialog.ShowDialog(this) != true) return;
@@ -175,7 +175,7 @@ public partial class MainWindow
         catch (Exception error) { DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo exportar la copia"), AppDialogButtons.OK, AppDialogKind.Warning); }
     }
 
-    private async void ImportBackup_Click(object sender, RoutedEventArgs e)
+    internal async void ImportBackup_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = "LaunchLess backup (*.llbackup)|*.llbackup", CheckFileExists = true, Multiselect = false };
         if (dialog.ShowDialog(this) != true) return;

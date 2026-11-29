@@ -88,7 +88,7 @@ public partial class App : Application
         _ = Task.Run(async () =>
         {
             try { await profiles.PurgeRemovedProfilesAsync(activeProfileId); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("App", "App suppressed exception", diagnosticError); }
         });
         var store = await OpenProfileStoreAsync(activeProfileId, CancellationToken.None);
         var launchToTray = e.Args.Any(argument => string.Equals(argument, "--tray", StringComparison.OrdinalIgnoreCase));

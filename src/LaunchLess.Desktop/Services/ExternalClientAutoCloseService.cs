@@ -391,7 +391,7 @@ public sealed class ExternalClientAutoCloseService : IDisposable
                         if (MatchesRequiredPath(exePath, rule.RequiredPathFragments))
                             return true;
                     }
-                    catch { }
+                    catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("ExternalClientAutoCloseService", "ExternalClientAutoCloseService suppressed exception", diagnosticError); }
                 }
             }
             finally
@@ -409,7 +409,7 @@ public sealed class ExternalClientAutoCloseService : IDisposable
             var fromKernel = LocalProcessTree.ReadExecutablePath(checked((uint)proc.Id));
             if (!string.IsNullOrWhiteSpace(fromKernel)) return fromKernel;
         }
-        catch { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("ExternalClientAutoCloseService", "ExternalClientAutoCloseService suppressed exception", diagnosticError); }
         try { return proc.MainModule?.FileName; }
         catch { return null; }
     }
@@ -432,7 +432,7 @@ public sealed class ExternalClientAutoCloseService : IDisposable
                             && MatchesRequiredPath(exePath, rule.RequiredPathFragments))
                             return exePath;
                     }
-                    catch { }
+                    catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("ExternalClientAutoCloseService", "ExternalClientAutoCloseService suppressed exception", diagnosticError); }
                 }
             }
             finally
@@ -492,7 +492,7 @@ public sealed class ExternalClientAutoCloseService : IDisposable
                         proc.Kill(entireProcessTree: rule.KillTree);
                         terminatedAny = true;
                     }
-                    catch { }
+                    catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("ExternalClientAutoCloseService", "ExternalClientAutoCloseService suppressed exception", diagnosticError); }
                 }
             }
             finally
@@ -535,7 +535,7 @@ public sealed class ExternalClientAutoCloseService : IDisposable
                     }
                 }
                 catch (OperationCanceledException) { throw; }
-                catch { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("ExternalClientAutoCloseService", "ExternalClientAutoCloseService suppressed exception", diagnosticError); }
             }
         }
 

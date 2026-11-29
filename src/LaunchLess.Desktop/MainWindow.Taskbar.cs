@@ -237,7 +237,7 @@ public partial class MainWindow
     private async void TrayJumpTask_Click(object? sender, EventArgs e)
     {
         if (sender is Forms.ToolStripItem { Tag: string command })
-            await HandleTaskbarCommandAsync(command);
+            await AppDiagnosticsLog.RunSafelyAsync(() => HandleTaskbarCommandAsync(command), "Taskbar");
     }
 
     public async Task HandleTaskbarCommandAsync(string commandArgument)

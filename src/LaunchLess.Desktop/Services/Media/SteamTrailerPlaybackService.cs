@@ -68,7 +68,7 @@ public sealed class SteamTrailerPlaybackService : IDisposable
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (MediaPolicyDeniedException) { }
-        catch (Exception) { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("SteamTrailerPlaybackService", "SteamTrailerPlaybackService suppressed exception", diagnosticError); }
     }
 
     public async Task<bool> HasCachedTrailerAsync(long gameId, string steamAppId,

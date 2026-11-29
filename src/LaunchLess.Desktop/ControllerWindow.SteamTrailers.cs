@@ -113,7 +113,7 @@ public sealed partial class ControllerWindow : ITrailerPreviewHost
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (MediaPolicyDeniedException) { }
         catch (InvalidOperationException) when (IsStillSelected()) { }
-        catch (Exception) { }
+        catch (Exception diagnosticError) { LaunchLess.Desktop.Services.AppDiagnosticsLog.Warning("ControllerWindow.SteamTrailers", "ControllerWindow.SteamTrailers suppressed exception", diagnosticError); }
     }
 
     private bool IsTrailerHostMostlyVisible()

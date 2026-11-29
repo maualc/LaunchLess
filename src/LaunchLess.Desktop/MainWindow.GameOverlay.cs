@@ -37,13 +37,13 @@ public partial class MainWindow
         _gameOverlay?.Configure(enabled, shortcut);
     }
 
-    private async void GameOverlayEnabled_Changed(object sender, RoutedEventArgs e)
+    internal async void GameOverlayEnabled_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings || _savingOverlaySettings) return;
-        await SaveGameOverlaySettingsAsync(GameOverlayEnabledToggle.IsChecked == true, _gameOverlayShortcut);
+        await AppDiagnosticsLog.RunSafelyAsync(() => SaveGameOverlaySettingsAsync(GameOverlayEnabledToggle.IsChecked == true, _gameOverlayShortcut), "GameOverlay");
     }
 
-    private void GameOverlayShortcut_Click(object sender, RoutedEventArgs e)
+    internal void GameOverlayShortcut_Click(object sender, RoutedEventArgs e)
     {
         if (_savingOverlaySettings) return;
         if (_capturingOverlayShortcut)
@@ -57,7 +57,7 @@ public partial class MainWindow
         SetOverlayShortcutStatus("GameOverlayCaptureHelp");
     }
 
-    private void GameOverlayShortcut_PreviewKeyDown(object sender, KeyEventArgs e)
+    internal void GameOverlayShortcut_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (!_capturingOverlayShortcut) return;
         e.Handled = true;
@@ -76,7 +76,7 @@ public partial class MainWindow
             _capturedOverlayShortcut = candidate;
     }
 
-    private async void GameOverlayShortcut_PreviewKeyUp(object sender, KeyEventArgs e)
+    internal async void GameOverlayShortcut_PreviewKeyUp(object sender, KeyEventArgs e)
     {
         if (!_capturingOverlayShortcut) return;
         e.Handled = true;
@@ -90,19 +90,19 @@ public partial class MainWindow
             return;
         }
         StopOverlayShortcutCapture();
-        await SaveGameOverlaySettingsAsync(_gameOverlayEnabled, shortcut);
+        await AppDiagnosticsLog.RunSafelyAsync(() => SaveGameOverlaySettingsAsync(_gameOverlayEnabled, shortcut), "GameOverlay");
     }
 
-    private void GameOverlayShortcut_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    internal void GameOverlayShortcut_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (_capturingOverlayShortcut) StopOverlayShortcutCapture();
     }
 
-    private async void GameOverlayRestoreShortcut_Click(object sender, RoutedEventArgs e)
+    internal async void GameOverlayRestoreShortcut_Click(object sender, RoutedEventArgs e)
     {
         if (_savingOverlaySettings) return;
         StopOverlayShortcutCapture();
-        await SaveGameOverlaySettingsAsync(_gameOverlayEnabled, GameOverlayShortcut.Default);
+        await AppDiagnosticsLog.RunSafelyAsync(() => SaveGameOverlaySettingsAsync(_gameOverlayEnabled, GameOverlayShortcut.Default), "GameOverlay");
     }
 
     private void StopOverlayShortcutCapture()

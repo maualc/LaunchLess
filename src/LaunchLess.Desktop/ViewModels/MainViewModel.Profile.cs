@@ -171,7 +171,7 @@ public sealed partial class MainViewModel
             NotifyProfileIdentityChanged();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
-        catch { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainViewModel.Profile", "MainViewModel.Profile suppressed exception", diagnosticError); }
     }
 
     private void NotifyProfileIdentityChanged()

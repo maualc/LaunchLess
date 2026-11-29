@@ -87,7 +87,7 @@ public sealed class StorageInventoryService
                     var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(copy.WorkingDirectory));
                     if (Directory.Exists(path)) installations.TryAdd(path, (game, copy));
                 }
-                catch (Exception) { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("StorageInventoryService", "StorageInventoryService suppressed exception", diagnosticError); }
             }
         }
 
@@ -113,7 +113,7 @@ public sealed class StorageInventoryService
                 driveSnapshots[root] = new DriveSnapshot(root, drive.VolumeLabel, drive.DriveType, drive.TotalSize,
                     Math.Clamp(drive.AvailableFreeSpace, 0, drive.TotalSize));
             }
-            catch (Exception) { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("StorageInventoryService", "StorageInventoryService suppressed exception", diagnosticError); }
         }
 
         foreach (var root in installedRoots)
@@ -127,7 +127,7 @@ public sealed class StorageInventoryService
                     driveSnapshots[root] = new DriveSnapshot(root, drive.VolumeLabel, drive.DriveType, drive.TotalSize,
                         Math.Clamp(drive.AvailableFreeSpace, 0, drive.TotalSize));
             }
-            catch (Exception) { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("StorageInventoryService", "StorageInventoryService suppressed exception", diagnosticError); }
         }
 
         var groups = installations

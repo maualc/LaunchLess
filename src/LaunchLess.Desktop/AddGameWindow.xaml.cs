@@ -131,7 +131,7 @@ public partial class AddGameWindow : Window
         {
             e.Handled = true;
             _searchDebounce.Stop();
-            await ExecuteSteamSearchAsync(SteamSearchInput.Text);
+            await AppDiagnosticsLog.RunSafelyAsync(() => ExecuteSteamSearchAsync(SteamSearchInput.Text), "AddGame");
             return;
         }
 
@@ -155,7 +155,7 @@ public partial class AddGameWindow : Window
             _searchDebounce.Stop();
         }
 
-        await ExecuteSteamSearchAsync(query);
+        await AppDiagnosticsLog.RunSafelyAsync(() => ExecuteSteamSearchAsync(query), "AddGame");
     }
 
     private void SteamSearchClear_Click(object sender, RoutedEventArgs e)
@@ -249,9 +249,7 @@ public partial class AddGameWindow : Window
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
         }
-        catch
-        {
-        }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("AddGameWindow", "AddGameWindow suppressed exception", diagnosticError); }
     }
 
     private async void SteamMatch_Click(object sender, RoutedEventArgs e)

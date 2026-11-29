@@ -173,10 +173,8 @@ public sealed class StoreAccountWindow : Window
         }
     }
 
-    private async void ImportAsync(object sender, RoutedEventArgs e)
-    {
-        await ImportLibraryAsync();
-    }
+    private async void ImportAsync(object sender, RoutedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(ImportLibraryAsync, "StoreAccount", null, _cancellation.Token);
 
     private async Task ImportLibraryAsync()
     {

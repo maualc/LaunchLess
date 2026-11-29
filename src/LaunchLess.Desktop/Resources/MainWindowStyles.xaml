@@ -337,4 +337,20 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <converters:PlayingTrackConverter x:Key="PlayingTrackConverter" />
+    <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
+    <converters:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibility" />
+    <converters:NotNullToVisibilityConverter x:Key="NotNullToVisibility" />
+    <converters:FileImageConverter x:Key="FileImage" />
+    <converters:CollectionLabelConverter x:Key="CollectionLabel" />
+    <converters:ConnectionLogoGeometryConverter x:Key="ConnectionLogoGeometry" />
+    <converters:FriendProviderLogoConverter x:Key="FriendProviderLogo" />
+    <converters:FriendAvailabilityBrushConverter x:Key="FriendAvailabilityBrush" />
+    <converters:FriendsConnectionActionConverter x:Key="FriendsConnectionAction" />
+    <Style x:Key="FriendsSectionHeader" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="Margin" Value="18,12,14,6" />
+    </Style>
 </ResourceDictionary>

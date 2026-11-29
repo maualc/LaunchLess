@@ -102,7 +102,7 @@ public partial class MainWindow
         EventHandler activatedHandler = async (_, _) =>
         {
             try { await CheckPendingInstallationAsync(); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainWindow.LibraryPresentation", "MainWindow.LibraryPresentation suppressed exception", diagnosticError); }
         };
         Activated += activatedHandler;
         Closed += (_, _) =>
@@ -111,7 +111,7 @@ public partial class MainWindow
             Activated -= activatedHandler;
         };
     }
-    private async void SidebarGame_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    internal async void SidebarGame_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: Game game } target) return;
         e.Handled = true;
@@ -126,7 +126,7 @@ public partial class MainWindow
         catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
     }
 
-    private void LibraryCoverDownload_ToolTipOpening(object sender, ToolTipEventArgs e)
+    internal void LibraryCoverDownload_ToolTipOpening(object sender, ToolTipEventArgs e)
     {
         if (sender is not Button { DataContext: Game game } button) return;
         var copies = game.Copies.Where(copy => !copy.IsRetired && !copy.IsInstalled).ToArray();
@@ -142,7 +142,7 @@ public partial class MainWindow
         System.Windows.Automation.AutomationProperties.SetName(button, LocalizationService.Translate(label));
     }
 
-    private void LibraryCoverDownload_Click(object sender, RoutedEventArgs e)
+    internal void LibraryCoverDownload_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: Game game } button) return;
         e.Handled = true;
@@ -245,7 +245,7 @@ public partial class MainWindow
         }
     }
 
-    private async void LibraryListGameMenu_Click(object sender, RoutedEventArgs e)
+    internal async void LibraryListGameMenu_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: Game game } target) return;
         e.Handled = true;

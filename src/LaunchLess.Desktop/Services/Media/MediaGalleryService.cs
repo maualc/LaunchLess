@@ -471,14 +471,14 @@ public sealed class MediaGalleryService : IDisposable
             {
                 _incompleteGames.TryRemove(context.GameId, out _);
                 try { await _store.DeletePreferencesAsync([IncompleteGalleryKey(context.GameId)], CancellationToken.None); }
-                catch (Exception) { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MediaGalleryService", "MediaGalleryService suppressed exception", diagnosticError); }
             }
             else if (savedAny && hasPending)
             {
                 // Persist an incomplete marker so interrupted or partially failed batches resume on the next selection.
                 _incompleteGames[context.GameId] = 1;
                 try { await _store.SetPreferenceAsync(IncompleteGalleryKey(context.GameId), "1", CancellationToken.None); }
-                catch (Exception) { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MediaGalleryService", "MediaGalleryService suppressed exception", diagnosticError); }
             }
             else
             {

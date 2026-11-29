@@ -342,7 +342,7 @@ public sealed class AppUpdateService : IDisposable
     private static void TryDelete(string path)
     {
         try { if (File.Exists(path)) File.Delete(path); }
-        catch { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("AppUpdateService", "AppUpdateService suppressed exception", diagnosticError); }
     }
 
     public void Dispose()

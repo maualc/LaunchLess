@@ -1,0 +1,315 @@
+<UserControl x:Class="LaunchLess.Desktop.Views.DesktopOffersView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="clr-namespace:LaunchLess.Desktop.Models"
+             xmlns:friends="clr-namespace:LaunchLess.Desktop.Models.Friends"
+             xmlns:viewModels="clr-namespace:LaunchLess.Desktop.ViewModels"
+             xmlns:converters="clr-namespace:LaunchLess.Desktop.Presentation"
+             xmlns:layout="clr-namespace:LaunchLess.Desktop.Presentation"
+             xmlns:services="clr-namespace:LaunchLess.Desktop.Services"
+             xmlns:loc="clr-namespace:LaunchLess.Desktop.Presentation"
+             xmlns:downloads="clr-namespace:LaunchLess.Desktop"
+             xmlns:resources="clr-namespace:LaunchLess.Desktop.Resources">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <resources:SharedMainWindowStyles />
+        <resources:MainWindowTemplates />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+          <Grid Margin="27,17,27,15">
+          <Grid Visibility="{Binding IsOfferWishlistOpen, Converter={StaticResource InverseBooleanToVisibility}}">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,11">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="OffersRefreshProgressLabel" Text="{Binding OffersRefreshProgressText}"
+                           Visibility="{Binding HasOffersRefreshProgress, Converter={StaticResource BooleanToVisibility}}"
+                           Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsOfferGridView, Mode=TwoWay}" ToolTip="{loc:Loc Key=T_d61168b9008f0872d70a}" AutomationProperties.Name="{loc:Loc Key=T_d61168b9008f0872d70a}" Margin="0,0,3,0">
+                  <Path Data="M1,1 H7 V7 H1 Z M9,1 H15 V7 H9 Z M1,9 H7 V15 H1 Z M9,9 H15 V15 H9 Z" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.3" />
+                </ToggleButton>
+                <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsOfferListView, Mode=TwoWay}" ToolTip="{loc:Loc Key=T_2eaa9ea4b35b2c87bb01}" AutomationProperties.Name="{loc:Loc Key=T_2eaa9ea4b35b2c87bb01}">
+                  <Path Data="M1,3 H15 M1,8 H15 M1,13 H15" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.5" />
+                </ToggleButton>
+                <Button Command="{Binding RefreshOffersCommand}" Style="{StaticResource OffersFilterButton}" Width="36" Height="34" Padding="6" Margin="8,0,0,0"
+                        ToolTip="{loc:Loc Key=T_a4a10e36eb0bce7f8837}" AutomationProperties.Name="{loc:Loc Key=T_a4a10e36eb0bce7f8837}">
+                  <Path layout:LoadingRotation.IsActive="{Binding IsRefreshingOffers}" Data="M14,5.5 A6,6 0 1 0 14.3,9 M14,5.5 L14,1 M14,5.5 L10,5.5"
+                        Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" />
+                </Button>
+              </StackPanel>
+              <TextBlock Text="{loc:Loc Key=T_2d9219ead0cf092dce50}" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+            <Border Grid.Row="1" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="1" Padding="7" CornerRadius="6" Margin="0,0,0,13">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" MinWidth="65" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                  <ComboBox x:Name="OffersKindFilter" Width="153" Height="36" Style="{StaticResource OffersFilterComboBox}" Margin="0,0,5,0"
+                            ItemsSource="{Binding OfferKindFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedOfferKind}"
+                            AutomationProperties.Name="{loc:Loc Key=OfferToolbarCategories}" ToolTip="{loc:Loc Key=OfferToolbarCategories}">
+                    <ComboBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" MinWidth="290" /></ItemsPanelTemplate></ComboBox.ItemsPanel>
+                  </ComboBox>
+                  <ComboBox x:Name="OfferStoreSelector" Width="128" Height="36" Style="{StaticResource OffersFilterComboBox}" Margin="0,0,5,0"
+                            ItemsSource="{Binding OfferStoreFilters}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedOfferStoreOption, Mode=TwoWay}"
+                            AutomationProperties.Name="{loc:Loc Key=T_b0ff257f09c40e9ca7d1}" ToolTip="{loc:Loc Key=T_b0ff257f09c40e9ca7d1}" />
+                  <ComboBox Width="100" Height="36" Style="{StaticResource OffersFilterComboBox}" ItemsSource="{Binding OfferCountries}" DisplayMemberPath="Name"
+                            SelectedValuePath="Code" SelectedValue="{Binding SelectedOfferCountry}"
+                            AutomationProperties.Name="{loc:Loc Key=T_e12068a3d88d7242692f}" ToolTip="{loc:Loc Key=T_e12068a3d88d7242692f}" />
+                </StackPanel>
+                <TextBox x:Name="OfferSearchInput" Grid.Column="1" Text="{Binding OfferSearchText, UpdateSourceTrigger=PropertyChanged}"
+                         Tag="{loc:Loc Key=T_2eba5d000b108c359aac}" Style="{StaticResource OffersSearchField}"
+                         AutomationProperties.Name="{loc:Loc Key=T_2eba5d000b108c359aac}" />
+                <Button x:Name="OfferWishlistButton" Grid.Column="2" Click="OpenOfferWishlist_Click" Style="{StaticResource SecondaryButton}"
+                        Margin="8,0,0,0" Height="36" Padding="9,4" AutomationProperties.Name="{loc:Loc Key=OfferWishlistTitle}">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Data="M10,0 L12.8,6.6 L20,7.4 L14.7,12.1 L16.2,19.2 L10,15.5 L3.8,19.2 L5.3,12.1 L0,7.4 L7.2,6.6 Z" Width="13" Height="13"
+                          Stretch="Uniform" Fill="{DynamicResource AccentBrush}" Margin="0,0,6,0" />
+                    <TextBlock Text="{loc:Loc Key=OfferWishlistTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Border Background="{DynamicResource SelectedBrush}" CornerRadius="4" Padding="5,1" Margin="6,0,0,0" MinWidth="18">
+                      <TextBlock Text="{Binding OfferWishlistCount, Mode=OneWay}" FontSize="11" TextAlignment="Center" />
+                    </Border>
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </Border>
+            <ScrollViewer x:Name="OffersContentScroller" Grid.Row="2" Margin="13,0,13,3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" SizeChanged="OffersContentScroller_SizeChanged" ScrollChanged="OffersContentScroller_ScrollChanged" AutomationProperties.Name="{loc:Loc Key=T_2f68991cae2e84b6f4d6}">
+              <StackPanel>
+                <StackPanel Visibility="{Binding HasEditorialContent, Converter={StaticResource BooleanToVisibility}}">
+                  <StackPanel x:Name="OffersFeaturedEmptyState" MaxWidth="1480" Margin="0,0,0,22"
+                              Visibility="{Binding HasFeaturedOffers, Converter={StaticResource InverseBooleanToVisibility}}">
+                    <TextBlock Text="{loc:Loc Key=OfferFeaturedHeading}" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,10" />
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                            CornerRadius="5" Padding="12,9">
+                      <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="{loc:Loc Key=T_a4a10e36eb0bce7f8837}" Command="{Binding RefreshOffersCommand}"
+                                Style="{StaticResource SecondaryButton}" Padding="9,4" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding FeaturedOffersNotice}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      </DockPanel>
+                    </Border>
+                  </StackPanel>
+                  <StackPanel x:Name="OffersFeaturedCarousel" MaxWidth="1480" Margin="0,0,0,22"
+                              Visibility="{Binding HasFeaturedOffers, Converter={StaticResource BooleanToVisibility}}" IsVisibleChanged="OffersFeaturedCarousel_IsVisibleChanged"
+                              MouseEnter="OffersHero_MouseEnter" MouseLeave="OffersHero_MouseLeave"
+                              GotKeyboardFocus="OffersHero_GotKeyboardFocus" LostKeyboardFocus="OffersHero_LostKeyboardFocus">
+                    <TextBlock Text="{loc:Loc Key=OfferFeaturedHeading}" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,10" />
+                    <Grid x:Name="OffersHero" Height="364">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="FeaturedPreviousColumn" Width="44" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition x:Name="FeaturedDetailsColumn" Width="276" />
+                        <ColumnDefinition x:Name="FeaturedNextColumn" Width="44" />
+                      </Grid.ColumnDefinitions>
+                      <Button x:Name="FeaturedPreviousButton" Style="{StaticResource FeaturedMediaButton}" Click="FeaturedPrevious_Click" Margin="0,16,6,16"
+                              Visibility="{Binding CanMoveFeaturedOffers, Converter={StaticResource BooleanToVisibility}}"
+                              ToolTip="{Binding PreviousFeaturedOffer.Offer.Title}" AutomationProperties.Name="{loc:Loc Key=OfferFeaturedPrevious}">
+                        <Grid ClipToBounds="True">
+                          <layout:OfferArtworkImage x:Name="FeaturedPreviousArtwork" Sources="{Binding PreviousFeaturedOffer.FeaturedCapsuleSources}"
+                                                    DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedBannerDecodeWidth}" ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="UniformToFill" Opacity="0.34" />
+                          <Path Data="M10,2 L3,9 L10,16" Width="11" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeLineJoin="Round" />
+                        </Grid>
+                      </Button>
+                      <Border Grid.Column="1" Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,1,0,1" ClipToBounds="True">
+                        <Grid>
+                          <TextBlock Text="{Binding SelectedFeaturedOffer.Offer.Title}" Foreground="{DynamicResource MutedBrush}" FontSize="23" FontWeight="SemiBold"
+                                     TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="14" />
+                          <layout:OfferArtworkImage x:Name="FeaturedHeroImage" Sources="{Binding FeaturedMedia.Artwork, RelativeSource={RelativeSource AncestorType=Window}}" DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedBannerDecodeWidth}"
+                                                    ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="Uniform" />
+                          <layout:OfferArtworkImage DecodePixelWidth="384" ExpectedOrientation="PortraitOrSquare"
+                                                    AllowUpscaling="True" Stretch="Uniform" Width="174" Margin="0,12">
+                            <Image.Style><Style TargetType="Image"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers>
+                              <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                  <Condition Binding="{Binding FeaturedMedia.HasResolvedArtwork, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
+                                  <Condition Binding="{Binding AreSourcesExhausted, ElementName=FeaturedHeroImage}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="layout:OfferArtworkImage.Sources" Value="{Binding SelectedFeaturedOffer.CoverImageSources}" />
+                                <Setter Property="Visibility" Value="Visible" />
+                              </MultiDataTrigger>
+                            </Style.Triggers></Style></Image.Style>
+                          </layout:OfferArtworkImage>
+                          <Border Background="{DynamicResource CanvasBrush}" IsHitTestVisible="False"
+                                  Visibility="{Binding HasLoadedImage, ElementName=FeaturedScreenshotPreview, Converter={StaticResource BooleanToVisibility}}" />
+                          <layout:OfferArtworkImage x:Name="FeaturedScreenshotPreview" Sources="{Binding FeaturedMedia.PreviewArtwork, RelativeSource={RelativeSource AncestorType=Window}}" DecodePixelWidth="1600"
+                                                    AllowUpscaling="True" Stretch="Uniform" IsHitTestVisible="False" />
+                        </Grid>
+                      </Border>
+                      <Border Grid.Column="2" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" ClipToBounds="True">
+                        <Grid>
+                          <Border Background="{DynamicResource AccentBrush}" Opacity="0.06" IsHitTestVisible="False" />
+                          <Grid Margin="13,11">
+                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                            <StackPanel>
+                              <TextBlock Text="{Binding SelectedFeaturedOffer.Offer.Title}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" ClipToBounds="True"
+                                         MaxHeight="52" ToolTip="{Binding SelectedFeaturedOffer.Offer.Title}" />
+                              <TextBlock Text="{Binding FeaturedMedia.Reviews, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{DynamicResource AccentBrush}" FontSize="12" TextWrapping="Wrap"
+                                         MaxHeight="32" Margin="0,3,0,0" Visibility="{Binding FeaturedMedia.Reviews, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource NotNullToVisibility}}" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="1" Margin="0,9,0,5" ClipToBounds="True">
+                              <ItemsControl x:Name="FeaturedScreenshotStrip" ItemsSource="{Binding FeaturedMedia.Screenshots, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,0,-5,0"
+                                            Visibility="{Binding FeaturedMedia.HasScreenshots, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <Button Style="{StaticResource FeaturedMediaButton}" Margin="0,0,5,5" AutomationProperties.Name="{Binding Label}" ToolTip="{Binding Label}"
+                                            MouseEnter="FeaturedScreenshot_Entered" MouseLeave="FeaturedScreenshot_Left"
+                                            GotKeyboardFocus="FeaturedScreenshot_Entered" LostKeyboardFocus="FeaturedScreenshot_Left" Click="FeaturedScreenshot_Click">
+                                      <layout:CoverAspectBorder HeightToWidthRatio="0.54" ClipToBounds="True">
+                                        <layout:OfferArtworkImage Sources="{Binding Sources}" DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedScreenshotDecodeWidth}" AllowUpscaling="True" Stretch="UniformToFill" />
+                                      </layout:CoverAspectBorder>
+                                    </Button>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                              <TextBlock Text="{Binding SelectedFeaturedOffer.PopularityLabel}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" FontSize="12"
+                                         TextTrimming="CharacterEllipsis" Margin="0,5,0,0" />
+                              <TextBlock Text="{Binding SelectedFeaturedOffer.FeaturedSummary}" Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                                         TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="46" Margin="0,4,0,0"
+                                         Visibility="{Binding SelectedFeaturedOffer.FeaturedSummary, Converter={StaticResource NotNullToVisibility}}" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="2">
+                              <DockPanel Margin="0,0,0,7">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0">
+                                  <Border Background="#A8D891" CornerRadius="4" Padding="7,4" Margin="0,0,6,0">
+                                    <TextBlock Text="{Binding SelectedFeaturedOffer.DiscountLabel}" Foreground="#142519" FontWeight="Bold" FontSize="12" />
+                                  </Border>
+                                  <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding SelectedFeaturedOffer.Offer.OriginalPriceLabel}" Foreground="{DynamicResource MutedBrush}"
+                                               TextDecorations="Strikethrough" FontSize="10" />
+                                    <TextBlock Text="{Binding SelectedFeaturedOffer.Offer.CardPriceLabel}" FontWeight="SemiBold" FontSize="13" />
+                                  </StackPanel>
+                                </StackPanel>
+                                <Grid HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip="{Binding SelectedFeaturedOffer.Offer.StoreAndPlatformLabel}">
+                                  <Path x:Name="FeaturedStoreLogo" Data="{Binding SelectedFeaturedOffer.Offer.Store, Converter={StaticResource FriendProviderLogo}}"
+                                        AutomationProperties.Name="{Binding SelectedFeaturedOffer.Offer.Store}"
+                                        Width="21" Height="21" Stretch="Uniform" Fill="{DynamicResource TextBrush}">
+                                    <Path.Style>
+                                      <Style TargetType="Path">
+                                        <Style.Triggers><Trigger Property="Data" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers>
+                                      </Style>
+                                    </Path.Style>
+                                  </Path>
+                                  <TextBlock Text="{Binding SelectedFeaturedOffer.Offer.Store}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Style>
+                                      <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers><DataTrigger Binding="{Binding Data, ElementName=FeaturedStoreLogo}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                                      </Style>
+                                    </TextBlock.Style>
+                                  </TextBlock>
+                                </Grid>
+                              </DockPanel>
+                              <WrapPanel HorizontalAlignment="Right">
+                                <Button Content="{loc:Loc Key=T_ed4e58cda574616dabc3}" Tag="{Binding SelectedFeaturedOffer.Offer.Url}" Click="OpenOffer_Click"
+                                        Style="{StaticResource PrimaryButton}" Padding="9,4" Height="30" ToolTip="{loc:Loc Key=T_288febdb7dfba2bdb28d}" />
+                                <ToggleButton Style="{StaticResource OfferFollowButton}" IsChecked="{Binding SelectedFeaturedOffer.IsTracked, Mode=OneWay}"
+                                              Command="{Binding ToggleOfferTrackedCommand}" CommandParameter="{Binding SelectedFeaturedOffer}"
+                                              ToolTip="{Binding SelectedFeaturedOffer.TrackingActionLabel}" AutomationProperties.Name="{Binding SelectedFeaturedOffer.TrackingActionLabel}" Margin="5,0,0,0" />
+                                <Button Content="{loc:Loc Key=OpenLinkedOfferGame}" Tag="{Binding SelectedFeaturedOffer.LinkedGameId}" Click="OpenLinkedOfferGame_Click"
+                                        Style="{StaticResource SecondaryButton}" Padding="8,4" Height="30" Margin="5,0,0,0"
+                                        Visibility="{Binding SelectedFeaturedOffer.IsLinked, Converter={StaticResource BooleanToVisibility}}" />
+                              </WrapPanel>
+                            </StackPanel>
+                          </Grid>
+                        </Grid>
+                      </Border>
+                      <Button x:Name="FeaturedNextButton" Grid.Column="3" Style="{StaticResource FeaturedMediaButton}" Click="FeaturedNext_Click" Margin="6,16,0,16"
+                              Visibility="{Binding CanMoveFeaturedOffers, Converter={StaticResource BooleanToVisibility}}"
+                              ToolTip="{Binding NextFeaturedOffer.Offer.Title}" AutomationProperties.Name="{loc:Loc Key=OfferFeaturedNext}">
+                        <Grid ClipToBounds="True">
+                          <layout:OfferArtworkImage x:Name="FeaturedNextArtwork" Sources="{Binding NextFeaturedOffer.FeaturedCapsuleSources}"
+                                                    DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedBannerDecodeWidth}" ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="UniformToFill" Opacity="0.34" />
+                          <Path Data="M3,2 L10,9 L3,16" Width="11" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeLineJoin="Round" />
+                        </Grid>
+                      </Button>
+                    </Grid>
+                    <ListBox ItemsSource="{Binding FeaturedOfferListings}" SelectedItem="{Binding SelectedFeaturedOffer, Mode=TwoWay}" ItemContainerStyle="{StaticResource FeaturedOfferDot}"
+                             Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Center" Margin="0,3,0,0"
+                             Visibility="{Binding CanMoveFeaturedOffers, Converter={StaticResource BooleanToVisibility}}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                             AutomationProperties.Name="{loc:Loc Key=T_e5bd6236bd3046ad7374}" AutomationProperties.HelpText="{Binding FeaturedProgressLabel}">
+                      <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                    </ListBox>
+                  </StackPanel>
+                  <ContentControl x:Name="PopularOfferShelfHost" Content="{Binding PopularOfferShelf}" ContentTemplate="{StaticResource OfferEditorialSectionTemplate}" />
+                  <ItemsControl x:Name="OfferStoreShelvesList" ItemsSource="{Binding OfferStoreShelves}" ItemTemplate="{StaticResource OfferStoreShelfTemplate}" />
+                  <ContentControl x:Name="HighDiscountOfferShelfHost" Content="{Binding HighDiscountOfferShelf}" ContentTemplate="{StaticResource OfferEditorialSectionTemplate}" />
+                  <ContentControl x:Name="FreeOfferShelfHost" Content="{Binding FreeOfferShelf}" ContentTemplate="{StaticResource OfferEditorialSectionTemplate}" />
+                </StackPanel>
+                <TextBlock x:Name="OffersCatalogHeading" Text="{Binding OfferCatalogHeading}" FontSize="24" FontWeight="SemiBold" Margin="0,5,0,14" />
+                <Grid x:Name="OffersCatalogSection">
+                  <ItemsControl ItemsSource="{Binding VisibleOfferListings}" ItemTemplate="{StaticResource OfferGridCardTemplate}" Visibility="{Binding IsOfferGridView, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="{loc:Loc Key=T_7e2053f1aed9b131279b}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  </ItemsControl>
+                  <ItemsControl ItemsSource="{Binding VisibleOfferListings}" ItemTemplate="{StaticResource OfferListRowTemplate}" Visibility="{Binding IsOfferListView, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="{loc:Loc Key=T_cfb22fd1322be165d73c}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  </ItemsControl>
+                  <TextBlock Text="{Binding OfferEmptyState}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" TextAlignment="Center" IsHitTestVisible="False" Visibility="{Binding HasVisibleOffers, Converter={StaticResource InverseBooleanToVisibility}}" />
+                </Grid>
+                <DockPanel Margin="0,14,0,12" LastChildFill="False">
+                  <TextBlock Text="{Binding OfferPageLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{loc:Loc Key=T_1a69cc01539db143a96e}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                    <ComboBox Width="72" ItemsSource="{Binding OfferPageSizeOptions}" SelectedItem="{Binding OfferPageSize}" AutomationProperties.Name="{loc:Loc Key=T_a471347ef75729082b7b}" Margin="0,0,10,0" />
+                    <Button Command="{Binding PreviousOfferPageCommand}" Style="{StaticResource SecondaryButton}" Padding="9,5" Content="{loc:Loc Key=T_e4ce7c09d51e3b8831d3}" AutomationProperties.Name="{loc:Loc Key=T_48409761121d792ba5d7}" Margin="0,0,6,0" />
+                    <Button Command="{Binding NextOfferPageCommand}" Style="{StaticResource SecondaryButton}" Padding="9,5" Content="{loc:Loc Key=T_49683b71c6acf522415c}" AutomationProperties.Name="{loc:Loc Key=T_a4ee36739313a62410f3}" />
+                  </StackPanel>
+                </DockPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+          <Grid Visibility="{Binding IsOfferWishlistOpen, Converter={StaticResource BooleanToVisibility}}" KeyDown="OfferWishlist_KeyDown">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,14">
+              <Button DockPanel.Dock="Left" Click="CloseOfferWishlist_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,12,0"
+                      Padding="9,5" VerticalAlignment="Center" AutomationProperties.Name="{loc:Loc Key=OfferWishlistBack}">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="M12,6 L1,6 M6,1 L1,6 L6,11" Width="13" Height="13" Stretch="Uniform" Margin="0,0,6,0"
+                        Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" />
+                  <TextBlock Text="{loc:Loc Key=T_2d9219ead0cf092dce50}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <TextBlock Text="{loc:Loc Key=OfferWishlistTitle}" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+            <Grid Grid.Row="1" Margin="0,0,0,11">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+              <TextBox x:Name="OfferWishlistSearchInput" Text="{Binding OfferWishlistSearchText, UpdateSourceTrigger=PropertyChanged}"
+                       Tag="{loc:Loc Key=OfferWishlistSearch}" Style="{StaticResource OffersSearchField}" AutomationProperties.Name="{loc:Loc Key=OfferWishlistSearch}" />
+              <ComboBox Grid.Column="1" Width="146" Height="36" Style="{StaticResource OffersFilterComboBox}" Margin="8,0,0,0"
+                        ItemsSource="{Binding OfferWishlistFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding OfferWishlistFilter}"
+                        AutomationProperties.Name="{loc:Loc Key=OfferToolbarCategories}" ToolTip="{loc:Loc Key=OfferToolbarCategories}" />
+              <ComboBox Grid.Column="2" Width="153" Height="36" Style="{StaticResource OffersFilterComboBox}" Margin="8,0,0,0"
+                        ItemsSource="{Binding OfferWishlistSortOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding OfferWishlistSort}"
+                        AutomationProperties.Name="{loc:Loc Key=OfferWishlistSort}" ToolTip="{loc:Loc Key=OfferWishlistSort}" />
+            </Grid>
+            <StackPanel Grid.Row="2" Margin="0,0,0,9">
+              <TextBlock Text="{Binding OfferWishlistCountLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+              <TextBlock Text="{Binding OfferWishlistError}" TextWrapping="Wrap" Margin="0,5,0,0"
+                         Visibility="{Binding OfferWishlistError, Converter={StaticResource NotNullToVisibility}}" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <Grid Grid.Row="3">
+              <ListBox x:Name="OfferWishlistList" ItemsSource="{Binding VisibleOfferWishlist}" ItemTemplate="{StaticResource OfferWishlistRow}"
+                       BorderThickness="0" Padding="0" Background="Transparent" FocusVisualStyle="{StaticResource KeyboardFocus}"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
+                       AutomationProperties.Name="{loc:Loc Key=OfferWishlistTitle}"
+                       Visibility="{Binding HasOfferWishlistResults, Converter={StaticResource BooleanToVisibility}}">
+                <ListBox.ItemContainerStyle>
+                  <Style TargetType="ListBoxItem">
+                    <Setter Property="Focusable" Value="False" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter HorizontalAlignment="Stretch" /></ControlTemplate></Setter.Value></Setter>
+                  </Style>
+                </ListBox.ItemContainerStyle>
+              </ListBox>
+              <TextBlock Text="{Binding OfferWishlistEmptyText}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center"
+                         MaxWidth="450" Margin="12,25" HorizontalAlignment="Center" VerticalAlignment="Top"
+                         Visibility="{Binding HasOfferWishlistResults, Converter={StaticResource InverseBooleanToVisibility}}" />
+            </Grid>
+          </Grid>
+          </Grid>
+</UserControl>

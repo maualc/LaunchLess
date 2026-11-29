@@ -110,6 +110,7 @@ public partial class MainWindow : Window
     internal MainWindow(string databasePath, LibraryStore initializedStore)
     {
         InitializeComponent();
+        AttachSubViews();
         SystemParameters.StaticPropertyChanged += SystemParameters_StaticPropertyChanged;
         InitializeDesktopWindowBounds();
         var store = _store = initializedStore;
@@ -390,7 +391,7 @@ public partial class MainWindow : Window
     }
 
     private async void ViewModel_DownloadSetupRequested(object? sender, DownloadSetupRequestedEventArgs e)
-        => await ShowDownloadSetupAsync(e);
+        => await AppDiagnosticsLog.RunSafelyAsync(() => ShowDownloadSetupAsync(e), "Downloads", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
     internal async Task OpenDownloadSelectionAsync()
     {
@@ -512,7 +513,7 @@ public partial class MainWindow : Window
             await _viewModel.RefreshStartupOffersAsync(_exitCancellation.Token);
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception) { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainWindow", "MainWindow suppressed exception", diagnosticError); }
     }
 
 
@@ -587,7 +588,7 @@ public partial class MainWindow : Window
     {
         await SaveLibraryStartupStateAsync();
         try { _exitCancellation.Cancel(); }
-        catch { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainWindow", "MainWindow suppressed exception", diagnosticError); }
         _viewModel.CancelEpicSync();
         _syncTimer.Stop();
         _offerCarouselTimer.Stop();
@@ -629,10 +630,10 @@ public partial class MainWindow : Window
         await LaunchLess.Desktop.Presentation.ProfileAvatarIcon.RefreshHeroAsync(ProfileHeroAvatarHost, _store, size: 86);
     }
 
-    private async void OpenLocalProfiles_Click(object sender, RoutedEventArgs e) =>
+    internal async void OpenLocalProfiles_Click(object sender, RoutedEventArgs e) =>
         await AppDiagnosticsLog.RunSafelyAsync(() => OpenLocalProfilesWindowAsync(editActiveProfile: false), "Profiles", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
-    private async void EditActiveProfile_Click(object sender, RoutedEventArgs e) =>
+    internal async void EditActiveProfile_Click(object sender, RoutedEventArgs e) =>
         await AppDiagnosticsLog.RunSafelyAsync(OpenInlineProfileEditorAsync, "ProfileEditor", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
     private async Task OpenLocalProfilesWindowAsync(bool editActiveProfile)
@@ -750,25 +751,25 @@ public partial class MainWindow : Window
         UpdateOfferCarouselTimer();
     }
 
-    private void OffersHero_MouseEnter(object sender, MouseEventArgs e)
+    internal void OffersHero_MouseEnter(object sender, MouseEventArgs e)
     {
         _offerHeroMouseWithin = true;
         UpdateOfferCarouselTimer();
     }
 
-    private void OffersHero_MouseLeave(object sender, MouseEventArgs e)
+    internal void OffersHero_MouseLeave(object sender, MouseEventArgs e)
     {
         _offerHeroMouseWithin = false;
         UpdateOfferCarouselTimer();
     }
 
-    private void OffersHero_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    internal void OffersHero_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         _offerHeroKeyboardFocusWithin = true;
         UpdateOfferCarouselTimer();
     }
 
-    private void OffersHero_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    internal void OffersHero_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (e.NewFocus is DependencyObject next && OffersFeaturedCarousel.IsAncestorOf(next)) return;
         _offerHeroKeyboardFocusWithin = false;
@@ -828,13 +829,13 @@ public partial class MainWindow : Window
         UpdateOfferCarouselTimer();
     }
 
-    private void OffersContentScroller_SizeChanged(object sender, SizeChangedEventArgs e)
+    internal void OffersContentScroller_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         UpdateOffersHeroLayout();
         ScheduleOfferAdjacentPagePreload(throttled: true);
     }
 
-    private void OffersContentScroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    internal void OffersContentScroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         if (!ReferenceEquals(e.OriginalSource, OffersContentScroller)) return;
         if (e.ViewportWidthChange != 0) UpdateOffersHeroLayout();
@@ -935,17 +936,19 @@ public partial class MainWindow : Window
             }));
     }
 
-    private async void AutoSyncToggle_Changed(object sender, RoutedEventArgs e)
+    internal async void AutoSyncToggle_Changed(object sender, RoutedEventArgs e)
     {
-        if (IsLoaded && !_loadingSettings) await _store.SetPreferenceAsync("sync.enabled", AutoSyncToggle.IsChecked == true ? "true" : "false");
+        if (IsLoaded && !_loadingSettings)
+            await AppDiagnosticsLog.RunSafelyAsync(() => _store.SetPreferenceAsync("sync.enabled", AutoSyncToggle.IsChecked == true ? "true" : "false"), "Settings");
     }
 
-    private async void SyncIntervalCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    internal async void SyncIntervalCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
-        if (IsLoaded && !_loadingSettings && SyncIntervalCombo.SelectedItem is string hours) await _store.SetPreferenceAsync("sync.intervalHours", hours);
+        if (IsLoaded && !_loadingSettings && SyncIntervalCombo.SelectedItem is string hours)
+            await AppDiagnosticsLog.RunSafelyAsync(() => _store.SetPreferenceAsync("sync.intervalHours", hours), "Settings");
     }
 
-    private async void DesktopSidebarContentMode_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    internal async void DesktopSidebarContentMode_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings || DesktopSidebarContentModeCombo.SelectedValue is not string mode) return;
         SetDesktopSidebarContentMode(mode);
@@ -954,7 +957,7 @@ public partial class MainWindow : Window
         catch { _viewModel.SetStatusMessage("No se pudo guardar uno de los ajustes."); }
     }
 
-    private async void LanguageCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    internal async void LanguageCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings || _synchronizingLanguageSelection || LanguageCombo.SelectedValue is not string code) return;
         var previousCode = LocalizationService.CurrentCode;
@@ -1000,7 +1003,7 @@ public partial class MainWindow : Window
         finally { _synchronizingLanguageSelection = false; }
     }
 
-    private async void StartWithWindowsToggle_Changed(object sender, RoutedEventArgs e)
+    internal async void StartWithWindowsToggle_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings) return;
         try { StartupRegistryService.SetEnabled(StartWithWindowsToggle.IsChecked == true, StartInTrayToggle.IsChecked == true); }
@@ -1008,7 +1011,7 @@ public partial class MainWindow : Window
         await _store.SetPreferenceAsync("startup.enabled", StartWithWindowsToggle.IsChecked == true ? "true" : "false");
     }
 
-    private async void StartInTrayToggle_Changed(object sender, RoutedEventArgs e)
+    internal async void StartInTrayToggle_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings) return;
         await _store.SetPreferenceAsync("startup.tray", StartInTrayToggle.IsChecked == true ? "true" : "false");
@@ -1039,7 +1042,7 @@ public partial class MainWindow : Window
     {
         var collapsed = !_desktopSidebarCollapsed;
         SetDesktopSidebarCollapsed(collapsed);
-        await SaveDesktopSidebarCollapsedAsync(collapsed);
+        await AppDiagnosticsLog.RunSafelyAsync(() => SaveDesktopSidebarCollapsedAsync(collapsed), "DesktopSidebar");
     }
 
     private async Task SaveDesktopSidebarCollapsedAsync(bool collapsed)
@@ -1332,8 +1335,11 @@ public partial class MainWindow : Window
     {
         var dialog = new GameGroupManagerWindow(_store, operationGate: _libraryOperationGate) { Owner = this };
         dialog.ShowDialog();
-        await _viewModel.ReloadDownloadQueueAsync(_exitCancellation.Token);
-        await _viewModel.RefreshAfterGroupChangeAsync();
+        await AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            await _viewModel.ReloadDownloadQueueAsync(_exitCancellation.Token);
+            await _viewModel.RefreshAfterGroupChangeAsync();
+        }, "GameGroups", _viewModel.SetStatusMessage, _exitCancellation.Token);
     }
 
     private async Task SaveFromDialogAsync(AddGameWindow dialog)

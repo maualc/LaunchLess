@@ -188,7 +188,7 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
                 if (folder is not null) await ScanFolderAsync(folder, tokenSource.Token);
             }
             catch (OperationCanceledException) { }
-            catch (Exception) { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("PersonalMediaCatalogService", "PersonalMediaCatalogService suppressed exception", diagnosticError); }
             finally
             {
                 lock (_watchLock)

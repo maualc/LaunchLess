@@ -77,7 +77,7 @@ public sealed class AppUpdateWindow : Window
         _openGitHubButton.Click += (_, _) =>
         {
             try { Process.Start(new ProcessStartInfo(_release.ReleasePageUrl) { UseShellExecute = true })?.Dispose(); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("AppUpdateWindow", "AppUpdateWindow suppressed exception", diagnosticError); }
         };
 
         _closeButton.Content = LocalizationService.Translate("Cerrar");

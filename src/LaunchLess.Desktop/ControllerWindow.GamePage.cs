@@ -672,6 +672,6 @@ public sealed partial class ControllerWindow
             if (ResolveArtwork(path, 700) is { } artwork) attachLogo(path, artwork);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception) { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("ControllerWindow.GamePage", "ControllerWindow.GamePage suppressed exception", diagnosticError); }
     }
 }

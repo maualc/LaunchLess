@@ -557,7 +557,7 @@ internal sealed partial class StartupProfileWindow : Window
             if (switchedDirectly && !string.IsNullOrEmpty(activeId))
             {
                 try { await _store.SwitchLocalProfileAsync(activeId); ProfileChanged = false; }
-                catch { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("StartupProfileWindow", "StartupProfileWindow suppressed exception", diagnosticError); }
             }
             ResetSelection();
             ShowError(error);

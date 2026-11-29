@@ -24,7 +24,7 @@ internal static class AvatarGifCropper
             if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return;
             if (File.Exists(full)) File.Delete(full);
         }
-        catch { }
+        catch (Exception diagnosticError) { LaunchLess.Desktop.Services.AppDiagnosticsLog.Warning("AvatarGifCropper", "AvatarGifCropper suppressed exception", diagnosticError); }
     }
 
     public static BitmapSource CropStill(BitmapSource source, Rect cropRect, double viewportSize, int outputSize = StillOutputSize)

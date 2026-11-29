@@ -322,7 +322,7 @@ public partial class MainWindow
                 SetDesktopMediaStageTrailer(true);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception) { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainWindow.GameMediaStage", "MainWindow.GameMediaStage suppressed exception", diagnosticError); }
     }
 
     private int DesktopMediaItemCount => (_desktopMediaHasTrailer ? 1 : 0) + _desktopMediaShots.Count;
@@ -425,6 +425,11 @@ public partial class MainWindow
                     if (!ReferenceEquals(_desktopMediaStage, stage)) return;
                 }
                 else embed.MutePreviewAudio(host);
+            }
+            catch (Exception error)
+            {
+                AppDiagnosticsLog.Warning("MediaStage", "Failed to toggle trailer preview audio", error);
+                return;
             }
             finally { button.IsEnabled = true; }
         }

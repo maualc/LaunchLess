@@ -60,7 +60,7 @@ public sealed partial class MainViewModel
                             }
                         }
                         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                        catch (Exception) { }
+                        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainViewModel.Controller", "MainViewModel.Controller suppressed exception", diagnosticError); }
                     }
 
                     var title = string.IsNullOrWhiteSpace(item.Copy.SourceTitle) ? item.Game.Title : item.Copy.SourceTitle;
@@ -81,7 +81,7 @@ public sealed partial class MainViewModel
                     Interlocked.Increment(ref changed);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                catch (Exception) { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainViewModel.Controller", "MainViewModel.Controller suppressed exception", diagnosticError); }
             });
             return changed;
         }

@@ -23,9 +23,9 @@ public partial class MainWindow
     private DispatcherTimer? _desktopMoreCloseTimer;
     private bool _desktopMoreOpenedByHover;
 
-    private void SurpriseInstalled_Click(object sender, RoutedEventArgs e) => SurpriseFromCurrentLibrary(SurpriseGameScope.Installed);
-    private void SurpriseNoLocalSession_Click(object sender, RoutedEventArgs e) => SurpriseFromCurrentLibrary(SurpriseGameScope.NoLocalSession);
-    private void SurpriseLibrary_Click(object sender, RoutedEventArgs e) => SurpriseFromCurrentLibrary(SurpriseGameScope.Library);
+    internal void SurpriseInstalled_Click(object sender, RoutedEventArgs e) => SurpriseFromCurrentLibrary(SurpriseGameScope.Installed);
+    internal void SurpriseNoLocalSession_Click(object sender, RoutedEventArgs e) => SurpriseFromCurrentLibrary(SurpriseGameScope.NoLocalSession);
+    internal void SurpriseLibrary_Click(object sender, RoutedEventArgs e) => SurpriseFromCurrentLibrary(SurpriseGameScope.Library);
 
     private void SurpriseFromCurrentLibrary(SurpriseGameScope scope)
     {
@@ -38,7 +38,7 @@ public partial class MainWindow
         _viewModel.SelectLibraryGameCommand.Execute(game);
     }
 
-    private void ProfileActivityGame_Click(object sender, RoutedEventArgs e)
+    internal void ProfileActivityGame_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Button button) return;
         Game? target = button.Tag switch
@@ -53,7 +53,7 @@ public partial class MainWindow
             _viewModel.SelectLibraryGameCommand.Execute(target);
     }
 
-    private void NewsFeedSettingsPanel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    internal void NewsFeedSettingsPanel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is true && IsLoaded) RefreshDesktopNewsFeeds();
     }
@@ -110,21 +110,22 @@ public partial class MainWindow
         NewsFeedAddButton.IsEnabled = !string.IsNullOrWhiteSpace(NewsFeedAddressInput.Text);
     }
 
-    private void NewsFeedAddressInput_TextChanged(object sender, TextChangedEventArgs e)
+    internal void NewsFeedAddressInput_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (!IsLoaded) return;
         UpdateDesktopNewsFeedControls();
         ShowDesktopNewsFeedStatus("");
     }
 
-    private async void NewsFeedAddressInput_PreviewKeyDown(object sender, KeyEventArgs e)
+    internal async void NewsFeedAddressInput_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
         e.Handled = true;
-        await AddDesktopNewsFeedsAsync();
+        await AppDiagnosticsLog.RunSafelyAsync(AddDesktopNewsFeedsAsync, "NewsFeeds", _viewModel.SetStatusMessage, _exitCancellation.Token);
     }
 
-    private async void AddNewsFeed_Click(object sender, RoutedEventArgs e) => await AddDesktopNewsFeedsAsync();
+    internal async void AddNewsFeed_Click(object sender, RoutedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(AddDesktopNewsFeedsAsync, "NewsFeeds", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
     private async Task AddDesktopNewsFeedsAsync()
     {
@@ -150,16 +151,19 @@ public partial class MainWindow
         }
     }
 
-    private async void NewsFeedRowAction_Click(object sender, RoutedEventArgs e)
+    internal async void NewsFeedRowAction_Click(object sender, RoutedEventArgs e)
     {
         if (_savingDesktopNewsFeeds || sender is not Button { Tag: DesktopNewsFeedRow row }) return;
-        var list = row.IsFollowed ? NewsFollowedFeeds : NewsSuggestedFeeds;
-        var index = list.Items.IndexOf(row);
-        var updated = row.IsFollowed
-            ? _desktopNewsFeeds.Where(url => !StringComparer.OrdinalIgnoreCase.Equals(url, row.Url))
-            : _desktopNewsFeeds.Append(row.Url);
-        if (!await SaveDesktopNewsFeedsAsync(updated)) return;
-        RestoreDesktopNewsFeedFocus(list, index);
+        await AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            var list = row.IsFollowed ? NewsFollowedFeeds : NewsSuggestedFeeds;
+            var index = list.Items.IndexOf(row);
+            var updated = row.IsFollowed
+                ? _desktopNewsFeeds.Where(url => !StringComparer.OrdinalIgnoreCase.Equals(url, row.Url))
+                : _desktopNewsFeeds.Append(row.Url);
+            if (!await SaveDesktopNewsFeedsAsync(updated)) return;
+            RestoreDesktopNewsFeedFocus(list, index);
+        }, "NewsFeeds", _viewModel.SetStatusMessage, _exitCancellation.Token);
     }
 
     private void RestoreDesktopNewsFeedFocus(ItemsControl? list = null, int index = 0)
@@ -206,11 +210,8 @@ public partial class MainWindow
         NewsFeedEditStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private async void RefreshNews_Click(object sender, RoutedEventArgs e)
-    {
-        try { await _viewModel.RefreshNewsAsync(_exitCancellation.Token); }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-    }
+    internal async void RefreshNews_Click(object sender, RoutedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(() => _viewModel.RefreshNewsAsync(_exitCancellation.Token), "NewsFeeds", _viewModel.SetStatusMessage, _exitCancellation.Token);
 
     private void OpenNewsArticle_Click(object sender, RoutedEventArgs e)
     {
@@ -421,7 +422,7 @@ public partial class MainWindow
         _viewModel.NavigateCommand.Execute(9);
     }
 
-    private void OpenLinkedOfferGame_Click(object sender, RoutedEventArgs e)
+    internal void OpenLinkedOfferGame_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: long gameId } || _viewModel.FindLibraryGame(gameId) is not { } game)
         {

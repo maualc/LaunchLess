@@ -511,7 +511,7 @@ public sealed partial class ControllerWindow
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (MediaPolicyDeniedException) { }
-        catch (Exception) { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("ControllerWindow.StoreDetail", "ControllerWindow.StoreDetail suppressed exception", diagnosticError); }
         finally
         {
             if (ReferenceEquals(_storeTrailerCancellation, cancellation)) _storeTrailerCancellation = null;

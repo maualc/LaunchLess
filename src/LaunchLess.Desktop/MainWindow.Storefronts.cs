@@ -119,7 +119,7 @@ public partial class MainWindow
         catch (OperationCanceledException) { }
     }
 
-    private async void ConnectEpicWithCode_Click(object sender, RoutedEventArgs e)
+    internal async void ConnectEpicWithCode_Click(object sender, RoutedEventArgs e)
     {
         try { await ConnectProviderAsync("Epic", manualCode: true); }
         catch { _viewModel.SetStatusMessage("No se pudo completar el acceso de Epic con código. La conexión anterior se conserva."); }

@@ -254,7 +254,7 @@ public partial class MainWindow
             LocalizationService.FormatKey("FriendsNoticePlaying", friend.Name), friend.GameTitle, friend.LinkedGameId), now);
     }
 
-    private async void FriendsNotifications_Changed(object sender, RoutedEventArgs e)
+    internal async void FriendsNotifications_Changed(object sender, RoutedEventArgs e)
     {
         if (_loadingFriendsSettings || !IsLoaded) return;
         _friendsNotify = FriendsNotificationsToggle.IsChecked == true;
@@ -264,15 +264,15 @@ public partial class MainWindow
 
     // ---- the platforms in Settings › Friends ----
 
-    private void FriendsOpenConnections_Click(object sender, RoutedEventArgs e) => _viewModel.NavigateCommand.Execute(3);
+    internal void FriendsOpenConnections_Click(object sender, RoutedEventArgs e) => _viewModel.NavigateCommand.Execute(3);
 
-    private async void FriendsProviderEnabled_Click(object sender, RoutedEventArgs e)
+    internal async void FriendsProviderEnabled_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not CheckBox { Tag: string provider } check) return;
-        await RunFriendChangeAsync(() => _viewModel.Friends.SetProviderEnabledAsync(provider, check.IsChecked == true));
+        await AppDiagnosticsLog.RunSafelyAsync(() => RunFriendChangeAsync(() => _viewModel.Friends.SetProviderEnabledAsync(provider, check.IsChecked == true)), "Friends");
     }
 
-    private async void FriendsProviderConnect_Click(object sender, RoutedEventArgs e)
+    internal async void FriendsProviderConnect_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: string provider }) return;
         var (loginUri, isCallback) = provider switch
@@ -307,35 +307,35 @@ public partial class MainWindow
         }
     }
 
-    private async void FriendsProviderDisconnect_Click(object sender, RoutedEventArgs e)
+    internal async void FriendsProviderDisconnect_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: string provider }) return;
         var name = FriendProviders.DisplayName(provider);
         if (!DialogService.Confirm(this, LocalizationService.FormatKey("FriendsDisconnectConfirm", name), LocalizationService.TranslateKey("FriendsTitle"),
             LocalizationService.TranslateKey("FriendsDisconnectAccount"))) return;
-        await RunFriendChangeAsync(async () =>
+        await AppDiagnosticsLog.RunSafelyAsync(() => RunFriendChangeAsync(async () =>
         {
             if (provider == FriendProviders.Xbox) await _xboxFriends!.DisconnectAsync(_exitCancellation.Token);
             else if (provider == FriendProviders.PlayStation) await _playStationFriends!.DisconnectAsync(_exitCancellation.Token);
             else if (provider == FriendProviders.Rockstar) await _rockstarFriends!.DisconnectAsync(_exitCancellation.Token);
             await _viewModel.Friends.ForgetAsync(provider);
             _viewModel.Friends.SourceDisconnected(provider);
-        });
+        }), "Friends", _viewModel.SetStatusMessage, _exitCancellation.Token);
     }
 
-    private async void FriendsForget_Click(object sender, RoutedEventArgs e)
+    internal async void FriendsForget_Click(object sender, RoutedEventArgs e)
     {
         if (!DialogService.Confirm(this, LocalizationService.TranslateKey("FriendsForgetConfirm"), LocalizationService.TranslateKey("FriendsTitle"),
             LocalizationService.TranslateKey("FriendsForget"))) return;
-        await RunFriendChangeAsync(async () =>
+        await AppDiagnosticsLog.RunSafelyAsync(() => RunFriendChangeAsync(async () =>
         {
             await _viewModel.Friends.ForgetAsync();
             _ = _viewModel.Friends.RefreshAsync();
-        });
+        }), "Friends", _viewModel.SetStatusMessage, _exitCancellation.Token);
     }
 
-    private async void FriendsRestoreHidden_Click(object sender, RoutedEventArgs e) =>
-        await RunFriendChangeAsync(() => _viewModel.Friends.RestoreHiddenAsync());
+    internal async void FriendsRestoreHidden_Click(object sender, RoutedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(() => RunFriendChangeAsync(() => _viewModel.Friends.RestoreHiddenAsync()), "Friends");
 
     internal void UpdateFriendsActivity()
     {
@@ -405,7 +405,7 @@ public partial class MainWindow
 
     // ---- a friend's card ----
 
-    private void DesktopFriendRow_Click(object sender, RoutedEventArgs e)
+    internal void DesktopFriendRow_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: FriendEntry friend } row) return;
         if (FriendDetailPopup.IsOpen && ReferenceEquals(_friendDetail, friend)) { FriendDetailPopup.IsOpen = false; return; }
@@ -521,14 +521,14 @@ public partial class MainWindow
     {
         if (sender is not FrameworkElement { Tag: FriendAccountEntry account }) return;
         FriendDetailPopup.IsOpen = false;
-        await RunFriendChangeAsync(() => _viewModel.Friends.SeparateAsync(account.AccountId));
+        await AppDiagnosticsLog.RunSafelyAsync(() => RunFriendChangeAsync(() => _viewModel.Friends.SeparateAsync(account.AccountId)), "Friends");
     }
 
     private async void FriendDetailNickname_Click(object sender, RoutedEventArgs e)
     {
         if (_friendDetail is not { } friend) return;
         FriendDetailPopup.IsOpen = false;
-        await EditFriendNicknameAsync(friend);
+        await AppDiagnosticsLog.RunSafelyAsync(() => EditFriendNicknameAsync(friend), "Friends");
     }
 
     private async Task EditFriendNicknameAsync(FriendEntry friend)
@@ -542,8 +542,11 @@ public partial class MainWindow
     private async void FriendDetailFavorite_Click(object sender, RoutedEventArgs e)
     {
         if (_friendDetail is not { } friend) return;
-        await RunFriendChangeAsync(() => _viewModel.Friends.SetFavoriteAsync(friend.PersonId, !friend.IsFavorite));
-        RefreshFriendDetailButtons();
+        await AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            await RunFriendChangeAsync(() => _viewModel.Friends.SetFavoriteAsync(friend.PersonId, !friend.IsFavorite));
+            RefreshFriendDetailButtons();
+        }, "Friends");
     }
 
     private void FriendDetailJoin_Click(object sender, RoutedEventArgs e)
@@ -573,7 +576,7 @@ public partial class MainWindow
 
     // ---- the menu of a friend ----
 
-    private void DesktopFriendRow_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    internal void DesktopFriendRow_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: FriendEntry friend } row || row.ContextMenu is not { } menu) { e.Handled = true; return; }
         menu.Items.Clear();

@@ -846,6 +846,10 @@ public sealed partial class ControllerWindow
                 _quickMusicCoverBrush.ImageSource = image;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            AppDiagnosticsLog.Warning("ConsoleAudioArtwork", "Failed to load quick music artwork", error);
+        }
         finally
         {
             if (ReferenceEquals(request, _quickMusicArtworkRequest)) _quickMusicArtworkRequest = null;

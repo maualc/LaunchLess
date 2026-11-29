@@ -37,7 +37,7 @@ public partial class MainWindow
             if (_desktopNotesDirty && _desktopNotesGameId is { } id && _desktopNotesInput is not null)
             {
                 try { _store.SaveGameNoteAsync(id, _desktopNotesInput.Text).GetAwaiter().GetResult(); }
-                catch { }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainWindow.QuickWins", "MainWindow.QuickWins suppressed exception", diagnosticError); }
             }
         };
     }
@@ -103,7 +103,7 @@ public partial class MainWindow
     private async void DesktopGameNotesInput_LostFocus(object sender, RoutedEventArgs e)
     {
         _desktopNotesSaveTimer.Stop();
-        await FlushDesktopNotesAsync();
+        await AppDiagnosticsLog.RunSafelyAsync(FlushDesktopNotesAsync, "GameNotes");
     }
 
     private void DesktopGameNotesAddCheckbox_Click(object sender, RoutedEventArgs e)
@@ -134,10 +134,8 @@ public partial class MainWindow
         }
     }
 
-    private async void RefreshHltb_Click(object sender, RoutedEventArgs e)
-    {
-        await _viewModel.RefreshSelectedHltbAsync(forceRefresh: true);
-    }
+    private async void RefreshHltb_Click(object sender, RoutedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(() => _viewModel.RefreshSelectedHltbAsync(forceRefresh: true), "Hltb");
 
     // ---- Auto-close third-party storefront clients settings ----
 
@@ -182,24 +180,24 @@ public partial class MainWindow
         AutoCloseClientsOptionsPanel.Opacity = enabled ? 1.0 : 0.45;
     }
 
-    private async void AutoCloseClientsMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    internal async void AutoCloseClientsMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var modeTag = (AutoCloseClientsModeCombo?.SelectedItem as ComboBoxItem)?.Tag as string ?? "disabled";
         UpdateAutoCloseClientsOptionsState(!string.Equals(modeTag, "disabled", StringComparison.OrdinalIgnoreCase));
         if (!IsLoaded || _loadingSettings || _savingQuickWinSettings) return;
-        await SaveAutoCloseClientsSettingsAsync();
+        await AppDiagnosticsLog.RunSafelyAsync(SaveAutoCloseClientsSettingsAsync, "AutoClose");
     }
 
-    private async void AutoCloseClientsSetting_Changed(object sender, RoutedEventArgs e)
+    internal async void AutoCloseClientsSetting_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings || _savingQuickWinSettings) return;
-        await SaveAutoCloseClientsSettingsAsync();
+        await AppDiagnosticsLog.RunSafelyAsync(SaveAutoCloseClientsSettingsAsync, "AutoClose");
     }
 
-    private async void AutoCloseClientsDelay_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    internal async void AutoCloseClientsDelay_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings || _savingQuickWinSettings) return;
-        await SaveAutoCloseClientsSettingsAsync();
+        await AppDiagnosticsLog.RunSafelyAsync(SaveAutoCloseClientsSettingsAsync, "AutoClose");
     }
 
     private async Task SaveAutoCloseClientsSettingsAsync()
@@ -232,7 +230,7 @@ public partial class MainWindow
 
     // ---- In-app auto-updater ----
 
-    private async void UpdateCheckOnStartupToggle_Changed(object sender, RoutedEventArgs e)
+    internal async void UpdateCheckOnStartupToggle_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings || _savingQuickWinSettings) return;
         try
@@ -245,16 +243,16 @@ public partial class MainWindow
         catch (Exception error) { AppDiagnosticsLog.Warning("Updater", "Failed to save startup update preference", error); }
     }
 
-    private async void CheckUpdatesNow_Click(object sender, RoutedEventArgs e) =>
-        await RunUpdateCheckAsync(silent: false);
+    internal async void CheckUpdatesNow_Click(object sender, RoutedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(() => RunUpdateCheckAsync(silent: false), "Updater");
 
-    private void InstallPendingUpdate_Click(object sender, RoutedEventArgs e)
+    internal void InstallPendingUpdate_Click(object sender, RoutedEventArgs e)
     {
         if (_pendingUpdate is { } pending)
             ShowAppUpdateDialog(pending.CurrentVersion, pending.Release);
     }
 
-    private void ExportDiagnostics_Click(object sender, RoutedEventArgs e)
+    internal void ExportDiagnostics_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new Microsoft.Win32.SaveFileDialog
         {

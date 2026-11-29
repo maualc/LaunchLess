@@ -45,7 +45,7 @@ public sealed class WindowsConnectivityMonitor : IConnectivityMonitor
         if (changed is null) return;
         foreach (Action<ConnectivityState> handler in changed.GetInvocationList())
             try { handler(next); }
-            catch { }
+            catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("WindowsConnectivityMonitor", "WindowsConnectivityMonitor suppressed exception", diagnosticError); }
     }
 
     public void Dispose()

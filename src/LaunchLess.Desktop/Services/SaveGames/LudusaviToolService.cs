@@ -53,7 +53,7 @@ public sealed class SystemLudusaviProcessRunner : ILudusaviProcessRunner
         catch
         {
             TryKill(process);
-            try { await process.WaitForExitAsync(CancellationToken.None); } catch { }
+            try { await process.WaitForExitAsync(CancellationToken.None); } catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("LudusaviToolService", "LudusaviToolService suppressed exception", diagnosticError); }
             throw;
         }
     }
