@@ -20,8 +20,8 @@ internal static class ProfileAvatarIcon
 
     private static bool HasMatchingAnimatedEllipse(Grid host, string fullPath, long stamp, double size, bool wantAnimation) =>
         host.Children.Count == 1
-        && host.Children[0] is System.Windows.Shapes.Ellipse { Fill: ImageBrush brush, Tag: AnimatedAvatarTag existing }
-        && (!wantAnimation || brush.HasAnimatedProperties)
+        && host.Children[0] is System.Windows.Shapes.Ellipse { Fill: ImageBrush brush, Tag: AnimatedAvatarTag existing } ellipse
+        && (!wantAnimation || brush.HasAnimatedProperties || AnimatedAvatar.IsManaged(ellipse))
         && string.Equals(existing.FullPath, fullPath, StringComparison.OrdinalIgnoreCase)
         && existing.Stamp == stamp
         && Math.Abs(existing.Size - size) < 0.01;

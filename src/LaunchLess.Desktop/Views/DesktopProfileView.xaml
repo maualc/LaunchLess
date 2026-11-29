@@ -8,15 +8,7 @@
              xmlns:layout="clr-namespace:LaunchLess.Desktop.Presentation"
              xmlns:services="clr-namespace:LaunchLess.Desktop.Services"
              xmlns:loc="clr-namespace:LaunchLess.Desktop.Presentation"
-             xmlns:downloads="clr-namespace:LaunchLess.Desktop"
-             xmlns:resources="clr-namespace:LaunchLess.Desktop.Resources">
-  <UserControl.Resources>
-    <ResourceDictionary>
-      <ResourceDictionary.MergedDictionaries>
-        <resources:SharedMainWindowStyles />
-      </ResourceDictionary.MergedDictionaries>
-    </ResourceDictionary>
-  </UserControl.Resources>
+             xmlns:downloads="clr-namespace:LaunchLess.Desktop">
           <Grid>
             <ScrollViewer x:Name="ProfileStatsView" VerticalScrollBarVisibility="Auto" Margin="28,22,28,20">
             <Grid Margin="0,6,0,28" MaxWidth="1160" HorizontalAlignment="Stretch">

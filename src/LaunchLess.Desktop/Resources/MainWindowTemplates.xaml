@@ -8,11 +8,7 @@
                     xmlns:layout="clr-namespace:LaunchLess.Desktop.Presentation"
                     xmlns:services="clr-namespace:LaunchLess.Desktop.Services"
                     xmlns:loc="clr-namespace:LaunchLess.Desktop.Presentation"
-                    xmlns:downloads="clr-namespace:LaunchLess.Desktop"
-                    xmlns:resources="clr-namespace:LaunchLess.Desktop.Resources">
-  <ResourceDictionary.MergedDictionaries>
-    <resources:SharedMainWindowStyles />
-  </ResourceDictionary.MergedDictionaries>
+                    xmlns:downloads="clr-namespace:LaunchLess.Desktop">
     <!-- A friend's picture in a circle, with the initials under it and a dot for the state; drawn at 40 px and scaled by a Viewbox. -->
     <DataTemplate x:Key="FriendAvatar" DataType="{x:Type friends:FriendEntry}">
       <Grid Width="40" Height="40">

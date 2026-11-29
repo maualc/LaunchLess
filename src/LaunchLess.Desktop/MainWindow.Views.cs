@@ -8,6 +8,8 @@ public partial class MainWindow
 {
     private void AttachSubViews()
     {
+        if (Application.Current?.Resources["ProfileRowButton"] is { } profileRowStyle)
+            Resources["ProfileRowButton"] = profileRowStyle;
         DesktopProfileViewHost.OwnerWindow = this;
         DesktopSettingsViewHost.OwnerWindow = this;
         DesktopConnectionsViewHost.OwnerWindow = this;

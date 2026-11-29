@@ -109,6 +109,7 @@ public partial class MainWindow : Window
 
     internal MainWindow(string databasePath, LibraryStore initializedStore)
     {
+        LaunchLess.Desktop.Resources.SharedMainWindowStyles.EnsureRegistered();
         InitializeComponent();
         AttachSubViews();
         SystemParameters.StaticPropertyChanged += SystemParameters_StaticPropertyChanged;
@@ -207,7 +208,7 @@ public partial class MainWindow : Window
         {
             if (OffersTab.IsSelected)
             {
-                _viewModel.RefreshOfferExpiry();
+                _viewModel.RefreshOfferExpiry(force: true);
                 UpdateOfferCarouselTimer();
             }
             await _syncCoordinator.TickAsync();

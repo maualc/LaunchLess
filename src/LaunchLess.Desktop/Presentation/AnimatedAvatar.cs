@@ -224,6 +224,8 @@ internal static class AnimatedAvatar
 
     private static readonly ConditionalWeakTable<DependencyObject, PaletteAnimationState> ActiveStates = new();
 
+    public static bool IsManaged(DependencyObject target) => ActiveStates.TryGetValue(target, out _);
+
     /// <summary>A brush for a round avatar: the still picture, or the GIF playing via WPF keyframe animation (Selene pattern).</summary>
     public static ImageBrush? CreateBrush(string path, int size, bool animate)
     {

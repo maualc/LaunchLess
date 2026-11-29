@@ -8,16 +8,7 @@
              xmlns:layout="clr-namespace:LaunchLess.Desktop.Presentation"
              xmlns:services="clr-namespace:LaunchLess.Desktop.Services"
              xmlns:loc="clr-namespace:LaunchLess.Desktop.Presentation"
-             xmlns:downloads="clr-namespace:LaunchLess.Desktop"
-             xmlns:resources="clr-namespace:LaunchLess.Desktop.Resources">
-  <UserControl.Resources>
-    <ResourceDictionary>
-      <ResourceDictionary.MergedDictionaries>
-        <resources:SharedMainWindowStyles />
-        <resources:MainWindowTemplates />
-      </ResourceDictionary.MergedDictionaries>
-    </ResourceDictionary>
-  </UserControl.Resources>
+             xmlns:downloads="clr-namespace:LaunchLess.Desktop">
           <ScrollViewer x:Name="ConnectionsScroll" VerticalScrollBarVisibility="Auto" Margin="30,26,30,20"
                         SizeChanged="ConnectionsScroll_SizeChanged" ScrollChanged="ConnectionsScroll_ScrollChanged">
             <Grid Margin="0,7,0,25" MaxWidth="1200" HorizontalAlignment="Center">

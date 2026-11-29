@@ -10,7 +10,6 @@
         xmlns:loc="clr-namespace:LaunchLess.Desktop.Presentation"
         xmlns:downloads="clr-namespace:LaunchLess.Desktop"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        xmlns:resources="clr-namespace:LaunchLess.Desktop.Resources"
         xmlns:views="clr-namespace:LaunchLess.Desktop.Views"
         x:Name="AppWindow" Title="LaunchLess" Icon="Assets/Brand/launchless.ico" Width="1440" Height="900" MinWidth="1080" MinHeight="700"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI"
@@ -25,14 +24,6 @@
     <KeyBinding Key="Left" Modifiers="Alt" Command="{Binding ShowLibraryHomeCommand}" />
   </Window.InputBindings>
   <Window.CommandBindings><CommandBinding Command="ApplicationCommands.Find" Executed="SearchLibrary_Executed" /></Window.CommandBindings>
-  <Window.Resources>
-    <ResourceDictionary>
-      <ResourceDictionary.MergedDictionaries>
-        <resources:SharedMainWindowStyles />
-        <resources:MainWindowTemplates />
-      </ResourceDictionary.MergedDictionaries>
-    </ResourceDictionary>
-  </Window.Resources>
   <Grid Background="{DynamicResource CanvasBrush}">
     <Grid.RowDefinitions><RowDefinition Height="94" /><RowDefinition Height="*" /></Grid.RowDefinitions>
     <Border Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">

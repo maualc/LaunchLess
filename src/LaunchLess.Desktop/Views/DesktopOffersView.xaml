@@ -8,16 +8,7 @@
              xmlns:layout="clr-namespace:LaunchLess.Desktop.Presentation"
              xmlns:services="clr-namespace:LaunchLess.Desktop.Services"
              xmlns:loc="clr-namespace:LaunchLess.Desktop.Presentation"
-             xmlns:downloads="clr-namespace:LaunchLess.Desktop"
-             xmlns:resources="clr-namespace:LaunchLess.Desktop.Resources">
-  <UserControl.Resources>
-    <ResourceDictionary>
-      <ResourceDictionary.MergedDictionaries>
-        <resources:SharedMainWindowStyles />
-        <resources:MainWindowTemplates />
-      </ResourceDictionary.MergedDictionaries>
-    </ResourceDictionary>
-  </UserControl.Resources>
+             xmlns:downloads="clr-namespace:LaunchLess.Desktop">
           <Grid Margin="27,17,27,15">
           <Grid Visibility="{Binding IsOfferWishlistOpen, Converter={StaticResource InverseBooleanToVisibility}}">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
