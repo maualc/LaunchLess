@@ -5,10 +5,9 @@
 <h1 align="center">LaunchLess</h1>
 
 <p align="center">
-  <a href="https://github.com/maualc/LaunchLess/releases/latest"><img src="https://img.shields.io/github/v/release/maualc/LaunchLess?style=for-the-badge&amp;label=Latest%20release&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/maualc/LaunchLess?style=for-the-badge&amp;label=Code%20license&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="Code license: MIT"></a>
-  <a href="https://github.com/maualc/LaunchLess/releases"><img src="https://img.shields.io/github/downloads/maualc/LaunchLess/total?style=for-the-badge&amp;label=Total%20downloads&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="Total file downloads across currently available releases"></a>
-  <a href="https://github.com/maualc/LaunchLess/releases/latest"><img src="https://img.shields.io/github/downloads/maualc/LaunchLess/latest/total?style=for-the-badge&amp;label=Latest%20release%20downloads&amp;labelColor=1D1D1D&amp;color=6190BF" height="28" alt="File downloads from the latest version only"></a>
+  <a href="https://launcherless-downloads.alcarazaracil.chatgpt.site/"><img src="https://img.shields.io/badge/Downloads-Windows%20x64-6190BF?style=for-the-badge&amp;labelColor=1D1D1D" height="28" alt="Windows download archive"></a>
+  <a href="https://github.com/maualc/LaunchLess/releases"><img src="https://img.shields.io/badge/GitHub-Releases-6190BF?style=for-the-badge&amp;labelColor=1D1D1D" height="28" alt="GitHub Releases (repository access required)"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Code%20license-MIT-6190BF?style=for-the-badge&amp;labelColor=1D1D1D" height="28" alt="Code license: MIT"></a>
 </p>
 
 <p align="center">
@@ -31,7 +30,7 @@
 
 ## Install
 
-1. Download `LaunchLess-Setup-<version>.exe` from the [latest release](https://github.com/maualc/LaunchLess/releases/latest).
+1. Choose an available Windows installer from the [public download archive](https://launcherless-downloads.alcarazaracil.chatgpt.site/) or from [GitHub Releases](https://github.com/maualc/LaunchLess/releases) if you have repository access.
 2. Run the per-user installer (no administrator privileges required). Upgrades back up your local database automatically; uninstalling keeps your library in `%LocalAppData%\LaunchLess`. Built-in GitHub Releases update checks let you download and install new versions directly from **Settings → General** or the update notification.
 3. Open **Connections** to link your storefronts, scan installed games, or add local and emulated titles.
 
@@ -116,19 +115,21 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 
 ### Storefronts & libraries
 
-| Platform / Source | Account library | Local scan | Playtime | Achievements | Managed downloads | Storefront browser | Friends |
+| Platform / Source | Account library | Local scan | Playtime | Achievements | Install and update | Storefront browser | Friends |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Steam** | Yes | Yes | Remote & local | Yes | Via Steam | Yes | Yes |
-| **Epic Games** | Yes | Yes | Remote & local | Yes | Yes (`legendary`) | Yes | Yes |
-| **GOG** | Yes | Yes | Remote & local | Yes | Yes (`gogdl`) | Yes | Yes |
-| **Amazon Games** | Yes | — | Local | — | Yes (`nile`) | Yes | — |
-| **Battle.net** | Yes | Yes | Local | — | Via client | — | — |
-| **EA app** | Yes | Yes | Remote & local | Yes | Via client | — | Yes |
-| **Ubisoft Connect** | Yes | Yes | Remote & local | Yes | Via client | — | Yes |
-| **Rockstar Games** | Yes | Yes | Local | — | Via client | — | Yes |
-| **Local `.exe` & Emulators** | Manual | Manual | Local | — | — | — | — |
-| **PlayStation** | — | — | — | — | — | Yes | Yes |
-| **Xbox** | — | — | — | — | — | Yes | Yes |
+| **Steam** | Yes | Yes | Remote & local | Yes | Steam client | Desktop & Console | Yes |
+| **Epic Games** | Yes | Yes | Remote & local | Yes | LaunchLess (`legendary`) | Desktop & Console | Experimental |
+| **GOG** | Yes | Yes | Remote & local | Yes | LaunchLess (`gogdl`) | Desktop & Console | Experimental |
+| **Amazon Games** | Yes | — | Local | — | LaunchLess (`nile`) | Desktop & Console | — |
+| **Battle.net** | Yes | Yes | Local | — | Battle.net client | Desktop | — |
+| **EA app** | Yes | Yes | Remote & local | Yes | EA app | Desktop | Experimental |
+| **Ubisoft Connect** | Yes | Yes | Remote & local | Yes | Ubisoft Connect client | Desktop | Experimental |
+| **Rockstar Games** | Yes | Yes | Local | — | Rockstar Games Launcher | Desktop | Experimental |
+| **Local `.exe` & emulators** | — | Manual add | Local | — | Manual | — | — |
+| **PlayStation** | — | — | — | — | — | Desktop & Console | Experimental |
+| **Xbox** | — | — | — | — | — | Desktop & Console | Experimental |
+
+**Game details** can supplement any Desktop library entry with PCGamingWiki data when a matching article is available, including locally added games and emulator titles.
 
 ### Deals, feeds, controllers & languages
 
