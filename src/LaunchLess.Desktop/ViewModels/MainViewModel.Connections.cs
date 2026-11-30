@@ -96,5 +96,6 @@ public sealed partial class MainViewModel
             var reconnect = _webLibraryNeedsReconnect.GetValueOrDefault(provider);
             ConnectionCards.First(card => card.Provider == provider).Update(verified, reconnect, library);
         }
+        UpdateConnectionFriendCounts();
     }
 }

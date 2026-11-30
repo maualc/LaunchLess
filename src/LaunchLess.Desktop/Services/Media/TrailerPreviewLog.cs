@@ -18,7 +18,7 @@ internal static class TrailerPreviewLog
         try
         {
             var directory = DirectoryOverride
-                ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LaunchLess", "Logs");
+                ?? Infrastructure.AppDataPaths.LogsRoot;
             lock (Gate)
             {
                 Directory.CreateDirectory(directory);

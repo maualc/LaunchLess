@@ -29,6 +29,7 @@ public partial class MainWindow
 
     private void InitializeGameLaunchPresentation()
     {
+        InitializeQuickResumePresentation();
         _viewModel.GameLauncher.LaunchChanged += MainGameLaunchChanged;
         _viewModel.ActionWarningRequested += ViewModel_ActionWarningRequested;
         InitializeGameReturnShortcut();

@@ -11,7 +11,7 @@ internal static class StorefrontDiagnostics
         var code = $"{failure.GetType().Name} 0x{failure.HResult:X8}";
         try
         {
-            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LaunchLess", "Logs", "storefront-error.log");
+            var path = Path.Combine(Infrastructure.AppDataPaths.LogsRoot, "storefront-error.log");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             // Keep method names only: exception messages and URLs may contain authentication data.
             var frames = new StackTrace(failure).GetFrames().Select(frame => frame.GetMethod())

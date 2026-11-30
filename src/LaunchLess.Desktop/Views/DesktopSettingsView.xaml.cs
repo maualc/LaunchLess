@@ -11,6 +11,10 @@ public partial class DesktopSettingsView : UserControl
 
     private MainWindow? HostWindow => OwnerWindow ?? Window.GetWindow(this) as MainWindow;
 
+    private void QuickResumeToggle_Changed(object sender, RoutedEventArgs e) => HostWindow?.QuickResumeToggle_Changed(sender, e);
+    private void PortableCopy_Click(object sender, RoutedEventArgs e) => HostWindow?.PortableCopy_Click(sender, e);
+    private void PortableCopyCancel_Click(object sender, RoutedEventArgs e) => HostWindow?.PortableCopyCancel_Click(sender, e);
+
     public DesktopSettingsView()
     {
         InitializeComponent();
@@ -40,6 +44,7 @@ public partial class DesktopSettingsView : UserControl
     private void DeleteLibraryPresentation_Click(object sender, RoutedEventArgs e) => HostWindow?.DeleteLibraryPresentation_Click(sender, e);
     private void DesktopAccessibility_Changed(object sender, RoutedEventArgs e) => HostWindow?.DesktopAccessibility_Changed(sender, e);
     private void DesktopHighContrast_Changed(object sender, RoutedEventArgs e) => HostWindow?.DesktopHighContrast_Changed(sender, e);
+    private void DiscordPresenceToggle_Changed(object sender, RoutedEventArgs e) => HostWindow?.DiscordPresenceToggle_Changed(sender, e);
     private void DesktopSidebarContentMode_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => HostWindow?.DesktopSidebarContentMode_SelectionChanged(sender, e);
     private void ExportBackup_Click(object sender, RoutedEventArgs e) => HostWindow?.ExportBackup_Click(sender, e);
     private void ExportDiagnostics_Click(object sender, RoutedEventArgs e) => HostWindow?.ExportDiagnostics_Click(sender, e);

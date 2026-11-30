@@ -5087,6 +5087,8 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ProfileLookMoreTile" xml:space="preserve"><value>Más</value></data>
   <data name="FriendsStateOneFriend" xml:space="preserve"><value>1 amigo</value></data>
   <data name="FriendsStateFriends" xml:space="preserve"><value>{0} amigos</value></data>
+  <data name="ConnectionOneFriendImported" xml:space="preserve"><value>{0} amigo importado</value></data>
+  <data name="ConnectionFriendsImported" xml:space="preserve"><value>{0} amigos importados</value></data>
   <data name="FriendsStatePending" xml:space="preserve"><value>Leyendo amigos…</value></data>
   <data name="FriendsStateNotConnected" xml:space="preserve"><value>Sin conectar</value></data>
   <data name="FriendsStateDisabled" xml:space="preserve"><value>Oculta en la lista</value></data>
@@ -5662,4 +5664,54 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="OfferCurrencyNameCOP" xml:space="preserve"><value>Peso colombiano</value></data>
   <data name="OfferCurrencyNameCHF" xml:space="preserve"><value>Franco suizo</value></data>
   <data name="OfferCurrencyNameNZD" xml:space="preserve"><value>Dólar neozelandés</value></data>
+  <data name="EpicWikiSource" xml:space="preserve"><value>Fuente: PCGamingWiki</value></data>
+  <data name="EpicWikiUltrawide" xml:space="preserve"><value>Ultrapanorámico</value></data>
+  <data name="EpicWiki4K" xml:space="preserve"><value>4K Ultra HD</value></data>
+  <data name="EpicWikiHdr" xml:space="preserve"><value>HDR</value></data>
+  <data name="EpicWikiAudio" xml:space="preserve"><value>Audio</value></data>
+  <data name="EpicWikiSubtitles" xml:space="preserve"><value>Subtítulos</value></data>
+  <data name="EpicWikiSaves" xml:space="preserve"><value>Rutas de guardado</value></data>
+  <data name="EpicWikiNative" xml:space="preserve"><value>Compatible de forma nativa</value></data>
+  <data name="EpicWikiUnavailable" xml:space="preserve"><value>Sin soporte nativo</value></data>
+  <data name="EpicWikiLimited" xml:space="preserve"><value>Soporte limitado</value></data>
+  <data name="EpicWikiWorkaround" xml:space="preserve"><value>Requiere un ajuste o mod</value></data>
+  <data name="DiscordPresenceEnable" xml:space="preserve"><value>Mostrar mi juego en Discord</value></data>
+  <data name="DiscordPresenceHelp" xml:space="preserve"><value>Comparte el juego que inicies y el tiempo de partida a través de Discord para escritorio.</value></data>
+  <data name="DiscordPresenceOff" xml:space="preserve"><value>La presencia en Discord está desactivada.</value></data>
+  <data name="DiscordPresenceWaiting" xml:space="preserve"><value>Esperando conexión con Discord para escritorio.</value></data>
+  <data name="DiscordPresenceIdle" xml:space="preserve"><value>Presencia activada. Esperando a que se inicie un juego.</value></data>
+  <data name="DiscordPresenceVia" xml:space="preserve"><value>desde LaunchLess</value></data>
+  <data name="DiscordPresenceGitHub" xml:space="preserve"><value>Ver en GitHub</value></data>
+  <data name="DiscordPresencePublishing" xml:space="preserve"><value>Actividad enviada a Discord según tus ajustes de privacidad.</value></data>
+  <data name="QuickResumeEnable" xml:space="preserve"><value>Activar pausa de juego (Quick Resume)</value></data>
+  <data name="QuickResumeSettingsHelp" xml:space="preserve"><value>Muestra el botón de pausa en juegos individuales sin conexión compatibles. El juego permanece en memoria.</value></data>
+  <data name="QuickResumeWindowsRequired" xml:space="preserve"><value>La pausa de juego requiere Windows 11 y su mecanismo de suspensión recuperable.</value></data>
+  <data name="QuickResumePauseAction" xml:space="preserve"><value>Pausar juego</value></data>
+  <data name="QuickResumeAction" xml:space="preserve"><value>Reanudar juego</value></data>
+  <data name="QuickResumePausedNamed" xml:space="preserve"><value>{0} está en pausa.</value></data>
+  <data name="QuickResumeActionNamed" xml:space="preserve"><value>Reanudar {0}</value></data>
+  <data name="QuickResumeConfirmAction" xml:space="preserve"><value>Confirmar juego sin conexión</value></data>
+  <data name="QuickResumeConfirmHelp" xml:space="preserve"><value>Confirma solo si estás jugando en modo individual y sin conexión. Pulsa otra vez para pausar.</value></data>
+  <data name="QuickResumeFailed" xml:space="preserve"><value>Este juego no se pudo pausar de forma segura.</value></data>
+  <data name="PortableMode" xml:space="preserve"><value>Modo portátil</value></data>
+  <data name="PortableUpdateHelp" xml:space="preserve"><value>Cierra LaunchLess y extrae el nuevo ZIP portátil en esta carpeta. Conserva la carpeta Data.</value></data>
+  <data name="PortableActiveAt" xml:space="preserve"><value>Carpeta de datos portátil: {0}</value></data>
+  <data name="PortableInstalledAt" xml:space="preserve"><value>Carpeta de datos actual: {0}</value></data>
+  <data name="PortableCopy" xml:space="preserve"><value>Crear copia portátil</value></data>
+  <data name="PortableIncludeLibrary" xml:space="preserve"><value>Incluir mi biblioteca, portadas y ajustes</value></data>
+  <data name="PortableCreateZip" xml:space="preserve"><value>Guardar como ZIP</value></data>
+  <data name="PortableCloseGames" xml:space="preserve"><value>Cierra los juegos antes de copiar la biblioteca.</value></data>
+  <data name="PortableChooseFolder" xml:space="preserve"><value>Elige dónde guardar la copia portátil</value></data>
+  <data name="PortableDestinationInvalid" xml:space="preserve"><value>Elige una carpeta accesible fuera de la instalación y de los datos de origen.</value></data>
+  <data name="PortableProgramMissing" xml:space="preserve"><value>Falta un archivo del programa o no se puede copiar ({0}).</value></data>
+  <data name="PortableProfileMissing" xml:space="preserve"><value>Falta una base de datos de perfil o no se puede abrir.</value></data>
+  <data name="PortableCopyCorrupt" xml:space="preserve"><value>SQLite no pudo verificar la base de datos copiada.</value></data>
+  <data name="PortableCopying" xml:space="preserve"><value>Creando la copia portátil… {0} %</value></data>
+  <data name="PortableSourceChanged" xml:space="preserve"><value>Uno de los archivos que se iban a copiar cambió. Vuelve a intentarlo.</value></data>
+  <data name="PortableCopied" xml:space="preserve"><value>Copia creada en {0}. Abre LaunchLess.exe desde esa carpeta.</value></data>
+  <data name="PortableArchiveCreated" xml:space="preserve"><value>ZIP creado en {0}. Extráelo y abre LaunchLess.exe.</value></data>
+  <data name="PortableCopyCanceled" xml:space="preserve"><value>Copia cancelada. La biblioteca de origen está disponible.</value></data>
+  <data name="PortableCopyFailed" xml:space="preserve"><value>No se pudo crear la copia portátil. {0}</value></data>
+  <data name="PortableInvalidFolder" xml:space="preserve"><value>No se pudo abrir la carpeta de datos portátil o su identificador. Mueve LaunchLess a una carpeta con permisos de escritura.</value></data>
+  <data name="PortableStartupFailed" xml:space="preserve"><value>LaunchLess no pudo abrir la edición portátil. Comprueba los permisos de la carpeta y que la edición esté cerrada en otras sesiones. {0}</value></data>
 </root>

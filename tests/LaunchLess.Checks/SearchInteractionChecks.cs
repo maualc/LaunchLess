@@ -287,6 +287,8 @@ internal static partial class Program
         Check(storeLogo.IsVisible && storeLogo.Data is { Bounds.IsEmpty: false }
             && AutomationProperties.GetName(storeLogo) == "Steam",
             "La oferta destacada muestra el logotipo de su tienda con un nombre accesible");
+        Check(!Descendants(viewport).OfType<Button>().Any(button => Equals(button.Content, "PCGamingWiki")),
+            "La oferta destacada no muestra un botón de PCGamingWiki");
         Check(window.FeaturedMedia.Artwork.First().Contains("/1174180/capsule_616x353.jpg", StringComparison.Ordinal),
             "La portada usa la cápsula de escaparate de Steam como arte inicial");
 
@@ -313,6 +315,9 @@ internal static partial class Program
         vm.OfferSearchText = "Portal";
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Check(!carousel.IsVisible, "La búsqueda deja el espacio para los resultados");
+        var catalog = (Grid)window.FindName("OffersCatalogSection");
+        Check(!Descendants(catalog).OfType<Button>().Any(button => AutomationProperties.GetName(button) == "PCGamingWiki"),
+            "Las tarjetas del catálogo no muestran un botón de PCGamingWiki");
         vm.OfferSearchText = string.Empty;
         Console.WriteLine("PASS: featured offers carousel and Steam screenshot preview.");
     }

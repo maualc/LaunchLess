@@ -73,6 +73,7 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
     private readonly DispatcherTimer _timer;
     private readonly CancellationTokenSource _disposed = new();
     private IReadOnlyList<StoredFriendPerson> _people = [];
+    private Dictionary<(string Provider, string Owner), int>? _importedCounts;
     private IReadOnlyList<FriendGameLink> _links = [];
     private DateTimeOffset _lastList = DateTimeOffset.MinValue, _lastPresence = DateTimeOffset.MinValue;
     private Task? _refresh;
@@ -127,6 +128,9 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
     public FriendProviderStatus? Status(string provider) => Providers.FirstOrDefault(status => status.Provider == provider);
 
     public IFriendSource? Source(string provider) => _sources.GetValueOrDefault(provider);
+
+    internal int? CountImported(string provider, string ownerAccountId) =>
+        _sources.ContainsKey(provider) ? _importedCounts?.GetValueOrDefault((provider, ownerAccountId)) : null;
 
     /// <summary>Loads the saved friends and optionally waits for the first platform refresh before presentation.</summary>
     public async Task StartAsync(
@@ -278,6 +282,9 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
 
     private void Rebuild(bool notifyPresence = false)
     {
+        _importedCounts = _people.SelectMany(person => person.Accounts)
+            .CountBy(account => (account.Provider, account.OwnerAccountId))
+            .ToDictionary();
         var shownProviders = Providers.Where(status => status.Enabled && status.State is not (FriendListState.NotConnected or FriendListState.Disabled))
             .Select(status => status.Provider).ToHashSet(StringComparer.Ordinal);
         var titles = _links.GroupBy(link => NormalizeTitle(link.Title)).Where(group => group.Key.Length > 0)

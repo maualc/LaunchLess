@@ -370,8 +370,8 @@ public sealed partial class VideoPlayerWindow : Window
     private async Task EnsurePageAsync(CancellationToken cancellationToken)
     {
         if (_core is not null) return;
-        var dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "LaunchLess", "WebView2", "VideoPlayer");
+        var dataFolder = Path.Combine(Infrastructure.AppDataPaths.MachineRuntimeFor(Infrastructure.AppDataPaths.ApplicationRoot),
+            "WebView2", "VideoPlayer");
         Directory.CreateDirectory(dataFolder);
         var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
         _environment = await CoreWebView2Environment.CreateAsync(userDataFolder: dataFolder, options: options);

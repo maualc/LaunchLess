@@ -77,6 +77,9 @@ internal partial class GameOverlayWindow : Window
     private readonly Func<GameCloseResult>? _forceClose;
     private readonly Func<long, CancellationToken, Task<GameNote>>? _loadNote;
     private readonly Func<long, string, CancellationToken, Task<GameNote>>? _saveNote;
+    private readonly Func<bool, Task<QuickResumeAttempt>>? _quickResumeAction;
+    private readonly Func<DateTimeOffset, TimeSpan>? _sessionElapsed;
+    private bool _confirmQuickPause, _quickPauseInProgress;
     private readonly DispatcherTimer _notesSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(750) };
     private bool _notesLoaded;
     private bool _syncingNotes;
@@ -114,7 +117,9 @@ internal partial class GameOverlayWindow : Window
         Func<CancellationToken, Task<GameCloseResult>>? requestNormalClose = null,
         Func<GameCloseResult>? forceClose = null,
         Func<long, CancellationToken, Task<GameNote>>? loadNote = null,
-        Func<long, string, CancellationToken, Task<GameNote>>? saveNote = null)
+        Func<long, string, CancellationToken, Task<GameNote>>? saveNote = null,
+        Func<bool, Task<QuickResumeAttempt>>? quickResumeAction = null,
+        Func<DateTimeOffset, TimeSpan>? sessionElapsed = null, bool isPaused = false)
     {
         _launch = launch;
         _layout = layout;
@@ -130,7 +135,14 @@ internal partial class GameOverlayWindow : Window
         _forceClose = forceClose;
         _loadNote = loadNote;
         _saveNote = saveNote;
+        _quickResumeAction = quickResumeAction;
+        _sessionElapsed = sessionElapsed;
         InitializeComponent();
+        if (quickResumeAction is not null)
+        {
+            QuickResumeOverlayButton.Visibility = Visibility.Visible;
+            QuickResumeOverlayButton.Content = LocalizationService.TranslateKey(isPaused ? "QuickResumeAction" : "QuickResumePauseAction");
+        }
 
         _panels =
         [
@@ -695,7 +707,7 @@ internal partial class GameOverlayWindow : Window
         var date = now.ToString("D", _culture);
         ClockText.Text = time;
         DateText.Text = date;
-        var elapsed = now - (_launch.ObservedAtUtc ?? _launch.UpdatedAtUtc);
+        var elapsed = _sessionElapsed?.Invoke(now) ?? now - (_launch.ObservedAtUtc ?? _launch.UpdatedAtUtc);
         if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
         var session = FormattableString.Invariant($"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}");
         SessionText.Text = session;

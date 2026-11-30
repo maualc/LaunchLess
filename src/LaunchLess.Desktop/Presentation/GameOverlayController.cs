@@ -431,6 +431,7 @@ internal sealed class GameOverlayController : IDisposable
             _layouts[launch.LaunchId] = layout = new GameOverlayLayout();
         var game = launch.GameId > 0 ? _viewModel.AllLibraryGames.FirstOrDefault(game => game.Id == launch.GameId) : null;
         var isExternal = ExternalGameOverlayDetector.IsExternalLaunchId(launch.LaunchId);
+        var canPause = !isExternal && _launcher.CanOfferQuickResume(launch);
         var overlay = new GameOverlayWindow(launch, game, _shortcut, layout,
             _viewModel.Friends, _viewModel.ReadOverlayAchievementsAsync,
             () => new DesktopBrowserView(_viewModel.DatabaseLocation, inGameOverlay: true),
@@ -447,7 +448,10 @@ internal sealed class GameOverlayController : IDisposable
                 ? () => ExternalGameOverlayDetector.ForceClose(launch.Process)
                 : () => _launcher.ForceCloseGame(launch.LaunchId),
             launch.GameId > 0 ? _viewModel.LoadGameNoteAsync : null,
-            launch.GameId > 0 ? _viewModel.SaveGameNoteDirectAsync : null);
+            launch.GameId > 0 ? _viewModel.SaveGameNoteDirectAsync : null,
+            canPause ? confirmed => ChangeQuickResumeAsync(launch, confirmed) : null,
+            isExternal ? null : now => _launcher.SeenGameElapsed(launch, now),
+            !isExternal && _launcher.IsQuickResumePaused(launch.LaunchId));
         _overlay = overlay;
         _visibility.Reset();
         _chord.Reset();
@@ -491,6 +495,26 @@ internal sealed class GameOverlayController : IDisposable
             _activationRetriesRemaining = 0;
             _retryActivationAt = null;
         }
+    }
+
+    private async Task<QuickResumeAttempt> ChangeQuickResumeAsync(GameLaunchSnapshot launch, bool confirmed)
+    {
+        if (_launcher.IsQuickResumePaused(launch.LaunchId))
+        {
+            _launcher.ResumePausedGame(launch.LaunchId);
+            CloseOverlay(returnToGame: true);
+            return QuickResumeAttempt.Completed;
+        }
+        var overlay = _overlay;
+        var approved = await _launcher.IsCopyApprovedForPauseAsync(launch);
+        if (!approved && !confirmed) return QuickResumeAttempt.NeedsConfirmation;
+        if (overlay is null || !ReferenceEquals(_overlay, overlay) || _disposed || !_launcher.TryPauseGame(launch.LaunchId))
+            return QuickResumeAttempt.Unavailable;
+        CloseOverlay(returnToGame: false);
+        if (_launcherWindow is MainWindow main) main.ReturnFromQuickPause(launch);
+        else _launcherWindow.Activate();
+        if (!approved) await _launcher.ApproveCopyForPauseAsync(launch);
+        return QuickResumeAttempt.Completed;
     }
 
     private void CloseOverlay(bool returnToGame)

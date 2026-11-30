@@ -1,5 +1,6 @@
 using LaunchLess.Desktop.Models.Offers;
 using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Offers;
 using LaunchLess.Desktop.Infrastructure;
 using System.Collections.ObjectModel;

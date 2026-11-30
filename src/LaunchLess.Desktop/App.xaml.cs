@@ -14,9 +14,10 @@ public partial class App : Application
 {
     private const string InstanceName = "Local\\LaunchLess.MainInstance.v1";
     private const string ActivateName = "Local\\LaunchLess.ActivateWindow.v1";
-    private static readonly string TaskbarCommandPipeName =
-        $"LaunchLess.MainInstance.TaskbarCommands.{Process.GetCurrentProcess().SessionId}.v1";
+    private static string TaskbarCommandPipeName =>
+        $"LaunchLess.MainInstance.TaskbarCommands.{Process.GetCurrentProcess().SessionId}.v1{AppDataPaths.InstanceSuffix}";
     private Mutex? _instanceMutex;
+    private FileStream? _portableWriter;
     private EventWaitHandle? _activateEvent;
     private RegisteredWaitHandle? _activateRegistration;
     private bool _ownsMutex;
@@ -57,8 +58,11 @@ public partial class App : Application
 
     private async Task StartAsync(StartupEventArgs e)
     {
+        AppDataPaths.SelectStartupRoot();
+        var instanceName = InstanceName + AppDataPaths.InstanceSuffix;
+        var activateName = ActivateName + AppDataPaths.InstanceSuffix;
         var startupTaskbarCommand = TaskbarJumpListService.FindCommandArgument(e.Args);
-        _instanceMutex = new Mutex(true, InstanceName, out _ownsMutex);
+        _instanceMutex = new Mutex(true, instanceName, out _ownsMutex);
         if (!_ownsMutex)
         {
             if (startupTaskbarCommand is not null && await ForwardTaskbarCommandAsync(startupTaskbarCommand))
@@ -66,19 +70,23 @@ public partial class App : Application
                 Shutdown();
                 return;
             }
-            using (var activate = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateName)) activate.Set();
+            using (var activate = new EventWaitHandle(false, EventResetMode.AutoReset, activateName)) activate.Set();
             Shutdown();
             return;
         }
 
-        _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateName);
+        if (AppDataPaths.IsPortable) _portableWriter = AppDataPaths.LockPortableRoot();
+        _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, activateName);
         _activateRegistration = ThreadPool.RegisterWaitForSingleObject(_activateEvent,
             (_, _) => Dispatcher.BeginInvoke(new Action(ActivateMainWindow)), null, Timeout.Infinite, false);
         base.OnStartup(e);
         _ = Task.Run(() => RunTaskbarCommandPipeAsync(_taskbarCommandCancellation.Token));
         _providerCulture = System.Globalization.CultureInfo.CurrentCulture;
-        AppDataPaths.MigrateLegacyDataIfNeeded();
-        StartupRegistryService.MigrateLegacyEntryIfNeeded();
+        if (!AppDataPaths.IsPortable)
+        {
+            AppDataPaths.MigrateLegacyDataIfNeeded();
+            StartupRegistryService.MigrateLegacyEntryIfNeeded();
+        }
         var profiles = _profiles = new ProfileDirectory(AppDataPaths.ApplicationRoot);
         var activeProfileId = await Task.Run(async () =>
         {
@@ -302,6 +310,7 @@ public partial class App : Application
         _taskbarCommandCancellation.Cancel();
         _activateRegistration?.Unregister(null);
         _activateEvent?.Dispose();
+        _portableWriter?.Dispose();
         if (_ownsMutex) _instanceMutex?.ReleaseMutex();
         _instanceMutex?.Dispose();
         _taskbarCommandCancellation.Dispose();

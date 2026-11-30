@@ -28,6 +28,7 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
     private bool _isExpanded;
     private bool _hasImportedLibrary;
     private AccountLibrarySummary? _library;
+    private int? _importedFriendsCount;
     private bool _lastConnected;
     private bool _lastNeedsReconnect;
     private readonly bool _accountLibraryAvailable;
@@ -58,7 +59,13 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
     public bool IsAvailable { get; }
     public bool HasAccountLibraryCapability => _accountLibraryAvailable;
     public bool CanOpenClient => _canOpenClient;
-    public string Summary { get => _summary; private set => Set(ref _summary, value); }
+    public string Summary
+    {
+        get => _importedFriendsCount is { } count
+            ? LocalizationService.FormatKey(count == 1 ? "ConnectionOneFriendImported" : "ConnectionFriendsImported", count) + " · " + _summary
+            : _summary;
+        private set => Set(ref _summary, value);
+    }
     public string Account { get => _account; private set => Set(ref _account, value); }
     public string LastSync { get => _lastSync; private set => Set(ref _lastSync, value); }
     public string OperationStatus
@@ -96,11 +103,17 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
     public bool HasImportedLibrary { get => _hasImportedLibrary; private set => Set(ref _hasImportedLibrary, value); }
 
+    internal string? ActiveAccountId => _library is { IsActive: true } ? _library.ExternalAccountId : null;
+
+    internal void SetImportedFriendsCount(int? count) => Set(ref _importedFriendsCount, count, nameof(Summary));
+
     public void Update(bool connected, bool needsReconnect, AccountLibrarySummary library)
     {
         _lastConnected = connected;
         _lastNeedsReconnect = needsReconnect;
+        var previousAccount = ActiveAccountId;
         _library = library;
+        if (previousAccount != ActiveAccountId) SetImportedFriendsCount(null);
         IsConnected = connected;
         NeedsReconnect = needsReconnect;
         HasImportedLibrary = library.HasImportedLibrary;
@@ -135,6 +148,7 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
                 : _canOpenClient ? "Account library access is pending verification. Detect installed games from Library." : "Coming soon");
             ActionLabel = LocalizationService.Translate(_accountLibraryAvailable ? "Connect" : _canOpenClient ? "Open client" : "");
         }
+        OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(OperationStatus));
     }
 

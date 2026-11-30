@@ -205,6 +205,10 @@
                 <TextBlock Text="{ui:Loc Key=GameOverlayPlaytime}" Style="{StaticResource OverlayMutedText}" FontSize="12" />
                 <TextBlock x:Name="PlaytimeText" TextWrapping="Wrap" FontSize="13" />
               </StackPanel>
+              <Button x:Name="QuickResumeOverlayButton" Style="{StaticResource SecondaryButton}"
+                      Margin="0,8,0,0" HorizontalAlignment="Left" Click="QuickResumeOverlay_Click" Visibility="Collapsed" />
+              <TextBlock x:Name="QuickResumeOverlayStatus" Style="{StaticResource OverlayMutedText}"
+                         TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Margin="0,5,0,0" />
             </StackPanel>
           </ScrollViewer>
         </HeaderedContentControl>

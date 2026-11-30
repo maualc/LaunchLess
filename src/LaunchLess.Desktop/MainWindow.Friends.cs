@@ -135,7 +135,7 @@ public partial class MainWindow
             throw new ProviderConnectionRequiredException("Vuelve a conectar Rockstar Games.");
         if (_connectingAccount) throw new InvalidOperationException("Conexión en curso.");
 
-        var webProfilesRoot = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!, "WebProfiles");
+        var webProfilesRoot = Infrastructure.AppDataPaths.WebProfilesFor(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
         var profilePath = Services.Storefronts.StorefrontSessionManager.ProfilePath("Rockstar", "library-sign-in", webProfilesRoot);
         if (!hasConnection && !Directory.Exists(profilePath))
         {
@@ -237,7 +237,7 @@ public partial class MainWindow
 
     private Services.Authentication.SavedStoreSessionReader CreateSavedStoreSessionReader()
     {
-        var webProfilesRoot = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!, "WebProfiles");
+        var webProfilesRoot = Infrastructure.AppDataPaths.WebProfilesFor(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
         return new Services.Authentication.SavedStoreSessionReader(() => new System.Windows.Interop.WindowInteropHelper(this).Handle, webProfilesRoot);
     }
 

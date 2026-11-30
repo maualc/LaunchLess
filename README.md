@@ -37,6 +37,8 @@
 
 **Requirements:** Windows 10 (22H2+) or Windows 11 (x64), Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 systems), and an optional controller for Console mode and the in-game overlay.
 
+**Portable edition.** In the installed app, open **Settings → Storage → Create portable copy** and choose a destination on your PC or a removable drive. You can include your library, artwork and settings, and choose to save the copy as a ZIP. Open `LaunchLess.exe` from the portable folder or extract the ZIP first. LaunchLess stores its data in the adjacent `Data` folder. Close LaunchLess before moving or syncing the folder and reconnect your storefronts on the destination PC.
+
 **Privacy & local control:** LaunchLess requires no account and collects no telemetry. Your library lives locally in SQLite, and store sessions or optional API keys are encrypted for your Windows user with DPAPI.
 
 > **Heads up:** The installer is not code-signed yet, so Windows SmartScreen may show an unknown-publisher notice when downloading or running it.
@@ -94,7 +96,9 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 ### Desktop mode
 
 - **Library & organization:** Familiar dark PC layout with a persistent left game rail, cover shelves, backlog progress statuses (*To Play, Playing, On Hold, Completed, 100%, Dropped*), favorites, hidden items, custom collections, duplicate grouping/splitting, multi-copy launch source switching, and optional automatic closing of third-party storefront clients after a game exits.
+- Use **Settings → General → Show my game on Discord** to share the current game and session time through the running Discord desktop client.
 - **Rich game pages:** Artwork headers, Steam/Epic/Battle.net screenshots, embedded trailers (`dash.js` & YouTube), descriptions, Metacritic ratings, automatic HowLongToBeat completion times, personal per-game notes with checklists, optional IGDB metadata lookup, playtime tracking, and per-store achievements.
+- With an **Epic Games** copy selected in the library, expand **Game details** to see missing metadata filled in, along with documented audio and subtitle languages, display support and Windows save paths. LaunchLess credits the matching PCGamingWiki article.
 - **Offers hub:** Featured & Recommended carousel, store carousels, category/store/country filters, wishlist, and opt-in price target alerts across PC and console storefronts.
 - **Integrated downloads:** Persistent install, update, repair, pause/resume, cancel, retry, schedule, and verified-uninstall queue for Epic Games, GOG, and Amazon Games, with live speed and disk activity charts.
 - **Saves & backups:** Per-game local save snapshots (manual or automatic after a game session) with pre-restore recovery copies, optional Ludusavi CLI integration, and full `.llbackup` library backups with merge/replace restore.
@@ -106,6 +110,7 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 - **Built-in browser & storefronts:** Up to 8 browser tabs plus persistent Steam, Epic Games, GOG, PlayStation Store, Xbox, and Amazon Games web sessions, navigated with a virtual stick pointer and scroll.
 - **Quick Menu & ambience:** Ambient or personal music player, Windows audio output switcher, power actions, gaming/esports/official RSS news feeds, achievements, trophies, and a captures/clip viewer.
 - **In-game overlay:** Opens over games launched from LaunchLess or externally while LaunchLess is running, using a configurable controller or desktop shortcut; includes a per-app audio mixer, per-game notes with checklists, session timer, friends list, Steam Chat, browser, virtual keyboard, and close/minimize controls.
+- **Quick Resume:** Enable game pause under **Settings → In-game overlay** on Windows 11. Pause a compatible offline single-player game from the overlay and resume it from the game's page, Console Quick Menu, or system tray. The game stays in memory while paused.
 
 ## Support
 
@@ -159,6 +164,9 @@ dotnet run --project tests/LaunchLess.Checks --configuration Release
 
 # Build the self-contained Windows x64 installer (requires Inno Setup 6)
 .\build-installer.ps1
+
+# Build the self-contained portable ZIP and its manifest
+.\build-installer.ps1 -Portable
 ```
 
 Additional check suites are available via flags on `tests/LaunchLess.Checks` (such as `--offers`, `--controller`, `--notifications`, and `--storefronts`). All checks run offline using synthetic data and disposable databases.

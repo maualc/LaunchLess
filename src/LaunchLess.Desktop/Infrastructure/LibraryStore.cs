@@ -731,14 +731,14 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
     public async Task<string?> GetPreferenceAsync(string key, CancellationToken cancellationToken = default)
     {
         if (profiles is not null && ProfileDirectory.IsMachinePreference(key)) return await profiles.GetPreferenceAsync(key, cancellationToken);
-        await using var connection = await OpenAsync(cancellationToken);
+        await using var connection = IsDeviceCredential(key) ? await OpenCredentialsAsync(cancellationToken) : await OpenAsync(cancellationToken);
         if (ProfilePreferencePolicy.IsProfilePreference(key))
         {
             var profileId = await GetActiveLocalProfileIdAsync(connection, null, cancellationToken);
             return await GetProfilePreferenceAsync(connection, null, profileId, key, cancellationToken);
         }
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Value FROM Preferences WHERE Key = $key;";
+        command.CommandText = $"SELECT Value FROM {PreferenceTable(key)} WHERE Key = $key;";
         command.Parameters.AddWithValue("$key", key);
         return (string?)await command.ExecuteScalarAsync(cancellationToken);
     }
@@ -780,6 +780,14 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             foreach (var (key, value) in await profiles.GetAllPreferencesAsync(cancellationToken))
                 if (ProfileDirectory.IsMachinePreference(key)) values[key] = value;
         }
+        if (PortableCredentialsPath is { } credentialPath && File.Exists(credentialPath))
+        {
+            await using var connection = await OpenCredentialsAsync(cancellationToken);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT Key,Value FROM device_auth.Preferences;";
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken)) values[reader.GetString(0)] = reader.GetString(1);
+        }
         return values;
     }
 
@@ -788,7 +796,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         if (profiles is not null && ProfileDirectory.IsMachinePreference(key)) { await profiles.SetPreferenceAsync(key, value, cancellationToken); return; }
         if (profiles is not null && key == "profile.displayName")
             await profiles.EnsureNameAvailableAsync(await GetActiveLocalProfileIdAsync(cancellationToken), value, cancellationToken);
-        await using (var connection = await OpenAsync(cancellationToken))
+        await using (var connection = IsDeviceCredential(key) ? await OpenCredentialsAsync(cancellationToken) : await OpenAsync(cancellationToken))
         await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
         {
             await SetPreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, value, cancellationToken);
@@ -833,7 +841,8 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         {
             if (profiles is not null && library.FirstOrDefault(pair => pair.Key == "profile.displayName") is { Key: not null } name)
                 await profiles.EnsureNameAvailableAsync(await GetActiveLocalProfileIdAsync(cancellationToken), name.Value, cancellationToken);
-            await using (var connection = await OpenAsync(cancellationToken))
+            await using (var connection = library.Any(item => IsDeviceCredential(item.Key))
+                ? await OpenCredentialsAsync(cancellationToken) : await OpenAsync(cancellationToken))
             await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
             {
                 foreach (var (key, value) in library)
@@ -853,7 +862,8 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         var machine = all.Where(key => profiles is not null && ProfileDirectory.IsMachinePreference(key)).ToArray();
         if (library.Length > 0)
         {
-            await using var connection = await OpenAsync(cancellationToken);
+            await using var connection = library.Any(IsDeviceCredential)
+                ? await OpenCredentialsAsync(cancellationToken) : await OpenAsync(cancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
             foreach (var key in library)
                 await DeletePreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, cancellationToken);

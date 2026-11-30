@@ -87,12 +87,18 @@ public sealed class AppUpdateWindow : Window
 
         _installButton.Content = LocalizationService.TranslateKey("AppUpdateDownloadInstall");
         _installButton.SetResourceReference(StyleProperty, "PrimaryButton");
-        _installButton.IsEnabled = !string.IsNullOrWhiteSpace(release.InstallerDownloadUrl);
-        _installButton.Click += async (_, _) => await DownloadAndInstallAsync();
+        var portable = Infrastructure.AppDataPaths.IsPortable;
+        if (portable)
+            _statusText.Text = LocalizationService.TranslateKey("PortableUpdateHelp");
+        else
+        {
+            _installButton.IsEnabled = !string.IsNullOrWhiteSpace(release.InstallerDownloadUrl);
+            _installButton.Click += async (_, _) => await DownloadAndInstallAsync();
+        }
 
         buttons.Children.Add(_openGitHubButton);
         buttons.Children.Add(_closeButton);
-        buttons.Children.Add(_installButton);
+        if (!portable) buttons.Children.Add(_installButton);
         footer.Children.Add(buttons);
         body.Children.Add(footer);
 

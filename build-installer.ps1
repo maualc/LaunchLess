@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')]
-    [string]$OutputDirectoryName = 'installer'
+    [string]$OutputDirectoryName = 'installer',
+    [switch]$Portable
 )
 
 $ErrorActionPreference = 'Stop'
@@ -90,9 +91,15 @@ $numericVersion = "$($Matches.numeric)$revision"
 $dotnet = if (Test-Path -LiteralPath $dotnetLocal) {
     $dotnetLocal
 } else {
-    (Get-Command dotnet -ErrorAction Stop).Source
+    $sdkHosts = @(Get-Command dotnet -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })
+    $sdkHosts += Join-Path ([Environment]::GetFolderPath('UserProfile')) '.dotnet\dotnet.exe'
+    $sdkHosts | Select-Object -Unique | Where-Object {
+        (Test-Path -LiteralPath $_ -PathType Leaf) -and ((& $_ --list-sdks) -match '^10\.')
+    } | Select-Object -First 1
 }
+if (-not $dotnet) { throw 'No se encontró el SDK de .NET 10.' }
 
+if (-not $Portable) {
 $innoCandidates = @(
     (Join-Path ${env:LOCALAPPDATA} 'Programs\Inno Setup 6\ISCC.exe'),
     (Join-Path ${env:ProgramFiles} 'Inno Setup 6\ISCC.exe'),
@@ -104,6 +111,7 @@ if (-not $iscc) {
 }
 if (-not $iscc) {
     throw 'Falta Inno Setup 6. Instálalo con: winget install --id JRSoftware.InnoSetup -e --scope user'
+}
 }
 
 $resolvedStageBase = [IO.Path]::GetFullPath($stagingBase).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
@@ -137,18 +145,28 @@ try {
         throw "La publicación de LaunchLess terminó con el código $LASTEXITCODE."
     }
     Remove-Item -LiteralPath (Join-Path $publishDirectory 'LaunchLess.pdb') -Force -ErrorAction SilentlyContinue
+    if ($Portable) {
+        Set-Content -LiteralPath (Join-Path $publishDirectory 'portable.marker') -Value 'LaunchLess Portable' -Encoding ASCII
+    }
     Assert-PublishPayload $publishDirectory
 
-    & $iscc "/DAppVersion=$version" "/DAppVersionNumeric=$numericVersion" "/DPublishDir=$publishDirectory" "/DInstallerDir=$stagedInstallerDirectory" $installerScript
-    if ($LASTEXITCODE -ne 0) {
-        throw "La creación del instalador terminó con el código $LASTEXITCODE."
+    $packageBaseName = if ($Portable) { "LaunchLess-Portable-$version" } else { "LaunchLess-Setup-$version" }
+    if ($Portable) {
+        $stagedInstaller = Join-Path $stagedInstallerDirectory "$packageBaseName.zip"
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::CreateFromDirectory($publishDirectory, $stagedInstaller, [IO.Compression.CompressionLevel]::Optimal, $false)
+    } else {
+        $stagedInstaller = Join-Path $stagedInstallerDirectory "$packageBaseName.exe"
+        & $iscc "/DAppVersion=$version" "/DAppVersionNumeric=$numericVersion" "/DPublishDir=$publishDirectory" "/DInstallerDir=$stagedInstallerDirectory" $installerScript
+        if ($LASTEXITCODE -ne 0) {
+            throw "La creación del instalador terminó con el código $LASTEXITCODE."
+        }
     }
 
-    $stagedInstaller = Join-Path $stagedInstallerDirectory "LaunchLess-Setup-$version.exe"
     if (-not (Test-Path -LiteralPath $stagedInstaller -PathType Leaf)) {
-        throw "No se encontró el instalador esperado en el staging: $stagedInstaller"
+        throw "No se encontró el paquete esperado en el staging: $stagedInstaller"
     }
-    $installerPath = Join-Path $finalInstallerDirectory "LaunchLess-Setup-$version.exe"
+    $installerPath = Join-Path $finalInstallerDirectory ([IO.Path]::GetFileName($stagedInstaller))
     Assert-PlainFileOrMissing $installerPath
     Copy-Item -LiteralPath $stagedInstaller -Destination $installerPath -Force
     Assert-PlainFileOrMissing $installerPath
@@ -162,17 +180,18 @@ try {
     })
     $installer = Get-Item -LiteralPath $installerPath
     $installerHash = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash
-    $manifest = [pscustomobject]@{
+    $manifest = [ordered]@{
         Version = $version
         CreatedAtUtc = [DateTime]::UtcNow.ToString('O')
-        Installer = [pscustomobject]@{ Path = $installer.Name; Bytes = $installer.Length; SHA256 = $installerHash }
-        PublishedFiles = $payloadFiles
     }
-    $manifestPath = Join-Path $finalInstallerDirectory "LaunchLess-Setup-$version.manifest.json"
+    $manifestKey = if ($Portable) { 'Portable' } else { 'Installer' }
+    $manifest[$manifestKey] = [pscustomobject]@{ Path = $installer.Name; Bytes = $installer.Length; SHA256 = $installerHash }
+    $manifest['PublishedFiles'] = $payloadFiles
+    $manifestPath = Join-Path $finalInstallerDirectory "$packageBaseName.manifest.json"
     Assert-PlainFileOrMissing $manifestPath
     $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
 
-    Write-Host "Instalador: $($installer.FullName)"
+    Write-Host "Paquete: $($installer.FullName)"
     Write-Host "Tamaño: $([Math]::Round($installer.Length / 1MB, 2)) MB"
     Write-Host "SHA-256: $installerHash"
     Write-Host "Manifiesto: $manifestPath"

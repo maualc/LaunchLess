@@ -45,7 +45,7 @@ public partial class MainWindow
 
     private void RefreshTaskbarJumpList()
     {
-        _taskbarJumpList.Refresh(_viewModel.DesktopQuickLaunchGames);
+        if (!Infrastructure.AppDataPaths.IsPortable) _taskbarJumpList.Refresh(_viewModel.DesktopQuickLaunchGames);
         RefreshTrayContextMenu();
     }
 
@@ -62,6 +62,15 @@ public partial class MainWindow
             existingItem.Dispose();
         }
         DisposeTrayContextMenuImages();
+
+        var paused = _viewModel.GameLauncher.GetPausedLaunches();
+        foreach (var launch in paused)
+        {
+            var item = new Forms.ToolStripMenuItem(LocalizationService.FormatKey("QuickResumeActionNamed", launch.GameTitle));
+            item.Click += (_, _) => ResumeQuickGameFromDesktop(launch.LaunchId);
+            menu.Items.Add(item);
+        }
+        if (paused.Count > 0) menu.Items.Add(new Forms.ToolStripSeparator());
 
         var games = _viewModel.DesktopQuickLaunchGames.Take(5).ToArray();
         foreach (var game in games)

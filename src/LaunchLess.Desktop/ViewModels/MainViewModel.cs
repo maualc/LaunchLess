@@ -193,6 +193,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public event EventHandler? GameLaunchStarting;
     public event EventHandler<ActionWarningEventArgs>? ActionWarningRequested;
     public GameLaunchService GameLauncher => _launcher;
+    public bool CanResumeSelectedGame => SelectedGame is { } selected
+        && _launcher.GetPausedLaunches().Any(launch => launch.GameId == selected.Id);
+    internal void RefreshQuickResumeAvailability() => OnPropertyChanged(nameof(CanResumeSelectedGame));
     public GameSaveSnapshotService GameSaveSnapshots { get; }
     public LudusaviToolService LudusaviTools { get; }
 
@@ -1201,10 +1204,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedCopyStatus));
         OnPropertyChanged(nameof(SelectedCopyPlaytimeStatus));
         OnPropertyChanged(nameof(SelectedMetadataDescription));
-        OnPropertyChanged(nameof(SelectedMetadataGenres));
-        OnPropertyChanged(nameof(SelectedMetadataRelease));
-        OnPropertyChanged(nameof(SelectedMetadataCompanies));
-        OnPropertyChanged(nameof(SelectedMetadataRatings));
+        NotifyDesktopGameDetailsChanged();
         var collectionLabels = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [LibraryStore.AllCollectionsId] = "Todas las colecciones",

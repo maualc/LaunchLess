@@ -9,7 +9,7 @@ public sealed partial class GameLaunchService
     private Task RaiseProtocolSessionAsync(LaunchReservation reservation, TimeSpan? runningSince, TimeSpan endedAt)
     {
         if (runningSince is not { } started || endedAt <= started) return Task.CompletedTask;
-        return RaiseSessionCompletedAsync(reservation, (long)(endedAt - started).TotalSeconds, persisted: false);
+        return RaiseSessionCompletedAsync(reservation, ActivePlaySeconds(reservation.Id, (long)(endedAt - started).TotalSeconds), persisted: false);
     }
 
     private enum SteamSignInResult { Ready, ReadyAfterPrompt, Abandoned }

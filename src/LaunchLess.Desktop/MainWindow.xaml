@@ -974,26 +974,49 @@
                         <StackPanel x:Name="DesktopGameDescription" Margin="40,0,40,0" Loaded="DesktopGameDescription_Loaded" Unloaded="DesktopGameDescription_Unloaded">
                           <TextBlock Text="{Binding DataContext.SelectedMetadataDescription, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" TextAlignment="Justify" />
                         </StackPanel>
-                        <Expander Header="{loc:Loc Key=DesktopGameDetails}" Margin="0,18,0,0">
-                          <Grid Margin="3,13,3,3">
-                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="125" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="{loc:Loc Key=T_a5a787f1e8a01c74c600}" Foreground="{DynamicResource MutedBrush}" />
-                            <TextBlock Grid.Column="1" Text="{Binding DataContext.SelectedGamePlaytimeLabel, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="SemiBold" Visibility="{Binding DataContext.ShowDetailPlaytime, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
-                            <TextBlock Grid.Row="1" Text="{loc:Loc Key=T_211de77c3f27a23a618b}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DataContext.SelectedGameCopy.LaunchDescription, RelativeSource={RelativeSource AncestorType=Window}}" TextWrapping="Wrap" Margin="0,10,0,0" />
-                            <TextBlock Grid.Row="2" Text="{loc:Loc Key=T_137cb944c5267302b61a}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DataContext.SelectedGameTagsLabel, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" />
-                            <TextBlock Grid.Row="3" Text="{loc:Loc Key=T_1d0e4914dc782d140baa}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
-                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataRelease, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" />
-                            <TextBlock Grid.Row="4" Text="{loc:Loc Key=T_323d9e9508f73b33d359}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
-                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataGenres, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
-                            <TextBlock Grid.Row="5" Text="{loc:Loc Key=T_49076adae25cec04dcc2}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
-                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataCompanies, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
-                            <TextBlock Grid.Row="6" Text="{loc:Loc Key=T_c26b580216f137801262}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
-                            <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataRatings, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
-
-                          </Grid>
+                        <Button Content="{loc:Loc Key=QuickResumeAction}"
+                                Visibility="{Binding DataContext.CanResumeSelectedGame, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}"
+                                Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,10,0,0" Click="QuickResumeDetail_Click" />
+                        <Expander x:Name="DesktopGameDetailsExpander" Header="{loc:Loc Key=DesktopGameDetails}" Margin="0,18,0,0"
+                                  Loaded="DesktopGameDetails_Loaded" Unloaded="DesktopGameDetails_Unloaded"
+                                  Expanded="DesktopGameDetails_ExpansionChanged" Collapsed="DesktopGameDetails_ExpansionChanged">
+                          <StackPanel Margin="3,13,3,3">
+                            <Grid>
+                              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                              <Grid.ColumnDefinitions><ColumnDefinition Width="125" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                              <TextBlock Text="{loc:Loc Key=T_a5a787f1e8a01c74c600}" Foreground="{DynamicResource MutedBrush}" />
+                              <TextBlock Grid.Column="1" Text="{Binding DataContext.SelectedGamePlaytimeLabel, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="SemiBold" Visibility="{Binding DataContext.ShowDetailPlaytime, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
+                              <TextBlock Grid.Row="1" Text="{loc:Loc Key=T_211de77c3f27a23a618b}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DataContext.SelectedGameCopy.LaunchDescription, RelativeSource={RelativeSource AncestorType=Window}}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="2" Text="{loc:Loc Key=T_137cb944c5267302b61a}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DataContext.SelectedGameTagsLabel, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="3" Text="{loc:Loc Key=T_1d0e4914dc782d140baa}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataRelease, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="4" Text="{loc:Loc Key=T_323d9e9508f73b33d359}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataGenres, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                              <TextBlock Grid.Row="5" Text="{loc:Loc Key=T_49076adae25cec04dcc2}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataCompanies, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                              <TextBlock Grid.Row="6" Text="{loc:Loc Key=T_c26b580216f137801262}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataRatings, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding DataContext.DesktopWikiTechnicalDetails, RelativeSource={RelativeSource AncestorType=Window}}"
+                                          Focusable="False">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <Grid Margin="0,10,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="125" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Key}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                                  </Grid>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Margin="0,12,0,0" FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                                       Visibility="{Binding DataContext.HasDesktopWikiArticle, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}">
+                              <Hyperlink NavigateUri="{Binding DataContext.DesktopWikiArticle, RelativeSource={RelativeSource AncestorType=Window}}"
+                                         RequestNavigate="EpicWikiSource_RequestNavigate" Foreground="{DynamicResource MutedBrush}"><Run Text="{loc:Loc Key=EpicWikiSource}" /></Hyperlink>
+                            </TextBlock>
+                          </StackPanel>
                         </Expander>
                         <Expander x:Name="DesktopGameNotesExpander" Header="{loc:Loc Key=GameNotesHeading}" Margin="0,12,0,0">
                           <StackPanel Margin="3,10,3,3">

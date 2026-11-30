@@ -254,6 +254,17 @@ internal sealed class LocalProcessTree
 
     private async Task ObserveRootExitAsync(CancellationToken ct) => await _root.WaitForExitAsync(ct);
 
+    internal static bool HasQuickResumeBlockingProcess(int processId) =>
+        Snapshot().Any(entry => entry.ParentProcessId == (uint)processId || IsAntiCheat(entry.ExeFile));
+
+    private static bool IsAntiCheat(string name) =>
+        name.Contains("EasyAntiCheat", StringComparison.OrdinalIgnoreCase)
+        || name.Contains("BattlEye", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("BEService.exe", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("vgc.exe", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("vgtray.exe", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("EAAntiCheat.GameService.exe", StringComparison.OrdinalIgnoreCase);
+
     private static IReadOnlyList<ProcessEntry> Snapshot()
     {
         using var snapshot = CreateToolhelp32Snapshot(2, 0);

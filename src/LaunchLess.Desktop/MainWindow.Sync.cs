@@ -25,7 +25,7 @@ public partial class MainWindow
 
     private async Task<int> SyncProviderLibraryAsync(string provider, CancellationToken ct)
     {
-        var webProfilesRoot = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_store.DatabasePath))!, "WebProfiles");
+        var webProfilesRoot = Infrastructure.AppDataPaths.WebProfilesFor(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_store.DatabasePath))!);
         var reader = new SavedStoreSessionReader(() => new System.Windows.Interop.WindowInteropHelper(this).Handle, webProfilesRoot);
         try
         {
