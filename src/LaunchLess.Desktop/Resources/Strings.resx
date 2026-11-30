@@ -5087,6 +5087,8 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ProfileLookMoreTile" xml:space="preserve"><value>More</value></data>
   <data name="FriendsStateOneFriend" xml:space="preserve"><value>1 friend</value></data>
   <data name="FriendsStateFriends" xml:space="preserve"><value>{0} friends</value></data>
+  <data name="ConnectionOneFriendImported" xml:space="preserve"><value>{0} friend imported</value></data>
+  <data name="ConnectionFriendsImported" xml:space="preserve"><value>{0} friends imported</value></data>
   <data name="FriendsStatePending" xml:space="preserve"><value>Reading friends…</value></data>
   <data name="FriendsStateNotConnected" xml:space="preserve"><value>Not connected</value></data>
   <data name="FriendsStateDisabled" xml:space="preserve"><value>Hidden from the list</value></data>
@@ -5289,6 +5291,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="DesktopNewsSubtitle" xml:space="preserve"><value>Latest headlines from your followed feeds.</value></data>
   <data name="DesktopBrowserTitle" xml:space="preserve"><value>Browser</value></data>
   <data name="DesktopBrowserNewTab" xml:space="preserve"><value>New tab</value></data>
+  <data name="StorefrontMoreStores" xml:space="preserve"><value>More stores</value></data>
   <data name="DesktopBrowserCloseTab" xml:space="preserve"><value>Close tab</value></data>
   <data name="DesktopBrowserAddressLabel" xml:space="preserve"><value>Web address or Google search</value></data>
   <data name="DesktopBrowserAddressPlaceholder" xml:space="preserve"><value>Search with Google or enter a web address</value></data>
@@ -5624,4 +5627,91 @@ Do you want to open the official {1} download page?</value></data>
   <data name="DiagnosticsExportTitle" xml:space="preserve"><value>Export LaunchLess diagnostics</value></data>
   <data name="DiagnosticsExportSuccess" xml:space="preserve"><value>Sanitized diagnostic report saved (no credentials, tokens, or cookies included).</value></data>
   <data name="DiagnosticsExportFailed" xml:space="preserve"><value>Could not export diagnostics</value></data>
+  <data name="OfferCurrencyTitle" xml:space="preserve"><value>Currency and market</value></data>
+  <data name="OfferCurrencyShort" xml:space="preserve"><value>Currency</value></data>
+  <data name="OfferCurrencyHelp" xml:space="preserve"><value>Prices come from the selected market. Some stores use their own currency.</value></data>
+  <data name="OfferCurrencyConfirm" xml:space="preserve"><value>Use this currency</value></data>
+  <data name="OfferCurrencyLoading" xml:space="preserve"><value>Loading prices for {0}…</value></data>
+  <data name="OfferCurrencyChangeFailed" xml:space="preserve"><value>Could not update the offer currency. {0}</value></data>
+  <data name="OfferCurrencyCurrent" xml:space="preserve"><value>{0} · {1} · Selected</value></data>
+  <data name="OfferMarketES" xml:space="preserve"><value>Spain</value></data>
+  <data name="OfferMarketUS" xml:space="preserve"><value>United States</value></data>
+  <data name="OfferMarketGB" xml:space="preserve"><value>United Kingdom</value></data>
+  <data name="OfferMarketMX" xml:space="preserve"><value>Mexico</value></data>
+  <data name="OfferMarketCA" xml:space="preserve"><value>Canada</value></data>
+  <data name="OfferMarketBR" xml:space="preserve"><value>Brazil</value></data>
+  <data name="OfferMarketAU" xml:space="preserve"><value>Australia</value></data>
+  <data name="OfferMarketJP" xml:space="preserve"><value>Japan</value></data>
+  <data name="OfferMarketPL" xml:space="preserve"><value>Poland</value></data>
+  <data name="OfferMarketKR" xml:space="preserve"><value>South Korea</value></data>
+  <data name="OfferMarketCL" xml:space="preserve"><value>Chile</value></data>
+  <data name="OfferMarketCO" xml:space="preserve"><value>Colombia</value></data>
+  <data name="OfferMarketCH" xml:space="preserve"><value>Switzerland</value></data>
+  <data name="OfferMarketNZ" xml:space="preserve"><value>New Zealand</value></data>
+  <data name="OfferMarketDE" xml:space="preserve"><value>Germany</value></data>
+  <data name="OfferMarketFR" xml:space="preserve"><value>France</value></data>
+  <data name="OfferCurrencyNameEUR" xml:space="preserve"><value>Euro</value></data>
+  <data name="OfferCurrencyNameUSD" xml:space="preserve"><value>US dollar</value></data>
+  <data name="OfferCurrencyNameGBP" xml:space="preserve"><value>Pound sterling</value></data>
+  <data name="OfferCurrencyNameMXN" xml:space="preserve"><value>Mexican peso</value></data>
+  <data name="OfferCurrencyNameCAD" xml:space="preserve"><value>Canadian dollar</value></data>
+  <data name="OfferCurrencyNameBRL" xml:space="preserve"><value>Brazilian real</value></data>
+  <data name="OfferCurrencyNameAUD" xml:space="preserve"><value>Australian dollar</value></data>
+  <data name="OfferCurrencyNameJPY" xml:space="preserve"><value>Japanese yen</value></data>
+  <data name="OfferCurrencyNamePLN" xml:space="preserve"><value>Polish złoty</value></data>
+  <data name="OfferCurrencyNameKRW" xml:space="preserve"><value>South Korean won</value></data>
+  <data name="OfferCurrencyNameCLP" xml:space="preserve"><value>Chilean peso</value></data>
+  <data name="OfferCurrencyNameCOP" xml:space="preserve"><value>Colombian peso</value></data>
+  <data name="OfferCurrencyNameCHF" xml:space="preserve"><value>Swiss franc</value></data>
+  <data name="OfferCurrencyNameNZD" xml:space="preserve"><value>New Zealand dollar</value></data>
+  <data name="PcGamingWikiSource" xml:space="preserve"><value>Source: PCGamingWiki</value></data>
+  <data name="PcGamingWikiUltrawide" xml:space="preserve"><value>Ultrawide</value></data>
+  <data name="PcGamingWiki4K" xml:space="preserve"><value>4K Ultra HD</value></data>
+  <data name="PcGamingWikiHdr" xml:space="preserve"><value>HDR</value></data>
+  <data name="PcGamingWikiAudio" xml:space="preserve"><value>Audio</value></data>
+  <data name="PcGamingWikiSubtitles" xml:space="preserve"><value>Subtitles</value></data>
+  <data name="PcGamingWikiSaves" xml:space="preserve"><value>Save paths</value></data>
+  <data name="PcGamingWikiNative" xml:space="preserve"><value>Native support</value></data>
+  <data name="PcGamingWikiUnavailable" xml:space="preserve"><value>No native support</value></data>
+  <data name="PcGamingWikiLimited" xml:space="preserve"><value>Limited support</value></data>
+  <data name="PcGamingWikiWorkaround" xml:space="preserve"><value>Requires a workaround or mod</value></data>
+  <data name="DiscordPresenceEnable" xml:space="preserve"><value>Show my game on Discord</value></data>
+  <data name="DiscordPresenceHelp" xml:space="preserve"><value>Share the game you launch and your session time through the Discord desktop app.</value></data>
+  <data name="DiscordPresenceOff" xml:space="preserve"><value>Discord presence is off.</value></data>
+  <data name="DiscordPresenceWaiting" xml:space="preserve"><value>Waiting to connect to the Discord desktop app.</value></data>
+  <data name="DiscordPresenceIdle" xml:space="preserve"><value>Presence enabled. Waiting for a game to start.</value></data>
+  <data name="DiscordPresenceVia" xml:space="preserve"><value>via LaunchLess</value></data>
+  <data name="DiscordPresenceGitHub" xml:space="preserve"><value>View on GitHub</value></data>
+  <data name="DiscordPresencePublishing" xml:space="preserve"><value>Activity is visible in Discord according to your privacy settings.</value></data>
+  <data name="QuickResumeEnable" xml:space="preserve"><value>Enable game pause (Quick Resume)</value></data>
+  <data name="QuickResumeSettingsHelp" xml:space="preserve"><value>Shows the pause button for compatible offline single-player games. The game stays in memory.</value></data>
+  <data name="QuickResumeWindowsRequired" xml:space="preserve"><value>Game pause requires Windows 11 and its recoverable process suspension support.</value></data>
+  <data name="QuickResumePauseAction" xml:space="preserve"><value>Pause game</value></data>
+  <data name="QuickResumeAction" xml:space="preserve"><value>Resume game</value></data>
+  <data name="QuickResumePausedNamed" xml:space="preserve"><value>{0} is paused.</value></data>
+  <data name="QuickResumeActionNamed" xml:space="preserve"><value>Resume {0}</value></data>
+  <data name="QuickResumeConfirmAction" xml:space="preserve"><value>Confirm offline play</value></data>
+  <data name="QuickResumeConfirmHelp" xml:space="preserve"><value>Confirm only if this is a single-player game running offline. Press again to pause it.</value></data>
+  <data name="QuickResumeFailed" xml:space="preserve"><value>This game could not be paused safely.</value></data>
+  <data name="PortableMode" xml:space="preserve"><value>Portable mode</value></data>
+  <data name="PortableUpdateHelp" xml:space="preserve"><value>Close LaunchLess and extract the new portable ZIP into this folder. Keep your Data folder.</value></data>
+  <data name="PortableActiveAt" xml:space="preserve"><value>Portable data folder: {0}</value></data>
+  <data name="PortableInstalledAt" xml:space="preserve"><value>Current data folder: {0}</value></data>
+  <data name="PortableCopy" xml:space="preserve"><value>Create portable copy</value></data>
+  <data name="PortableIncludeLibrary" xml:space="preserve"><value>Include my library, artwork, and settings</value></data>
+  <data name="PortableCreateZip" xml:space="preserve"><value>Save as ZIP</value></data>
+  <data name="PortableCloseGames" xml:space="preserve"><value>Close your games before copying the library.</value></data>
+  <data name="PortableChooseFolder" xml:space="preserve"><value>Choose where to save the portable copy</value></data>
+  <data name="PortableDestinationInvalid" xml:space="preserve"><value>Choose an accessible folder outside the installation and source data locations.</value></data>
+  <data name="PortableProgramMissing" xml:space="preserve"><value>A program file is missing or could not be copied ({0}).</value></data>
+  <data name="PortableProfileMissing" xml:space="preserve"><value>A profile database is missing or unavailable.</value></data>
+  <data name="PortableCopyCorrupt" xml:space="preserve"><value>SQLite did not verify the copied database.</value></data>
+  <data name="PortableCopying" xml:space="preserve"><value>Creating the portable copy… {0}%</value></data>
+  <data name="PortableSourceChanged" xml:space="preserve"><value>A file to copy changed. Please try again.</value></data>
+  <data name="PortableCopied" xml:space="preserve"><value>Copy created in {0}. Open LaunchLess.exe from that folder.</value></data>
+  <data name="PortableArchiveCreated" xml:space="preserve"><value>ZIP saved to {0}. Extract it and open LaunchLess.exe.</value></data>
+  <data name="PortableCopyCanceled" xml:space="preserve"><value>Copy canceled. The source library is available.</value></data>
+  <data name="PortableCopyFailed" xml:space="preserve"><value>Could not create the portable copy. {0}</value></data>
+  <data name="PortableInvalidFolder" xml:space="preserve"><value>The portable data folder or its identifier could not be opened. Move LaunchLess to a writable folder.</value></data>
+  <data name="PortableStartupFailed" xml:space="preserve"><value>LaunchLess could not open the portable edition. Check the folder permissions and that the edition is closed elsewhere. {0}</value></data>
 </root>

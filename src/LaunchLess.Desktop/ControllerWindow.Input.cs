@@ -93,6 +93,7 @@ public sealed partial class ControllerWindow
         if (_modal?.Tag is string modalTag && modalTag is "console-quick-menu" or "console-profile-switcher")
         { BackQuickMenu(); return; }
         if (_modal?.Tag is "rare-trophy-detail") { CloseRareTrophy(); return; }
+        if (_modal?.Tag is OfferCurrencyPicker) { CloseControllerOfferCurrencyPicker(); return; }
         if (HandleConsoleSteamChatBack()) return;
         if (ExitAvatarCropZoomEditing()) return;
         if (_modal is not null) { Dismiss(); return; }
@@ -236,6 +237,7 @@ public sealed partial class ControllerWindow
     private void Input(ControllerAction action)
     {
         if (TakeActionForIdleScreen()) return;
+        if (_modal?.Tag is OfferCurrencyPicker { IsClosing: true }) return;
         if (action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right) MarkDirectionalInput();
         else if (action == ControllerAction.Back && _loadingScreen is null) PlayConsoleSound(Services.Media.UiSound.Back);
         if (_loadingScreen is not null)
@@ -345,6 +347,7 @@ public sealed partial class ControllerWindow
             else if (_detail is { } detail) Context(detail);
             return; }
         var focused = currentFocus as FrameworkElement;
+        if (HandleOfferCurrencyGridInput(action, focused)) return;
         if (_modal is null && _screen == "Ajustes" && action == ControllerAction.Up
             && focused is Button { Tag: "settings-search" } && FocusCurrentSection()) return;
         if (HandleGamePageInput(action, focused)) return;

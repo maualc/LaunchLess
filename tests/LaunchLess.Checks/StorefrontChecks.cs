@@ -104,19 +104,40 @@ internal static partial class Program
         {
             var flags = BindingFlags.Instance | BindingFlags.NonPublic;
             var selectors = (StackPanel)typeof(StorefrontBrowserView).GetField("_selectors", flags)!.GetValue(view)!;
-            var stores = selectors.Children.OfType<Button>().ToArray();
-            Check(stores.Select(button => button.Tag).SequenceEqual(["Steam", "Epic", "GOG", "PlayStation", "Xbox", "Amazon"]),
-                "La barra de tiendas coloca PlayStation y Xbox entre GOG y Amazon Games");
             foreach (var controllerMode in new[] { false, true })
             {
                 view.SetControllerMode(controllerMode);
                 window.UpdateLayout();
-                Check(stores.Where(button => button.Tag is "PlayStation" or "Xbox")
+                var buttons = selectors.Children.OfType<Button>().ToArray();
+                object?[] expected = controllerMode
+                    ? ["Steam", "Epic", "GOG", "PlayStation", "Xbox", "Amazon"]
+                    : ["Steam", "Epic", "GOG", "Ubisoft", "Xbox", null];
+                Check(buttons.Select(button => button.Tag).SequenceEqual(expected),
+                    "La barra presenta los accesos de cada modo en el orden esperado");
+                Check(buttons.Where(button => button.Tag is string and not "Amazon")
                     .All(button => button.IsVisible && button.IsEnabled
                         && button.Content is Viewbox { Child: System.Windows.Shapes.Path { Data.Bounds.IsEmpty: false } }),
-                    "Los logos de PlayStation y Xbox se muestran como botones de tienda");
-                var amazon = selectors.Children.OfType<Button>().Single(button => Equals(button.Tag, "Amazon"));
-                var mark = (Border)((Viewbox)amazon.Content).Child;
+                    "Los accesos directos muestran los iconos de las tiendas");
+                Viewbox amazon;
+                if (controllerMode)
+                {
+                    amazon = (Viewbox)buttons.Single(button => Equals(button.Tag, "Amazon")).Content;
+                }
+                else
+                {
+                    var more = buttons[^1];
+                    more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var menu = more.ContextMenu;
+                    Check(menu.IsOpen && menu.PlacementTarget == more, "Los tres puntos abren el desplegable anclado a la barra");
+                    var items = menu.Items.OfType<MenuItem>().ToArray();
+                    Check(items.Select(item => item.Header).SequenceEqual(["Amazon Games", "Battle.net", "Rockstar Store", "EA", "PlayStation Store"]),
+                        "Las demás tiendas aparecen en el desplegable");
+                    Check(items.Skip(1).All(item => item.Icon is Viewbox { Child: System.Windows.Shapes.Path { Data.Bounds.IsEmpty: false } }),
+                        "El desplegable muestra el icono de cada tienda");
+                    amazon = (Viewbox)items[0].Icon;
+                    menu.IsOpen = false;
+                }
+                var mark = (Border)amazon.Child;
                 var image = (System.Windows.Media.Imaging.BitmapSource)((ImageBrush)mark.OpacityMask).ImageSource;
                 var stride = (image.PixelWidth * image.Format.BitsPerPixel + 7) / 8;
                 var pixels = new byte[stride * image.PixelHeight];

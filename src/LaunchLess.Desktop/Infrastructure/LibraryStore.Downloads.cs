@@ -274,16 +274,16 @@ public sealed partial class LibraryStore
 
     public async Task<byte[]?> GetDownloadEngineProfileAsync(string engine, CancellationToken ct = default)
     {
-        await using var connection = await OpenAsync(ct);
-        await using var command = connection.CreateCommand(); command.CommandText = "SELECT ProtectedPayload FROM DownloadEngineProfiles WHERE Engine=$engine;";
+        await using var connection = await OpenCredentialsAsync(ct);
+        await using var command = connection.CreateCommand(); command.CommandText = $"SELECT ProtectedPayload FROM {CredentialSchema}.DownloadEngineProfiles WHERE Engine=$engine;";
         command.Parameters.AddWithValue("$engine", engine); var value = await command.ExecuteScalarAsync(ct);
         return value is byte[] bytes ? bytes : null;
     }
 
     public async Task<string?> GetDownloadEngineProfileAccountIdAsync(string engine, CancellationToken ct = default)
     {
-        await using var connection = await OpenAsync(ct);
-        await using var command = connection.CreateCommand(); command.CommandText = "SELECT AccountExternalId FROM DownloadEngineProfiles WHERE Engine=$engine;";
+        await using var connection = await OpenCredentialsAsync(ct);
+        await using var command = connection.CreateCommand(); command.CommandText = $"SELECT AccountExternalId FROM {CredentialSchema}.DownloadEngineProfiles WHERE Engine=$engine;";
         command.Parameters.AddWithValue("$engine", engine); return await command.ExecuteScalarAsync(ct) as string;
     }
 
@@ -292,10 +292,10 @@ public sealed partial class LibraryStore
 
     public async Task SaveDownloadEngineProfileAsync(string engine, byte[] protectedPayload, string? accountExternalId, CancellationToken ct = default)
     {
-        await using var connection = await OpenAsync(ct);
+        await using var connection = await OpenCredentialsAsync(ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO DownloadEngineProfiles(Engine,ProtectedPayload,UpdatedAtUtc,AccountExternalId) VALUES($engine,$payload,$now,$account)
+        command.CommandText = $"""
+            INSERT INTO {CredentialSchema}.DownloadEngineProfiles(Engine,ProtectedPayload,UpdatedAtUtc,AccountExternalId) VALUES($engine,$payload,$now,$account)
             ON CONFLICT(Engine) DO UPDATE SET ProtectedPayload=excluded.ProtectedPayload,UpdatedAtUtc=excluded.UpdatedAtUtc,
                 AccountExternalId=excluded.AccountExternalId;
             """;
@@ -306,8 +306,8 @@ public sealed partial class LibraryStore
 
     public async Task RemoveDownloadEngineProfileAsync(string engine, CancellationToken ct = default)
     {
-        await using var connection = await OpenAsync(ct);
-        await using var command = connection.CreateCommand(); command.CommandText = "DELETE FROM DownloadEngineProfiles WHERE Engine=$engine;";
+        await using var connection = await OpenCredentialsAsync(ct);
+        await using var command = connection.CreateCommand(); command.CommandText = $"DELETE FROM {CredentialSchema}.DownloadEngineProfiles WHERE Engine=$engine;";
         command.Parameters.AddWithValue("$engine", engine); await command.ExecuteNonQueryAsync(ct);
     }
 

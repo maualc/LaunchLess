@@ -105,7 +105,9 @@ public sealed partial class ControllerWindow
         // while a game runs: back to it, or close it (both were in Console's menu before the sidebar redesign)
         if (gameRunning)
         {
-            AddRailButton("GameLaunchReturnToGame", "Jugar", ReturnToGame);
+            var active = _vm.GameLauncher.ActiveGameLaunch;
+            AddRailButton(active is not null && _vm.GameLauncher.IsQuickResumePaused(active.LaunchId)
+                ? "QuickResumeAction" : "GameLaunchReturnToGame", "Jugar", ReturnToGame);
             AddRailButton("GameLaunchCloseGame", "Cross", () => _ = Safe(CloseActiveGameAsync));
         }
         AddRailButton("QuickProfile", "Perfil", () => NavigateFromQuickMenu("Perfil"));

@@ -70,7 +70,17 @@ public sealed partial class MainViewModel
             new SteamFriendSource(steamApi, _steamWebSessions, _steamCredentials, () => RenewSteamSessionAsync),
             new EpicFriendSource(EpicApi, _epicSessions)
         ], new FriendAvatarCache(folder, FriendsHttp));
-        Friends.Changed += (_, _) => UpdateSelectedGameFriends();
+        Friends.Changed += (_, _) =>
+        {
+            UpdateSelectedGameFriends();
+            UpdateConnectionFriendCounts();
+        };
         PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SelectedGame)) UpdateSelectedGameFriends(); };
+    }
+
+    private void UpdateConnectionFriendCounts()
+    {
+        foreach (var card in ConnectionCards)
+            card.SetImportedFriendsCount(card.ActiveAccountId is { } owner ? Friends?.CountImported(card.Provider, owner) : null);
     }
 }

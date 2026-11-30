@@ -17,6 +17,7 @@ internal sealed class TaskbarJumpListService
 
     public TaskbarJumpListService()
     {
+        if (Infrastructure.AppDataPaths.IsPortable) return;
         _applicationPath = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(_applicationPath)) return;
 

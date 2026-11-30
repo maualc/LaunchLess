@@ -17,6 +17,7 @@ public sealed class ProfileDirectory
     // Kept in the library database itself: its file paths already point into the profile's folder.
     private const string PathsRebasedKey = "profiles.dataPathsRebased";
     private const string LegacyAppRootRebasedKey = "profiles.legacyAppRootRebased";
+    internal const string PortableRootKey = "portable.lastPackageRoot";
     private const string DefaultProfileName = "Jugador";
 
     // Settings of the computer rather than of a person: the profile list itself, the startup picker and Windows startup.
@@ -37,12 +38,14 @@ public sealed class ProfileDirectory
 
     private readonly string _connectionString;
 
-    public ProfileDirectory(string root)
+    public ProfileDirectory(string root) : this(root, pooling: true) { }
+
+    internal ProfileDirectory(string root, bool pooling)
     {
         Root = Path.GetFullPath(root);
         _connectionString = new SqliteConnectionStringBuilder
         {
-            DataSource = RegistryPath, Mode = SqliteOpenMode.ReadWriteCreate, ForeignKeys = true, Pooling = true
+            DataSource = RegistryPath, Mode = SqliteOpenMode.ReadWriteCreate, ForeignKeys = true, Pooling = pooling
         }.ToString();
     }
 
@@ -63,6 +66,8 @@ public sealed class ProfileDirectory
             else await EnsureSchemaAsync(ct);
         }
         await EnsureSchemaAsync(ct);
+        if (AppDataPaths.PortablePackageRoot is { } package && Root == AppDataPaths.ApplicationRoot)
+            await InitializePortablePathsAsync(RegistryPath, package, ct);
         if (await GetPreferenceAsync(SplitStateKey, ct) == "pending") await CompleteSharedLibrarySplitAsync(legacyDatabase, ct);
         if ((await GetProfilesAsync(ct)).Count == 0) await CreateProfileAsync(DefaultProfileName, ct);
     }
@@ -332,6 +337,8 @@ public sealed class ProfileDirectory
         if (!File.Exists(database)) await CreateProfileDatabaseAsync(profile, [], ct);
         var store = new LibraryStore(database, this);
         await store.InitializeAsync(ct);
+        if (AppDataPaths.PortablePackageRoot is { } package && Root == AppDataPaths.ApplicationRoot)
+            await InitializePortablePathsAsync(database, package, ct);
         await BindDatabaseAsync(database, profile, adoptExistingProfile: false, ct);
         await RebaseMovedPathsAsync(database, DataRootFor(profile.Id), ct);
         await RebaseLegacyAppRootPathsAsync(database, ct);
@@ -434,6 +441,9 @@ public sealed class ProfileDirectory
     }
 
     private static async Task RebasePrefixPathsAsync(string database, string oldRoot, string newRoot, string markerKey, CancellationToken ct)
+        => await RebasePrefixPathsAsync(database, oldRoot, newRoot, markerKey, "1", ct);
+
+    private static async Task RebasePrefixPathsAsync(string database, string oldRoot, string newRoot, string markerKey, string markerValue, CancellationToken ct)
     {
         var oldPrefix = Path.GetFullPath(oldRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var newPrefix = Path.GetFullPath(newRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -441,10 +451,11 @@ public sealed class ProfileDirectory
 
         await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = database, Mode = SqliteOpenMode.ReadWrite, ForeignKeys = true, Pooling = true
+            DataSource = database, Mode = SqliteOpenMode.ReadWrite, ForeignKeys = true, Pooling = false
         }.ToString());
         await connection.OpenAsync(ct);
-        await using (var done = Command(connection, null, "SELECT EXISTS(SELECT 1 FROM Preferences WHERE Key=$key);", ("$key", markerKey)))
+        await using (var done = Command(connection, null, "SELECT EXISTS(SELECT 1 FROM Preferences WHERE Key=$key AND Value=$value);",
+            ("$key", markerKey), ("$value", markerValue)))
             if (Convert.ToInt64(await done.ExecuteScalarAsync(ct)) != 0) return;
         var columns = new List<(string Table, string Column)>();
         await using (var tables = Command(connection, null,
@@ -498,8 +509,38 @@ public sealed class ProfileDirectory
                 catch (System.Text.Json.JsonException) { }
             }
         }
-        await WritePreferenceAsync(connection, transaction, markerKey, "1", ct);
+        await WritePreferenceAsync(connection, transaction, markerKey, markerValue, ct);
         await transaction.CommitAsync(ct);
+    }
+
+    internal static async Task InitializePortablePathsAsync(string database, string packageRoot, CancellationToken ct)
+    {
+        await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = database, Mode = SqliteOpenMode.ReadWrite, Pooling = false
+        }.ToString());
+        await connection.OpenAsync(ct);
+        await using var read = Command(connection, null, "SELECT Value FROM Preferences WHERE Key=$key;", ("$key", PortableRootKey));
+        var previous = (string?)await read.ExecuteScalarAsync(ct);
+        if (string.Equals(previous, packageRoot, StringComparison.OrdinalIgnoreCase)) return;
+        if (previous is not null && Path.IsPathFullyQualified(previous))
+        {
+            await connection.CloseAsync();
+            await RebasePrefixPathsAsync(database, previous, packageRoot, PortableRootKey, packageRoot, ct);
+        }
+        else
+            await WritePreferenceAsync(connection, null, PortableRootKey, packageRoot, ct);
+    }
+
+    internal static async Task RebasePortableCopyAsync(string database, string fromData, string toData, string package, CancellationToken ct)
+    {
+        await RebasePrefixPathsAsync(database, fromData, toData, "portable.sourceDataRebased", toData, ct);
+        await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = database, Mode = SqliteOpenMode.ReadWrite, Pooling = false
+        }.ToString());
+        await connection.OpenAsync(ct);
+        await WritePreferenceAsync(connection, null, PortableRootKey, package, ct);
     }
 
     /// <summary>

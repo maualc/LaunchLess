@@ -280,10 +280,12 @@ public sealed partial class ControllerWindow
         if (_closed || _storeLoading) return;
         _storeLoading = true;
         var generation = ++_storeGeneration;
+        var catalogRevision = Interlocked.Read(ref _storeCatalogChanges);
         try
         {
             var input = await BuildControllerStoreItemsAsync(_storeLifetime.Token);
-            if (_closed || generation != _storeGeneration || _screen != "Ofertas") return;
+            if (_closed || generation != _storeGeneration || _screen != "Ofertas"
+                || catalogRevision != Interlocked.Read(ref _storeCatalogChanges)) return;
             _storeItems = input;
             UpdateControllerStoreSnapshot(input);
             RenderControllerStore();
@@ -291,7 +293,12 @@ public sealed partial class ControllerWindow
         }
         catch (OperationCanceledException) when (_storeLifetime.IsCancellationRequested) { }
         catch (Exception error) { if (!_closed && _screen == "Ofertas") RenderControllerStoreError(error.Message); }
-        finally { _storeLoading = false; }
+        finally
+        {
+            _storeLoading = false;
+            if (!_closed && _screen == "Ofertas" && catalogRevision != Interlocked.Read(ref _storeCatalogChanges))
+                _ = Safe(LoadControllerStoreAsync);
+        }
     }
 
     private void UpdateControllerStoreSnapshot(IEnumerable<ControllerStoreItem> items)
@@ -373,6 +380,7 @@ public sealed partial class ControllerWindow
         AddStoreWishlistTool();
         AddStoreTool("Buscar", SearchControllerStore);
         AddStoreTool("Filtros", ShowControllerStoreFilters);
+        AddControllerOfferCurrencyTool();
         AddStoreTool(_storeRefreshing ? "Actualizando…" : "Actualizar", () => _ = Safe(RefreshControllerStoreAsync));
         if (_storeRoute == ControllerStoreRoute.Wishlist)
         {
@@ -381,6 +389,14 @@ public sealed partial class ControllerWindow
             return;
         }
         var snapshot = _storeSnapshot;
+        if (_vm.IsChangingOfferCurrency && (snapshot is null || _storeItems.Length == 0))
+        {
+            var message = LocalizationService.FormatKey("OfferCurrencyLoading", _vm.SelectedOfferMarket.Label);
+            _storeContent.Children.Add(RawText(message, 24));
+            _storePreviewInfo.Children.Clear();
+            FocusStore(OfferCurrencyButtonTag);
+            return;
+        }
         if (_storeLoading && snapshot is null)
         {
             _storeContent.Children.Add(Text("Cargando ofertas guardadas…", 24));
@@ -1212,6 +1228,7 @@ public sealed partial class ControllerWindow
     {
         if (action == ControllerAction.RightTrigger) return true;
         if (action == ControllerAction.Back) { BackControllerStore(); return true; }
+        if (action == ControllerAction.Context) { ShowControllerOfferCurrencyPicker(); return true; }
         if (action is not (ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)) return false;
         if (OfferDetailActive && HandleControllerStoreDetailInput(action)) return true;
         if (OfferWishlistActive && HandleControllerStoreWishlistInput(action)) return true;
@@ -1306,7 +1323,7 @@ public sealed partial class ControllerWindow
         var generation = ++_storeFocusRestoreGeneration;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
-            if (_closed || _screen != "Ofertas" || generation != _storeFocusRestoreGeneration) return;
+            if (_closed || _screen != "Ofertas" || _modal is not null || generation != _storeFocusRestoreGeneration) return;
             bool MatchesFocus(Button button) => Equals(button.Tag, key)
                 || _storeItemFocusKeys.TryGetValue(button, out var focusKey) && Equals(focusKey, key);
             var target = _storeToolbarButtons.Concat(_storeStoreTabButtons).Concat(_storeItemButtons)

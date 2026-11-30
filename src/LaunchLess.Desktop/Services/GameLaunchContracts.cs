@@ -35,6 +35,7 @@ public sealed record GameLaunchSnapshot(
     GameProcessEvidence? Process = null)
 {
     internal DateTimeOffset? ObservedAtUtc { get; init; }
+    internal string? Store { get; init; }
 
     public bool IsTerminal => State is GameLaunchState.Ended or GameLaunchState.Failed
         or GameLaunchState.TimedOut or GameLaunchState.Interrupted;

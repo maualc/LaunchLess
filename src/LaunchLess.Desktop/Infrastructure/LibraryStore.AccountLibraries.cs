@@ -79,14 +79,18 @@ public sealed partial class LibraryStore
         command.CommandText = """
             SELECT a.IsActive,a.DisplayName,a.LastSuccessfulSyncUtc,
                 (SELECT COUNT(*) FROM GameCopyOwnership o JOIN GameCopies c ON c.Id=o.GameCopyId
-                 WHERE o.AccountId=a.Id AND o.IsPresent=1 AND c.IsRetired=0)
+                 WHERE o.AccountId=a.Id AND o.IsPresent=1 AND c.IsRetired=0),
+                a.ExternalAccountId
             FROM ProviderAccounts a WHERE a.Provider=$provider ORDER BY a.IsActive DESC,a.LastSuccessfulSyncUtc DESC LIMIT 1;
             """;
         command.Parameters.AddWithValue("$provider", provider);
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct)) return new(false, false, null, 0, null);
         DateTimeOffset? syncedAt = reader.IsDBNull(2) ? null : DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture);
-        return new(syncedAt is not null, reader.GetInt64(0) != 0, reader.GetString(1), checked((int)reader.GetInt64(3)), syncedAt);
+        return new(syncedAt is not null, reader.GetInt64(0) != 0, reader.GetString(1), checked((int)reader.GetInt64(3)), syncedAt)
+        {
+            ExternalAccountId = reader.GetString(4)
+        };
     }
 
     public async Task<string> GetAccountLibraryStatusAsync(string provider, CancellationToken ct = default)
@@ -130,10 +134,12 @@ public sealed partial class LibraryStore
             throw new InvalidOperationException("La biblioteca contiene una dirección de inicio no válida.");
         if (snapshot.Games.Any(game => game.CoverUrl is not null && (!Uri.TryCreate(game.CoverUrl, UriKind.Absolute, out var image) || image.Scheme != "https")))
             throw new InvalidOperationException("La biblioteca contiene una portada no válida.");
-        await using var connection = await OpenAsync(ct); using var transaction = connection.BeginTransaction();
+        await using var connection = protectedProfile is not null || requireUnchangedProfile
+            ? await OpenCredentialsAsync(ct) : await OpenAsync(ct);
+        using var transaction = connection.BeginTransaction();
         if (requireUnchangedProfile)
         {
-            await using var current = EpicCommand(connection, transaction, "SELECT ProtectedPayload FROM DownloadEngineProfiles WHERE Engine='Nile';");
+            await using var current = EpicCommand(connection, transaction, $"SELECT ProtectedPayload FROM {CredentialSchema}.DownloadEngineProfiles WHERE Engine='Nile';");
             var existing = await current.ExecuteScalarAsync(ct) as byte[];
             var matches = existing is null ? expectedProfile is null
                 : expectedProfile is not null && existing.AsSpan().SequenceEqual(expectedProfile);
@@ -228,8 +234,8 @@ public sealed partial class LibraryStore
         await using (var finished = EpicCommand(connection, transaction, "UPDATE ProviderAccounts SET LastSuccessfulSyncUtc=$now WHERE Id=$account;", ("$now", now), ("$account", accountId))) await finished.ExecuteNonQueryAsync(ct);
         if (protectedProfile is not null)
         {
-            await using var profile = EpicCommand(connection, transaction, """
-                INSERT INTO DownloadEngineProfiles(Engine,ProtectedPayload,UpdatedAtUtc,AccountExternalId) VALUES('Nile',$payload,$now,$account)
+            await using var profile = EpicCommand(connection, transaction, $"""
+                INSERT INTO {CredentialSchema}.DownloadEngineProfiles(Engine,ProtectedPayload,UpdatedAtUtc,AccountExternalId) VALUES('Nile',$payload,$now,$account)
                 ON CONFLICT(Engine) DO UPDATE SET ProtectedPayload=excluded.ProtectedPayload,UpdatedAtUtc=excluded.UpdatedAtUtc,AccountExternalId=excluded.AccountExternalId;
                 """, ("$payload", protectedProfile), ("$now", now), ("$account", snapshot.AccountId));
             await profile.ExecuteNonQueryAsync(ct);

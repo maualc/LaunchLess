@@ -112,7 +112,7 @@ public sealed partial class DesktopBrowserView : UserControl, IDisposable
     {
         _inGameOverlay = inGameOverlay;
         var dataDirectory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(databasePath))!;
-        _profileRoot = System.IO.Path.Combine(dataDirectory, "WebProfiles", inGameOverlay ? "GameOverlayBrowser" : "DesktopBrowser");
+        _profileRoot = System.IO.Path.Combine(Infrastructure.AppDataPaths.WebProfilesFor(dataDirectory), inGameOverlay ? "GameOverlayBrowser" : "DesktopBrowser");
         _profilePath = System.IO.Path.Combine(_profileRoot, "Profile");
         _sessionPath = System.IO.Path.Combine(_profileRoot, "session.bin");
 

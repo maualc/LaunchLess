@@ -4,14 +4,19 @@ internal static class StartupDiagnostics
 {
     public static void ReportFailure(Exception error)
     {
-        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "LaunchLess", "Logs", "startup-error.log");
+        var path = Path.Combine(Infrastructure.AppDataPaths.LogsRoot, "startup-error.log");
         var message = CreateFailureMessage(error, path, (file, text) =>
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             File.WriteAllText(file, text);
         });
-        System.Windows.MessageBox.Show(message, "LaunchLess", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+        if (Infrastructure.AppDataPaths.IsPortable)
+        {
+            DialogService.Show(LocalizationService.FormatKey("PortableStartupFailed", error.Message),
+                LocalizationService.TranslateKey("PortableMode"), AppDialogButtons.OK, AppDialogKind.Error);
+        }
+        else
+            System.Windows.MessageBox.Show(message, "LaunchLess", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
     }
 
     internal static string CreateFailureMessage(Exception error, string path, Action<string, string> writeLog)

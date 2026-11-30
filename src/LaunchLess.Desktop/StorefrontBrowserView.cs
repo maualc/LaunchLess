@@ -19,11 +19,16 @@ namespace LaunchLess.Desktop;
 /// <summary>The same instance moves between desktop and controller shells, preserving carts and popup state.</summary>
 public sealed class StorefrontBrowserView : Grid, IDisposable
 {
+    private static readonly string[] DesktopStoreIds = ["Steam", "Epic", "GOG", "Ubisoft", "Xbox"];
+    private static readonly string[] MoreStoreIds = ["Amazon", "BattleNet", "Rockstar", "EA", "PlayStation"];
+
     private readonly StorefrontSessionManager _sessions;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Dictionary<string, StorefrontWebViewHost> _pages = [];
     private readonly StackPanel _selectors = new() { Orientation = Orientation.Horizontal };
-    private readonly Dictionary<Button, Viewbox> _storeLogos = [];
+    private readonly Dictionary<string, Button> _storeButtons = [];
+    private readonly Button _moreStoresButton;
+    private readonly ContextMenu _moreStoresMenu = new() { Placement = PlacementMode.Bottom };
     private readonly ConnectionLogoGeometryConverter _logoConverter = new();
     private readonly WrapPanel _controls = new();
     private readonly Dictionary<Button, FrameworkElement> _navigationButtons = [];
@@ -48,7 +53,14 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     public event Action? ControllerContentChanged;
     public bool ControllerToolbar => _toolbar;
     public bool KeyboardVisible => _keyboard.Visibility == Visibility.Visible;
-    public string SelectedProvider => _current?.Store.Id ?? _selectedProvider;
+    public string SelectedProvider
+    {
+        get
+        {
+            var selected = _current?.Store.Id ?? _selectedProvider;
+            return _controller && !StorefrontDefinition.All.Any(store => store.Id == selected) ? "Steam" : selected;
+        }
+    }
     internal bool AllowInactiveWindowInput { get; set; }
 
     public StorefrontBrowserView(StorefrontSessionManager sessions)
@@ -60,18 +72,32 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         RowDefinitions.Add(new() { Height = GridLength.Auto });
         RowDefinitions.Add(new()); RowDefinitions.Add(new() { Height = GridLength.Auto });
         Margin = new Thickness(16, 8, 16, 8);
-        foreach (var storeDefinition in StorefrontDefinition.All)
+        foreach (var storeDefinition in StorefrontDefinition.All.Append(StorefrontDefinition.Get("Ubisoft")))
         {
             var selector = MakeButton(storeDefinition.Name, () => Run(() => OpenAsync(storeDefinition.Id)));
             selector.Tag = storeDefinition.Id;
             selector.Width = selector.MinWidth = 42;
             selector.Padding = new Thickness(6);
-            selector.ToolTip = AutomationProperties.GetName(selector);
-            var logo = CreateStoreLogo(storeDefinition.Id, selector);
-            selector.Content = logo;
-            _storeLogos.Add(selector, logo);
-            _selectors.Children.Add(selector);
+            selector.Content = CreateStoreLogo(storeDefinition.Id, selector);
+            _storeButtons.Add(storeDefinition.Id, selector);
         }
+        _moreStoresButton = MakeButton("", () => _moreStoresMenu.IsOpen = true);
+        _moreStoresButton.Width = _moreStoresButton.MinWidth = 42;
+        _moreStoresButton.Padding = new Thickness(6);
+        _moreStoresButton.Content = new TextBlock { Text = "\uE712", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 18 };
+        _moreStoresButton.ContextMenu = _moreStoresMenu;
+        _moreStoresMenu.PlacementTarget = _moreStoresButton;
+        foreach (var storeId in MoreStoreIds)
+        {
+            var store = StorefrontDefinition.Get(storeId);
+            var item = new MenuItem { Header = store.Name };
+            item.SetResourceReference(StyleProperty, "CompactContextMenuItem");
+            item.Icon = CreateStoreLogo(store.Id, item, size: 18);
+            item.Click += (_, _) => Run(() => OpenAsync(store.Id));
+            _moreStoresMenu.Items.Add(item);
+        }
+        RefreshStoreSelectors();
+        RefreshStoreSelectorAccessibility();
         _controls.Children.Add(MakeNavigationButton("Atrás", "M19,12 H5 M12,5 L5,12 L12,19", Back));
         _controls.Children.Add(MakeNavigationButton("Adelante", "M5,12 H19 M12,5 L19,12 L12,19", () => { if (Core is { CanGoForward: true } c) c.GoForward(); }));
         _controls.Children.Add(MakeNavigationButton("Recargar / detener", "M20,7 A9,9 0 1 0 21,15 M15,7 H21 V1", () => { if (_current?.Failed == true || Core is null) Run(RecoverAsync); else if (Core is { } c) { if (_current?.Loading == true) c.Stop(); else c.Reload(); } }));
@@ -168,14 +194,21 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
 
     public void SetControllerMode(bool controller)
     {
-        Deactivate(); _controller = controller; TextElement.SetFontSize(this, controller ? 15 : 14);
+        Deactivate();
+        if (_controller != controller)
+        {
+            _controller = controller;
+            RefreshStoreSelectors();
+        }
+        TextElement.SetFontSize(this, controller ? 15 : 14);
         foreach (var button in _selectors.Children.OfType<Button>().Concat(_controls.Children.OfType<Button>()))
             ConsoleComponents.StyleButton(button, controller);
-        foreach (var (button, logo) in _storeLogos)
+        foreach (var button in _storeButtons.Values)
         {
             button.Width = button.MinWidth = controller ? 48 : 42;
             button.MinHeight = controller ? 48 : 38;
             button.Padding = new Thickness(controller ? 8 : 6);
+            var logo = (Viewbox)button.Content;
             logo.Width = logo.Height = controller ? 28 : 22;
         }
         foreach (var button in _navigationButtons.Keys) ConsoleComponents.StyleButton(button, controller);
@@ -209,7 +242,15 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         if (IsVisible) ActivatePresentation();
     }
 
-    private Viewbox CreateStoreLogo(string provider, Button button)
+    private void RefreshStoreSelectors()
+    {
+        _selectors.Children.Clear();
+        var storeIds = _controller ? StorefrontDefinition.All.Select(store => store.Id) : DesktopStoreIds;
+        foreach (var storeId in storeIds) _selectors.Children.Add(_storeButtons[storeId]);
+        if (!_controller) _selectors.Children.Add(_moreStoresButton);
+    }
+
+    private Viewbox CreateStoreLogo(string provider, Control owner, double size = 22)
     {
         var logoAsset = ConnectionProviderRegistry.All
             .FirstOrDefault(definition => definition.Id.Equals(provider, StringComparison.OrdinalIgnoreCase))?.LogoAsset
@@ -227,7 +268,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             var mask = new ImageBrush(image) { Stretch = Stretch.Uniform };
             var amazonMark = new Border { Width = 24, Height = 24, OpacityMask = mask, IsHitTestVisible = false };
             amazonMark.SetBinding(Border.BackgroundProperty,
-                new System.Windows.Data.Binding(nameof(Control.Foreground)) { Source = button });
+                new System.Windows.Data.Binding(nameof(Control.Foreground)) { Source = owner });
             mark = amazonMark;
         }
         else
@@ -242,22 +283,25 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
                 IsHitTestVisible = false
             };
             vectorMark.SetBinding(System.Windows.Shapes.Shape.FillProperty,
-                new System.Windows.Data.Binding(nameof(Control.Foreground)) { Source = button });
+                new System.Windows.Data.Binding(nameof(Control.Foreground)) { Source = owner });
             mark = vectorMark;
         }
 
-        return new Viewbox { Width = 22, Height = 22, Stretch = Stretch.Uniform, Child = mark, IsHitTestVisible = false };
+        return new Viewbox { Width = size, Height = size, Stretch = Stretch.Uniform, Child = mark, IsHitTestVisible = false };
     }
 
     private void RefreshStoreSelectorAccessibility()
     {
-        foreach (var button in _storeLogos.Keys)
+        foreach (var (provider, button) in _storeButtons)
         {
-            if (button.Tag is not string provider) continue;
             var name = LocalizationService.Translate(StorefrontDefinition.Get(provider).Name);
             AutomationProperties.SetName(button, name);
             button.ToolTip = _controller ? null : name;
         }
+        var moreStoresLabel = LocalizationService.TranslateKey("StorefrontMoreStores");
+        AutomationProperties.SetName(_moreStoresButton, moreStoresLabel);
+        AutomationProperties.SetName(_moreStoresMenu, moreStoresLabel);
+        _moreStoresButton.ToolTip = moreStoresLabel;
     }
 
     public async Task OpenAsync(string provider, Uri? destination = null, bool signIn = false)
@@ -271,11 +315,12 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private async Task OpenCoreAsync(string provider, Uri? destination, bool signIn)
     {
         if (_disposed) return;
-        provider = StorefrontDefinition.Get(provider).Id;
+        var definition = StorefrontDefinition.Get(provider);
+        provider = definition.Id;
         _selectedProvider = provider;
         _browserViewsReleased = false;
         _releasePending = false;
-        if (destination is not null && StorefrontNavigationService.Resolve(destination)?.Id != provider) throw new ArgumentException("La dirección no pertenece a esta tienda.");
+        if (destination is not null && !definition.Owns(destination)) throw new ArgumentException("La dirección no pertenece a esta tienda.");
         var generation = ++_selectionGeneration;
         var session = await _sessions.GetAsync(provider, _lifetime.Token);
         if (_disposed || generation != _selectionGeneration) return;
@@ -436,6 +481,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     public void Deactivate(bool preserveOpenPopups = false)
     {
         _presentationActive = false;
+        _moreStoresMenu.IsOpen = false;
         ReleaseMouse(); HideKeyboard(); _pointerLayer.Visibility = Visibility.Collapsed; _sampleUtc = default;
         foreach (var host in _pages.Values)
         {
@@ -566,7 +612,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private void ReleaseMouse() { if (!_mouseDown) return; _mouseDown = false; try { SendMouse(CoreWebView2MouseEventKind.LeftButtonUp); } catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("StorefrontBrowserView", "StorefrontBrowserView suppressed exception", diagnosticError); } }
     private void SwitchStore(int delta)
     {
-        var stores = StorefrontDefinition.All; var index = stores.ToList().FindIndex(s => s.Id == _current?.Store.Id);
+        var stores = StorefrontDefinition.All; var index = stores.ToList().FindIndex(s => s.Id == SelectedProvider);
         Run(() => OpenAsync(stores[(index + delta + stores.Count) % stores.Count].Id));
     }
 

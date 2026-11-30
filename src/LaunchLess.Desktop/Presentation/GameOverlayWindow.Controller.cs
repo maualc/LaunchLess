@@ -212,6 +212,8 @@ internal partial class GameOverlayWindow
         AddEntry(nameof(BrowserPanel), "Navegador", LocalizationService.TranslateKey("DesktopBrowserTitle"), _panels[5]);
         AddEntry(nameof(AudioPanel), "Sound", LocalizationService.TranslateKey("GameOverlayAudio"), _panels[6]);
         AddEntry(nameof(NotesPanel), "Checklist", LocalizationService.TranslateKey("GameOverlayNotes"), _panels[7]);
+        if (_quickResumeAction is not null)
+            AddEntry("QuickResume", "Jugar", QuickResumeOverlayButton.Content?.ToString() ?? "");
         AddEntry("Minimize", "MinimizarVentanas", LocalizationService.TranslateKey("GameOverlayMinimizeWindows"));
         AddEntry("CloseGame", "Power", LocalizationService.TranslateKey("GameOverlayCloseGame"), isDanger: true);
         if (_railEntries.Count > 0)
@@ -479,6 +481,8 @@ internal partial class GameOverlayWindow
 
         if (entry.Key == "CloseGame")
             OpenCloseGameConfirmation();
+        if (entry.Key == "QuickResume")
+            QuickResumeOverlay_Click(QuickResumeOverlayButton, new RoutedEventArgs(ButtonBase.ClickEvent));
     }
 
     private void MoveFromRailToPanel()

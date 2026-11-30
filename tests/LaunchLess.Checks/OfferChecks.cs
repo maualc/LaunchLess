@@ -183,6 +183,9 @@ internal static partial class Program
                 "El catálogo carga automáticamente las fuentes ausentes sin exigir la clave de ITAD");
             Check(initialFeed.Feed.SourceFetchedAtUtc?.ContainsKey("GamerPower") == true,
                 "El feed expone fechas de caché por fuente para descartar carruseles obsoletos");
+            var otherMarketFeed = await catalog.ReadCachedAsync("US", new HashSet<string>(["steam", "epic", "gog", "humble"]));
+            Check(initialFeed.Feed.CountryCode == "ES" && otherMarketFeed is { CountryCode: "US", Offers.Count: 0 },
+                "La caché de otro mercado no devuelve las ofertas del país anterior y conserva el país aunque esté vacía");
             var sources = initialFeed.Feed.Sources!;
             Check(sources.Single(source => source.Provider == "GamerPower") is { Count: 1, FetchedAtUtc: not null }
                 && sources.Single(source => source.Provider == "SteamStore") is { Count: 0, FetchedAtUtc: not null }

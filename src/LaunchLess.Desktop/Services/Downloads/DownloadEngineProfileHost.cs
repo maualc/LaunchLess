@@ -15,7 +15,7 @@ internal sealed class DownloadEngineProfileHost(LibraryStore store)
 
     private string SessionRoot => GetSessionRoot(store.DatabasePath);
     private static string GetSessionRoot(string databasePath) =>
-        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(databasePath)) ?? LegacySessionRoot, "EngineSessions");
+        Path.Combine(Infrastructure.AppDataPaths.MachineRuntimeFor(Path.GetDirectoryName(Path.GetFullPath(databasePath)) ?? LegacySessionRoot), "EngineSessions");
 
     public async Task<T> WithProfileAsync<T>(string engine, Func<string, Task<T>> action, CancellationToken ct = default)
     {

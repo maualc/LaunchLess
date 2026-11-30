@@ -87,7 +87,7 @@ public partial class MainWindow
                 var savedHomeStart = await ReadPrefAsync("library.homeStart");
                 _libraryHomeStart = savedHomeStart is "recent" or "favorites" or "installed" or "all" ? savedHomeStart : "home";
                 var savedViewOnOpen = await ReadPrefAsync("library.viewOnOpen");
-                _libraryViewOnOpen = savedViewOnOpen is "grid" or "list" ? savedViewOnOpen : "remember";
+                _libraryViewOnOpen = ResolveLibraryViewOnOpen(savedViewOnOpen);
                 _rememberLibraryFilters = await ReadBoolPrefAsync("library.rememberFilters", false);
                 _rememberLibrarySearch = await ReadBoolPrefAsync("library.rememberSearch", false);
             }
@@ -101,7 +101,8 @@ public partial class MainWindow
             SyncIntervalCombo.SelectedItem = await ReadPrefAsync("sync.intervalHours") ?? "4";
             var savedLanguage = await ReadPrefAsync(LocalizationService.PreferenceKey);
             LanguageCombo.SelectedValue = LocalizationService.NormalizeCode(savedLanguage ?? LocalizationService.CurrentCode);
-            StartWithWindowsToggle.IsChecked = StartupRegistryService.IsEnabled();
+            StartWithWindowsToggle.IsEnabled = StartInTrayToggle.IsEnabled = !AppDataPaths.IsPortable;
+            StartWithWindowsToggle.IsChecked = !AppDataPaths.IsPortable && StartupRegistryService.IsEnabled();
             StartInTrayToggle.IsChecked = string.Equals(await ReadPrefAsync("startup.tray"), "true", StringComparison.OrdinalIgnoreCase);
             _closeToTrayOnWindowClose = !string.Equals(await ReadPrefAsync("startup.closeToTray"), "false", StringComparison.OrdinalIgnoreCase);
             CloseToTrayToggle.IsChecked = _closeToTrayOnWindowClose;
@@ -341,6 +342,13 @@ public partial class MainWindow
         _ = _store.SetPreferenceAsync("library.presentation.active", "custom");
     }
 
+    private static string ResolveLibraryViewOnOpen(string? preference) => preference switch
+    {
+        "grid" or "table" => "grid",
+        "list" => "list",
+        _ => "remember"
+    };
+
     internal async void LibraryPersistence_Changed(object sender, RoutedEventArgs e)
     {
         if (_loadingSettings || !IsLoaded) return;
@@ -357,8 +365,7 @@ public partial class MainWindow
             {
                 _libraryViewOnOpen = view is "grid" or "list" ? view : "remember";
                 await _store.SetPreferenceAsync("library.viewOnOpen", _libraryViewOnOpen);
-                if (_libraryViewOnOpen == "grid") _viewModel.IsLibraryListView = false;
-                else if (_libraryViewOnOpen == "list") _viewModel.IsLibraryListView = true;
+                if (_libraryViewOnOpen != "remember") _viewModel.IsLibraryListView = _libraryViewOnOpen == "list";
             }
             else if (ReferenceEquals(sender, LibraryRememberFiltersToggle))
             {
@@ -539,13 +546,12 @@ public partial class MainWindow
             var savedHomeStart = prefetchedPreferences.GetValueOrDefault("library.homeStart");
             _libraryHomeStart = savedHomeStart is "recent" or "favorites" or "installed" or "all" ? savedHomeStart : "home";
             var savedViewOnOpen = prefetchedPreferences.GetValueOrDefault("library.viewOnOpen");
-            _libraryViewOnOpen = savedViewOnOpen is "grid" or "list" ? savedViewOnOpen : "remember";
+            _libraryViewOnOpen = ResolveLibraryViewOnOpen(savedViewOnOpen);
             _rememberLibraryFilters = string.Equals(prefetchedPreferences.GetValueOrDefault("library.rememberFilters"), "true", StringComparison.OrdinalIgnoreCase);
             _rememberLibrarySearch = string.Equals(prefetchedPreferences.GetValueOrDefault("library.rememberSearch"), "true", StringComparison.OrdinalIgnoreCase);
         }
 
-        if (_libraryViewOnOpen == "grid") _viewModel.IsLibraryListView = false;
-        else if (_libraryViewOnOpen == "list") _viewModel.IsLibraryListView = true;
+        if (_libraryViewOnOpen != "remember") _viewModel.IsLibraryListView = _libraryViewOnOpen == "list";
         if (!_viewModel.IsLibraryHome) return;
         var destination = _libraryHomeStart switch { "recent" => "recent", "favorites" => "favorites", "installed" => "installed", "all" => "all", _ => "all" };
         _viewModel.SelectedFilter = destination;

@@ -326,6 +326,14 @@ public sealed partial class LibraryStore
     private async Task SetPreferenceWithinTransactionAsync(SqliteConnection connection, SqliteTransaction transaction,
         string key, string value, CancellationToken ct)
     {
+        if (IsDeviceCredential(key) && CredentialSchema != "main")
+        {
+            await using var local = EpicCommand(connection, transaction,
+                $"INSERT INTO {PreferenceTable(key)}(Key,Value) VALUES($key,$value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;",
+                ("$key", key), ("$value", value));
+            await local.ExecuteNonQueryAsync(ct);
+            return;
+        }
         if (!ProfilePreferencePolicy.IsProfilePreference(key))
         {
             await SetGlobalPreferenceAsync(connection, transaction, key, value, ct);
@@ -342,7 +350,7 @@ public sealed partial class LibraryStore
         {
             await using var global = connection.CreateCommand();
             global.Transaction = transaction;
-            global.CommandText = "DELETE FROM Preferences WHERE Key=$key;";
+            global.CommandText = $"DELETE FROM {PreferenceTable(key)} WHERE Key=$key;";
             global.Parameters.AddWithValue("$key", key);
             await global.ExecuteNonQueryAsync(ct);
             return;

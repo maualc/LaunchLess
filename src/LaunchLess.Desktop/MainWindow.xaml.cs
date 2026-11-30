@@ -25,7 +25,6 @@ namespace LaunchLess.Desktop;
 
 public partial class MainWindow : Window
 {
-    private const string RepositoryUrl = "https://github.com/maualc/LaunchLess";
     private const double MaxConnectionContentWidth = 1200;
     private const double TwoColumnConnectionBreakpoint = 1000;
     private readonly MainViewModel _viewModel;
@@ -121,7 +120,7 @@ public partial class MainWindow : Window
         var steam = new SteamIntegrationService(store, _steamApi);
         var steamCredentials = new SteamCredentialStore(store);
         var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
-        _offersCredentials = new IsThereAnyDealCredentialStore(dataDirectory);
+        _offersCredentials = new IsThereAnyDealCredentialStore(AppDataPaths.MachineRuntimeFor(dataDirectory));
         _offersCache = new OffersCacheStore(Path.Combine(dataDirectory, "offers.db"));
         var offersService = _offersService = new OffersCatalogService(
             _offersCache,
@@ -172,7 +171,7 @@ public partial class MainWindow : Window
         _viewModel.CoverSizeChanged += CoverSizePreferenceChanged;
         _viewModel.DensityChanged += ApplyDensity;
         _viewModel.RenewSteamSessionAsync = (session, ct) => new LaunchLess.Desktop.Services.Authentication.SavedStoreSessionReader(
-            () => new System.Windows.Interop.WindowInteropHelper(this).Handle, Path.Combine(dataDirectory, "WebProfiles")).RenewSteamAsync(session, _steamApi, ct);
+            () => new System.Windows.Interop.WindowInteropHelper(this).Handle, AppDataPaths.WebProfilesFor(dataDirectory)).RenewSteamAsync(session, _steamApi, ct);
         _viewModel.ReadGogAchievementAccessAsync = ReadGogFriendsAccessAsync;
         _viewModel.ReadEaAchievementAccessAsync = ReadEaFriendsAccessAsync;
         _viewModel.ReadUbisoftAchievementSessionAsync = ReadUbisoftFriendsSessionAsync;
@@ -326,6 +325,9 @@ public partial class MainWindow : Window
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
         await Task.Run(() => _store.InitializeAsync(ct), ct);
         var startupPreferences = await Task.Run(() => _store.GetAllPreferencesAsync(ct), ct);
+        LoadDiscordPresence(startupPreferences);
+        LoadQuickResume(startupPreferences);
+        InitializePortablePresentation();
         StartInConsole = OpenInConsole ?? string.Equals(startupPreferences.GetValueOrDefault("controller.startup"), "true", StringComparison.OrdinalIgnoreCase);
         _closeToTrayOnWindowClose = !string.Equals(startupPreferences.GetValueOrDefault("startup.closeToTray"), "false", StringComparison.OrdinalIgnoreCase);
         SetGameOverlaySettings(
@@ -587,6 +589,7 @@ public partial class MainWindow : Window
     // Stops everything this session runs (synchronization, play tracking, downloads) so that nothing keeps writing to its library.
     private async Task StopSessionsAsync()
     {
+        _viewModel.GameLauncher.ReleaseAndStopPauses();
         await SaveLibraryStartupStateAsync();
         try { _exitCancellation.Cancel(); }
         catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainWindow", "MainWindow suppressed exception", diagnosticError); }
@@ -595,6 +598,7 @@ public partial class MainWindow : Window
         _offerCarouselTimer.Stop();
         _offerCarouselElapsed.Stop();
         await _syncCoordinator.StopAsync();
+        if (_discordPresence is not null) await _discordPresence.DisposeAsync();
         await using var libraryDrain = await _libraryOperationGate.EnterAsync();
         await _viewModel.StopSessionTrackingAsync();
         await _viewModel.Downloads.DisposeAsync();
@@ -984,6 +988,9 @@ public partial class MainWindow : Window
 
         RefreshTaskbarJumpList();
         _viewModel.RefreshLocalizedPresentation();
+        if (_discordPresence is not null) UpdateDiscordPresenceStatus(_discordPresence.Status);
+        RefreshQuickResumeSettingsDescription();
+        InitializePortablePresentation();
         RefreshFeaturedOfferMedia();
         _storefrontView.RefreshLocalization();
         DesktopSpeedTestView?.RefreshLocalization();
@@ -1006,7 +1013,7 @@ public partial class MainWindow : Window
 
     internal async void StartWithWindowsToggle_Changed(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded || _loadingSettings) return;
+        if (!IsLoaded || _loadingSettings || AppDataPaths.IsPortable) return;
         try { StartupRegistryService.SetEnabled(StartWithWindowsToggle.IsChecked == true, StartInTrayToggle.IsChecked == true); }
         catch (Exception error) { DialogService.Show(this, error.Message, "No se pudo cambiar el inicio de Windows", AppDialogButtons.OK, AppDialogKind.Warning); StartWithWindowsToggle.IsChecked = StartupRegistryService.IsEnabled(); }
         await _store.SetPreferenceAsync("startup.enabled", StartWithWindowsToggle.IsChecked == true ? "true" : "false");
@@ -1014,7 +1021,7 @@ public partial class MainWindow : Window
 
     internal async void StartInTrayToggle_Changed(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded || _loadingSettings) return;
+        if (!IsLoaded || _loadingSettings || AppDataPaths.IsPortable) return;
         await _store.SetPreferenceAsync("startup.tray", StartInTrayToggle.IsChecked == true ? "true" : "false");
         if (StartWithWindowsToggle.IsChecked == true)
             try { StartupRegistryService.SetEnabled(true, StartInTrayToggle.IsChecked == true); }
@@ -1023,7 +1030,7 @@ public partial class MainWindow : Window
 
 
     private void OpenRepository_Click(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo(RepositoryUrl) { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(ProductIdentity.RepositoryUrl) { UseShellExecute = true });
 
     private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
     private void MaximizeWindow_Click(object sender, RoutedEventArgs e)

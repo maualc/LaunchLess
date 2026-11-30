@@ -1,4 +1,5 @@
 using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Services;
 using System.Globalization;
 
 namespace LaunchLess.Desktop.ViewModels;
@@ -9,6 +10,7 @@ public sealed partial class MainViewModel
     private GameMetadataSnapshot _selectedGameMetadata = GameMetadataSnapshot.Empty(0);
     private uint? _selectedGameSteamAppId;
     private string _selectedMetadataLoadError = string.Empty;
+    private PcGamingWikiService.Details? _pcGamingWikiDetails;
 
     public GameMetadataSnapshot SelectedGameMetadata
     {
@@ -18,10 +20,7 @@ public sealed partial class MainViewModel
             _selectedGameMetadata = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedMetadataDescription));
-            OnPropertyChanged(nameof(SelectedMetadataGenres));
-            OnPropertyChanged(nameof(SelectedMetadataRelease));
-            OnPropertyChanged(nameof(SelectedMetadataCompanies));
-            OnPropertyChanged(nameof(SelectedMetadataRatings));
+            NotifyDesktopGameDetailsChanged();
             OnPropertyChanged(nameof(SelectedMetadataLoadError));
         }
     }
@@ -41,13 +40,13 @@ public sealed partial class MainViewModel
         SelectedGameMetadata.GetDisplayValue(GameMetadataField.Description) is { Length: > 0 } value ? value : LocalizationService.Translate("Sin descripción disponible.");
 
     public string SelectedMetadataGenres =>
-        SelectedGameMetadata.GetDisplayValue(GameMetadataField.Genres) is { Length: > 0 } value ? value : LocalizationService.Translate("Sin géneros indicados.");
+        DesktopMetadataDisplay(GameMetadataField.Genres) is { Length: > 0 } value ? value : LocalizationService.Translate("Sin géneros indicados.");
 
     public string SelectedMetadataRelease
     {
         get
         {
-            var value = SelectedGameMetadata.GetValue(GameMetadataField.ReleaseDate);
+            var value = PcGamingWikiFallback(GameMetadataField.ReleaseDate) ?? SelectedGameMetadata.GetValue(GameMetadataField.ReleaseDate);
             return DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                 ? date.ToString("d MMM yyyy", CultureInfo.CurrentCulture) : LocalizationService.Translate("Fecha sin indicar");
         }
@@ -57,8 +56,8 @@ public sealed partial class MainViewModel
     {
         get
         {
-            var developers = SelectedGameMetadata.GetDisplayValue(GameMetadataField.Developers);
-            var publishers = SelectedGameMetadata.GetDisplayValue(GameMetadataField.Publishers);
+            var developers = DesktopMetadataDisplay(GameMetadataField.Developers);
+            var publishers = DesktopMetadataDisplay(GameMetadataField.Publishers);
             var values = new List<string>();
             if (!string.IsNullOrWhiteSpace(developers)) values.Add(LocalizationService.Translate("Desarrolladora") + ": " + developers);
             if (!string.IsNullOrWhiteSpace(publishers)) values.Add(LocalizationService.Translate("Editora") + ": " + publishers);
@@ -71,12 +70,14 @@ public sealed partial class MainViewModel
         get
         {
             var personal = SelectedGameMetadata.GetValue(GameMetadataField.UserRating);
-            var provider = SelectedGameMetadata.GetValue(GameMetadataField.ProviderRating);
+            var wikiRating = PcGamingWikiFallback(GameMetadataField.ProviderRating);
+            var provider = wikiRating ?? SelectedGameMetadata.GetValue(GameMetadataField.ProviderRating);
             var values = new List<string>();
             if (!string.IsNullOrWhiteSpace(personal)) values.Add(LocalizationService.Translate("Tu valoración") + ": " + MetadataValueCodec.ToDisplay(GameMetadataField.UserRating, personal) + " / 10");
             if (!string.IsNullOrWhiteSpace(provider))
             {
-                var source = SelectedGameMetadata.Fields.TryGetValue(GameMetadataField.ProviderRating, out var fieldValue)
+                var source = wikiRating is not null ? "Metacritic"
+                    : SelectedGameMetadata.Fields.TryGetValue(GameMetadataField.ProviderRating, out var fieldValue)
                     ? fieldValue.Source switch { MetadataFieldSource.Steam => "Metacritic", MetadataFieldSource.Igdb => "IGDB", MetadataFieldSource.Epic => "Epic Games", _ => LocalizationService.Translate("Valoración del proveedor") }
                     : LocalizationService.Translate("Valoración del proveedor");
                 values.Add(source + ": " + MetadataValueCodec.ToDisplay(GameMetadataField.ProviderRating, provider) + " / 100");
@@ -84,6 +85,60 @@ public sealed partial class MainViewModel
             return values.Count == 0 ? LocalizationService.Translate("Sin valoraciones") : string.Join(" · ", values);
         }
     }
+
+    public IReadOnlyList<KeyValuePair<string, string>> DesktopWikiTechnicalDetails
+    {
+        get
+        {
+            if (_pcGamingWikiDetails is not { } details) return [];
+            var technical = details.Technical.Select(detail => detail.ToDisplay()).ToList();
+            if (DesktopWikiSavePaths is { } paths)
+                technical.Add(new(LocalizationService.TranslateKey("PcGamingWikiSaves"), paths));
+            return technical;
+        }
+    }
+
+    private string? DesktopWikiSavePaths => _pcGamingWikiDetails?.GetSavePaths(
+        SelectedGameCopy is { IsRetired: false } copy && copy.GameId == SelectedGame?.Id ? copy.Store : null);
+
+    public Uri? DesktopWikiArticle => _pcGamingWikiDetails is { } details
+        && (details.Technical.Count > 0 || DesktopWikiSavePaths is not null
+            || details.Fields.Keys.Any(key => PcGamingWikiFallback(key) is not null))
+        ? details.Article : null;
+
+    public bool HasDesktopWikiArticle => DesktopWikiArticle is not null;
+
+    internal void SetPcGamingWikiDetails(PcGamingWikiService.Details? details)
+    {
+        if (ReferenceEquals(_pcGamingWikiDetails, details)) return;
+        _pcGamingWikiDetails = details;
+        NotifyDesktopGameDetailsChanged();
+    }
+
+    private void NotifyDesktopGameDetailsChanged()
+    {
+        OnPropertyChanged(nameof(SelectedMetadataGenres));
+        OnPropertyChanged(nameof(SelectedMetadataRelease));
+        OnPropertyChanged(nameof(SelectedMetadataCompanies));
+        OnPropertyChanged(nameof(SelectedMetadataRatings));
+        NotifyDesktopWikiDetailsChanged();
+    }
+
+    private void NotifyDesktopWikiDetailsChanged()
+    {
+        OnPropertyChanged(nameof(DesktopWikiTechnicalDetails));
+        OnPropertyChanged(nameof(DesktopWikiArticle));
+        OnPropertyChanged(nameof(HasDesktopWikiArticle));
+    }
+
+    private string? PcGamingWikiFallback(GameMetadataField field) =>
+        _pcGamingWikiDetails is { } details && details.Fields.TryGetValue(field, out var value)
+        && (!SelectedGameMetadata.Fields.TryGetValue(field, out var saved)
+            || (!saved.IsManualOverride && string.IsNullOrWhiteSpace(saved.Value)))
+        ? value : null;
+
+    private string DesktopMetadataDisplay(GameMetadataField field) =>
+        MetadataValueCodec.ToDisplay(field, PcGamingWikiFallback(field) ?? SelectedGameMetadata.GetValue(field));
 
     public string SelectedMetadataLoadError => _selectedMetadataLoadError;
 

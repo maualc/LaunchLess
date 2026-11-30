@@ -5,4 +5,7 @@ public sealed record AccountLibrarySummary(
     bool IsActive,
     string? DisplayName,
     int ImportedGameCount,
-    DateTimeOffset? LastSuccessfulSyncUtc);
+    DateTimeOffset? LastSuccessfulSyncUtc)
+{
+    internal string? ExternalAccountId { get; init; }
+}

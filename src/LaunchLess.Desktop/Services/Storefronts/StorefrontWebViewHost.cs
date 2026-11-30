@@ -267,7 +267,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
         // Do not persist OAuth addresses, cookies, or exception messages containing them.
         try
         {
-            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LaunchLess", "Logs", "storefront-popup-error.log");
+            var path = Path.Combine(Infrastructure.AppDataPaths.LogsRoot, "storefront-popup-error.log");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, $"{DateTimeOffset.UtcNow:O} {Store.Id} {error.GetType().Name} 0x{error.HResult:X8}");
         }

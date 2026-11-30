@@ -123,7 +123,7 @@ public partial class MainWindow
             finally { _loadingSettings = false; }
 
             var additionalErrors = new List<string>();
-            try { StartupRegistryService.SetEnabled(false, false); }
+            try { if (!Infrastructure.AppDataPaths.IsPortable) StartupRegistryService.SetEnabled(false, false); }
             catch (Exception error)
             {
                 additionalErrors.Add("No se pudo cambiar el inicio de Windows: " + error.Message);

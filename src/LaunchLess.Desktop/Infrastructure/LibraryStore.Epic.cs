@@ -15,7 +15,7 @@ public sealed partial class LibraryStore
 
     public async Task SaveEpicSessionAsync(EpicSession session, byte[] protectedSession, CancellationToken ct = default)
     {
-        await using var connection = await OpenAsync(ct);
+        await using var connection = await OpenCredentialsAsync(ct);
         using var transaction = connection.BeginTransaction();
         await using (var inactive = EpicCommand(connection, transaction, "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider='Epic';")) await inactive.ExecuteNonQueryAsync(ct);
         await using (var account = EpicCommand(connection, transaction, """
@@ -30,8 +30,8 @@ public sealed partial class LibraryStore
                 WHERE ownership.AccountId=$account AND ownership.GameCopyId=GameCopies.Id)
             WHERE Store='Epic';
             """, ("$account", id))) await projectAccountRecent.ExecuteNonQueryAsync(ct);
-        await using (var save = EpicCommand(connection, transaction, """
-            INSERT INTO ProviderSessions(AccountId,ProtectedSession,UpdatedAtUtc) VALUES($id,$protected,$now)
+        await using (var save = EpicCommand(connection, transaction, $"""
+            INSERT INTO {CredentialSchema}.ProviderSessions(AccountId,ProtectedSession,UpdatedAtUtc) VALUES($id,$protected,$now)
             ON CONFLICT(AccountId) DO UPDATE SET ProtectedSession=excluded.ProtectedSession,UpdatedAtUtc=excluded.UpdatedAtUtc;
             """, ("$id", id), ("$protected", protectedSession), ("$now", UtcNow()))) await save.ExecuteNonQueryAsync(ct);
         await using (var selected = EpicCommand(connection, transaction, """
@@ -43,10 +43,10 @@ public sealed partial class LibraryStore
 
     public async Task<(EpicAccount Account, byte[] Session)?> GetEpicSessionAsync(CancellationToken ct = default)
     {
-        await using var connection = await OpenAsync(ct);
-        await using var command = EpicCommand(connection, null, """
+        await using var connection = await OpenCredentialsAsync(ct);
+        await using var command = EpicCommand(connection, null, $"""
             SELECT a.Id,a.ExternalAccountId,a.DisplayName,a.LastSuccessfulSyncUtc,s.ProtectedSession
-            FROM ProviderAccounts a JOIN ProviderSessions s ON s.AccountId=a.Id WHERE a.Provider='Epic' AND a.IsActive=1;
+            FROM ProviderAccounts a JOIN {CredentialSchema}.ProviderSessions s ON s.AccountId=a.Id WHERE a.Provider='Epic' AND a.IsActive=1;
             """);
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct)) return null;
@@ -56,10 +56,10 @@ public sealed partial class LibraryStore
 
     public async Task DisconnectEpicAsync(CancellationToken ct = default)
     {
-        await using var connection = await OpenAsync(ct);
+        await using var connection = await OpenCredentialsAsync(ct);
         using var transaction = connection.BeginTransaction();
-        await using var command = EpicCommand(connection, transaction, """
-            DELETE FROM ProviderSessions WHERE AccountId IN(SELECT Id FROM ProviderAccounts WHERE Provider='Epic');
+        await using var command = EpicCommand(connection, transaction, $"""
+            DELETE FROM {CredentialSchema}.ProviderSessions WHERE AccountId IN(SELECT Id FROM ProviderAccounts WHERE Provider='Epic');
             UPDATE ProviderAccounts SET IsActive=0 WHERE Provider='Epic';
             """);
         await command.ExecuteNonQueryAsync(ct); transaction.Commit();

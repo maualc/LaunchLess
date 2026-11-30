@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace LaunchLess.Desktop.Infrastructure;
 
@@ -8,8 +10,13 @@ namespace LaunchLess.Desktop.Infrastructure;
 /// </summary>
 internal static class AppDataPaths
 {
-    public static string ApplicationRoot { get; } =
+    private static readonly string InstalledRoot =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LaunchLess");
+    internal const string PortableMarker = "portable.marker";
+    internal static bool IsPortable { get; private set; }
+    internal static string? PortablePackageRoot { get; private set; }
+    private static string? _portableRuntimeRoot;
+    public static string ApplicationRoot { get; private set; } = InstalledRoot;
 
     public static string LegacyApplicationRoot { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess");
@@ -24,9 +31,57 @@ internal static class AppDataPaths
     }
 
     /// <summary>The browser sessions (cookies and sign-ins) of the stores, which belong to the open profile.</summary>
-    public static string WebProfilesRoot => Path.Combine(ProfileDataRoot, "WebProfiles");
+    public static string WebProfilesRoot => WebProfilesFor(ProfileDataRoot);
 
     public static string LogsRoot => Path.Combine(ApplicationRoot, "Logs");
+
+    internal static void SelectStartupRoot(string? baseDirectory = null)
+    {
+        var package = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseDirectory ?? AppContext.BaseDirectory));
+        IsPortable = File.Exists(Path.Combine(package, PortableMarker));
+        PortablePackageRoot = IsPortable ? package : null;
+        ApplicationRoot = IsPortable ? Path.Combine(package, "Data") : InstalledRoot;
+        _profileDataRoot = _portableRuntimeRoot = null;
+    }
+
+    internal static string InstanceSuffix => !IsPortable ? "" : "." +
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ApplicationRoot.ToUpperInvariant())))[..24];
+
+    internal static FileStream LockPortableRoot(string? machineRoot = null)
+    {
+        Directory.CreateDirectory(ApplicationRoot);
+        if (IsReparsePoint(ApplicationRoot)) throw new IOException(LocalizationServiceMessage("PortableInvalidFolder"));
+        var lockFile = Path.Combine(ApplicationRoot, ".launchless.lock");
+        if (File.Exists(lockFile) && IsReparsePoint(lockFile)) throw new IOException(LocalizationServiceMessage("PortableInvalidFolder"));
+        var stream = new FileStream(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        try
+        {
+            var identityFile = Path.Combine(ApplicationRoot, ".portable-id");
+            if (File.Exists(identityFile) && IsReparsePoint(identityFile)) throw new IOException(LocalizationServiceMessage("PortableInvalidFolder"));
+            if (!File.Exists(identityFile)) File.WriteAllText(identityFile, Guid.NewGuid().ToString("N"));
+            if (new FileInfo(identityFile).Length > 36 || !Guid.TryParseExact(File.ReadAllText(identityFile).Trim(), "N", out var id))
+                throw new IOException(LocalizationServiceMessage("PortableInvalidFolder"));
+            _portableRuntimeRoot = Path.Combine(machineRoot ?? InstalledRoot, "PortableRuntime", id.ToString("N"));
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+
+    internal static string MachineRuntimeFor(string dataRoot)
+    {
+        if (_portableRuntimeRoot is null) return dataRoot;
+        var relative = Path.GetRelativePath(ApplicationRoot, dataRoot);
+        return Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith("..\\", StringComparison.Ordinal)
+            ? dataRoot : Path.GetFullPath(Path.Combine(_portableRuntimeRoot, relative));
+    }
+
+    internal static string WebProfilesFor(string dataRoot) => Path.Combine(MachineRuntimeFor(dataRoot), "WebProfiles");
+
+    private static string LocalizationServiceMessage(string key) => Services.LocalizationService.TranslateKey(key);
 
     /// <summary>
     /// Moves an existing pre-rename LauncherLess data folder to LaunchLess on first launch so existing libraries,

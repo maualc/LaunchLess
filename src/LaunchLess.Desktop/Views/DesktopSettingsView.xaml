@@ -113,6 +113,10 @@
                                  TextWrapping="Wrap" Margin="0,5,0,0" />
                       <TextBlock x:Name="GameOverlayShortcutStatus" Foreground="{DynamicResource TextBrush}"
                                  AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Margin="0,5,0,0" Visibility="Collapsed" />
+                      <Separator Margin="0,14,0,10" />
+                      <CheckBox x:Name="QuickResumeToggle" Content="{loc:Loc Key=QuickResumeEnable}"
+                                Checked="QuickResumeToggle_Changed" Unchecked="QuickResumeToggle_Changed" />
+                      <TextBlock x:Name="QuickResumeSettingsHelp" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
                     </StackPanel>
                   </Border>
                 </StackPanel>
@@ -135,6 +139,14 @@
                                 Checked="StartInTrayToggle_Changed" Unchecked="StartInTrayToggle_Changed" />
                       <CheckBox x:Name="CloseToTrayToggle" Content="{loc:Loc Key=T_dff62fca194c4c5fa06a}" Margin="0,7,0,0"
                                 Checked="CloseToTrayToggle_Changed" Unchecked="CloseToTrayToggle_Changed" />
+                    </StackPanel>
+                  </Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                      <CheckBox x:Name="DiscordPresenceToggle" Content="{loc:Loc Key=DiscordPresenceEnable}" IsEnabled="False"
+                                Checked="DiscordPresenceToggle_Changed" Unchecked="DiscordPresenceToggle_Changed" />
+                      <TextBlock Text="{loc:Loc Key=DiscordPresenceHelp}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                      <TextBlock x:Name="DiscordPresenceStatus" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
                     </StackPanel>
                   </Border>
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
@@ -351,8 +363,9 @@
                       </ItemsControl>
                       <CheckBox Content="{loc:Loc Key=T_fe3ee1137c19c746f31a}" IsChecked="{Binding OffersAutoRefreshEnabled}" Margin="0,7,0,0" />
                       <TextBlock Text="{loc:Loc Key=T_fb6bde710e1e3eb977a8}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,7,0,4" />
-                      <TextBlock Text="{loc:Loc Key=T_8cbd3bc35b42100d86f8}" Margin="0,7,0,4" />
-                      <ComboBox Width="220" HorizontalAlignment="Left" ItemsSource="{Binding OfferCountries}" DisplayMemberPath="Name" SelectedValuePath="Code" SelectedValue="{Binding SelectedOfferCountry, UpdateSourceTrigger=PropertyChanged}" />
+                      <TextBlock Text="{loc:Loc Key=OfferCurrencyTitle}" Margin="0,7,0,4" />
+                      <ComboBox Width="220" HorizontalAlignment="Left" ItemsSource="{Binding OfferCountries}" DisplayMemberPath="Label" SelectedValuePath="Code" SelectedValue="{Binding SelectedOfferCountry, UpdateSourceTrigger=PropertyChanged}"
+                                AutomationProperties.Name="{loc:Loc Key=OfferCurrencyTitle}" ToolTip="{loc:Loc Key=OfferCurrencyHelp}" />
                       <TextBlock Text="{loc:Loc Key=T_109bce09be85aac09054}" Margin="0,12,0,4" />
                       <WrapPanel>
                         <CheckBox Content="{loc:Loc Key=T_f71a850301976cee8f8f}" IsChecked="{Binding OfferSteamEnabled}" Margin="0,5,16,0" />
@@ -666,6 +679,24 @@
                 <StackPanel Tag="storage" Visibility="Collapsed">
                   <TextBlock Text="{loc:Loc Key=T_df521d9f2e6442ec799c}" FontSize="26" FontWeight="SemiBold" />
                   <TextBlock Text="{loc:Loc Key=T_186ad83945c14890a0ff}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=PortableMode}" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock x:Name="PortableStatus" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,10" />
+                      <StackPanel x:Name="PortableCreation" Visibility="Collapsed">
+                        <StackPanel x:Name="PortableCreationOptions" Margin="0,0,0,10">
+                          <CheckBox x:Name="PortableIncludeLibrary" Content="{loc:Loc Key=PortableIncludeLibrary}" IsChecked="True" />
+                          <CheckBox x:Name="PortableCreateZip" Content="{loc:Loc Key=PortableCreateZip}" Margin="0,6,0,0" />
+                        </StackPanel>
+                        <WrapPanel>
+                          <Button x:Name="PortableCopyButton" Content="{loc:Loc Key=PortableCopy}" Style="{StaticResource SecondaryButton}" Click="PortableCopy_Click" />
+                          <Button x:Name="PortableCancelButton" Content="{loc:Loc Key=CommonCancel}" Style="{StaticResource SecondaryButton}"
+                                  Margin="8,0,0,0" Click="PortableCopyCancel_Click" Visibility="Collapsed" />
+                        </WrapPanel>
+                        <TextBlock x:Name="PortableCopyStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Margin="0,6,0,0" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
                   <ProgressBar x:Name="StorageScanProgress" Height="3" IsIndeterminate="True" Visibility="Collapsed" Margin="0,0,0,8" />
                   <TextBlock x:Name="StorageStatusText" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,8" />
                   <ComboBox x:Name="StorageDriveCombo" ItemsSource="{Binding StorageDrives, RelativeSource={RelativeSource AncestorType=Window}}" MinHeight="66" Margin="0,0,0,10">

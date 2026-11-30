@@ -1273,7 +1273,7 @@ public sealed partial class ControllerWindow
     {
         try
         {
-            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LaunchLess", "Logs");
+            var directory = Infrastructure.AppDataPaths.LogsRoot;
             Directory.CreateDirectory(directory);
             var path = Path.Combine(directory, "controller-browser.log");
             if (File.Exists(path) && new FileInfo(path).Length > 1024 * 1024) File.Move(path, path + ".previous", true);

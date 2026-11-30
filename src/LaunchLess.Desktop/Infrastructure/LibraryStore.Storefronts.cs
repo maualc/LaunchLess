@@ -6,7 +6,7 @@ public sealed partial class LibraryStore
     {
         if (Services.Storefronts.ConnectionProviderRegistry.Find(provider) is null) _ = Services.Storefronts.StorefrontDefinition.Get(provider);
         var snapshot = new StorefrontConnectionSnapshot(provider);
-        await using var connection = await OpenAsync(ct);
+        await using var connection = await OpenCredentialsAsync(ct);
         await using (var command = connection.CreateCommand())
         {
             command.CommandText = "SELECT Id FROM ProviderAccounts WHERE Provider=$provider AND IsActive=1;";
@@ -16,7 +16,7 @@ public sealed partial class LibraryStore
         }
         await using (var command = connection.CreateCommand())
         {
-            command.CommandText = "SELECT s.AccountId,s.ProtectedSession,s.UpdatedAtUtc FROM ProviderSessions s JOIN ProviderAccounts a ON a.Id=s.AccountId WHERE a.Provider=$provider;";
+            command.CommandText = $"SELECT s.AccountId,s.ProtectedSession,s.UpdatedAtUtc FROM {CredentialSchema}.ProviderSessions s JOIN ProviderAccounts a ON a.Id=s.AccountId WHERE a.Provider=$provider;";
             command.Parameters.AddWithValue("$provider", provider);
             await using var reader = await command.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct)) snapshot.Sessions.Add((reader.GetInt64(0), (byte[])reader[1], reader.GetString(2)));
@@ -27,10 +27,10 @@ public sealed partial class LibraryStore
 
     public async Task RestoreStorefrontConnectionAsync(StorefrontConnectionSnapshot snapshot, CancellationToken ct)
     {
-        await using var connection = await OpenAsync(ct);
+        await using var connection = await OpenCredentialsAsync(ct);
         using var transaction = connection.BeginTransaction();
         await using (var reset = EpicCommand(connection, transaction,
-            "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider; DELETE FROM ProviderSessions WHERE AccountId IN(SELECT Id FROM ProviderAccounts WHERE Provider=$provider);", ("$provider", snapshot.Provider)))
+            $"UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider; DELETE FROM {CredentialSchema}.ProviderSessions WHERE AccountId IN(SELECT Id FROM ProviderAccounts WHERE Provider=$provider);", ("$provider", snapshot.Provider)))
             await reset.ExecuteNonQueryAsync(ct);
         foreach (var id in snapshot.ActiveAccounts)
         {
@@ -39,14 +39,14 @@ public sealed partial class LibraryStore
         }
         foreach (var session in snapshot.Sessions)
         {
-            await using var command = EpicCommand(connection, transaction, "INSERT INTO ProviderSessions(AccountId,ProtectedSession,UpdatedAtUtc) VALUES($id,$value,$date);", ("$id", session.Id), ("$value", session.Value), ("$date", session.Date));
+            await using var command = EpicCommand(connection, transaction, $"INSERT INTO {CredentialSchema}.ProviderSessions(AccountId,ProtectedSession,UpdatedAtUtc) VALUES($id,$value,$date);", ("$id", session.Id), ("$value", session.Value), ("$date", session.Date));
             await command.ExecuteNonQueryAsync(ct);
         }
         foreach (var (key, value) in snapshot.Preferences)
         {
             await using var command = value is null
-                ? EpicCommand(connection, transaction, "DELETE FROM Preferences WHERE Key=$key;", ("$key", key))
-                : EpicCommand(connection, transaction, "INSERT INTO Preferences(Key,Value) VALUES($key,$value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;", ("$key", key), ("$value", value));
+                ? EpicCommand(connection, transaction, $"DELETE FROM {PreferenceTable(key)} WHERE Key=$key;", ("$key", key))
+                : EpicCommand(connection, transaction, $"INSERT INTO {PreferenceTable(key)}(Key,Value) VALUES($key,$value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;", ("$key", key), ("$value", value));
             await command.ExecuteNonQueryAsync(ct);
         }
         transaction.Commit();
@@ -90,11 +90,11 @@ public sealed partial class LibraryStore
             "BattleNet" => Services.AccountLibraries.BattleNetSessionStore.PreferenceKey,
             _ => null
         };
-        await using var connection = await OpenAsync(ct);
+        await using var connection = extraSessionKey is null ? await OpenAsync(ct) : await OpenCredentialsAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = extraSessionKey is null
             ? "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider; DELETE FROM Preferences WHERE Key=$key;"
-            : "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider; DELETE FROM Preferences WHERE Key IN ($key,$sessionKey);";
+            : $"UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider; DELETE FROM Preferences WHERE Key=$key; DELETE FROM {PreferenceTable(extraSessionKey)} WHERE Key=$sessionKey;";
         command.Parameters.AddWithValue("$provider", provider);
         command.Parameters.AddWithValue("$key", AccountLibraryReconnectKey(provider));
         if (extraSessionKey is not null) command.Parameters.AddWithValue("$sessionKey", extraSessionKey);
@@ -103,10 +103,10 @@ public sealed partial class LibraryStore
 
     public async Task DisconnectAmazonAccountAsync(CancellationToken ct = default)
     {
-        await using var connection = await OpenAsync(ct);
+        await using var connection = await OpenCredentialsAsync(ct);
         using var transaction = connection.BeginTransaction();
         await using var command = EpicCommand(connection, transaction,
-            "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider='Amazon'; DELETE FROM DownloadEngineProfiles WHERE Engine='Nile';");
+            $"UPDATE ProviderAccounts SET IsActive=0 WHERE Provider='Amazon'; DELETE FROM {CredentialSchema}.DownloadEngineProfiles WHERE Engine='Nile';");
         await command.ExecuteNonQueryAsync(ct);
         await transaction.CommitAsync(ct);
     }

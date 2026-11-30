@@ -108,7 +108,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         && launch.Process is { WindowHandle: not 0 };
 
     public Task WhenIdleAsync() => Task.WhenAll(_tracking.Values.ToArray());
-    public async Task StopTrackingAsync() { _shutdown.Cancel(); await WhenIdleAsync(); }
+    public async Task StopTrackingAsync() { ReleaseAndStopPauses(); _shutdown.Cancel(); await WhenIdleAsync(); }
 
     // Called after the terminal state is published, so a failed total lookup never holds the launch cover. Handlers run on the
     // tracking task; the UI marshals what it shows.
@@ -136,13 +136,20 @@ public sealed partial class GameLaunchService(LibraryStore store)
         var snapshot = new GameLaunchSnapshot(reservation.Id, reservation.GameId, reservation.CopyId,
             reservation.ProfileId, reservation.GameTitle, state, now, detail, process)
         {
-            ObservedAtUtc = previous?.ObservedAtUtc ?? (process is null ? null : now)
+            ObservedAtUtc = previous?.ObservedAtUtc ?? (process is null ? null : now),
+            Store = reservation.Store
         };
         _launches[reservation.Id] = snapshot;
+        if (snapshot.IsTerminal || previous?.Process is { } oldProcess && process is { } newProcess
+            && (oldProcess.ProcessId != newProcess.ProcessId || oldProcess.CreationTimeUtcTicks != newProcess.CreationTimeUtcTicks))
+            ResumePausedGame(snapshot.LaunchId);
         if (_launches.Count > 64)
             foreach (var old in _launches.Values.Where(item => item.IsTerminal)
                          .OrderBy(item => item.UpdatedAtUtc).Take(_launches.Count - 64))
+            {
                 _launches.TryRemove(old.LaunchId, out _);
+                lock (_quickResumeGate) _quickResume.Remove(old.LaunchId);
+            }
         if (LaunchChanged is { } handlers)
             foreach (Action<GameLaunchSnapshot> handler in handlers.GetInvocationList())
                 try { handler(snapshot); }
@@ -185,6 +192,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             message = LocalizationService.TranslateKey("GameLaunchWindowNotIdentified");
             return false;
         }
+        ResumePausedGame(launchId);
         if (IsIconic(evidence.WindowHandle)) _ = ShowWindow(evidence.WindowHandle, 9);
         if (!SetForegroundWindow(evidence.WindowHandle))
         {
@@ -203,7 +211,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         {
             for (var attempt = 0; attempt < 3; attempt++)
             {
-                if (!_launches.TryGetValue(launchId, out var launch) || launch.IsTerminal
+                if (!_launches.TryGetValue(launchId, out var launch) || launch.IsTerminal || IsQuickResumePaused(launchId)
                     || launch.Process is not { } evidence || !IsWindowOwnedBy(evidence)) return;
                 if (GetForegroundWindow() == evidence.WindowHandle || TryFocusGame(launchId, out _)) break;
                 await Task.Delay(250, _shutdown.Token);
@@ -211,7 +219,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             for (var tick = 0; tick < 30; tick++)
             {
                 await Task.Delay(500, _shutdown.Token);
-                if (!_launches.TryGetValue(launchId, out var launch) || launch.IsTerminal
+                if (!_launches.TryGetValue(launchId, out var launch) || launch.IsTerminal || IsQuickResumePaused(launchId)
                     || launch.Process is not { } evidence || !IsWindowOwnedBy(evidence)) return;
                 if (GetForegroundWindow() == launcherWindow) TryFocusGame(launchId, out _);
             }
@@ -227,10 +235,18 @@ public sealed partial class GameLaunchService(LibraryStore store)
 
     internal async Task<GameCloseResult> RequestNormalCloseGameAsync(string launchId, CancellationToken cancellationToken = default)
     {
+        if (!BeginGameClose(launchId)) return GameCloseResult.StillRunning;
+        try { return await CloseGameCoreAsync(launchId, cancellationToken); }
+        finally { EndGameClose(launchId); }
+    }
+
+    private async Task<GameCloseResult> CloseGameCoreAsync(string launchId, CancellationToken cancellationToken)
+    {
         var evidence = _launches.TryGetValue(launchId, out var launch) && !launch.IsTerminal ? launch.Process : null;
         if (evidence is null || !IsSameProcess(evidence)) return GameCloseResult.ProcessNotIdentified;
         if (evidence.IsElevated) return GameCloseResult.Elevated;
         if (!IsWindowOwnedBy(evidence)) return GameCloseResult.WindowUnavailable;
+        ResumePausedGame(launchId);
         if (!PostMessage(evidence.WindowHandle, 0x0010, 0, 0)) return GameCloseResult.AccessDenied;
         var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(5);
         while (DateTimeOffset.UtcNow < deadline)
@@ -612,6 +628,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         public string ProfileId { get; } = profileId;
         public long GameId { get; } = game.Id;
         public long CopyId { get; } = copy.Id;
+        public string Store { get; } = copy.Store;
         public string GameTitle { get; } = game.Title;
         public long RequestedAtUtcTicks { get; } = requestedAtUtc.UtcDateTime.Ticks;
         private long _expiresAtTicks = expiresAtUtc.UtcDateTime.Ticks;
@@ -678,7 +695,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             {
                 await tree.ObserveAsync(async seconds =>
                 {
-                    await store.CheckpointSessionAsync(sessionId, seconds, cancellationToken);
+                    await store.CheckpointSessionAsync(sessionId, ActivePlaySeconds(reservation.Id, seconds), cancellationToken);
                     SessionChanged?.Invoke();
                 }, cancellationToken, processObserved: evidence =>
                 {
@@ -713,13 +730,14 @@ public sealed partial class GameLaunchService(LibraryStore store)
             }
             finally
             {
-                await store.FinishSessionAsync(sessionId, tree.ElapsedSeconds, state, CancellationToken.None);
+                var played = ActivePlaySeconds(reservation.Id, tree.ElapsedSeconds);
+                await store.FinishSessionAsync(sessionId, played, state, CancellationToken.None);
                 Publish(reservation, state == "Finished" ? GameLaunchState.Ended : GameLaunchState.Interrupted,
                     state == "Finished" ? LocalizationService.TranslateKey("GameLaunchEnded")
                         : LocalizationService.TranslateKey("GameLaunchInterrupted"),
                     latestEvidence);
                 SessionChanged?.Invoke();
-                if (state == "Finished") await RaiseSessionCompletedAsync(reservation, tree.ElapsedSeconds, persisted: true);
+                if (state == "Finished") await RaiseSessionCompletedAsync(reservation, played, persisted: true);
             }
         }
     }
@@ -740,7 +758,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             {
                 await tree.ObserveAsync(async seconds =>
                 {
-                    if (sessionId != 0) await store.CheckpointSessionAsync(sessionId, seconds, cancellationToken);
+                    if (sessionId != 0) await store.CheckpointSessionAsync(sessionId, ActivePlaySeconds(reservation.Id, seconds), cancellationToken);
                     SessionChanged?.Invoke();
                 }, cancellationToken, async () =>
                 {
@@ -782,13 +800,14 @@ public sealed partial class GameLaunchService(LibraryStore store)
             {
                 if (sessionId != 0)
                 {
-                    await store.FinishSessionAsync(sessionId, tree.ElapsedSeconds, state, CancellationToken.None);
+                    var played = ActivePlaySeconds(reservation.Id, tree.ElapsedSeconds);
+                    await store.FinishSessionAsync(sessionId, played, state, CancellationToken.None);
                     Publish(reservation, state == "Finished" ? GameLaunchState.Ended : GameLaunchState.Interrupted,
                         state == "Finished" ? LocalizationService.TranslateKey("GameLaunchEnded")
                             : LocalizationService.TranslateKey("GameLaunchInterrupted"),
                         latestEvidence);
                     SessionChanged?.Invoke();
-                    if (state == "Finished") await RaiseSessionCompletedAsync(reservation, tree.ElapsedSeconds, persisted: true);
+                    if (state == "Finished") await RaiseSessionCompletedAsync(reservation, played, persisted: true);
                 }
                 else if (!observedGame)
                     Publish(reservation, GameLaunchState.TimedOut,

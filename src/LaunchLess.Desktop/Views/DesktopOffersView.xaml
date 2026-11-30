@@ -44,9 +44,9 @@
                   <ComboBox x:Name="OfferStoreSelector" Width="128" Height="36" Style="{StaticResource OffersFilterComboBox}" Margin="0,0,5,0"
                             ItemsSource="{Binding OfferStoreFilters}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedOfferStoreOption, Mode=TwoWay}"
                             AutomationProperties.Name="{loc:Loc Key=T_b0ff257f09c40e9ca7d1}" ToolTip="{loc:Loc Key=T_b0ff257f09c40e9ca7d1}" />
-                  <ComboBox Width="100" Height="36" Style="{StaticResource OffersFilterComboBox}" ItemsSource="{Binding OfferCountries}" DisplayMemberPath="Name"
+                  <ComboBox x:Name="OfferCurrencySelector" Width="144" Height="36" Style="{StaticResource OffersFilterComboBox}" ItemsSource="{Binding OfferCountries}" DisplayMemberPath="Label"
                             SelectedValuePath="Code" SelectedValue="{Binding SelectedOfferCountry}"
-                            AutomationProperties.Name="{loc:Loc Key=T_e12068a3d88d7242692f}" ToolTip="{loc:Loc Key=T_e12068a3d88d7242692f}" />
+                            AutomationProperties.Name="{loc:Loc Key=OfferCurrencyTitle}" ToolTip="{loc:Loc Key=OfferCurrencyHelp}" />
                 </StackPanel>
                 <TextBox x:Name="OfferSearchInput" Grid.Column="1" Text="{Binding OfferSearchText, UpdateSourceTrigger=PropertyChanged}"
                          Tag="{loc:Loc Key=T_2eba5d000b108c359aac}" Style="{StaticResource OffersSearchField}"

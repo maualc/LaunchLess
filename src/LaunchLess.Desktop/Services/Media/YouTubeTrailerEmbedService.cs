@@ -34,7 +34,7 @@ public sealed class YouTubeTrailerEmbedService : IDisposable
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
-        _apiKeys = new YouTubeApiKeyStore(dataDirectory);
+        _apiKeys = new YouTubeApiKeyStore(Infrastructure.AppDataPaths.MachineRuntimeFor(dataDirectory));
         _http = httpClient ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
         _ownsHttp = httpClient is null;
         if (_ownsHttp) _http.Timeout = Timeout.InfiniteTimeSpan;
