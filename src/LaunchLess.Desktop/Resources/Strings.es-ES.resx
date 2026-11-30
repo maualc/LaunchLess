@@ -5664,17 +5664,17 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="OfferCurrencyNameCOP" xml:space="preserve"><value>Peso colombiano</value></data>
   <data name="OfferCurrencyNameCHF" xml:space="preserve"><value>Franco suizo</value></data>
   <data name="OfferCurrencyNameNZD" xml:space="preserve"><value>Dólar neozelandés</value></data>
-  <data name="EpicWikiSource" xml:space="preserve"><value>Fuente: PCGamingWiki</value></data>
-  <data name="EpicWikiUltrawide" xml:space="preserve"><value>Ultrapanorámico</value></data>
-  <data name="EpicWiki4K" xml:space="preserve"><value>4K Ultra HD</value></data>
-  <data name="EpicWikiHdr" xml:space="preserve"><value>HDR</value></data>
-  <data name="EpicWikiAudio" xml:space="preserve"><value>Audio</value></data>
-  <data name="EpicWikiSubtitles" xml:space="preserve"><value>Subtítulos</value></data>
-  <data name="EpicWikiSaves" xml:space="preserve"><value>Rutas de guardado</value></data>
-  <data name="EpicWikiNative" xml:space="preserve"><value>Compatible de forma nativa</value></data>
-  <data name="EpicWikiUnavailable" xml:space="preserve"><value>Sin soporte nativo</value></data>
-  <data name="EpicWikiLimited" xml:space="preserve"><value>Soporte limitado</value></data>
-  <data name="EpicWikiWorkaround" xml:space="preserve"><value>Requiere un ajuste o mod</value></data>
+  <data name="PcGamingWikiSource" xml:space="preserve"><value>Fuente: PCGamingWiki</value></data>
+  <data name="PcGamingWikiUltrawide" xml:space="preserve"><value>Ultrapanorámico</value></data>
+  <data name="PcGamingWiki4K" xml:space="preserve"><value>4K Ultra HD</value></data>
+  <data name="PcGamingWikiHdr" xml:space="preserve"><value>HDR</value></data>
+  <data name="PcGamingWikiAudio" xml:space="preserve"><value>Audio</value></data>
+  <data name="PcGamingWikiSubtitles" xml:space="preserve"><value>Subtítulos</value></data>
+  <data name="PcGamingWikiSaves" xml:space="preserve"><value>Rutas de guardado</value></data>
+  <data name="PcGamingWikiNative" xml:space="preserve"><value>Compatible de forma nativa</value></data>
+  <data name="PcGamingWikiUnavailable" xml:space="preserve"><value>Sin soporte nativo</value></data>
+  <data name="PcGamingWikiLimited" xml:space="preserve"><value>Soporte limitado</value></data>
+  <data name="PcGamingWikiWorkaround" xml:space="preserve"><value>Requiere un ajuste o mod</value></data>
   <data name="DiscordPresenceEnable" xml:space="preserve"><value>Mostrar mi juego en Discord</value></data>
   <data name="DiscordPresenceHelp" xml:space="preserve"><value>Comparte el juego que inicies y el tiempo de partida a través de Discord para escritorio.</value></data>
   <data name="DiscordPresenceOff" xml:space="preserve"><value>La presencia en Discord está desactivada.</value></data>

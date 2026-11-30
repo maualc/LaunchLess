@@ -38,7 +38,7 @@ internal static partial class Program
             INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES
                 (1,'Fixture Zeta','Windows','','2026-01-01'),(2,'Fixture Alpha','Windows','','2026-01-01');
             INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget,SourceTitle) VALUES
-                (1,1,'Steam','fixture-zeta','','Fixture Zeta'),(2,2,'Epic','fixture-alpha','','Fixture™ Alpha'),
+                (1,1,'Equipo','fixture-zeta','','fixture-zeta.exe'),(2,2,'Epic','fixture-alpha','','Fixture™ Alpha'),
                 (3,2,'Steam','fixture-alpha-steam','','Fixture Alpha');
             INSERT INTO GameMetadata(GameId,Revision,UpdatedAtUtc) VALUES(2,1,'2026-01-01');
             INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ObservedAtUtc,IsManualOverride) VALUES
@@ -67,13 +67,13 @@ internal static partial class Program
             Check(vm.IsLibraryListView && !vm.IsLibraryGridView, "The list view remains selectable from the cover grid.");
             vm.IsLibraryGridView = true;
             Check(vm.IsLibraryGridView && !vm.IsLibraryListView, "The cover grid remains selectable from the list.");
-            await CheckEpicWikiDetailsAsync(window, vm);
+            await CheckPcGamingWikiDetailsAsync(window, vm);
             await CheckConnectionFriendCountAsync(library, vm);
         }
         finally { await window.CloseForProfileSwitchAsync(); }
     }
 
-    private static async Task CheckEpicWikiDetailsAsync(MainWindow window, MainViewModel vm)
+    private static async Task CheckPcGamingWikiDetailsAsync(MainWindow window, MainViewModel vm)
     {
         const string markup = """
             <table id="infobox-game"><tbody>
@@ -92,6 +92,8 @@ internal static partial class Program
               <tr><th>Windows</th><td><span class="template-infotable-monospace">Generic\</span></td></tr>
               <tr><th>Steam</th><td><span class="template-infotable-monospace">Steam\</span></td></tr>
               <tr><th>Epic Games Store</th><td><span class="template-infotable-monospace">%LOCALAPPDATA%\Fixture\Epic\</span></td></tr>
+              <tr><th>GOG Galaxy</th><td><span class="template-infotable-monospace">GOG\</span></td></tr>
+              <tr><th>Ubisoft Connect</th><td><span class="template-infotable-monospace">Ubisoft\</span></td></tr>
             </table></div>
             <table id="table-settings-video">
               <tr><th>Ultra-widescreen</th><td class="table-settings-video-body-rating"><div class="tickcross-hackable"></div></td></tr>
@@ -109,18 +111,28 @@ internal static partial class Program
             && details.Fields[GameMetadataField.Developers] == "Wiki Studio"
             && details.Fields[GameMetadataField.ReleaseDate] == "2025-05-01",
             "The Wiki reads an actual game infobox and returns metadata with a canonical source.");
-        Check(details.Technical.Any(detail => detail is { LabelKey: "EpicWikiAudio", Value: "English" })
-            && details.Technical.Any(detail => detail is { LabelKey: "EpicWikiSubtitles", Value: "Spanish" })
-            && details.Technical.Any(detail => detail is { LabelKey: "EpicWikiUltrawide", Value: "EpicWikiWorkaround" })
-            && !details.Technical.Any(detail => detail.LabelKey == "EpicWikiHdr")
-            && details.Technical.Single(detail => detail.LabelKey == "EpicWikiSaves").Value == @"%LOCALAPPDATA%\Fixture\Epic\",
-            "The Wiki distinguishes audio and subtitle support, omits unknown video states and prefers Epic save paths.");
+        Check(details.Technical.Any(detail => detail is { LabelKey: "PcGamingWikiAudio", Value: "English" })
+            && details.Technical.Any(detail => detail is { LabelKey: "PcGamingWikiSubtitles", Value: "Spanish" })
+            && details.Technical.Any(detail => detail is { LabelKey: "PcGamingWikiUltrawide", Value: "PcGamingWikiWorkaround" })
+            && !details.Technical.Any(detail => detail.LabelKey == "PcGamingWikiHdr"),
+            "The Wiki distinguishes audio and subtitle support and omits unknown video states.");
+        Check(details.GetSavePaths("Epic") == @"%LOCALAPPDATA%\Fixture\Epic\" && details.GetSavePaths("Steam") == @"Steam\"
+            && details.GetSavePaths("GOG") == @"GOG\" && details.GetSavePaths("Ubisoft") == @"Ubisoft\"
+            && details.GetSavePaths("Equipo") == @"Generic\" && details.GetSavePaths("Amazon") == @"Generic\",
+            "The Wiki prefers the selected store's save paths and falls back to Windows for local and unlisted stores.");
 
         var pending = new TaskCompletionSource<PcGamingWikiService.Details?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var localDetails = PcGamingWikiService.ParseDetails("Fixture Zeta", markup)!;
         var lookups = 0;
+        var localLookups = 0;
         CancellationToken firstToken = default;
-        window.EpicWikiLookup = (title, token) =>
+        window.PcGamingWikiLookup = (title, token) =>
         {
+            if (title == "Fixture Zeta")
+            {
+                localLookups++;
+                return Task.FromResult<PcGamingWikiService.Details?>(localDetails);
+            }
             if (title != "Fixture Alpha") throw new InvalidOperationException("Unexpected title sent to the Wiki.");
             if (++lookups != 1) return Task.FromResult<PcGamingWikiService.Details?>(details);
             firstToken = token;
@@ -130,6 +142,7 @@ internal static partial class Program
         vm.SearchText = "";
         await WaitUntilAsync(() => Task.FromResult(vm.Games.Count == 2), TimeSpan.FromSeconds(8));
         var game = vm.Games.Single(game => game.Id == 2);
+        var localGame = vm.Games.Single(game => game.Id == 1);
         vm.SelectLibraryGameCommand.Execute(game);
         var epic = game.Copies.Single(copy => copy.Store == "Epic");
         var steam = game.Copies.Single(copy => copy.Store == "Steam");
@@ -141,13 +154,18 @@ internal static partial class Program
         Check(lookups == 1, "Expanding details retrieves the Wiki data for the original Epic title.");
 
         vm.SelectedGameCopy = steam;
-        Check(firstToken.IsCancellationRequested, "Changing away from Epic cancels the lookup.");
+        Check(!firstToken.IsCancellationRequested && lookups == 1, "Copies with the same title share a pending Wiki lookup.");
+        vm.SelectLibraryGameCommand.Execute(localGame);
+        Check(firstToken.IsCancellationRequested && localLookups == 1 && vm.DesktopWikiArticle == localDetails.Article
+            && vm.DesktopWikiTechnicalDetails.Any(detail => detail.Value == @"Generic\"),
+            "Selecting a local game cancels the previous title and loads the Wiki using its library name and Windows save path.");
         pending.SetResult(details);
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Loaded);
-        Check(vm.DesktopWikiArticle is null && vm.DesktopWikiTechnicalDetails.Count == 0,
-            "A late Wiki response cannot update the Steam copy.");
+        Check(vm.DesktopWikiArticle == localDetails.Article, "A late Wiki response cannot update the local game's details.");
 
+        vm.SelectLibraryGameCommand.Execute(game);
         vm.SelectedGameCopy = epic;
+        await WaitUntilAsync(() => Task.FromResult(vm.SelectedGameMetadata.GetValue(GameMetadataField.Developers) == "Saved Studio"), TimeSpan.FromSeconds(8));
         Check(vm.DesktopWikiArticle == details.Article && vm.SelectedMetadataGenres.Contains("Racing", StringComparison.Ordinal)
             && vm.SelectedMetadataCompanies.Contains("Saved Studio", StringComparison.Ordinal)
             && !vm.SelectedMetadataCompanies.Contains("Wiki Studio", StringComparison.Ordinal)
@@ -160,6 +178,12 @@ internal static partial class Program
             && visibleDetails.SelectMany(block => block.Inlines.OfType<System.Windows.Documents.Hyperlink>())
                 .Any(link => link.NavigateUri == details.Article),
             "The expander renders the extracted path and the article attribution.");
+        vm.SelectedGameCopy = steam;
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Loaded);
+        var steamDetails = Descendants(expander).OfType<TextBlock>().Where(block => block.IsVisible).ToArray();
+        Check(lookups == 2 && steamDetails.Any(block => block.Text == @"Steam\")
+            && !steamDetails.Any(block => block.Text == @"%LOCALAPPDATA%\Fixture\Epic\"),
+            "Changing copies refreshes the displayed save path without reloading the Wiki article.");
         expander.IsExpanded = false;
         Check(!vm.HasDesktopWikiArticle, "Collapsing the details hides Wiki data.");
         expander.IsExpanded = true;

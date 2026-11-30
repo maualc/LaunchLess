@@ -201,6 +201,9 @@ internal static partial class Program
                 window.UpdateLayout();
 
                 Check(vm.ActiveProfileName == "Alvaro", "Profile tab binds the active profile display name");
+                var headerAvatar = (Grid)window.FindName("DesktopProfileIcon");
+                Check(headerAvatar.Children.OfType<Image>().Any() && VisualTreeHelper.GetClip(headerAvatar) is null,
+                    "The desktop header shows the full avatar inside the profile button.");
                 var avatarHost = (Grid)window.FindName("ProfileHeroAvatarHost");
                 Check(avatarHost is not null && avatarHost.Children.Count > 0, "Profile hero renders the profile avatar");
                 var heroCard = (Border)window.FindName("ProfileHeroCard");

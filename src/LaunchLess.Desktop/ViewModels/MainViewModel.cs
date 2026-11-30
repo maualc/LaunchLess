@@ -449,6 +449,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _selectedCopy = value;
             _selectedHeroArtworkCandidateIndex = 0;
             OnPropertyChanged();
+            NotifyDesktopWikiDetailsChanged();
             OnPropertyChanged(nameof(SelectedCopyStatus));
             OnPropertyChanged(nameof(SelectedGamePlaytimeLabel));
             OnPropertyChanged(nameof(SelectedGameLastPlayedLabel));

@@ -10,7 +10,7 @@ public sealed partial class MainViewModel
     private GameMetadataSnapshot _selectedGameMetadata = GameMetadataSnapshot.Empty(0);
     private uint? _selectedGameSteamAppId;
     private string _selectedMetadataLoadError = string.Empty;
-    private PcGamingWikiService.Details? _epicWikiDetails;
+    private PcGamingWikiService.Details? _pcGamingWikiDetails;
 
     public GameMetadataSnapshot SelectedGameMetadata
     {
@@ -46,7 +46,7 @@ public sealed partial class MainViewModel
     {
         get
         {
-            var value = EpicWikiFallback(GameMetadataField.ReleaseDate) ?? SelectedGameMetadata.GetValue(GameMetadataField.ReleaseDate);
+            var value = PcGamingWikiFallback(GameMetadataField.ReleaseDate) ?? SelectedGameMetadata.GetValue(GameMetadataField.ReleaseDate);
             return DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                 ? date.ToString("d MMM yyyy", CultureInfo.CurrentCulture) : LocalizationService.Translate("Fecha sin indicar");
         }
@@ -70,7 +70,7 @@ public sealed partial class MainViewModel
         get
         {
             var personal = SelectedGameMetadata.GetValue(GameMetadataField.UserRating);
-            var wikiRating = EpicWikiFallback(GameMetadataField.ProviderRating);
+            var wikiRating = PcGamingWikiFallback(GameMetadataField.ProviderRating);
             var provider = wikiRating ?? SelectedGameMetadata.GetValue(GameMetadataField.ProviderRating);
             var values = new List<string>();
             if (!string.IsNullOrWhiteSpace(personal)) values.Add(LocalizationService.Translate("Tu valoración") + ": " + MetadataValueCodec.ToDisplay(GameMetadataField.UserRating, personal) + " / 10");
@@ -86,19 +86,32 @@ public sealed partial class MainViewModel
         }
     }
 
-    public IReadOnlyList<KeyValuePair<string, string>> DesktopWikiTechnicalDetails =>
-        _epicWikiDetails?.Technical.Select(detail => detail.ToDisplay()).ToArray() ?? [];
+    public IReadOnlyList<KeyValuePair<string, string>> DesktopWikiTechnicalDetails
+    {
+        get
+        {
+            if (_pcGamingWikiDetails is not { } details) return [];
+            var technical = details.Technical.Select(detail => detail.ToDisplay()).ToList();
+            if (DesktopWikiSavePaths is { } paths)
+                technical.Add(new(LocalizationService.TranslateKey("PcGamingWikiSaves"), paths));
+            return technical;
+        }
+    }
 
-    public Uri? DesktopWikiArticle => _epicWikiDetails is { } details
-        && (details.Technical.Count > 0 || details.Fields.Keys.Any(key => EpicWikiFallback(key) is not null))
+    private string? DesktopWikiSavePaths => _pcGamingWikiDetails?.GetSavePaths(
+        SelectedGameCopy is { IsRetired: false } copy && copy.GameId == SelectedGame?.Id ? copy.Store : null);
+
+    public Uri? DesktopWikiArticle => _pcGamingWikiDetails is { } details
+        && (details.Technical.Count > 0 || DesktopWikiSavePaths is not null
+            || details.Fields.Keys.Any(key => PcGamingWikiFallback(key) is not null))
         ? details.Article : null;
 
     public bool HasDesktopWikiArticle => DesktopWikiArticle is not null;
 
-    internal void SetEpicWikiDetails(PcGamingWikiService.Details? details)
+    internal void SetPcGamingWikiDetails(PcGamingWikiService.Details? details)
     {
-        if (ReferenceEquals(_epicWikiDetails, details)) return;
-        _epicWikiDetails = details;
+        if (ReferenceEquals(_pcGamingWikiDetails, details)) return;
+        _pcGamingWikiDetails = details;
         NotifyDesktopGameDetailsChanged();
     }
 
@@ -108,19 +121,24 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(SelectedMetadataRelease));
         OnPropertyChanged(nameof(SelectedMetadataCompanies));
         OnPropertyChanged(nameof(SelectedMetadataRatings));
+        NotifyDesktopWikiDetailsChanged();
+    }
+
+    private void NotifyDesktopWikiDetailsChanged()
+    {
         OnPropertyChanged(nameof(DesktopWikiTechnicalDetails));
         OnPropertyChanged(nameof(DesktopWikiArticle));
         OnPropertyChanged(nameof(HasDesktopWikiArticle));
     }
 
-    private string? EpicWikiFallback(GameMetadataField field) =>
-        _epicWikiDetails is { } details && details.Fields.TryGetValue(field, out var value)
+    private string? PcGamingWikiFallback(GameMetadataField field) =>
+        _pcGamingWikiDetails is { } details && details.Fields.TryGetValue(field, out var value)
         && (!SelectedGameMetadata.Fields.TryGetValue(field, out var saved)
             || (!saved.IsManualOverride && string.IsNullOrWhiteSpace(saved.Value)))
         ? value : null;
 
     private string DesktopMetadataDisplay(GameMetadataField field) =>
-        MetadataValueCodec.ToDisplay(field, EpicWikiFallback(field) ?? SelectedGameMetadata.GetValue(field));
+        MetadataValueCodec.ToDisplay(field, PcGamingWikiFallback(field) ?? SelectedGameMetadata.GetValue(field));
 
     public string SelectedMetadataLoadError => _selectedMetadataLoadError;
 

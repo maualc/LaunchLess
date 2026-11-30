@@ -17,19 +17,31 @@ internal static class PcGamingWikiService
         DefaultRequestHeaders = { UserAgent = { new("LaunchLess", "1.0"), new("(+https://github.com/maualc/LaunchLess)") } }
     };
 
-    internal sealed record Details(Uri Article, IReadOnlyDictionary<GameMetadataField, string> Fields, IReadOnlyList<Detail> Technical);
+    internal sealed record Details(Uri Article, IReadOnlyDictionary<GameMetadataField, string> Fields,
+        IReadOnlyList<Detail> Technical, IReadOnlyDictionary<string, string> SavePaths)
+    {
+        internal string? GetSavePaths(string? store) =>
+            store is not null && SavePaths.TryGetValue(GetSavePathStore(store), out var paths)
+                ? paths : SavePaths.GetValueOrDefault("Windows");
+    }
     internal sealed record Detail(string LabelKey, string Value, bool TranslateValue = false)
     {
         internal KeyValuePair<string, string> ToDisplay() => new(LocalizationService.TranslateKey(LabelKey),
             TranslateValue ? LocalizationService.TranslateKey(Value) : Value);
     }
 
-    internal static string? GetEpicTitle(Game? game, GameCopy? copy)
+    internal static string? GetLookupTitle(Game? game, GameCopy? copy)
     {
-        if (game is null || copy is not { Store: "Epic", IsRetired: false } || copy.GameId != game.Id) return null;
-        var title = string.IsNullOrWhiteSpace(copy.SourceTitle) ? game.Title : copy.SourceTitle;
-        title = Regex.Replace(title.Replace("™", "").Replace("®", "").Replace("©", ""), @"\s+", " ").Trim();
-        return title.Length is > 0 and <= 240 ? title : null;
+        if (game is null || copy is not null && copy.GameId != game.Id) return null;
+        var sourceTitle = copy is { Store: not ("Equipo" or "Emulador"), IsRetired: false }
+            ? NormalizeTitle(copy.SourceTitle) : null;
+        return sourceTitle ?? NormalizeTitle(game.Title);
+    }
+
+    private static string? NormalizeTitle(string title)
+    {
+        var normalized = Regex.Replace(title.Replace("™", "").Replace("®", "").Replace("©", ""), @"\s+", " ").Trim();
+        return normalized.Length is > 0 and <= 240 ? normalized : null;
     }
 
     internal static async Task<Details?> GetDetailsAsync(string title, CancellationToken ct)
@@ -93,13 +105,13 @@ internal static class PcGamingWikiService
         var technical = new List<Detail>();
         AddVideo(technical, document.GetElementbyId("table-settings-video"));
         var languages = document.GetElementbyId("table-l10n");
-        AddDetail(technical, "EpicWikiAudio", ReadLanguages(languages, "audio"));
-        AddDetail(technical, "EpicWikiSubtitles", ReadLanguages(languages, "sub"));
-        AddDetail(technical, "EpicWikiSaves", ReadSavePaths(document.GetElementbyId("Save_game_data_location")));
+        AddDetail(technical, "PcGamingWikiAudio", ReadLanguages(languages, "audio"));
+        AddDetail(technical, "PcGamingWikiSubtitles", ReadLanguages(languages, "sub"));
+        var savePaths = ReadSavePaths(document.GetElementbyId("Save_game_data_location"));
 
-        if (fields.Count == 0 && technical.Count == 0) return null;
+        if (fields.Count == 0 && technical.Count == 0 && savePaths.Count == 0) return null;
         var article = new Uri(Site, "wiki/" + Uri.EscapeDataString(title.Replace(' ', '_')));
-        return new(article, fields, technical);
+        return new(article, fields, technical, savePaths);
     }
 
     private static Dictionary<GameMetadataField, string> ReadInfobox(HtmlNode infobox)
@@ -141,19 +153,19 @@ internal static class PcGamingWikiService
         {
             var label = ReadText(row.Element("th")) switch
             {
-                "Ultra-widescreen" => "EpicWikiUltrawide",
-                "4K Ultra HD" => "EpicWiki4K",
-                "High dynamic range display (HDR)" => "EpicWikiHdr",
+                "Ultra-widescreen" => "PcGamingWikiUltrawide",
+                "4K Ultra HD" => "PcGamingWiki4K",
+                "High dynamic range display (HDR)" => "PcGamingWikiHdr",
                 _ => null
             };
             if (label is null) continue;
             var cell = row.ChildNodes.FirstOrDefault(node => node.HasClass("table-settings-video-body-rating"));
             var status = SupportState(cell) switch
             {
-                "true" or "always-on" => "EpicWikiNative",
-                "false" => "EpicWikiUnavailable",
-                "limited" => "EpicWikiLimited",
-                "hackable" => "EpicWikiWorkaround",
+                "true" or "always-on" => "PcGamingWikiNative",
+                "false" => "PcGamingWikiUnavailable",
+                "limited" => "PcGamingWikiLimited",
+                "hackable" => "PcGamingWikiWorkaround",
                 _ => null
             };
             if (status is not null) details.Add(new(label, status, TranslateValue: true));
@@ -164,7 +176,7 @@ internal static class PcGamingWikiService
         Rows(table).Where(row => SupportState(row.ChildNodes.FirstOrDefault(node => node.HasClass("table-l10n-body-rating-" + mode)))
             is "true" or "always-on").Select(row => ReadText(row.Element("th")));
 
-    private static IEnumerable<string> ReadSavePaths(HtmlNode? heading)
+    private static IReadOnlyDictionary<string, string> ReadSavePaths(HtmlNode? heading)
     {
         // Configuration and save locations share the same table ID. Restrict the lookup to the save section.
         var section = heading?.AncestorsAndSelf().FirstOrDefault(node => node.Name is "h2" or "h3" or "h4");
@@ -174,14 +186,30 @@ internal static class PcGamingWikiService
             if (node.Name is "h2" or "h3" or "h4" || node.HasClass("mw-heading")) break;
             var table = node.DescendantsAndSelf("table").FirstOrDefault(table => table.Id == "table-gamedata");
             if (table is null) continue;
-            var rows = Rows(table);
-            var epicRows = rows.Where(row => ReadText(row.Element("th")) is "Epic Games Store" or "Epic Games Launcher").ToArray();
-            return (epicRows.Length > 0 ? epicRows : rows.Where(row => ReadText(row.Element("th")) == "Windows"))
-                .SelectMany(row => row.Descendants("span").Where(span => span.HasClass("template-infotable-monospace")))
-                .Select(ReadText);
+            return Rows(table)
+                .Select(row => (Store: GetSavePathStore(ReadText(row.Element("th"))),
+                    Paths: row.Descendants("span").Where(span => span.HasClass("template-infotable-monospace"))))
+                .SelectMany(row => row.Paths.Select(span => (row.Store, Path: ReadText(span))))
+                .Where(entry => entry.Store.Length > 0 && entry.Path.Length > 0)
+                .GroupBy(entry => entry.Store, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => string.Join("\n", group.Select(entry => entry.Path).Distinct()),
+                    StringComparer.OrdinalIgnoreCase);
         }
-        return [];
+        return new Dictionary<string, string>();
     }
+
+    private static string GetSavePathStore(string label) => label switch
+    {
+        "Epic Games" or "Epic Games Store" or "Epic Games Launcher" => "Epic",
+        "GOG.com" or "GOG Galaxy" => "GOG",
+        "Amazon Games" or "Amazon Games App" => "Amazon",
+        "EA app" or "Origin" => "EA",
+        "Ubisoft Connect" or "Uplay" => "Ubisoft",
+        "Battle.net" or "Blizzard Battle.net" => "BattleNet",
+        "Rockstar Games Launcher" or "Rockstar Games Social Club" => "Rockstar",
+        "Microsoft Store" or "Xbox app" or "PC Game Pass" => "Xbox",
+        _ => label
+    };
 
     private static IEnumerable<HtmlNode> Rows(HtmlNode? table) => table?.Descendants("tr") ?? [];
 
@@ -195,6 +223,6 @@ internal static class PcGamingWikiService
     private static void AddDetail(List<Detail> details, string label, IEnumerable<string> values)
     {
         var items = values.Where(value => value.Length > 0).Distinct().ToArray();
-        if (items.Length > 0) details.Add(new(label, string.Join(label == "EpicWikiSaves" ? "\n" : ", ", items)));
+        if (items.Length > 0) details.Add(new(label, string.Join(", ", items)));
     }
 }

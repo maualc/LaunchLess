@@ -67,7 +67,7 @@
               </Grid>
             </Button>
             <Button x:Name="DesktopProfileButton" Style="{StaticResource NavProfile}" Command="{Binding NavigateCommand}" CommandParameter="1"
-                    Width="42" Height="42" Padding="10" Margin="0,0,6,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    Width="42" Height="42" Padding="8" Margin="0,0,6,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                     ToolTip="{loc:Loc Key=T_03663ee1c485a0ce5e75}" AutomationProperties.Name="{loc:Loc Key=T_03663ee1c485a0ce5e75}">
               <Grid x:Name="DesktopProfileIcon" Width="23" Height="23"><Path Data="{x:Static converters:ControllerIcons.ProfileGeometry}" Width="21" Height="21" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Grid>
             </Button>
@@ -1014,7 +1014,7 @@
                             <TextBlock Margin="0,12,0,0" FontSize="11" Foreground="{DynamicResource MutedBrush}"
                                        Visibility="{Binding DataContext.HasDesktopWikiArticle, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}">
                               <Hyperlink NavigateUri="{Binding DataContext.DesktopWikiArticle, RelativeSource={RelativeSource AncestorType=Window}}"
-                                         RequestNavigate="EpicWikiSource_RequestNavigate" Foreground="{DynamicResource MutedBrush}"><Run Text="{loc:Loc Key=EpicWikiSource}" /></Hyperlink>
+                                         RequestNavigate="PcGamingWikiSource_RequestNavigate" Foreground="{DynamicResource MutedBrush}"><Run Text="{loc:Loc Key=PcGamingWikiSource}" /></Hyperlink>
                             </TextBlock>
                           </StackPanel>
                         </Expander>
