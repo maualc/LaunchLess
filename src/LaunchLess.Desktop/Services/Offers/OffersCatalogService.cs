@@ -10,7 +10,8 @@ public sealed class OffersCatalogService : IDisposable
     private static readonly TimeSpan ResumeWindow = TimeSpan.FromDays(7);
     private readonly OffersCacheStore _cache;
     private readonly IsThereAnyDealCredentialStore _credentials;
-    private readonly SourceRegistration[] _sources;
+    private readonly SourceRegistration[] _builtInSources;
+    private volatile SourceRegistration[] _sources;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private bool _disposed;
 
@@ -32,7 +33,7 @@ public sealed class OffersCatalogService : IDisposable
     {
         _cache = cache;
         _credentials = credentials;
-        _sources =
+        _builtInSources = _sources =
         [
             new(gamerPower, "Promociones", null, TimeSpan.Zero, AlwaysRefresh: true),
             new(isThereAnyDeal, "Descuentos", null, AutomaticCadence, AlwaysRefresh: true),
@@ -51,6 +52,15 @@ public sealed class OffersCatalogService : IDisposable
 
     public event Action<OfferFeedSnapshot>? FeedUpdated;
     public event Action<OfferRefreshProgress>? RefreshProgressChanged;
+
+    public void SetPluginProviders(IEnumerable<IGameOffersProvider> pluginProviders)
+    {
+        var extras = pluginProviders
+            .Where(p => p.Provider.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase))
+            .Select(p => new SourceRegistration(p, p.Provider, null, AutomaticCadence))
+            .ToArray();
+        _sources = extras.Length == 0 ? _builtInSources : [.. _builtInSources, .. extras];
+    }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -336,6 +346,7 @@ public sealed class OffersCatalogService : IDisposable
         "XboxGamePass" => $"xbox-gamepass:v1:{country}",
         "PlayStationStore" => $"playstation-store:v1:{country}",
         "SteamComingSoon" => $"steam-coming-soon:v2:{country}",
+        _ when provider.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase) => $"plugin:{provider.ToLowerInvariant()}:{country}",
         _ => throw new ArgumentOutOfRangeException(nameof(provider))
     };
 

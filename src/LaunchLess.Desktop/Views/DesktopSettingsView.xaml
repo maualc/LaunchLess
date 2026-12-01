@@ -85,6 +85,7 @@
                   <ListBoxItem Tag="gameOverlay" Content="{loc:Loc Key=GameOverlayTitle}" />
                   <ListBoxItem Tag="accessibility" Content="{loc:Loc Key=T_d3368cbffe23c98da887}" />
                   <ListBoxItem Tag="notifications" Content="{loc:Loc Key=T_788011833a5a0f22db90}" />
+                  <ListBoxItem Tag="plugins" Content="{loc:Loc Key=PluginsSettingsTitle}" />
                   <ListBoxItem Tag="speedtest" Content="{loc:Loc Key=SpeedTestSettingsTitle}" />
                 </ListBox>
               </DockPanel>
@@ -893,6 +894,37 @@
                       <CheckBox x:Name="NotifyDownloadsFailedToggle" Content="{loc:Loc Key=T_2ab52c322c1a4e182696}" Margin="0,12,0,0" Checked="NotificationToggle_Changed" Unchecked="NotificationToggle_Changed" />
                     </StackPanel>
                   </Border>
+                </StackPanel>
+                <StackPanel Tag="plugins" Visibility="Collapsed">
+                  <TextBlock Text="{loc:Loc Key=PluginsSettingsTitle}" FontSize="26" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=PluginsSettingsDescription}"
+                             Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,16" />
+                  <Border x:Name="PluginsSafeModeBanner" Visibility="Collapsed" Background="{DynamicResource RaisedBrush}"
+                          BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,14">
+                    <TextBlock Text="{loc:Loc Key=PluginsSafeModeBanner}"
+                               TextWrapping="Wrap" FontSize="12" />
+                  </Border>
+                  <WrapPanel Margin="0,0,0,12">
+                    <Button x:Name="InstallPluginPackageButton" Content="{loc:Loc Key=PluginsInstallPackage}" Style="{StaticResource PrimaryButton}"
+                            Padding="14,8" Margin="0,0,8,6" Click="InstallPluginPackage_Click" />
+                    <Button x:Name="InstallPluginFolderButton" Content="{loc:Loc Key=PluginsInstallFolder}" Style="{StaticResource SecondaryButton}"
+                            Padding="14,8" Margin="0,0,8,6" Click="InstallPluginFolder_Click" />
+                    <Button x:Name="OpenPluginsFolderButton" Content="{loc:Loc Key=PluginsOpenFolder}" Style="{StaticResource SecondaryButton}"
+                            Padding="14,8" Margin="0,0,8,6" Click="OpenPluginsFolder_Click" />
+                    <Button x:Name="ReloadPluginsButton" Content="{loc:Loc Key=PluginsReload}" Style="{StaticResource SecondaryButton}"
+                            Padding="14,8" Margin="0,0,0,6" Click="ReloadPlugins_Click" />
+                  </WrapPanel>
+                  <TextBlock x:Name="PluginsStatusText" Foreground="{DynamicResource TextBrush}"
+                             AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" />
+                  <Border x:Name="PluginsEmptyState" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                          BorderThickness="1" CornerRadius="9" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=PluginsEmptyTitle}" FontSize="15" FontWeight="SemiBold" />
+                      <TextBlock Text="{loc:Loc Key=PluginsEmptyDescription}"
+                                 Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    </StackPanel>
+                  </Border>
+                  <StackPanel x:Name="PluginsListPanel" />
                 </StackPanel>
                 <StackPanel Tag="speedtest" Visibility="Collapsed">
                   <TextBlock Text="{loc:Loc Key=SpeedTestSettingsTitle}" FontSize="26" FontWeight="SemiBold" />

@@ -39,7 +39,8 @@ public enum MetadataFieldSource
     Steam,
     Epic,
     Xbox,
-    Itch
+    Itch,
+    Plugin
 }
 
 public sealed record GameMetadataFieldValue(

@@ -66,6 +66,37 @@ public sealed partial class ControllerWindow
                 Dismiss();
                 ShowDetailUninstallOptions(game, installed);
             }));
+        if (_vm.Plugins is { } plugins)
+        {
+            var declActions = plugins.Manager.GetDeclarativeGameActions(game);
+            foreach (var action in declActions)
+            {
+                var captured = action;
+                panel.Children.Add(CreateConsoleActionButton(
+                    $"game-option-plugin-{captured.PluginId}-{captured.ActionId}",
+                    $"{captured.Label} ({captured.PluginName})",
+                    "Ajustes",
+                    () =>
+                    {
+                        Dismiss();
+                        _ = Safe(async () =>
+                        {
+                            var combined = new Services.Plugins.CombinedPluginGameAction(
+                                captured.PluginId, captured.PluginName, captured.ActionId, captured.Label,
+                                IsDeclarative: true, DeclarativeUri: captured.TargetUri);
+                            await plugins.ExecuteGameActionAsync(combined, game);
+                        });
+                    }));
+            }
+            if (plugins.HasCodeActionPlugins)
+            {
+                panel.Children.Add(CreateConsoleActionButton("game-option-plugin-actions", LocalizationService.TranslateKey("PluginsConsoleActionsTitle"), "Ajustes", () =>
+                {
+                    Dismiss();
+                    _ = Safe(() => ShowCodePluginGameActionsAsync(game, anchor));
+                }));
+            }
+        }
         panel.Children.Add(CreateConsoleActionButton("game-option-edit", "Edit on desktop", "Editar", () =>
         {
             Dismiss();
@@ -100,6 +131,42 @@ public sealed partial class ControllerWindow
                     }
                 });
             }));
+        }
+        ShowSelectorPopup(panel, anchor);
+    }
+
+    private async Task ShowCodePluginGameActionsAsync(Game game, FrameworkElement? anchor)
+    {
+        if (_vm.Plugins is null) return;
+        var all = await _vm.Plugins.GetGameActionsAsync(game);
+        var codeActions = all.Where(a => !a.IsDeclarative).ToArray();
+        if (codeActions.Length == 0)
+        {
+            _notice.Text = LocalizationService.TranslateKey("PluginsConsoleNoActions");
+            return;
+        }
+
+        var panel = new StackPanel();
+        var heading = Text(LocalizationService.TranslateKey("PluginsConsoleActionsTitle"), 28);
+        heading.Margin = new Thickness(4, 0, 0, 10);
+        panel.Children.Add(heading);
+        foreach (var action in codeActions)
+        {
+            var captured = action;
+            panel.Children.Add(CreateConsoleActionButton(
+                $"game-plugin-code-{captured.PluginId}-{captured.ActionId}",
+                $"{captured.Label} ({captured.PluginName})",
+                "Ajustes",
+                () =>
+                {
+                    Dismiss();
+                    _ = Safe(async () =>
+                    {
+                        var res = await _vm.Plugins.ExecuteGameActionAsync(captured, game);
+                        if (!string.IsNullOrWhiteSpace(res.Message))
+                            _notice.Text = LocalizationService.Translate(res.Message);
+                    });
+                }));
         }
         ShowSelectorPopup(panel, anchor);
     }

@@ -5867,4 +5867,72 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="T_442798953741a7547593" xml:space="preserve"><value>Vincular / cambiar en RetroAchievements…</value></data>
   <data name="T_35ecafdbc2fd0b936693" xml:space="preserve"><value>Desvincular RA</value></data>
   <data name="T_1c25a2c96966a2d4724d" xml:space="preserve"><value>Se ha abierto el cliente oficial de {0}.</value></data>
+  <data name="PluginsSettingsTitle" xml:space="preserve"><value>Plugins</value></data>
+  <data name="PluginsSettingsDescription" xml:space="preserve"><value>Gestiona plugins locales declarativos (temas, noticias, emulación, idiomas y acciones) y plugins .NET ejecutados en un proceso auxiliar aislado. Ningún plugin se activa sin tu aprobación.</value></data>
+  <data name="PluginsSafeModeBanner" xml:space="preserve"><value>Modo seguro de plugins activo: los plugins de código .NET se han omitido en este arranque tras un cierre inesperado o inicio con --no-plugins.</value></data>
+  <data name="PluginsInstallPackage" xml:space="preserve"><value>Instalar paquete (.llplugin)</value></data>
+  <data name="PluginsInstallFolder" xml:space="preserve"><value>Instalar carpeta</value></data>
+  <data name="PluginsOpenFolder" xml:space="preserve"><value>Abrir carpeta de plugins</value></data>
+  <data name="PluginsReload" xml:space="preserve"><value>Recargar</value></data>
+  <data name="PluginsEmptyTitle" xml:space="preserve"><value>No hay plugins instalados</value></data>
+  <data name="PluginsEmptyDescription" xml:space="preserve"><value>Instala un paquete .llplugin o una carpeta local con plugin.json para añadir temas, fuentes de noticias, sistemas de emulación, traducciones, acciones de juego o proveedores externos.</value></data>
+  <data name="PluginsStateActive" xml:space="preserve"><value>Activo</value></data>
+  <data name="PluginsStateDisabled" xml:space="preserve"><value>Desactivado</value></data>
+  <data name="PluginsStateNeedsApproval" xml:space="preserve"><value>Requiere aprobación</value></data>
+  <data name="PluginsStateIncompatible" xml:space="preserve"><value>Incompatible</value></data>
+  <data name="PluginsStateFaulted" xml:space="preserve"><value>Con errores</value></data>
+  <data name="PluginsStateQuarantined" xml:space="preserve"><value>En cuarentena</value></data>
+  <data name="PluginsKindDotNet" xml:space="preserve"><value>Código .NET</value></data>
+  <data name="PluginsKindDotNetLong" xml:space="preserve"><value>Código .NET (proceso auxiliar)</value></data>
+  <data name="PluginsKindDeclarative" xml:space="preserve"><value>Declarativo</value></data>
+  <data name="PluginsKindDeclarativeLong" xml:space="preserve"><value>Declarativo (sin código)</value></data>
+  <data name="PluginsActionDisable" xml:space="preserve"><value>Desactivar</value></data>
+  <data name="PluginsActionEnable" xml:space="preserve"><value>Activar</value></data>
+  <data name="PluginsActionReviewAndEnable" xml:space="preserve"><value>Revisar y activar</value></data>
+  <data name="PluginsActionSyncLibrary" xml:space="preserve"><value>Sincronizar biblioteca</value></data>
+  <data name="PluginsActionSettings" xml:space="preserve"><value>Ajustes</value></data>
+  <data name="PluginsActionPermissions" xml:space="preserve"><value>Permisos</value></data>
+  <data name="PluginsActionUninstall" xml:space="preserve"><value>Desinstalar</value></data>
+  <data name="PluginsStatusEnabled" xml:space="preserve"><value>Plugin '{0}' activado.</value></data>
+  <data name="PluginsStatusDisabled" xml:space="preserve"><value>Plugin '{0}' desactivado.</value></data>
+  <data name="PluginsStatusSyncing" xml:space="preserve"><value>Sincronizando biblioteca de '{0}'…</value></data>
+  <data name="PluginsStatusSynced" xml:space="preserve"><value>Biblioteca sincronizada ({0}): {1} nuevos, {2} actualizados.</value></data>
+  <data name="PluginsStatusSettingsSaved" xml:space="preserve"><value>Ajustes guardados para '{0}'.</value></data>
+  <data name="PluginsStatusUninstalled" xml:space="preserve"><value>Plugin '{0}' desinstalado.</value></data>
+  <data name="PluginsStatusInstalledPackage" xml:space="preserve"><value>Plugin '{0}' instalado. Revísalo y actívalo para usarlo.</value></data>
+  <data name="PluginsStatusInstalledFolder" xml:space="preserve"><value>Plugin '{0}' instalado desde carpeta. Revísalo y actívalo para usarlo.</value></data>
+  <data name="PluginsStatusReloaded" xml:space="preserve"><value>Catálogo de plugins actualizado ({0} instalados).</value></data>
+  <data name="PluginsUninstallTitle" xml:space="preserve"><value>Desinstalar plugin</value></data>
+  <data name="PluginsUninstallConfirm" xml:space="preserve"><value>¿Desinstalar '{0}'? Se eliminarán sus archivos, ajustes y secretos guardados. Tus juegos y partidas no se verán afectados.</value></data>
+  <data name="PluginsInstallPackageDialogTitle" xml:space="preserve"><value>Instalar paquete de plugin</value></data>
+  <data name="PluginsInstallPackageFilter" xml:space="preserve"><value>Paquetes de plugin LaunchLess (*.llplugin;*.zip)|*.llplugin;*.zip|Todos los archivos (*.*)|*.*</value></data>
+  <data name="PluginsInstallFolderDialogTitle" xml:space="preserve"><value>Seleccionar carpeta de plugin (con plugin.json)</value></data>
+  <data name="PluginsPermissionsInspectTitle" xml:space="preserve"><value>Permisos de {0}</value></data>
+  <data name="PluginsPermissionsApproveTitle" xml:space="preserve"><value>Aprobar plugin: {0}</value></data>
+  <data name="PluginsPermissionsDotNetWarning" xml:space="preserve"><value>Los plugins de código .NET se ejecutan en un proceso auxiliar separado de LaunchLess. Activa únicamente plugins procedentes de fuentes en las que confíes.</value></data>
+  <data name="PluginsPermissionsHeader" xml:space="preserve"><value>PERMISOS SOLICITADOS</value></data>
+  <data name="PluginsPermissionsApproveButton" xml:space="preserve"><value>Aprobar y activar</value></data>
+  <data name="PluginsSettingsDialogTitle" xml:space="preserve"><value>Ajustes · {0}</value></data>
+  <data name="PluginsSettingsBrowse" xml:space="preserve"><value>Examinar…</value></data>
+  <data name="PluginsSettingsRemoveSecret" xml:space="preserve"><value>Eliminar valor guardado</value></data>
+  <data name="PluginsSettingsSavedSecretHint" xml:space="preserve"><value>Ya hay un valor cifrado guardado. Déjalo vacío para conservarlo.</value></data>
+  <data name="PluginsPermDotNet" xml:space="preserve"><value>Ejecutar código .NET en el proceso auxiliar de plugins</value></data>
+  <data name="PluginsPermLibraryRead" xml:space="preserve"><value>Leer juegos y copias de tu biblioteca local</value></data>
+  <data name="PluginsPermLibraryMetadata" xml:space="preserve"><value>Leer tu biblioteca y proponer metadatos o portadas</value></data>
+  <data name="PluginsPermLibraryCopies" xml:space="preserve"><value>Leer tu biblioteca y proponer cambios de copias o metadatos</value></data>
+  <data name="PluginsPermLaunchObserve" xml:space="preserve"><value>Observar el inicio y cierre de tus sesiones de juego</value></data>
+  <data name="PluginsPermLaunchPre" xml:space="preserve"><value>Ejecutar acciones antes de iniciar un juego</value></data>
+  <data name="PluginsPermLaunchPost" xml:space="preserve"><value>Recibir el resumen al terminar una sesión de juego</value></data>
+  <data name="PluginsPermNetwork" xml:space="preserve"><value>Conectar por HTTPS a: {0}</value></data>
+  <data name="PluginsPermNotifications" xml:space="preserve"><value>Mostrar notificaciones dentro de LaunchLess</value></data>
+  <data name="PluginsPermSecrets" xml:space="preserve"><value>Guardar sus propias claves o tokens cifrados en este equipo</value></data>
+  <data name="PluginsPermExternalProcess" xml:space="preserve"><value>Abrir herramientas externas con tu confirmación</value></data>
+  <data name="PluginsPermNone" xml:space="preserve"><value>Sin permisos especiales (solo recursos declarativos locales)</value></data>
+  <data name="PluginsConsoleActionsTitle" xml:space="preserve"><value>Acciones de plugins</value></data>
+  <data name="PluginsConsoleNoActions" xml:space="preserve"><value>Ningún plugin devolvió acciones para este juego.</value></data>
+  <data name="PluginsActionConfirmRun" xml:space="preserve"><value>¿Ejecutar '{0}' del plugin '{1}' sobre '{2}'?</value></data>
+  <data name="PluginsActionRunVerb" xml:space="preserve"><value>Ejecutar</value></data>
+  <data name="MetadataProviderSelectorName" xml:space="preserve"><value>Proveedor de metadatos</value></data>
+  <data name="MetadataSearchingProvider" xml:space="preserve"><value>Buscando coincidencias en {0}…</value></data>
+  <data name="MetadataUpdatingAssociation" xml:space="preserve"><value>Actualizando la asociación aprobada…</value></data>
 </root>

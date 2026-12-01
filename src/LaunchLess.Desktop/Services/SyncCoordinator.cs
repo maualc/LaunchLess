@@ -52,7 +52,17 @@ public sealed class SyncCoordinator : IAsyncDisposable
     private string? _activeProvider;
     private int _syncWorkTotal, _syncWorkFinished;
     private int _failedJobs;
-    private static readonly string[] Providers = ["Steam", "Epic", "GOG", "Amazon", "BattleNet", "Xbox", "EA", "Ubisoft", "Rockstar", "Itch", "RetroAchievements"];
+    private static readonly string[] BuiltInProviders = ["Steam", "Epic", "GOG", "Amazon", "BattleNet", "Xbox", "EA", "Ubisoft", "Rockstar", "Itch", "RetroAchievements"];
+    private volatile string[] _providers = BuiltInProviders;
+
+    public void SetPluginProviders(IEnumerable<string> pluginProviderIds)
+    {
+        var extras = pluginProviderIds
+            .Where(id => id.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        _providers = extras.Length == 0 ? BuiltInProviders : [.. BuiltInProviders, .. extras];
+    }
 
     public SyncCoordinator(LibraryStore store, Func<string, bool> canSync,
         Func<string, CancellationToken, Task<int>> syncLibrary,
@@ -278,7 +288,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
         var librarySyncEnabled = force || !bool.TryParse(syncSetting ?? "true", out var enabled) || enabled;
         var offersSetting = await _store.GetPreferenceAsync("offers.autoRefresh", ct).ConfigureAwait(false);
         var offersEnabled = !bool.TryParse(offersSetting ?? "true", out var autoRefresh) || autoRefresh;
-        var providersForPass = librarySyncEnabled ? Providers.Where(provider => _canSync(provider) || _canSyncAchievements(provider)).ToArray() : [];
+        var providersForPass = librarySyncEnabled ? _providers.Where(provider => _canSync(provider) || _canSyncAchievements(provider)).ToArray() : [];
         var standaloneSteamMetadata = librarySyncEnabled && _syncSteamMetadata is not null && !_canSync("Steam");
         lock (_stateGate) { _syncWorkFinished = 0; _syncWorkTotal = providersForPass.Sum(provider => (_canSync(provider) ? 1 : 0) + (_canSyncAchievements(provider) ? force ? 1 : 2 : 0) + (provider == "Steam" && _canSync(provider) && _syncSteamMetadata is not null ? 1 : 0)) + (standaloneSteamMetadata ? 1 : 0) + (offersEnabled && _syncOffers is not null ? 1 : 0); }
         var jobs = new List<Task>();

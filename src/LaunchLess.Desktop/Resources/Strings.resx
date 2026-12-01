@@ -5867,4 +5867,72 @@ Do you want to open the official {1} download page?</value></data>
   <data name="T_442798953741a7547593" xml:space="preserve"><value>Link or change RetroAchievements game…</value></data>
   <data name="T_35ecafdbc2fd0b936693" xml:space="preserve"><value>Unlink RetroAchievements</value></data>
   <data name="T_1c25a2c96966a2d4724d" xml:space="preserve"><value>Opened the official {0} client.</value></data>
+  <data name="PluginsSettingsTitle" xml:space="preserve"><value>Plugins</value></data>
+  <data name="PluginsSettingsDescription" xml:space="preserve"><value>Manage local declarative plugins (themes, news, emulation, languages, and actions) and .NET plugins running in an isolated helper process. No plugin is enabled without your approval.</value></data>
+  <data name="PluginsSafeModeBanner" xml:space="preserve"><value>Plugin safe mode is active: .NET code plugins were skipped on this startup after an unexpected shutdown or launching with --no-plugins.</value></data>
+  <data name="PluginsInstallPackage" xml:space="preserve"><value>Install package (.llplugin)</value></data>
+  <data name="PluginsInstallFolder" xml:space="preserve"><value>Install folder</value></data>
+  <data name="PluginsOpenFolder" xml:space="preserve"><value>Open plugins folder</value></data>
+  <data name="PluginsReload" xml:space="preserve"><value>Reload</value></data>
+  <data name="PluginsEmptyTitle" xml:space="preserve"><value>No plugins installed</value></data>
+  <data name="PluginsEmptyDescription" xml:space="preserve"><value>Install a .llplugin package or a local folder containing plugin.json to add themes, news feeds, emulation systems, translations, game actions, or external providers.</value></data>
+  <data name="PluginsStateActive" xml:space="preserve"><value>Active</value></data>
+  <data name="PluginsStateDisabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="PluginsStateNeedsApproval" xml:space="preserve"><value>Needs approval</value></data>
+  <data name="PluginsStateIncompatible" xml:space="preserve"><value>Incompatible</value></data>
+  <data name="PluginsStateFaulted" xml:space="preserve"><value>Errors</value></data>
+  <data name="PluginsStateQuarantined" xml:space="preserve"><value>Quarantined</value></data>
+  <data name="PluginsKindDotNet" xml:space="preserve"><value>.NET code</value></data>
+  <data name="PluginsKindDotNetLong" xml:space="preserve"><value>.NET code (helper process)</value></data>
+  <data name="PluginsKindDeclarative" xml:space="preserve"><value>Declarative</value></data>
+  <data name="PluginsKindDeclarativeLong" xml:space="preserve"><value>Declarative (no code)</value></data>
+  <data name="PluginsActionDisable" xml:space="preserve"><value>Disable</value></data>
+  <data name="PluginsActionEnable" xml:space="preserve"><value>Enable</value></data>
+  <data name="PluginsActionReviewAndEnable" xml:space="preserve"><value>Review and enable</value></data>
+  <data name="PluginsActionSyncLibrary" xml:space="preserve"><value>Sync library</value></data>
+  <data name="PluginsActionSettings" xml:space="preserve"><value>Settings</value></data>
+  <data name="PluginsActionPermissions" xml:space="preserve"><value>Permissions</value></data>
+  <data name="PluginsActionUninstall" xml:space="preserve"><value>Uninstall</value></data>
+  <data name="PluginsStatusEnabled" xml:space="preserve"><value>Plugin '{0}' enabled.</value></data>
+  <data name="PluginsStatusDisabled" xml:space="preserve"><value>Plugin '{0}' disabled.</value></data>
+  <data name="PluginsStatusSyncing" xml:space="preserve"><value>Syncing library from '{0}'…</value></data>
+  <data name="PluginsStatusSynced" xml:space="preserve"><value>Library synced ({0}): {1} new, {2} updated.</value></data>
+  <data name="PluginsStatusSettingsSaved" xml:space="preserve"><value>Settings saved for '{0}'.</value></data>
+  <data name="PluginsStatusUninstalled" xml:space="preserve"><value>Plugin '{0}' uninstalled.</value></data>
+  <data name="PluginsStatusInstalledPackage" xml:space="preserve"><value>Plugin '{0}' installed. Review and enable it to use it.</value></data>
+  <data name="PluginsStatusInstalledFolder" xml:space="preserve"><value>Plugin '{0}' installed from folder. Review and enable it to use it.</value></data>
+  <data name="PluginsStatusReloaded" xml:space="preserve"><value>Plugin catalog refreshed ({0} installed).</value></data>
+  <data name="PluginsUninstallTitle" xml:space="preserve"><value>Uninstall plugin</value></data>
+  <data name="PluginsUninstallConfirm" xml:space="preserve"><value>Uninstall '{0}'? Its files, settings, and saved secrets will be removed. Your games and saves will not be affected.</value></data>
+  <data name="PluginsInstallPackageDialogTitle" xml:space="preserve"><value>Install plugin package</value></data>
+  <data name="PluginsInstallPackageFilter" xml:space="preserve"><value>LaunchLess plugin packages (*.llplugin;*.zip)|*.llplugin;*.zip|All files (*.*)|*.*</value></data>
+  <data name="PluginsInstallFolderDialogTitle" xml:space="preserve"><value>Select plugin folder (with plugin.json)</value></data>
+  <data name="PluginsPermissionsInspectTitle" xml:space="preserve"><value>Permissions for {0}</value></data>
+  <data name="PluginsPermissionsApproveTitle" xml:space="preserve"><value>Approve plugin: {0}</value></data>
+  <data name="PluginsPermissionsDotNetWarning" xml:space="preserve"><value>.NET code plugins run in a separate helper process from LaunchLess. Only enable plugins from sources you trust.</value></data>
+  <data name="PluginsPermissionsHeader" xml:space="preserve"><value>REQUESTED PERMISSIONS</value></data>
+  <data name="PluginsPermissionsApproveButton" xml:space="preserve"><value>Approve and enable</value></data>
+  <data name="PluginsSettingsDialogTitle" xml:space="preserve"><value>Settings · {0}</value></data>
+  <data name="PluginsSettingsBrowse" xml:space="preserve"><value>Browse…</value></data>
+  <data name="PluginsSettingsRemoveSecret" xml:space="preserve"><value>Remove saved value</value></data>
+  <data name="PluginsSettingsSavedSecretHint" xml:space="preserve"><value>An encrypted value is already saved. Leave blank to keep it.</value></data>
+  <data name="PluginsPermDotNet" xml:space="preserve"><value>Run .NET code in the plugin helper process</value></data>
+  <data name="PluginsPermLibraryRead" xml:space="preserve"><value>Read games and copies from your local library</value></data>
+  <data name="PluginsPermLibraryMetadata" xml:space="preserve"><value>Read your library and propose metadata or covers</value></data>
+  <data name="PluginsPermLibraryCopies" xml:space="preserve"><value>Read your library and propose copy or metadata changes</value></data>
+  <data name="PluginsPermLaunchObserve" xml:space="preserve"><value>Observe the start and end of your play sessions</value></data>
+  <data name="PluginsPermLaunchPre" xml:space="preserve"><value>Run actions before launching a game</value></data>
+  <data name="PluginsPermLaunchPost" xml:space="preserve"><value>Receive a summary when a play session ends</value></data>
+  <data name="PluginsPermNetwork" xml:space="preserve"><value>Connect via HTTPS to: {0}</value></data>
+  <data name="PluginsPermNotifications" xml:space="preserve"><value>Show notifications inside LaunchLess</value></data>
+  <data name="PluginsPermSecrets" xml:space="preserve"><value>Store its own encrypted keys or tokens on this PC</value></data>
+  <data name="PluginsPermExternalProcess" xml:space="preserve"><value>Launch external tools with your confirmation</value></data>
+  <data name="PluginsPermNone" xml:space="preserve"><value>No special permissions (local declarative resources only)</value></data>
+  <data name="PluginsConsoleActionsTitle" xml:space="preserve"><value>Plugin actions</value></data>
+  <data name="PluginsConsoleNoActions" xml:space="preserve"><value>No plugin returned actions for this game.</value></data>
+  <data name="PluginsActionConfirmRun" xml:space="preserve"><value>Run '{0}' from plugin '{1}' on '{2}'?</value></data>
+  <data name="PluginsActionRunVerb" xml:space="preserve"><value>Run</value></data>
+  <data name="MetadataProviderSelectorName" xml:space="preserve"><value>Metadata provider</value></data>
+  <data name="MetadataSearchingProvider" xml:space="preserve"><value>Searching matches on {0}…</value></data>
+  <data name="MetadataUpdatingAssociation" xml:space="preserve"><value>Updating approved association…</value></data>
 </root>

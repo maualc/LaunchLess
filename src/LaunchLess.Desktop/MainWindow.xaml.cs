@@ -180,9 +180,14 @@ public partial class MainWindow : Window
         _viewModel.ReadXboxAchievementSessionAsync = ReadXboxAchievementSessionAsync;
         _viewModel.InvalidateXboxAchievementSessionAsync = InvalidateXboxSessionCacheAsync;
         _syncCoordinator = new SyncCoordinator(store,
-            provider => Dispatcher.CheckAccess()
-                ? _viewModel.ConnectionCards.Any(card => card.Provider == provider && card.CanSyncLibrary)
-                : Dispatcher.Invoke(() => _viewModel.ConnectionCards.Any(card => card.Provider == provider && card.CanSyncLibrary)),
+            provider =>
+            {
+                if (Models.Game.IsPluginStore(provider))
+                    return _plugins?.HasLibraryProvider(provider["plugin:".Length..]) == true;
+                return Dispatcher.CheckAccess()
+                    ? _viewModel.ConnectionCards.Any(card => card.Provider == provider && card.CanSyncLibrary)
+                    : Dispatcher.Invoke(() => _viewModel.ConnectionCards.Any(card => card.Provider == provider && card.CanSyncLibrary));
+            },
             (provider, ct) => OnSyncDispatcherAsync(() => SyncProviderLibraryAsync(provider, ct)),
             (provider, full, ct) => OnSyncDispatcherAsync(() => _viewModel.SyncAchievementsInBackgroundAsync(provider, full, ct)),
             new WindowsConnectivityMonitor(),
@@ -346,6 +351,7 @@ public partial class MainWindow : Window
             : null;
 
         await _viewModel.LoadForStartupAsync(ct, startupPreferences);
+        await InitializePluginsAsync(ct);
         AppearancePaletteService.LoadFromPreferences(startupPreferences);
         await LoadDesktopAccessibilitySettingsAsync(startupPreferences);
         await LoadDesktopSidebarStateAsync(ct, startupPreferences);
@@ -355,6 +361,7 @@ public partial class MainWindow : Window
         ct.ThrowIfCancellationRequested();
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded, ct);
         _startupReady.TrySetResult();
+        _plugins?.MarkStartupCompleted();
         if (!DeferStartupPresentation && StartInConsole && IsVisible) OpenControllerMode(playEntryAnimation: false);
 
         if (!loadBeforePresenting)
@@ -603,6 +610,7 @@ public partial class MainWindow : Window
         _offerCarouselElapsed.Stop();
         await _syncCoordinator.StopAsync();
         if (_discordPresence is not null) await _discordPresence.DisposeAsync();
+        await DisposePluginsAsync();
         await using var libraryDrain = await _libraryOperationGate.EnterAsync();
         await _viewModel.StopSessionTrackingAsync();
         await _viewModel.Downloads.DisposeAsync();
@@ -997,6 +1005,7 @@ public partial class MainWindow : Window
         if (_discordPresence is not null) UpdateDiscordPresenceStatus(_discordPresence.Status);
         RefreshQuickResumeSettingsDescription();
         InitializePortablePresentation();
+        RenderDesktopPluginsPanel();
         RefreshFeaturedOfferMedia();
         _storefrontView.RefreshLocalization();
         DesktopSpeedTestView?.RefreshLocalization();
@@ -1281,6 +1290,7 @@ public partial class MainWindow : Window
             using var provider = new LaunchLess.Desktop.Services.Metadata.IgdbMetadataProvider(credentials);
             using var images = new LaunchLess.Desktop.Services.Metadata.MetadataImageStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
             var metadata = new LaunchLess.Desktop.Services.Metadata.GameMetadataService(_store, provider, images, _libraryOperationGate, credentials, _exitCancellation.Token);
+            if (_plugins is not null) metadata.SetPluginProviders(_plugins.GetMetadataProviders());
             var editedId = _viewModel.SelectedGame.Id;
             var dialog = new GameEditorWindow(_store, _viewModel.SelectedGame, metadata, _libraryOperationGate, _viewModel.MediaJobs, _viewModel.RetroAchievementsHashIndex) { Owner = this };
             dialog.ShowDialog();

@@ -132,7 +132,14 @@
               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
               <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="160" /><ColumnDefinition Width="90" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
               <StackPanel Grid.ColumnSpan="3" Margin="0,0,10,0">
-                <TextBlock Text="{loc:Loc Key=T_fa8fefa137fd5cd675f3}" FontSize="17" FontWeight="SemiBold" />
+                <DockPanel>
+                  <ComboBox DockPanel.Dock="Right" Width="190" VerticalAlignment="Center" Margin="10,0,0,0"
+                            ItemsSource="{Binding AvailableMetadataProviders}"
+                            SelectedItem="{Binding SelectedMetadataProvider, Mode=TwoWay}"
+                            Visibility="{Binding HasMultipleProviders, Converter={StaticResource BooleanToVisibility}}"
+                            AutomationProperties.Name="{loc:Loc Key=MetadataProviderSelectorName}" />
+                  <TextBlock Text="{loc:Loc Key=T_fa8fefa137fd5cd675f3}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
                 <TextBlock Text="{loc:Loc Key=T_f66ee2992bf48725cfce}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,8" />
               </StackPanel>
               <TextBox Grid.Row="1" Grid.Column="0" x:Name="SearchTitleBox" Text="{Binding SearchTitle, UpdateSourceTrigger=PropertyChanged}" ToolTip="{loc:Loc Key=T_5d32ccf314c75fdc5ab6}" VerticalContentAlignment="Center" Margin="0,0,8,7" />

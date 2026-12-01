@@ -39,7 +39,7 @@ public sealed class MetadataImageStore : IDisposable
         var hasProviderUrl = !string.IsNullOrWhiteSpace(edit.ProviderUrl);
         if (hasLocalPath == hasProviderUrl) throw new InvalidDataException("Elige exactamente un archivo local o una imagen del proveedor.");
         if ((edit.Source == MetadataFieldSource.Manual && hasProviderUrl)
-            || (edit.Source == MetadataFieldSource.Igdb && hasLocalPath))
+            || (edit.Source is MetadataFieldSource.Igdb or MetadataFieldSource.Plugin && hasLocalPath))
             throw new InvalidDataException("La procedencia de la imagen no coincide con el origen elegido.");
         EnsureDirectoryLayout();
         string stagingPath = Path.Combine(_stagingRoot, Guid.NewGuid().ToString("N") + ".part");

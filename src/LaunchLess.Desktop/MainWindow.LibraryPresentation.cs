@@ -370,6 +370,42 @@ public partial class MainWindow
                 await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
             });
         menu.Items.Add(addTo);
+        if (_plugins is not null)
+        {
+            var pluginActions = await _plugins.GetGameActionsAsync(game, _exitCancellation.Token);
+            if (pluginActions.Count > 0)
+            {
+                menu.Items.Add(new Separator { Style = (Style)FindResource("SidebarGameContextMenuSeparator") });
+                var targetCollection = pluginActions.Count > 2
+                    ? new MenuItem { Header = LocalizationService.TranslateKey("PluginsSettingsTitle"), Icon = CreateLibraryContextMenuIcon("Ajustes") }
+                    : null;
+                foreach (var pluginAction in pluginActions)
+                {
+                    var captured = pluginAction;
+                    var item = new MenuItem
+                    {
+                        Header = $"{captured.Label} ({captured.PluginName})",
+                        Icon = CreateLibraryContextMenuIcon("Ajustes")
+                    };
+                    item.Click += (_, _) => _ = AppDiagnosticsLog.RunSafelyAsync(async () =>
+                    {
+                        if (captured.ConfirmBeforeRun && !DialogService.Confirm(
+                            this,
+                            LocalizationService.FormatKey("PluginsActionConfirmRun", captured.Label, captured.PluginName, game.Title),
+                            captured.PluginName,
+                            LocalizationService.TranslateKey("PluginsActionRunVerb"),
+                            AppDialogKind.Question))
+                            return;
+                        var res = await _plugins.ExecuteGameActionAsync(captured, game, _exitCancellation.Token);
+                        if (!string.IsNullOrWhiteSpace(res.Message))
+                            _viewModel.SetStatusMessage(res.Message);
+                    }, "Plugins", _viewModel.SetStatusMessage);
+                    if (targetCollection is not null) targetCollection.Items.Add(item);
+                    else menu.Items.Add(item);
+                }
+                if (targetCollection is not null) menu.Items.Add(targetCollection);
+            }
+        }
         Action(game.IsHidden ? "Mostrar en biblioteca" : "Ocultar", game.IsHidden ? "Mostrar" : "Ocultar", _ => _viewModel.ToggleHiddenCommand.ExecuteAsync());
         var uninstall = new MenuItem
         {

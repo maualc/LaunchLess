@@ -14,6 +14,10 @@ public partial class DesktopSettingsView : UserControl
     private void QuickResumeToggle_Changed(object sender, RoutedEventArgs e) => HostWindow?.QuickResumeToggle_Changed(sender, e);
     private void PortableCopy_Click(object sender, RoutedEventArgs e) => HostWindow?.PortableCopy_Click(sender, e);
     private void PortableCopyCancel_Click(object sender, RoutedEventArgs e) => HostWindow?.PortableCopyCancel_Click(sender, e);
+    private void InstallPluginPackage_Click(object sender, RoutedEventArgs e) => HostWindow?.InstallPluginPackage_Click(sender, e);
+    private void InstallPluginFolder_Click(object sender, RoutedEventArgs e) => HostWindow?.InstallPluginFolder_Click(sender, e);
+    private void OpenPluginsFolder_Click(object sender, RoutedEventArgs e) => HostWindow?.OpenPluginsFolder_Click(sender, e);
+    private void ReloadPlugins_Click(object sender, RoutedEventArgs e) => HostWindow?.ReloadPlugins_Click(sender, e);
 
     public DesktopSettingsView()
     {

@@ -82,7 +82,10 @@ public sealed record Game(
 
     public string CopiesLabel => SourceCopies.Count > 1 ? LocalizationService.Format("{0} copias disponibles", SourceCopies.Count) : SourcesLabel;
 
-    public string PlaytimeLabel => PlaytimeSeconds==0 && SourceCopies.Count>0 && SourceCopies.All(c=>c.Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" && c.PlaytimeState=="Unknown") ? LocalizationService.Translate("Horas sin datos") : FormatDuration(PlaytimeSeconds);
+    public static bool IsPluginStore(string? store) =>
+        !string.IsNullOrWhiteSpace(store) && store.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase);
+
+    public string PlaytimeLabel => PlaytimeSeconds==0 && SourceCopies.Count>0 && SourceCopies.All(c=>(c.Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" || IsPluginStore(c.Store)) && c.PlaytimeState=="Unknown") ? LocalizationService.Translate("Horas sin datos") : FormatDuration(PlaytimeSeconds);
 
     public string LastPlayedLabel => LastPlayedAtUtc is null
         ? LocalizationService.Translate(PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada")
@@ -101,7 +104,7 @@ public sealed record Game(
 
     public string AvailabilityLabel => LocalizationService.Translate(IsInstalled
         ? "Instalado en este equipo"
-        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : SourceCopies.Any(copy => copy.Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch") ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable");
+        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : SourceCopies.Any(copy => copy.Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" || IsPluginStore(copy.Store)) ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable");
 
     public static string FormatDuration(long totalSeconds)
     {
@@ -146,32 +149,37 @@ public sealed record GameCopy(
     string? LibraryIdentity = null,
     bool IsRetired = false)
 {
-    public string PlaytimeLabel => Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos") : Game.FormatDuration(PlaytimeSeconds);
+    public string PlaytimeLabel => (Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" || Game.IsPluginStore(Store)) && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos") : Game.FormatDuration(PlaytimeSeconds);
     public string LastPlayedLabel => LastPlayedAtUtc is null
         ? LocalizationService.Translate(PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada")
         : LocalizationService.Format("Última partida {0}", LastPlayedAtUtc.Value.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture));
     public string PlaytimeStatusLabel => Store == "Epic" ? PlaytimeState switch
         { "Available" => LocalizationService.Format("Horas importadas de {0}", DisplayLabel), "Stale" => LocalizationService.Translate("Horas guardadas · actualización pendiente"), _ => "" }
-        : Store is "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" ? PlaytimeState switch
+        : Store is "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" || Game.IsPluginStore(Store) ? PlaytimeState switch
         { "Available" => LocalizationService.Format("Horas importadas de {0}", DisplayLabel), "Stale" => LocalizationService.Translate("Horas guardadas · actualización pendiente"), _ => LocalizationService.Format("{0} aún no ha proporcionado las horas", DisplayLabel) }
         : "";
 
     // The name of a store as it reads on its own, without the notes a copy adds (managed by LaunchLess, retired).
-    public static string StoreLabel(string store) => LocalizationService.Translate(store switch
+    public static string StoreLabel(string store)
     {
-        "Equipo" => "Este equipo",
-        "Steam" => "Steam",
-        "Epic" => "Epic Games",
-        "Amazon" => "Amazon Games",
-        "EA" => "EA app",
-        "Ubisoft" => "Ubisoft Connect",
-        "Rockstar" => "Rockstar Games",
-        "BattleNet" => "Battle.net",
-        "Xbox" => "Xbox",
-        "Itch" => "itch.io",
-        "Emulador" => "Emulador",
-        _ => store
-    });
+        if (Game.IsPluginStore(store))
+            return Services.Storefronts.ConnectionProviderRegistry.Find(store)?.Name ?? store["plugin:".Length..];
+        return LocalizationService.Translate(store switch
+        {
+            "Equipo" => "Este equipo",
+            "Steam" => "Steam",
+            "Epic" => "Epic Games",
+            "Amazon" => "Amazon Games",
+            "EA" => "EA app",
+            "Ubisoft" => "Ubisoft Connect",
+            "Rockstar" => "Rockstar Games",
+            "BattleNet" => "Battle.net",
+            "Xbox" => "Xbox",
+            "Itch" => "itch.io",
+            "Emulador" => "Emulador",
+            _ => store
+        });
+    }
 
     public string DisplayLabel => StoreLabel(Store) + (IsManagedInstallation ? " · LaunchLess" : "") + (IsRetired ? " · " + LocalizationService.Translate("Retirada") : "");
 

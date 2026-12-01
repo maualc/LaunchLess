@@ -6,7 +6,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 37;
+    public const int CurrentVersion = 38;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1232,6 +1232,43 @@ public static class DatabaseMigrations
                     PRAGMA user_version=37;
                     """;
                 await emulation.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 38)
+            {
+                await using var plugins = Command(connection, transaction);
+                plugins.CommandText = """
+                    CREATE TABLE IF NOT EXISTS PluginStates (
+                        PluginId TEXT PRIMARY KEY,
+                        IsEnabled INTEGER NOT NULL DEFAULT 0,
+                        InstalledVersion TEXT NOT NULL DEFAULT '',
+                        GrantedPermissionsJson TEXT NOT NULL DEFAULT '{}',
+                        HealthState TEXT NOT NULL DEFAULT 'Disabled',
+                        ConsecutiveFailures INTEGER NOT NULL DEFAULT 0,
+                        LastError TEXT,
+                        UpdatedAtUtc TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS PluginSettings (
+                        PluginId TEXT NOT NULL,
+                        Key TEXT NOT NULL,
+                        Value TEXT NOT NULL,
+                        PRIMARY KEY (PluginId, Key)
+                    );
+
+                    CREATE TABLE IF NOT EXISTS PluginAssociations (
+                        PluginId TEXT NOT NULL,
+                        EntityType TEXT NOT NULL,
+                        EntityId INTEGER NOT NULL,
+                        ExternalId TEXT NOT NULL,
+                        MetadataJson TEXT,
+                        UpdatedAtUtc TEXT NOT NULL,
+                        PRIMARY KEY (PluginId, EntityType, EntityId)
+                    );
+
+                    CREATE INDEX IF NOT EXISTS IX_PluginAssociations_External ON PluginAssociations(PluginId, EntityType, ExternalId);
+                    PRAGMA user_version=38;
+                    """;
+                await plugins.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

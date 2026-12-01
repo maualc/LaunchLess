@@ -24,6 +24,7 @@ public static partial class AppDiagnosticsLog
 
     private static readonly object Gate = new();
     private static readonly Queue<Entry> Entries = new(MaxEntries);
+    public static Func<IReadOnlyList<string>>? PluginSummaryProvider { get; set; }
 
     public static void Info(string category, string message) => Record("INFO", category, message);
 
@@ -106,6 +107,12 @@ public static partial class AppDiagnosticsLog
         sb.AppendLine($"Culture: {CultureInfo.CurrentCulture.Name} / UI: {LocalizationService.CurrentCode}");
         if (!string.IsNullOrWhiteSpace(appDataRoot))
             sb.AppendLine($"DataRoot: {Sanitize(appDataRoot)}");
+        var pluginLines = PluginSummaryProvider?.Invoke();
+        if (pluginLines is { Count: > 0 })
+        {
+            sb.AppendLine($"Plugins ({pluginLines.Count}):");
+            foreach (var line in pluginLines) sb.AppendLine("  - " + Sanitize(line));
+        }
         sb.AppendLine($"CapturedEntries: {entries.Count}/{MaxEntries}");
         sb.AppendLine(new string('-', 72));
         if (entries.Count == 0)

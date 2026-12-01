@@ -30,6 +30,12 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
     public LibraryCoverAction GetLibraryCoverAction(GameCopy copy, string title)
     {
         if (copy.Store is "Equipo" or "Emulador") return new("edit", "Edit game source");
+        if (Game.IsPluginStore(copy.Store))
+        {
+            if (Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var pluginUri) && pluginUri.Scheme == Uri.UriSchemeHttps)
+                return new("external", "Open game page", pluginUri, Provider: copy.Store);
+            return new("edit", "Edit game source", Provider: copy.Store);
+        }
         var managedStore = copy.Store is "Epic" or "GOG" or "Amazon";
         var managedIdentity = !string.IsNullOrWhiteSpace(copy.ExternalId) && (copy.Store != "Epic"
             || (string.IsNullOrWhiteSpace(copy.ManagedBy) && !string.IsNullOrWhiteSpace(copy.ProviderNamespace) && !string.IsNullOrWhiteSpace(copy.CatalogItemId)));

@@ -26,7 +26,7 @@ internal static class PortableLibraryCopy
         "Assets/VideoPlayer/index.html", "Assets/VideoPlayer/player.css", "Assets/VideoPlayer/player.js",
         "Assets/VideoPlayer/dash.all.min.js", "Assets/VideoPlayer/dash.all.min.js.LICENSE.txt",
         "Assets/VideoPlayer/DASHJS-LICENSE.md", "Assets/VideoPlayer/DASHJS-VERSION.txt",
-        "LaunchLess.deps.json", "LaunchLess.runtimeconfig.json", "es-ES/LaunchLess.resources.dll"
+        "LaunchLess.deps.json", "LaunchLess.runtimeconfig.json", "LaunchLess.PluginSdk.dll", "es-ES/LaunchLess.resources.dll"
     ];
 
     internal static async Task<string> CreateAsync(
@@ -49,11 +49,15 @@ internal static class PortableLibraryCopy
             Directory.CreateDirectory(payload);
             var programFiles = await GetProgramFilesAsync(program, payload, ct);
             var profiles = library is null ? [] : await PrepareProfileCopiesAsync(library, payload, package, ct);
+            var pluginFiles = library is null ? [] : CollectPluginFiles(library.Root, payload, ct);
             var copyLimit = archive ? 50 : 99;
             var copying = new CopyProgress(progress, 0, copyLimit,
-                programFiles.Sum(file => file.Source.Length) + profiles.Sum(profile =>
+                programFiles.Sum(file => file.Source.Length)
+                + pluginFiles.Sum(file => file.Source.Length)
+                + profiles.Sum(profile =>
                     profile.Database.Source.Length + profile.Media.Sum(file => file.Source.Length)));
             foreach (var file in programFiles) await CopyFileAsync(file, copying, ct);
+            foreach (var file in pluginFiles) await CopyFileAsync(file, copying, ct);
             if (library is not null) await CopyProfilesAsync(library.Root, payload, package, profiles, copying, ct);
             await File.WriteAllTextAsync(Path.Combine(payload, AppDataPaths.PortableMarker), "LaunchLess Portable", ct);
 
@@ -214,6 +218,39 @@ internal static class PortableLibraryCopy
         return copies;
     }
 
+    private static List<CopyFile> CollectPluginFiles(string sourceRoot, string payload, CancellationToken ct)
+    {
+        var files = new List<CopyFile>();
+        var pluginsSource = Path.Combine(sourceRoot, "Plugins");
+        if (!Directory.Exists(pluginsSource) || IsLink(pluginsSource)) return files;
+        var pluginsTarget = Path.Combine(payload, "Data", "Plugins");
+        foreach (var pluginDir in Directory.EnumerateDirectories(pluginsSource))
+        {
+            ct.ThrowIfCancellationRequested();
+            var dirName = Path.GetFileName(pluginDir);
+            if (dirName.StartsWith('.') || IsLink(pluginDir)) continue;
+            AddPluginTree(pluginDir, Path.Combine(pluginsTarget, dirName), files, ct);
+        }
+        return files;
+    }
+
+    private static void AddPluginTree(string sourceDir, string targetDir, List<CopyFile> files, CancellationToken ct)
+    {
+        foreach (var file in Directory.EnumerateFiles(sourceDir))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (IsLink(file)) continue;
+            files.Add(new(new FileInfo(file), Path.Combine(targetDir, Path.GetFileName(file))));
+        }
+        foreach (var sub in Directory.EnumerateDirectories(sourceDir))
+        {
+            ct.ThrowIfCancellationRequested();
+            var name = Path.GetFileName(sub);
+            if (name.StartsWith('.') || IsLink(sub)) continue;
+            AddPluginTree(sub, Path.Combine(targetDir, name), files, ct);
+        }
+    }
+
     private static async Task CopyProfilesAsync(string sourceRoot, string payload, string package, IReadOnlyList<ProfileCopy> profiles,
         CopyProgress progress, CancellationToken ct)
     {
@@ -286,6 +323,7 @@ internal static class PortableLibraryCopy
                 UPDATE ProviderAccounts SET IsActive=0;
                 DELETE FROM DownloadJobs WHERE State IN ('Queued','Downloading','Paused','SetupPending','NeedsAccount','NeedsReview');
                 UPDATE SyncJobs SET State='Deferred' WHERE State='Running';
+                DELETE FROM PluginSettings WHERE lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE '%password%';
                 """;
             await command.ExecuteNonQueryAsync(ct);
             await transaction.CommitAsync(ct);

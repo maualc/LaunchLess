@@ -4,7 +4,7 @@ namespace LaunchLess.Desktop.Services.Emulation;
 
 public static class EmulationSystemCatalog
 {
-    public static readonly IReadOnlyList<EmulationSystemDefinition> All =
+    private static readonly IReadOnlyList<EmulationSystemDefinition> BuiltIn =
     [
         new("nes", "NES", "NES", 7, [".nes", ".unf", ".unif", ".fds", ".zip"], ["mesen", "fceumm", "nestopia", "quicknes"],
             SupportsOpticalDiscs: false, SupportsPureCSharpHash: true, HashNotes: "iNES / NES 2.0 (cabecera de 16 bytes omitida)"),
@@ -48,17 +48,27 @@ public static class EmulationSystemCatalog
             SupportsOpticalDiscs: false, SupportsPureCSharpHash: false, HashNotes: "Escaneo automático; vinculación manual con RetroAchievements")
     ];
 
-    private static readonly Dictionary<string, EmulationSystemDefinition> ByKey =
-        All.ToDictionary(item => item.Key, StringComparer.OrdinalIgnoreCase);
+    private static volatile IReadOnlyList<EmulationSystemDefinition> _pluginSystems = [];
 
-    private static readonly Dictionary<int, EmulationSystemDefinition> ByConsoleId =
-        All.ToDictionary(item => item.RaConsoleId);
+    public static IReadOnlyList<EmulationSystemDefinition> All => _pluginSystems.Count == 0
+        ? BuiltIn
+        : [.. BuiltIn, .. _pluginSystems];
+
+    internal static void SetPluginSystems(IReadOnlyList<EmulationSystemDefinition> systems)
+    {
+        var builtInKeys = BuiltIn.Select(item => item.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _pluginSystems = systems
+            .Where(item => !builtInKeys.Contains(item.Key))
+            .DistinctBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
 
     public static EmulationSystemDefinition? FindByKey(string? key) =>
-        string.IsNullOrWhiteSpace(key) ? null : ByKey.GetValueOrDefault(key.Trim());
+        string.IsNullOrWhiteSpace(key) ? null
+            : All.FirstOrDefault(item => string.Equals(item.Key, key.Trim(), StringComparison.OrdinalIgnoreCase));
 
     public static EmulationSystemDefinition? FindByRaConsoleId(int consoleId) =>
-        ByConsoleId.GetValueOrDefault(consoleId);
+        consoleId <= 0 ? null : All.FirstOrDefault(item => item.RaConsoleId == consoleId);
 
     public static HashSet<string> ResolveExtensions(RomScanFolder folder)
     {

@@ -20,6 +20,13 @@ internal static partial class Program
         if (args.Contains("--library-session-features"))
             return RunDesktopSettingsChecks(CheckLibrarySessionFeaturesAsync, "library and session features");
         if (args.Contains("--quick-wins")) return RunDesktopSettingsChecks(RunQuickWinsChecksAsync, "quick wins");
+        if (args.Contains("--plugins"))
+        {
+            var hostExeArg = args.FirstOrDefault(a => a.StartsWith("--plugin-host-exe=", StringComparison.Ordinal))?["--plugin-host-exe=".Length..];
+            var sampleDllArg = args.FirstOrDefault(a => a.StartsWith("--sample-plugin-dll=", StringComparison.Ordinal))?["--sample-plugin-dll=".Length..];
+            try { RunPluginChecksAsync(hostExeArg, sampleDllArg).GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} plugin checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
         if (args.Contains("--offer-artwork"))
         {
             try { RunOfferArtworkChecks(); Console.WriteLine($"PASS: {_checks} offer artwork checks."); return 0; }

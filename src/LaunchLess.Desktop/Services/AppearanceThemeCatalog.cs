@@ -16,9 +16,10 @@ internal sealed record AppearanceTheme(string Id, string Name, string[] Surface,
 internal static class AppearanceThemeCatalog
 {
     public const string Prefix = "theme:";
+    private static volatile IReadOnlyList<AppearanceTheme> _pluginThemes = [];
 
     // The colour values and theme wallpapers come from the published palettes and Omarchy; see Assets/Themes/THIRD_PARTY.md.
-    public static IReadOnlyList<AppearanceTheme> All { get; } =
+    private static readonly IReadOnlyList<AppearanceTheme> BuiltIn =
     [
         new("catppuccin", "Catppuccin", ["#11111B", "#181825", "#1E1E2E", "#313244", "#45475A", "#CDD6F4", "#A6ADC8", "#3A3B4F", "#494B61"], "#89B4FA", "wallpaper-catppuccin-waves"),
         new("nord", "Nord", ["#242933", "#2A303B", "#2E3440", "#3B4252", "#4C566A", "#ECEFF4", "#B8C1D1", "#434C5E", "#505B70"], "#88C0D0", "wallpaper-nord-black-moon"),
@@ -39,6 +40,19 @@ internal static class AppearanceThemeCatalog
         new("solitude", "Solitude", ["#080A0B", "#0C0E10", "#101315", "#1D2022", "#424546", "#CACCCC", "#CBC2BE", "#282B2D", "#333638"], "#798186", "wallpaper-solitude-ether"),
         new("last-horizon", "Last Horizon", ["#060606", "#090809", "#0C0B0C", "#1D1C1D", "#4C4C4D", "#FAFCFB", "#CFD3CD", "#2B2A2B", "#393939"], "#B59790", "wallpaper-last-horizon-new-horizons")
     ];
+
+    public static IReadOnlyList<AppearanceTheme> All => _pluginThemes.Count == 0
+        ? BuiltIn
+        : [.. BuiltIn, .. _pluginThemes];
+
+    internal static void SetPluginThemes(IReadOnlyList<AppearanceTheme> themes)
+    {
+        var builtInIds = BuiltIn.Select(t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _pluginThemes = themes
+            .Where(t => !builtInIds.Contains(t.Id))
+            .DistinctBy(t => t.Id, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
 
     public static bool IsThemeKey(string? value) => value is not null && value.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
 

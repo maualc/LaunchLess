@@ -56,6 +56,9 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         MinHeight = Math.Min(MinHeight, Height);
         _store = store;
         _service = service;
+        foreach (var providerItem in _service.AvailableProviders)
+            AvailableMetadataProviders.Add(providerItem.Name);
+        _selectedMetadataProvider = _service.ProviderName;
         RowsView = CollectionViewSource.GetDefaultView(Rows);
         RowsView.Filter = MatchesFilter;
         foreach (var field in Enum.GetValues<GameMetadataField>()) FieldEditors.Add(new MetadataFieldEditorRow(field, InvalidatePreview));
@@ -75,6 +78,20 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     public ObservableCollection<CandidateFieldReview> CandidateFields { get; } = [];
     public ObservableCollection<CandidateImageReview> CandidateImages { get; } = [];
     public ObservableCollection<MetadataPreviewItem> PreviewItems { get; } = [];
+    public ObservableCollection<string> AvailableMetadataProviders { get; } = [];
+    public bool HasMultipleProviders => AvailableMetadataProviders.Count > 1;
+    private string _selectedMetadataProvider = "IGDB";
+    public string SelectedMetadataProvider
+    {
+        get => _selectedMetadataProvider;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value) || _selectedMetadataProvider == value) return;
+            _selectedMetadataProvider = value;
+            OnPropertyChanged();
+            CancelProviderOperationForQueryChange();
+        }
+    }
 
     public string FilterText { get => _filterText; set { if (_filterText == value) return; _filterText = value; OnPropertyChanged(); RowsView.Refresh(); } }
     public bool IncludeHidden { get => _includeHidden; set { if (_includeHidden == value) return; _includeHidden = value; OnPropertyChanged(); RowsView.Refresh(); UpdateSelectionState(); _ = RefreshSelectionSnapshotsAsync(); } }
@@ -103,8 +120,17 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     public bool CanReviewCandidate => !IsSearching && SelectedCandidate is not null && (CandidateFields.Count > 0 || CandidateImages.Count > 0) && SelectedGameIds.Length == 1;
     public bool CanLoadApprovedAssociation => !IsSearching && SelectedRow is not null
         && _snapshots.TryGetValue(SelectedRow.Game.Id, out var snapshot)
-        && string.Equals(snapshot.AssociatedProvider, "IGDB", StringComparison.Ordinal)
+        && IsSupportedAssociationProvider(snapshot.AssociatedProvider)
         && !string.IsNullOrWhiteSpace(snapshot.AssociatedExternalId);
+
+    private bool IsSupportedAssociationProvider(string? providerName)
+    {
+        if (string.IsNullOrWhiteSpace(providerName)) return false;
+        if (string.Equals(providerName, "IGDB", StringComparison.Ordinal)) return true;
+        return providerName.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase)
+            && _service.AvailableProviders.OfType<Services.Plugins.Adapters.PluginMetadataProviderAdapter>()
+                .Any(adapter => string.Equals($"plugin:{adapter.PluginId}", providerName, StringComparison.OrdinalIgnoreCase));
+    }
     public bool CanApplyPreview => !IsApplying && _preview is { ChangedGameCount: > 0 };
     public MetadataCandidateRow? SelectedCandidate
     {
@@ -293,10 +319,10 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         var queryGeneration = Volatile.Read(ref _queryGeneration);
         IsSearching = true;
         Candidates.Clear(); SelectedCandidate = null; ClearCandidateReview(); ClearPreview();
-        SearchStatus = "Buscando coincidencias en IGDB…";
+        SearchStatus = LocalizationService.FormatKey("MetadataSearchingProvider", SelectedMetadataProvider);
         try
         {
-            var candidates = await _service.SearchAsync(new MetadataSearchQuery(title, SearchPlatform, year), cancellation.Token);
+            var candidates = await _service.SearchAsync(SelectedMetadataProvider, new MetadataSearchQuery(title, SearchPlatform, year), cancellation.Token);
             if (!IsCurrentProviderOperation(cancellation) || queryGeneration != Volatile.Read(ref _queryGeneration)) return;
             foreach (var candidate in candidates) Candidates.Add(new MetadataCandidateRow(candidate));
             SearchStatus = candidates.Count == 0 ? "No se encontraron coincidencias. Prueba otro título, plataforma o año." : $"{candidates.Count} coincidencia(s). Revisa título, edición, plataforma y año.";
@@ -326,7 +352,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         {
             IsSearching = true;
             SearchStatus = "Cargando detalles de la coincidencia…";
-            var detailed = await _service.GetDetailsAsync(candidate.ExternalId, cancellation.Token);
+            var detailed = await _service.GetDetailsAsync(SelectedMetadataProvider, candidate.ExternalId, cancellation.Token);
             if (!IsCurrentProviderOperation(cancellation) || queryGeneration != Volatile.Read(ref _queryGeneration)
                 || !ReferenceEquals(SelectedCandidate, selectedRow)) return;
             selectedRow.Candidate = detailed;
@@ -344,7 +370,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     {
         if (IsSearching) return;
         if (SelectedRow is null || !_snapshots.TryGetValue(SelectedRow.Game.Id, out var snapshot)
-            || !string.Equals(snapshot.AssociatedProvider, "IGDB", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(snapshot.AssociatedExternalId)) return;
+            || !IsSupportedAssociationProvider(snapshot.AssociatedProvider) || string.IsNullOrWhiteSpace(snapshot.AssociatedExternalId)) return;
         var selectedGameId = SelectedRow.Game.Id;
         _searchCancellation?.Cancel(); _searchCancellation?.Dispose();
         var cancellation = _searchCancellation = CancellationTokenSource.CreateLinkedTokenSource(_windowCancellation.Token);
@@ -352,8 +378,8 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         try
         {
             IsSearching = true;
-            SearchStatus = "Actualizando la asociación aprobada de IGDB…";
-            var candidate = await _service.GetDetailsAsync(snapshot.AssociatedExternalId, cancellation.Token);
+            SearchStatus = LocalizationService.TranslateKey("MetadataUpdatingAssociation");
+            var candidate = await _service.GetDetailsAsync(snapshot.AssociatedProvider!, snapshot.AssociatedExternalId, cancellation.Token);
             if (!IsCurrentProviderOperation(cancellation) || queryGeneration != Volatile.Read(ref _queryGeneration)
                 || SelectedRow?.Game.Id != selectedGameId) return;
             var wrapper = new MetadataCandidateRow(candidate);

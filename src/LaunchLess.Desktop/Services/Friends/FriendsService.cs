@@ -92,6 +92,27 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
         _timer.Tick += (_, _) => { if (_active) _ = RefreshSafelyAsync(DueMode()); };
     }
 
+    public void SetPluginSources(IEnumerable<IFriendSource> pluginSources)
+    {
+        foreach (var existing in _sources.Keys.Where(k => k.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase)).ToArray())
+        {
+            _sources.Remove(existing);
+            var status = Providers.FirstOrDefault(p => string.Equals(p.Provider, existing, StringComparison.OrdinalIgnoreCase));
+            if (status is not null) Providers.Remove(status);
+        }
+
+        foreach (var source in pluginSources)
+        {
+            if (!source.Provider.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase)) continue;
+            _sources[source.Provider] = source;
+            Providers.Add(new FriendProviderStatus(source.Provider, source.Experimental)
+            {
+                State = FriendListState.Pending
+            });
+        }
+        Notify(nameof(HasAnySource));
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
     /// <summary>Raised after the lists changed: a refresh, a nickname, a join.</summary>
     public event EventHandler? Changed;

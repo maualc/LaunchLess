@@ -30,6 +30,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private readonly SteamCredentialStore _steamCredentials;
     private readonly SteamWebSessionStore _steamWebSessions;
     private readonly AchievementSyncService _achievementSync;
+    internal AchievementSyncService AchievementSync => _achievementSync;
+    internal Services.Plugins.PluginRuntimeCoordinator? Plugins { get; set; }
     private readonly IAchievementReadService _achievementRead;
     private readonly RetroAchievementsAchievementProvider _retroAchievements;
     private readonly Services.Emulation.RetroAchievementsHashIndexService _raHashIndex;

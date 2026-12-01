@@ -142,7 +142,8 @@ public sealed class AchievementSyncService
     private readonly LibraryStore store;
     private readonly AchievementIconCache? iconCache;
     private readonly IAchievementProvider[] _providers;
-    private readonly IAchievementTargetProvider[] _targetProviders;
+    private readonly IAchievementTargetProvider[] _builtInTargetProviders;
+    private volatile IAchievementTargetProvider[] _targetProviders;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _providerLocks = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _globalConcurrency = new(2, 2);
     public AchievementProviderRegistry Registry { get; }
@@ -153,8 +154,16 @@ public sealed class AchievementSyncService
         this.store = store;
         this.iconCache = iconCache;
         _providers = providers.ToArray();
-        _targetProviders = (targetProviders ?? []).ToArray();
+        _builtInTargetProviders = _targetProviders = (targetProviders ?? []).ToArray();
         Registry = new(_providers, _targetProviders);
+    }
+
+    public void SetPluginProviders(IEnumerable<IAchievementTargetProvider> pluginProviders)
+    {
+        var extras = pluginProviders
+            .Where(p => p.Provider.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        _targetProviders = extras.Length == 0 ? _builtInTargetProviders : [.. _builtInTargetProviders, .. extras];
     }
 
     public async Task<AchievementSyncSummary> SyncAsync(GameCopy copy, CancellationToken ct = default, bool forceRefresh = true)

@@ -173,9 +173,9 @@ public sealed partial class LibraryStore
             {
                 var current = snapshot.GetValue(field);
                 var action = edit.Action;
-                if (edit.Source == MetadataFieldSource.Igdb && action == MetadataChangeAction.Clear)
+                if (edit.Source is MetadataFieldSource.Igdb or MetadataFieldSource.Plugin && action == MetadataChangeAction.Clear)
                     action = MetadataChangeAction.Keep;
-                if (action == MetadataChangeAction.Set && edit.Source == MetadataFieldSource.Igdb
+                if (action == MetadataChangeAction.Set && edit.Source is MetadataFieldSource.Igdb or MetadataFieldSource.Plugin
                     && !edit.ResetManualOverride && snapshot.Fields.TryGetValue(field, out var currentField) && currentField.IsManualOverride)
                     action = MetadataChangeAction.Keep;
                 string? proposed = action switch
@@ -242,7 +242,7 @@ public sealed partial class LibraryStore
         foreach (var field in item.Edit.Fields)
         {
             if (field.Value.Action == MetadataChangeAction.Keep) continue;
-            if (field.Value.Source == MetadataFieldSource.Igdb)
+            if (field.Value.Source is MetadataFieldSource.Igdb or MetadataFieldSource.Plugin)
             {
                 var manual = await ScalarAsync(connection, transaction,
                     "SELECT IsManualOverride FROM GameMetadataFields WHERE GameId=$game AND Field=$field;", cancellationToken,
@@ -263,7 +263,7 @@ public sealed partial class LibraryStore
             save.Parameters.AddWithValue("$value", field.Value.Action == MetadataChangeAction.Clear ? DBNull.Value : (object?)MetadataValueCodec.Normalize(field.Key, field.Value.Value) ?? DBNull.Value);
             save.Parameters.AddWithValue("$source", field.Value.Source.ToString());
             save.Parameters.AddWithValue("$provider", (object?)field.Value.ProviderId ?? DBNull.Value);
-            save.Parameters.AddWithValue("$observed", field.Value.Source == MetadataFieldSource.Igdb ? UtcNow() : DBNull.Value);
+            save.Parameters.AddWithValue("$observed", field.Value.Source is MetadataFieldSource.Igdb or MetadataFieldSource.Plugin ? UtcNow() : DBNull.Value);
             save.Parameters.AddWithValue("$manual", field.Value.Source == MetadataFieldSource.Manual ? 1 : 0);
             await save.ExecuteNonQueryAsync(cancellationToken);
         }

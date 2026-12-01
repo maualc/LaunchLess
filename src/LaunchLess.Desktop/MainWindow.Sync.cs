@@ -26,6 +26,12 @@ public partial class MainWindow
 
     private async Task<int> SyncProviderLibraryAsync(string provider, CancellationToken ct, bool restoreRemoved = false)
     {
+        if (Models.Game.IsPluginStore(provider) && _plugins is not null)
+        {
+            var report = await _plugins.SyncLibraryProviderAsync(provider["plugin:".Length..], ct);
+            await _viewModel.RefreshAsync(ct, preserveGallery: true);
+            return report.Total;
+        }
         var webProfilesRoot = Infrastructure.AppDataPaths.WebProfilesFor(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_store.DatabasePath))!);
         var reader = new SavedStoreSessionReader(() => new System.Windows.Interop.WindowInteropHelper(this).Handle, webProfilesRoot);
         try

@@ -41,18 +41,50 @@ public static class LocalizationService
     private static readonly IReadOnlyList<LanguageOption> Supported = Cultures
         .Select(pair => new LanguageOption(pair.Key, pair.Value))
         .ToArray();
+    private static volatile IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> _pluginTranslations =
+        new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
     private static CultureInfo _providerCulture = CultureInfo.CurrentCulture;
     private static RegionInfo _providerRegion = ResolveRegion(CultureInfo.CurrentCulture);
 
     public static event EventHandler? LanguageChanged;
 
-    public static IReadOnlyList<LanguageOption> Languages => Supported;
+    public static IReadOnlyList<LanguageOption> Languages
+    {
+        get
+        {
+            if (_pluginTranslations.Count == 0) return Supported;
+            var list = new List<LanguageOption>(Supported);
+            foreach (var code in _pluginTranslations.Keys)
+            {
+                if (list.Any(l => string.Equals(l.Code, code, StringComparison.OrdinalIgnoreCase))) continue;
+                try
+                {
+                    var culture = CultureInfo.GetCultureInfo(code);
+                    list.Add(new LanguageOption(culture.Name, culture.NativeName));
+                }
+                catch (CultureNotFoundException)
+                {
+                    list.Add(new LanguageOption(code, code));
+                }
+            }
+            return list;
+        }
+    }
     public static string CurrentCode { get; private set; } = "en-US";
     public static string SteamLanguage => CurrentCode == "es-ES" ? "spanish" : "english";
     public static CultureInfo ProviderCulture => _providerCulture;
     public static RegionInfo ProviderRegion => _providerRegion;
 
-    public static string NormalizeCode(string? code) => Cultures.ContainsKey(code ?? "") ? code! : "en-US";
+    public static string NormalizeCode(string? code) =>
+        !string.IsNullOrWhiteSpace(code) && (Cultures.ContainsKey(code) || _pluginTranslations.ContainsKey(code))
+            ? code
+            : "en-US";
+
+    internal static void SetPluginTranslations(IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> translations)
+    {
+        _pluginTranslations = translations;
+        TranslationCache.Clear();
+    }
 
     public static string SetLanguage(string? code, CultureInfo? providerCulture = null)
     {
@@ -87,14 +119,24 @@ public static class LocalizationService
         return translated;
     }
 
-    public static string TranslateKey(string key) =>
-        Resources.GetString(key, CultureInfo.GetCultureInfo(CurrentCode)) ?? key;
+    public static string TranslateKey(string key)
+    {
+        if (_pluginTranslations.TryGetValue(CurrentCode, out var pluginMap) && pluginMap.TryGetValue(key, out var pluginValue))
+            return pluginValue;
+        return Resources.GetString(key, CultureInfo.GetCultureInfo(CurrentCode)) ?? key;
+    }
 
     public static string FormatKey(string key, params object?[] arguments) =>
         string.Format(CultureInfo.GetCultureInfo(CurrentCode), TranslateKey(key), arguments);
 
     private static string TranslateCore(string source, CultureInfo culture)
     {
+        if (_pluginTranslations.TryGetValue(culture.Name, out var pluginMap))
+        {
+            if (pluginMap.TryGetValue(source, out var direct)) return direct;
+            var hashed = ResourceKey(source);
+            if (pluginMap.TryGetValue(hashed, out var byKey)) return byKey;
+        }
         var key = ResourceKey(source);
         if (Resources.GetString(key, culture) is { } exact) return exact;
         if (Resources.GetString(source, culture) is { } named) return named;

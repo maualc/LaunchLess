@@ -35,6 +35,15 @@ internal static class AppDataPaths
 
     public static string LogsRoot => Path.Combine(ApplicationRoot, "Logs");
 
+    /// <summary>Installed plugin packages shared across local profiles (never executed until approved per profile).</summary>
+    public static string PluginsRoot => Path.Combine(ApplicationRoot, "Plugins");
+
+    internal static string PluginDataRootFor(string profileDataRoot, string pluginId) =>
+        Path.Combine(profileDataRoot, "PluginData", pluginId);
+
+    internal static string PluginSecretsRootFor(string profileDataRoot) =>
+        Path.Combine(MachineRuntimeFor(profileDataRoot), "PluginSecrets");
+
     internal static void SelectStartupRoot(string? baseDirectory = null)
     {
         var package = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseDirectory ?? AppContext.BaseDirectory));
