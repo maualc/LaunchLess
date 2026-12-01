@@ -1,5 +1,6 @@
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.Metadata;
 using System.Globalization;
 
 namespace LaunchLess.Desktop.ViewModels;
@@ -11,6 +12,7 @@ public sealed partial class MainViewModel
     private uint? _selectedGameSteamAppId;
     private string _selectedMetadataLoadError = string.Empty;
     private PcGamingWikiService.Details? _pcGamingWikiDetails;
+    internal StoreGameDetailsService StoreGameDetails { get; set; } = new();
 
     public GameMetadataSnapshot SelectedGameMetadata
     {
@@ -142,11 +144,27 @@ public sealed partial class MainViewModel
 
     public string SelectedMetadataLoadError => _selectedMetadataLoadError;
 
-    internal Task<(uint? AppId, bool Updated)> EnsureSteamStoreMetadataForGameAsync(
+    internal async Task<(GameMetadataSnapshot Metadata, uint? SteamAppId)> EnrichGamePageMetadataAsync(
         Game game,
-        GameCopy? selectedCopy = null,
-        CancellationToken cancellationToken = default) =>
-        _steam.EnsureSteamStoreMetadataForGameAsync(game, selectedCopy, cancellationToken);
+        GameCopy? selectedCopy,
+        GameMetadataSnapshot saved,
+        CancellationToken cancellationToken)
+    {
+        var copy = selectedCopy ?? game.SourceCopies.FirstOrDefault(item =>
+            !item.IsRetired && item.Store is "Itch" or "Xbox");
+        if (copy is { Store: "Itch" or "Xbox", IsRetired: false } && copy.GameId == game.Id)
+        {
+            if (string.IsNullOrWhiteSpace(copy.SourceTitle)) copy = copy with { SourceTitle = game.Title };
+            if (await StoreGameDetails.GetDetailsAsync(copy, cancellationToken) is { } details)
+                return (details.FillMissingFields(saved), null);
+        }
+
+        var (appId, updated) = await _steam.EnsureSteamStoreMetadataForGameAsync(game, selectedCopy, cancellationToken);
+        var metadata = updated
+            ? await Task.Run(() => _store.GetMetadataSnapshotAsync(game.Id, cancellationToken), cancellationToken)
+            : saved;
+        return (metadata, appId);
+    }
 
     private void OnSelectedGameChanged(Game? game)
     {
@@ -179,15 +197,13 @@ public sealed partial class MainViewModel
 
             if (game is not null && game.Id == gameId)
             {
-                var (resolvedAppId, updated) = await _steam.EnsureSteamStoreMetadataForGameAsync(game, selectedCopy, cancellationToken);
+                var (enriched, resolvedAppId) = await EnrichGamePageMetadataAsync(game, selectedCopy, snapshot, cancellationToken);
                 if (cancellationToken.IsCancellationRequested || SelectedGame?.Id != gameId || _disposed) return;
                 if (resolvedAppId is { } appId)
                     SelectedGameSteamAppId = appId;
-                if (updated)
+                if (!ReferenceEquals(snapshot, enriched))
                 {
-                    snapshot = await Task.Run(() => _store.GetMetadataSnapshotAsync(gameId, cancellationToken), cancellationToken);
-                    if (cancellationToken.IsCancellationRequested || SelectedGame?.Id != gameId || _disposed) return;
-                    SelectedGameMetadata = snapshot;
+                    SelectedGameMetadata = enriched;
                     RefreshSimilarGames(gameId);
                 }
             }

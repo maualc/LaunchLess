@@ -519,11 +519,9 @@ public sealed partial class ControllerWindow
 
             if (_offersMediaHandler is null && _mediaPolicySettings.Images.NetworkMode != Services.Media.MediaNetworkMode.Off)
             {
-                var (_, updated) = await _vm.EnsureSteamStoreMetadataForGameAsync(game, selectedCopy, token);
-                if (!updated || !current()) return;
-                metadata = await Task.Run(() => _store.GetMetadataSnapshotAsync(game.Id, token), token);
-                if (!current()) return;
-                Apply(metadata);
+                var (enriched, _) = await _vm.EnrichGamePageMetadataAsync(game, selectedCopy, metadata, token);
+                if (current() && !ReferenceEquals(metadata, enriched))
+                    Apply(enriched);
             }
         }
         catch (Exception error) when (error is not OperationCanceledException)

@@ -445,7 +445,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 return;
             }
 
-            var previousCopyId = _selectedCopy?.Id;
+            var previousCopy = _selectedCopy;
             _selectedCopy = value;
             _selectedHeroArtworkCandidateIndex = 0;
             OnPropertyChanged();
@@ -466,7 +466,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             QueueSelectedDownloadCommand.NotifyCanExecuteChanged();
             RepairSelectedDownloadCommand.NotifyCanExecuteChanged();
             (LaunchGameCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
-            if (!IsLibraryHome && previousCopyId != value?.Id) _ = LoadSelectedAchievementsAsync();
+            if (!IsLibraryHome && previousCopy?.Id != value?.Id)
+            {
+                _ = LoadSelectedAchievementsAsync();
+                if (previousCopy is not null && value is not null && previousCopy.GameId == value.GameId
+                    && (previousCopy.Store is "Itch" or "Xbox" || value.Store is "Itch" or "Xbox"))
+                    OnSelectedGameChanged(SelectedGame);
+            }
         }
     }
 
