@@ -78,6 +78,8 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
             "Epic" => $"https://store.epicgames.com/en-US/browse?q={query}",
             "GOG" => $"https://www.gog.com/en/games?query={query}",
             "Ubisoft" or "Ubisoft Connect" => $"https://store.ubisoft.com/us/search?q={query}",
+            "Xbox" => $"https://www.xbox.com/games/browse?q={query}",
+            "Itch" or "itch.io" => $"https://itch.io/search?q={query}",
             _ => null
         };
         return search is not null
@@ -123,6 +125,8 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
                     ? new(true, "Abrir GOG", "", gogUri, false, ActionId: "open.client", Destination: "GOG Galaxy")
                     : Unavailable("Abrir GOG", "Instala o abre el cliente oficial de GOG Galaxy para iniciar este juego.", missingClientStore: "GOG");
             }
+            if (copy.Store == "Xbox" && AccountLibraries.XboxInstalledGameScanner.TryExtractAumid(copy.LaunchTarget, out _))
+                return new(true, "Jugar", "", null, false, ActionId: "launch.client", Destination: "Xbox");
             if (copy.Store == "Emulador")
             {
                 if (!File.Exists(copy.ExternalId)) return Unavailable("Jugar", "No encuentro la ROM. Edita el juego para seleccionar su ubicación actual.", copy.ExternalId);
@@ -198,6 +202,44 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
         if (copy.Store == "Amazon" && downloads is not null && copy.OwnershipStatus == "CurrentAccount")
             return Task.FromResult(new GameInstallCapability(true, "Descargar con LaunchLess", "", null, true));
 
+        if (copy.Store == "Xbox")
+        {
+            var storeId = !string.IsNullOrWhiteSpace(copy.CatalogItemId)
+                && copy.CatalogItemId.Length is >= 10 and <= 16
+                && copy.CatalogItemId.All(char.IsAsciiLetterOrDigit)
+                ? copy.CatalogItemId : null;
+            if (storeId is not null)
+            {
+                var uri = AccountLibraries.XboxInstalledGameScanner.IsXboxAppInstalled()
+                    ? new Uri($"ms-xbox-store://pdp/?productId={storeId}")
+                    : new Uri($"ms-windows-store://pdp/?productId={storeId}");
+                return Task.FromResult(new GameInstallCapability(true, "Instalar en Xbox", "", uri, true));
+            }
+            if (AccountLibraries.XboxInstalledGameScanner.IsXboxAppInstalled() || _environment.IsProtocolAvailable("xbox"))
+                return Task.FromResult(new GameInstallCapability(true, "Abrir Xbox", "", new Uri("xbox://"), true));
+            return Task.FromResult(new GameInstallCapability(false, "Abrir Xbox",
+                "Instala o abre la aplicación oficial de Xbox para iniciar o instalar el juego.", null, true, MissingClientStore: "Xbox"));
+        }
+
+        if (copy.Store == "Itch")
+        {
+            var gameId = !string.IsNullOrWhiteSpace(copy.ProviderNamespace) && copy.ProviderNamespace.All(char.IsAsciiDigit)
+                ? copy.ProviderNamespace
+                : copy.ExternalId.StartsWith("itch:", StringComparison.OrdinalIgnoreCase) ? copy.ExternalId["itch:".Length..] : "";
+            var clientAvailable = _environment.IsProtocolAvailable("itch") || _environment.IsProtocolAvailable("itchio")
+                || AccountLibraries.ItchInstalledGameScanner.FindClient() is not null;
+            if (clientAvailable)
+            {
+                var target = gameId.Length > 0 && gameId.All(char.IsAsciiDigit)
+                    ? new Uri($"itch://install?game_id={gameId}")
+                    : new Uri("itch://library");
+                return Task.FromResult(new GameInstallCapability(true, "Instalar en itch.io", "", target, true));
+            }
+            return Task.FromResult(new GameInstallCapability(true, "Abrir itch.io",
+                "Abre tus compras en itch.io o instala la aplicación oficial de itch.io para instalar el juego.",
+                new Uri("https://itch.io/my-purchases"), false, OpensStorePage: true, MissingClientStore: "Itch"));
+        }
+
         if (copy.Store == "Rockstar")
         {
             if (AccountLibraries.InstalledLauncherScanner.FindRockstarLauncher() is not null)
@@ -237,6 +279,21 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
                 if (AccountLibraries.BattleNetCatalog.FindByCode(code) is { IsClassic: false } known)
                     return (new Uri("battlenet://" + known.Code), "Instalar en Battle.net");
                 return (new Uri("battlenet://"), "Abrir Battle.net");
+            case "Xbox":
+                var xboxStoreId = !string.IsNullOrWhiteSpace(copy.CatalogItemId)
+                    && copy.CatalogItemId.Length is >= 10 and <= 16
+                    && copy.CatalogItemId.All(char.IsAsciiLetterOrDigit)
+                    ? copy.CatalogItemId : null;
+                return xboxStoreId is not null
+                    ? (new Uri($"ms-xbox-store://pdp/?productId={xboxStoreId}"), "Instalar en Xbox")
+                    : (new Uri("xbox://"), "Abrir Xbox");
+            case "Itch":
+                var itchId = !string.IsNullOrWhiteSpace(copy.ProviderNamespace) && copy.ProviderNamespace.All(char.IsAsciiDigit)
+                    ? copy.ProviderNamespace
+                    : copy.ExternalId.StartsWith("itch:", StringComparison.OrdinalIgnoreCase) ? copy.ExternalId["itch:".Length..] : "";
+                return itchId.Length > 0 && itchId.All(char.IsAsciiDigit)
+                    ? (new Uri($"itch://install?game_id={itchId}"), "Instalar en itch.io")
+                    : (new Uri("itch://library"), "Abrir itch.io");
             default:
                 return null;
         }

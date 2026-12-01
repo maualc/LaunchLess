@@ -160,7 +160,7 @@ public sealed partial class LibraryStore
 
     private static readonly HashSet<string> AutoMergeStores = new(StringComparer.Ordinal)
     {
-        "Steam", "Epic", "GOG", "Amazon", "EA", "Ubisoft", "BattleNet", "Rockstar"
+        "Steam", "Epic", "GOG", "Amazon", "EA", "Ubisoft", "BattleNet", "Rockstar", "Xbox", "Itch"
     };
 
     private static int AutoMergeStorePriority(string store) => store switch
@@ -168,11 +168,13 @@ public sealed partial class LibraryStore
         "Steam" => 0,
         "Epic" => 1,
         "GOG" => 2,
-        "Ubisoft" => 3,
-        "EA" => 4,
-        "BattleNet" => 5,
-        "Rockstar" => 6,
-        "Amazon" => 7,
+        "Xbox" => 3,
+        "Ubisoft" => 4,
+        "EA" => 5,
+        "BattleNet" => 6,
+        "Rockstar" => 7,
+        "Amazon" => 8,
+        "Itch" => 9,
         _ => 100
     };
 

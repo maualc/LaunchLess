@@ -64,6 +64,8 @@ public sealed class CollectionLabelConverter : IValueConverter
         LaunchLess.Desktop.ViewModels.MainViewModel.RockstarSourceFilter => "Rockstar Games",
         LaunchLess.Desktop.ViewModels.MainViewModel.AmazonSourceFilter => "Amazon Games",
         LaunchLess.Desktop.ViewModels.MainViewModel.BattleNetSourceFilter => "Battle.net",
+        LaunchLess.Desktop.ViewModels.MainViewModel.XboxSourceFilter => "Xbox",
+        LaunchLess.Desktop.ViewModels.MainViewModel.ItchSourceFilter => "itch.io",
         _ => value
     };
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();

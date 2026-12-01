@@ -30,7 +30,11 @@ public static class ExternalClientAvailability
         ["BattleNet"] = new("BattleNet", "Battle.net", "battlenet", new Uri("https://download.battle.net/")),
         ["Battle.net"] = new("BattleNet", "Battle.net", "battlenet", new Uri("https://download.battle.net/")),
         ["Rockstar"] = new("Rockstar", "Rockstar Games Launcher", "", new Uri("https://www.rockstargames.com/launcher")),
-        ["Rockstar Games"] = new("Rockstar", "Rockstar Games Launcher", "", new Uri("https://www.rockstargames.com/launcher"))
+        ["Rockstar Games"] = new("Rockstar", "Rockstar Games Launcher", "", new Uri("https://www.rockstargames.com/launcher")),
+        ["Xbox"] = new("Xbox", "Xbox", "xbox", new Uri("https://www.xbox.com/apps/xbox-app-for-pc")),
+        ["Xbox app"] = new("Xbox", "Xbox", "xbox", new Uri("https://www.xbox.com/apps/xbox-app-for-pc")),
+        ["Itch"] = new("Itch", "itch.io", "itch", new Uri("https://itch.io/app")),
+        ["itch.io"] = new("Itch", "itch.io", "itch", new Uri("https://itch.io/app"))
     };
 
     public static ExternalClientInfo? TryGetClientInfo(string? store)

@@ -223,9 +223,9 @@ public partial class MainWindow
                     _viewModel.SetStatusMessage(LocalizationService.Translate("Reconnect the account to install this game."));
                     break;
                 case "edit": _viewModel.EditGameCommand.Execute(null); break;
-                case "client" when action.Provider is "Steam" or "Epic" or "EA" or "EA app" or "Ubisoft" or "Rockstar" or "Rockstar Games" or "BattleNet":
+                case "client" when action.Provider is "Steam" or "Epic" or "EA" or "EA app" or "Ubisoft" or "Rockstar" or "Rockstar Games" or "BattleNet" or "Xbox" or "Itch" or "itch.io":
                     DialogService.Show(this, LocalizationService.Format("Find {0} in the platform library.", game.Title), LocalizationService.Translate("Open platform library"), AppDialogButtons.OK, AppDialogKind.Information);
-                    await OpenOfficialStoreClientAsync(action.Provider switch { "Rockstar Games" => "Rockstar", "EA app" => "EA", _ => action.Provider });
+                    await OpenOfficialStoreClientAsync(action.Provider switch { "Rockstar Games" => "Rockstar", "EA app" => "EA", "itch.io" => "Itch", _ => action.Provider });
                     break;
                 case "client" when action.Target is not null:
                     DialogService.Show(this, LocalizationService.Format("Find {0} in the platform library.", game.Title), LocalizationService.Translate("Open platform library"), AppDialogButtons.OK, AppDialogKind.Information);

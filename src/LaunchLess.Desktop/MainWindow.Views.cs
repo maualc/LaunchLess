@@ -110,6 +110,8 @@ public partial class MainWindow
     internal Button CheckUpdatesNowButton => DesktopSettingsViewHost.CheckUpdatesNowButton;
     internal CheckBox UpdateCheckOnStartupToggle => DesktopSettingsViewHost.UpdateCheckOnStartupToggle;
     internal StackPanel AutoCloseClientsOptionsPanel => DesktopSettingsViewHost.AutoCloseClientsOptionsPanel;
+    internal CheckBox AutoCloseItchToggle => DesktopSettingsViewHost.AutoCloseItchToggle;
+    internal CheckBox AutoCloseXboxToggle => DesktopSettingsViewHost.AutoCloseXboxToggle;
     internal CheckBox AutoCloseRockstarToggle => DesktopSettingsViewHost.AutoCloseRockstarToggle;
     internal CheckBox AutoCloseBattleNetToggle => DesktopSettingsViewHost.AutoCloseBattleNetToggle;
     internal CheckBox AutoCloseUbisoftToggle => DesktopSettingsViewHost.AutoCloseUbisoftToggle;

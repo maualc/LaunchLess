@@ -55,7 +55,7 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
     public string Name { get; }
     public string LogoAsset { get; }
     public StorefrontCapability Capabilities { get; }
-    public string BrandInitials => Provider switch { "Steam" => "S", "Epic" => "EPIC", "GOG" => "GOG", "EA" => "EA", "Ubisoft" => "U", "Rockstar" => "R*", "BattleNet" => "B", _ => "AM" };
+    public string BrandInitials => Provider switch { "Steam" => "S", "Epic" => "EPIC", "GOG" => "GOG", "EA" => "EA", "Ubisoft" => "U", "Rockstar" => "R*", "BattleNet" => "B", "Xbox" => "XB", "Itch" => "IT", _ => "AM" };
     public bool IsAvailable { get; }
     public bool HasAccountLibraryCapability => _accountLibraryAvailable;
     public bool CanOpenClient => _canOpenClient;
@@ -104,6 +104,7 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
     public bool HasImportedLibrary { get => _hasImportedLibrary; private set => Set(ref _hasImportedLibrary, value); }
 
     internal string? ActiveAccountId => _library is { IsActive: true } ? _library.ExternalAccountId : null;
+    internal bool CanSyncLibrary => (IsConnected && !NeedsReconnect) || (Provider == "BattleNet" && ActiveAccountId is not null);
 
     internal void SetImportedFriendsCount(int? count) => Set(ref _importedFriendsCount, count, nameof(Summary));
 

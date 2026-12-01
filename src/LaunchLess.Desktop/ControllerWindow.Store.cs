@@ -463,7 +463,7 @@ public sealed partial class ControllerWindow
     private void AddControllerStoreStoreTabs(ControllerStoreSnapshot snapshot)
     {
         AddTab(LocalizationService.Translate("Todas las tiendas"), null);
-        foreach (var store in snapshot.All.Select(item => item.Offer.Store.Trim())
+        foreach (var store in snapshot.All.Select(item => item.Offer.StoreSection)
             .Where(store => store.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(StoreShelfOrder)
@@ -520,19 +520,21 @@ public sealed partial class ControllerWindow
         if (otherFeatured.Length > 0) Plan("Más ofertas destacadas", otherFeatured, ControllerStoreCategory.Featured);
 
         var storeShelves = allOffers
-            .GroupBy(item => item.Offer.Store.Trim(), StringComparer.OrdinalIgnoreCase)
+            .GroupBy(item => item.Offer.StoreSection, StringComparer.OrdinalIgnoreCase)
             .Select(group => new
             {
                 Store = group.Key,
                 Items = group.DistinctBy(item => item.ProductKey, StringComparer.OrdinalIgnoreCase).ToArray()
             })
             .Where(group => group.Items.Length > 0)
-            .OrderBy(group => StoreShelfOrder(group.Store))
+            .OrderBy(group => group.Store == GameOffer.GamePassStoreSection)
+            .ThenBy(group => StoreShelfOrder(group.Store))
             .ThenBy(group => group.Store, StringComparer.CurrentCultureIgnoreCase);
         foreach (var shelf in storeShelves)
             Plan(shelf.Store, shelf.Items, ControllerStoreCategory.All, shelf.Store);
         // the catch-all shelf closes the page, after the ones per store
-        if (featured.Count == 0) Plan("Todas las ofertas", allOffers, ControllerStoreCategory.All);
+        if (featured.Count == 0 && _storeQuery.Store != GameOffer.GamePassStoreSection)
+            Plan("Todas las ofertas", allOffers, ControllerStoreCategory.All);
         // Only the first shelves are laid out (each card loads its art): the next one comes when the focus reaches the second.
         AddPendingControllerStoreShelves(StoreShelvesAhead);
     }
@@ -1386,14 +1388,17 @@ public sealed partial class ControllerWindow
         "epic" or "epic games store" => 1,
         "gog" or "gog.com" => 2,
         "xbox" or "microsoft store" => 3,
+        "game pass" => 4,
         "playstation" or "playstation store" => 8,
-        "humble" or "humble store" => 4,
-        "green man gaming" or "gmg" => 5,
+        "humble" or "humble store" => 5,
+        "green man gaming" or "gmg" => 6,
         _ => 10
     };
 
-    private static string StoreDiscountText(GameOffer offer) => offer.IsComingSoon ? LocalizationService.Translate("Próximamente") : offer.Kind == GameOfferKind.Giveaway
-        ? LocalizationService.Translate("Gratis") : offer.DiscountPercent is { } value ? $"-{value}%" : LocalizationService.Translate("Oferta");
+    private static string StoreDiscountText(GameOffer offer) => offer.IsComingSoon ? LocalizationService.Translate("Próximamente")
+        : offer.IsTemporaryAccess ? LocalizationService.Translate("Acceso temporal")
+        : offer.Kind == GameOfferKind.Giveaway ? LocalizationService.Translate("Gratis")
+        : offer.DiscountPercent is { } value ? $"-{value}%" : LocalizationService.Translate("Oferta");
 
     private static string StorePlatformLabel(GameOffer offer)
     {

@@ -19,7 +19,7 @@ public sealed record ExternalClientAutoCloseSettings(
     public const string DefaultStoresCsv = "Epic,EA,Ubisoft,BattleNet,Rockstar";
 
     public static IReadOnlyList<string> SupportedStores { get; } =
-        ["Steam", "Epic", "GOG", "EA", "Ubisoft", "BattleNet", "Rockstar"];
+        ["Steam", "Epic", "GOG", "EA", "Ubisoft", "BattleNet", "Rockstar", "Xbox", "Itch"];
 
     public static ExternalClientAutoCloseSettings Default { get; } = new(
         Enabled: false,
@@ -138,7 +138,17 @@ public sealed class ExternalClientAutoCloseService : IDisposable
                     new("Launcher", RequiredPathFragments: ["Rockstar Games"], KillTree: true),
                     new("LauncherPatcher", RequiredPathFragments: ["Rockstar Games"], KillTree: true),
                     new("SocialClubHelper", RequiredPathFragments: ["Rockstar Games"])
-                ])
+                ]),
+            ["Xbox"] = new(
+                "Xbox",
+                DetectionProcesses: [new("XboxPcApp"), new("XboxPcAppFT")],
+                TerminationProcesses: [new("XboxPcApp", KillTree: true), new("XboxPcAppFT", KillTree: true)],
+                ProtocolScheme: "xbox"),
+            ["Itch"] = new(
+                "Itch",
+                DetectionProcesses: [new("itch", RequiredPathFragments: ["itch"])],
+                TerminationProcesses: [new("itch", RequiredPathFragments: ["itch"], KillTree: true)],
+                ProtocolScheme: "itch")
         };
 
     internal static bool TryGetShutdownPlan(string store, out StoreClientShutdownPlan plan) =>

@@ -45,6 +45,7 @@ internal static partial class Program
 
         RunOfferEditorialSelectorChecks();
         RunControllerStoreBannerSelectionChecks();
+        await CheckGamePassOfferSectionAsync();
 
         var gamerJson = """
             [
@@ -504,6 +505,70 @@ internal static partial class Program
             && storeShelf.NextPageItems.SequenceEqual(shelfOffers.Skip(3).Take(3))
             && storePageChanges >= 4,
             "La flecha izquierda vuelve al inicio de la fila y notifica el cambio de página");
+    }
+
+    private static async Task CheckGamePassOfferSectionAsync()
+    {
+        using var library = new TemporaryLibrary();
+        var directory = Path.GetDirectoryName(library.DatabasePath)!;
+        var cache = new OffersCacheStore(Path.Combine(directory, "offers.db"));
+        using var catalog = new OffersCatalogService(cache, new IsThereAnyDealCredentialStore(directory),
+            new FixedOfferProvider("GamerPower"), new FixedOfferProvider("IsThereAnyDeal"), new FixedOfferProvider("GogCatalog"),
+            new FixedOfferProvider("GmgCatalog"), new FixedOfferProvider("HumbleCatalog"), new FixedOfferProvider("SteamStore"),
+            new FixedOfferProvider("EpicStore"), new FixedOfferProvider("EpicPromotions"),
+            xboxStore: new FixedOfferProvider("XboxStore"), xboxGamePass: new FixedOfferProvider("XboxGamePass"));
+        await catalog.InitializeAsync();
+
+        var now = DateTimeOffset.UtcNow;
+        var xbox = EditorialDiscount("Xbox Deal", 50, now, provider: "XboxStore", offerId: "deal", store: "Xbox");
+        var gamePass = EditorialGiveaway("Game Pass Game", now, "pass") with
+        {
+            Provider = "XboxGamePass", Store = "Xbox", CurrentPrice = null, PromotionMode = OfferPromotionMode.TemporaryAccess
+        };
+        var steamTrial = EditorialGiveaway("Free Weekend", now, "trial") with
+        {
+            Provider = "SteamStore", Store = "Steam", DiscountPercent = 100, PromotionMode = OfferPromotionMode.TemporaryAccess
+        };
+        var giveaway = EditorialGiveaway("Free to Keep", now, "free", end: now.AddDays(1)) with { Provider = "SteamStore", Store = "Steam" };
+        var stores = new HashSet<string>(["xbox", "steam"]);
+        await cache.SaveCompleteSnapshotAsync("XboxStore", OffersCatalogService.ScopeFor("XboxStore", "ES", stores), now, [xbox]);
+        await cache.SaveCompleteSnapshotAsync("XboxGamePass", OffersCatalogService.ScopeFor("XboxGamePass", "ES", stores), now, [gamePass]);
+        await cache.SaveCompleteSnapshotAsync("SteamStore", OffersCatalogService.ScopeFor("SteamStore", "ES", stores), now, [steamTrial, giveaway]);
+
+        var feed = await catalog.ReadCachedAsync("ES", stores);
+        Check(feed.Offers.Take(2).Select(offer => offer.StableKey).SequenceEqual([giveaway.StableKey, xbox.StableKey])
+            && feed.Offers.Skip(2).Select(offer => offer.StableKey).ToHashSet().SetEquals([steamTrial.StableKey, gamePass.StableKey]),
+            "Todas las ofertas de Escritorio muestran los regalos y descuentos antes del acceso temporal");
+
+        var console = new ControllerStoreCatalogService(new OfferEditorialSelector(new OfferPopularityCatalog([])));
+        var snapshot = console.Create(feed.Offers.Select(offer => new ControllerStoreItem(offer, offer.StableKey, offer.StableKey,
+            false, null, ControllerSupport.Unknown, null)), null, false, false, "fixture", now);
+        var consoleOffers = ControllerStoreCatalogService.Query(snapshot, new(ControllerStoreCategory.All));
+        Check(consoleOffers.Count == 4 && consoleOffers.TakeLast(2).Select(item => item.OfferKey).ToHashSet()
+            .SetEquals([steamTrial.StableKey, gamePass.StableKey]),
+            "Todas las ofertas de Console dejan el acceso temporal al final del orden recomendado");
+        Check(ControllerStoreCatalogService.Query(snapshot, new(ControllerStoreCategory.All, Store: "Game Pass")).Single().OfferKey == gamePass.StableKey
+            && ControllerStoreCatalogService.Query(snapshot, new(ControllerStoreCategory.All, Store: "Xbox")).Single().OfferKey == xbox.StableKey
+            && ControllerStoreCatalogService.Query(snapshot, new(ControllerStoreCategory.All, Store: "Steam")).Any(item => item.OfferKey == steamTrial.StableKey),
+            "Game Pass tiene su propio filtro y los fines de semana gratis siguen en Steam");
+
+        await library.Store.InitializeAsync();
+        using var steamApi = new SteamWebApiClient();
+        var vm = new LaunchLess.Desktop.ViewModels.MainViewModel(library.Store,
+            new GameLaunchService(library.Store), new SteamIntegrationService(library.Store, steamApi),
+            new SteamCredentialStore(library.Store), library.DatabasePath);
+        try
+        {
+            vm.ApplyOffersFeed(feed with { CountryCode = null });
+            await WaitUntilAsync(() => Task.FromResult(vm.VisibleOfferListings.Count == 4), TimeSpan.FromSeconds(5));
+            Check(vm.VisibleOfferListings.Select(listing => listing.Offer.StableKey).SequenceEqual(feed.Offers.Select(offer => offer.StableKey))
+                && vm.OfferStoreShelves.Last().Store == "Game Pass", "Escritorio conserva el orden de Todas y agrupa Game Pass al final de las filas por tienda");
+            vm.SelectedOfferStoreOption = vm.OfferStoreFilters.Single(option => option.Label == "Game Pass");
+            await WaitUntilAsync(() => Task.FromResult(vm.VisibleOfferListings.Count == 1), TimeSpan.FromSeconds(5));
+            Check(vm.OfferCatalogHeading == "Game Pass" && !vm.HasEditorialContent && vm.VisibleOfferListings.Single().Offer.StableKey == gamePass.StableKey,
+                "El selector de Escritorio abre el catálogo de Game Pass sin duplicar la fila editorial");
+        }
+        finally { vm.Dispose(); }
     }
 
     private static void RunControllerStoreBannerSelectionChecks()

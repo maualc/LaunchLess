@@ -177,10 +177,12 @@ public partial class MainWindow : Window
         _viewModel.ReadUbisoftAchievementSessionAsync = ReadUbisoftFriendsSessionAsync;
         _viewModel.SaveUbisoftAchievementSessionAsync = SaveUbisoftSessionAsync;
         _viewModel.InvalidateUbisoftAchievementSessionAsync = InvalidateUbisoftSessionAsync;
+        _viewModel.ReadXboxAchievementSessionAsync = ReadXboxAchievementSessionAsync;
+        _viewModel.InvalidateXboxAchievementSessionAsync = InvalidateXboxSessionCacheAsync;
         _syncCoordinator = new SyncCoordinator(store,
             provider => Dispatcher.CheckAccess()
-                ? _viewModel.ConnectionCards.Any(card => card.Provider == provider && card.IsConnected && !card.NeedsReconnect)
-                : Dispatcher.Invoke(() => _viewModel.ConnectionCards.Any(card => card.Provider == provider && card.IsConnected && !card.NeedsReconnect)),
+                ? _viewModel.ConnectionCards.Any(card => card.Provider == provider && card.CanSyncLibrary)
+                : Dispatcher.Invoke(() => _viewModel.ConnectionCards.Any(card => card.Provider == provider && card.CanSyncLibrary)),
             (provider, ct) => OnSyncDispatcherAsync(() => SyncProviderLibraryAsync(provider, ct)),
             (provider, full, ct) => OnSyncDispatcherAsync(() => _viewModel.SyncAchievementsInBackgroundAsync(provider, full, ct)),
             new WindowsConnectivityMonitor(),
@@ -1241,7 +1243,7 @@ public partial class MainWindow : Window
         if (width <= 0) width = LibraryHomeItems.Template.FindName("LibraryHomeScroll", LibraryHomeItems) is ScrollViewer scroll ? scroll.ViewportWidth : 0;
         width -= 40; // Horizontal padding on each library row.
         if (width <= 0 || Application.Current.Resources["LibraryGridCoverWidth"] is not double minimumWidth) return;
-        var columns = Math.Max(1, (int)Math.Floor((width + 16) / (minimumWidth + 16)));
+        var columns = JustifiedCoverPanel.CalculateColumnCount(width, minimumWidth, JustifiedCoverPanel.DefaultItemSpacing);
         _viewModel.SetGalleryColumns(columns);
     }
 
@@ -1276,7 +1278,7 @@ public partial class MainWindow : Window
             using var images = new LaunchLess.Desktop.Services.Metadata.MetadataImageStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
             var metadata = new LaunchLess.Desktop.Services.Metadata.GameMetadataService(_store, provider, images, _libraryOperationGate, credentials, _exitCancellation.Token);
             var editedId = _viewModel.SelectedGame.Id;
-            var dialog = new GameEditorWindow(_store, _viewModel.SelectedGame, metadata, _libraryOperationGate, _viewModel.MediaJobs) { Owner = this };
+            var dialog = new GameEditorWindow(_store, _viewModel.SelectedGame, metadata, _libraryOperationGate, _viewModel.MediaJobs, _viewModel.RetroAchievementsHashIndex) { Owner = this };
             dialog.ShowDialog();
             await _viewModel.RefreshAsync(preserveGallery: true);
             if (dialog.OrganizeCopiesRequested)

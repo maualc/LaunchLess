@@ -219,6 +219,37 @@ internal static partial class Program
             "La migración reintentada prepara las columnas del catálogo personal");
         Check(await interrupted.ScalarAsync("SELECT FocusX=0.5 AND FocusY=0.5 AND Zoom=1.0 AND Scrim=0.35 FROM GameMetadataMedia WHERE GameId=1 AND Role='Cover';") == 1,
             "La migración de encuadre asigna valores predeterminados a imágenes existentes");
+
+        using var emulationPreview = new TemporaryLibrary();
+        await emulationPreview.Store.InitializeAsync();
+        await emulationPreview.SqlAsync("""
+            INSERT INTO Games(Id,Title,ExecutablePath,AddedAtUtc) VALUES(1,'Preview library game','','2026-01-01');
+            INSERT INTO EmulatorProfiles(Id,Name,ExecutablePath,UpdatedAtUtc) VALUES(1,'Preview emulator','emulator.exe','2026-01-01');
+            PRAGMA user_version=35;
+            """);
+        await emulationPreview.Store.InitializeAsync();
+        await emulationPreview.Store.InitializeAsync();
+        Check(await emulationPreview.ScalarAsync("PRAGMA user_version;") == DatabaseMigrations.CurrentVersion
+            && (await emulationPreview.Store.GetGamesAsync("Preview library game", "", LibraryStore.AllCollectionsId)).Count == 1
+            && await emulationPreview.ScalarAsync("SELECT COUNT(*) FROM EmulatorProfiles;") == 1
+            && Directory.GetFiles(Path.Combine(emulationPreview.Root, "Backups"), "library-v35-before-v*.db").Length == 1,
+            "La biblioteca del instalador de prueba v35 vuelve a abrir y conserva los datos y la copia previa");
+
+        using var preEmulation = new TemporaryLibrary();
+        await preEmulation.Store.InitializeAsync();
+        await preEmulation.SqlAsync("""
+            DROP TABLE RomCopyMetadata;
+            DROP TABLE RomScanFolders;
+            DROP TABLE EmulatorProfiles;
+            DROP TABLE RetroAchievementsHashIndex;
+            DROP TABLE RetroAchievementsConsoleCache;
+            PRAGMA user_version=36;
+            """);
+        await preEmulation.Store.InitializeAsync();
+        Check(await preEmulation.ScalarAsync("PRAGMA user_version;") == DatabaseMigrations.CurrentVersion
+            && (await preEmulation.Store.GetEmulatorProfilesAsync()).Count == 0
+            && (await preEmulation.Store.GetRomScanFoldersAsync()).Count == 0,
+            "La actualización desde v36 instala las tablas de emulación que faltan");
     }
 
     internal const string DowngradeAchievementsToV26Sql = """

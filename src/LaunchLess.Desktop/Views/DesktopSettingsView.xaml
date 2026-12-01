@@ -184,7 +184,9 @@
                           <CheckBox x:Name="AutoCloseEaToggle" Content="EA app" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
                           <CheckBox x:Name="AutoCloseUbisoftToggle" Content="Ubisoft Connect" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
                           <CheckBox x:Name="AutoCloseBattleNetToggle" Content="Battle.net" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
-                          <CheckBox x:Name="AutoCloseRockstarToggle" Content="Rockstar" Margin="0,4,0,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                          <CheckBox x:Name="AutoCloseRockstarToggle" Content="Rockstar" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                          <CheckBox x:Name="AutoCloseXboxToggle" Content="Xbox" Margin="0,4,14,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
+                          <CheckBox x:Name="AutoCloseItchToggle" Content="itch.io" Margin="0,4,0,0" Checked="AutoCloseClientsSetting_Changed" Unchecked="AutoCloseClientsSetting_Changed" />
                         </WrapPanel>
                       </StackPanel>
                     </StackPanel>

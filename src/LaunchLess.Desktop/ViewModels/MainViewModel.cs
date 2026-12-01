@@ -32,6 +32,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private readonly AchievementSyncService _achievementSync;
     private readonly IAchievementReadService _achievementRead;
     private readonly RetroAchievementsAchievementProvider _retroAchievements;
+    private readonly Services.Emulation.RetroAchievementsHashIndexService _raHashIndex;
+    private readonly Services.Emulation.RomScannerService _romScanner;
+    private readonly Services.Emulation.EmulatorDetectorService _emulatorDetector = new();
     private readonly AchievementIconCache _achievementIcons;
     private IReadOnlyList<Game> _libraryGames = Array.Empty<Game>();
     private IReadOnlyDictionary<string, HashSet<long>> _collectionMemberships = new Dictionary<string, HashSet<long>>();
@@ -75,8 +78,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private string _steamConnectionStatus = "Sin conexión";
     private int _selectedPageIndex;
     private bool _isLoading;
-    private bool _isInstalledScanBusy;
-    private string _installedScanStatus = "";
     private bool _isLibraryHome = true;
     private bool _isLibraryListView;
     private string _selectedSort = "alphabetical";
@@ -145,10 +146,20 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             ct => ReadEaAchievementAccessAsync is { } reader ? reader(ct) : Task.FromResult<Services.Friends.EaWebAccess?>(null),
             ct => ReadUbisoftAchievementSessionAsync is { } reader ? reader(ct) : Task.FromResult<Services.AccountLibraries.UbisoftWebSession?>(null),
             (session, ct) => SaveUbisoftAchievementSessionAsync is { } saver ? saver(session, ct) : Task.CompletedTask,
-            ct => InvalidateUbisoftAchievementSessionAsync is { } invalidator ? invalidator(ct) : Task.CompletedTask);
+            ct => InvalidateUbisoftAchievementSessionAsync is { } invalidator ? invalidator(ct) : Task.CompletedTask,
+            ct => ReadXboxAchievementSessionAsync is { } reader ? reader(ct) : Task.FromResult<Services.Friends.XboxSession?>(null),
+            ct => InvalidateXboxAchievementSessionAsync is { } invalidator ? invalidator(ct) : Task.CompletedTask);
         _achievementSync = achievementProviders.SyncService;
         _achievementRead = achievementProviders.ReadService;
         _retroAchievements = achievementProviders.RetroAchievements;
+        _raHashIndex = new Services.Emulation.RetroAchievementsHashIndexService(
+            _store,
+            achievementProviders.RetroAchievementsApi,
+            achievementProviders.RetroAchievementsCredentials);
+        _romScanner = new Services.Emulation.RomScannerService(
+            _store,
+            new Services.Emulation.RomHashCalculator(),
+            _raHashIndex);
         NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 9); if (page == 0) IsLibraryHome = true; });
         ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
         SelectLibraryGameCommand = new RelayCommand<Game>(game =>
@@ -253,6 +264,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public const string RockstarSourceFilter = "__source_rockstar";
     public const string AmazonSourceFilter = "__source_amazon";
     public const string BattleNetSourceFilter = "__source_battlenet";
+    public const string XboxSourceFilter = "__source_xbox";
+    public const string ItchSourceFilter = "__source_itch";
     private const string AllFilterId = "all";
     private const string FavoritesFilterId = "favorites";
     private const string RecentFilterId = "recent";
@@ -322,11 +335,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 "Steam" => 0,
                 "Epic" => 1,
                 "GOG" => 2,
-                "Ubisoft" => 3,
-                "BattleNet" => 4,
-                "EA" => 5,
-                "Amazon" => 6,
-                "Rockstar" => 7,
+                "Xbox" => 3,
+                "Ubisoft" => 4,
+                "BattleNet" => 5,
+                "EA" => 6,
+                "Amazon" => 7,
+                "Rockstar" => 8,
+                "Itch" => 9,
                 _ => int.MaxValue
             })
             .Select(provider => new ConnectionCardViewModel(provider.Id, provider.Name, provider.LogoAsset, provider.Capabilities)));
@@ -335,9 +350,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public double ConnectionCardWidth { get => _connectionCardWidth; set { if (Math.Abs(_connectionCardWidth - value) < 1) return; _connectionCardWidth = value; OnPropertyChanged(); } }
     private int _connectionToolColumns = 2;
     public int ConnectionToolColumns { get => _connectionToolColumns; set { if (_connectionToolColumns == value) return; _connectionToolColumns = value; OnPropertyChanged(); } }
-    public bool IsInstalledScanBusy { get => _isInstalledScanBusy; private set { if (_isInstalledScanBusy == value) return; _isInstalledScanBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanScanInstalledGames)); } }
-    public bool CanScanInstalledGames => !IsLoading && !IsEpicBusy && !IsInstalledScanBusy;
-    public string InstalledScanStatus { get => _installedScanStatus; private set { if (_installedScanStatus == value) return; _installedScanStatus = value; OnPropertyChanged(); } }
     private void RefreshConnectionActionLocks()
     {
         foreach (var card in ConnectionCards)
@@ -490,6 +502,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         "GOG" => IsGogConnected,
         "EA" => IsEaConnected,
         "Ubisoft" => IsUbisoftConnected,
+        "Xbox" => IsXboxConnected,
+        "Emulador" => IsRetroAchievementsConnected,
         _ => false
     };
     public string SelectedAchievementProviderLabel => SelectedGameCopy?.Store switch
@@ -499,6 +513,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         "GOG" => LocalizationService.Translate("Sincronizar GOG"),
         "EA" => LocalizationService.Translate("Sincronizar EA"),
         "Ubisoft" => LocalizationService.Translate("Sincronizar Ubisoft"),
+        "Xbox" => LocalizationService.Translate("Sincronizar Xbox"),
+        "Emulador" => LocalizationService.Translate("Sincronizar RetroAchievements"),
         _ => LocalizationService.Translate("Sincronizar logros")
     };
     public string SelectedAchievementStatus
@@ -742,7 +758,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             _isLoading = value;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(CanScanInstalledGames));
             RefreshConnectionActionLocks();
             RefreshCommand?.NotifyCanExecuteChanged();
         }
@@ -819,6 +834,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public AsyncRelayCommand DisconnectRetroAchievementsCommand { get; }
     public AsyncRelayCommand BindAchievementTitleToSelectedGameCommand { get; }
     public IAchievementReadService AchievementReads => _achievementRead;
+    public Services.Emulation.RomScannerService RomScanner => _romScanner;
+    public Services.Emulation.RetroAchievementsHashIndexService RetroAchievementsHashIndex => _raHashIndex;
+    public Services.Emulation.EmulatorDetectorService EmulatorDetector => _emulatorDetector;
     public bool IsRetroAchievementsConnected
     {
         get => _isRetroAchievementsConnected;
@@ -828,7 +846,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _isRetroAchievementsConnected = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(CanSyncAllAchievements));
+            OnPropertyChanged(nameof(CanSyncSelectedCopy));
             (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
+            (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
             (DisconnectRetroAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
         }
     }
@@ -843,8 +863,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (_retroAchievementsMode == selected) return;
             _retroAchievementsMode = selected;
             OnPropertyChanged();
+            ClearPreparedAchievementViews();
             _ = SaveSettingAsync("achievements.retroachievements.mode", selected);
             _ = RefreshAchievementTitleHistoryAsync();
+            if (SelectedGameCopy?.Store == "Emulador") _ = LoadSelectedAchievementsAsync();
         }
     }
     public bool IsAchievementQueueBusy
@@ -853,7 +875,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         private set { if (_isAchievementQueueBusy == value) return; _isAchievementQueueBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsAchievementQueueIdle)); (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); }
     }
     public bool IsAchievementQueueIdle => !IsAchievementQueueBusy;
-    public bool CanSyncAllAchievements => IsSteamConnected || IsEpicConnected || IsGogConnected || IsEaConnected || IsUbisoftConnected || IsRetroAchievementsConnected;
+    public bool CanSyncAllAchievements => IsSteamConnected || IsEpicConnected || IsGogConnected || IsEaConnected || IsUbisoftConnected || IsXboxConnected || IsRetroAchievementsConnected;
     public string AchievementQueueStatus
     {
         get => LocalizationService.Translate(_achievementQueueStatus);
@@ -1037,7 +1059,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     (UbisoftSourceFilter, LocalizationService.Translate("Ubisoft Connect")),
                     (RockstarSourceFilter, LocalizationService.Translate("Rockstar")),
                     (AmazonSourceFilter, LocalizationService.Translate("Amazon Games")),
-                    (BattleNetSourceFilter, LocalizationService.Translate("Battle.net"))
+                    (BattleNetSourceFilter, LocalizationService.Translate("Battle.net")),
+                    (XboxSourceFilter, LocalizationService.Translate("Xbox")),
+                    (ItchSourceFilter, LocalizationService.Translate("itch.io"))
                 }.Concat(snapshot.Collections.Select(name => (name, name))).ToArray();
                 SyncCollectionFilters(collections);
                 OnPropertyChanged(nameof(SelectedCollection));
@@ -1095,6 +1119,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "Amazon"));
         else if (SelectedCollection == BattleNetSourceFilter)
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "BattleNet"));
+        else if (SelectedCollection == XboxSourceFilter)
+            games = games.Where(game => game.Copies.Any(copy => copy.Store == "Xbox"));
+        else if (SelectedCollection == ItchSourceFilter)
+            games = games.Where(game => game.Copies.Any(copy => copy.Store == "Itch"));
         else if (SelectedCollection != LibraryStore.AllCollectionsId)
             games = games.Where(game => _collectionMemberships.TryGetValue(SelectedCollection, out var ids) && ids.Contains(game.Id));
         if (query.Length > 0)
@@ -1216,7 +1244,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             [LibraryStore.AllCollectionsId] = "Todas las colecciones",
             [SteamSourceFilter] = "Steam", [EpicSourceFilter] = "Epic Games",
-            [GogSourceFilter] = "GOG", [EaSourceFilter] = "EA", [UbisoftSourceFilter] = "Ubisoft Connect", [RockstarSourceFilter] = "Rockstar", [AmazonSourceFilter] = "Amazon Games", [BattleNetSourceFilter] = "Battle.net"
+            [GogSourceFilter] = "GOG", [EaSourceFilter] = "EA", [UbisoftSourceFilter] = "Ubisoft Connect", [RockstarSourceFilter] = "Rockstar", [AmazonSourceFilter] = "Amazon Games", [BattleNetSourceFilter] = "Battle.net", [XboxSourceFilter] = "Xbox", [ItchSourceFilter] = "itch.io"
         };
         foreach (var option in CollectionFilters)
             if (collectionLabels.TryGetValue(option.Id, out var source))
@@ -1414,6 +1442,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                         "Steam" => LocalizationService.Format("Se ha enviado {0} a Steam. Sus horas se actualizarán al sincronizar la biblioteca.", game.Title),
                         "Epic" => LocalizationService.Format("Se ha enviado {0} a Epic Games. Sus horas se actualizan al sincronizar Epic.", game.Title),
                         "Rockstar" => LocalizationService.Format("Se ha enviado {0} al launcher de Rockstar Games.", game.Title),
+                        "Xbox" => LocalizationService.Format("Se ha iniciado {0} a través de Xbox.", game.Title),
+                        "Itch" => LocalizationService.Format("Se ha iniciado {0} desde itch.io.", game.Title),
                         "GOG" when capability.ActionId == "open.client" => LocalizationService.Translate("Se ha abierto GOG Galaxy para revisar este juego."),
                         _ => LocalizationService.Format("Se ha iniciado {0}. Registraré la sesión mientras siga abierto.", game.Title)
                     };
@@ -1732,7 +1762,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             (LibraryStore.AllCollectionsId, "Todas las colecciones"),
             (SteamSourceFilter, "Origen: Steam"), (EpicSourceFilter, "Origen: Epic Games"),
-            (GogSourceFilter, "Origen: GOG"), (EaSourceFilter, "Origen: EA"), (UbisoftSourceFilter, "Origen: Ubisoft Connect"), (RockstarSourceFilter, "Origen: Rockstar"), (AmazonSourceFilter, "Origen: Amazon Games"), (BattleNetSourceFilter, "Origen: Battle.net")
+            (GogSourceFilter, "Origen: GOG"), (EaSourceFilter, "Origen: EA"), (UbisoftSourceFilter, "Origen: Ubisoft Connect"), (RockstarSourceFilter, "Origen: Rockstar"), (AmazonSourceFilter, "Origen: Amazon Games"), (BattleNetSourceFilter, "Origen: Battle.net"), (XboxSourceFilter, "Origen: Xbox"), (ItchSourceFilter, "Origen: itch.io")
         };
         foreach (var option in fixedOptions)
             if (string.Equals(value, option.Id, StringComparison.Ordinal)

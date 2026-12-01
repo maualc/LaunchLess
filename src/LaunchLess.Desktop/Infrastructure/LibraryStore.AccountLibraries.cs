@@ -7,7 +7,7 @@ public sealed partial class LibraryStore
 {
     public async Task<int> RetireImportedProviderCopiesAsync(string provider, CancellationToken ct = default, IProgress<int>? progress = null)
     {
-        if (provider is not ("Steam" or "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
+        if (provider is not ("Steam" or "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
         await using var connection = await OpenAsync(ct);
         using var transaction = connection.BeginTransaction();
         const string targets = "c.Store=$provider AND c.IsRetired=0 AND EXISTS(SELECT 1 FROM GameCopyOwnership o WHERE o.GameCopyId=c.Id)";
@@ -134,6 +134,8 @@ public sealed partial class LibraryStore
             throw new InvalidOperationException("La biblioteca contiene una dirección de inicio no válida.");
         if (snapshot.Games.Any(game => game.CoverUrl is not null && (!Uri.TryCreate(game.CoverUrl, UriKind.Absolute, out var image) || image.Scheme != "https")))
             throw new InvalidOperationException("La biblioteca contiene una portada no válida.");
+        if (snapshot.Games.Any(game => game.BackgroundUrl is not null && (!Uri.TryCreate(game.BackgroundUrl, UriKind.Absolute, out var bg) || bg.Scheme != "https")))
+            throw new InvalidOperationException("La biblioteca contiene un fondo no válido.");
         await using var connection = protectedProfile is not null || requireUnchangedProfile
             ? await OpenCredentialsAsync(ct) : await OpenAsync(ct);
         using var transaction = connection.BeginTransaction();
@@ -154,18 +156,22 @@ public sealed partial class LibraryStore
         var accountId = Convert.ToInt64(await find.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
         await using (var absent = EpicCommand(connection, transaction, "UPDATE GameCopyOwnership SET IsPresent=0 WHERE AccountId=$account;", ("$account", accountId))) await absent.ExecuteNonQueryAsync(ct);
         var added = 0; var linked = 0; var updated = 0; var run = Guid.NewGuid().ToString("N"); var now = UtcNow();
-        // EA, Ubisoft, Battle.net and Rockstar reconcile account entries with local installations.
-        var reconciles = snapshot.Provider is "EA" or "Ubisoft" or "BattleNet" or "Rockstar";
-        var localByTitle = snapshot.Provider is "EA" or "Ubisoft" or "Rockstar"
+        // EA, Ubisoft, Battle.net, Rockstar, Xbox and itch.io reconcile account entries with local installations.
+        var reconciles = snapshot.Provider is "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch";
+        var localByTitle = snapshot.Provider is "EA" or "Ubisoft" or "Rockstar" or "Xbox" or "Itch"
             ? await LocalInstallationsByTitleAsync(connection, transaction, snapshot, ct)
             : new Dictionary<string, long>();
         foreach (var game in snapshot.Games)
         {
             long copyId = 0; long gameId = 0; string? localTarget = null; string working = ""; var external = game.Id;
-            var lookup = reconciles
+            var lookup = snapshot.Provider == "Xbox"
+                ? "SELECT Id,GameId,LaunchTarget,WorkingDirectory,ExternalId FROM GameCopies WHERE Store='Xbox' AND (ExternalId=$external OR CatalogItemId=$external OR ($catalog IS NOT NULL AND CatalogItemId=$catalog) OR ($namespace IS NOT NULL AND ProviderNamespace=$namespace)) ORDER BY ExternalId=$external DESC,Id LIMIT 2;"
+                : reconciles
                 ? "SELECT Id,GameId,LaunchTarget,WorkingDirectory,ExternalId FROM GameCopies WHERE Store=$provider AND (ExternalId=$external OR CatalogItemId=$external) ORDER BY ExternalId=$external DESC,Id LIMIT 2;"
                 : "SELECT Id,GameId,LaunchTarget,WorkingDirectory,ExternalId FROM GameCopies WHERE Store=$provider AND ExternalId=$external ORDER BY Id LIMIT 2;";
-            await using (var existing = EpicCommand(connection, transaction, lookup, ("$provider", snapshot.Provider), ("$external", game.Id)))
+            await using (var existing = snapshot.Provider == "Xbox"
+                ? EpicCommand(connection, transaction, lookup, ("$provider", snapshot.Provider), ("$external", game.Id), ("$catalog", game.CatalogItemId), ("$namespace", game.ProviderNamespace))
+                : EpicCommand(connection, transaction, lookup, ("$provider", snapshot.Provider), ("$external", game.Id)))
             await using (var reader = await existing.ExecuteReaderAsync(ct))
             {
                 if (await reader.ReadAsync(ct)) { copyId = reader.GetInt64(0); gameId = reader.GetInt64(1); localTarget = reader.GetString(2); working = reader.GetString(3); external = reader.GetString(4); }
@@ -174,8 +180,8 @@ public sealed partial class LibraryStore
             if (copyId == 0 && localByTitle.TryGetValue(AccountTitleKey(game.Title), out var localCopy))
             {
                 await using var adopt = EpicCommand(connection, transaction,
-                    "UPDATE GameCopies SET CatalogItemId=$external WHERE Id=$copy; SELECT GameId,LaunchTarget,WorkingDirectory,ExternalId FROM GameCopies WHERE Id=$copy;",
-                    ("$external", game.Id), ("$copy", localCopy));
+                    "UPDATE GameCopies SET CatalogItemId=COALESCE($catalog,CatalogItemId,$external),ProviderNamespace=COALESCE($namespace,ProviderNamespace) WHERE Id=$copy; SELECT GameId,LaunchTarget,WorkingDirectory,ExternalId FROM GameCopies WHERE Id=$copy;",
+                    ("$external", game.Id), ("$catalog", game.CatalogItemId), ("$namespace", game.ProviderNamespace), ("$copy", localCopy));
                 await using var adopted = await adopt.ExecuteReaderAsync(ct);
                 if (await adopted.ReadAsync(ct))
                 {
@@ -192,9 +198,10 @@ public sealed partial class LibraryStore
                 gameId = Convert.ToInt64(await insert.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
                 added++;
                 await using var insertCopy = EpicCommand(connection, transaction, """
-                    INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,WorkingDirectory,SourceTitle) VALUES($game,$provider,$external,$launch,'',$title);
+                    INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,WorkingDirectory,SourceTitle,ProviderNamespace,CatalogItemId,ManagedBy) VALUES($game,$provider,$external,$launch,'',$title,$namespace,$catalog,$managedBy);
                     SELECT last_insert_rowid();
-                    """, ("$game", gameId), ("$provider", snapshot.Provider), ("$external", game.Id), ("$launch", game.LaunchUri), ("$title", game.Title));
+                    """, ("$game", gameId), ("$provider", snapshot.Provider), ("$external", game.Id), ("$launch", game.LaunchUri), ("$title", game.Title),
+                    ("$namespace", game.ProviderNamespace), ("$catalog", game.CatalogItemId), ("$managedBy", game.ManagedBy));
                 copyId = Convert.ToInt64(await insertCopy.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
             }
             else updated++;
@@ -205,17 +212,22 @@ public sealed partial class LibraryStore
                 var value = await previous.ExecuteScalarAsync(ct); if (value is not (null or DBNull)) seconds = Convert.ToInt64(value, CultureInfo.InvariantCulture);
             }
             working = Directory.Exists(game.InstallDirectory) ? game.InstallDirectory! : working;
-            // A local installation keeps its own launch (a Battle.net one also needs its folder: its target is the client).
-            var keepLocal = snapshot.Provider is "GOG" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" && File.Exists(localTarget)
-                && (snapshot.Provider != "BattleNet" || Directory.Exists(working));
-            var installed = snapshot.Provider == "BattleNet" ? keepLocal : File.Exists(localTarget) || Directory.Exists(working);
+            // A local installation keeps its own launch (Battle.net and itch-setup also need their folder; packaged Xbox uses xbox-app://).
+            var isXboxAppTarget = snapshot.Provider == "Xbox" && localTarget is not null && localTarget.StartsWith("xbox-app://", StringComparison.OrdinalIgnoreCase);
+            var keepLocal = isXboxAppTarget && (string.IsNullOrWhiteSpace(working) || Directory.Exists(working))
+                || snapshot.Provider is "GOG" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" && File.Exists(localTarget)
+                && (snapshot.Provider is not ("BattleNet" or "Itch") || Directory.Exists(working));
+            var installed = snapshot.Provider is "BattleNet" or "Xbox" or "Itch" ? keepLocal : File.Exists(localTarget) || Directory.Exists(working);
             var launch = keepLocal ? localTarget! : game.LaunchUri;
             if (reconciles && !keepLocal) working = "";
             await using (var save = EpicCommand(connection, transaction, """
                 UPDATE GameCopies SET ExternalId=$external,LaunchTarget=$launch,WorkingDirectory=$working,PlaytimeSeconds=$seconds,PlaytimeState=$state,
                     Arguments=CASE WHEN $clearArguments=1 THEN '' ELSE Arguments END,
                     SourceTitle=CASE WHEN SourceTitle='' THEN $title ELSE SourceTitle END,
-                    LastPlayedAtUtc=COALESCE($last,LastPlayedAtUtc),LastSyncedAtUtc=$now,CoverUrl=COALESCE($cover,CoverUrl),
+                    ProviderNamespace=COALESCE($namespace,ProviderNamespace),
+                    CatalogItemId=COALESCE($catalog,CatalogItemId),
+                    ManagedBy=CASE WHEN $provider='Xbox' THEN $managedBy ELSE COALESCE($managedBy,ManagedBy) END,
+                    LastPlayedAtUtc=COALESCE($last,LastPlayedAtUtc),LastSyncedAtUtc=$now,CoverUrl=COALESCE($cover,CoverUrl),BackgroundUrl=COALESCE($background,BackgroundUrl),
                     LaunchTarget=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN LaunchTarget ELSE $launch END,
                     WorkingDirectory=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN WorkingDirectory ELSE $working END,
                     InstallState=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN InstallState ELSE $install END WHERE Id=$copy;
@@ -225,8 +237,9 @@ public sealed partial class LibraryStore
                     LastCompleteSyncId=excluded.LastCompleteSyncId,PlaytimeSeconds=COALESCE(excluded.PlaytimeSeconds,GameCopyOwnership.PlaytimeSeconds),
                     PlaytimeObservedAtUtc=COALESCE(excluded.PlaytimeObservedAtUtc,GameCopyOwnership.PlaytimeObservedAtUtc),
                     LastPlayedAtUtc=COALESCE(excluded.LastPlayedAtUtc,GameCopyOwnership.LastPlayedAtUtc);
-                """, ("$external", external), ("$clearArguments", reconciles && !keepLocal ? 1 : 0), ("$launch", launch), ("$working", working), ("$seconds", seconds ?? 0), ("$state", game.PlaytimeSeconds is not null ? "Available" : seconds is not null ? "Stale" : "Unknown"),
-                ("$last", game.LastPlayedAtUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)), ("$now", now), ("$cover", game.CoverUrl),
+                """, ("$external", external), ("$provider", snapshot.Provider), ("$clearArguments", reconciles && !keepLocal ? 1 : 0), ("$launch", launch), ("$working", working), ("$seconds", seconds ?? 0), ("$state", game.PlaytimeSeconds is not null ? "Available" : seconds is not null ? "Stale" : "Unknown"),
+                ("$namespace", game.ProviderNamespace), ("$catalog", game.CatalogItemId), ("$managedBy", game.ManagedBy),
+                ("$last", game.LastPlayedAtUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)), ("$now", now), ("$cover", game.CoverUrl), ("$background", game.BackgroundUrl),
                 ("$install", installed ? "Installed" : "NotInstalled"), ("$copy", copyId), ("$account", accountId), ("$run", run), ("$title", game.Title),
                 ("$lastPlayed", game.LastPlayedAtUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)),
                 ("$known", game.PlaytimeSeconds), ("$observed", game.PlaytimeSeconds is not null ? now : null))) await save.ExecuteNonQueryAsync(ct);
@@ -255,6 +268,8 @@ public sealed partial class LibraryStore
         "Ubisoft" => "uplay",
         "BattleNet" => "battlenet",
         "Rockstar" => "rockstar",
+        "Xbox" => "xbox",
+        "Itch" => "itch",
         _ => null
     };
 
@@ -312,7 +327,7 @@ public sealed partial class LibraryStore
         IReadOnlyList<InstalledGameImport> installations, CancellationToken ct)
     {
         var matches = new Dictionary<(string Store, string ExternalId), (long GameId, string ExternalId)>();
-        foreach (var store in installations.Where(install => install.Store is "EA" or "Ubisoft").GroupBy(install => install.Store))
+        foreach (var store in installations.Where(install => install.Store is "EA" or "Ubisoft" or "Xbox" or "Itch").GroupBy(install => install.Store))
         {
             var localByTitle = store.Where(install => !string.IsNullOrWhiteSpace(install.ExternalId)
                     && !string.IsNullOrWhiteSpace(install.Name) && !string.IsNullOrWhiteSpace(install.LaunchTarget))

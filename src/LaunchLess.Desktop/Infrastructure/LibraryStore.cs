@@ -1058,7 +1058,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             importedGames, cancellationToken);
         foreach (var imported in importedGames)
         {
-            if (imported.Store is not ("Epic" or "GOG" or "EA" or "Ubisoft" or "Rockstar" or "BattleNet")
+            if (imported.Store is not ("Epic" or "GOG" or "EA" or "Ubisoft" or "Rockstar" or "BattleNet" or "Xbox" or "Itch")
                 || string.IsNullOrWhiteSpace(imported.ExternalId)
                 || string.IsNullOrWhiteSpace(imported.Name)
                 || string.IsNullOrWhiteSpace(imported.LaunchTarget))
@@ -1067,20 +1067,27 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             }
 
             long? gameId = null;
+            string? matchedExternalId = null;
             await using (var existingCopy = connection.CreateCommand())
             {
                 existingCopy.Transaction = (SqliteTransaction)transaction;
-                existingCopy.CommandText = "SELECT GameId FROM GameCopies WHERE Store=$store AND ExternalId=$external AND ($store<>'Epic' OR $namespace IS NULL OR ProviderNamespace IS NULL OR (ProviderNamespace=$namespace AND CatalogItemId=$catalog)) ORDER BY Id LIMIT 2;";
+                existingCopy.CommandText = imported.Store == "Xbox"
+                    ? "SELECT GameId, ExternalId FROM GameCopies WHERE Store='Xbox' AND (ExternalId=$external OR ($namespace IS NOT NULL AND ProviderNamespace=$namespace) OR ($catalog IS NOT NULL AND CatalogItemId=$catalog)) ORDER BY ExternalId=$external DESC, Id LIMIT 2;"
+                    : "SELECT GameId, ExternalId FROM GameCopies WHERE Store=$store AND ExternalId=$external AND ($store<>'Epic' OR $namespace IS NULL OR ProviderNamespace IS NULL OR (ProviderNamespace=$namespace AND CatalogItemId=$catalog)) ORDER BY Id LIMIT 2;";
                 existingCopy.Parameters.AddWithValue("$store", imported.Store);
                 existingCopy.Parameters.AddWithValue("$external", imported.ExternalId);
                 existingCopy.Parameters.AddWithValue("$namespace",(object?)imported.ProviderNamespace??DBNull.Value);
                 existingCopy.Parameters.AddWithValue("$catalog",(object?)imported.CatalogItemId??DBNull.Value);
                 await using var reader=await existingCopy.ExecuteReaderAsync(cancellationToken);
-                if(await reader.ReadAsync(cancellationToken)) gameId=reader.GetInt64(0);
+                if(await reader.ReadAsync(cancellationToken))
+                {
+                    gameId = reader.GetInt64(0);
+                    matchedExternalId = reader.GetString(1);
+                }
                 if(await reader.ReadAsync(cancellationToken)) throw new InvalidOperationException("Hay varias copias de un identificador de tienda. El escaneo se conserva sin fusionarlas.");
             }
 
-            var existingExternalId = imported.ExternalId;
+            var existingExternalId = matchedExternalId ?? imported.ExternalId;
             string? catalogItemId = imported.CatalogItemId;
             if (gameId is null && accountMatches.TryGetValue((imported.Store, imported.ExternalId), out var match))
             {
@@ -1108,7 +1115,8 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                         InstallState=CASE WHEN InstallBackend IS NULL THEN 'Installed' ELSE InstallState END,
                         InstallationObservedAtUtc=CASE WHEN InstallBackend IS NULL THEN $synced ELSE InstallationObservedAtUtc END,
                         ProviderNamespace=COALESCE($namespace,ProviderNamespace),CatalogItemId=COALESCE($catalog,CatalogItemId),
-                        ArtifactId=COALESCE($artifact,ArtifactId)
+                        ArtifactId=COALESCE($artifact,ArtifactId),
+                        CoverUrl=COALESCE($cover,CoverUrl)
                     WHERE Store=$store AND ExternalId=$external AND GameId=$game;
                     """;
                 updateCopy.Parameters.AddWithValue("$launch", imported.LaunchTarget);
@@ -1122,6 +1130,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 updateCopy.Parameters.AddWithValue("$namespace",(object?)imported.ProviderNamespace??DBNull.Value);
                 updateCopy.Parameters.AddWithValue("$catalog", (object?)catalogItemId ?? DBNull.Value);
                 updateCopy.Parameters.AddWithValue("$artifact", imported.Store=="Epic" && imported.ProviderNamespace is not null && imported.CatalogItemId is not null ? imported.ExternalId : DBNull.Value);
+                updateCopy.Parameters.AddWithValue("$cover", (object?)SafeHttpsUrl(imported.CoverUrl) ?? DBNull.Value);
                 await updateCopy.ExecuteNonQueryAsync(cancellationToken);
                 continue;
             }
@@ -1146,8 +1155,8 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             insertCopy.Transaction = (SqliteTransaction)transaction;
             insertCopy.CommandText = """
                 INSERT INTO GameCopies (
-                    GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory, LastSyncedAtUtc,InstallState,InstallationObservedAtUtc,ProviderNamespace,CatalogItemId,ArtifactId,SourceTitle)
-                VALUES ($game, $store, $external, $launch, $arguments, $working, $synced,'Installed',$synced,$namespace,$catalog,$artifact,$title);
+                    GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory, LastSyncedAtUtc,InstallState,InstallationObservedAtUtc,ProviderNamespace,CatalogItemId,ArtifactId,SourceTitle,CoverUrl)
+                VALUES ($game, $store, $external, $launch, $arguments, $working, $synced,'Installed',$synced,$namespace,$catalog,$artifact,$title,$cover);
                 """;
             insertCopy.Parameters.AddWithValue("$game", gameId!.Value);
             insertCopy.Parameters.AddWithValue("$store", imported.Store);
@@ -1160,6 +1169,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             insertCopy.Parameters.AddWithValue("$catalog",(object?)imported.CatalogItemId??DBNull.Value);
             insertCopy.Parameters.AddWithValue("$artifact", imported.Store=="Epic" && imported.ProviderNamespace is not null && imported.CatalogItemId is not null ? imported.ExternalId : DBNull.Value);
             insertCopy.Parameters.AddWithValue("$title", imported.Name);
+            insertCopy.Parameters.AddWithValue("$cover", (object?)SafeHttpsUrl(imported.CoverUrl) ?? DBNull.Value);
             await insertCopy.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -1167,6 +1177,9 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         await transaction.CommitAsync(cancellationToken);
         return new InstalledImportReport(added, linked, updated, importedGames.Count);
     }
+
+    private static string? SafeHttpsUrl(string? value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps ? uri.AbsoluteUri : null;
 
     public async Task SaveSteamAchievementsAsync(
         long gameId,

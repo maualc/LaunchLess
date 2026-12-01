@@ -16,6 +16,7 @@ public partial class MainWindow
         "GOG" => _viewModel.IsGogConnected,
         "EA" => _viewModel.IsEaConnected,
         "Ubisoft" => _viewModel.IsUbisoftConnected,
+        "Xbox" => _viewModel.IsXboxConnected,
         "RetroAchievements" => _viewModel.IsRetroAchievementsConnected,
         _ => false
     };
@@ -23,7 +24,7 @@ public partial class MainWindow
     private Task<T> OnSyncDispatcherAsync<T>(Func<Task<T>> action) => Dispatcher.CheckAccess()
         ? action() : Dispatcher.InvokeAsync(action).Task.Unwrap();
 
-    private async Task<int> SyncProviderLibraryAsync(string provider, CancellationToken ct)
+    private async Task<int> SyncProviderLibraryAsync(string provider, CancellationToken ct, bool restoreRemoved = false)
     {
         var webProfilesRoot = Infrastructure.AppDataPaths.WebProfilesFor(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_store.DatabasePath))!);
         var reader = new SavedStoreSessionReader(() => new System.Windows.Interop.WindowInteropHelper(this).Handle, webProfilesRoot);
@@ -59,7 +60,7 @@ public partial class MainWindow
                     var libraryAccount = await _store.GetStorefrontAccountAsync("BattleNet", ct)
                         ?? throw new ProviderConnectionRequiredException("Vuelve a conectar BattleNet para actualizar la biblioteca.");
                     var library = await ReadBattleNetLibraryAsync(reader, libraryAccount.AccountId, ct);
-                    await _viewModel.ImportAccountLibraryAsync(library, ct, throwOnFailure: true, restoreRemoved: false);
+                    await _viewModel.ImportAccountLibraryAsync(library, ct, throwOnFailure: true, restoreRemoved: restoreRemoved);
                     count = library.Games.Count;
                     break;
                 }
@@ -70,6 +71,24 @@ public partial class MainWindow
                     await _viewModel.ImportAccountLibraryAsync(otherLibrary, ct, throwOnFailure: true, restoreRemoved: false);
                     count = otherLibrary.Games.Count;
                     break;
+                case "Xbox":
+                {
+                    var xboxAccount = await _store.GetStorefrontAccountAsync("Xbox", ct)
+                        ?? throw new ProviderConnectionRequiredException("Vuelve a conectar Xbox para actualizar la biblioteca.");
+                    var xboxLibrary = await ReadXboxLibraryAsync(xboxAccount.AccountId, ct);
+                    await _viewModel.ImportAccountLibraryAsync(xboxLibrary, ct, throwOnFailure: true, restoreRemoved: false);
+                    count = xboxLibrary.Games.Count;
+                    break;
+                }
+                case "Itch":
+                {
+                    var itchAccount = await _store.GetStorefrontAccountAsync("Itch", ct)
+                        ?? throw new ProviderConnectionRequiredException("Vuelve a conectar itch.io para actualizar la biblioteca.");
+                    var itchLibrary = await ReadItchLibraryAsync(itchAccount.AccountId, ct);
+                    await _viewModel.ImportAccountLibraryAsync(itchLibrary, ct, throwOnFailure: true, restoreRemoved: false);
+                    count = itchLibrary.Games.Count;
+                    break;
+                }
                 default: throw new InvalidOperationException("La tienda no tiene un conector de biblioteca.");
             }
             await _viewModel.RefreshConnectionCardsAsync(ct);
@@ -78,7 +97,7 @@ public partial class MainWindow
             card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", count);
             return count;
         }
-        catch (Exception error) when (provider is "GOG" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" && SyncFailureClassifier.Classify(error) == SyncFailureCategory.Authentication)
+        catch (Exception error) when (provider is "GOG" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" && SyncFailureClassifier.Classify(error) == SyncFailureCategory.Authentication)
         {
             await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, CancellationToken.None);
             await _viewModel.RefreshConnectionCardsAsync(CancellationToken.None);
@@ -117,11 +136,14 @@ public partial class MainWindow
     {
         var sessionStore = new Services.AccountLibraries.BattleNetSessionStore(_store);
         var stored = await sessionStore.GetAsync(ct);
-        if (stored is not null && string.Equals(stored.AccountId, expectedAccount, StringComparison.OrdinalIgnoreCase))
+        var savedCookies = stored is not null && string.Equals(stored.AccountId, expectedAccount, StringComparison.OrdinalIgnoreCase)
+            ? stored.Cookies : null;
+        if (savedCookies is not null)
         {
             try
             {
-                var cookies = Services.AccountLibraries.BattleNetSessionStore.CreateCookieContainer(stored.Cookies);
+                var cookies = Services.AccountLibraries.BattleNetSessionStore.CreateCookieContainer(savedCookies);
+                var sent = Services.AccountLibraries.BattleNetSessionStore.ExtractFromContainer(cookies);
                 using var http = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler
                 {
                     CookieContainer = cookies,
@@ -135,7 +157,9 @@ public partial class MainWindow
                 if (string.Equals(snapshot.AccountId, expectedAccount, StringComparison.OrdinalIgnoreCase))
                 {
                     var refreshed = Services.AccountLibraries.BattleNetSessionStore.ExtractFromContainer(cookies);
-                    if (refreshed.Count > 0) await sessionStore.SaveAsync(snapshot.AccountId, refreshed, ct);
+                    var merged = Services.AccountLibraries.BattleNetSessionStore.MergeRefreshedCookies(savedCookies, sent, refreshed);
+                    if (merged.Count > 0) await sessionStore.SaveAsync(snapshot.AccountId, merged, ct);
+                    else await sessionStore.ClearAsync(ct);
                     return snapshot;
                 }
             }
@@ -147,7 +171,113 @@ public partial class MainWindow
             expectedAccount,
             ct,
             onBattleNetCookiesUpdated: (accountId, cookies, token) => sessionStore.SaveAsync(accountId, cookies, token),
-            seedBattleNetCookies: stored?.Cookies);
+            seedBattleNetCookies: savedCookies);
+    }
+
+    private readonly SemaphoreSlim _xboxSessionGate = new(1, 1);
+    private Services.Friends.XboxSession? _xboxSessionCache;
+
+    internal void CacheXboxSession(Services.Friends.XboxSession session) => _xboxSessionCache = session;
+    internal void InvalidateXboxSessionCache() => _xboxSessionCache = null;
+
+    private Task InvalidateXboxSessionCacheAsync(CancellationToken ct)
+    {
+        _xboxSessionCache = null;
+        return Task.CompletedTask;
+    }
+
+    private async Task<Services.Friends.XboxSession?> ReadXboxAchievementSessionAsync(CancellationToken ct)
+    {
+        if (await _store.GetStorefrontAccountAsync("Xbox", ct) is not { } account)
+        {
+            _xboxSessionCache = null;
+            return null;
+        }
+        if (_viewModel.AccountLibraryNeedsReconnect("Xbox")
+            || await _store.GetPreferenceAsync(Infrastructure.LibraryStore.AccountLibraryReconnectKey("Xbox"), ct) == "true")
+            throw new ProviderConnectionRequiredException("Vuelve a conectar Xbox.");
+
+        return await AcquireXboxSessionAsync(account.AccountId, ct);
+    }
+
+    private async Task<Services.Friends.XboxSession> AcquireXboxSessionAsync(string expectedAccount, CancellationToken ct)
+    {
+        await _xboxSessionGate.WaitAsync(ct);
+        try
+        {
+            if (_xboxSessionCache is { } cached
+                && string.Equals(cached.Xuid, expectedAccount, StringComparison.OrdinalIgnoreCase)
+                && cached.XstsExpiresAtUtc > DateTimeOffset.UtcNow.AddMinutes(5))
+                return cached;
+
+            var sessionStore = new Services.AccountLibraries.XboxSessionStore(_store);
+            var stored = await sessionStore.GetAsync(ct);
+            if (stored is null || !string.Equals(stored.Xuid, expectedAccount, StringComparison.OrdinalIgnoreCase))
+                throw new ProviderConnectionRequiredException("Vuelve a conectar Xbox para actualizar la biblioteca.");
+
+            using var handler = new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false };
+            using var http = new System.Net.Http.HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+            var client = new Services.AccountLibraries.XboxAccountClient(http);
+            Services.Friends.XboxSession fresh;
+            try { fresh = await client.RefreshSessionAsync(stored.RefreshToken, ct); }
+            catch (Services.AccountLibraries.AccountLibrarySignInRequiredException)
+            {
+                _xboxSessionCache = null;
+                throw new ProviderConnectionRequiredException("La sesión de Xbox ha caducado. Vuelve a conectar Xbox.");
+            }
+            if (!string.Equals(fresh.Xuid, expectedAccount, StringComparison.OrdinalIgnoreCase))
+                throw new ProviderConnectionRequiredException("La sesión guardada de Xbox pertenece a otra cuenta. Vuelve a conectar Xbox.");
+
+            if (!string.Equals(fresh.RefreshToken, stored.RefreshToken, StringComparison.Ordinal)
+                || !string.Equals(fresh.Gamertag, stored.Gamertag, StringComparison.Ordinal))
+            {
+                await sessionStore.SaveAsync(new Services.AccountLibraries.XboxStoredSession(fresh.Xuid, fresh.Gamertag, fresh.RefreshToken), CancellationToken.None);
+            }
+            _xboxSessionCache = fresh;
+            return fresh;
+        }
+        finally
+        {
+            _xboxSessionGate.Release();
+        }
+    }
+
+    private async Task<Models.AccountLibrarySnapshot> ReadXboxLibraryAsync(string expectedAccount, CancellationToken ct)
+    {
+        var session = await AcquireXboxSessionAsync(expectedAccount, ct);
+        using var handler = new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false };
+        using var http = new System.Net.Http.HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+        try
+        {
+            return await new Services.AccountLibraries.XboxAccountClient(http).ReadLibraryAsync(session, ct);
+        }
+        catch (Services.AccountLibraries.AccountLibrarySignInRequiredException)
+        {
+            _xboxSessionCache = null;
+            throw new ProviderConnectionRequiredException("La sesión de Xbox ha caducado. Vuelve a conectar Xbox.");
+        }
+    }
+
+    private async Task<Models.AccountLibrarySnapshot> ReadItchLibraryAsync(string expectedAccount, CancellationToken ct)
+    {
+        var sessionStore = new Services.AccountLibraries.ItchSessionStore(_store);
+        var stored = await sessionStore.GetAsync(ct);
+        if (stored is null || !string.Equals(stored.AccountId, expectedAccount, StringComparison.OrdinalIgnoreCase))
+            throw new ProviderConnectionRequiredException("Vuelve a conectar itch.io para actualizar la biblioteca.");
+
+        using var handler = new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false };
+        using var http = new System.Net.Http.HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+        try
+        {
+            var snapshot = await new Services.AccountLibraries.ItchAccountClient(http).ReadAsync(stored.ApiKey, ct, windowsOnly: stored.WindowsOnly);
+            if (!string.Equals(snapshot.AccountId, expectedAccount, StringComparison.OrdinalIgnoreCase))
+                throw new ProviderConnectionRequiredException("La clave guardada de itch.io pertenece a otra cuenta. Vuelve a conectar itch.io.");
+            return snapshot;
+        }
+        catch (Services.AccountLibraries.AccountLibrarySignInRequiredException)
+        {
+            throw new ProviderConnectionRequiredException("La clave API de itch.io ya no es válida. Vuelve a conectar itch.io.");
+        }
     }
 
     private void SyncCoordinator_SyncFailed(string provider, SyncFailureCategory category)

@@ -8,7 +8,7 @@ public static class GameArtworkResolver
 {
     public static string? StoreCover(GameCopy copy) => copy.Store switch
     {
-        "Epic" or "Amazon" => Existing(copy.CoverCachePath) ?? copy.CoverUrl,
+        "Epic" or "Amazon" or "Xbox" or "Itch" or "Emulador" => Existing(copy.CoverCachePath) ?? copy.CoverUrl,
         "GOG" => Existing(copy.CoverCachePath) ?? ValidGogAsset(copy.CoverUrl),
         "BattleNet" when !copy.IsRetired => Existing(copy.CoverCachePath) ?? copy.CoverUrl ?? AccountLibraries.BattleNetArtwork.Find(copy.ExternalId)?.Cover,
         _ => null
@@ -16,7 +16,7 @@ public static class GameArtworkResolver
 
     public static string? StoreBackground(GameCopy copy) => copy.Store switch
     {
-        "Epic" => Existing(copy.BackgroundCachePath) ?? copy.BackgroundUrl,
+        "Epic" or "Xbox" => Existing(copy.BackgroundCachePath) ?? copy.BackgroundUrl,
         "GOG" => Existing(copy.BackgroundCachePath) ?? ValidGogAsset(copy.BackgroundUrl),
         "BattleNet" when !copy.IsRetired => Existing(copy.BackgroundCachePath) ?? copy.BackgroundUrl ?? AccountLibraries.BattleNetArtwork.Find(copy.ExternalId)?.Background,
         _ => null

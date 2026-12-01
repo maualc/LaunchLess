@@ -457,9 +457,6 @@ Keeping the first one: {5}</value>
   <data name="T_d9b20ad963330f61e661" xml:space="preserve">
     <value>Search game</value>
   </data>
-  <data name="T_6a72877e833be6d5d5ef" xml:space="preserve">
-    <value>Search installed games</value>
-  </data>
   <data name="T_8dcdc88bcf9f2b0b26d9" xml:space="preserve">
     <value>Search games to edit</value>
   </data>
@@ -3624,7 +3621,6 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_89c9d28878b72ddffe01" xml:space="preserve"><value>Account library access is pending verification. Detect installed games from Library.</value></data>
   <data name="T_6f59ad8c61ccc5a010b7" xml:space="preserve"><value>Open client</value></data>
   <data name="T_9f8a9e29b61d1ac9bc7e" xml:space="preserve"><value>Opening official client…</value></data>
-  <data name="T_e12c16ad520768421e61" xml:space="preserve"><value>Opened the official {0} client. Scan installed games from Library.</value></data>
   <data name="T_996d39d2ff04c40a1fac" xml:space="preserve"><value>Searching for installed games from Epic, GOG, Battle.net, EA, Ubisoft Connect, and Rockstar…</value></data>
   <data name="T_5e62bd0049e2efd64f74" xml:space="preserve"><value>No Epic, GOG, Battle.net, EA, Ubisoft Connect, or Rockstar installations were found on this computer.</value></data>
   <data name="T_3bfa2d7dda180fe3b7c4" xml:space="preserve"><value>EA app</value></data>
@@ -5714,4 +5710,121 @@ Do you want to open the official {1} download page?</value></data>
   <data name="PortableCopyFailed" xml:space="preserve"><value>Could not create the portable copy. {0}</value></data>
   <data name="PortableInvalidFolder" xml:space="preserve"><value>The portable data folder or its identifier could not be opened. Move LaunchLess to a writable folder.</value></data>
   <data name="PortableStartupFailed" xml:space="preserve"><value>LaunchLess could not open the portable edition. Check the folder permissions and that the edition is closed elsewhere. {0}</value></data>
+  <data name="T_04752f65ab8fcc433dcf" xml:space="preserve"><value>Searching for installed games from Epic, GOG, Battle.net, Xbox, EA, Ubisoft Connect, Rockstar, and itch.io…</value></data>
+  <data name="T_c0676280efd1b14feaa7" xml:space="preserve"><value>No Epic, GOG, Battle.net, Xbox, EA, Ubisoft Connect, Rockstar, or itch.io installations were found on this computer.</value></data>
+  <data name="T_88cdff7bde6fd2ddbf8e" xml:space="preserve"><value>PC Game Pass · installed</value></data>
+  <data name="T_8c40f61903b1af1e31de" xml:space="preserve"><value>PC Game Pass · available with subscription</value></data>
+  <data name="T_d609a96ceabd22a827e1" xml:space="preserve"><value>Installed on Xbox</value></data>
+  <data name="T_4bc629eeee9dd127ce77" xml:space="preserve"><value>Local Xbox installation not found</value></data>
+  <data name="T_3503153a849f5a89aa1c" xml:space="preserve"><value>Installed on itch.io</value></data>
+  <data name="T_b3163e80cb12d57dcb30" xml:space="preserve"><value>Local itch.io installation not found</value></data>
+  <data name="T_a30e473f7e29d75553dd" xml:space="preserve"><value>Install in Xbox</value></data>
+  <data name="T_029d6ea9bcbe67f71b54" xml:space="preserve"><value>Open Xbox</value></data>
+  <data name="T_63d9b8a5fba1d5681420" xml:space="preserve"><value>Install in itch.io</value></data>
+  <data name="T_22d1327d1865d26f0bb1" xml:space="preserve"><value>Open itch.io</value></data>
+  <data name="T_2f1cfd751a0422c21dca" xml:space="preserve"><value>Sync Xbox</value></data>
+  <data name="T_d57c2cfc57e68b20ca92" xml:space="preserve"><value>Source: Xbox</value></data>
+  <data name="T_4c4235895f64a59a034b" xml:space="preserve"><value>Source: itch.io</value></data>
+  <data name="T_deb5171000ffff07edf4" xml:space="preserve"><value>Connect Xbox</value></data>
+  <data name="T_b067766a904872771143" xml:space="preserve"><value>Connect itch.io</value></data>
+  <data name="T_c5c78793c7ab9183c1bf" xml:space="preserve"><value>Connect itch.io account</value></data>
+  <data name="T_5d2831e86a3fd3004609" xml:space="preserve"><value>itch.io API key</value></data>
+  <data name="T_22c917c12b320acbf972" xml:space="preserve"><value>Get API key on itch.io</value></data>
+  <data name="T_e4e7361e35f292e6fc55" xml:space="preserve"><value>Connect and import</value></data>
+  <data name="T_8c5ab67c6fd94485d4b4" xml:space="preserve"><value>Import Windows-compatible games only</value></data>
+  <data name="T_f067f803a3bf0a2a1a31" xml:space="preserve"><value>Sign in with your Microsoft / Xbox account to import your PC library, PC Game Pass games, and achievements.</value></data>
+  <data name="T_fe6d60da30fd9332cdd4" xml:space="preserve"><value>LaunchLess never stores your password; it only keeps an encrypted renewable session on this computer.</value></data>
+  <data name="T_1c50ed98a8ac44283f14" xml:space="preserve"><value>Generate an API key in your itch.io account settings and paste it here. It is stored encrypted on this computer and only imports your purchases and claimed games (excluding tools, comics, and soundtracks).</value></data>
+  <data name="T_62f21dde7d5ec218f086" xml:space="preserve"><value>Syncing the {0} library…</value></data>
+  <data name="T_d62736322673e4ad3712" xml:space="preserve"><value>Launched {0} through Xbox.</value></data>
+  <data name="T_756f7bbdb0f6a17d7a42" xml:space="preserve"><value>Launched {0} from itch.io.</value></data>
+  <data name="T_24ffec55af715392954a" xml:space="preserve"><value>Sign in to Xbox before importing.</value></data>
+  <data name="T_9d2f71461ffbf2b5dff8" xml:space="preserve"><value>Enter a valid itch.io API key before importing.</value></data>
+  <data name="T_8cbf480812b9bba9d6e5" xml:space="preserve"><value>Enter a valid itch.io API key.</value></data>
+  <data name="T_6c20b6caad98ce1b6b0c" xml:space="preserve"><value>Xbox returned an incomplete library. Saved data is kept.</value></data>
+  <data name="T_d9e5bcae578799e7331e" xml:space="preserve"><value>itch.io returned an incomplete library. Saved data is kept.</value></data>
+  <data name="T_164db55cae2d940dd2a0" xml:space="preserve"><value>Reading your Xbox and PC Game Pass library… {0}%</value></data>
+  <data name="T_4aec7f41d7d09ddc9c7f" xml:space="preserve"><value>Reading your itch.io library… {0}%</value></data>
+  <data name="T_8829d2d9e0a9e33387e5" xml:space="preserve"><value>Verifying your Xbox account and reading your PC library…</value></data>
+  <data name="T_70921a94748d30b19a5f" xml:space="preserve"><value>Verifying your itch.io account…</value></data>
+  <data name="EmulationManageButton" xml:space="preserve"><value>Emulators &amp; ROMs…</value></data>
+  <data name="EmulationScanRomsButton" xml:space="preserve"><value>Scan ROMs</value></data>
+  <data name="T_aa766af3e2d8feb58156" xml:space="preserve"><value>Include subfolders</value></data>
+  <data name="T_9026d23cbb87335906f4" xml:space="preserve"><value>Refresh the RetroAchievements index</value></data>
+  <data name="T_5a9ea1d26d3e09c941bf" xml:space="preserve"><value>Sync RetroAchievements after import</value></data>
+  <data name="T_cc499bb17472e0d1bcb5" xml:space="preserve"><value>Import previewed ROMs</value></data>
+  <data name="T_f89de94d6380855b3d05" xml:space="preserve"><value>Emulation and ROM scanning</value></data>
+  <data name="T_266bd9e8e8bee7abc596" xml:space="preserve"><value>Emulation and ROMs</value></data>
+  <data name="T_a90ef8b5f685173873b5" xml:space="preserve"><value>Set up your emulators and ROM folders. LaunchLess uses RetroAchievements hashes to identify games.</value></data>
+  <data name="T_3bb36072e8f758aaddaa" xml:space="preserve"><value>Detect installed emulators</value></data>
+  <data name="T_95819530cf566c79a2e4" xml:space="preserve"><value>Remove selected emulator profile</value></data>
+  <data name="T_15bcd63df57e6deb9831" xml:space="preserve"><value>Emulator profile</value></data>
+  <data name="T_a6d4e78e76045d540989" xml:space="preserve"><value>Emulator preset</value></data>
+  <data name="T_5c8fba6e4fc094a1ff74" xml:space="preserve"><value>Any system</value></data>
+  <data name="T_b4dad080170d4de84567" xml:space="preserve"><value>Profile name</value></data>
+  <data name="T_313e9052ac3b9ed1fe19" xml:space="preserve"><value>Default system</value></data>
+  <data name="T_c18d2d14aa0a45ee413f" xml:space="preserve"><value>Emulator executable (.exe)</value></data>
+  <data name="T_01cc3d1639050c539496" xml:space="preserve"><value>Executables (*.exe)|*.exe|All files (*.*)|*.*</value></data>
+  <data name="T_2aeddc073c1d7033e798" xml:space="preserve"><value>Arguments (use {rom} for the ROM path)</value></data>
+  <data name="T_7b27ea4a7943819d646e" xml:space="preserve"><value>RetroArch core (optional, *_libretro.dll)</value></data>
+  <data name="T_dcd98cd6535b12f3d888" xml:space="preserve"><value>Libretro cores (*.dll)|*.dll|All files (*.*)|*.*</value></data>
+  <data name="T_494ce1f850ee3a080058" xml:space="preserve"><value>Save emulator profile</value></data>
+  <data name="T_b35caeef4d16ef90a2e5" xml:space="preserve"><value>Emulators</value></data>
+  <data name="T_a35adaa23c2860caa259" xml:space="preserve"><value>Add ROM folder</value></data>
+  <data name="T_7f7a68084c0bfd10a781" xml:space="preserve"><value>ROM folder</value></data>
+  <data name="T_51f793d6a9987f548ba9" xml:space="preserve"><value>Select a ROM folder</value></data>
+  <data name="T_401e1e9034a9c2487673" xml:space="preserve"><value>System</value></data>
+  <data name="T_c6dd61eb7d88b04fbfd9" xml:space="preserve"><value>Assigned emulator</value></data>
+  <data name="T_97bd8bc24e104b49ebf3" xml:space="preserve"><value>Add folder</value></data>
+  <data name="T_1ae417e31e96ce0ec116" xml:space="preserve"><value>Detect emulators</value></data>
+  <data name="T_d156107bcb3b198af39c" xml:space="preserve"><value>Configured folders</value></data>
+  <data name="T_4ef315b0bd57cb331ffc" xml:space="preserve"><value>Preview scan</value></data>
+  <data name="T_951001b0ea4a9c10b4b9" xml:space="preserve"><value>Scan and import all folders</value></data>
+  <data name="T_fbf552fb7c243ede7181" xml:space="preserve"><value>Remove folder</value></data>
+  <data name="T_91da9a47224ad8e02fe5" xml:space="preserve"><value>ROM scan results and RetroAchievements matches</value></data>
+  <data name="T_435d4af52d1724670dca" xml:space="preserve"><value>Select a folder and choose Preview scan to review matches before importing.</value></data>
+  <data name="T_5f76aa506b87ebda8779" xml:space="preserve"><value>ROM folders and scanning</value></data>
+  <data name="T_b3c6b08c9bbcb68c8b75" xml:space="preserve"><value>No emulator assigned</value></data>
+  <data name="T_1d4bedbaee3a561aa18e" xml:space="preserve"><value>Never scanned</value></data>
+  <data name="T_02f522cc29253600f61d" xml:space="preserve"><value>Looking for installed emulators…</value></data>
+  <data name="T_f3c87bbb30f581ae3374" xml:space="preserve"><value>No emulators were found in the usual locations. You can add them manually.</value></data>
+  <data name="T_6207a3fbdbd3f7d2ebf4" xml:space="preserve"><value>Found {0} emulators and saved {1} new profiles.</value></data>
+  <data name="T_59d7d0eb21cf3f233863" xml:space="preserve"><value>Saved the “{0}” profile.</value></data>
+  <data name="T_d82229d378965b64243a" xml:space="preserve"><value>Removed the “{0}” profile.</value></data>
+  <data name="T_ebab3507838f7cae4f6e" xml:space="preserve"><value>ROM folder saved.</value></data>
+  <data name="T_5ac8c9b83ebd618113d1" xml:space="preserve"><value>Removed the folder from scans. Games already imported stay in your library.</value></data>
+  <data name="T_46c8858cf3ebeddfbac9" xml:space="preserve"><value>Select a configured folder first.</value></data>
+  <data name="T_3dd00d4b00417781a810" xml:space="preserve"><value>Set up or detect an emulator before scanning.</value></data>
+  <data name="T_6e1eb52b71b9ca1c27c7" xml:space="preserve"><value>Found {0} ROMs ({1} new) · {2} with achievements · {3} without a set · {4} unmatched · {5} tracks or discs skipped.</value></data>
+  <data name="T_1f827715578895ca27c7" xml:space="preserve"><value>Preview ready. Review the matches and choose Import previewed ROMs.</value></data>
+  <data name="T_4017a7d7decf67e1b94e" xml:space="preserve"><value>Importing ROMs and linking RetroAchievements…</value></data>
+  <data name="T_9416da56d6104976ffc1" xml:space="preserve"><value>Syncing RetroAchievements…</value></data>
+  <data name="T_076c8325e5253e829564" xml:space="preserve"><value>Import finished · {0} added · {1} updated · {2} relocated · {3} linked to RetroAchievements · {4} marked missing.</value></data>
+  <data name="T_fa75887b603fbf9f6497" xml:space="preserve"><value>Scan finished · {0} added · {1} updated · {2} relocated · {3} linked to RetroAchievements.</value></data>
+  <data name="T_fef7ca2a3f02e513f571" xml:space="preserve"><value>ROM scan finished · {0} added · {1} updated · {2} relocated · {3} linked to RetroAchievements.</value></data>
+  <data name="T_de74c2b670ba4a5b34d7" xml:space="preserve"><value>RA (no set)</value></data>
+  <data name="T_63558ed4778f43da92b0" xml:space="preserve"><value>RA (multiple matches · link manually)</value></data>
+  <data name="T_e9da6494b2be17e9c980" xml:space="preserve"><value>Hash unavailable (link manually)</value></data>
+  <data name="T_3685cf339aaeffb66769" xml:space="preserve"><value>No RetroAchievements match</value></data>
+  <data name="T_9beddb9604eb1c133b25" xml:space="preserve"><value>Link selected game</value></data>
+  <data name="T_7d4a8a2305b0e31cebe1" xml:space="preserve"><value>Refresh RA index</value></data>
+  <data name="T_591acaa646b4449bcfbe" xml:space="preserve"><value>Link ROM to RetroAchievements</value></data>
+  <data name="T_026ad910437adb87944d" xml:space="preserve"><value>Search the local RetroAchievements catalog and select the game for this ROM.</value></data>
+  <data name="T_37eef4e1fe4e91a6ea4f" xml:space="preserve"><value>All systems</value></data>
+  <data name="T_76c925049afa6662ac98" xml:space="preserve"><value>{0} achievements · {1} points</value></data>
+  <data name="T_0d57edca069cc4a9812d" xml:space="preserve"><value>No achievement set</value></data>
+  <data name="T_3b2b51c7e334f72a5ea4" xml:space="preserve"><value>No results in the local index. Choose Refresh RA index to download this system’s catalog.</value></data>
+  <data name="T_3a95633c666b0f2dd29a" xml:space="preserve"><value>Found {0} games in the local index.</value></data>
+  <data name="T_832feb0a5a3ddeb6531d" xml:space="preserve"><value>Select a system before refreshing its RetroAchievements index.</value></data>
+  <data name="T_745550fc5540c8caab41" xml:space="preserve"><value>Refreshing the RetroAchievements index…</value></data>
+  <data name="T_f8caccccde21b6692cf0" xml:space="preserve"><value>Refreshed the index with {0} hashes.</value></data>
+  <data name="T_7e8e5f0608d60b97c225" xml:space="preserve"><value>Hash unavailable</value></data>
+  <data name="T_f3e5bd4c67961a7f200f" xml:space="preserve"><value>RetroAchievements · {0} (ID {1} · {2})</value></data>
+  <data name="T_e59bf7826a72e809420d" xml:space="preserve"><value>RetroAchievements · No active link</value></data>
+  <data name="T_bdfb0d99f7ec301f09f6" xml:space="preserve"><value>RetroAchievements link updated.</value></data>
+  <data name="T_c0a5e43139be3787b148" xml:space="preserve"><value>RetroAchievements link removed.</value></data>
+  <data name="T_002d6fb58bbef5c4ccb1" xml:space="preserve"><value>ROM identification and RetroAchievements</value></data>
+  <data name="T_442798953741a7547593" xml:space="preserve"><value>Link or change RetroAchievements game…</value></data>
+  <data name="T_35ecafdbc2fd0b936693" xml:space="preserve"><value>Unlink RetroAchievements</value></data>
+  <data name="T_1c25a2c96966a2d4724d" xml:space="preserve"><value>Opened the official {0} client.</value></data>
 </root>

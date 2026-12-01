@@ -74,6 +74,15 @@ public sealed class RetroAchievementsApiClient(HttpClient http)
         CancellationToken ct = default) =>
         await GetAsync("API_GetGameInfoAndUserProgress.php", apiKey, [("u", userId), ("g", gameId), ("a", "1")], ct);
 
+    public async Task<JsonDocument> GetGameListAsync(int consoleId, string apiKey, bool onlyWithAchievements = false,
+        bool includeHashes = true, CancellationToken ct = default) =>
+        await GetAsync("API_GetGameList.php", apiKey,
+            [
+                ("i", consoleId.ToString(CultureInfo.InvariantCulture)),
+                ("f", onlyWithAchievements ? "1" : "0"),
+                ("h", includeHashes ? "1" : "0")
+            ], ct);
+
     private async Task<JsonDocument> GetAsync(string path, string apiKey, IReadOnlyList<(string Name, string Value)> parameters,
         CancellationToken ct)
     {

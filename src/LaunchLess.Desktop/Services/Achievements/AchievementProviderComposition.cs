@@ -11,7 +11,9 @@ public sealed record AchievementProviderComposition(
     AchievementSyncService SyncService,
     AchievementProviderRegistry Registry,
     RetroAchievementsAchievementProvider RetroAchievements,
-    IAchievementReadService ReadService);
+    IAchievementReadService ReadService,
+    RetroAchievementsApiClient RetroAchievementsApi,
+    RetroAchievementsCredentialStore RetroAchievementsCredentials);
 
 /// <summary>Single composition point for built-in achievement adapters.</summary>
 public static class AchievementProviderCompositionRoot
@@ -27,11 +29,13 @@ public static class AchievementProviderCompositionRoot
         Func<CancellationToken, Task<EaWebAccess?>>? readEaAccess = null,
         Func<CancellationToken, Task<UbisoftWebSession?>>? readUbisoftSession = null,
         Func<UbisoftWebSession, CancellationToken, Task>? saveUbisoftSession = null,
-        Func<CancellationToken, Task>? invalidateUbisoftSession = null)
+        Func<CancellationToken, Task>? invalidateUbisoftSession = null,
+        Func<CancellationToken, Task<XboxSession?>>? readXboxSession = null,
+        Func<CancellationToken, Task>? invalidateXboxSession = null)
     {
         var retroCredentials = new RetroAchievementsCredentialStore(store);
-        var retroAchievements = new RetroAchievementsAchievementProvider(
-            new RetroAchievementsApiClient(RetroAchievementsHttp), retroCredentials, store);
+        var retroApi = new RetroAchievementsApiClient(RetroAchievementsHttp);
+        var retroAchievements = new RetroAchievementsAchievementProvider(retroApi, retroCredentials, store);
         var legacyList = new List<IAchievementProvider>
         {
             new SteamAchievementProvider(steam, steamCredentials, steamWebSessions,
@@ -44,6 +48,8 @@ public static class AchievementProviderCompositionRoot
             legacyList.Add(new EaAchievementProvider(readEaAccess, StoreAchievementsHttp));
         if (readUbisoftSession is not null)
             legacyList.Add(new UbisoftAchievementProvider(readUbisoftSession, StoreAchievementsHttp, saveUbisoftSession, invalidateUbisoftSession));
+        if (readXboxSession is not null)
+            legacyList.Add(new XboxAchievementProvider(readXboxSession, StoreAchievementsHttp, invalidateXboxSession));
 
         IAchievementTargetProvider[] targetProviders =
         [
@@ -52,6 +58,6 @@ public static class AchievementProviderCompositionRoot
         ];
         var syncService = new AchievementSyncService(store, legacyList, iconCache, targetProviders);
         return new(syncService, syncService.Registry, retroAchievements,
-            new LibraryAchievementReadService(store));
+            new LibraryAchievementReadService(store), retroApi, retroCredentials);
     }
 }

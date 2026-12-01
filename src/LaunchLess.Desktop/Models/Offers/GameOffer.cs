@@ -169,7 +169,11 @@ public sealed record GameOffer(
     string? CoverImageUrl = null,
     int? ListRank = null)
 {
+    internal const string GamePassStoreSection = "Game Pass";
+
     public string StableKey => $"{Provider}:{OfferId}";
+    internal string StoreSection => Provider.Equals("XboxGamePass", StringComparison.OrdinalIgnoreCase) ? GamePassStoreSection : Store.Trim();
+    internal bool IsTemporaryAccess => EffectivePromotionMode == OfferPromotionMode.TemporaryAccess;
     // The Steam app the offer is the page of (a sale or an unreleased game), when the store says so.
     public string? SteamAppId => Provider is "SteamStore" or "SteamComingSoon"
         && string.Equals(StoreProductType, "app", StringComparison.OrdinalIgnoreCase)

@@ -20,6 +20,7 @@ public partial class DesktopConnectionsView : UserControl
     private void ConnectionsScroll_ScrollChanged(object sender, ScrollChangedEventArgs e) => HostWindow?.ConnectionsScroll_ScrollChanged(sender, e);
     private void ConnectionsScroll_SizeChanged(object sender, SizeChangedEventArgs e) => HostWindow?.ConnectionsScroll_SizeChanged(sender, e);
     private void ConnectRetroAchievements_Click(object sender, RoutedEventArgs e) => HostWindow?.ConnectRetroAchievements_Click(sender, e);
+    private void OpenEmulationManager_Click(object sender, RoutedEventArgs e) => HostWindow?.OpenEmulationManager_Click(sender, e);
+    private void ScanRomFolders_Click(object sender, RoutedEventArgs e) => HostWindow?.ScanRomFolders_Click(sender, e);
     private void OpenRetroAchievementsKeyPage_Click(object sender, RequestNavigateEventArgs e) => HostWindow?.OpenRetroAchievementsKeyPage_Click(sender, e);
-    private void ScanInstalledStores_Click(object sender, RoutedEventArgs e) => HostWindow?.ScanInstalledStores_Click(sender, e);
 }

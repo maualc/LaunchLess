@@ -10,25 +10,52 @@ public sealed partial class LibraryStore
     private async Task<IReadOnlyList<AchievementRecentUnlock>> GetRecentAchievementUnlocksAsync(SqliteConnection connection, CancellationToken ct, bool scoped = false)
     {
         var scopeFilter = scoped ? "AND EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId)" : "";
+        var retroScopeFilter = scoped ? "AND EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=COALESCE(binding.GameId,boundCopy.GameId))" : "";
         await using var command = AchievementCommand(connection, null, $"""
-            SELECT game.Id, game.Title, definition.UnlockedName, catalog.Provider, MAX(state.UnlockedAtUtc),
-                   definition.UnlockedIconUrl, definition.RarityPercent
-            FROM AchievementPlayerStates state
-            JOIN AchievementDefinitions definition ON definition.Id=state.DefinitionId AND definition.IsActive=1
-            JOIN AchievementCatalogs catalog ON catalog.Id=definition.CatalogId
-            JOIN ProviderAccounts account ON account.Id=state.ProviderAccountId
-            JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id AND sync.Mode='Default' AND sync.ProgressReadState='Current'
-            JOIN AchievementCatalogCopies link ON link.CatalogId=catalog.Id
-            JOIN GameCopies copy ON copy.Id=link.GameCopyId
-            JOIN Games game ON game.Id=copy.GameId
-            WHERE state.State='Unlocked' AND state.UnlockedAtUtc IS NOT NULL
-              AND state.Mode='Default'
-              {scopeFilter}
-              AND account.ExternalAccountId=COALESCE(
-                (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
-                (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))
-            GROUP BY account.Id,catalog.Id,definition.Id,game.Id
-            ORDER BY MAX(state.UnlockedAtUtc) DESC LIMIT 6;
+            WITH CombinedUnlocks AS (
+                SELECT game.Id AS GameId, game.Title AS GameTitle, definition.UnlockedName AS AchievementName,
+                       catalog.Provider AS Provider, MAX(state.UnlockedAtUtc) AS UnlockedAtUtc,
+                       definition.UnlockedIconUrl AS IconUrl, definition.RarityPercent AS RarityPercent
+                FROM AchievementPlayerStates state
+                JOIN AchievementDefinitions definition ON definition.Id=state.DefinitionId AND definition.IsActive=1
+                JOIN AchievementCatalogs catalog ON catalog.Id=definition.CatalogId
+                JOIN ProviderAccounts account ON account.Id=state.ProviderAccountId
+                JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id AND sync.Mode='Default' AND sync.ProgressReadState='Current'
+                JOIN AchievementCatalogCopies link ON link.CatalogId=catalog.Id
+                JOIN GameCopies copy ON copy.Id=link.GameCopyId
+                JOIN Games game ON game.Id=copy.GameId
+                WHERE state.State='Unlocked' AND state.UnlockedAtUtc IS NOT NULL
+                  AND state.Mode='Default'
+                  {scopeFilter}
+                  AND account.ExternalAccountId=COALESCE(
+                    (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
+                    (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))
+                GROUP BY account.Id,catalog.Id,definition.Id,game.Id
+                UNION ALL
+                SELECT game.Id AS GameId, game.Title AS GameTitle, definition.UnlockedName AS AchievementName,
+                       catalog.Provider AS Provider, MAX(state.UnlockedAtUtc) AS UnlockedAtUtc,
+                       definition.UnlockedIconUrl AS IconUrl, definition.RarityPercent AS RarityPercent
+                FROM AchievementPlayerStates state
+                JOIN AchievementDefinitions definition ON definition.Id=state.DefinitionId AND definition.IsActive=1
+                JOIN AchievementCatalogs catalog ON catalog.Id=definition.CatalogId AND catalog.Provider='RetroAchievements'
+                JOIN AchievementCatalogTitles catalogTitle ON catalogTitle.CatalogId=catalog.Id
+                JOIN AchievementTitleBindings binding ON binding.TitleId=catalogTitle.TitleId
+                LEFT JOIN GameCopies boundCopy ON boundCopy.Id=binding.GameCopyId
+                JOIN Games game ON game.Id=COALESCE(binding.GameId,boundCopy.GameId)
+                JOIN ProviderAccounts account ON account.Id=state.ProviderAccountId
+                JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id
+                     AND sync.Mode=state.Mode AND sync.ProgressReadState='Current'
+                WHERE state.State='Unlocked' AND state.UnlockedAtUtc IS NOT NULL
+                  AND state.Mode=COALESCE((SELECT Value FROM Preferences WHERE Key='achievements.retroachievements.mode'),'Softcore')
+                  {retroScopeFilter}
+                  AND account.ExternalAccountId=COALESCE(
+                    (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
+                    (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))
+                GROUP BY account.Id,catalog.Id,definition.Id,game.Id
+            )
+            SELECT GameId, GameTitle, AchievementName, Provider, UnlockedAtUtc, IconUrl, RarityPercent
+            FROM CombinedUnlocks
+            ORDER BY UnlockedAtUtc DESC LIMIT 6;
             """);
         var result = new List<AchievementRecentUnlock>();
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -598,6 +625,47 @@ public sealed partial class LibraryStore
                 && !reader.IsDBNull(5) && reader.GetString(5) == "Current";
             result[reader.GetInt64(0)] = (unlocked, total, complete ? 100d * unlocked / total : -1d);
         }
+
+        // Also include RetroAchievements card summaries for bound emulator copies in the active RA mode
+        await using (var retroCommand = AchievementCommand(connection, null, """
+            WITH RetroAccount AS (
+                SELECT a.Id AS AccountId FROM ProviderAccounts a
+                LEFT JOIN Preferences p ON p.Key='achievement.profile.RetroAchievements'
+                WHERE a.Provider='RetroAchievements'
+                ORDER BY CASE WHEN a.ExternalAccountId=p.Value THEN 0 WHEN a.IsActive=1 THEN 1 ELSE 2 END, a.Id DESC LIMIT 1
+            ),
+            RetroMode AS (
+                SELECT COALESCE((SELECT Value FROM Preferences WHERE Key='achievements.retroachievements.mode'),'Softcore') AS Mode
+            )
+            SELECT copy.Id, COUNT(d.Id),
+                   COALESCE(SUM(s.State='Unlocked'),0),
+                   COALESCE(SUM(CASE WHEN s.State IS NULL OR s.State='Unknown' THEN 1 ELSE 0 END),0),
+                   catalog.CatalogState, sync.ProgressReadState
+            FROM GameCopies copy
+            JOIN AchievementTitleBindings binding ON binding.GameCopyId=copy.Id OR (binding.GameCopyId IS NULL AND binding.GameId=copy.GameId)
+            JOIN AchievementTitles title ON title.Id=binding.TitleId AND title.Provider='RetroAchievements'
+            JOIN AchievementCatalogTitles catalogLink ON catalogLink.TitleId=title.Id
+            JOIN AchievementCatalogs catalog ON catalog.Id=catalogLink.CatalogId AND catalog.Provider='RetroAchievements'
+            JOIN RetroAccount account
+            JOIN RetroMode rm
+            LEFT JOIN AchievementDefinitions d ON d.CatalogId=catalog.Id AND d.IsActive=1
+            LEFT JOIN AchievementPlayerStates s ON s.DefinitionId=d.Id AND s.ProviderAccountId=account.AccountId AND s.Mode=rm.Mode
+            LEFT JOIN AchievementSyncStates sync ON sync.CatalogId=catalog.Id AND sync.ProviderAccountId=account.AccountId AND sync.Mode=rm.Mode
+            WHERE copy.Store='Emulador' AND copy.IsRetired=0
+            GROUP BY copy.Id;
+            """))
+        await using (var retroReader = await retroCommand.ExecuteReaderAsync(ct))
+        {
+            while (await retroReader.ReadAsync(ct))
+            {
+                var total = retroReader.GetInt32(1);
+                var unlocked = retroReader.GetInt32(2);
+                var complete = total > 0 && retroReader.GetInt32(3) == 0
+                    && !retroReader.IsDBNull(4) && retroReader.GetString(4) is "Supported" or "Unsupported"
+                    && !retroReader.IsDBNull(5) && retroReader.GetString(5) == "Current";
+                result[retroReader.GetInt64(0)] = (unlocked, total, complete ? 100d * unlocked / total : -1d);
+            }
+        }
         return result;
     }
 
@@ -614,6 +682,34 @@ public sealed partial class LibraryStore
             provider = (string?)await copy.ExecuteScalarAsync(ct) ?? "";
         if (string.IsNullOrWhiteSpace(provider))
             return new(provider, "Este origen no ofrece logros sincronizables.", "", null, null, false, []);
+
+        if (provider == "Emulador")
+        {
+            var raTarget = await GetRetroAchievementsTargetForCopyAsync(gameCopyId, ct);
+            if (raTarget is null)
+                return new("RetroAchievements", "Vincula esta ROM con RetroAchievements o escanea la carpeta para cargar sus logros.", "", null, null, false, []);
+
+            var effectiveMode = mode is AchievementMode.Softcore or AchievementMode.Hardcore
+                ? mode
+                : await GetPreferenceAsync("achievements.retroachievements.mode", ct) is AchievementMode.Hardcore
+                    ? AchievementMode.Hardcore
+                    : AchievementMode.Softcore;
+            var view = await GetAchievementTitleViewAsync("RetroAchievements", raTarget.ExternalTitleId, raTarget.PlatformVariant, effectiveMode, ct);
+            var modeTag = effectiveMode == AchievementMode.Hardcore ? "Hardcore" : "Softcore";
+            var friendlyStatus = view.Status == "Current"
+                ? $"RetroAchievements ({modeTag}) · Progreso sincronizado"
+                : $"RetroAchievements ({modeTag}) · {view.Status}";
+            if (effectiveMode == AchievementMode.Softcore)
+            {
+                var hardcoreView = await GetAchievementTitleViewAsync("RetroAchievements", raTarget.ExternalTitleId, raTarget.PlatformVariant, AchievementMode.Hardcore, ct);
+                if (hardcoreView.ProgressComplete && hardcoreView.Achievements.Count > 0)
+                {
+                    var hcUnlocked = hardcoreView.Achievements.Count(item => item.IsUnlocked);
+                    friendlyStatus += $" · Hardcore: {hcUnlocked}/{hardcoreView.Achievements.Count}";
+                }
+            }
+            return view with { Status = friendlyStatus };
+        }
 
         var accountId = (long?)null;
         var accountName = "";

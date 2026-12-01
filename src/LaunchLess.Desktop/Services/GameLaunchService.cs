@@ -375,15 +375,21 @@ public sealed partial class GameLaunchService(LibraryStore store)
         }
     }
 
-    // An EA, Ubisoft or Battle.net game known from the account only: its client opens it (and installs it when needed).
+    // An EA, Ubisoft, Battle.net, Xbox or itch.io game known from the account only: its client opens it (and installs it when needed).
     private static bool IsClientLibraryUri(GameCopy copy) =>
-        copy.Store is "EA" or "Ubisoft" or "BattleNet" && !File.Exists(copy.LaunchTarget)
+        copy.Store is "EA" or "Ubisoft" or "BattleNet" or "Itch" && !File.Exists(copy.LaunchTarget)
         && Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var uri) && uri.Scheme == Infrastructure.LibraryStore.LaunchScheme(copy.Store);
 
     // A Battle.net game installed on this computer starts through the client, which hands it over to the game's process.
     private static bool IsBattleNetClientLaunch(GameCopy copy) =>
         copy.Store == "BattleNet" && copy.IsInstalled && copy.Arguments.StartsWith("--exec=", StringComparison.Ordinal)
         && Path.GetFileName(copy.LaunchTarget).Equals("Battle.net.exe", StringComparison.OrdinalIgnoreCase);
+
+    // An itch.io game installed by the official client launches headlessly via itch-setup --appname itch --run-game <id>.
+    private static bool IsItchSetupLaunch(GameCopy copy) =>
+        copy.Store == "Itch" && copy.IsInstalled
+        && copy.Arguments.Contains("--run-game", StringComparison.OrdinalIgnoreCase)
+        && Path.GetFileName(copy.LaunchTarget).Equals("itch-setup.exe", StringComparison.OrdinalIgnoreCase);
 
     private async Task LaunchReservedAsync(Game game, GameCopy copy, CancellationToken cancellationToken,
         string reservationKey, LaunchReservation reservation)
@@ -411,6 +417,75 @@ public sealed partial class GameLaunchService(LibraryStore store)
             Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
             QueueProtocolTimeout(reservationKey, reservation);
             return;
+        }
+        if (copy.Store == "Xbox")
+        {
+            if (AccountLibraries.XboxInstalledGameScanner.TryExtractAumid(copy.LaunchTarget, out var aumid))
+            {
+                Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
+                StartProtocolProcess(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{aumid}") { UseShellExecute = true })?.Dispose();
+                reservation.SetDeadline(DateTimeOffset.UtcNow + ProtocolHandoffTimeout);
+                if (!string.IsNullOrWhiteSpace(copy.WorkingDirectory) && Directory.Exists(copy.WorkingDirectory))
+                {
+                    reservation.TryAttachTracking();
+                    _launcherSessions.TryAdd(copy.Id, reservation.Id);
+                    QueueTracking(copy.Id, reservationKey, reservation,
+                        ct => TrackProtocolGameAsync(copy, reservation, ct), cancellationToken);
+                }
+                else QueueProtocolTimeout(reservationKey, reservation);
+                return;
+            }
+            if (!File.Exists(copy.LaunchTarget))
+            {
+                var storeId = !string.IsNullOrWhiteSpace(copy.CatalogItemId)
+                    && copy.CatalogItemId.Length is >= 10 and <= 16
+                    && copy.CatalogItemId.All(char.IsAsciiLetterOrDigit)
+                    ? copy.CatalogItemId : null;
+                var target = storeId is not null
+                    ? (AccountLibraries.XboxInstalledGameScanner.IsXboxAppInstalled()
+                        ? $"ms-xbox-store://pdp/?productId={storeId}"
+                        : $"ms-windows-store://pdp/?productId={storeId}")
+                    : "xbox://";
+                if (target == "xbox://" && !AccountLibraries.XboxInstalledGameScanner.IsXboxAppInstalled())
+                    throw new InvalidOperationException("Instala o abre la aplicación oficial de Xbox para iniciar o instalar este juego.");
+                StartProtocolProcess(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
+                reservation.SetDeadline(DateTimeOffset.UtcNow + ProtocolHandoffTimeout);
+                Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
+                QueueProtocolTimeout(reservationKey, reservation);
+                return;
+            }
+        }
+        if (IsItchSetupLaunch(copy))
+        {
+            if (!_launcherSessions.TryAdd(copy.Id, reservation.Id)) throw new InvalidOperationException("Ya se está registrando una sesión de este juego.");
+            try
+            {
+                Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
+                StartProtocolProcess(new ProcessStartInfo(copy.LaunchTarget, copy.Arguments)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WorkingDirectory = Path.GetDirectoryName(copy.LaunchTarget) ?? Environment.CurrentDirectory
+                })?.Dispose();
+                reservation.SetDeadline(DateTimeOffset.UtcNow + ProtocolHandoffTimeout);
+                if (Directory.Exists(copy.WorkingDirectory))
+                {
+                    reservation.TryAttachTracking();
+                    QueueTracking(copy.Id, reservationKey, reservation,
+                        ct => TrackDirectorySessionGameAsync(game, copy, reservation, ct), cancellationToken);
+                }
+                else
+                {
+                    ((ICollection<KeyValuePair<long, string>>)_launcherSessions).Remove(new(copy.Id, reservation.Id));
+                    QueueProtocolTimeout(reservationKey, reservation);
+                }
+                return;
+            }
+            catch
+            {
+                ((ICollection<KeyValuePair<long, string>>)_launcherSessions).Remove(new(copy.Id, reservation.Id));
+                throw;
+            }
         }
         if (copy.Store == "Rockstar")
         {
@@ -639,6 +714,47 @@ public sealed partial class GameLaunchService(LibraryStore store)
         public void SetDeadline(DateTimeOffset deadline) => Interlocked.Exchange(ref _expiresAtTicks, deadline.UtcDateTime.Ticks);
         public bool TryAttachTracking() => Interlocked.CompareExchange(ref _trackingAttached, 1, 0) == 0;
         public void MarkObserved() => Interlocked.Exchange(ref _expiresAtTicks, long.MaxValue);
+    }
+
+    private async Task TrackDirectorySessionGameAsync(Game game, GameCopy copy, LaunchReservation reservation, CancellationToken ct)
+    {
+        try
+        {
+            var observer = new GameInstallationProcessObserver(copy.WorkingDirectory, reservation.RequestedAtUtcTicks);
+            var timeout = Stopwatch.StartNew();
+            while (timeout.Elapsed < ProtocolHandoffTimeout)
+            {
+                ct.ThrowIfCancellationRequested();
+                var evidence = observer.Scan().FirstOrDefault();
+                if (evidence is not null)
+                {
+                    Process? process = null;
+                    try
+                    {
+                        process = Process.GetProcessById(evidence.ProcessId);
+                        if (!process.HasExited)
+                        {
+                            var tree = new LocalProcessTree(process, copy.WorkingDirectory);
+                            var session = await store.StartSessionAsync(game.Id, copy.Id, null, null, ct, reservation.ProfileId);
+                            reservation.MarkObserved();
+                            Publish(reservation, GameLaunchState.GameObserved,
+                                LocalizationService.TranslateKey("GameLaunchObserved"));
+                            SessionChanged?.Invoke();
+                            await TrackSessionAsync(process, tree, session, reservation, ct);
+                            return;
+                        }
+                    }
+                    catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                    {
+                        process?.Dispose();
+                    }
+                }
+                await Task.Delay(500, ct);
+            }
+            Publish(reservation, GameLaunchState.TimedOut,
+                LocalizationService.TranslateKey("GameLaunchProtocolTimedOut"));
+        }
+        catch (OperationCanceledException) { }
     }
 
     private async Task TrackRockstarGameAsync(Game game, GameCopy copy, LaunchReservation reservation, CancellationToken ct)

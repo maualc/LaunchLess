@@ -178,20 +178,23 @@ public sealed partial class MainViewModel
         try
         {
             StatusMessage = LocalizationService.Translate("Sincronizando bibliotecas y logros…") + " (0%)";
-            var summary = await _achievementSync.SyncAsync(copy, syncCancellation.Token);
+            var summary = copy.Store == "Emulador"
+                ? await _achievementSync.SyncBoundEmulatorCopyAsync(copy, RetroAchievementsMode, syncCancellation.Token)
+                : await _achievementSync.SyncAsync(copy, syncCancellation.Token);
             if (SelectedGameCopy?.Id == copy.Id)
             {
                 await LoadSelectedAchievementsAsync();
             }
             Profile = await Task.Run(() => _store.GetProfileAsync());
+            var providerLabel = copy.Store == "Emulador" ? $"RetroAchievements ({RetroAchievementsMode})" : copy.Store;
             StatusMessage = summary.Status switch
             {
-                "Unsupported" => LocalizationService.Format("{0} no publica logros para este juego.", copy.Store),
-                "NotExposed" or "PrivateOrUnavailable" => LocalizationService.Format("{0} no expone el progreso de esta cuenta para este juego.", copy.Store),
+                "Unsupported" => LocalizationService.Format("{0} no publica logros para este juego.", providerLabel),
+                "NotExposed" or "PrivateOrUnavailable" => LocalizationService.Format("{0} no expone el progreso de esta cuenta para este juego.", providerLabel),
                 "Private" => "Steam mantiene privados los detalles de juegos de esta cuenta. Revisa su configuración de privacidad antes de sincronizar los logros.",
-                "AuthenticationRequired" => LocalizationService.Format("Vuelve a conectar {0} para consultar el progreso.", copy.Store),
-                _ when summary.ProgressComplete => LocalizationService.Format("Logros de {0} actualizados: {1} desbloqueados de {2}.", copy.Store, summary.Unlocked, summary.Definitions),
-                _ => LocalizationService.Format("{0} devolvió datos parciales. Se conservó el progreso completo anterior.", copy.Store)
+                "AuthenticationRequired" => LocalizationService.Format("Vuelve a conectar {0} para consultar el progreso.", providerLabel),
+                _ when summary.ProgressComplete => LocalizationService.Format("Logros de {0} actualizados: {1} desbloqueados de {2}.", providerLabel, summary.Unlocked, summary.Definitions),
+                _ => LocalizationService.Format("{0} devolvió datos parciales. Se conservó el progreso completo anterior.", providerLabel)
             };
         }
         catch (OperationCanceledException) when (syncCancellation.IsCancellationRequested)
@@ -309,7 +312,8 @@ public sealed partial class MainViewModel
             }
             else
             {
-                var view = await Task.Run(() => _achievementRead.GetCopyViewAsync(gameCopy.Id, ct: cancellationToken), cancellationToken);
+                var readMode = gameCopy.Store == "Emulador" ? RetroAchievementsMode : AchievementMode.Default;
+                var view = await Task.Run(() => _achievementRead.GetCopyViewAsync(gameCopy.Id, readMode, cancellationToken), cancellationToken);
                 if (cancellationToken.IsCancellationRequested || SelectedGameCopy?.Id != gameCopy.Id || locale != LocalizationService.CurrentCode) return;
                 RememberAchievementView(gameCopy, locale, view);
                 ApplySelectedAchievementView(gameCopy, locale, view);

@@ -158,6 +158,8 @@ public partial class MainWindow
             SetAutoCloseStoreCheck(AutoCloseUbisoftToggle, autoClose, "Ubisoft");
             SetAutoCloseStoreCheck(AutoCloseBattleNetToggle, autoClose, "BattleNet");
             SetAutoCloseStoreCheck(AutoCloseRockstarToggle, autoClose, "Rockstar");
+            SetAutoCloseStoreCheck(AutoCloseXboxToggle, autoClose, "Xbox");
+            SetAutoCloseStoreCheck(AutoCloseItchToggle, autoClose, "Itch");
 
             if (UpdateCheckOnStartupToggle is not null)
             {
@@ -218,6 +220,8 @@ public partial class MainWindow
         if (AutoCloseUbisoftToggle?.IsChecked == true) stores.Add("Ubisoft");
         if (AutoCloseBattleNetToggle?.IsChecked == true) stores.Add("BattleNet");
         if (AutoCloseRockstarToggle?.IsChecked == true) stores.Add("Rockstar");
+        if (AutoCloseXboxToggle?.IsChecked == true) stores.Add("Xbox");
+        if (AutoCloseItchToggle?.IsChecked == true) stores.Add("Itch");
 
         try
         {

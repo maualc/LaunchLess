@@ -208,6 +208,7 @@ internal static class PcGamingWikiService
         "Battle.net" or "Blizzard Battle.net" => "BattleNet",
         "Rockstar Games Launcher" or "Rockstar Games Social Club" => "Rockstar",
         "Microsoft Store" or "Xbox app" or "PC Game Pass" => "Xbox",
+        "itch.io" or "Itch" => "Itch",
         _ => label
     };
 

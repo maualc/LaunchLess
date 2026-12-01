@@ -24,6 +24,10 @@ public sealed class StorefrontValidation
     public UbisoftWebSession? UbisoftSession { get; init; }
     /// <summary>The Battle.net cookies captured while connecting Battle.net.</summary>
     public IReadOnlyList<StoredWebCookie>? BattleNetCookies { get; init; }
+    /// <summary>The Xbox OAuth session captured while connecting Xbox / PC Game Pass.</summary>
+    public XboxStoredSession? XboxSession { get; init; }
+    /// <summary>The itch.io API key session captured while connecting itch.io.</summary>
+    public ItchStoredSession? ItchSession { get; init; }
 }
 
 public sealed class StorefrontSignInRequiredException() : InvalidOperationException("Completa el acceso en la página oficial y pulsa Validar sesión.");

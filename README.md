@@ -35,7 +35,7 @@
 
 1. Download the Windows installer from the [latest GitHub release](https://github.com/maualc/LaunchLess/releases/latest) with your repository account.
 2. Run the per-user installer (no administrator privileges required). Upgrades back up your local database automatically; uninstalling keeps your library in `%LocalAppData%\LaunchLess`. Built-in GitHub Releases update checks let you download and install new versions directly from **Settings → General** or the update notification.
-3. Open **Connections** to link your storefronts, scan installed games, or add local and emulated titles.
+3. Open **Connections** to link your storefronts. To import ROMs, open **Emulators & ROMs…** in the RetroAchievements panel.
 
 **Requirements:** Windows 10 (22H2+) or Windows 11 (x64), Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 systems), and an optional controller for Console mode and the in-game overlay.
 

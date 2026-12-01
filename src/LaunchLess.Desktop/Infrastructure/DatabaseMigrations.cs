@@ -6,7 +6,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 34;
+    public const int CurrentVersion = 37;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1150,6 +1150,88 @@ public static class DatabaseMigrations
                     PRAGMA user_version=34;
                     """;
                 await quickWins.ExecuteNonQueryAsync(ct);
+            }
+
+            // Version 35 installed these tables in the preview. Version 36 could have either schema.
+            if (version < 37)
+            {
+                await using var emulation = Command(connection, transaction);
+                emulation.CommandText = """
+                    CREATE TABLE IF NOT EXISTS EmulatorProfiles (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Name TEXT NOT NULL COLLATE NOCASE,
+                        PresetKey TEXT NOT NULL DEFAULT 'custom',
+                        ExecutablePath TEXT NOT NULL,
+                        ArgumentsTemplate TEXT NOT NULL DEFAULT '"{rom}"',
+                        WorkingDirectory TEXT NOT NULL DEFAULT '',
+                        RetroArchCorePath TEXT NOT NULL DEFAULT '',
+                        SystemKey TEXT NOT NULL DEFAULT '',
+                        IsAutoDetected INTEGER NOT NULL DEFAULT 0,
+                        IsEnabled INTEGER NOT NULL DEFAULT 1,
+                        UpdatedAtUtc TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS RomScanFolders (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        FolderPath TEXT NOT NULL,
+                        SystemKey TEXT NOT NULL,
+                        RaConsoleId INTEGER NOT NULL,
+                        EmulatorProfileId INTEGER REFERENCES EmulatorProfiles(Id) ON DELETE SET NULL,
+                        IncludeSubfolders INTEGER NOT NULL DEFAULT 1,
+                        ExtensionsOverride TEXT NOT NULL DEFAULT '',
+                        IsEnabled INTEGER NOT NULL DEFAULT 1,
+                        LastScannedAtUtc TEXT,
+                        UNIQUE(FolderPath COLLATE NOCASE, SystemKey)
+                    );
+
+                    CREATE TABLE IF NOT EXISTS RomCopyMetadata (
+                        GameCopyId INTEGER PRIMARY KEY REFERENCES GameCopies(Id) ON DELETE CASCADE,
+                        ScanFolderId INTEGER REFERENCES RomScanFolders(Id) ON DELETE SET NULL,
+                        EmulatorProfileId INTEGER REFERENCES EmulatorProfiles(Id) ON DELETE SET NULL,
+                        SystemKey TEXT NOT NULL DEFAULT '',
+                        RaConsoleId INTEGER NOT NULL DEFAULT 0,
+                        RomPathNormalized TEXT NOT NULL DEFAULT '',
+                        ArchiveEntryName TEXT NOT NULL DEFAULT '',
+                        FileSizeBytes INTEGER NOT NULL DEFAULT 0,
+                        FileModifiedUtc TEXT,
+                        DiscGroupKey TEXT NOT NULL DEFAULT '',
+                        DiscNumber INTEGER,
+                        RomHash TEXT,
+                        RomHashAlgorithm TEXT,
+                        RomHashState TEXT NOT NULL DEFAULT 'Pending',
+                        RaMatchState TEXT NOT NULL DEFAULT 'Unmatched',
+                        RaGameId TEXT,
+                        RaMatchedTitle TEXT,
+                        LastVerifiedAtUtc TEXT
+                    );
+
+                    CREATE TABLE IF NOT EXISTS RetroAchievementsConsoleCache (
+                        RaConsoleId INTEGER PRIMARY KEY,
+                        CachedAtUtc TEXT NOT NULL,
+                        GameCount INTEGER NOT NULL DEFAULT 0,
+                        HashCount INTEGER NOT NULL DEFAULT 0
+                    );
+
+                    CREATE TABLE IF NOT EXISTS RetroAchievementsHashIndex (
+                        RaConsoleId INTEGER NOT NULL,
+                        Hash TEXT NOT NULL,
+                        RaGameId TEXT NOT NULL,
+                        Title TEXT NOT NULL,
+                        ImageIconUrl TEXT,
+                        BoxArtUrl TEXT,
+                        NumAchievements INTEGER NOT NULL DEFAULT 0,
+                        Points INTEGER NOT NULL DEFAULT 0,
+                        CachedAtUtc TEXT NOT NULL,
+                        PRIMARY KEY (RaConsoleId, Hash)
+                    );
+
+                    CREATE INDEX IF NOT EXISTS IX_RomCopyMetadata_Path ON RomCopyMetadata(RomPathNormalized);
+                    CREATE INDEX IF NOT EXISTS IX_RomCopyMetadata_Hash ON RomCopyMetadata(RaConsoleId, RomHash);
+                    CREATE INDEX IF NOT EXISTS IX_RomCopyMetadata_RaGame ON RomCopyMetadata(RaGameId);
+                    CREATE INDEX IF NOT EXISTS IX_RetroAchievementsHashIndex_Game ON RetroAchievementsHashIndex(RaConsoleId, RaGameId);
+                    PRAGMA user_version=37;
+                    """;
+                await emulation.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

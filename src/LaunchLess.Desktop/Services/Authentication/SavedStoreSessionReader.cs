@@ -142,8 +142,11 @@ public sealed class SavedStoreSessionReader(Func<IntPtr> parentWindow, string? p
                     interactive: false,
                     ct,
                     onUbisoftSessionUpdated: onUbisoftSessionUpdated,
-                    onBattleNetCookiesUpdated: onBattleNetCookiesUpdated,
-                    seedBattleNetCookies: seedBattleNetCookies), ct);
+                    onBattleNetCookiesUpdated: onBattleNetCookiesUpdated is null ? null : (accountId, cookies, token) =>
+                        string.Equals(accountId, expectedAccount, StringComparison.OrdinalIgnoreCase)
+                            ? onBattleNetCookiesUpdated(accountId, cookies, token) : Task.CompletedTask,
+                    seedBattleNetCookies: seedBattleNetCookies), ct,
+                allowCreate: provider == "BattleNet" && seedBattleNetCookies is { Count: > 0 });
             if (!string.Equals(snapshot.AccountId, expectedAccount, StringComparison.OrdinalIgnoreCase))
                 throw new ProviderConnectionRequiredException($"La sesión guardada de {name} pertenece a otra cuenta. Vuelve a conectar {name}.");
             return snapshot;
@@ -180,11 +183,11 @@ public sealed class SavedStoreSessionReader(Func<IntPtr> parentWindow, string? p
     private static readonly TimeSpan WebViewInitializationTimeout = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan ProfileGateTimeout = TimeSpan.FromSeconds(15);
 
-    private async Task<T> WithProfileAsync<T>(string provider, string profile, Func<CoreWebView2, Task<T>> read, CancellationToken ct)
+    private async Task<T> WithProfileAsync<T>(string provider, string profile, Func<CoreWebView2, Task<T>> read, CancellationToken ct, bool allowCreate = false)
     {
         ct.ThrowIfCancellationRequested();
         var path = StorefrontSessionManager.ProfilePath(provider, profile, profileRoot);
-        if (!Directory.Exists(path)) throw new ProviderConnectionRequiredException($"Vuelve a conectar {provider} para actualizar la biblioteca.");
+        if (!allowCreate && !Directory.Exists(path)) throw new ProviderConnectionRequiredException($"Vuelve a conectar {provider} para actualizar la biblioteca.");
         if (WebProfileLifetime.IsInteractiveLeased(path))
             throw new InvalidOperationException($"El perfil web de {provider} está abierto en otra ventana.");
         using var gate = await WebProfileLifetime.TryEnterBackgroundGateAsync(path, ProfileGateTimeout, ct)

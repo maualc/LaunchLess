@@ -18,15 +18,23 @@ internal static partial class Program
         var providers = ConnectionProviderRegistry.All;
         Check(providers.Select(provider => provider.Id).Distinct(StringComparer.Ordinal).Count() == providers.Count
             && providers.Where(provider => provider.ConnectionAvailable).Select(provider => provider.Id)
-                .SequenceEqual(["Steam", "Epic", "GOG", "BattleNet", "EA", "Ubisoft", "Rockstar", "Amazon"])
+                .SequenceEqual(["Steam", "Epic", "GOG", "BattleNet", "Xbox", "EA", "Ubisoft", "Rockstar", "Amazon", "Itch"])
             && !providers.Any(provider => !provider.ConnectionAvailable),
             "El catálogo ofrece conexión para los proveedores con importación de cuenta");
-        foreach (var id in new[] { "BattleNet", "EA", "Ubisoft", "Rockstar" })
+        foreach (var id in new[] { "BattleNet", "Xbox", "EA", "Ubisoft", "Rockstar", "Itch" })
         {
             var provider = providers.Single(provider => provider.Id == id);
             Check(provider.Capabilities.Has(StorefrontCapability.LocalInstallDiscovery | StorefrontCapability.AccountLibrary)
                 && provider.CanOpenClient, $"{id} ofrece detección local, biblioteca de cuenta y cliente oficial");
         }
+        var battleNetProvider = providers.Single(provider => provider.Id == "BattleNet");
+        var battleNetCard = new LaunchLess.Desktop.ViewModels.ConnectionCardViewModel(
+            battleNetProvider.Id, battleNetProvider.Name, battleNetProvider.LogoAsset, battleNetProvider.Capabilities);
+        var previousConnection = new LaunchLess.Desktop.Models.AccountLibrarySummary(true, true, "Test", 1, null) { ExternalAccountId = "fixture-account" };
+        battleNetCard.Update(connected: false, needsReconnect: true, previousConnection);
+        Check(battleNetCard.CanSyncLibrary, "Battle.net vuelve a intentar la sesión de una cuenta activa tras un aviso de reconexión");
+        battleNetCard.Update(connected: false, needsReconnect: false, previousConnection with { IsActive = false });
+        Check(!battleNetCard.CanSyncLibrary, "Battle.net respeta una desconexión explícita");
         Check(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":\"abcdefghijklmnop\"}") == "abcdefghijklmnop",
             "Epic acepta la respuesta JSON completa del navegador");
         try

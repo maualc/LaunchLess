@@ -50,6 +50,12 @@ internal static partial class Program
         try
         {
             await window.Initialization.WaitAsync(TimeSpan.FromSeconds(20));
+            var discordToggle = window.DesktopSettingsViewHost.DiscordPresenceToggle;
+            Check(discordToggle.IsChecked == true, "Discord presence is enabled when the profile has no saved preference.");
+            discordToggle.IsChecked = false;
+            await WaitUntilAsync(async () => await library.Store.GetPreferenceAsync(DiscordPresenceService.EnabledPreference) == "false",
+                TimeSpan.FromSeconds(5));
+
             var vm = (MainViewModel)window.DataContext;
             await WaitUntilAsync(() => Task.FromResult(vm.Games.Count == 2), TimeSpan.FromSeconds(10));
             Check(vm.IsLibraryGridView && !vm.IsLibraryListView,

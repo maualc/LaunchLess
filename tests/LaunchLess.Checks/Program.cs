@@ -85,6 +85,13 @@ internal static partial class Program
             try { RunStoreLibraryChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} store library checks."); return 0; }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
+        if (args.Contains("--xbox-itch-ui"))
+            return RunXboxItchUiChecks(args.FirstOrDefault(a => a.StartsWith("--capture-dir=", StringComparison.Ordinal))?["--capture-dir=".Length..]);
+        if (args.Contains("--rom-emulation"))
+        {
+            try { RunRomEmulationChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} ROM emulation and RetroAchievements checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
         if (args.Contains("--message-boxes")) return RunMessageBoxChecks();
         if (args.Contains("--startup-diagnostics"))
         {

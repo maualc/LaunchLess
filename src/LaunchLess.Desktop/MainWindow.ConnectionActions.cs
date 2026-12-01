@@ -115,7 +115,7 @@ public partial class MainWindow
             if (!card.HasAccountLibraryCapability && card.CanOpenClient)
             {
                 await OpenOfficialStoreClientAsync(provider);
-                card.OperationStatus = LocalizationService.Format("Opened the official {0} client. Scan installed games from Library.", card.Name);
+                card.OperationStatus = LocalizationService.Format("Opened the official {0} client.", card.Name);
             }
             else if (provider == "Steam" && card.IsConnected)
             {
@@ -141,6 +141,22 @@ public partial class MainWindow
                     card.HasOperationError = _viewModel.EpicLastOperationFailed;
                 }
             }
+            else if (provider == "BattleNet" && card.ActiveAccountId is not null)
+            {
+                try
+                {
+                    await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
+                    card.OperationStatus = LocalizationService.Format("Sincronizando la biblioteca de {0}…", card.Name);
+                    var count = await SyncProviderLibraryAsync(provider, _exitCancellation.Token, restoreRemoved: true);
+                    await _syncCoordinator.RecordManualLibrarySuccessAsync(provider, count, _exitCancellation.Token);
+                }
+                catch (ProviderConnectionRequiredException)
+                {
+                    var connected = await ConnectProviderAsync(provider, progress: message => UpdateConnectionProgress(card, message));
+                    card.OperationStatus = connected ? LocalizationService.Translate("Connection completed.") : ReconnectMessage(card);
+                    card.HasOperationError = !connected;
+                }
+            }
             else if (Services.AccountLibraries.StoreAccountLibraryReader.Supports(provider) && card.IsConnected)
             {
                 await using var attempt = _storeAuthenticationCoordinator.TryBegin(provider, _exitCancellation.Token)
@@ -153,8 +169,6 @@ public partial class MainWindow
                     await _viewModel.ImportAccountLibraryAsync(snapshot, attempt.Token, throwOnFailure: true);
                     if (provider == "Ubisoft" && dialog.CapturedUbisoftSession is { } ubiSession)
                         await SaveUbisoftSessionAsync(ubiSession, attempt.Token);
-                    else if (provider == "BattleNet" && dialog.CapturedBattleNetCookies is { Count: > 0 } bnetCookies)
-                        await new Services.AccountLibraries.BattleNetSessionStore(_store).SaveAsync(snapshot.AccountId, bnetCookies, attempt.Token);
                     await _syncCoordinator.RecordManualLibrarySuccessAsync(provider, snapshot.Games.Count, attempt.Token);
                     card.OperationStatus = LocalizationService.Translate("Library synchronized.");
                 }
@@ -165,6 +179,14 @@ public partial class MainWindow
                     card.HasOperationError = true;
                 }
                 else card.OperationStatus = LocalizationService.Translate("Sync cancelled.");
+            }
+            else if (provider is "Xbox" or "Itch" && card.IsConnected)
+            {
+                await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
+                card.OperationStatus = LocalizationService.Format("Sincronizando la biblioteca de {0}…", card.Name);
+                var count = await SyncProviderLibraryAsync(provider, _exitCancellation.Token);
+                await _syncCoordinator.RecordManualLibrarySuccessAsync(provider, count, _exitCancellation.Token);
+                card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", count);
             }
             else if (provider == "Amazon" && card.IsConnected)
             {
@@ -329,17 +351,6 @@ public partial class MainWindow
         _viewModel.ConnectionCardWidth = Math.Max(260, cardWidth);
     }
 
-    internal async void ScanInstalledStores_Click(object sender, RoutedEventArgs e) =>
-        await AppDiagnosticsLog.RunSafelyAsync(async () =>
-        {
-            if (_viewModel.IsLoading || _viewModel.IsEpicBusy || _viewModel.IsInstalledScanBusy)
-            {
-                return;
-            }
-
-            await _viewModel.ScanInstalledStoreGamesAsync();
-        }, "InstalledScan", _viewModel.SetStatusMessage, _exitCancellation.Token);
-
     internal void OpenSteamKeyPage_Click(object sender, RequestNavigateEventArgs e)
     {
         Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
@@ -366,4 +377,55 @@ public partial class MainWindow
         catch { _viewModel.SetStatusMessage("No se pudo abrir el panel de claves de RetroAchievements. Abre retroachievements.org e inicia sesión."); }
         e.Handled = true;
     }
+
+    private bool _romScanInProgress;
+
+    internal async void OpenEmulationManager_Click(object sender, RoutedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            if (!_romScanInProgress) await ShowEmulationManagerAsync();
+        }, "Emulation", _viewModel.SetStatusMessage, _exitCancellation.Token);
+
+    private async Task ShowEmulationManagerAsync()
+    {
+        var dialog = new EmulationManagerWindow(_store, _viewModel.EmulatorDetector, _viewModel.RomScanner,
+            syncRetroAchievementsAsync: _viewModel.IsRetroAchievementsConnected
+                ? ct => _viewModel.SyncAchievementsInBackgroundAsync("RetroAchievements", full: false, ct)
+                : null)
+        { Owner = this };
+        dialog.ShowDialog();
+        if (dialog.LibraryChanged)
+        {
+            await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
+            await _viewModel.ReloadSelectedAchievementCacheAsync();
+        }
+    }
+
+    internal async void ScanRomFolders_Click(object sender, RoutedEventArgs e) =>
+        await AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            if (_romScanInProgress) return;
+            _romScanInProgress = true;
+            try
+            {
+                var ct = _exitCancellation.Token;
+                var folders = await _store.GetRomScanFoldersAsync(ct);
+                if (!folders.Any(folder => folder.IsEnabled))
+                {
+                    await ShowEmulationManagerAsync();
+                    return;
+                }
+                var progress = new Progress<string>(_viewModel.SetStatusMessage);
+                var report = await Task.Run(() => _viewModel.RomScanner.ScanAndImportAllEnabledFoldersAsync(
+                    refreshRaIndex: false, progress, ct), ct);
+                if (_viewModel.IsRetroAchievementsConnected && report.RaLinked > 0)
+                    await _viewModel.SyncAchievementsInBackgroundAsync("RetroAchievements", full: false, ct);
+                await _viewModel.RefreshAsync(ct, preserveGallery: true);
+                await _viewModel.ReloadSelectedAchievementCacheAsync();
+                _viewModel.SetStatusMessage(LocalizationService.Format(
+                    "Escaneo de ROMs completado: {0} añadidas · {1} actualizadas · {2} reubicadas · {3} enlazadas con RetroAchievements.",
+                    report.Added, report.Updated, report.Relocated, report.RaLinked));
+            }
+            finally { _romScanInProgress = false; }
+        }, "RomScan", _viewModel.SetStatusMessage, _exitCancellation.Token);
 }

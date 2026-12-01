@@ -171,51 +171,6 @@ public sealed partial class MainViewModel
         return report.MetadataGamesUpdated;
     }
 
-    public async Task ScanInstalledStoreGamesAsync(CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            IsInstalledScanBusy = true;
-            IsLoading = true;
-            StatusMessage = LocalizationService.Translate("Searching for installed games from Epic, GOG, Battle.net, EA, Ubisoft Connect, and Rockstar…");
-            InstalledScanStatus = StatusMessage;
-            var epicScan=await Task.Run(()=>new Services.Epic.EpicInstalledGameScanner().Scan(),cancellationToken);
-            var steamInstallations = await Task.Run(() => Services.SteamInstallationScanner.Scan().Values.ToArray(), cancellationToken);
-            var gogGames = await Task.Run(InstalledStoreScanner.ScanGogGames, cancellationToken);
-            var otherStoreInstallations = epicScan.Games.Select(game => game.WorkingDirectory)
-                .Concat(gogGames.Select(game => game.WorkingDirectory)).Concat(steamInstallations).ToArray();
-            var importedGames=epicScan.Games.Concat(gogGames)
-                .Concat(await Task.Run(() => new Services.AccountLibraries.EaInstalledGameScanner().Scan(otherStoreInstallations), cancellationToken))
-                .Concat(await Task.Run(() => new Services.AccountLibraries.UbisoftInstalledGameScanner().Scan(otherStoreInstallations), cancellationToken))
-                .Concat(await Task.Run(() => new Services.AccountLibraries.BattleNetInstalledGameScanner().Scan(otherStoreInstallations), cancellationToken))
-                .Concat(await Task.Run(() => new Services.AccountLibraries.InstalledLauncherScanner().Scan(otherStoreInstallations), cancellationToken))
-                .GroupBy(g=>$"{g.Store}:{g.ExternalId}",StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).ToArray();
-            await _store.ReconcileEpicInstallationsAsync(epicScan,cancellationToken);
-            if (importedGames.Length == 0)
-            {
-                await RefreshAsync(cancellationToken);
-                StatusMessage = LocalizationService.Translate("No Epic, GOG, Battle.net, EA, Ubisoft Connect, or Rockstar installations were found on this computer.");
-                InstalledScanStatus = StatusMessage;
-                return;
-            }
-
-            var report = await _store.UpsertInstalledGamesAsync(importedGames, cancellationToken);
-            await RefreshAsync(cancellationToken);
-            StatusMessage = LocalizationService.Format("Tiendas: {0} instalaciones · {1} juegos añadidos · {2} copias agrupadas · {3} actualizadas.", report.TotalGames, report.AddedGames, report.LinkedCopies, report.UpdatedCopies);
-            InstalledScanStatus = StatusMessage;
-        }
-        catch (Exception exception)
-        {
-            StatusMessage = LocalizationService.Format("No se pudieron importar las instalaciones: {0}", LocalizationService.Translate(exception.Message));
-            InstalledScanStatus = StatusMessage;
-        }
-        finally
-        {
-            IsInstalledScanBusy = false;
-            IsLoading = false;
-        }
-    }
-
     public async Task DisconnectSteamAsync(CancellationToken cancellationToken = default)
     {
         await _store.DisconnectAchievementProviderAsync("Steam", cancellationToken);

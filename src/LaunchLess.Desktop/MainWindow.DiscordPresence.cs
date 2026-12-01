@@ -24,7 +24,7 @@ public partial class MainWindow
         try
         {
             DesktopSettingsViewHost.DiscordPresenceToggle.IsEnabled = true;
-            var enabled = settings.GetValueOrDefault(DiscordPresenceService.EnabledPreference) == "true";
+            var enabled = settings.GetValueOrDefault(DiscordPresenceService.EnabledPreference, "true") == "true";
             DesktopSettingsViewHost.DiscordPresenceToggle.IsChecked = enabled;
             _discordPresence.Configure(enabled);
             UpdateDiscordPresenceStatus(_discordPresence.Status);

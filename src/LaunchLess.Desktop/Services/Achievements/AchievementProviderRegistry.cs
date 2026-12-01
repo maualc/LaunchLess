@@ -76,7 +76,7 @@ public sealed class LibraryAchievementReadService(LibraryStore store) : IAchieve
 public sealed class AchievementProviderRegistry
 {
     public static bool SupportsStoreAchievements(string? store) =>
-        store is "Steam" or "Epic" or "GOG" or "EA" or "Ubisoft";
+        store is "Steam" or "Epic" or "GOG" or "EA" or "Ubisoft" or "Xbox";
 
     private static readonly AchievementProviderDescriptor[] Definitions =
     [
@@ -88,7 +88,7 @@ public sealed class AchievementProviderRegistry
             AchievementProviderCapabilities.DiscoverHistory | AchievementProviderCapabilities.LinkTitles,
             ["Username + Web API key"], ["Softcore", "Hardcore"], "Remote", AchievementProviderImplementation.Implemented,
             AssociationTypes: ["Game ID", "System", "Set"]),
-        Remote("Xbox", "Xbox", AchievementProviderImplementation.Planned, "Microsoft OAuth + XSTS", "Default", "Title ID", "Platform"),
+        Remote("Xbox", "Xbox", AchievementProviderImplementation.Implemented, "Microsoft OAuth + XSTS", "Default", "Title ID", "Platform"),
         Remote("PlayStationNetwork", "PlayStation Network", AchievementProviderImplementation.Experimental, "PSN session", "Default", "Trophy set", "Platform"),
         Remote("Battle.net", "Battle.net", AchievementProviderImplementation.Planned, "Battle.net profile", "Default", "Product", "Region", "Character"),
         Remote("EA", "EA", AchievementProviderImplementation.Implemented, "EA session", "Default", "Product", "Set"),

@@ -44,15 +44,25 @@ public sealed partial class MainViewModel
             return _preparedAchievementViews.TryGetValue((copy.Id, locale), out view);
     }
 
+    private void ClearPreparedAchievementViews()
+    {
+        lock (_preparedAchievementGate)
+        {
+            _preparedAchievementViews.Clear();
+            _preparedAchievementOrder.Clear();
+        }
+    }
+
     public async Task PrepareAchievementViewsAsync(IEnumerable<GameCopy> copies, CancellationToken ct)
     {
         var locale = LocalizationService.CurrentCode;
-        var page = copies.Where(copy => Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(copy.Store)).DistinctBy(copy => copy.Id).Take(12).ToArray();
+        var page = copies.Where(copy => Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(copy.Store) || copy.Store == "Emulador").DistinctBy(copy => copy.Id).Take(12).ToArray();
         // Finish all local reads first, so one slow provider cannot delay the rest of the page.
         foreach (var copy in page)
         {
             ct.ThrowIfCancellationRequested();
-            var view = await Task.Run(() => _achievementRead.GetCopyViewAsync(copy.Id, ct: ct), ct);
+            var mode = copy.Store == "Emulador" ? RetroAchievementsMode : AchievementMode.Default;
+            var view = await Task.Run(() => _achievementRead.GetCopyViewAsync(copy.Id, mode, ct), ct);
             ct.ThrowIfCancellationRequested();
             RememberAchievementView(copy, locale, view);
         }

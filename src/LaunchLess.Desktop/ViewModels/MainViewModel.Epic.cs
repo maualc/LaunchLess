@@ -28,7 +28,7 @@ public sealed partial class MainViewModel
     private string _epicState = "Sin conexión";
     public string EpicStateLabel { get=>LocalizationService.Translate(_epicState); private set{_epicState=value;OnPropertyChanged();} }
 
-    public bool IsEpicBusy { get => _isEpicBusy; private set { _isEpicBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsEpicIdle)); OnPropertyChanged(nameof(CanScanInstalledGames)); RefreshConnectionActionLocks(); } }
+    public bool IsEpicBusy { get => _isEpicBusy; private set { _isEpicBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsEpicIdle)); RefreshConnectionActionLocks(); } }
     public bool IsEpicIdle => !IsEpicBusy;
     public bool IsEpicConnected { get => _isEpicConnected; private set { _isEpicConnected = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanSyncAllAchievements)); OnPropertyChanged(nameof(CanSyncSelectedCopy)); (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); } }
     public bool EpicNeedsReconnect { get => _epicNeedsReconnect; private set { if (_epicNeedsReconnect == value) return; _epicNeedsReconnect = value; OnPropertyChanged(); } }

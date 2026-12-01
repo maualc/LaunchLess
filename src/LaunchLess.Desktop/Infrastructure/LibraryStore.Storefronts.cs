@@ -57,6 +57,8 @@ public sealed partial class LibraryStore
         : provider == "GOG" ? ["achievement.profile.GOG", "gog.libraryAuth.needsReconnect"]
         : provider == "Ubisoft" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.UbisoftSessionStore.PreferenceKey]
         : provider == "BattleNet" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.BattleNetSessionStore.PreferenceKey]
+        : provider == "Xbox" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.XboxSessionStore.PreferenceKey, "achievement.profile.Xbox"]
+        : provider == "Itch" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.ItchSessionStore.PreferenceKey]
         : provider is "EA" or "Rockstar" ? [AccountLibraryReconnectKey(provider)]
         : [$"achievement.profile.{provider}"];
 
@@ -80,14 +82,16 @@ public sealed partial class LibraryStore
 
     public static string AccountLibraryReconnectKey(string provider) => $"{provider.ToLowerInvariant()}.libraryAuth.needsReconnect";
 
-    /// <summary>Stops using the account of a web-session library (EA, Ubisoft, Battle.net, Rockstar). Its games stay in the library.</summary>
+    /// <summary>Stops using the account of a connected library (EA, Ubisoft, Battle.net, Rockstar, Xbox, itch.io). Its games stay in the library.</summary>
     public async Task DisconnectAccountLibraryAsync(string provider, CancellationToken ct = default)
     {
-        if (provider is not ("EA" or "Ubisoft" or "BattleNet" or "Rockstar")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
+        if (provider is not ("EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
         var extraSessionKey = provider switch
         {
             "Ubisoft" => Services.AccountLibraries.UbisoftSessionStore.PreferenceKey,
             "BattleNet" => Services.AccountLibraries.BattleNetSessionStore.PreferenceKey,
+            "Xbox" => Services.AccountLibraries.XboxSessionStore.PreferenceKey,
+            "Itch" => Services.AccountLibraries.ItchSessionStore.PreferenceKey,
             _ => null
         };
         await using var connection = extraSessionKey is null ? await OpenAsync(ct) : await OpenCredentialsAsync(ct);

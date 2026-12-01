@@ -345,9 +345,16 @@ public sealed class AchievementSyncService
             .SingleOrDefault(item => item.Provider == providerId)
             ?? throw new InvalidOperationException($"{providerId} todavía no permite validar una cuenta.");
         var account = await identity.ValidateIdentityAsync(ct);
-        var targets = (await discovery.DiscoverTitlesAsync(account, ct))
+        var discovered = await discovery.DiscoverTitlesAsync(account, ct);
+        IEnumerable<AchievementTarget> combined = discovered;
+        if (providerId == "RetroAchievements")
+        {
+            var romBound = await store.GetBoundRetroAchievementsTargetsAsync(ct);
+            combined = discovered.Concat(romBound);
+        }
+        var targets = combined
             .Where(target => target.Provider == providerId && !string.IsNullOrWhiteSpace(target.ScopeId))
-            .DistinctBy(target => (target.ExternalTitleId, target.ScopeId, target.PlatformVariant))
+            .DistinctBy(target => (target.ExternalTitleId, target.ScopeId))
             .ToArray();
         var finished = 0; var updated = 0; var cached = 0; var unsupported = 0; var notExposed = 0; var failed = 0;
         AchievementSyncFailureKind? failureKind = null;
@@ -374,6 +381,19 @@ public sealed class AchievementSyncService
             progress?.Report(new(finished, targets.Length, $"{providerId} · {target.Title ?? target.ExternalTitleId}", outcome));
         }
         return new(targets.Length, updated, cached, unsupported, notExposed, failed, failureKind);
+    }
+
+    public async Task<AchievementSyncSummary> SyncBoundEmulatorCopyAsync(GameCopy copy, string mode,
+        CancellationToken ct = default, bool forceRefresh = true)
+    {
+        ArgumentNullException.ThrowIfNull(copy);
+        if (!AchievementMode.IsValid(mode) || mode == AchievementMode.Default)
+            mode = AchievementMode.Softcore;
+        var target = await store.GetRetroAchievementsTargetForCopyAsync(copy.Id, ct)
+            ?? throw new AchievementProviderException(AchievementSyncFailureKind.Association,
+                "Esta ROM aún no está vinculada a ningún juego de RetroAchievements.");
+        var context = await store.GetAchievementSyncContextAsync(target, mode, LocalizationService.CurrentCode, ct: ct);
+        return await SyncAsync(context, ct, forceRefresh);
     }
 
     public async Task<AchievementBatchSummary> SyncAllAsync(IEnumerable<GameCopy> copies,

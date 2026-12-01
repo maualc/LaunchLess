@@ -513,18 +513,35 @@ internal static partial class Program
 
         // Verify BattleNetSessionStore DPAPI cookie persistence and disconnect cleanup.
         var bnetStore = new BattleNetSessionStore(ubiPersistence.Store);
+        var sso = new StoredWebCookie("BA-tassadar", "sso-cookie", ".battle.net", "/", true, true, DateTime.UtcNow.AddDays(30),
+            Microsoft.Web.WebView2.Core.CoreWebView2CookieSameSiteKind.None);
+        var browserOnly = new StoredWebCookie("browser-only", new string('a', 4200), ".battle.net", "/", true, true, null);
         await bnetStore.SaveAsync("987", [
             new StoredWebCookie("SESSION", "secret-session-cookie", "account.battle.net", "/", true, true, null),
-            new StoredWebCookie("BA-tassadar", "sso-cookie", ".battle.net", "/", true, true, DateTime.UtcNow.AddDays(30)),
-            new StoredWebCookie("foreign", "drop-me", "example.com", "/", true, true, DateTime.UtcNow.AddDays(30))
+            sso,
+            browserOnly,
+            new StoredWebCookie("foreign", "drop-me", "example.com", "/", true, true, DateTime.UtcNow.AddDays(30)),
+            ..Enumerable.Range(0, 25).Select(index => sso with { Name = $"other-{index}" })
         ]);
         var rawBnetPref = await ubiPersistence.Store.GetPreferenceAsync(BattleNetSessionStore.PreferenceKey);
-        var loadedBnet = await bnetStore.GetAsync();
+        var reopened = new BattleNetSessionStore(new LaunchLess.Desktop.Infrastructure.LibraryStore(ubiPersistence.DatabasePath));
+        var loadedBnet = await reopened.GetAsync();
         Check(rawBnetPref is not null && !rawBnetPref.Contains("secret-session-cookie", StringComparison.Ordinal)
-            && loadedBnet is { AccountId: "987", Cookies.Count: 2 }
-            && loadedBnet.Cookies.Any(c => c.Name == "SESSION")
+            && loadedBnet is { AccountId: "987", Cookies.Count: 28 }
+            && loadedBnet.Cookies.Contains(sso)
             && loadedBnet.Cookies.All(c => BattleNetSessionStore.IsBattleNetDomain(c.Domain)),
-            "BattleNetSessionStore cifra y restaura las cookies de battle.net filtrando dominios ajenos");
+            "Volver a abrir la biblioteca conserva cifrada la sesión de Battle.net y sus atributos web");
+        var savedCookies = loadedBnet!.Cookies;
+        var jar = BattleNetSessionStore.CreateCookieContainer(savedCookies);
+        var sent = BattleNetSessionStore.ExtractFromContainer(jar);
+        Check(sent.Count == savedCookies.Count - 1 && sent.Any(cookie => cookie.Name == sso.Name),
+            "Restaurar una sesión de Battle.net conserva las cookies por encima del límite HTTP por defecto");
+        jar.SetCookies(new Uri("https://account.battle.net/"), "BA-tassadar=rotated; Path=/; Domain=.battle.net; Secure; HttpOnly");
+        jar.SetCookies(new Uri("https://account.battle.net/"), "SESSION=; Path=/; Max-Age=0; Secure; HttpOnly");
+        var merged = BattleNetSessionStore.MergeRefreshedCookies(savedCookies, sent, BattleNetSessionStore.ExtractFromContainer(jar));
+        Check(merged.Contains(browserOnly) && merged.Any(cookie => cookie.Name == sso.Name && cookie.Value == "rotated" && cookie.SameSite == sso.SameSite)
+            && !merged.Any(cookie => cookie.Name == "SESSION"),
+            "La renovación conserva las cookies exclusivas del navegador y los atributos web, y retira las que el servidor elimina");
         await ubiPersistence.Store.DisconnectAccountLibraryAsync("Ubisoft");
         await ubiPersistence.Store.DisconnectAccountLibraryAsync("BattleNet");
         Check(await ubiSessionStore.GetAsync() is null && await bnetStore.GetAsync() is null,
@@ -1088,6 +1105,371 @@ internal static partial class Program
             var afterSplitInit = await mergeLibrary.Store.GetGamesAsync("", "all", "Todas las colecciones");
             Check(afterSplitInit.Count(g => g.Title == "Grand Theft Auto V") == 2 && splitId != gtav.Id,
                 "Separar copias manualmente evita que se vuelvan a fusionar automáticamente");
+        }
+
+        await CheckXboxAndGamePassAsync();
+        await CheckItchIoAsync();
+    }
+
+    private static async Task CheckXboxAndGamePassAsync()
+    {
+        // 1. Registry, logo, and AUMID validation.
+        Check(LaunchLess.Desktop.Services.Storefronts.ConnectionProviderRegistry.Find("Xbox")?.ConnectionAvailable == true
+            && LaunchLess.Desktop.Infrastructure.LibraryStore.LaunchScheme("Xbox") == "xbox"
+            && LaunchLess.Desktop.Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements("Xbox")
+            && LaunchLess.Desktop.Presentation.StoreLogos.AssetFor("Xbox") == "xbox",
+            "Xbox está registrado con biblioteca de cuenta, detección local, logros y logo");
+        Check(XboxInstalledGameScanner.IsValidAumid("Microsoft.SeaofThieves_8wekyb3d8bbwe!AthenaClientShipping")
+            && !XboxInstalledGameScanner.IsValidAumid("bad;cmd.exe")
+            && XboxInstalledGameScanner.TryExtractAumid("xbox-app://Studio.Game_1234567890abc!Game", out var parsedAumid)
+            && parsedAumid == "Studio.Game_1234567890abc!Game",
+            "Xbox valida estrictamente los AUMID de paquetes empaquetados");
+        Check(XboxInstalledGameScanner.IsExcludedPackage("Microsoft.GamingApp")
+            && XboxInstalledGameScanner.IsExcludedPackage("Microsoft.WindowsCalculator")
+            && !XboxInstalledGameScanner.IsExcludedPackage("BethesdaSoftworks.ProjectGold"),
+            "Xbox excluye aplicaciones del sistema de Windows y componentes del propio cliente");
+
+        // 2. MicrosoftGame.config & .GamingRoot synthetic parsing.
+        var sampleConfig = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <Game configVersion="1">
+              <Identity Name="Studio.SyntheticQuest" Publisher="CN=Studio" Version="1.0.0.0" />
+              <TitleId>1A2B3C4D</TitleId>
+              <StoreId>9N1234567890</StoreId>
+              <ShellVisuals DefaultDisplayName="Synthetic Quest" />
+              <ExecutableList>
+                <Executable Name="SyntheticQuest.exe" Id="Game" />
+              </ExecutableList>
+            </Game>
+            """;
+        using (var configStream = new MemoryStream(Encoding.UTF8.GetBytes(sampleConfig)))
+        {
+            var info = XboxInstalledGameScanner.ParseMicrosoftGameConfig(configStream);
+            Check(info is not null
+                && info.IdentityName == "Studio.SyntheticQuest"
+                && info.TitleIdDecimal == "439041101"
+                && info.StoreId == "9N1234567890"
+                && info.DisplayName == "Synthetic Quest"
+                && info.ExecutableName == "SyntheticQuest.exe"
+                && info.AppId == "Game",
+                "XboxInstalledGameScanner interpreta MicrosoftGame.config y convierte TitleId hexadecimal a decimal");
+        }
+        var gamingRootBytes = Encoding.ASCII.GetBytes("RGBX\0\0\0\0")
+            .Concat(Encoding.Unicode.GetBytes("XboxGames\\\0")).ToArray();
+        var parsedRoot = XboxInstalledGameScanner.ParseGamingRoot(gamingRootBytes, @"D:\");
+        Check(string.Equals(parsedRoot, @"D:\XboxGames\", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(parsedRoot, @"D:\XboxGames", StringComparison.OrdinalIgnoreCase),
+            "XboxInstalledGameScanner interpreta archivos .GamingRoot sin permitir rutas fuera de la unidad");
+        var badGamingRoot = Encoding.ASCII.GetBytes("RGBX\0\0\0\0")
+            .Concat(Encoding.Unicode.GetBytes(@"..\Windows\System32")).ToArray();
+        Check(XboxInstalledGameScanner.ParseGamingRoot(badGamingRoot, @"D:\") is null,
+            "XboxInstalledGameScanner rechaza rutas relativas maliciosas en .GamingRoot");
+
+        // 3. Local folder scan of synthetic XboxGames directory.
+        var tempXboxRoot = Path.Combine(Path.GetTempPath(), "LaunchLess-XboxCheck-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var contentDir = Path.Combine(tempXboxRoot, "Synthetic Quest", "Content");
+            Directory.CreateDirectory(contentDir);
+            File.WriteAllText(Path.Combine(contentDir, "MicrosoftGame.config"), sampleConfig);
+            File.WriteAllBytes(Path.Combine(contentDir, "SyntheticQuest.exe"), [0x4D, 0x5A]);
+
+            var localScanned = XboxInstalledGameScanner.ScanGameRootDirectory(tempXboxRoot);
+            Check(localScanned.Count == 1
+                && localScanned[0].Store == "Xbox"
+                && localScanned[0].ExternalId == "xbox:439041101"
+                && localScanned[0].ProviderNamespace == "439041101"
+                && localScanned[0].CatalogItemId == "9N1234567890"
+                && localScanned[0].Name == "Synthetic Quest"
+                && localScanned[0].LaunchTarget.EndsWith("SyntheticQuest.exe", StringComparison.OrdinalIgnoreCase),
+                "XboxInstalledGameScanner detecta juegos Win32 instalados en XboxGames");
+
+            // 4. Account client: TitleHub PC filtering, PC Game Pass tagging, MinutesPlayed enrichment.
+            var session = new LaunchLess.Desktop.Services.Friends.XboxSession(
+                "2535412345678901", "XboxTester", "uhs123", "xsts-secret", DateTimeOffset.UtcNow.AddHours(4), "refresh-secret");
+            using var xboxHttp = new HttpClient(new FakeHandler((request, _) =>
+            {
+                var url = request.RequestUri!.AbsoluteUri;
+                if (url.StartsWith("https://titlehub.xboxlive.com/", StringComparison.Ordinal))
+                    return Json("""
+                        {
+                          "titles": [
+                            {
+                              "titleId": "439041101",
+                              "pfn": "Studio.SyntheticQuest_1234567890abc",
+                              "name": "Synthetic Quest",
+                              "type": "Game",
+                              "devices": ["PC", "Win32"],
+                              "displayImage": "https://store-images.s-microsoft.com/image/apps.123",
+                              "detail": { "productId": "9N1234567890" },
+                              "titleHistory": { "lastTimePlayed": "2026-10-01T18:30:00Z" }
+                            },
+                            {
+                              "titleId": "999000111",
+                              "name": "Console Only Adventure",
+                              "type": "Game",
+                              "devices": ["XboxOne", "XboxSeries"]
+                            },
+                            {
+                              "titleId": "999000222",
+                              "name": "Xbox Accessories App",
+                              "type": "Application",
+                              "devices": ["PC"]
+                            },
+                            {
+                              "titleId": "555666777",
+                              "name": "Cloud Owned PC Game",
+                              "type": "Game",
+                              "devices": ["PC"],
+                              "detail": { "productId": "9P9876543210" }
+                            }
+                          ]
+                        }
+                        """);
+                if (url.StartsWith("https://catalog.gamepass.com/sigls/v2", StringComparison.Ordinal))
+                    return Json("""[{"siglId":"fdd9e2a7-0fee-49f6-ad69-4354098401ff"},{"id":"9N1234567890"}]""");
+                if (url == XboxAccountClient.UserStatsBatchUrl)
+                    return Json("""
+                        {
+                          "statlistscollection": [
+                            {
+                              "stats": [
+                                { "name": "MinutesPlayed", "titleid": "439041101", "value": "150" }
+                              ]
+                            }
+                          ]
+                        }
+                        """);
+                if (url.StartsWith("https://achievements.xboxlive.com/", StringComparison.Ordinal))
+                    return Json("""
+                        {
+                          "achievements": [
+                            {
+                              "id": "1",
+                              "name": "First Victory",
+                              "description": "Win your first match",
+                              "lockedDescription": "Win your first match",
+                              "isSecret": false,
+                              "progressState": "Achieved",
+                              "progression": { "timeUnlocked": "2026-10-01T18:25:00Z" },
+                              "mediaAssets": [{ "type": "Icon", "url": "https://images-eds-ssl.xboxlive.com/image?id=1" }],
+                              "rewards": [{ "type": "Gamerscore", "value": "50" }],
+                              "rarity": { "currentPercentage": 12.5 }
+                            },
+                            {
+                              "id": "2",
+                              "name": "Secret Master",
+                              "description": "Complete hidden quest",
+                              "lockedDescription": "Hidden",
+                              "isSecret": true,
+                              "progressState": "NotStarted",
+                              "rewards": [{ "type": "Gamerscore", "value": "100" }],
+                              "rarity": { "currentPercentage": 2.4 }
+                            }
+                          ]
+                        }
+                        """);
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }));
+
+            var snapshot = await new XboxAccountClient(xboxHttp).ReadLibraryAsync(session, CancellationToken.None, market: "ES", locale: "es-ES");
+            Check(snapshot.Provider == "Xbox"
+                && snapshot.AccountId == "2535412345678901"
+                && snapshot.DisplayName == "XboxTester"
+                && snapshot.Games.Count == 2,
+                "XboxAccountClient importa solo juegos de PC y excluye exclusivos de consola y apps");
+            var gpGame = snapshot.Games.Single(g => g.Id == "xbox:439041101");
+            var nonGpGame = snapshot.Games.Single(g => g.Id == "xbox:555666777");
+            Check(gpGame.ManagedBy == "PC Game Pass"
+                && gpGame.PlaytimeSeconds == 9000
+                && gpGame.CatalogItemId == "9N1234567890"
+                && gpGame.ProviderNamespace == "439041101"
+                && nonGpGame.ManagedBy is null,
+                "XboxAccountClient etiqueta PC Game Pass y enriquece las horas desde MinutesPlayed");
+
+            // 5. Persistence, reconciliation with local install, session store, and Xbox achievements.
+            using var library = new TemporaryLibrary();
+            await library.Store.InitializeAsync();
+            var sessionStore = new XboxSessionStore(library.Store);
+            var stored = new XboxStoredSession(session.Xuid, session.Gamertag, "super-secret-refresh-token");
+            Check(!stored.ToString().Contains("super-secret", StringComparison.Ordinal),
+                "XboxStoredSession nunca expone el refresh token en ToString()");
+            await sessionStore.SaveAsync(stored);
+            var loadedSession = await sessionStore.GetAsync();
+            Check(loadedSession is not null && loadedSession.Xuid == session.Xuid && loadedSession.RefreshToken == "super-secret-refresh-token",
+                "XboxSessionStore cifra y recupera la sesión de Xbox con DPAPI");
+
+            await library.Store.UpsertInstalledGamesAsync(localScanned);
+            await library.Store.ApplyAccountLibraryAsync(snapshot);
+            var games = await library.Store.GetGamesAsync("", "all", "Todas las colecciones");
+            Check(games.Count == 2, "La biblioteca de cuenta Xbox reconcilia la instalación local sin duplicarla");
+            var reconciled = games.Single(g => g.Title == "Synthetic Quest").Copies.Single();
+            Check(reconciled.IsInstalled
+                && reconciled.LaunchTarget.EndsWith("SyntheticQuest.exe", StringComparison.OrdinalIgnoreCase)
+                && reconciled.PlaytimeSeconds == 9000
+                && reconciled.ManagedBy == "PC Game Pass",
+                "La copia Xbox reconciliada conserva el ejecutable local, horas remotas y estado de PC Game Pass");
+
+            var achProvider = new LaunchLess.Desktop.Services.Achievements.XboxAchievementProvider(
+                _ => Task.FromResult<LaunchLess.Desktop.Services.Friends.XboxSession?>(session), xboxHttp);
+            var achSnapshot = await achProvider.ReadAsync(reconciled, CancellationToken.None);
+            Check(achSnapshot.Catalog.Definitions.Count == 2
+                && achSnapshot.Catalog.Definitions[0].ScoreValue == 50
+                && achSnapshot.Catalog.Definitions[0].ScoreUnit == "G"
+                && achSnapshot.Catalog.Definitions[0].RarityPercent == 12.5
+                && achSnapshot.Progress.States.Count(s => s.State == "Unlocked") == 1,
+                "XboxAchievementProvider importa logros de Xbox Live con Gamerscore (G) y rareza");
+
+            // Retire and disconnect keep history and files safe.
+            Check(await library.Store.RetireImportedProviderCopiesAsync("Xbox") == 2,
+                "Xbox permite retirar juegos importados");
+            await library.Store.DisconnectAccountLibraryAsync("Xbox");
+            Check(await sessionStore.GetAsync() is null,
+                "Desconectar Xbox borra el refresh token cifrado y conserva la biblioteca");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempXboxRoot)) Directory.Delete(tempXboxRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static async Task CheckItchIoAsync()
+    {
+        // 1. Registry, logo SVG geometry, and launch scheme.
+        Check(LaunchLess.Desktop.Services.Storefronts.ConnectionProviderRegistry.Find("Itch")?.ConnectionAvailable == true
+            && LaunchLess.Desktop.Infrastructure.LibraryStore.LaunchScheme("Itch") == "itch"
+            && LaunchLess.Desktop.Presentation.StoreLogos.AssetFor("Itch") == "itchdotio",
+            "itch.io está registrado con biblioteca de cuenta, detección local y logo");
+        var itchLogoPath = Path.Combine("src", "LaunchLess.Desktop", "Assets", "Connections", "itchdotio.svg");
+        var itchSvgDoc = System.Xml.Linq.XDocument.Load(itchLogoPath);
+        var itchPaths = itchSvgDoc.Descendants().Where(e => e.Name.LocalName == "path").Select(e => e.Attribute("d")!.Value).ToArray();
+        var itchGeometry = itchPaths.Length == 1 ? System.Windows.Media.Geometry.Parse(itchPaths[0]) : null;
+        Check(itchGeometry is not null && !itchGeometry.Bounds.IsEmpty && itchGeometry.Bounds.Width > 20,
+            "El logo de itch.io se dibuja con el conversor de marcas");
+
+        // 2. Synthetic read-only butler.db scan + verdict exe + non-game exclusion.
+        var tempItchRoot = Path.Combine(Path.GetTempPath(), "LaunchLess-ItchCheck-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tempItchRoot);
+            var appsDir = Path.Combine(tempItchRoot, "apps");
+            var gameFolder = Path.Combine(appsDir, "celeste-classic");
+            var toolFolder = Path.Combine(appsDir, "pixel-editor");
+            Directory.CreateDirectory(gameFolder);
+            Directory.CreateDirectory(toolFolder);
+            File.WriteAllBytes(Path.Combine(gameFolder, "CelesteClassic.exe"), [0x4D, 0x5A]);
+            File.WriteAllBytes(Path.Combine(toolFolder, "PixelEditor.exe"), [0x4D, 0x5A]);
+            var fakeItchSetup = Path.Combine(tempItchRoot, "itch-setup.exe");
+            File.WriteAllBytes(fakeItchSetup, [0x4D, 0x5A]);
+
+            var butlerDbPath = Path.Combine(tempItchRoot, "butler.db");
+            using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={butlerDbPath};Pooling=False"))
+            {
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    CREATE TABLE install_locations (id TEXT PRIMARY KEY, path TEXT NOT NULL);
+                    CREATE TABLE games (id INTEGER PRIMARY KEY, title TEXT NOT NULL, classification TEXT, cover_url TEXT, still_cover_url TEXT);
+                    CREATE TABLE caves (id TEXT PRIMARY KEY, game_id INTEGER NOT NULL, install_location_id TEXT, install_folder_name TEXT, verdict TEXT);
+                    INSERT INTO install_locations VALUES ('default', $apps);
+                    INSERT INTO games VALUES (101, 'Celeste Classic', 'game', 'https://img.itch.zone/a.png', '');
+                    INSERT INTO games VALUES (102, 'Pixel Editor', 'tool', 'https://img.itch.zone/tool.png', '');
+                    INSERT INTO caves VALUES ('cave-1', 101, 'default', 'celeste-classic', '{"candidates":[{"path":"CelesteClassic.exe","flavor":"windows"}]}');
+                    INSERT INTO caves VALUES ('cave-2', 102, 'default', 'pixel-editor', '{"candidates":[{"path":"PixelEditor.exe","flavor":"windows"}]}');
+                    """;
+                cmd.Parameters.AddWithValue("$apps", appsDir);
+                cmd.ExecuteNonQuery();
+            }
+
+            var scannedWithSetup = ItchInstalledGameScanner.ScanDatabase(butlerDbPath, fakeItchSetup);
+            Check(scannedWithSetup.Count == 1
+                && scannedWithSetup[0].Store == "Itch"
+                && scannedWithSetup[0].ExternalId == "itch:101"
+                && scannedWithSetup[0].Name == "Celeste Classic"
+                && scannedWithSetup[0].LaunchTarget == fakeItchSetup
+                && scannedWithSetup[0].Arguments == "--appname itch --run-game 101"
+                && scannedWithSetup[0].CoverUrl == "https://img.itch.zone/a.png",
+                "ItchInstalledGameScanner lee butler.db en solo lectura, excluye herramientas y usa itch-setup --run-game");
+
+            var scannedDirectExe = ItchInstalledGameScanner.ScanDatabase(butlerDbPath, itchSetupPath: null);
+            Check(scannedDirectExe.Count == 1
+                && scannedDirectExe[0].LaunchTarget.EndsWith("CelesteClassic.exe", StringComparison.OrdinalIgnoreCase),
+                "ItchInstalledGameScanner usa el ejecutable verificado de verdict si itch-setup no está presente");
+
+            // 3. Account client: profile + paginated owned-keys + Windows-only & non-game filtering.
+            using var itchHttp = new HttpClient(new FakeHandler((request, _) =>
+            {
+                Check(request.Headers.Authorization?.Scheme == "Bearer"
+                    && request.Headers.Authorization?.Parameter == "synthetic-itch-api-key",
+                    "ItchAccountClient envía la clave API en la cabecera Bearer");
+                var url = request.RequestUri!.AbsoluteUri;
+                if (url == ItchAccountClient.ProfileUrl)
+                    return Json("""{"user":{"id":4242,"username":"indie_dev","display_name":"Indie Dev"}}""");
+                if (url == "https://api.itch.io/profile/owned-keys?page=1")
+                    return Json("""
+                        {
+                          "per_page": 2,
+                          "total_count": 3,
+                          "owned_keys": [
+                            {"id":1,"game":{"id":101,"title":"Celeste Classic","classification":"game","p_windows":true,"cover_url":"https://img.itch.zone/a.png"}},
+                            {"id":2,"game":{"id":103,"title":"Linux Only Game","classification":"game","p_windows":false,"p_linux":true}}
+                          ]
+                        }
+                        """);
+                if (url == "https://api.itch.io/profile/owned-keys?page=2")
+                    return Json("""
+                        {
+                          "per_page": 2,
+                          "total_count": 3,
+                          "owned_keys": [
+                            {"id":3,"game":{"id":104,"title":"Indie Soundtrack","classification":"soundtrack","p_windows":true}},
+                            {"id":4,"game":{"id":105,"title":"Starlight Drifter","classification":"game","p_windows":true,"still_cover_url":"https://img.itch.zone/star.png"}}
+                          ]
+                        }
+                        """);
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }));
+
+            var snapshot = await new ItchAccountClient(itchHttp).ReadAsync("synthetic-itch-api-key", CancellationToken.None, windowsOnly: true);
+            Check(snapshot.Provider == "Itch"
+                && snapshot.AccountId == "4242"
+                && snapshot.DisplayName == "Indie Dev"
+                && snapshot.Games.Count == 2
+                && snapshot.Games.Any(g => g.Id == "itch:101")
+                && snapshot.Games.Any(g => g.Id == "itch:105" && g.CoverUrl == "https://img.itch.zone/star.png"),
+                "ItchAccountClient pagina owned-keys y filtra juegos de Windows excluyendo bandas sonoras y otros sistemas");
+
+            // 4. DPAPI session store, local/remote reconciliation, retire, and disconnect.
+            using var library = new TemporaryLibrary();
+            await library.Store.InitializeAsync();
+            var sessionStore = new ItchSessionStore(library.Store);
+            var stored = new ItchStoredSession("4242", "Indie Dev", "synthetic-itch-api-key", WindowsOnly: true);
+            Check(!stored.ToString().Contains("synthetic-itch-api-key", StringComparison.Ordinal),
+                "ItchStoredSession nunca expone la clave API en ToString()");
+            await sessionStore.SaveAsync(stored);
+            var loaded = await sessionStore.GetAsync();
+            Check(loaded is not null && loaded.AccountId == "4242" && loaded.ApiKey == "synthetic-itch-api-key",
+                "ItchSessionStore cifra y recupera la clave API de itch.io con DPAPI");
+
+            await library.Store.UpsertInstalledGamesAsync(scannedWithSetup);
+            await library.Store.ApplyAccountLibraryAsync(snapshot);
+            var games = await library.Store.GetGamesAsync("", "all", "Todas las colecciones");
+            Check(games.Count == 2, "La biblioteca de cuenta itch.io reconcilia instalaciones locales sin duplicarlas");
+            var installedCopy = games.Single(g => g.Title == "Celeste Classic").Copies.Single();
+            var remoteCopy = games.Single(g => g.Title == "Starlight Drifter").Copies.Single();
+            Check(installedCopy.IsInstalled && installedCopy.LaunchTarget == fakeItchSetup
+                && !remoteCopy.IsInstalled && remoteCopy.LaunchTarget == "itch://games/105",
+                "itch.io mantiene el lanzamiento local para caves instaladas y URI itch:// para no instaladas");
+
+            Check(await library.Store.RetireImportedProviderCopiesAsync("Itch") == 2,
+                "itch.io permite retirar juegos importados");
+            await library.Store.DisconnectAccountLibraryAsync("Itch");
+            Check(await sessionStore.GetAsync() is null,
+                "Desconectar itch.io borra la clave cifrada y conserva la biblioteca");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempItchRoot)) Directory.Delete(tempItchRoot, recursive: true); } catch { }
         }
     }
 

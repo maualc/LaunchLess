@@ -257,7 +257,8 @@ public sealed class OffersCatalogService : IDisposable
             .Where(item => !OfferDiscountPolicy.IsArtificiallyInflatedDiscount(item))
             .GroupBy(item => item.StableKey, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.OrderByDescending(item => item.ObservedAtUtc).First())
-            .OrderByDescending(item => item.Kind == GameOfferKind.Giveaway)
+            .OrderBy(item => item.IsTemporaryAccess)
+            .ThenByDescending(item => item.Kind == GameOfferKind.Giveaway)
             .ThenByDescending(item => item.DiscountPercent ?? 0)
             .ThenBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
