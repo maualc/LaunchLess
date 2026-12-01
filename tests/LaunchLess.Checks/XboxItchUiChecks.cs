@@ -166,10 +166,14 @@ internal static partial class Program
                 window.UpdateLayout();
                 var connectionButtons = VisualDescendants<System.Windows.Controls.Button>(window.ConnectionsScroll)
                     .Select(button => button.Content as string).ToArray();
-                Check(connectionButtons.Contains(LocalizationService.TranslateKey("EmulationManageButton"))
-                    && connectionButtons.Contains(LocalizationService.TranslateKey("EmulationScanRomsButton"))
+                Check(!connectionButtons.Contains(LocalizationService.TranslateKey("EmulationScanRomsButton"))
                     && !connectionButtons.Contains("Search installed games") && !connectionButtons.Contains("Buscar juegos instalados"),
-                    "Conexiones muestra los controles de emulación y ROMs y retira el escáner de tiendas");
+                    "Las acciones de escaneo de juegos instalados y ROMs están fuera de Conexiones");
+                var connectionCards = VisualDescendants<ItemsControl>(window.ConnectionsScroll)
+                    .Single(control => control.Name == "ConnectionCardsList");
+                Check(connectionCards.Items.Cast<ConnectionCardViewModel>().Select(card => card.Provider)
+                    .Skip(7).Take(3).SequenceEqual(["Itch", "Rockstar", "Amazon"]),
+                    "Conexiones muestra itch.io, Rockstar y Amazon Games en las posiciones 8, 9 y 10");
                 var xboxCard = vm.ConnectionCards.Single(c => c.Provider == "Xbox");
                 var itchCard = vm.ConnectionCards.Single(c => c.Provider == "Itch");
                 Check(xboxCard.IsConnected && xboxCard.Account == xboxDisplayName

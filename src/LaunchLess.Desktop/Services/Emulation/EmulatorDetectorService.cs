@@ -33,7 +33,10 @@ public sealed class EmulatorDetectorService
 
     public IReadOnlyList<EmulatorProfile> DetectInstalledEmulators(IEnumerable<string>? extraSearchRoots = null)
     {
-        var roots = CollectCandidateRoots(extraSearchRoots);
+        var roots = (extraSearchRoots ?? []).Concat(GetDefaultSearchRoots())
+            .Where(Directory.Exists)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         var detected = new List<EmulatorProfile>();
         var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -243,18 +246,14 @@ public sealed class EmulatorDetectorService
         return null;
     }
 
-    private static List<string> CollectCandidateRoots(IEnumerable<string>? extraSearchRoots)
+    internal static IReadOnlyList<string> GetDefaultSearchRoots()
     {
         var roots = new List<string>();
         void Add(string? path)
         {
-            if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path)
-                && !roots.Contains(path, StringComparer.OrdinalIgnoreCase))
+            if (!string.IsNullOrWhiteSpace(path) && !roots.Contains(path, StringComparer.OrdinalIgnoreCase))
                 roots.Add(path);
         }
-
-        if (extraSearchRoots is not null)
-            foreach (var extra in extraSearchRoots) Add(extra);
 
         Add(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
         Add(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));

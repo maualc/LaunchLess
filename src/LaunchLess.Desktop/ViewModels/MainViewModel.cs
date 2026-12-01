@@ -160,7 +160,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _store,
             new Services.Emulation.RomHashCalculator(),
             _raHashIndex);
-        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 9); if (page == 0) IsLibraryHome = true; });
+        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, DesktopEmulationPageIndex); if (page == 0) IsLibraryHome = true; });
         ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
         SelectLibraryGameCommand = new RelayCommand<Game>(game =>
         {
@@ -339,9 +339,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 "Ubisoft" => 4,
                 "BattleNet" => 5,
                 "EA" => 6,
-                "Amazon" => 7,
+                "Itch" => 7,
                 "Rockstar" => 8,
-                "Itch" => 9,
+                "Amazon" => 9,
                 _ => int.MaxValue
             })
             .Select(provider => new ConnectionCardViewModel(provider.Id, provider.Name, provider.LogoAsset, provider.Capabilities)));
@@ -763,6 +763,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public const int DesktopEmulationPageIndex = 10;
+
     public int SelectedPageIndex
     {
         get => _selectedPageIndex;
@@ -1076,6 +1078,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             ApplyLibraryFilters();
             OnPropertyChanged(nameof(EmptyStateTitle));
             OnPropertyChanged(nameof(EmptyStateDescription));
+            OnPropertyChanged(nameof(AllLibraryGames));
             return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }

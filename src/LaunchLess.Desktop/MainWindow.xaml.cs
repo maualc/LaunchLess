@@ -229,6 +229,7 @@ public partial class MainWindow : Window
         UpdateLibraryGameRows();
         InitializeMediaGallery();
         InitializeDesktopNews();
+        InitializeDesktopEmulation();
         InitializeGameHoverPreview();
         InitializeOfferPagePreloading();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; } };
@@ -271,6 +272,7 @@ public partial class MainWindow : Window
                 _viewModel.DeleteGameRequested -= DeleteGameRequested;
                 _viewModel.PropertyChanged -= OffersViewModel_PropertyChanged;
                 _viewModel.PropertyChanged -= LibraryPresentation_PropertyChanged;
+                _viewModel.PropertyChanged -= DesktopEmulationLibraryChanged;
                 _viewModel.PropertyChanged -= NewsFeedConfigurationChanged;
                 DisposeGameHoverPreview();
                 DisposeDesktopNews();
@@ -755,6 +757,7 @@ public partial class MainWindow : Window
             _ = _storefrontView.EnsureInitialPageAsync();
         }
         if (_viewModel.SelectedPageIndex == 3) UpdateConnectionCardLayout();
+        if (_desktopEmulationTab?.IsSelected == true) _ = RefreshDesktopEmulationOverviewAsync();
         UpdateOfferCarouselTimer();
     }
 
@@ -990,6 +993,7 @@ public partial class MainWindow : Window
 
         RefreshTaskbarJumpList();
         _viewModel.RefreshLocalizedPresentation();
+        if (_desktopEmulationTab?.IsSelected == true) _ = RefreshDesktopEmulationOverviewAsync();
         if (_discordPresence is not null) UpdateDiscordPresenceStatus(_discordPresence.Status);
         RefreshQuickResumeSettingsDescription();
         InitializePortablePresentation();
@@ -1120,7 +1124,7 @@ public partial class MainWindow : Window
         var items = new List<(Button Button, TextBlock Label)>
         {
             (DesktopSidebarToggleButton, DesktopSidebarToggleLabel), (DesktopLibraryButton, DesktopLibraryLabel), (DesktopOffersButton, DesktopOffersLabel),
-            (DesktopStoresButton, DesktopStoresLabel), (DesktopConnectionsButton, DesktopConnectionsLabel),
+            (DesktopStoresButton, DesktopStoresLabel), (DesktopConnectionsButton, DesktopConnectionsLabel), (DesktopEmulationButton, DesktopEmulationLabel),
             (DesktopConsoleButton, DesktopConsoleLabel), (DesktopMoreButton, DesktopMoreLabel), (DesktopAddGameButton, DesktopAddGameLabel)
         };
         foreach (var (button, label) in items)

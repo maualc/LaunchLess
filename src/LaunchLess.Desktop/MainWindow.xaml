@@ -274,6 +274,17 @@
             <Button x:Name="DesktopLibraryButton" Style="{StaticResource DesktopLibraryButton}" Command="{Binding ShowLibraryHomeCommand}" AutomationProperties.Name="{loc:Loc Key=T_43ea0370deddab3cdcdb}">
               <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M2,2 H10 V10 H2 Z M14,2 H22 V10 H14 Z M2,14 H10 V22 H2 Z M14,14 H22 V22 H14 Z" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" /><TextBlock x:Name="DesktopLibraryLabel" Grid.Column="1" Text="{loc:Loc Key=T_43ea0370deddab3cdcdb}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
             </Button>
+            <Button x:Name="DesktopEmulationButton" Style="{StaticResource DesktopEmulationButton}" Command="{Binding NavigateCommand}"
+                    CommandParameter="{x:Static viewModels:MainViewModel.DesktopEmulationPageIndex}"
+                    AutomationProperties.Name="{loc:Loc Key=DesktopSidebarEmulation}" ToolTip="{loc:Loc Key=DesktopSidebarEmulation}">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <Path Data="M5,3 H19 L22,6 V21 H2 V6 Z M6,6 H18 V15 H6 Z M6,18 H18" Width="20" Height="20" Stretch="Uniform"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" />
+                <TextBlock x:Name="DesktopEmulationLabel" Grid.Column="1" Text="{loc:Loc Key=DesktopSidebarEmulation}"
+                           VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Button>
             <Button x:Name="DesktopOffersButton" Style="{StaticResource DesktopOffersButton}" Command="{Binding NavigateCommand}" CommandParameter="4" AutomationProperties.Name="{loc:Loc Key=T_f8ebc0865f0a812cd94f}">
               <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M2,3 H12 L22,13 L13,22 L2,11 Z M6,7 H6.1 M10,16 L16,10" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopOffersLabel" Grid.Column="1" Text="{loc:Loc Key=T_f8ebc0865f0a812cd94f}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
             </Button>

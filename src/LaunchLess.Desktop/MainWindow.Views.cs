@@ -131,8 +131,6 @@ public partial class MainWindow
     internal CheckBox GameOverlayEnabledToggle => DesktopSettingsViewHost.GameOverlayEnabledToggle;
     internal ListBox SettingsCategoryList => DesktopSettingsViewHost.SettingsCategoryList;
     internal ScrollViewer ConnectionsScroll => DesktopConnectionsViewHost.ConnectionsScroll;
-    internal PasswordBox RetroAchievementsApiKeyInput => DesktopConnectionsViewHost.RetroAchievementsApiKeyInput;
-    internal TextBox RetroAchievementsUserNameInput => DesktopConnectionsViewHost.RetroAchievementsUserNameInput;
     internal TextBox OfferWishlistSearchInput => DesktopOffersViewHost.OfferWishlistSearchInput;
     internal ScrollViewer OffersContentScroller => DesktopOffersViewHost.OffersContentScroller;
     internal Grid OffersCatalogSection => DesktopOffersViewHost.OffersCatalogSection;

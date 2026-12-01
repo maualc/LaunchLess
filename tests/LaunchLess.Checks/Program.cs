@@ -39,6 +39,7 @@ internal static partial class Program
         if (args.Contains("--console-captures")) return RunConsoleCaptureChecks();
         if (args.Contains("--profile-picker")) return RunProfilePickerChecks();
         if (args.Contains("--desktop-profile-ui")) return RunDesktopProfileUiChecks();
+        if (args.Contains("--desktop-emulation-ui")) return RunDesktopSettingsChecks(CheckDesktopEmulationAsync, "desktop emulation UI");
         if (args.Contains("--news-settings-ui")) return RunDesktopSettingsChecks(CheckDesktopNewsFeedSettingsAsync, "desktop news settings");
         if (args.Contains("--game-overlay-controller")) return RunDesktopSettingsChecks(CheckGameOverlayControllerAsync, "game overlay controller");
         if (args.Contains("--game-overlay")) return RunDesktopSettingsChecks(CheckGameOverlayAsync, "game overlay");

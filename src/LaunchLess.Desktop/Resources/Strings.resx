@@ -5280,6 +5280,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="DesktopAchievementsClose" xml:space="preserve"><value>Close achievements</value></data>
   <data name="DesktopAchievementsGlobalStats" xml:space="preserve"><value>Show global unlock percentages</value></data>
   <data name="DesktopSidebarMore" xml:space="preserve"><value>MORE</value></data>
+  <data name="DesktopSidebarEmulation" xml:space="preserve"><value>EMULATION</value></data>
   <data name="DesktopSidebarCaptures" xml:space="preserve"><value>MEDIA</value></data>
   <data name="MediaSectionTitle" xml:space="preserve"><value>Media</value></data>
   <data name="DesktopSidebarNews" xml:space="preserve"><value>NEWS</value></data>
@@ -5747,8 +5748,47 @@ Do you want to open the official {1} download page?</value></data>
   <data name="T_4aec7f41d7d09ddc9c7f" xml:space="preserve"><value>Reading your itch.io library… {0}%</value></data>
   <data name="T_8829d2d9e0a9e33387e5" xml:space="preserve"><value>Verifying your Xbox account and reading your PC library…</value></data>
   <data name="T_70921a94748d30b19a5f" xml:space="preserve"><value>Verifying your itch.io account…</value></data>
-  <data name="EmulationManageButton" xml:space="preserve"><value>Emulators &amp; ROMs…</value></data>
   <data name="EmulationScanRomsButton" xml:space="preserve"><value>Scan ROMs</value></data>
+  <data name="DesktopEmulationTitle" xml:space="preserve"><value>Emulation</value></data>
+  <data name="DesktopEmulationSubtitle" xml:space="preserve"><value>Browse your games by console and manage the emulators and ROM folders you use to play them.</value></data>
+  <data name="DesktopEmulationGames" xml:space="preserve"><value>Games</value></data>
+  <data name="DesktopEmulationFolders" xml:space="preserve"><value>ROM folders</value></data>
+  <data name="DesktopEmulationSystems" xml:space="preserve"><value>Filter by console</value></data>
+  <data name="DesktopEmulationAllSystems" xml:space="preserve"><value>All consoles</value></data>
+  <data name="DesktopEmulationOneGame" xml:space="preserve"><value>1 game</value></data>
+  <data name="DesktopEmulationGameCount" xml:space="preserve"><value>{0:N0} games</value></data>
+  <data name="DesktopEmulationUnknownSystem" xml:space="preserve"><value>Other systems</value></data>
+  <data name="DesktopEmulationMultiSystem" xml:space="preserve"><value>Multi-system</value></data>
+  <data name="DesktopEmulationAutomaticProfile" xml:space="preserve"><value>Automatic emulator selection</value></data>
+  <data name="DesktopEmulationProfileDisabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="DesktopEmulationProfileReady" xml:space="preserve"><value>Executable available</value></data>
+  <data name="DesktopEmulationExecutableMissing" xml:space="preserve"><value>Executable missing</value></data>
+  <data name="DesktopEmulationNoGames" xml:space="preserve"><value>Add a ROM folder and scan it to see your games here.</value></data>
+  <data name="DesktopEmulationNoSystemGames" xml:space="preserve"><value>This console has no imported games yet.</value></data>
+  <data name="DesktopEmulationMoreGames" xml:space="preserve"><value>Show more games</value></data>
+  <data name="DesktopEmulationProfiles" xml:space="preserve"><value>Configured emulators</value></data>
+  <data name="DesktopEmulationConfigureEmulators" xml:space="preserve"><value>Configure emulators</value></data>
+  <data name="DesktopEmulationManageFolders" xml:space="preserve"><value>Manage folders</value></data>
+  <data name="DesktopEmulationNoEmulators" xml:space="preserve"><value>No emulators configured yet. Detect installed emulators or select an executable manually.</value></data>
+  <data name="DesktopEmulationAddEmulator" xml:space="preserve"><value>Add emulator</value></data>
+  <data name="DesktopEmulationRemoveEmulator" xml:space="preserve"><value>Remove selected emulator</value></data>
+  <data name="DesktopEmulationConfigureEmulator" xml:space="preserve"><value>Emulator settings</value></data>
+  <data name="DesktopEmulationEmulatorName" xml:space="preserve"><value>Emulator name</value></data>
+  <data name="DesktopEmulationSaveEmulator" xml:space="preserve"><value>Save emulator</value></data>
+  <data name="DesktopEmulationEmulatorSaved" xml:space="preserve"><value>Saved {0}.</value></data>
+  <data name="DesktopEmulationEmulatorRemoved" xml:space="preserve"><value>Removed {0}.</value></data>
+  <data name="DesktopEmulationSearchLocations" xml:space="preserve"><value>Emulator search locations</value></data>
+  <data name="DesktopEmulationSearchLocationsHint" xml:space="preserve"><value>Detection looks for supported executables in these locations and in subfolders with known names. It also checks the Windows registry for installed emulators.</value></data>
+  <data name="DesktopEmulationNoDetectedEmulators" xml:space="preserve"><value>No emulators found in the search locations listed under Emulators. Choose the .exe file to add one manually.</value></data>
+  <data name="DesktopEmulationDetectionComplete" xml:space="preserve"><value>Detected {0} emulators and saved {1} new configurations.</value></data>
+  <data name="DesktopEmulationRomScanLocations" xml:space="preserve"><value>LaunchLess scans the ROM folders you add here. Choose a folder and its console to start.</value></data>
+  <data name="DesktopEmulationNoConfiguredRomFolders" xml:space="preserve"><value>No ROM folders configured yet.</value></data>
+  <data name="DesktopEmulationRomFolderDisabled" xml:space="preserve"><value>Folder excluded from scanning</value></data>
+  <data name="DesktopEmulationRomFolderMissing" xml:space="preserve"><value>Folder unavailable</value></data>
+  <data name="DesktopEmulationRomFolderUnavailable" xml:space="preserve"><value>Unable to access the ROM folder at {0}.</value></data>
+  <data name="DesktopEmulationNoCompatibleRoms" xml:space="preserve"><value>No compatible ROMs found in {0}.</value></data>
+  <data name="DesktopEmulationScanning" xml:space="preserve"><value>Scanning ROM folders…</value></data>
+  <data name="DesktopEmulationKeysError" xml:space="preserve"><value>Couldn't open RetroAchievements API key settings. Sign in at retroachievements.org to open them.</value></data>
   <data name="T_aa766af3e2d8feb58156" xml:space="preserve"><value>Include subfolders</value></data>
   <data name="T_9026d23cbb87335906f4" xml:space="preserve"><value>Refresh the RetroAchievements index</value></data>
   <data name="T_5a9ea1d26d3e09c941bf" xml:space="preserve"><value>Sync RetroAchievements after import</value></data>

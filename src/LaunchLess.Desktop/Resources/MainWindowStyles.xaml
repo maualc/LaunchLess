@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:converters="clr-namespace:LaunchLess.Desktop.Presentation"
+                    xmlns:viewModels="clr-namespace:LaunchLess.Desktop.ViewModels"
                     xmlns:loc="clr-namespace:LaunchLess.Desktop.Presentation">
     <converters:SelectedGameConverter x:Key="SelectedGameMatch" />
     <Thickness x:Key="ConnectionCardMargin">7,0,7,14</Thickness>
@@ -194,6 +195,14 @@
       <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style x:Key="DesktopLibraryButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="0"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="DesktopEmulationButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding SelectedPageIndex}" Value="{x:Static viewModels:MainViewModel.DesktopEmulationPageIndex}">
+          <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+          <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
     <Style x:Key="DesktopOffersButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="4"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="DesktopStoresButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="5"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="DesktopConnectionsButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="3"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
