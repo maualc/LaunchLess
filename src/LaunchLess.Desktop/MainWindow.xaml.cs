@@ -1327,6 +1327,7 @@ public partial class MainWindow : Window
             var editedId = _viewModel.SelectedGame.Id;
             var dialog = new GameEditorWindow(_store, _viewModel.SelectedGame, metadata, _libraryOperationGate, _viewModel.MediaJobs, _viewModel.RetroAchievementsHashIndex) { Owner = this };
             dialog.ShowDialog();
+            _viewModel.ResetIgdbCredentialsCache();
             await _viewModel.RefreshAsync(preserveGallery: true);
             if (dialog.OrganizeCopiesRequested)
             {

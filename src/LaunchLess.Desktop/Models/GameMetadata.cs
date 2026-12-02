@@ -102,6 +102,17 @@ public sealed record StoreMetadataImportTarget(long GameId, string ExternalId);
 
 public sealed record NonSteamMetadataImportTarget(long GameId, string Title, string? SourceTitle, string? ResolvedSteamAppId);
 
+public sealed record IgdbMetadataImportTarget(
+    long GameId,
+    string Title,
+    string Platform,
+    string? SourceTitle,
+    string? AssociatedIgdbId,
+    bool NeedsCover,
+    bool NeedsBackground,
+    bool NeedsIcon,
+    bool NeedsFields);
+
 public sealed record MetadataCandidate(
     string Provider,
     string ExternalId,
@@ -113,6 +124,10 @@ public sealed record MetadataCandidate(
     string? Edition = null)
 {
     public IReadOnlyList<string> BackgroundImageCandidates { get; init; } = [];
+    public IReadOnlyList<string> AlternativeNames { get; init; } = [];
+    public IReadOnlyList<string> PlatformAliases { get; init; } = [];
+    public int? GameType { get; init; }
+    public bool HasVersionParent { get; init; }
 
     public string PlatformsLabel => Platforms.Count == 0 ? LocalizationService.Translate("Plataforma sin indicar") : string.Join(" · ", Platforms);
     public string ReleaseLabel => ReleaseDate?.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) ?? LocalizationService.Translate("Fecha sin indicar");

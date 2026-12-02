@@ -167,8 +167,12 @@ public sealed partial class MainViewModel
     public async Task<int> SyncSteamMetadataAsync(CancellationToken ct = default)
     {
         var report = await _steam.EnrichLibraryMetadataAsync(new SteamSyncReport(0, 0, 0, 0), ct, batchSize: 30);
-        if (report.MetadataGamesUpdated > 0) await RefreshAsync(ct, preserveGallery: true, throwOnFailure: true);
-        return report.MetadataGamesUpdated;
+        var igdbUpdated = IgdbEnrichment is { } igdb
+            ? (await igdb.EnrichLibraryMetadataAsync(batchSize: 8, cancellationToken: ct)).Updated
+            : 0;
+        var totalUpdated = report.MetadataGamesUpdated + igdbUpdated;
+        if (totalUpdated > 0) await RefreshAsync(ct, preserveGallery: true, throwOnFailure: true);
+        return totalUpdated;
     }
 
     public async Task DisconnectSteamAsync(CancellationToken cancellationToken = default)

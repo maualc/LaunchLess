@@ -30,6 +30,7 @@
       <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" Height="36" VerticalContentAlignment="Center"
                ToolTip="{loc:Loc Key=T_cb30927f00c885905ce0}" AutomationProperties.Name="{loc:Loc Key=T_8dcdc88bcf9f2b0b26d9}" />
       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+        <CheckBox Content="{loc:Loc Key=MetadataFilterWithoutSteam}" IsChecked="{Binding OnlyWithoutSteamInfo, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,18,0" />
         <CheckBox Content="{loc:Loc Key=T_d2c9308ec8c600e0fa80}" IsChecked="{Binding IncludeHidden, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,18,0" />
         <TextBlock Text="{Binding SelectionLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
       </StackPanel>
@@ -178,8 +179,9 @@
               </ListBox>
               <StackPanel Grid.Column="2" VerticalAlignment="Center">
                 <TextBlock Text="{Binding ProviderStatus}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
-                <Button Content="{loc:Loc Key=T_230bd0293058929bae14}" Style="{StaticResource SecondaryButton}" Click="LoadCandidateDetails_Click" HorizontalAlignment="Left" Margin="0,12,0,0" IsEnabled="{Binding CanLoadCandidate}" />
-                <Button Content="{loc:Loc Key=T_a6161c6221bde4029afc}" Style="{StaticResource SecondaryButton}" Click="LoadApprovedAssociation_Click" HorizontalAlignment="Left" Margin="0,8,0,0" IsEnabled="{Binding CanLoadApprovedAssociation}" />
+                <Button Content="{loc:Loc Key=T_230bd0293058929bae14}" Style="{StaticResource SecondaryButton}" Click="LoadCandidateDetails_Click" HorizontalAlignment="Left" Margin="0,10,0,0" IsEnabled="{Binding CanLoadCandidate}" />
+                <Button Content="{loc:Loc Key=T_a6161c6221bde4029afc}" Style="{StaticResource SecondaryButton}" Click="LoadApprovedAssociation_Click" HorizontalAlignment="Left" Margin="0,6,0,0" IsEnabled="{Binding CanLoadApprovedAssociation}" />
+                <Button Content="{loc:Loc Key=MetadataAutoFillIgdbButton}" ToolTip="{loc:Loc Key=MetadataAutoFillIgdbTooltip}" Style="{StaticResource PrimaryButton}" Click="AutoFillIgdb_Click" HorizontalAlignment="Left" Margin="0,6,0,0" IsEnabled="{Binding CanAutoFillIgdb}" />
               </StackPanel>
             </Grid>
             <Grid Grid.Row="3" Margin="0,11,0,6">

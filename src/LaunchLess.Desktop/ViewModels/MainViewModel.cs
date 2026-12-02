@@ -121,6 +121,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _launcher.LaunchChanged += GameSaveLaunchChanged;
         MediaPolicy = new MediaPolicyService(store);
         MediaJobs = new MediaWorkQueue(MediaPolicy, () => _launcher.HasActiveGameSession);
+        var dataRoot = Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
+        var igdbCredentials = new Services.Metadata.IgdbCredentialStore(store);
+        _ownedIgdbEnrichment = new Services.Metadata.IgdbEnrichmentService(
+            store,
+            new Services.Metadata.IgdbMetadataProvider(igdbCredentials),
+            new Services.Metadata.MetadataImageStore(dataRoot),
+            igdbCredentials,
+            mediaPolicy: MediaPolicy,
+            ownsProvider: true,
+            ownsImageStore: true);
+        IgdbEnrichment = _ownedIgdbEnrichment;
         _launcher.SessionChanged += LauncherSessionChanged;
         _sessionNotifications = new GameSessionNotifications(store, _launcher, Notifications);
         _sessionNotifications.Attach();

@@ -21,13 +21,15 @@ public partial class MainWindow
         using var images = new MetadataImageStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
         var metadata = new GameMetadataService(_store, provider, images, _libraryOperationGate, credentials, _exitCancellation.Token);
         if (_plugins is not null) metadata.SetPluginProviders(_plugins.GetMetadataProviders());
-        var window = new MetadataManagerWindow(_store, metadata) { Owner = this };
+        using var enrichment = new IgdbEnrichmentService(_store, provider, images, credentials, _libraryOperationGate, _viewModel.MediaPolicy);
+        var window = new MetadataManagerWindow(_store, metadata, igdbEnrichment: enrichment) { Owner = this };
         _metadataWindow = window;
         window.Closed += (_, _) =>
         {
             if (ReferenceEquals(_metadataWindow, window)) _metadataWindow = null;
         };
         window.ShowDialog();
+        _viewModel.ResetIgdbCredentialsCache();
         if (!_exitCancellation.IsCancellationRequested)
             await AppDiagnosticsLog.RunSafelyAsync(() => _viewModel.RefreshAsync(preserveGallery: true), "Metadata", _viewModel.SetStatusMessage, _exitCancellation.Token);
     }

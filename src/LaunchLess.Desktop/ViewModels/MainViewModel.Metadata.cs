@@ -12,7 +12,11 @@ public sealed partial class MainViewModel
     private uint? _selectedGameSteamAppId;
     private string _selectedMetadataLoadError = string.Empty;
     private PcGamingWikiService.Details? _pcGamingWikiDetails;
+    private IgdbEnrichmentService? _ownedIgdbEnrichment;
     internal StoreGameDetailsService StoreGameDetails { get; set; } = new();
+    internal IgdbEnrichmentService? IgdbEnrichment { get; set; }
+
+    internal void ResetIgdbCredentialsCache() => IgdbEnrichment?.ResetAccessToken();
 
     public GameMetadataSnapshot SelectedGameMetadata
     {
@@ -144,7 +148,7 @@ public sealed partial class MainViewModel
 
     public string SelectedMetadataLoadError => _selectedMetadataLoadError;
 
-    internal async Task<(GameMetadataSnapshot Metadata, uint? SteamAppId)> EnrichGamePageMetadataAsync(
+    internal async Task<(GameMetadataSnapshot Metadata, uint? SteamAppId, bool ImagesUpdated)> EnrichGamePageMetadataWithMediaAsync(
         Game game,
         GameCopy? selectedCopy,
         GameMetadataSnapshot saved,
@@ -156,13 +160,41 @@ public sealed partial class MainViewModel
         {
             if (string.IsNullOrWhiteSpace(copy.SourceTitle)) copy = copy with { SourceTitle = game.Title };
             if (await StoreGameDetails.GetDetailsAsync(copy, cancellationToken) is { } details)
-                return (details.FillMissingFields(saved), null);
+                return (details.FillMissingFields(saved), null, false);
         }
 
         var (appId, updated) = await _steam.EnsureSteamStoreMetadataForGameAsync(game, selectedCopy, cancellationToken);
         var metadata = updated
             ? await Task.Run(() => _store.GetMetadataSnapshotAsync(game.Id, cancellationToken), cancellationToken)
             : saved;
+
+        var imagesUpdated = false;
+        if (IgdbEnrichment is { } igdb
+            && (appId is null || !await Task.Run(() => _store.HasSteamStoreInfoAsync(game.Id, cancellationToken), cancellationToken)))
+        {
+            var igdbOutcome = await igdb.EnsureIgdbMetadataForGameAsync(
+                game,
+                selectedCopy,
+                metadata,
+                trigger: Services.Media.MediaRequestTrigger.Selection,
+                cancellationToken: cancellationToken);
+            if (igdbOutcome.Updated)
+            {
+                metadata = await Task.Run(() => _store.GetMetadataSnapshotAsync(game.Id, cancellationToken), cancellationToken);
+                imagesUpdated = igdbOutcome.ImagesUpdated;
+            }
+        }
+
+        return (metadata, appId, imagesUpdated);
+    }
+
+    internal async Task<(GameMetadataSnapshot Metadata, uint? SteamAppId)> EnrichGamePageMetadataAsync(
+        Game game,
+        GameCopy? selectedCopy,
+        GameMetadataSnapshot saved,
+        CancellationToken cancellationToken)
+    {
+        var (metadata, appId, _) = await EnrichGamePageMetadataWithMediaAsync(game, selectedCopy, saved, cancellationToken);
         return (metadata, appId);
     }
 
@@ -197,7 +229,7 @@ public sealed partial class MainViewModel
 
             if (game is not null && game.Id == gameId)
             {
-                var (enriched, resolvedAppId) = await EnrichGamePageMetadataAsync(game, selectedCopy, snapshot, cancellationToken);
+                var (enriched, resolvedAppId, imagesUpdated) = await EnrichGamePageMetadataWithMediaAsync(game, selectedCopy, snapshot, cancellationToken);
                 if (cancellationToken.IsCancellationRequested || SelectedGame?.Id != gameId || _disposed) return;
                 if (resolvedAppId is { } appId)
                     SelectedGameSteamAppId = appId;
@@ -206,6 +238,8 @@ public sealed partial class MainViewModel
                     SelectedGameMetadata = enriched;
                     RefreshSimilarGames(gameId);
                 }
+                if (imagesUpdated)
+                    await RefreshAsync(cancellationToken, preserveGallery: true);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
@@ -248,5 +282,7 @@ public sealed partial class MainViewModel
         _metadataSelectionCancellation?.Cancel();
         _metadataSelectionCancellation?.Dispose();
         _metadataSelectionCancellation = null;
+        _ownedIgdbEnrichment?.Dispose();
+        _ownedIgdbEnrichment = null;
     }
 }

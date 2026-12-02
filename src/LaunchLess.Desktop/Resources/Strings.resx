@@ -5935,4 +5935,11 @@ Do you want to open the official {1} download page?</value></data>
   <data name="MetadataProviderSelectorName" xml:space="preserve"><value>Metadata provider</value></data>
   <data name="MetadataSearchingProvider" xml:space="preserve"><value>Searching matches on {0}…</value></data>
   <data name="MetadataUpdatingAssociation" xml:space="preserve"><value>Updating approved association…</value></data>
+  <data name="MetadataFilterWithoutSteam" xml:space="preserve"><value>Without Steam info</value></data>
+  <data name="MetadataAutoFillIgdbButton" xml:space="preserve"><value>Auto-fill missing with IGDB</value></data>
+  <data name="MetadataAutoFillIgdbTooltip" xml:space="preserve"><value>Automatically imports cover, background, icon, and metadata from IGDB for games that Steam has no information for.</value></data>
+  <data name="MetadataAutoFillIgdbNoneEligible" xml:space="preserve"><value>No eligible games without Steam info to complete with IGDB.</value></data>
+  <data name="MetadataAutoFillIgdbSummary" xml:space="preserve"><value>IGDB auto-fill finished: {0} updated ({1} with images) · {2} skipped (Steam) · {3} unmatched · {4} failed.</value></data>
+  <data name="MetadataAutoFillIgdbCancelled" xml:space="preserve"><value>IGDB auto-fill cancelled. Games already updated were saved.</value></data>
+  <data name="MetadataAutoFillIgdbStoppedEarly" xml:space="preserve"><value>IGDB auto-fill paused due to credentials or rate limit. Check your IGDB credentials or try again shortly.</value></data>
 </root>

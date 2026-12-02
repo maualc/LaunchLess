@@ -519,9 +519,21 @@ public sealed partial class ControllerWindow
 
             if (_offersMediaHandler is null && _mediaPolicySettings.Images.NetworkMode != Services.Media.MediaNetworkMode.Off)
             {
-                var (enriched, _) = await _vm.EnrichGamePageMetadataAsync(game, selectedCopy, metadata, token);
+                var (enriched, _, imagesUpdated) = await _vm.EnrichGamePageMetadataWithMediaAsync(game, selectedCopy, metadata, token);
                 if (current() && !ReferenceEquals(metadata, enriched))
+                {
                     Apply(enriched);
+                    if (imagesUpdated)
+                    {
+                        var updatedGame = game with
+                        {
+                            MetadataCoverPath = enriched.Images.GetValueOrDefault(MetadataImageRole.Cover)?.LocalPath ?? game.MetadataCoverPath,
+                            MetadataBackgroundPath = enriched.Images.GetValueOrDefault(MetadataImageRole.Background)?.LocalPath ?? game.MetadataBackgroundPath,
+                            MetadataIconPath = enriched.Images.GetValueOrDefault(MetadataImageRole.Icon)?.LocalPath ?? game.MetadataIconPath
+                        };
+                        ApplyPreviewArtwork(updatedGame, force: true);
+                    }
+                }
             }
         }
         catch (Exception error) when (error is not OperationCanceledException)

@@ -5935,4 +5935,11 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="MetadataProviderSelectorName" xml:space="preserve"><value>Proveedor de metadatos</value></data>
   <data name="MetadataSearchingProvider" xml:space="preserve"><value>Buscando coincidencias en {0}…</value></data>
   <data name="MetadataUpdatingAssociation" xml:space="preserve"><value>Actualizando la asociación aprobada…</value></data>
+  <data name="MetadataFilterWithoutSteam" xml:space="preserve"><value>Sin info de Steam</value></data>
+  <data name="MetadataAutoFillIgdbButton" xml:space="preserve"><value>Completar faltantes con IGDB</value></data>
+  <data name="MetadataAutoFillIgdbTooltip" xml:space="preserve"><value>Importa automáticamente portada, fondo, icono e información desde IGDB para los juegos de los que Steam no tiene información.</value></data>
+  <data name="MetadataAutoFillIgdbNoneEligible" xml:space="preserve"><value>No hay juegos sin información de Steam para completar con IGDB.</value></data>
+  <data name="MetadataAutoFillIgdbSummary" xml:space="preserve"><value>Autocompletado IGDB finalizado: {0} actualizados ({1} con imágenes) · {2} omitidos (Steam) · {3} sin coincidencia · {4} con error.</value></data>
+  <data name="MetadataAutoFillIgdbCancelled" xml:space="preserve"><value>Autocompletado IGDB cancelado. Los juegos ya actualizados se han guardado.</value></data>
+  <data name="MetadataAutoFillIgdbStoppedEarly" xml:space="preserve"><value>El autocompletado IGDB se detuvo por credenciales o límite de peticiones. Revisa tus credenciales o inténtalo más tarde.</value></data>
 </root>
