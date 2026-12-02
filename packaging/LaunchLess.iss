@@ -34,7 +34,7 @@ UninstallDisplayName={#AppName} {#AppVersion}
 UninstallDisplayIcon={app}\{#AppExeName}
 VersionInfoVersion={#AppVersionNumeric}
 VersionInfoProductVersion={#AppVersionNumeric}
-CloseApplications=yes
+CloseApplications=force
 RestartApplications=no
 
 [Tasks]

@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     private bool _closingSessions;
     private bool _sessionsStopped;
     private bool _allowExit;
+    private bool _sessionEnding;
     private bool _loadingSettings;
     private bool _resettingSettings;
     private bool _applyingLibraryPresentation;
@@ -257,7 +258,11 @@ public partial class MainWindow : Window
         StateChanged += Window_StateChanged;
         Closing += Window_Closing;
         InitializeTrayMemory();
-        SessionEndingCancelEventHandler sessionEndingHandler = (_, _) => _allowExit = true;
+        SessionEndingCancelEventHandler sessionEndingHandler = (_, _) =>
+        {
+            _allowExit = true;
+            _sessionEnding = true;
+        };
         if (Application.Current is { } currentApp) currentApp.SessionEnding += sessionEndingHandler;
         Closed += async (_, _) =>
         {
@@ -598,12 +603,24 @@ public partial class MainWindow : Window
         {
             try
             {
-                await StopSessionsAsync();
+                var stopTask = StopSessionsAsync();
+                if (_sessionEnding)
+                    await Task.WhenAny(stopTask, Task.Delay(TimeSpan.FromSeconds(3)));
+                else
+                    await stopTask;
+                _sessionsStopped = true;
                 Close();
                 Application.Current.Shutdown();
             }
             catch
             {
+                if (_sessionEnding)
+                {
+                    _sessionsStopped = true;
+                    Close();
+                    Application.Current.Shutdown();
+                    return;
+                }
                 _closingSessions = false;
                 _viewModel.SetStatusMessage("No se pudo cerrar la sincronización de forma segura. Vuelve a intentarlo.");
             }
@@ -617,6 +634,7 @@ public partial class MainWindow : Window
         await SaveLibraryStartupStateAsync();
         try { _exitCancellation.Cancel(); }
         catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainWindow", "MainWindow suppressed exception", diagnosticError); }
+        await DisposePluginsAsync();
         _viewModel.CancelEpicSync();
         _syncTimer.Stop();
         _offerCarouselTimer.Stop();
@@ -624,7 +642,6 @@ public partial class MainWindow : Window
         ResetOfferCarouselProgress(GetOfferCarouselProgress());
         await _syncCoordinator.StopAsync();
         if (_discordPresence is not null) await _discordPresence.DisposeAsync();
-        await DisposePluginsAsync();
         await using var libraryDrain = await _libraryOperationGate.EnterAsync();
         await _viewModel.StopSessionTrackingAsync();
         await _viewModel.Downloads.DisposeAsync();

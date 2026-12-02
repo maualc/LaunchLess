@@ -4,6 +4,7 @@ using LaunchLess.PluginSdk;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace LaunchLess.Desktop.Services.Plugins.Host;
@@ -36,6 +37,7 @@ internal sealed class PluginHostClient : IAsyncDisposable
     private readonly ConcurrentDictionary<string, Queue<DateTimeOffset>> _notificationRate = new(StringComparer.OrdinalIgnoreCase);
 
     private Process? _process;
+    private IntPtr _jobHandle;
     private NamedPipeServerStream? _pipe;
     private CancellationTokenSource? _sessionCts;
     private Task? _readerTask;
@@ -59,6 +61,7 @@ internal sealed class PluginHostClient : IAsyncDisposable
     }
 
     public bool IsRunning => _process is { HasExited: false } && _pipe is { IsConnected: true };
+    internal int? HostProcessId => _process is { HasExited: false } process ? process.Id : null;
     public IReadOnlyCollection<LoadedPluginCapabilities> LoadedPlugins => _loaded.Values.ToArray();
 
     public async Task SyncEnabledCodePluginsAsync(CancellationToken ct = default)
@@ -263,6 +266,7 @@ internal sealed class PluginHostClient : IAsyncDisposable
 
         var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("No se pudo iniciar el proceso auxiliar de plugins.");
+        var jobHandle = AttachKillOnCloseJob(process);
 
         using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         connectTimeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -272,6 +276,7 @@ internal sealed class PluginHostClient : IAsyncDisposable
         }
         catch
         {
+            CloseJobHandle(ref jobHandle);
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (Exception killError) { AppDiagnosticsLog.Warning("Plugins", "Failed killing uninitialized plugin host", killError); }
             process.Dispose();
             await server.DisposeAsync().ConfigureAwait(false);
@@ -279,6 +284,7 @@ internal sealed class PluginHostClient : IAsyncDisposable
         }
 
         _process = process;
+        _jobHandle = jobHandle;
         _pipe = server;
         _sessionCts = new CancellationTokenSource();
         _readerTask = Task.Run(() => ReadLoopAsync(server, _sessionCts.Token));
@@ -490,6 +496,7 @@ internal sealed class PluginHostClient : IAsyncDisposable
             _process.Dispose();
             _process = null;
         }
+        CloseJobHandle(ref _jobHandle);
         _sessionCts?.Dispose();
         _sessionCts = null;
     }
@@ -504,4 +511,106 @@ internal sealed class PluginHostClient : IAsyncDisposable
         _lifecycleGate.Dispose();
         _writeGate.Dispose();
     }
+
+    private static IntPtr AttachKillOnCloseJob(Process process)
+    {
+        var job = CreateJobObjectW(IntPtr.Zero, null);
+        if (job == IntPtr.Zero) return IntPtr.Zero;
+        try
+        {
+            var info = new JobObjectExtendedLimitInformation
+            {
+                BasicLimitInformation = new JobObjectBasicLimitInformation
+                {
+                    LimitFlags = JobObjectLimitKillOnJobClose
+                }
+            };
+            var length = Marshal.SizeOf<JobObjectExtendedLimitInformation>();
+            var ptr = Marshal.AllocHGlobal(length);
+            try
+            {
+                Marshal.StructureToPtr(info, ptr, fDeleteOld: false);
+                if (!SetInformationJobObject(job, JobObjectExtendedLimitInformationClass, ptr, (uint)length))
+                {
+                    CloseHandle(job);
+                    return IntPtr.Zero;
+                }
+            }
+            finally { Marshal.FreeHGlobal(ptr); }
+
+            if (!AssignProcessToJobObject(job, process.Handle))
+            {
+                CloseHandle(job);
+                return IntPtr.Zero;
+            }
+            return job;
+        }
+        catch (Exception error)
+        {
+            AppDiagnosticsLog.Warning("Plugins", "Failed attaching plugin host to kill-on-close job", error);
+            CloseHandle(job);
+            return IntPtr.Zero;
+        }
+    }
+
+    private static void CloseJobHandle(ref IntPtr handle)
+    {
+        if (handle == IntPtr.Zero) return;
+        CloseHandle(handle);
+        handle = IntPtr.Zero;
+    }
+
+    private const int JobObjectExtendedLimitInformationClass = 9;
+    private const uint JobObjectLimitKillOnJobClose = 0x00002000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobObjectBasicLimitInformation
+    {
+        public long PerProcessUserTimeLimit;
+        public long PerJobUserTimeLimit;
+        public uint LimitFlags;
+        public UIntPtr MinimumWorkingSetSize;
+        public UIntPtr MaximumWorkingSetSize;
+        public uint ActiveProcessLimit;
+        public UIntPtr Affinity;
+        public uint PriorityClass;
+        public uint SchedulingClass;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoCounters
+    {
+        public ulong ReadOperationCount;
+        public ulong WriteOperationCount;
+        public ulong OtherOperationCount;
+        public ulong ReadTransferCount;
+        public ulong WriteTransferCount;
+        public ulong OtherTransferCount;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobObjectExtendedLimitInformation
+    {
+        public JobObjectBasicLimitInformation BasicLimitInformation;
+        public IoCounters IoInfo;
+        public UIntPtr ProcessMemoryLimit;
+        public UIntPtr JobMemoryLimit;
+        public UIntPtr PeakProcessMemoryUsed;
+        public UIntPtr PeakJobMemoryUsed;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateJobObjectW(IntPtr lpJobAttributes, string? lpName);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetInformationJobObject(IntPtr hJob, int infoType, IntPtr lpJobObjectInfo, uint cbJobObjectInfoLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr hObject);
 }

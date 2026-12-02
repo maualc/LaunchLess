@@ -511,6 +511,16 @@ internal static partial class Program
         var secondReport = await coordinator.SyncLibraryProviderAsync(installed.Id);
         Check(secondReport.Added == 0 && secondReport.Updated == 2, "Sincronización repetida reconcilia copias sin duplicar");
 
+        // Verify Restart Manager shutdown protocol on the live out-of-process plugin host.
+        var hostPid = coordinator.Host.HostProcessId;
+        Check(hostPid is > 0, "El proceso auxiliar expone su PID mientras está activo");
+        var hostWindow = FindTopLevelWindowForProcess(hostPid!.Value);
+        Check(hostWindow != IntPtr.Zero && !IsWindowVisibleNative(hostWindow),
+            "El proceso auxiliar expone una ventana oculta de nivel superior para Windows Restart Manager");
+        var queryResult = SendMessageNative(hostWindow, 0x0011 /* WM_QUERYENDSESSION */, IntPtr.Zero, new IntPtr(1));
+        Check(queryResult == new IntPtr(1),
+            "El proceso auxiliar acepta WM_QUERYENDSESSION (ENDSESSION_CLOSEAPP) del instalador");
+
         // Verify 3-strike error handling -> Quarantined without crashing host or parent.
         var crashAction = gameActions.First(a => a.ActionId == "sample-crash");
         for (var i = 0; i < 3; i++)
@@ -519,6 +529,24 @@ internal static partial class Program
         Check(coordinator.Manager.FindPlugin(installed.Id) is { IsEnabled: false, EffectiveHealth: PluginHealthState.Quarantined },
             "3 errores de ejecución reales envían el plugin .NET a cuarentena sin tumbar LaunchLess");
         Check(!coordinator.Host.IsRunning, "El proceso auxiliar se detiene automáticamente al quedar 0 plugins .NET activos");
+
+        // Re-enable briefly and verify real Windows Restart Manager graceful RmShutdown(flags: 0)
+        // cleanly terminates the plugin host process with exit code 0 (exact Inno Setup flow).
+        await coordinator.Manager.ApproveAndEnableAsync(installed.Id);
+        await coordinator.SyncRuntimeAsync();
+        var rmHostPid = coordinator.Host.HostProcessId;
+        Check(rmHostPid is > 0, "El proceso auxiliar vuelve a arrancar al reactivar el plugin .NET");
+        var rmHostWindow = FindTopLevelWindowForProcess(rmHostPid!.Value);
+        Check(rmHostWindow != IntPtr.Zero, "Ventana de Restart Manager disponible tras reactivar el plugin");
+        using (var rmProc = System.Diagnostics.Process.GetProcessById(rmHostPid.Value))
+        {
+            var procHandle = rmProc.Handle;
+            var rmStatus = TryGracefulRestartManagerShutdown(rmProc);
+            var exited = rmProc.WaitForExit(4000);
+            var gotExitCode = exited && GetExitCodeProcessNative(procHandle, out var exitCode) && exitCode == 0;
+            Check(rmStatus == 0 && exited && gotExitCode,
+                $"Windows Restart Manager (RmShutdown sin forzar) cierra limpiamente el proceso auxiliar de plugins (rm={rmStatus}, exited={exited})");
+        }
 
         // Verify uninstalling the library plugin preserves imported games and playtime!
         await coordinator.Manager.UninstallAsync(installed.Id);
@@ -570,4 +598,101 @@ internal static partial class Program
         var settingsDialog = new PluginSettingsDialog(null, manifest, new Dictionary<string, string> { ["enabledFlag"] = "true" }, new HashSet<string> { "apiKey" });
         Check(settingsDialog.Title.Contains("UI Test Plugin", StringComparison.Ordinal), "PluginSettingsDialog se construye dinámicamente desde settingsSchema");
     }
+
+    private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+
+    private static IntPtr FindTopLevelWindowForProcess(int pid)
+    {
+        var found = IntPtr.Zero;
+        EnumWindowsNative((hwnd, _) =>
+        {
+            GetWindowThreadProcessIdNative(hwnd, out var windowPid);
+            if (windowPid == (uint)pid)
+            {
+                var title = new System.Text.StringBuilder(128);
+                _ = GetWindowTextNative(hwnd, title, title.Capacity);
+                if (string.Equals(title.ToString(), "LaunchLess Plugin Host", StringComparison.Ordinal))
+                {
+                    found = hwnd;
+                    return false;
+                }
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    private static uint TryGracefulRestartManagerShutdown(System.Diagnostics.Process process)
+    {
+        var sessionKey = new System.Text.StringBuilder(64);
+        var startErr = RmStartSession(out var sessionHandle, 0, sessionKey);
+        if (startErr != 0) return startErr;
+        try
+        {
+            var startFileTime = process.StartTime.ToFileTime();
+            var uniqueProcess = new RmUniqueProcess
+            {
+                dwProcessId = process.Id,
+                ProcessStartTime = new System.Runtime.InteropServices.ComTypes.FILETIME
+                {
+                    dwLowDateTime = (int)(startFileTime & 0xFFFFFFFF),
+                    dwHighDateTime = (int)(startFileTime >> 32)
+                }
+            };
+            var regErr = RmRegisterResources(sessionHandle, 0, null, 1, [uniqueProcess], 0, null);
+            if (regErr != 0) return regErr;
+            return RmShutdown(sessionHandle, 0 /* graceful, NOT RmForceShutdown */, IntPtr.Zero);
+        }
+        finally
+        {
+            _ = RmEndSession(sessionHandle);
+        }
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct RmUniqueProcess
+    {
+        public int dwProcessId;
+        public System.Runtime.InteropServices.ComTypes.FILETIME ProcessStartTime;
+    }
+
+    [System.Runtime.InteropServices.DllImport("rstrtmgr.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern uint RmStartSession(out uint pSessionHandle, int dwSessionFlags, System.Text.StringBuilder strSessionKey);
+
+    [System.Runtime.InteropServices.DllImport("rstrtmgr.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern uint RmRegisterResources(
+        uint pSessionHandle,
+        uint nFiles,
+        string[]? rgsFileNames,
+        uint nApplications,
+        [System.Runtime.InteropServices.In] RmUniqueProcess[]? rgApplications,
+        uint nServices,
+        string[]? rgsServiceNames);
+
+    [System.Runtime.InteropServices.DllImport("rstrtmgr.dll")]
+    private static extern uint RmShutdown(uint pSessionHandle, uint lActionFlags, IntPtr fnStatus);
+
+    [System.Runtime.InteropServices.DllImport("rstrtmgr.dll")]
+    private static extern uint RmEndSession(uint pSessionHandle);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "EnumWindows")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool EnumWindowsNative(EnumWindowsProc callback, IntPtr lParam);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")]
+    private static extern uint GetWindowThreadProcessIdNative(IntPtr hwnd, out uint processId);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int GetWindowTextNative(IntPtr hwnd, System.Text.StringBuilder lpString, int nMaxCount);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "IsWindowVisible")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool IsWindowVisibleNative(IntPtr hwnd);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetExitCodeProcess")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GetExitCodeProcessNative(IntPtr hProcess, out uint lpExitCode);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessageNative(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
 }
