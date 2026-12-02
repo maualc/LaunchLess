@@ -328,19 +328,39 @@
       </Setter>
     </Style>
     <Style x:Key="FeaturedOfferDot" TargetType="ListBoxItem">
-      <Setter Property="Margin" Value="1,0" />
+      <Setter Property="Margin" Value="2,0" />
+      <Setter Property="Cursor" Value="Hand" />
       <Setter Property="ToolTip" Value="{Binding Offer.Title}" />
       <Setter Property="AutomationProperties.Name" Value="{Binding Offer.Title}" />
       <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
-            <Grid Width="27" Height="26" Background="Transparent">
-              <Border x:Name="Dot" Width="17" Height="5" CornerRadius="2.5" Background="{DynamicResource LineBrush}" />
-            </Grid>
+            <Border Height="26" Padding="3,0" Background="Transparent">
+              <Border x:Name="Track" Width="18" Height="5" CornerRadius="2.5" Background="{DynamicResource LineBrush}"
+                      VerticalAlignment="Center" ClipToBounds="True">
+                <Grid>
+                  <Border x:Name="SelectedTint" Background="{DynamicResource AccentBrush}" Opacity="0" CornerRadius="2.5" />
+                  <Border x:Name="ProgressFill" Background="{DynamicResource AccentBrush}" CornerRadius="2.5"
+                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch" RenderTransformOrigin="0,0.5"
+                          Visibility="Collapsed">
+                    <Border.RenderTransform>
+                      <ScaleTransform ScaleX="{Binding FeaturedCarouselProgress, RelativeSource={RelativeSource AncestorType=Window}}" />
+                    </Border.RenderTransform>
+                  </Border>
+                </Grid>
+              </Border>
+            </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Dot" Property="Background" Value="{DynamicResource MutedBrush}" /></Trigger>
-              <Trigger Property="IsSelected" Value="True"><Setter TargetName="Dot" Property="Background" Value="{DynamicResource AccentBrush}" /></Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Track" Property="Background" Value="{DynamicResource MutedBrush}" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Track" Property="Width" Value="44" />
+                <Setter TargetName="Track" Property="Background" Value="{DynamicResource RaisedBrush}" />
+                <Setter TargetName="SelectedTint" Property="Opacity" Value="0.28" />
+                <Setter TargetName="ProgressFill" Property="Visibility" Value="Visible" />
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>

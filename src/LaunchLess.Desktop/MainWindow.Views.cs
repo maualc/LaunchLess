@@ -145,6 +145,10 @@ public partial class MainWindow
     internal LaunchLess.Desktop.Presentation.OfferArtworkImage FeaturedNextArtwork => DesktopOffersViewHost.FeaturedNextArtwork;
     internal Button FeaturedPreviousButton => DesktopOffersViewHost.FeaturedPreviousButton;
     internal LaunchLess.Desktop.Presentation.OfferArtworkImage FeaturedPreviousArtwork => DesktopOffersViewHost.FeaturedPreviousArtwork;
+    internal Grid FeaturedScreenshotLayerA => DesktopOffersViewHost.FeaturedScreenshotLayerA;
+    internal Grid FeaturedScreenshotLayerB => DesktopOffersViewHost.FeaturedScreenshotLayerB;
+    internal LaunchLess.Desktop.Presentation.OfferArtworkImage FeaturedScreenshotImageA => DesktopOffersViewHost.FeaturedScreenshotImageA;
+    internal LaunchLess.Desktop.Presentation.OfferArtworkImage FeaturedScreenshotImageB => DesktopOffersViewHost.FeaturedScreenshotImageB;
     internal ColumnDefinition FeaturedNextColumn => DesktopOffersViewHost.FeaturedNextColumn;
     internal ColumnDefinition FeaturedDetailsColumn => DesktopOffersViewHost.FeaturedDetailsColumn;
     internal ColumnDefinition FeaturedPreviousColumn => DesktopOffersViewHost.FeaturedPreviousColumn;

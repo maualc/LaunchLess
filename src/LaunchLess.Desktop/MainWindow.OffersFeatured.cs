@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using LaunchLess.Desktop.Presentation;
 using LaunchLess.Desktop.Services;
@@ -16,6 +17,9 @@ public partial class MainWindow
     public const int FeaturedBannerDecodeWidth = 1200;
     public const int FeaturedScreenshotDecodeWidth = 312;
 
+    private static readonly TimeSpan FeaturedPreviewFadeInDuration = TimeSpan.FromMilliseconds(220);
+    private static readonly TimeSpan FeaturedPreviewFadeOutDuration = TimeSpan.FromMilliseconds(180);
+
     private readonly SteamStoreAppSearchService _featuredSteamStore = new();
     private readonly Dictionary<string, BitmapImage> _featuredBanners = new(StringComparer.Ordinal);
     private readonly Dictionary<(uint AppId, string Country, string Language), FeaturedSteamMedia> _featuredSteamMedia = [];
@@ -23,8 +27,203 @@ public partial class MainWindow
     private CancellationTokenSource? _featuredMediaCancellation;
     private OfferListing? _featuredMediaOffer;
     private string? _featuredMediaLanguage;
+    private bool _featuredPreviewLayerBActive;
+    private int _featuredPreviewGeneration;
+    private EventHandler? _featuredPreviewPendingLoadedHandler;
+    private OfferArtworkImage? _featuredPreviewPendingImage;
 
     public FeaturedOfferMedia FeaturedMedia { get; } = new();
+
+    private void InitializeFeaturedPreviewTransitions() =>
+        FeaturedMedia.PropertyChanged += FeaturedMedia_PropertyChanged;
+
+    private void DisposeFeaturedPreviewTransitions()
+    {
+        FeaturedMedia.PropertyChanged -= FeaturedMedia_PropertyChanged;
+        ResetFeaturedScreenshotPreviewImmediate();
+    }
+
+    private void FeaturedMedia_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName))
+        {
+            if (FeaturedMedia.PreviewArtwork is not { Count: > 0 })
+                ResetFeaturedScreenshotPreviewImmediate();
+            else
+                SyncFeaturedScreenshotPreview();
+            return;
+        }
+
+        if (e.PropertyName == nameof(FeaturedOfferMedia.PreviewArtwork))
+            SyncFeaturedScreenshotPreview();
+    }
+
+    private (Grid Layer, OfferArtworkImage Image) GetFeaturedPreviewSlot(bool useB) =>
+        useB ? (FeaturedScreenshotLayerB, FeaturedScreenshotImageB)
+             : (FeaturedScreenshotLayerA, FeaturedScreenshotImageA);
+
+    private void DetachPendingFeaturedPreviewHandler()
+    {
+        if (_featuredPreviewPendingImage is not null && _featuredPreviewPendingLoadedHandler is not null)
+            _featuredPreviewPendingImage.ImageLoaded -= _featuredPreviewPendingLoadedHandler;
+        _featuredPreviewPendingImage = null;
+        _featuredPreviewPendingLoadedHandler = null;
+    }
+
+    private void HideFeaturedPreviewSlotImmediate((Grid Layer, OfferArtworkImage Image) slot)
+    {
+        slot.Layer.BeginAnimation(UIElement.OpacityProperty, null);
+        slot.Layer.Opacity = 0d;
+        slot.Layer.Visibility = Visibility.Collapsed;
+        slot.Image.Sources = null;
+    }
+
+    private void ResetFeaturedScreenshotPreviewImmediate()
+    {
+        _featuredPreviewGeneration++;
+        DetachPendingFeaturedPreviewHandler();
+        if (!IsInitialized) return;
+        HideFeaturedPreviewSlotImmediate((FeaturedScreenshotLayerA, FeaturedScreenshotImageA));
+        HideFeaturedPreviewSlotImmediate((FeaturedScreenshotLayerB, FeaturedScreenshotImageB));
+        _featuredPreviewLayerBActive = false;
+    }
+
+    private void SyncFeaturedScreenshotPreview()
+    {
+        if (!IsInitialized || _exitCancellation.IsCancellationRequested) return;
+
+        var targetSources = FeaturedMedia.PreviewArtwork;
+        var active = GetFeaturedPreviewSlot(_featuredPreviewLayerBActive);
+        var inactive = GetFeaturedPreviewSlot(!_featuredPreviewLayerBActive);
+
+        if (targetSources is not { Count: > 0 })
+        {
+            DetachPendingFeaturedPreviewHandler();
+            var generation = ++_featuredPreviewGeneration;
+            HideFeaturedPreviewSlotImmediate(inactive);
+            FadeOutFeaturedPreviewSlot(active, generation);
+            return;
+        }
+
+        var activeVisible = active.Layer.Visibility == Visibility.Visible && active.Image.HasLoadedImage;
+        if (activeVisible && active.Image.Sources is { } existingSources
+            && existingSources.SequenceEqual(targetSources, StringComparer.Ordinal))
+        {
+            DetachPendingFeaturedPreviewHandler();
+            var generation = ++_featuredPreviewGeneration;
+            HideFeaturedPreviewSlotImmediate(inactive);
+            FadeInFeaturedPreviewSlot(active.Layer, generation, onCompleted: null);
+            return;
+        }
+
+        DetachPendingFeaturedPreviewHandler();
+        var nextGeneration = ++_featuredPreviewGeneration;
+
+        if (activeVisible)
+        {
+            var currentOpacity = active.Layer.Opacity;
+            active.Layer.BeginAnimation(UIElement.OpacityProperty, null);
+            active.Layer.Opacity = currentOpacity > 0.05 ? currentOpacity : 1d;
+        }
+
+        var incomingUseB = activeVisible ? !_featuredPreviewLayerBActive : _featuredPreviewLayerBActive;
+        var incoming = GetFeaturedPreviewSlot(incomingUseB);
+        var outgoing = GetFeaturedPreviewSlot(!incomingUseB);
+
+        incoming.Layer.BeginAnimation(UIElement.OpacityProperty, null);
+        incoming.Layer.Opacity = 0d;
+        incoming.Layer.Visibility = Visibility.Collapsed;
+        incoming.Image.Sources = targetSources;
+
+        void PresentIncoming()
+        {
+            if (nextGeneration != _featuredPreviewGeneration) return;
+            DetachPendingFeaturedPreviewHandler();
+            _featuredPreviewLayerBActive = incomingUseB;
+
+            Panel.SetZIndex(outgoing.Layer, 1);
+            Panel.SetZIndex(incoming.Layer, 2);
+            incoming.Layer.Visibility = Visibility.Visible;
+
+            FadeInFeaturedPreviewSlot(incoming.Layer, nextGeneration, onCompleted: () =>
+            {
+                if (nextGeneration != _featuredPreviewGeneration) return;
+                HideFeaturedPreviewSlotImmediate(outgoing);
+            });
+        }
+
+        if (incoming.Image.HasLoadedImage)
+        {
+            PresentIncoming();
+            return;
+        }
+
+        _featuredPreviewPendingImage = incoming.Image;
+        _featuredPreviewPendingLoadedHandler = (_, _) => PresentIncoming();
+        incoming.Image.ImageLoaded += _featuredPreviewPendingLoadedHandler;
+    }
+
+    private void FadeInFeaturedPreviewSlot(Grid layer, int generation, Action? onCompleted)
+    {
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            layer.BeginAnimation(UIElement.OpacityProperty, null);
+            layer.Opacity = 1d;
+            onCompleted?.Invoke();
+            return;
+        }
+
+        var from = Math.Clamp(layer.Opacity, 0d, 1d);
+        if (from >= 0.99)
+        {
+            layer.BeginAnimation(UIElement.OpacityProperty, null);
+            layer.Opacity = 1d;
+            onCompleted?.Invoke();
+            return;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(Math.Max(60, FeaturedPreviewFadeInDuration.TotalMilliseconds * (1d - from)));
+        var animation = new DoubleAnimation(from, 1d, duration)
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        animation.Completed += (_, _) =>
+        {
+            if (generation != _featuredPreviewGeneration) return;
+            layer.BeginAnimation(UIElement.OpacityProperty, null);
+            layer.Opacity = 1d;
+            onCompleted?.Invoke();
+        };
+        layer.BeginAnimation(UIElement.OpacityProperty, animation);
+    }
+
+    private void FadeOutFeaturedPreviewSlot((Grid Layer, OfferArtworkImage Image) slot, int generation)
+    {
+        if (slot.Layer.Visibility != Visibility.Visible || slot.Layer.Opacity <= 0.01)
+        {
+            HideFeaturedPreviewSlotImmediate(slot);
+            return;
+        }
+
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            HideFeaturedPreviewSlotImmediate(slot);
+            return;
+        }
+
+        var from = Math.Clamp(slot.Layer.Opacity, 0d, 1d);
+        var duration = TimeSpan.FromMilliseconds(Math.Max(50, FeaturedPreviewFadeOutDuration.TotalMilliseconds * from));
+        var animation = new DoubleAnimation(from, 0d, duration)
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        animation.Completed += (_, _) =>
+        {
+            if (generation != _featuredPreviewGeneration) return;
+            HideFeaturedPreviewSlotImmediate(slot);
+        };
+        slot.Layer.BeginAnimation(UIElement.OpacityProperty, animation);
+    }
 
     internal void OffersFeaturedCarousel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {

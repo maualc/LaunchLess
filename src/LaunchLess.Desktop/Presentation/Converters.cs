@@ -1,5 +1,8 @@
 using System.Globalization;
 using System.Collections;
+using System.Net;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
@@ -169,12 +172,59 @@ public sealed class FriendsConnectionActionConverter : IMultiValueConverter
 
 public sealed class FileImageConverter : IValueConverter
 {
+    private const int StatusPending = 0;
+    private const int StatusCompleted = 1;
+    private const int StatusFailed = 2;
+
+    private sealed class RemoteBitmapState
+    {
+        public int Status;
+    }
+
+    private static readonly ConditionalWeakTable<BitmapImage, RemoteBitmapState> RemoteStates = new();
+
     internal bool LocalOnly { get; set; }
-    private readonly Dictionary<string, WeakReference<BitmapImage>> _images = new();
-    private readonly Dictionary<string, DateTimeOffset> _failedRemoteKeys = new(StringComparer.Ordinal);
+    internal bool AllowLoopbackHttpForTesting { get; set; }
+    internal TimeSpan TransientFailedRemoteTtl { get; set; } = TimeSpan.FromSeconds(10);
+    internal TimeSpan PermanentFailedRemoteTtl { get; set; } = TimeSpan.FromMinutes(5);
+
+    private readonly Dictionary<string, WeakReference<BitmapImage>> _images = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTimeOffset> _failedRemoteUntil = new(StringComparer.Ordinal);
+    private readonly LinkedList<(string Key, BitmapImage Image)> _recentRemoteOrder = new();
+    private readonly Dictionary<string, LinkedListNode<(string Key, BitmapImage Image)>> _recentRemoteIndex = new(StringComparer.Ordinal);
 
     private const int CacheCapacity = 512;
-    private static readonly TimeSpan FailedRemoteTtl = TimeSpan.FromMinutes(5);
+    private const int RecentRemoteCapacity = 64;
+
+    internal static bool IsRemoteFailed(BitmapImage bitmap) =>
+        RemoteStates.TryGetValue(bitmap, out var state) && Volatile.Read(ref state.Status) == StatusFailed;
+
+    internal static bool IsRemoteCompleted(BitmapImage bitmap) =>
+        RemoteStates.TryGetValue(bitmap, out var state) && Volatile.Read(ref state.Status) == StatusCompleted;
+
+    internal bool IsRemoteUri(string path, out Uri? uri)
+    {
+        if (Uri.TryCreate(path, UriKind.Absolute, out uri))
+        {
+            if (uri.Scheme == Uri.UriSchemeHttps) return true;
+            if (AllowLoopbackHttpForTesting && uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback) return true;
+        }
+        uri = null;
+        return false;
+    }
+
+    internal bool HasReadyCachedRemote(string path, int decodeWidth)
+    {
+        if (!IsRemoteUri(path, out _)) return false;
+        var cacheKey = $"{decodeWidth}:{path}";
+        if (!_images.TryGetValue(cacheKey, out var cached) || !cached.TryGetTarget(out var existing)) return false;
+        if (IsRemoteFailed(existing))
+        {
+            _images.Remove(cacheKey);
+            return false;
+        }
+        return !existing.IsDownloading && OfferArtworkImage.TryGetPixelSize(existing, out _, out _);
+    }
 
     private void Remember(string key, BitmapImage image)
     {
@@ -188,25 +238,58 @@ public sealed class FileImageConverter : IValueConverter
         _images[key] = new WeakReference<BitmapImage>(image);
     }
 
+    private void PinRecentRemote(string key, BitmapImage image)
+    {
+        if (_recentRemoteIndex.TryGetValue(key, out var existingNode))
+        {
+            _recentRemoteOrder.Remove(existingNode);
+            existingNode.Value = (key, image);
+            _recentRemoteOrder.AddLast(existingNode);
+            return;
+        }
+
+        while (_recentRemoteOrder.Count >= RecentRemoteCapacity && _recentRemoteOrder.First is { } oldest)
+        {
+            _recentRemoteOrder.RemoveFirst();
+            _recentRemoteIndex.Remove(oldest.Value.Key);
+        }
+
+        var node = _recentRemoteOrder.AddLast((key, image));
+        _recentRemoteIndex[key] = node;
+    }
+
+    private void UnpinRecentRemote(string key, BitmapImage image)
+    {
+        if (_recentRemoteIndex.TryGetValue(key, out var node) && ReferenceEquals(node.Value.Image, image))
+        {
+            _recentRemoteOrder.Remove(node);
+            _recentRemoteIndex.Remove(key);
+        }
+    }
+
     private bool IsRecentlyFailedRemote(string key)
     {
-        if (!_failedRemoteKeys.TryGetValue(key, out var failedAt)) return false;
-        if (DateTimeOffset.UtcNow - failedAt < FailedRemoteTtl) return true;
-        _failedRemoteKeys.Remove(key);
+        if (!_failedRemoteUntil.TryGetValue(key, out var expiresAt)) return false;
+        if (DateTimeOffset.UtcNow < expiresAt) return true;
+        _failedRemoteUntil.Remove(key);
         return false;
     }
 
-    private void RememberFailedRemote(string key)
+    private void RememberFailedRemote(string key, bool permanent)
     {
         var now = DateTimeOffset.UtcNow;
-        if (_failedRemoteKeys.Count >= CacheCapacity)
+        var ttl = permanent ? PermanentFailedRemoteTtl : TransientFailedRemoteTtl;
+        if (_failedRemoteUntil.Count >= CacheCapacity)
         {
-            foreach (var expired in _failedRemoteKeys.Where(pair => now - pair.Value >= FailedRemoteTtl).Select(pair => pair.Key).ToArray())
-                _failedRemoteKeys.Remove(expired);
-            if (_failedRemoteKeys.Count >= CacheCapacity) _failedRemoteKeys.Remove(_failedRemoteKeys.Keys.First());
+            foreach (var expired in _failedRemoteUntil.Where(pair => now >= pair.Value).Select(pair => pair.Key).ToArray())
+                _failedRemoteUntil.Remove(expired);
+            if (_failedRemoteUntil.Count >= CacheCapacity) _failedRemoteUntil.Remove(_failedRemoteUntil.Keys.First());
         }
-        _failedRemoteKeys[key] = now;
+        _failedRemoteUntil[key] = now + ttl;
     }
+
+    private static bool IsPermanentRemoteFailure(Exception? error) =>
+        error is WebException { Response: HttpWebResponse { StatusCode: HttpStatusCode.NotFound or HttpStatusCode.Gone } };
 
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
@@ -219,7 +302,7 @@ public sealed class FileImageConverter : IValueConverter
         {
             var decodeWidth = parameter?.ToString() == "native" ? 0
                 : int.TryParse(parameter?.ToString(), out var width) ? Math.Clamp(width, 24, 1600) : 480;
-            var isRemote = Uri.TryCreate(path, UriKind.Absolute, out var sourceUri) && sourceUri.Scheme == Uri.UriSchemeHttps;
+            var isRemote = IsRemoteUri(path, out var sourceUri);
             if (isRemote && LocalOnly) return null;
             if (!isRemote && PreparedImageCache.Get(path, decodeWidth) is { } prepared) return prepared;
             if (LocalOnly) return null;
@@ -228,16 +311,29 @@ public sealed class FileImageConverter : IValueConverter
             {
                 if (IsRecentlyFailedRemote(cacheKey)) return null;
                 if (_images.TryGetValue(cacheKey, out var cached) && cached.TryGetTarget(out var existing))
-                    return existing;
+                {
+                    if (IsRemoteFailed(existing)
+                        || (!existing.IsFrozen && !existing.IsDownloading && !OfferArtworkImage.TryGetPixelSize(existing, out _, out _)))
+                    {
+                        _images.Remove(cacheKey);
+                        UnpinRecentRemote(cacheKey, existing);
+                    }
+                    else
+                    {
+                        if (IsRemoteCompleted(existing)) PinRecentRemote(cacheKey, existing);
+                        return existing;
+                    }
+                }
             }
 
-            if (Uri.TryCreate(path, UriKind.Absolute, out var uri)
-                && uri.Scheme == Uri.UriSchemeHttps)
+            if (isRemote && sourceUri is not null)
             {
                 var remoteImage = new BitmapImage();
                 remoteImage.BeginInit();
-                remoteImage.UriSource = uri;
-                remoteImage.CacheOption = BitmapCacheOption.OnDemand;
+                remoteImage.UriSource = sourceUri;
+                // Decode eagerly once the HTTP stream arrives so DecodeFailed fires immediately
+                // and completed bitmaps stay decoded in memory instead of failing lazily on render.
+                remoteImage.CacheOption = BitmapCacheOption.OnLoad;
                 // WPF's LateBoundBitmapDecoder inserts remote decoders into ImagingCache keyed
                 // only by URI. Reusing a cached WIC JPEG decoder across different DecodePixelWidth
                 // values (such as 312 px featured thumbnails and 1600 px previews) corrupts its
@@ -247,13 +343,39 @@ public sealed class FileImageConverter : IValueConverter
                 remoteImage.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
                 remoteImage.DecodePixelWidth = decodeWidth;
                 remoteImage.EndInit();
-                Remember(cacheKey, remoteImage);
+
+                var state = new RemoteBitmapState();
+                RemoteStates.Add(remoteImage, state);
+
+                void MarkFailed(Exception? error)
+                {
+                    Volatile.Write(ref state.Status, StatusFailed);
+                    if (_images.TryGetValue(cacheKey, out var entry) && entry.TryGetTarget(out var current) && ReferenceEquals(current, remoteImage))
+                        _images.Remove(cacheKey);
+                    UnpinRecentRemote(cacheKey, remoteImage);
+                    RememberFailedRemote(cacheKey, IsPermanentRemoteFailure(error));
+                }
+
+                void MarkCompleted()
+                {
+                    if (Volatile.Read(ref state.Status) == StatusFailed) return;
+                    if (!OfferArtworkImage.TryGetPixelSize(remoteImage, out _, out _))
+                    {
+                        MarkFailed(null);
+                        return;
+                    }
+                    Volatile.Write(ref state.Status, StatusCompleted);
+                    PinRecentRemote(cacheKey, remoteImage);
+                }
+
                 if (!remoteImage.IsFrozen && remoteImage.IsDownloading)
                 {
+                    Remember(cacheKey, remoteImage);
                     EventHandler? completed = null;
                     EventHandler<ExceptionEventArgs>? failed = null;
                     void Detach()
                     {
+                        if (remoteImage.IsFrozen) return;
                         if (completed is not null) remoteImage.DownloadCompleted -= completed;
                         if (failed is not null)
                         {
@@ -261,18 +383,33 @@ public sealed class FileImageConverter : IValueConverter
                             remoteImage.DecodeFailed -= failed;
                         }
                     }
-                    completed = (_, _) => Detach();
-                    failed = (_, _) =>
+                    completed = (_, _) =>
                     {
                         Detach();
-                        if (_images.TryGetValue(cacheKey, out var entry) && entry.TryGetTarget(out var current) && ReferenceEquals(current, remoteImage))
-                            _images.Remove(cacheKey);
-                        RememberFailedRemote(cacheKey);
+                        MarkCompleted();
+                    };
+                    failed = (_, args) =>
+                    {
+                        Detach();
+                        MarkFailed(args.ErrorException);
                     };
                     remoteImage.DownloadCompleted += completed;
                     remoteImage.DownloadFailed += failed;
                     remoteImage.DecodeFailed += failed;
+
+                    if (!remoteImage.IsDownloading && Volatile.Read(ref state.Status) == StatusPending)
+                    {
+                        Detach();
+                        MarkCompleted();
+                    }
                 }
+                else
+                {
+                    MarkCompleted();
+                    if (Volatile.Read(ref state.Status) == StatusFailed) return null;
+                    Remember(cacheKey, remoteImage);
+                }
+
                 return remoteImage;
             }
 

@@ -8,17 +8,29 @@ public readonly record struct OfferArtworkPreloadTarget(IReadOnlyList<string> So
 
 /// <summary>
 /// Preloads and pins artwork for the current and adjacent (previous/next) pages of paginated Offers views
-/// through the shared <see cref="FileImageConverter"/> so switching pages renders cached bitmaps immediately.
+/// through the shared <see cref="FileImageConverter"/> so switching pages renders cached bitmaps immediately
+/// without saturating WPF's remote image download queue.
 /// </summary>
 public sealed class OfferPageArtworkPreloader
 {
-    private readonly FileImageConverter _converter;
-    private readonly Dictionary<string, PreloadEntry> _entries = new(StringComparer.Ordinal);
+    public const int DefaultMaxConcurrentRemoteDownloads = 8;
 
-    public OfferPageArtworkPreloader(FileImageConverter converter) =>
+    private readonly FileImageConverter _converter;
+    private readonly int _maxConcurrentRemoteDownloads;
+    private readonly Dictionary<string, PreloadEntry> _entries = new(StringComparer.Ordinal);
+    private readonly List<string> _priorityOrder = [];
+    private int _inFlightRemoteCount;
+    private bool _pumping;
+
+    public OfferPageArtworkPreloader(FileImageConverter converter, int maxConcurrentRemoteDownloads = DefaultMaxConcurrentRemoteDownloads)
+    {
         _converter = converter ?? throw new ArgumentNullException(nameof(converter));
+        _maxConcurrentRemoteDownloads = Math.Clamp(maxConcurrentRemoteDownloads, 1, 32);
+    }
 
     public int ActiveEntryCount => _entries.Count;
+    internal int InFlightRemoteCount => _inFlightRemoteCount;
+    internal FileImageConverter Converter => _converter;
 
     public bool HasLoadedTarget(IReadOnlyList<string> sources, int decodePixelWidth) =>
         sources is { Count: > 0 } && decodePixelWidth > 0
@@ -46,29 +58,77 @@ public sealed class OfferPageArtworkPreloader
 
         foreach (var obsolete in _entries.Keys.Where(key => !desiredKeys.Contains(key)).ToArray())
         {
-            _entries[obsolete].Dispose();
+            var entry = _entries[obsolete];
             _entries.Remove(obsolete);
+            entry.Dispose();
         }
 
+        _priorityOrder.Clear();
         foreach (var (key, target) in desired)
         {
+            _priorityOrder.Add(key);
             if (_entries.ContainsKey(key)) continue;
-            var entry = new PreloadEntry(_converter, target.Sources, target.DecodePixelWidth);
+            var entry = new PreloadEntry(this, _converter, target.Sources, target.DecodePixelWidth);
             _entries.Add(key, entry);
-            entry.Start();
         }
+
+        PumpQueue();
     }
 
     public void Clear()
     {
-        foreach (var entry in _entries.Values) entry.Dispose();
+        _priorityOrder.Clear();
+        foreach (var entry in _entries.Values.ToArray()) entry.Dispose();
         _entries.Clear();
+        _inFlightRemoteCount = 0;
+    }
+
+    private bool TryAcquireRemoteSlot()
+    {
+        if (_inFlightRemoteCount >= _maxConcurrentRemoteDownloads) return false;
+        _inFlightRemoteCount++;
+        return true;
+    }
+
+    private void ReleaseRemoteSlot()
+    {
+        if (_inFlightRemoteCount > 0) _inFlightRemoteCount--;
+        PumpQueue();
+    }
+
+    private void PumpQueue()
+    {
+        if (_pumping) return;
+        _pumping = true;
+        try
+        {
+            bool progressed;
+            do
+            {
+                progressed = false;
+                for (var index = 0; index < _priorityOrder.Count; index++)
+                {
+                    if (!_entries.TryGetValue(_priorityOrder[index], out var entry)) continue;
+                    if (entry.IsCompleted || entry.IsWaitingRemote) continue;
+                    if (entry.Advance()) progressed = true;
+                }
+            }
+            while (progressed);
+        }
+        finally
+        {
+            _pumping = false;
+        }
     }
 
     private static string BuildKey(IReadOnlyList<string> sources, int decodePixelWidth) =>
         $"{decodePixelWidth}\0{string.Join('\0', sources)}";
 
-    private sealed class PreloadEntry(FileImageConverter converter, IReadOnlyList<string> sources, int decodePixelWidth) : IDisposable
+    private sealed class PreloadEntry(
+        OfferPageArtworkPreloader owner,
+        FileImageConverter converter,
+        IReadOnlyList<string> sources,
+        int decodePixelWidth) : IDisposable
     {
         private readonly string _decodeWidthParam = decodePixelWidth.ToString(CultureInfo.InvariantCulture);
         private int _nextSource;
@@ -76,30 +136,54 @@ public sealed class OfferPageArtworkPreloader
         private EventHandler? _completedHandler;
         private EventHandler<ExceptionEventArgs>? _failedHandler;
         private EventHandler<ExceptionEventArgs>? _decodeFailedHandler;
+        private bool _holdsRemoteSlot;
         private bool _disposed;
 
         public bool IsLoaded { get; private set; }
+        public bool IsCompleted => _disposed || IsLoaded || _nextSource >= sources.Count;
+        public bool IsWaitingRemote => _pendingBitmap is not null;
         public BitmapImage? LoadedBitmap { get; private set; }
 
-        public void Start() => LoadNext();
-
-        private void LoadNext()
+        public bool Advance()
         {
-            if (_disposed) return;
-            DetachPendingHandlers();
+            if (_disposed || IsLoaded || _pendingBitmap is not null) return false;
+            var startedSourceIndex = _nextSource;
 
             while (_nextSource < sources.Count)
             {
-                var source = sources[_nextSource++];
-                if (string.IsNullOrWhiteSpace(source)) continue;
+                var source = sources[_nextSource];
+                if (string.IsNullOrWhiteSpace(source))
+                {
+                    _nextSource++;
+                    continue;
+                }
+
+                var needsRemoteSlot = converter.IsRemoteUri(source, out _)
+                    && !converter.HasReadyCachedRemote(source, decodePixelWidth);
+                if (needsRemoteSlot && !owner.TryAcquireRemoteSlot())
+                    return _nextSource != startedSourceIndex;
+
+                _nextSource++;
+                if (needsRemoteSlot) _holdsRemoteSlot = true;
 
                 var converted = converter.Convert(source, typeof(ImageSource), _decodeWidthParam, CultureInfo.InvariantCulture);
-                if (converted is not ImageSource imageSource) continue;
+                if (converted is not ImageSource imageSource)
+                {
+                    ReleaseHeldSlotWithoutPump();
+                    continue;
+                }
 
                 if (imageSource is not BitmapImage bitmap)
                 {
+                    ReleaseHeldSlotWithoutPump();
                     IsLoaded = true;
-                    return;
+                    return true;
+                }
+
+                if (FileImageConverter.IsRemoteFailed(bitmap))
+                {
+                    ReleaseHeldSlotWithoutPump();
+                    continue;
                 }
 
                 if (!bitmap.IsFrozen && bitmap.IsDownloading)
@@ -111,36 +195,69 @@ public sealed class OfferPageArtworkPreloader
                     bitmap.DownloadCompleted += _completedHandler;
                     bitmap.DownloadFailed += _failedHandler;
                     bitmap.DecodeFailed += _decodeFailedHandler;
-                    return;
+
+                    if (FileImageConverter.IsRemoteFailed(bitmap))
+                    {
+                        DetachPendingHandlers();
+                        ReleaseHeldSlotWithoutPump();
+                        continue;
+                    }
+                    if (bitmap.IsDownloading) return true;
+                    DetachPendingHandlers();
                 }
 
-                if (OfferArtworkImage.TryGetPixelSize(bitmap, out _, out _))
+                ReleaseHeldSlotWithoutPump();
+                if (!FileImageConverter.IsRemoteFailed(bitmap)
+                    && OfferArtworkImage.TryGetPixelSize(bitmap, out _, out _))
                 {
                     LoadedBitmap = bitmap;
                     IsLoaded = true;
-                    return;
+                    return true;
                 }
             }
+
+            return _nextSource != startedSourceIndex;
         }
 
         private void OnDownloadCompleted(BitmapImage bitmap)
         {
             if (_disposed || !ReferenceEquals(_pendingBitmap, bitmap)) return;
             DetachPendingHandlers();
-            if (OfferArtworkImage.TryGetPixelSize(bitmap, out _, out _))
+            var hadSlot = TakeHeldSlot();
+
+            if (!FileImageConverter.IsRemoteFailed(bitmap)
+                && OfferArtworkImage.TryGetPixelSize(bitmap, out _, out _))
             {
                 LoadedBitmap = bitmap;
                 IsLoaded = true;
+                if (hadSlot) owner.ReleaseRemoteSlot();
                 return;
             }
-            LoadNext();
+
+            if (hadSlot) owner.ReleaseRemoteSlot();
+            else owner.PumpQueue();
         }
 
         private void OnDownloadFailed(BitmapImage bitmap)
         {
             if (_disposed || !ReferenceEquals(_pendingBitmap, bitmap)) return;
             DetachPendingHandlers();
-            LoadNext();
+            if (TakeHeldSlot()) owner.ReleaseRemoteSlot();
+            else owner.PumpQueue();
+        }
+
+        private bool TakeHeldSlot()
+        {
+            if (!_holdsRemoteSlot) return false;
+            _holdsRemoteSlot = false;
+            return true;
+        }
+
+        private void ReleaseHeldSlotWithoutPump()
+        {
+            if (!_holdsRemoteSlot) return;
+            _holdsRemoteSlot = false;
+            if (owner._inFlightRemoteCount > 0) owner._inFlightRemoteCount--;
         }
 
         private void DetachPendingHandlers()
@@ -163,6 +280,7 @@ public sealed class OfferPageArtworkPreloader
             _disposed = true;
             DetachPendingHandlers();
             LoadedBitmap = null;
+            ReleaseHeldSlotWithoutPump();
         }
     }
 }

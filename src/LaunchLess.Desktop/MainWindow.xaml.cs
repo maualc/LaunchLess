@@ -83,9 +83,18 @@ public partial class MainWindow : Window
     private readonly List<System.Drawing.Image> _trayMenuImages = [];
     private readonly SyncCoordinator _syncCoordinator;
     private readonly DispatcherTimer _syncTimer;
+    public static readonly DependencyProperty FeaturedCarouselProgressProperty = DependencyProperty.Register(
+        nameof(FeaturedCarouselProgress), typeof(double), typeof(MainWindow), new PropertyMetadata(0d));
+
+    public double FeaturedCarouselProgress
+    {
+        get => (double)GetValue(FeaturedCarouselProgressProperty);
+        set => SetValue(FeaturedCarouselProgressProperty, value);
+    }
+
     private readonly DispatcherTimer _offerCarouselTimer;
     private readonly Stopwatch _offerCarouselElapsed = new();
-    private static readonly TimeSpan OfferCarouselDuration = TimeSpan.FromSeconds(8);
+    internal static readonly TimeSpan OfferCarouselDuration = TimeSpan.FromSeconds(12);
     private bool _offerHeroMouseWithin;
     private bool _offerHeroKeyboardFocusWithin;
     private readonly LibraryBackupService _backupService;
@@ -224,6 +233,7 @@ public partial class MainWindow : Window
         {
             _offerCarouselTimer.Stop();
             _offerCarouselElapsed.Reset();
+            ResetOfferCarouselProgress(0d);
             _viewModel.MoveFeaturedOffer(1);
         };
         _viewModel.PropertyChanged += OffersViewModel_PropertyChanged;
@@ -237,6 +247,7 @@ public partial class MainWindow : Window
         InitializeDesktopEmulation();
         InitializeGameHoverPreview();
         InitializeOfferPagePreloading();
+        InitializeFeaturedPreviewTransitions();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; } };
         InitializeLibraryPresentation();
         Loaded += Window_Loaded;
@@ -263,7 +274,9 @@ public partial class MainWindow : Window
                 foreach (var card in _viewModel.ConnectionCards) card.CancelOperationStatusAutoClear();
                 _offerCarouselTimer.Stop();
                 _offerCarouselElapsed.Stop();
+                ResetOfferCarouselProgress(0d);
                 CancelFeaturedOfferMedia();
+                DisposeFeaturedPreviewTransitions();
                 DisposeOfferPagePreloading();
                 _featuredSteamStore.Dispose();
                 _syncCoordinator.StatusChanged -= SyncCoordinator_StatusChanged;
@@ -608,6 +621,7 @@ public partial class MainWindow : Window
         _syncTimer.Stop();
         _offerCarouselTimer.Stop();
         _offerCarouselElapsed.Stop();
+        ResetOfferCarouselProgress(GetOfferCarouselProgress());
         await _syncCoordinator.StopAsync();
         if (_discordPresence is not null) await _discordPresence.DisposeAsync();
         await DisposePluginsAsync();
@@ -807,6 +821,7 @@ public partial class MainWindow : Window
         {
             _offerCarouselTimer.Stop();
             _offerCarouselElapsed.Reset();
+            ResetOfferCarouselProgress(0d);
             RefreshFeaturedOfferMedia();
             UpdateOfferCarouselTimer();
         }
@@ -876,6 +891,15 @@ public partial class MainWindow : Window
         _viewModel.SetOfferEditorialLayout(columns);
     }
 
+    private double GetOfferCarouselProgress() =>
+        Math.Clamp(_offerCarouselElapsed.Elapsed.TotalMilliseconds / OfferCarouselDuration.TotalMilliseconds, 0d, 1d);
+
+    private void ResetOfferCarouselProgress(double value = 0d)
+    {
+        BeginAnimation(FeaturedCarouselProgressProperty, null);
+        FeaturedCarouselProgress = Math.Clamp(value, 0d, 1d);
+    }
+
     private void UpdateOfferCarouselTimer()
     {
         if (!IsInitialized || _offerCarouselTimer is null || _viewModel is null) return;
@@ -886,15 +910,24 @@ public partial class MainWindow : Window
             if (!_offerCarouselTimer.IsEnabled)
             {
                 var remaining = OfferCarouselDuration - _offerCarouselElapsed.Elapsed;
+                var startProgress = GetOfferCarouselProgress();
                 _offerCarouselTimer.Interval = remaining > TimeSpan.Zero ? remaining : TimeSpan.FromMilliseconds(1);
                 _offerCarouselElapsed.Start();
                 _offerCarouselTimer.Start();
+                if (remaining > TimeSpan.Zero)
+                    BeginAnimation(FeaturedCarouselProgressProperty, new System.Windows.Media.Animation.DoubleAnimation(startProgress, 1d, remaining));
+                else
+                    ResetOfferCarouselProgress(1d);
             }
         }
         else
         {
             _offerCarouselTimer.Stop();
             _offerCarouselElapsed.Stop();
+            var fallback = !SystemParameters.ClientAreaAnimation || !_viewModel.CanMoveFeaturedOffers
+                ? 1d
+                : GetOfferCarouselProgress();
+            ResetOfferCarouselProgress(fallback);
         }
     }
 

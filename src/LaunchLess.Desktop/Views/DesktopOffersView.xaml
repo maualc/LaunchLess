@@ -95,8 +95,7 @@
                               Visibility="{Binding CanMoveFeaturedOffers, Converter={StaticResource BooleanToVisibility}}"
                               ToolTip="{Binding PreviousFeaturedOffer.Offer.Title}" AutomationProperties.Name="{loc:Loc Key=OfferFeaturedPrevious}">
                         <Grid ClipToBounds="True">
-                          <layout:OfferArtworkImage x:Name="FeaturedPreviousArtwork" Sources="{Binding PreviousFeaturedOffer.FeaturedCapsuleSources}"
-                                                    DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedBannerDecodeWidth}" ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="UniformToFill" Opacity="0.34" />
+                          <layout:OfferArtworkImage x:Name="FeaturedPreviousArtwork" SourceConverter="{StaticResource FileImage}" DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedBannerDecodeWidth}" ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="UniformToFill" Opacity="0.34" Sources="{Binding PreviousFeaturedOffer.FeaturedCapsuleSources}" />
                           <Path Data="M10,2 L3,9 L10,16" Width="11" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
                                 Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeLineJoin="Round" />
                         </Grid>
@@ -105,9 +104,8 @@
                         <Grid>
                           <TextBlock Text="{Binding SelectedFeaturedOffer.Offer.Title}" Foreground="{DynamicResource MutedBrush}" FontSize="23" FontWeight="SemiBold"
                                      TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="14" />
-                          <layout:OfferArtworkImage x:Name="FeaturedHeroImage" Sources="{Binding FeaturedMedia.Artwork, RelativeSource={RelativeSource AncestorType=Window}}" DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedBannerDecodeWidth}"
-                                                    ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="Uniform" />
-                          <layout:OfferArtworkImage DecodePixelWidth="384" ExpectedOrientation="PortraitOrSquare"
+                          <layout:OfferArtworkImage x:Name="FeaturedHeroImage" SourceConverter="{StaticResource FileImage}" DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedBannerDecodeWidth}" ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="Uniform" Sources="{Binding FeaturedMedia.Artwork, RelativeSource={RelativeSource AncestorType=Window}}" />
+                          <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="384" ExpectedOrientation="PortraitOrSquare"
                                                     AllowUpscaling="True" Stretch="Uniform" Width="174" Margin="0,12">
                             <Image.Style><Style TargetType="Image"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers>
                               <MultiDataTrigger>
@@ -120,10 +118,12 @@
                               </MultiDataTrigger>
                             </Style.Triggers></Style></Image.Style>
                           </layout:OfferArtworkImage>
-                          <Border Background="{DynamicResource CanvasBrush}" IsHitTestVisible="False"
-                                  Visibility="{Binding HasLoadedImage, ElementName=FeaturedScreenshotPreview, Converter={StaticResource BooleanToVisibility}}" />
-                          <layout:OfferArtworkImage x:Name="FeaturedScreenshotPreview" Sources="{Binding FeaturedMedia.PreviewArtwork, RelativeSource={RelativeSource AncestorType=Window}}" DecodePixelWidth="1600"
-                                                    AllowUpscaling="True" Stretch="Uniform" IsHitTestVisible="False" />
+                          <Grid x:Name="FeaturedScreenshotLayerA" Background="{DynamicResource CanvasBrush}" Opacity="0" Visibility="Collapsed" IsHitTestVisible="False">
+                            <layout:OfferArtworkImage x:Name="FeaturedScreenshotImageA" SourceConverter="{StaticResource FileImage}" DecodePixelWidth="1600" AllowUpscaling="True" Stretch="Uniform" />
+                          </Grid>
+                          <Grid x:Name="FeaturedScreenshotLayerB" Background="{DynamicResource CanvasBrush}" Opacity="0" Visibility="Collapsed" IsHitTestVisible="False">
+                            <layout:OfferArtworkImage x:Name="FeaturedScreenshotImageB" SourceConverter="{StaticResource FileImage}" DecodePixelWidth="1600" AllowUpscaling="True" Stretch="Uniform" />
+                          </Grid>
                         </Grid>
                       </Border>
                       <Border Grid.Column="2" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" ClipToBounds="True">
@@ -147,7 +147,7 @@
                                             MouseEnter="FeaturedScreenshot_Entered" MouseLeave="FeaturedScreenshot_Left"
                                             GotKeyboardFocus="FeaturedScreenshot_Entered" LostKeyboardFocus="FeaturedScreenshot_Left" Click="FeaturedScreenshot_Click">
                                       <layout:CoverAspectBorder HeightToWidthRatio="0.54" ClipToBounds="True">
-                                        <layout:OfferArtworkImage Sources="{Binding Sources}" DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedScreenshotDecodeWidth}" AllowUpscaling="True" Stretch="UniformToFill" />
+                                        <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedScreenshotDecodeWidth}" AllowUpscaling="True" Stretch="UniformToFill" Sources="{Binding Sources}" />
                                       </layout:CoverAspectBorder>
                                     </Button>
                                   </DataTemplate>
@@ -209,8 +209,7 @@
                               Visibility="{Binding CanMoveFeaturedOffers, Converter={StaticResource BooleanToVisibility}}"
                               ToolTip="{Binding NextFeaturedOffer.Offer.Title}" AutomationProperties.Name="{loc:Loc Key=OfferFeaturedNext}">
                         <Grid ClipToBounds="True">
-                          <layout:OfferArtworkImage x:Name="FeaturedNextArtwork" Sources="{Binding NextFeaturedOffer.FeaturedCapsuleSources}"
-                                                    DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedBannerDecodeWidth}" ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="UniformToFill" Opacity="0.34" />
+                          <layout:OfferArtworkImage x:Name="FeaturedNextArtwork" SourceConverter="{StaticResource FileImage}" DecodePixelWidth="{x:Static downloads:MainWindow.FeaturedBannerDecodeWidth}" ExpectedOrientation="Landscape" AllowUpscaling="True" Stretch="UniformToFill" Opacity="0.34" Sources="{Binding NextFeaturedOffer.FeaturedCapsuleSources}" />
                           <Path Data="M3,2 L10,9 L3,16" Width="11" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
                                 Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeLineJoin="Round" />
                         </Grid>
@@ -231,10 +230,30 @@
                 </StackPanel>
                 <TextBlock x:Name="OffersCatalogHeading" Text="{Binding OfferCatalogHeading}" FontSize="24" FontWeight="SemiBold" Margin="0,5,0,14" />
                 <Grid x:Name="OffersCatalogSection">
-                  <ItemsControl ItemsSource="{Binding VisibleOfferListings}" ItemTemplate="{StaticResource OfferGridCardTemplate}" Visibility="{Binding IsOfferGridView, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="{loc:Loc Key=T_7e2053f1aed9b131279b}">
+                  <ItemsControl ItemTemplate="{StaticResource OfferGridCardTemplate}" Visibility="{Binding IsOfferGridView, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="{loc:Loc Key=T_7e2053f1aed9b131279b}">
+                    <ItemsControl.Style>
+                      <Style TargetType="ItemsControl">
+                        <Setter Property="ItemsSource" Value="{x:Null}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsOfferGridView}" Value="True">
+                            <Setter Property="ItemsSource" Value="{Binding VisibleOfferListings}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </ItemsControl.Style>
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   </ItemsControl>
-                  <ItemsControl ItemsSource="{Binding VisibleOfferListings}" ItemTemplate="{StaticResource OfferListRowTemplate}" Visibility="{Binding IsOfferListView, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="{loc:Loc Key=T_cfb22fd1322be165d73c}">
+                  <ItemsControl ItemTemplate="{StaticResource OfferListRowTemplate}" Visibility="{Binding IsOfferListView, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="{loc:Loc Key=T_cfb22fd1322be165d73c}">
+                    <ItemsControl.Style>
+                      <Style TargetType="ItemsControl">
+                        <Setter Property="ItemsSource" Value="{x:Null}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsOfferListView}" Value="True">
+                            <Setter Property="ItemsSource" Value="{Binding VisibleOfferListings}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </ItemsControl.Style>
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   </ItemsControl>
                   <TextBlock Text="{Binding OfferEmptyState}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" TextAlignment="Center" IsHitTestVisible="False" Visibility="{Binding HasVisibleOffers, Converter={StaticResource InverseBooleanToVisibility}}" />
