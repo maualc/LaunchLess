@@ -41,6 +41,18 @@ public sealed partial class SteamWebApiClient
         {
             if (status == HttpStatusCode.OK && document is not null) return ParseFriendList(document);
         }
+        // Steam's classic GetFriendList occasionally returns a transient 401 even for public lists;
+        // confirm once before telling the user their friend list is private.
+        if (string.IsNullOrWhiteSpace(accessToken) && status == HttpStatusCode.Unauthorized)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(700), ct);
+            var (retryStatus, retryDocument) = await GetFriendJsonAsync(BuildUri("ISteamUser", "GetFriendList", 1, parameters), ct);
+            using (retryDocument)
+            {
+                if (retryStatus == HttpStatusCode.OK && retryDocument is not null) return ParseFriendList(retryDocument);
+                status = retryStatus;
+            }
+        }
         // The service interface answers the owner's own access where the classic one does not.
         if (!string.IsNullOrWhiteSpace(accessToken))
         {
@@ -52,10 +64,12 @@ public sealed partial class SteamWebApiClient
                 status = serviceStatus;
             }
         }
-        if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        if (status == HttpStatusCode.Unauthorized)
             throw string.IsNullOrWhiteSpace(accessToken)
                 ? new SteamFriendsAccessException("Tu lista de amigos de Steam es privada. Hazla visible en la privacidad del perfil o conecta Steam con la sesión web.", privateList: true)
                 : new SteamFriendsAccessException("Steam no permite leer la lista de amigos con esta sesión. Vuelve a conectar Steam.", privateList: false);
+        if (status == HttpStatusCode.Forbidden)
+            throw new SteamFriendsAccessException("Steam no permite leer la lista de amigos con esta conexión. Vuelve a conectar Steam.", privateList: false);
         if (status == HttpStatusCode.TooManyRequests)
             throw new HttpRequestException("Steam limitó temporalmente las consultas.", null, HttpStatusCode.TooManyRequests);
         throw new HttpRequestException($"Steam respondió con el código HTTP {(int)status}.", null, status);

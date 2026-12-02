@@ -50,6 +50,11 @@ public sealed partial class MainViewModel
             await _steamCredentials.SaveAsync(apiKey, steamId, cancellationToken);
             await SetSteamReconnectRequiredAsync(false, cancellationToken);
             await LoadSteamConnectionStateAsync(cancellationToken);
+            if (Friends is { } friends)
+            {
+                friends.ResetProviderForReconnect(Services.Friends.FriendProviders.Steam);
+                _ = friends.RefreshAsync();
+            }
             if (report.TotalGames > 0)
             {
                 ResetLibraryFilters();

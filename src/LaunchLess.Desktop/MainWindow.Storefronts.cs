@@ -171,12 +171,22 @@ public partial class MainWindow
             if (validation.Steam is { } steam)
             {
                 var report = await _viewModel.ActivateSteamWebSessionAsync(steam, attempt.Token);
+                if (_viewModel.Friends is { } friends)
+                {
+                    friends.ResetProviderForReconnect(Services.Friends.FriendProviders.Steam);
+                    _ = friends.RefreshAsync();
+                }
                 var total = await _viewModel.CompleteSteamWebImportAsync(report, attempt.Token, connectionProgress);
                 await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", total, attempt.Token);
             }
             else if (validation.Epic is { } epic)
             {
                 await _viewModel.ActivateEpicSessionAsync(epic, attempt.Token);
+                if (_viewModel.Friends is { } friends)
+                {
+                    friends.ResetProviderForReconnect(Services.Friends.FriendProviders.Epic);
+                    _ = friends.RefreshAsync();
+                }
                 if (await _viewModel.SyncEpicAsync(attempt.Token, epic.Items, connectionProgress) is not { } total)
                     throw new InvalidOperationException("La cuenta se guardó, pero la biblioteca Epic no se pudo actualizar. Reintenta la activación.");
                 await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", total, attempt.Token);
