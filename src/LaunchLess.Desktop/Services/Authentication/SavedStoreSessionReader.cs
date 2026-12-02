@@ -171,8 +171,13 @@ public sealed class SavedStoreSessionReader(Func<IntPtr> parentWindow, string? p
             var json = JsonSerializer.Deserialize<string>(serialized);
             if (string.IsNullOrWhiteSpace(json)) throw new ProviderConnectionRequiredException("Vuelve a conectar Steam desde la página oficial.");
             using var config = JsonDocument.Parse(json);
-            var result = SteamWebSessionParser.Parse(config.RootElement.GetProperty("userInfo").GetString(),
-                config.RootElement.GetProperty("storeUserConfig").GetString(), expected.ProfileId);
+            var storeLoginCookie = await SteamWebSessionParser.ReadStoreLoginSecureCookieAsync(core);
+            ct.ThrowIfCancellationRequested();
+            var result = SteamWebSessionParser.Parse(
+                config.RootElement.GetProperty("userInfo").GetString(),
+                config.RootElement.GetProperty("storeUserConfig").GetString(),
+                expected.ProfileId,
+                storeLoginCookie);
             if (result.Candidate is not { } candidate || candidate.AccountId != expected.AccountId)
                 throw new ProviderConnectionRequiredException("La sesión de Steam ha caducado o pertenece a otra cuenta. Vuelve a conectar Steam.");
             // Existing Community authorization remains scoped to the same verified account.

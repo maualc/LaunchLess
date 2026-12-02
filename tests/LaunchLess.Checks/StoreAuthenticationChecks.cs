@@ -102,6 +102,49 @@ internal static partial class Program
         Check(SteamWebSessionParser.Parse("{\"logged_in\":\"yes\"}", "{}", "candidate-test").State == SteamWebSessionParseState.PageFormatChanged,
             "Cambio de formato Steam queda pendiente");
 
+        const string cookieJwt = "eyAidHlwIjogIkpXVCIsICJhbGciOiAiRWREU0EiIH0.eyAic3ViIjogIjc2NTYxMTk4MDAwMDAwMDAwIiB9.sig0123456789";
+        var parsedFromCookie = SteamWebSessionParser.Parse(
+            "{\"logged_in\":true,\"steamid\":\"" + steamId + "\",\"account_name\":\"TestUser\"}",
+            "{\"shoppingcart\":null,\"wishlist_item_count\":32}",
+            "candidate-test",
+            steamId + "%7C%7C" + cookieJwt);
+        Check(parsedFromCookie.State == SteamWebSessionParseState.LoggedInWithToken
+            && parsedFromCookie.Candidate?.AccountId == steamId
+            && parsedFromCookie.Candidate.AuthorizationToken == cookieJwt,
+            "Cuando Steam omite webapi_token en data-store_user_config, se extrae el token de la cookie steamLoginSecure (%7C%7C)");
+
+        var parsedFromPipeCookie = SteamWebSessionParser.Parse(
+            "{\"logged_in\":true,\"accountid\":39734272,\"persona_name\":\"PipeUser\"}",
+            string.Empty,
+            "candidate-test",
+            steamId + "||" + cookieJwt);
+        Check(parsedFromPipeCookie.State == SteamWebSessionParseState.LoggedInWithToken
+            && parsedFromPipeCookie.Candidate?.AccountId == steamId
+            && parsedFromPipeCookie.Candidate.DisplayName == "PipeUser"
+            && parsedFromPipeCookie.Candidate.AuthorizationToken == cookieJwt,
+            "Cookie steamLoginSecure con separador || y accountid de 32 bits se resuelve a SteamID64 válido");
+
+        var mismatchedCookie = SteamWebSessionParser.Parse(
+            "{\"logged_in\":true,\"steamid\":\"" + steamId + "\",\"account_name\":\"TestUser\"}",
+            "{}",
+            "candidate-test",
+            "76561198000000099%7C%7C" + cookieJwt);
+        Check(mismatchedCookie.State == SteamWebSessionParseState.InvalidToken,
+            "Cookie steamLoginSecure de otra cuenta Steam se rechaza");
+
+        Check(SteamWebSessionParser.VerifyCommunityIdentityPayload(
+                "{\"ssr\":\"\",\"userInfo\":\"{\\\"logged_in\\\":true,\\\"steamid\\\":\\\"" + steamId + "\\\"}\"}",
+                steamId),
+            "La verificación de Steam Community acepta data-userinfo cuando #valve-ssr-data no está presente");
+        Check(SteamWebSessionParser.VerifyCommunityIdentityPayload(
+                "{\"ssr\":\"{\\\"UserConfig\\\":{\\\"logged_in\\\":true,\\\"steamid\\\":\\\"" + steamId + "\\\"}}\",\"userInfo\":\"\"}",
+                steamId),
+            "La verificación de Steam Community sigue aceptando #valve-ssr-data");
+        Check(!SteamWebSessionParser.VerifyCommunityIdentityPayload(
+                "{\"ssr\":\"\",\"userInfo\":\"{\\\"logged_in\\\":true,\\\"steamid\\\":\\\"76561198000000099\\\"}\"}",
+                steamId),
+            "La verificación de Steam Community rechaza una cuenta distinta");
+
         SteamWebSessionValidation? verifiedSession = null;
         using (var api = new SteamWebApiClient(new HttpClient(new FakeHandler((request, _) =>
         {
