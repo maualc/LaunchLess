@@ -18,12 +18,6 @@ public sealed record SteamPlayerSummary(
     string? GameName,
     DateTimeOffset? LastLogOffUtc);
 
-/// <summary>Steam refused the friend list: <see cref="PrivateList"/> when the list is not visible, otherwise the access itself.</summary>
-public sealed class SteamFriendsAccessException(string message, bool privateList) : InvalidOperationException(message)
-{
-    public bool PrivateList { get; } = privateList;
-}
-
 // The friends of the connected Steam account. The web session reads them with its own access, which also shows a private list
 // to its owner; the Web API key only sees a public list.
 public sealed partial class SteamWebApiClient
@@ -32,8 +26,9 @@ public sealed partial class SteamWebApiClient
 
     public async Task<IReadOnlyList<SteamFriendEntry>> GetFriendListAsync(string? accessToken, string? apiKey, string steamId, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(accessToken) && string.IsNullOrWhiteSpace(apiKey))
-            throw new SteamFriendsAccessException("Conecta Steam para ver tus amigos.", privateList: false);
+        var webSession = !string.IsNullOrWhiteSpace(accessToken);
+        if (!webSession && string.IsNullOrWhiteSpace(apiKey))
+            throw new ProviderConnectionRequiredException("Conecta Steam para ver tus amigos.");
         var credential = CredentialParameters(accessToken, apiKey);
         var parameters = new Dictionary<string, string>(credential) { ["steamid"] = steamId, ["relationship"] = "friend" };
         var (status, document) = await GetFriendJsonAsync(BuildUri("ISteamUser", "GetFriendList", 1, parameters), ct);
@@ -41,9 +36,8 @@ public sealed partial class SteamWebApiClient
         {
             if (status == HttpStatusCode.OK && document is not null) return ParseFriendList(document);
         }
-        // Steam's classic GetFriendList occasionally returns a transient 401 even for public lists;
-        // confirm once before telling the user their friend list is private.
-        if (string.IsNullOrWhiteSpace(accessToken) && status == HttpStatusCode.Unauthorized)
+        // The classic API may reject a public list temporarily. A second 401 is still ambiguous.
+        if (!webSession && status == HttpStatusCode.Unauthorized)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(700), ct);
             var (retryStatus, retryDocument) = await GetFriendJsonAsync(BuildUri("ISteamUser", "GetFriendList", 1, parameters), ct);
@@ -54,7 +48,7 @@ public sealed partial class SteamWebApiClient
             }
         }
         // The service interface answers the owner's own access where the classic one does not.
-        if (!string.IsNullOrWhiteSpace(accessToken))
+        if (webSession)
         {
             var serviceParameters = new Dictionary<string, string>(CredentialParameters(accessToken, null)) { ["steamid"] = steamId };
             var (serviceStatus, serviceDocument) = await GetFriendJsonAsync(BuildUri("IFriendsListService", "GetFriendsList", 1, serviceParameters), ct);
@@ -64,12 +58,8 @@ public sealed partial class SteamWebApiClient
                 status = serviceStatus;
             }
         }
-        if (status == HttpStatusCode.Unauthorized)
-            throw string.IsNullOrWhiteSpace(accessToken)
-                ? new SteamFriendsAccessException("Tu lista de amigos de Steam es privada. Hazla visible en la privacidad del perfil o conecta Steam con la sesión web.", privateList: true)
-                : new SteamFriendsAccessException("Steam no permite leer la lista de amigos con esta sesión. Vuelve a conectar Steam.", privateList: false);
-        if (status == HttpStatusCode.Forbidden)
-            throw new SteamFriendsAccessException("Steam no permite leer la lista de amigos con esta conexión. Vuelve a conectar Steam.", privateList: false);
+        if (status == HttpStatusCode.Forbidden || (webSession && status == HttpStatusCode.Unauthorized))
+            throw new ProviderConnectionRequiredException("Steam no permite leer la lista de amigos con esta conexión. Vuelve a conectar Steam.");
         if (status == HttpStatusCode.TooManyRequests)
             throw new HttpRequestException("Steam limitó temporalmente las consultas.", null, HttpStatusCode.TooManyRequests);
         throw new HttpRequestException($"Steam respondió con el código HTTP {(int)status}.", null, status);
@@ -87,7 +77,7 @@ public sealed partial class SteamWebApiClient
             using (document)
             {
                 if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                    throw new SteamFriendsAccessException("Steam no permite leer los perfiles de tus amigos con esta conexión.", privateList: false);
+                    throw new ProviderConnectionRequiredException("Steam no permite leer los perfiles de tus amigos con esta conexión.");
                 if (status != HttpStatusCode.OK || document is null)
                     throw new HttpRequestException($"Steam respondió con el código HTTP {(int)status}.", null, status);
                 summaries.AddRange(ParsePlayerSummaries(document));
@@ -109,7 +99,7 @@ public sealed partial class SteamWebApiClient
             using (document)
             {
                 if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                    throw new SteamFriendsAccessException("Steam no permite leer los perfiles de tus amigos con esta conexión.", privateList: false);
+                    throw new ProviderConnectionRequiredException("Steam no permite leer los perfiles de tus amigos con esta conexión.");
                 if (status != HttpStatusCode.OK || document is null)
                     throw new HttpRequestException($"Steam respondió con el código HTTP {(int)status}.", null, status);
                 summaries.AddRange(ParsePlayerLinkDetails(document));

@@ -5,6 +5,7 @@ using System.Text.Json;
 using LaunchLess.Desktop.Models.Epic;
 using LaunchLess.Desktop.Models.Friends;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.Authentication;
 using LaunchLess.Desktop.Services.Epic;
 using LaunchLess.Desktop.Services.Friends;
 
@@ -187,28 +188,57 @@ internal static partial class Program
                 "Un 401 transitorio en GetFriendList con clave API se reintenta y recupera la lista sin marcarla como privada");
         }
 
-        // 2. Persistent 401 with API key confirms private friend list.
-        var privateHandler = new SequenceHttpHandler((_, _) =>
-            new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{}") });
-        using (var api = new SteamWebApiClient(new HttpClient(privateHandler)))
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        var sessions = new SteamWebSessionStore(library.Store);
+        var credentials = new SteamCredentialStore(library.Store);
+        var webSession = new SteamWebSessionCandidate(FriendC, "", "synthetic-web-token", "fixture-profile");
+        await sessions.SaveAsync(new SteamWebSessionValidation(webSession, []));
+        await credentials.SaveAsync("fake-api-key", FriendB);
+
+        var deniedHandler = new SequenceHttpHandler((request, _) =>
         {
-            var sawPrivate = false;
-            try { await api.GetFriendListAsync(null, "fake-api-key", FriendB); }
-            catch (SteamFriendsAccessException ex) { sawPrivate = ex.PrivateList; }
-            Check(sawPrivate && privateHandler.Calls == 2,
-                "Un 401 persistente en GetFriendList con clave API se confirma como lista privada");
+            Check(request.RequestUri!.Query.Contains("key=fake-api-key&steamid=" + FriendB, StringComparison.Ordinal),
+                "Amigos usa la clave de la cuenta activa aunque haya una sesión web guardada de otra cuenta");
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        });
+        using (var api = new SteamWebApiClient(new HttpClient(deniedHandler)))
+        {
+            var source = new SteamFriendSource(api, sessions, credentials, () => null);
+            var result = await source.ReadAsync(FriendReadMode.Full, [], default);
+            Check(result.State == FriendListState.Unavailable && !result.ListIncluded && deniedHandler.Calls == 2,
+                "Un 401 persistente conserva la lista guardada y se muestra como un fallo de lectura");
         }
 
-        // 3. 403 Forbidden with API key reports connection/key refusal (PrivateList: false), not a private list.
         var forbiddenHandler = new SequenceHttpHandler((_, _) =>
             new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("<html>Access is denied</html>") });
         using (var api = new SteamWebApiClient(new HttpClient(forbiddenHandler)))
         {
-            var sawNonPrivateAccessError = false;
-            try { await api.GetFriendListAsync(null, "bad-api-key", FriendB); }
-            catch (SteamFriendsAccessException ex) { sawNonPrivateAccessError = !ex.PrivateList; }
-            Check(sawNonPrivateAccessError && forbiddenHandler.Calls == 1,
-                "Un 403 en GetFriendList con clave API no acusa falsamente a la lista de ser privada");
+            var source = new SteamFriendSource(api, sessions, credentials, () => null);
+            var result = await source.ReadAsync(FriendReadMode.Full, [], default);
+            Check(result.State == FriendListState.NeedsReconnect && forbiddenHandler.Calls == 1,
+                "Un 403 con clave API sigue indicando que hay que volver a conectar Steam");
+        }
+
+        await sessions.SaveAsync(new SteamWebSessionValidation(webSession, []));
+        var renewedSession = new SteamWebSessionCandidate(FriendC, "", "synthetic-renewed-token", "fixture-profile");
+        var webHandler = new SequenceHttpHandler((request, _) =>
+            request.RequestUri!.Query.Contains("access_token=synthetic-renewed-token", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") }
+                : new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        using (var api = new SteamWebApiClient(new HttpClient(webHandler)))
+        {
+            var renewals = 0;
+            var source = new SteamFriendSource(api, sessions, credentials, () => (_, _) =>
+            {
+                renewals++;
+                return Task.FromResult(new SteamWebSessionValidation(renewedSession, []));
+            });
+            var oldFriend = new StoredFriendAccount(1, 1, "Steam", FriendB, FriendA, "Ana", null, null, null, null, null);
+            var result = await source.ReadAsync(FriendReadMode.Presence, [oldFriend], default);
+            Check(result.State == FriendListState.Complete && result.OwnerAccountId == FriendC && result.ListIncluded
+                && renewals == 1 && webHandler.Calls == 3 && (await sessions.GetAsync())?.AuthorizationToken == renewedSession.AuthorizationToken,
+                "Una sesión web rechazada se renueva una vez y vuelve a leer los amigos de la misma cuenta");
         }
     }
 
@@ -782,14 +812,19 @@ internal static partial class Program
             INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(2,'Hades II','Windows','','2026-01-01');
             """);
         var steamUp = true;
-        var steam = new FakeFriendSource("Steam", mode => steamUp
-            ? new FriendSourceResult("Steam", "owner", FriendListState.Complete,
-                [new FriendIdentity("Steam", FriendA, "Ana"), new FriendIdentity("Steam", FriendB, "Bruno"), new FriendIdentity("Steam", FriendC, "Carla")],
-                [new FriendPresence("Steam", FriendA, FriendAvailability.Playing, "Counter-Strike 2", "730"),
-                 new FriendPresence("Steam", FriendB, FriendAvailability.Online),
-                 new FriendPresence("Steam", FriendC, FriendAvailability.Offline, LastOnlineUtc: DateTimeOffset.UtcNow.AddHours(-3))],
-                mode == FriendReadMode.Full)
-            : FriendSourceResult.Failed("Steam", FriendListState.Unavailable, "down"));
+        var steamMode = FriendReadMode.Presence;
+        var steam = new FakeFriendSource("Steam", mode =>
+        {
+            steamMode = mode;
+            return steamUp
+                ? new FriendSourceResult("Steam", "owner", FriendListState.Complete,
+                    [new FriendIdentity("Steam", FriendA, "Ana"), new FriendIdentity("Steam", FriendB, "Bruno"), new FriendIdentity("Steam", FriendC, "Carla")],
+                    [new FriendPresence("Steam", FriendA, FriendAvailability.Playing, "Counter-Strike 2", "730"),
+                     new FriendPresence("Steam", FriendB, FriendAvailability.Online),
+                     new FriendPresence("Steam", FriendC, FriendAvailability.Offline, LastOnlineUtc: DateTimeOffset.UtcNow.AddHours(-3))],
+                    mode == FriendReadMode.Full)
+                : FriendSourceResult.Failed("Steam", FriendListState.Unavailable, "down");
+        });
         var epic = new FakeFriendSource("Epic", mode => new FriendSourceResult("Epic", "epic-owner", FriendListState.Complete,
             [new FriendIdentity("Epic", EpicFriend, "Dani")],
             [new FriendPresence("Epic", EpicFriend, FriendAvailability.Playing, "Hades II", "Hades2")], mode == FriendReadMode.Full));
@@ -834,6 +869,11 @@ internal static partial class Program
         Check(service.TotalCount == 3 && service.Status("Steam")!.State == FriendListState.Unavailable
             && service.Friends.Single(friend => friend.PrimaryName == "Bruno").Availability == FriendAvailability.Unknown,
             "Si Steam falla se conserva la lista y su estado pasa a desconocido");
+
+        steamUp = true;
+        await service.RefreshAsync(lists: false);
+        Check(steamMode == FriendReadMode.Full && service.Status("Steam")!.State == FriendListState.Complete,
+            "Tras fallar, Steam vuelve a descargar la lista aunque el siguiente refresco sea de presencia");
 
         await service.SetProviderEnabledAsync("Epic", false);
         Check(service.Status("Epic")!.State == FriendListState.Disabled && ana.Providers.SequenceEqual(["Steam"]),

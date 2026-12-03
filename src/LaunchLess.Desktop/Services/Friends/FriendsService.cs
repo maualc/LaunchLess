@@ -263,7 +263,10 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
                 if (!_sources.TryGetValue(status.Provider, out var source)) { status.State = FriendListState.NotConnected; continue; }
                 if (!status.Enabled) { status.State = FriendListState.Disabled; ClearPresence(status.Provider); continue; }
                 if (!force && _retryAfter.TryGetValue(status.Provider, out var retry) && retry > now) continue;
-                var providerMode = mode == FriendReadMode.Full || !known.ContainsKey(status.Provider) ? FriendReadMode.Full : FriendReadMode.Presence;
+                // A presence-only read can succeed while Steam is still refusing the friend list.
+                var providerMode = mode == FriendReadMode.Full || !known.ContainsKey(status.Provider)
+                    || (status.Provider == FriendProviders.Steam && status.HasProblem)
+                    ? FriendReadMode.Full : FriendReadMode.Presence;
                 pending.Add((source, ReadSourceAsync(source, providerMode, known.GetValueOrDefault(status.Provider) ?? [], ct)));
             }
             if (mode == FriendReadMode.Full)
