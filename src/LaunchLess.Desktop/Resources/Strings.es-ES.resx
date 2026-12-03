@@ -6238,4 +6238,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="IdleScreenActionCancel" xml:space="preserve"><value>Cancelar</value></data>
   <data name="IdleScreenStatusInstalled" xml:space="preserve"><value>Instalado</value></data>
   <data name="IdleScreenStatusNotInstalled" xml:space="preserve"><value>No instalado</value></data>
+  <data name="QuickFilterToggleShowTooltip" xml:space="preserve"><value>Mostrar filtros rápidos</value></data>
+  <data name="QuickFilterToggleHideTooltip" xml:space="preserve"><value>Ocultar filtros rápidos</value></data>
+  <data name="ConsoleQuickViewsSectionTitle" xml:space="preserve"><value>Vistas rápidas</value></data>
 </root>

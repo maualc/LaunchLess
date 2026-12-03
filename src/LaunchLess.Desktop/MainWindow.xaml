@@ -779,7 +779,7 @@
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
               <TextBlock x:Name="LibraryHomeTitle" Grid.Column="0" Text="{loc:Loc Key=T_0e59792926415d8aba0e}" FontSize="28" FontWeight="Light" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,18,0" SizeChanged="LibraryHeader_SizeChanged" />
               <Grid Grid.Column="1" x:Name="LibrarySearchToolbar" VerticalAlignment="Center">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="1.7*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="1.7*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="0.82*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <Grid x:Name="LibrarySearchBox" Height="36" Margin="0,0,10,0">
                   <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,0,38,0" loc:SearchBoxFocus.ClearFocusOnOutsideClick="True" AutomationProperties.Name="{loc:Loc Key=T_a9d415c860d53ec00784}" ToolTip="{loc:Loc Key=T_82847d47597a6e9c85bc}" />
                   <TextBlock Text="{loc:Loc Key=T_a9d415c860d53ec00784}" Margin="13,0,38,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
@@ -790,39 +790,48 @@
                 </Grid>
                 <ComboBox Grid.Column="1" Height="36" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedFilter, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_3ce08b10bc90fd83562f}" Margin="0,0,10,0" />
                 <ComboBox Grid.Column="2" Height="36" ItemsSource="{Binding CollectionFilters}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedCollectionOption, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_759f9c3d8d29b9cbe4eb}" />
-                <Button Grid.Column="3" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" ToolTip="{loc:Loc Key=T_3e8387151d0e4cb11ed8}" AutomationProperties.Name="{loc:Loc Key=T_da735c2eb6c96354c9aa}" Width="38" Height="38" Padding="8" Margin="8,0,0,0"><Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="20" Height="20" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Stretch="Uniform" layout:LoadingRotation.IsActive="{Binding IsLoading}" /></Button>
+                <Button x:Name="DesktopQuickFiltersToggleButton" Grid.Column="3" Style="{StaticResource SecondaryButton}" Click="DesktopQuickFiltersToggle_Click" ToolTip="{loc:Loc Key=QuickFilterToggleShowTooltip}" AutomationProperties.Name="{loc:Loc Key=QuickFilterToggleShowTooltip}" Width="38" Height="38" Padding="8" Margin="8,0,0,0">
+                  <Path Data="M4,7 L10,13 L16,7" Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" RenderTransformOrigin="0.5,0.5">
+                    <Path.RenderTransform>
+                      <RotateTransform x:Name="DesktopQuickFiltersChevronRotate" Angle="0" />
+                    </Path.RenderTransform>
+                  </Path>
+                </Button>
+                <Button Grid.Column="4" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" ToolTip="{loc:Loc Key=T_3e8387151d0e4cb11ed8}" AutomationProperties.Name="{loc:Loc Key=T_da735c2eb6c96354c9aa}" Width="38" Height="38" Padding="8" Margin="8,0,0,0"><Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="20" Height="20" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Stretch="Uniform" layout:LoadingRotation.IsActive="{Binding IsLoading}" /></Button>
               </Grid>
-              <DockPanel x:Name="DesktopQuickFilterBar" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,12,0,0" LastChildFill="True">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                  <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=SurprisePickerShortGameButton}" Click="OpenSurprisePicker_Click" Padding="10,4" Height="29" Margin="0,0,6,0" FontSize="11.5" />
-                  <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=QuickFilterSaveViewButton}" Click="QuickFilterSaveCurrent_Click" Padding="10,4" Height="29" Margin="0,0,6,0" FontSize="11.5" />
-                  <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=QuickFilterManageButton}" Click="QuickFilterManage_Click" Padding="10,4" Height="29" FontSize="11.5" />
-                </StackPanel>
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="RecentGamesScroll_PreviewMouseWheel">
-                  <ItemsControl ItemsSource="{Binding QuickFilterChips}">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate>
-                        <Button Content="{Binding DisplayText}" Click="QuickFilterChip_Click" Tag="{Binding}" Padding="11,4" Height="29" Margin="0,0,6,0" FontSize="11.5">
-                          <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
-                              <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                  <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-                                  <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
-                                  <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                </DataTrigger>
-                              </Style.Triggers>
-                            </Style>
-                          </Button.Style>
-                        </Button>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </ScrollViewer>
-              </DockPanel>
+              <Border x:Name="DesktopQuickFilterDrawer" Grid.Row="2" Grid.ColumnSpan="2" ClipToBounds="True" Height="0" Opacity="0" Visibility="Collapsed">
+                <DockPanel x:Name="DesktopQuickFilterBar" Margin="0,12,0,0" LastChildFill="True">
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                    <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=SurprisePickerShortGameButton}" Click="OpenSurprisePicker_Click" Padding="10,4" Height="29" Margin="0,0,6,0" FontSize="11.5" />
+                    <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=QuickFilterSaveViewButton}" Click="QuickFilterSaveCurrent_Click" Padding="10,4" Height="29" Margin="0,0,6,0" FontSize="11.5" />
+                    <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=QuickFilterManageButton}" Click="QuickFilterManage_Click" Padding="10,4" Height="29" FontSize="11.5" />
+                  </StackPanel>
+                  <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="RecentGamesScroll_PreviewMouseWheel">
+                    <ItemsControl ItemsSource="{Binding QuickFilterChips}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Button Content="{Binding DisplayText}" Click="QuickFilterChip_Click" Tag="{Binding}" Padding="11,4" Height="29" Margin="0,0,6,0" FontSize="11.5">
+                            <Button.Style>
+                              <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </Button.Style>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </DockPanel>
+              </Border>
             </Grid>
             <ListBox x:Name="LibraryHomeItems" Grid.Row="1"
                      Visibility="{Binding IsLibraryHomeGalleryOrList, Converter={StaticResource BooleanToVisibility}}"
@@ -971,6 +980,7 @@
                         ScrollViewer.VerticalScrollBarVisibility="Auto"
                         ItemContainerStyle="{StaticResource LibraryTableListViewItem}"
                         GridViewColumnHeader.Click="LibraryTableColumnHeader_Click"
+                        PreviewMouseLeftButtonDown="LibraryTableListView_PreviewMouseLeftButtonDown"
                         SelectionChanged="LibraryTableListView_SelectionChanged"
                         MouseDoubleClick="LibraryTableListView_MouseDoubleClick"
                         KeyDown="LibraryTableListView_KeyDown"

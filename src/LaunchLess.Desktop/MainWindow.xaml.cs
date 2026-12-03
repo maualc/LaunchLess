@@ -252,9 +252,15 @@ public partial class MainWindow : Window
         InitializeFeaturedPreviewTransitions();
         PreviewKeyDown += (_, e) =>
         {
+            if (e.Key is Key.Tab or Key.Up or Key.Down or Key.Left or Key.Right)
+                _desktopKeyboardNavigationActive = true;
+            else if (e.Key is Key.System or Key.LWin or Key.RWin && !_desktopKeyboardNavigationActive)
+                ClearNonTextDesktopFocus();
             if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; return; }
             if (HandleLibraryKeyboardShortcut(e)) e.Handled = true;
         };
+        AddHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler((_, _) => _desktopKeyboardNavigationActive = false), handledEventsToo: true);
+        AddHandler(UIElement.PreviewMouseUpEvent, new MouseButtonEventHandler(MainWindow_PreviewMouseUpForFocus), handledEventsToo: true);
         InitializeLibraryPresentation();
         InitializeLibraryTable();
         Loaded += Window_Loaded;
@@ -749,8 +755,33 @@ public partial class MainWindow : Window
         if (_profileIconReady) await RefreshProfileAvatarsAsync();
     }
 
+    private bool _desktopKeyboardNavigationActive;
+
+    private void MainWindow_PreviewMouseUpForFocus(object sender, MouseButtonEventArgs e)
+    {
+        if (FindAncestor<System.Windows.Controls.Primitives.ButtonBase>(e.OriginalSource as DependencyObject) is null)
+            return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+        {
+            if (!_desktopKeyboardNavigationActive && Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase)
+                ClearNonTextDesktopFocus();
+        }));
+    }
+
+    private void ClearNonTextDesktopFocus()
+    {
+        if (Keyboard.FocusedElement is not DependencyObject focused) return;
+        if (focused is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox) return;
+        if (FocusManager.GetFocusScope(focused) is { } scope && ReferenceEquals(FocusManager.GetFocusedElement(scope), focused))
+            FocusManager.SetFocusedElement(scope, null);
+        if (ReferenceEquals(FocusManager.GetFocusedElement(this), focused))
+            FocusManager.SetFocusedElement(this, null);
+        Keyboard.ClearFocus();
+    }
+
     private void Window_Deactivated(object? sender, EventArgs e)
     {
+        ClearNonTextDesktopFocus();
         UpdateOfferCarouselTimer();
         var storefrontPopupIsActive = Application.Current.Windows.OfType<Window>()
             .Any(window => window != this && window.Owner == this && window.IsVisible && window.IsActive);

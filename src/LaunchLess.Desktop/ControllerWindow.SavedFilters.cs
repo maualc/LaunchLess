@@ -98,8 +98,57 @@ public sealed partial class ControllerWindow
         var nextIdx = (currentIdx + (delta >= 0 ? 1 : total - 1)) % total;
         var nextPreset = nextIdx == 0 ? null : pinned[nextIdx - 1];
         ApplyConsolePresetInMemory(nextPreset);
+        _notice.Text = nextPreset?.Name ?? LocalizationService.Translate("Todos");
         PlayConsoleSound(UiSound.Navigate);
         return true;
+    }
+
+    private void AddConsoleQuickPresetsToFilterPopup(StackPanel panel, ref Button? selectedOption)
+    {
+        if (!_consolePresetsLoaded) _ = EnsureConsolePresetsLoadedAsync();
+        var pinnedPresets = GetConsolePinnedPresets();
+        var hltbMap = _vm.HltbIndex?.CachedEstimateCount > 0 ? _vm.HltbIndex.BuildMainMinutesMap() : null;
+        var eval = LibraryFilterEngine.EvaluateAll(
+            _games,
+            pinnedPresets,
+            activePreset: null,
+            collectionMembershipsById: _consoleCollectionsById,
+            controllerPreferences: _consoleControllerPreferences,
+            includePartialControllerSupport: _partial,
+            isConsole: true,
+            consoleCompatibleOnly: _libraryCompatibleOnly,
+            hltbMainMinutesByGame: hltbMap);
+
+        var header = Text(LocalizationService.TranslateKey("ConsoleQuickViewsSectionTitle"), 20);
+        header.Margin = new Thickness(4, 14, 0, 8);
+        header.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        panel.Children.Add(header);
+
+        void AddPresetRow(string tag, string label, int count, LibraryFilterPreset? preset, bool isActive, ref Button? selected)
+        {
+            var text = $"{label} ({count})" + (isActive ? "  ✓" : "");
+            var option = Button(text, () =>
+            {
+                Dismiss();
+                ApplyConsolePresetInMemory(preset);
+            }, translate: false);
+            LaunchLess.Desktop.Presentation.ConsoleComponents.StyleActionRow(option, UsesModernConsolePresentation);
+            option.MinHeight = 56;
+            option.Margin = new Thickness(0, 0, 0, 6);
+            option.Tag = tag;
+            System.Windows.Automation.AutomationProperties.SetName(option, $"{label} ({count})");
+            if (isActive && _activeConsolePreset is not null) selected = option;
+            panel.Children.Add(option);
+        }
+
+        AddPresetRow("library-quick-preset:all", LocalizationService.Translate("Todos"), eval.AllVisibleCount, null, _activeConsolePreset is null, ref selectedOption);
+        foreach (var preset in pinnedPresets)
+        {
+            var captured = preset;
+            var isActive = _activeConsolePreset is not null
+                && string.Equals(_activeConsolePreset.Id, preset.Id, StringComparison.OrdinalIgnoreCase);
+            AddPresetRow("library-quick-preset:" + preset.Id, preset.Name, eval.CountsByPresetId.GetValueOrDefault(preset.Id), captured, isActive, ref selectedOption);
+        }
     }
 
     internal void ApplyConsolePresetInMemory(LibraryFilterPreset? preset)
@@ -144,101 +193,5 @@ public sealed partial class ControllerWindow
         return list.OrderByDescending(game => game.PlaytimeSeconds)
             .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-    }
-
-    private FrameworkElement RenderConsolePresetChipBar()
-    {
-        if (!_consolePresetsLoaded) _ = EnsureConsolePresetsLoadedAsync();
-
-        var pinned = GetConsolePinnedPresets();
-        var hltbMap = _vm.HltbIndex?.CachedEstimateCount > 0 ? _vm.HltbIndex.BuildMainMinutesMap() : null;
-        var eval = LibraryFilterEngine.EvaluateAll(
-            _games,
-            pinned,
-            activePreset: null,
-            collectionMembershipsById: _consoleCollectionsById,
-            controllerPreferences: _consoleControllerPreferences,
-            includePartialControllerSupport: _partial,
-            isConsole: true,
-            consoleCompatibleOnly: _libraryCompatibleOnly,
-            hltbMainMinutesByGame: hltbMap);
-
-        var bar = new DockPanel { Margin = new Thickness(0, 6, 0, 8), LastChildFill = true };
-        var ltHint = CreateConsoleChipHint("LT");
-        DockPanel.SetDock(ltHint, Dock.Left);
-        bar.Children.Add(ltHint);
-
-        var rtHint = CreateConsoleChipHint("RT");
-        DockPanel.SetDock(rtHint, Dock.Right);
-        bar.Children.Add(rtHint);
-
-        var strip = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        strip.Children.Add(CreateConsolePresetChip(
-            LocalizationService.Translate("Todos"),
-            eval.AllVisibleCount,
-            isActive: _activeConsolePreset is null,
-            onClick: () => ApplyConsolePresetInMemory(null)));
-
-        foreach (var preset in pinned)
-        {
-            var captured = preset;
-            var isActive = _activeConsolePreset is not null && string.Equals(_activeConsolePreset.Id, preset.Id, StringComparison.OrdinalIgnoreCase);
-            strip.Children.Add(CreateConsolePresetChip(
-                preset.Name,
-                eval.CountsByPresetId.GetValueOrDefault(preset.Id),
-                isActive,
-                onClick: () => ApplyConsolePresetInMemory(captured)));
-        }
-
-        var scroll = new ScrollViewer
-        {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = strip
-        };
-        bar.Children.Add(scroll);
-        return bar;
-    }
-
-    private Button CreateConsolePresetChip(string label, int count, bool isActive, Action onClick)
-    {
-        var btn = RawButton($"{label} ({count})", onClick);
-        btn.FontSize = 14;
-        btn.Padding = new Thickness(12, 5, 12, 5);
-        btn.Margin = new Thickness(0, 0, 8, 0);
-        btn.MinHeight = 32;
-        btn.Focusable = false;
-        btn.IsTabStop = false;
-        if (isActive)
-        {
-            btn.SetResourceReference(BackgroundProperty, "AccentBrush");
-            btn.SetResourceReference(ForegroundProperty, "AccentTextBrush");
-            btn.SetResourceReference(BorderBrushProperty, "AccentBrush");
-        }
-        else
-        {
-            btn.SetResourceReference(BackgroundProperty, "SurfaceBrush");
-            btn.SetResourceReference(ForegroundProperty, "TextBrush");
-            btn.SetResourceReference(BorderBrushProperty, "LineBrush");
-        }
-        return btn;
-    }
-
-    private Border CreateConsoleChipHint(string label)
-    {
-        var border = new Border
-        {
-            CornerRadius = new CornerRadius(4),
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(6, 2, 6, 2),
-            Margin = new Thickness(0, 0, 8, 0),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        border.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-        border.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        var text = new TextBlock { Text = label, FontSize = 11, FontWeight = FontWeights.SemiBold };
-        text.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        border.Child = text;
-        return border;
     }
 }

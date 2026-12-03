@@ -140,14 +140,10 @@ public sealed partial class ControllerWindow
             var title = Text(_screen, 36);
             Grid.SetRow(title, 0);
             libraryLayout.Children.Add(title);
-            libraryLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var presetStrip = RenderConsolePresetChipBar();
-            Grid.SetRow(presetStrip, libraryLayout.RowDefinitions.Count - 1);
-            libraryLayout.Children.Add(presetStrip);
-            if (_filter.Id != "current" && _activeConsolePreset is null)
+            if (_activeConsolePreset is not null || _filter.Id != "current")
             {
                 libraryLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var filterTitle = Text(_filter.Name, 20);
+                var filterTitle = Text(_activeConsolePreset?.Name ?? _filter.Name, 20);
                 filterTitle.TextWrapping = TextWrapping.NoWrap;
                 filterTitle.TextTrimming = TextTrimming.CharacterEllipsis;
                 Grid.SetRow(filterTitle, libraryLayout.RowDefinitions.Count - 1);

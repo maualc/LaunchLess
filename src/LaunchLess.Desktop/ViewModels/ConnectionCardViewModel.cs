@@ -178,7 +178,14 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
         var parts = new List<string>(3);
         if (snapshot.InstalledCount > 0)
             parts.Add(LocalizationService.FormatKey("ConnectionInventoryInstalledCount", snapshot.InstalledCount));
-        if (snapshot.AccountLibraryCount > 0)
+        var showZeroAccountCount = _accountLibraryAvailable
+            && (IsConnected || NeedsReconnect || HasImportedLibrary
+                || snapshot.HealthState is ConnectionHealthState.Connected
+                    or ConnectionHealthState.ReconnectRequired
+                    or ConnectionHealthState.Offline
+                    or ConnectionHealthState.Partial
+                    or ConnectionHealthState.RecoverableError);
+        if (snapshot.AccountLibraryCount > 0 || showZeroAccountCount)
             parts.Add(LocalizationService.FormatKey("ConnectionInventoryAccountCount", snapshot.AccountLibraryCount));
         if (snapshot.RetiredCount > 0)
             parts.Add(LocalizationService.FormatKey("ConnectionInventoryRetiredCount", snapshot.RetiredCount));

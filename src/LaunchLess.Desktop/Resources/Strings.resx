@@ -6238,4 +6238,7 @@ Do you want to open the official {1} download page?</value></data>
   <data name="IdleScreenActionCancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="IdleScreenStatusInstalled" xml:space="preserve"><value>Installed</value></data>
   <data name="IdleScreenStatusNotInstalled" xml:space="preserve"><value>Not installed</value></data>
+  <data name="QuickFilterToggleShowTooltip" xml:space="preserve"><value>Show quick filters</value></data>
+  <data name="QuickFilterToggleHideTooltip" xml:space="preserve"><value>Hide quick filters</value></data>
+  <data name="ConsoleQuickViewsSectionTitle" xml:space="preserve"><value>Quick views</value></data>
 </root>

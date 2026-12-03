@@ -555,7 +555,7 @@
             <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
               <WrapPanel VerticalAlignment="Center">
                 <TextBlock Text="{Binding Name}" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <Border CornerRadius="10" Padding="8,2" VerticalAlignment="Center" BorderThickness="1">
+                <Border CornerRadius="10" Padding="9,3,9,2" Margin="0,2,0,0" VerticalAlignment="Center" BorderThickness="1">
                   <Border.Style>
                     <Style TargetType="Border">
                       <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />

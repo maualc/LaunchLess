@@ -44,6 +44,137 @@ public partial class MainWindow
         RebuildLibraryTableColumns();
 
         _ = LoadSavedLibraryTableColumnsAsync();
+        _ = LoadQuickFiltersDrawerStateAsync();
+    }
+
+    private const string QuickFiltersExpandedPreferenceKey = "desktop.library.quickFiltersExpanded";
+    private bool _quickFiltersExpanded;
+
+    private async Task LoadQuickFiltersDrawerStateAsync()
+    {
+        try
+        {
+            var raw = await _store.GetPreferenceAsync(QuickFiltersExpandedPreferenceKey, _exitCancellation.Token);
+            if (_exitCancellation.IsCancellationRequested) return;
+            var expanded = string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase);
+            await Dispatcher.InvokeAsync(() => SetQuickFiltersDrawerExpanded(expanded, animate: false));
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception ex) { AppDiagnosticsLog.Warning("MainWindow", "Could not load quick filters drawer state", ex); }
+    }
+
+    private void DesktopQuickFiltersToggle_Click(object sender, RoutedEventArgs e)
+    {
+        var next = !_quickFiltersExpanded;
+        SetQuickFiltersDrawerExpanded(next, animate: true);
+        _ = _store.SetPreferenceAsync(QuickFiltersExpandedPreferenceKey, next ? "true" : "false");
+    }
+
+    private void SetQuickFiltersDrawerExpanded(bool expand, bool animate)
+    {
+        _quickFiltersExpanded = expand;
+        if (DesktopQuickFilterDrawer is null || DesktopQuickFilterBar is null) return;
+
+        var useAnimation = animate && SystemParameters.ClientAreaAnimation;
+        DesktopQuickFilterDrawer.BeginAnimation(HeightProperty, null);
+        DesktopQuickFilterDrawer.BeginAnimation(OpacityProperty, null);
+
+        var targetAngle = expand ? 180d : 0d;
+        if (DesktopQuickFiltersChevronRotate is not null)
+        {
+            DesktopQuickFiltersChevronRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            if (useAnimation)
+            {
+                DesktopQuickFiltersChevronRotate.BeginAnimation(RotateTransform.AngleProperty,
+                    new System.Windows.Media.Animation.DoubleAnimation(targetAngle, TimeSpan.FromMilliseconds(200))
+                    {
+                        EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
+                    });
+            }
+            else
+            {
+                DesktopQuickFiltersChevronRotate.Angle = targetAngle;
+            }
+        }
+
+        if (DesktopQuickFiltersToggleButton is not null)
+        {
+            DesktopQuickFiltersToggleButton.ToolTip = LocalizationService.TranslateKey(
+                expand ? "QuickFilterToggleHideTooltip" : "QuickFilterToggleShowTooltip");
+        }
+
+        if (expand)
+        {
+            DesktopQuickFilterDrawer.Visibility = Visibility.Visible;
+            DesktopQuickFilterDrawer.Height = double.NaN;
+            var availableWidth = LibraryHeader.ActualWidth > 0 ? LibraryHeader.ActualWidth : Math.Max(400, ActualWidth - 56);
+            DesktopQuickFilterBar.Measure(new Size(availableWidth, double.PositiveInfinity));
+            var targetHeight = Math.Max(42, DesktopQuickFilterBar.DesiredSize.Height + DesktopQuickFilterBar.Margin.Top + DesktopQuickFilterBar.Margin.Bottom);
+
+            if (!useAnimation)
+            {
+                DesktopQuickFilterDrawer.Height = double.NaN;
+                DesktopQuickFilterDrawer.Opacity = 1;
+                return;
+            }
+
+            var startHeight = DesktopQuickFilterDrawer.ActualHeight > 0 ? DesktopQuickFilterDrawer.ActualHeight : 0;
+            DesktopQuickFilterDrawer.Height = startHeight;
+            var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+            var heightAnim = new System.Windows.Media.Animation.DoubleAnimation(startHeight, targetHeight, TimeSpan.FromMilliseconds(210))
+            {
+                EasingFunction = ease,
+                FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop
+            };
+            heightAnim.Completed += (_, _) =>
+            {
+                if (_quickFiltersExpanded)
+                {
+                    DesktopQuickFilterDrawer.BeginAnimation(HeightProperty, null);
+                    DesktopQuickFilterDrawer.Height = double.NaN;
+                }
+            };
+            var opacityAnim = new System.Windows.Media.Animation.DoubleAnimation(DesktopQuickFilterDrawer.Opacity, 1, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = ease
+            };
+            DesktopQuickFilterDrawer.BeginAnimation(HeightProperty, heightAnim);
+            DesktopQuickFilterDrawer.BeginAnimation(OpacityProperty, opacityAnim);
+        }
+        else
+        {
+            if (!useAnimation)
+            {
+                DesktopQuickFilterDrawer.Height = 0;
+                DesktopQuickFilterDrawer.Opacity = 0;
+                DesktopQuickFilterDrawer.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            var startHeight = DesktopQuickFilterDrawer.ActualHeight > 0 ? DesktopQuickFilterDrawer.ActualHeight : 42;
+            DesktopQuickFilterDrawer.Height = startHeight;
+            var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+            var heightAnim = new System.Windows.Media.Animation.DoubleAnimation(startHeight, 0, TimeSpan.FromMilliseconds(190))
+            {
+                EasingFunction = ease,
+                FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop
+            };
+            heightAnim.Completed += (_, _) =>
+            {
+                if (!_quickFiltersExpanded)
+                {
+                    DesktopQuickFilterDrawer.BeginAnimation(HeightProperty, null);
+                    DesktopQuickFilterDrawer.Height = 0;
+                    DesktopQuickFilterDrawer.Visibility = Visibility.Collapsed;
+                }
+            };
+            var opacityAnim = new System.Windows.Media.Animation.DoubleAnimation(DesktopQuickFilterDrawer.Opacity, 0, TimeSpan.FromMilliseconds(150))
+            {
+                EasingFunction = ease
+            };
+            DesktopQuickFilterDrawer.BeginAnimation(HeightProperty, heightAnim);
+            DesktopQuickFilterDrawer.BeginAnimation(OpacityProperty, opacityAnim);
+        }
     }
 
     private void DisposeLibraryTable()
@@ -106,21 +237,23 @@ public partial class MainWindow
                 return;
             }
 
-            // Avoid mutating SelectedItems unnecessarily when already aligned.
-            if (LibraryTableListView.SelectedItems.Count == selectedIds.Count)
+            var currentSelected = new HashSet<long>();
+            var toRemove = new List<object>();
+            foreach (var obj in LibraryTableListView.SelectedItems)
             {
-                var allMatch = true;
-                foreach (var obj in LibraryTableListView.SelectedItems)
-                {
-                    if (obj is not Game g || !selectedIds.Contains(g.Id)) { allMatch = false; break; }
-                }
-                if (allMatch) return;
+                if (obj is Game g && selectedIds.Contains(g.Id))
+                    currentSelected.Add(g.Id);
+                else
+                    toRemove.Add(obj);
             }
+            if (toRemove.Count == 0 && currentSelected.Count == selectedIds.Count)
+                return;
 
-            LibraryTableListView.UnselectAll();
+            foreach (var obj in toRemove)
+                LibraryTableListView.SelectedItems.Remove(obj);
             foreach (var game in _viewModel.Games)
             {
-                if (selectedIds.Contains(game.Id))
+                if (selectedIds.Contains(game.Id) && !currentSelected.Contains(game.Id))
                     LibraryTableListView.SelectedItems.Add(game);
             }
         }
@@ -249,17 +382,27 @@ public partial class MainWindow
 
         if (columnId == "checkbox")
         {
+            var hitArea = new FrameworkElementFactory(typeof(Border));
+            hitArea.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            hitArea.SetValue(FrameworkElement.TagProperty, "library-table-checkbox-cell");
+            hitArea.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Stretch);
+            hitArea.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
+            hitArea.SetValue(FrameworkElement.MinHeightProperty, 38d);
+            hitArea.SetValue(FrameworkElement.CursorProperty, Cursors.Hand);
+
             var cb = new FrameworkElementFactory(typeof(CheckBox));
             cb.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             cb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             cb.SetValue(UIElement.FocusableProperty, false);
+            cb.SetValue(UIElement.IsHitTestVisibleProperty, false);
             var mb = new MultiBinding { Converter = (IMultiValueConverter)FindResource("GameMultiSelected"), Mode = BindingMode.OneWay };
             mb.Bindings.Add(new Binding(nameof(Game.Id)));
             mb.Bindings.Add(new Binding("DataContext.LibrarySelection") { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Window), 1) });
             mb.Bindings.Add(new Binding("DataContext.LibrarySelection.Version") { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Window), 1) });
             cb.SetBinding(ToggleButton.IsCheckedProperty, mb);
-            cb.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(LibraryTableCheckbox_PreviewMouseLeftButtonDown));
-            template.VisualTree = cb;
+
+            hitArea.AppendChild(cb);
+            template.VisualTree = hitArea;
             return template;
         }
 
@@ -327,14 +470,56 @@ public partial class MainWindow
         return template;
     }
 
-    private void LibraryTableCheckbox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void LibraryTableListView_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: Game game }) return;
-        e.Handled = true;
-        if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+        var source = e.OriginalSource as DependencyObject;
+        if (FindAncestor<GridViewColumnHeader>(source) is not null) return;
+        if (FindAncestor<ScrollBar>(source) is not null) return;
+
+        var row = FindAncestor<ListViewItem>(source);
+        if (row?.DataContext is not Game game) return;
+
+        var clickedCheckboxCell = IsInsideTaggedElement(source, "library-table-checkbox-cell")
+            || FindAncestor<CheckBox>(source) is not null;
+
+        if (e.ClickCount >= 2 && !clickedCheckboxCell && !_viewModel.LibrarySelection.IsSelectionModeActive)
+        {
+            _viewModel.SelectLibraryGameCommand.Execute(game);
+            e.Handled = true;
+            return;
+        }
+
+        var modifiers = Keyboard.Modifiers;
+        if ((modifiers & ModifierKeys.Shift) != 0)
+        {
             _viewModel.LibrarySelection.ExtendRange(game.Id, _viewModel.Games);
-        else
+            e.Handled = true;
+            return;
+        }
+
+        if (clickedCheckboxCell
+            || (modifiers & ModifierKeys.Control) != 0
+            || _viewModel.LibrarySelection.IsSelectionModeActive)
+        {
             _viewModel.LibrarySelection.Toggle(game.Id);
+            e.Handled = true;
+            return;
+        }
+
+        // Plain row click outside selection mode: update single selection cleanly without fighting ListView.
+        _viewModel.LibrarySelection.SelectSingle(game.Id);
+        e.Handled = true;
+    }
+
+    private static bool IsInsideTaggedElement(DependencyObject? current, string tag)
+    {
+        while (current is not null)
+        {
+            if (current is FrameworkElement fe && Equals(fe.Tag, tag))
+                return true;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return false;
     }
 
     private void LibraryTableColumnHeader_Click(object sender, RoutedEventArgs e)
@@ -370,7 +555,8 @@ public partial class MainWindow
             {
                 Header = LocalizationService.TranslateKey(spec.HeaderKey),
                 IsCheckable = true,
-                IsChecked = layout.IsVisible
+                IsChecked = layout.IsVisible,
+                StaysOpenOnClick = true
             };
             item.Click += (_, _) =>
             {

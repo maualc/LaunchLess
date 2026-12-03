@@ -123,6 +123,7 @@ public sealed partial class ControllerWindow
 
         AddOption("all", "Todos los juegos", compatibleOnly: false);
         AddOption("compatible", "Compatible con mando", compatibleOnly: true);
+        AddConsoleQuickPresetsToFilterPopup(panel, ref selectedOption);
         var savedFiltersOption = Button(LocalizationService.TranslateKey("ConsoleOpenSavedFiltersButton"), () => { Dismiss(); Filters(); }, translate: false);
         LaunchLess.Desktop.Presentation.ConsoleComponents.StyleActionRow(savedFiltersOption, UsesModernConsolePresentation);
         savedFiltersOption.MinHeight = 64;
