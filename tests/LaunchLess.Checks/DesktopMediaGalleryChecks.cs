@@ -114,6 +114,17 @@ internal static partial class Program
                 "La barra de progreso de logros aparece debajo de la fila de iconos y Ver todos");
             Check(!VisualDescendants<Expander>(content).Any(exp => exp.Name == "DesktopGameAllAchievementsExpander"),
                 "See all replaces the inline achievements expander");
+            var achievementsTitle = VisualDescendants<TextBlock>(content).Single(tb => tb.Name == "DesktopGameAchievementsTitle");
+            var achievementsCount = VisualDescendants<TextBlock>(content).Single(tb => tb.Name == "DesktopGameAchievementsCount");
+            var achievementsEmptyStatus = VisualDescendants<TextBlock>(content).Single(tb => tb.Name == "DesktopGameAchievementsEmptyStatus");
+            Check(!vm.HasSelectedAchievements
+                && achievementsTitle.Visibility == Visibility.Visible
+                && achievementsCount.Visibility == Visibility.Collapsed
+                && achievementsEmptyStatus.Visibility == Visibility.Visible
+                && achievementsEmptyStatus.TextWrapping == TextWrapping.Wrap
+                && achievementsEmptyStatus.TranslatePoint(new Point(0, 0), achievementsStack).Y
+                    > achievementsTitle.TranslatePoint(new Point(0, 0), achievementsStack).Y,
+                "Cuando un juego no devuelve logros, el título de logros queda arriba y el aviso aparece debajo sin recortarlo");
             var achievement = new LaunchLess.Desktop.Models.GameAchievement("test-achievement", "Achievement fixture", "", null,
                 true, null, false, RarityPercent: 19.5);
             vm.VisibleAchievements.Add(achievement);

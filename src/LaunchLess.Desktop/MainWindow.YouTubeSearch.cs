@@ -77,9 +77,7 @@ public partial class MainWindow
             var key = await YouTubeKeys.GetAsync(_exitCancellation.Token);
             if (key is null)
             {
-                if (DialogService.Show(this, LocalizationService.TranslateKey("YouTubeKeyMissingPrompt"),
-                        LocalizationService.TranslateKey("YouTubeSearchTitle"), AppDialogButtons.YesNo, AppDialogKind.Question) == AppDialogResult.Yes)
-                    OpenMediaSettings();
+                await _viewModel.YouTubeTrailers.SearchInBrowserAsync(game, selectionVersion, _exitCancellation.Token);
                 return;
             }
             var results = await new YouTubeTrailerSearch(_store, _viewModel.MediaPolicy).SearchAsync(game.Title, key, _exitCancellation.Token);

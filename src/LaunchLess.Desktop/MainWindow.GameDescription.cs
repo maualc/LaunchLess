@@ -220,7 +220,7 @@ public partial class MainWindow
         }
         var metadata = _viewModel.SelectedGameMetadata;
         if (metadata.GameId == game.Id && metadata.Fields.TryGetValue(GameMetadataField.Description, out var field)
-            && (field.IsManualOverride || field.Source is MetadataFieldSource.Manual or MetadataFieldSource.Igdb))
+            && (field.IsManualOverride || field.Source is MetadataFieldSource.Manual or MetadataFieldSource.Igdb or MetadataFieldSource.Itch or MetadataFieldSource.Xbox))
         {
             ClearDesktopDescription();
             return;

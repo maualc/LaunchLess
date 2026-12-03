@@ -1,4 +1,6 @@
+using System.Windows;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace LaunchLess.Desktop.Presentation;
 
@@ -89,5 +91,43 @@ internal static class PreparedImageCache
             }, cancellationToken).ConfigureAwait(false);
         }
         finally { Decoders.Release(); }
+    }
+
+    internal static async Task PreloadBatchAsync(IEnumerable<(string? Path, int Width)> items, CancellationToken cancellationToken)
+    {
+        foreach (var (path, width) in items)
+        {
+            if (cancellationToken.IsCancellationRequested) return;
+            await PreloadAsync(path, width, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    internal static async Task RequestAsync(
+        FrameworkElement container,
+        string? path,
+        int width,
+        Action<BitmapImage?> deliver,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(path) || Uri.TryCreate(path, UriKind.Absolute, out var uri) && !uri.IsFile)
+        {
+            deliver(null);
+            return;
+        }
+        var expectedContext = container.DataContext;
+        if (Get(path, width) is { } hit)
+        {
+            deliver(hit);
+            return;
+        }
+        await PreloadAsync(path, width, cancellationToken).ConfigureAwait(false);
+        if (cancellationToken.IsCancellationRequested) return;
+        var decoded = Get(path, width);
+        if (decoded is null) return;
+        await container.Dispatcher.InvokeAsync(() =>
+        {
+            if (cancellationToken.IsCancellationRequested || !ReferenceEquals(container.DataContext, expectedContext)) return;
+            deliver(decoded);
+        }, DispatcherPriority.Background, cancellationToken);
     }
 }

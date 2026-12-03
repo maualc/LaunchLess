@@ -12,13 +12,14 @@ using System.Windows.Media;
 
 namespace LaunchLess.Desktop;
 
-public sealed class GameSaveManagerWindow : Window
+public sealed partial class GameSaveManagerWindow : Window
 {
     private sealed record SnapshotRow(GameSaveSnapshotInfo Snapshot, string Label);
 
     private readonly LibraryStore _store;
     private readonly GameSaveSnapshotService _snapshots;
     private readonly LudusaviToolService _ludusavi;
+    private readonly Services.SaveGames.Cloud.CloudSaveSyncCoordinator? _cloudSync;
     private readonly Game _game;
     private readonly Func<bool> _isGameActive;
     private readonly ListBox _targets = new() { MinHeight = 100, MaxHeight = 170 };
@@ -44,12 +45,14 @@ public sealed class GameSaveManagerWindow : Window
     private readonly CancellationTokenSource _operationCancellation = new();
 
     public GameSaveManagerWindow(Window owner, LibraryStore store, GameSaveSnapshotService snapshots,
-        LudusaviToolService ludusavi, Game game, Func<bool> isGameActive)
+        LudusaviToolService ludusavi, Game game, Func<bool> isGameActive,
+        Services.SaveGames.Cloud.CloudSaveSyncCoordinator? cloudSync = null)
     {
         Owner = owner;
         _store = store;
         _snapshots = snapshots;
         _ludusavi = ludusavi;
+        _cloudSync = cloudSync;
         _game = game;
         _isGameActive = isGameActive;
         _ludusaviGameName.Text = game.Title;
@@ -80,9 +83,9 @@ public sealed class GameSaveManagerWindow : Window
         _snapshots.AutomaticBackupStatusChanged += AutomaticBackupStatusChanged;
         Closed += (_, _) =>
         {
+            _isClosed = true;
             _snapshots.AutomaticBackupStatusChanged -= AutomaticBackupStatusChanged;
-            _operationCancellation.Cancel();
-            _operationCancellation.Dispose();
+            try { _operationCancellation.Cancel(); } catch (ObjectDisposedException) { }
         };
         Content = BuildContent();
         DialogWindowAppearance.UseTitleBar(this);
@@ -158,6 +161,7 @@ public sealed class GameSaveManagerWindow : Window
         policy.SetResourceReference(BackgroundProperty, "SurfaceBrush");
         policy.Child = BuildBackupPolicy();
         folderPanel.Children.Add(policy);
+        folderPanel.Children.Add(BuildCloudSyncPanel());
         folderPanel.Children.Add(BuildLudusaviPanel());
         var folderScroll = new ScrollViewer
         {
@@ -300,6 +304,11 @@ public sealed class GameSaveManagerWindow : Window
         return button;
     }
 
+    private bool _isClosed;
+
+    private CancellationToken GetOperationToken() =>
+        _isClosed ? new CancellationToken(canceled: true) : _operationCancellation.Token;
+
     private async Task RunActionAsync(Func<Task> action)
     {
         try
@@ -307,13 +316,17 @@ public sealed class GameSaveManagerWindow : Window
             SetBusy(true);
             await action();
         }
+        catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException && _isClosed) { }
         catch (OperationCanceledException) { }
         catch (Exception error)
         {
-            DialogService.Show(this, LocalizationService.Translate(error.Message),
-                Title, AppDialogButtons.OK, AppDialogKind.Warning);
+            if (!_isClosed && IsVisible)
+            {
+                DialogService.Show(this, LocalizationService.Translate(error.Message),
+                    Title, AppDialogButtons.OK, AppDialogKind.Warning);
+            }
         }
-        finally { if (IsVisible) SetBusy(false); }
+        finally { if (!_isClosed && IsVisible) SetBusy(false); }
     }
 
     private async Task ReloadAsync()
@@ -339,6 +352,7 @@ public sealed class GameSaveManagerWindow : Window
             _ludusaviStatus.Text = _ludusavi.IsInstalled
                 ? LocalizationService.FormatKey("GameSaveLudusaviInstalled", LudusaviToolService.PinnedVersion)
                 : LocalizationService.TranslateKey("GameSaveLudusaviNotInstalled");
+            await ReloadCloudSyncAsync();
             UpdateActionAvailability();
         }
         catch (Exception error)

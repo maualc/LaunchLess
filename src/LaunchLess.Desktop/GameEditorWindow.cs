@@ -11,13 +11,14 @@ using System.Windows.Media.Imaging;
 
 namespace LaunchLess.Desktop;
 
-public sealed class GameEditorWindow : Window
+public sealed partial class GameEditorWindow : Window
 {
     private readonly LibraryStore _store;
     private readonly Game _game;
     private readonly GameMetadataService _metadata;
     private readonly LibraryOperationGate _gate;
     private readonly MediaWorkQueue? _mediaJobs;
+    private readonly Services.Emulation.RetroAchievementsHashIndexService? _raHashIndex;
     private readonly TextBox _title = Input(), _platform = Input(), _tags = Input(), _newCollection = Input();
     private readonly CheckBox _favorite = new() { Content = LocalizationService.Translate("Favorito") }, _hidden = new() { Content = LocalizationService.Translate("Oculto") };
     private readonly ComboBox _completionStatus = new() { Width = 240, HorizontalAlignment = HorizontalAlignment.Left, DisplayMemberPath = "Label", SelectedValuePath = "Id" };
@@ -26,7 +27,7 @@ public sealed class GameEditorWindow : Window
     private readonly Dictionary<GameMetadataField, TextBox> _fields = [];
     private readonly Dictionary<GameMetadataField, string> _originalFields = [];
     private readonly Dictionary<MetadataImageRole, MetadataImageEdit> _images = [];
-    private readonly StackPanel _metadataPanel = new(), _organization = new();
+    private readonly StackPanel _metadataPanel = new(), _organization = new(), _launchToolsPanel = new();
     private Image? _backgroundPreviewImage;
     private Border? _backgroundPreviewScrim;
     private Slider? _backgroundFocusX;
@@ -40,9 +41,10 @@ public sealed class GameEditorWindow : Window
     private readonly CancellationTokenSource _windowCancellation = new();
     public bool OrganizeCopiesRequested { get; private set; }
 
-    public GameEditorWindow(LibraryStore store, Game game, GameMetadataService metadata, LibraryOperationGate gate, MediaWorkQueue? mediaJobs = null)
+    public GameEditorWindow(LibraryStore store, Game game, GameMetadataService metadata, LibraryOperationGate gate,
+        MediaWorkQueue? mediaJobs = null, Services.Emulation.RetroAchievementsHashIndexService? raHashIndex = null)
     {
-        _store = store; _game = game; _metadata = metadata; _gate = gate; _mediaJobs = mediaJobs;
+        _store = store; _game = game; _metadata = metadata; _gate = gate; _mediaJobs = mediaJobs; _raHashIndex = raHashIndex;
         Title = LocalizationService.Translate("Editar · ") + game.Title; Width = 780; Height = 760; MinWidth = 590; MinHeight = 480;
         ResizeMode = ResizeMode.CanResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -73,7 +75,7 @@ public sealed class GameEditorWindow : Window
             _routes.Add((copy, path, args, directory, rom));
         }
         if (_routes.Count == 0) general.Children.Add(Label("Las rutas y las identidades de tienda se gestionan desde su cliente."));
-        tabs.Items.Add(Tab("Información y rutas", general)); tabs.Items.Add(Tab("Metadatos e imágenes", _metadataPanel)); tabs.Items.Add(Tab("Organización y copias", _organization));
+        tabs.Items.Add(Tab("Información y rutas", general)); tabs.Items.Add(Tab("Metadatos e imágenes", _metadataPanel)); tabs.Items.Add(Tab("Organización y copias", _organization)); tabs.Items.Add(Tab(LocalizationService.TranslateKey("LaunchToolsTabTitle"), _launchToolsPanel));
         _favorite.IsChecked = game.IsFavorite; _hidden.IsChecked = game.IsHidden;
         _completionStatus.ItemsSource = GameCompletionStatus.AllIds
             .Select(id => new LocalizedOption(id, GameCompletionStatus.TranslateLabel(id))).ToArray();
@@ -96,6 +98,51 @@ public sealed class GameEditorWindow : Window
                 foreach (var copy in game.Copies) _organization.Children.Add(Label(copy.DisplayLabel + " · " + copy.LaunchDescription));
                 _organization.Children.Add(ActionButton("Guardar y organizar copias…", () => SaveAsync(true)));
                 await LoadMetadataAsync();
+                await LoadLaunchToolsAsync();
+                foreach (var emuCopy in game.Copies.Where(c => c.Store == "Emulador"))
+                {
+                    var romMeta = await _store.GetRomCopyMetadataAsync(emuCopy.Id, _windowCancellation.Token);
+                    var raTarget = await _store.GetRetroAchievementsTargetForCopyAsync(emuCopy.Id, _windowCancellation.Token);
+                    var raBox = new StackPanel { Margin = new Thickness(0, 8, 0, 8) };
+                    var raSummary = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+                    void UpdateRaSummary(Models.Emulation.RomCopyMetadata? meta, Models.Achievements.AchievementTarget? target)
+                    {
+                        var sysText = Services.Emulation.EmulationSystemCatalog.FindByKey(meta?.SystemKey)?.DisplayName ?? _game.Platform;
+                        var hashText = string.IsNullOrWhiteSpace(meta?.RomHash)
+                            ? LocalizationService.Translate("Sin hash rcheevos calculado")
+                            : $"{meta.RomHash} ({meta.RomHashAlgorithm})";
+                        var linkText = target is not null
+                            ? LocalizationService.Format("RetroAchievements: {0} (ID {1} · {2})", target.Title ?? target.ExternalTitleId, target.ExternalTitleId, meta?.RaMatchState ?? "Vinculado")
+                            : LocalizationService.Translate("RetroAchievements: Sin vinculación activa");
+                        raSummary.Text = $"{sysText} · {linkText}\nHash: {hashText}";
+                    }
+                    UpdateRaSummary(romMeta, raTarget);
+                    raBox.Children.Add(raSummary);
+                    var raActions = new WrapPanel();
+                    raActions.Children.Add(ActionButton("Vincular / cambiar en RetroAchievements…", async () =>
+                    {
+                        var linkDialog = new RetroAchievementsLinkWindow(
+                            _store, emuCopy.Id, _game.Title, romMeta?.RaConsoleId ?? 0, _raHashIndex)
+                        { Owner = this };
+                        if (linkDialog.ShowDialog() == true && linkDialog.BindingChanged)
+                        {
+                            romMeta = await _store.GetRomCopyMetadataAsync(emuCopy.Id, _windowCancellation.Token);
+                            raTarget = await _store.GetRetroAchievementsTargetForCopyAsync(emuCopy.Id, _windowCancellation.Token);
+                            UpdateRaSummary(romMeta, raTarget);
+                            _status.Text = LocalizationService.Translate("Vinculación de RetroAchievements actualizada.");
+                        }
+                    }));
+                    raActions.Children.Add(ActionButton("Desvincular RA", async () =>
+                    {
+                        await _store.UnbindRomRetroAchievementsAsync(emuCopy.Id, _windowCancellation.Token);
+                        romMeta = await _store.GetRomCopyMetadataAsync(emuCopy.Id, _windowCancellation.Token);
+                        raTarget = await _store.GetRetroAchievementsTargetForCopyAsync(emuCopy.Id, _windowCancellation.Token);
+                        UpdateRaSummary(romMeta, raTarget);
+                        _status.Text = LocalizationService.Translate("Vinculación de RetroAchievements eliminada.");
+                    }));
+                    raBox.Children.Add(raActions);
+                    general.Children.Add(new Expander { Header = LocalizationService.Translate("Identificación de ROM y RetroAchievements"), Content = raBox, IsExpanded = true, Margin = new Thickness(0, 6, 0, 8) });
+                }
                 general.Children.Add(Label("Compatibilidad de mando por copia (Emulador: confirma también su configuración)"));
                 foreach (var copy in game.Copies)
                 {
@@ -311,6 +358,7 @@ public sealed class GameEditorWindow : Window
         _saving = true; _save.IsEnabled = false; IsEnabled = false;
         try
         {
+            var pendingOverrides = ValidateAndBuildLaunchOverrides();
             var fields = _fields.Where(pair => pair.Value.Text != _originalFields[pair.Key]).ToDictionary(pair => pair.Key,
                 pair => new MetadataFieldEdit(string.IsNullOrWhiteSpace(pair.Value.Text) ? MetadataChangeAction.Clear : MetadataChangeAction.Set, pair.Value.Text));
             var preview = await _metadata.CreateManualPreviewAsync([_game.Id], fields, _images);
@@ -321,7 +369,12 @@ public sealed class GameEditorWindow : Window
             var completionStatus = _completionStatus.SelectedValue as string ?? GameCompletionStatus.None;
             var update = new GameDetailsUpdate(_game.Id, _title.Text, platform, _tags.Text, _favorite.IsChecked == true, _hidden.IsChecked == true,
                 _collections.Where(row => row.Toggle.IsChecked == true).Select(row => row.Collection.Id).ToArray(), string.IsNullOrWhiteSpace(_newCollection.Text) ? [] : [_newCollection.Text], routes, completionStatus);
-            await using (await _gate.EnterAsync()) await _store.SaveGameDetailsAsync(update);
+            await using (await _gate.EnterAsync())
+            {
+                await _store.SaveGameDetailsAsync(update);
+                if (pendingOverrides is not null)
+                    await _store.SaveGameLaunchOverridesAsync(pendingOverrides, _windowCancellation.Token);
+            }
             var savedGame = (await _store.GetGamesAsync("", _hidden.IsChecked == true ? "hidden" : "all", LibraryStore.AllCollectionsId)).First(game => game.Id == _game.Id);
             foreach (var (copy, selector) in _controllerSupport)
             {

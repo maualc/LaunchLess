@@ -365,8 +365,12 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="18" />
                   </Grid.ColumnDefinitions>
-                  <ContentPresenter Grid.Column="0" ContentSource="Icon" HorizontalAlignment="Center"
+                  <ContentPresenter x:Name="IconPresenter" Grid.Column="0" ContentSource="Icon" HorizontalAlignment="Center"
                                     VerticalAlignment="Center" RecognizesAccessKey="False" />
+                  <Path x:Name="CheckMark" Grid.Column="0" Data="M1.5,5.5 L4.5,8.5 L10.5,2" Width="12" Height="10"
+                        Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                   <ContentPresenter Grid.Column="1" ContentSource="Header" Margin="4,0,10,0"
                                     VerticalAlignment="Center" RecognizesAccessKey="True" />
                   <TextBlock x:Name="GestureText" Grid.Column="2" Text="{TemplateBinding InputGestureText}"
@@ -392,6 +396,10 @@
               </Popup>
             </Grid>
             <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="IconPresenter" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+              </Trigger>
               <Trigger Property="IsHighlighted" Value="True">
                 <Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource SelectedBrush}" />
                 <Setter TargetName="ItemSurface" Property="BorderBrush" Value="{DynamicResource SelectedBrush}" />

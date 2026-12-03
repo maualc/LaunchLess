@@ -287,7 +287,7 @@ public sealed class XboxStoreOffersProvider : IGameOffersProvider, IDisposable
 public sealed class XboxGamePassOffersProvider : IGameOffersProvider, IDisposable
 {
     private const string ListEndpoint = "https://catalog.gamepass.com/sigls/v2";
-    private const string CatalogEndpoint = "https://displaycatalog.mp.microsoft.com/v7.0/products";
+    internal const string CatalogEndpoint = "https://displaycatalog.mp.microsoft.com/v7.0/products";
     // the list of every PC game of the subscription
     private const string PcListId = "fdd9e2a7-0fee-49f6-ad69-4354098401ff";
     private const int BatchSize = 20, MaximumBatches = 5;

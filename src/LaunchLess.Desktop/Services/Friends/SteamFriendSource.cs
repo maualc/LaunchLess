@@ -18,34 +18,52 @@ public sealed class SteamFriendSource(
 
     public async Task<FriendSourceResult> ReadAsync(FriendReadMode mode, IReadOnlyCollection<StoredFriendAccount> known, CancellationToken ct)
     {
+        var method = await sessions.GetActiveMethodAsync(ct);
         SteamWebSessionCandidate? session = null;
-        try { session = await sessions.GetAsync(ct); }
-        catch (CryptographicException) { }
+        if (method != "api")
+        {
+            try { session = await sessions.GetAsync(ct); }
+            catch (CryptographicException) { }
+        }
+        if (session is null && method == "web")
+            return FriendSourceResult.Failed(Provider, FriendListState.NeedsReconnect, Text("FriendsStateSteamReconnect"));
+
         string? apiKey = null;
         string? steamId = session?.AccountId;
         if (session is null)
         {
             try { apiKey = await credentials.GetApiKeyAsync(ct); }
-            catch (CryptographicException) { }
+            catch (Exception error) when (error is CryptographicException or FormatException) { }
             steamId = await credentials.GetSteamIdAsync(ct);
         }
         if (string.IsNullOrWhiteSpace(steamId) || session is null && string.IsNullOrWhiteSpace(apiKey))
             return FriendSourceResult.Failed(Provider, FriendListState.NotConnected);
 
+        known = known.Where(account => account.OwnerAccountId == steamId).ToArray();
         try { return await ReadWithAsync(session?.AuthorizationToken, apiKey, steamId, mode, known, ct); }
-        catch (Exception error) when (session is not null && renew() is { } renewSession
-            && error is ProviderConnectionRequiredException or SteamFriendsAccessException { PrivateList: false })
+        catch (ProviderConnectionRequiredException) when (session is not null && renew() is { } renewSession)
         {
             // the web access lasts about a day: renew it from the saved sign-in and try once more
             SteamWebSessionValidation validation;
             try { validation = await renewSession(session, ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch (Exception) { return FriendSourceResult.Failed(Provider, FriendListState.NeedsReconnect, Text("FriendsStateSteamReconnect")); }
-            if (validation.Candidate.AccountId != session.AccountId)
+            catch (ProviderConnectionRequiredException error) { return Failure(error); }
+            catch (Exception) { return Unavailable(); }
+            if (validation.Candidate.AccountId != session.AccountId || validation.Candidate.ProfileId != session.ProfileId)
                 return FriendSourceResult.Failed(Provider, FriendListState.NeedsReconnect, Text("FriendsStateSteamReconnect"));
             var current = await sessions.GetAsync(ct);
-            if (current?.AccountId == session.AccountId && current.ProfileId == session.ProfileId) await sessions.SaveAsync(validation, ct);
-            try { return await ReadWithAsync(validation.Candidate.AuthorizationToken, null, steamId, mode, known, ct); }
+            if (current?.AccountId != session.AccountId || current.ProfileId != session.ProfileId
+                || await sessions.GetActiveMethodAsync(ct) == "api")
+                return Unavailable();
+
+            var refreshed = current;
+            if (current.AuthorizationToken == session.AuthorizationToken)
+            {
+                await sessions.SaveAsync(validation, ct);
+                refreshed = validation.Candidate;
+            }
+            try { return await ReadWithAsync(refreshed.AuthorizationToken, null, steamId, mode, known, ct); }
+            catch (ProviderConnectionRequiredException) { return Unavailable(); }
             catch (Exception retryError) when (retryError is not OperationCanceledException) { return Failure(retryError); }
         }
         catch (Exception error) when (error is not OperationCanceledException) { return Failure(error); }
@@ -66,6 +84,37 @@ public sealed class SteamFriendSource(
         if (session is null && string.IsNullOrWhiteSpace(apiKey)) return null;
         try { return await api.GetPlayerAchievementCountAsync(session?.AuthorizationToken, apiKey, friendSteamId, appId, ct); }
         catch (Exception error) when (error is HttpRequestException or InvalidOperationException) { return null; }
+    }
+
+    internal async Task<IReadOnlyDictionary<uint, string>?> GetComparisonLibraryAsync(string? friendSteamId, CancellationToken ct)
+    {
+        SteamWebSessionCandidate? session = null;
+        if (await sessions.GetActiveMethodAsync(ct) != "api")
+        {
+            try { session = await sessions.GetAsync(ct); }
+            catch (CryptographicException) { }
+        }
+
+        var ownLibrary = friendSteamId is null;
+        if (session is not null)
+        {
+            try
+            {
+                return await api.GetComparisonLibraryAsync(session.AuthorizationToken, null, friendSteamId ?? session.AccountId, ownLibrary, ct);
+            }
+            catch (ProviderConnectionRequiredException)
+            {
+                // A saved API key can also read this library when it belongs to the active account.
+            }
+        }
+
+        string? apiKey = null;
+        try { apiKey = await credentials.GetApiKeyAsync(ct); }
+        catch (Exception error) when (error is CryptographicException or FormatException) { }
+        var owner = await credentials.GetSteamIdAsync(ct);
+        if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(apiKey) || session is not null && owner != session.AccountId)
+            throw new ProviderConnectionRequiredException(Text("FriendsCompareLibraryReconnect"));
+        return await api.GetComparisonLibraryAsync(null, apiKey, friendSteamId ?? owner, ownLibrary, ct);
     }
 
     private async Task<FriendSourceResult> ReadWithAsync(string? token, string? apiKey, string steamId, FriendReadMode mode,
@@ -140,11 +189,13 @@ public sealed class SteamFriendSource(
 
     private FriendSourceResult Failure(Exception error) => error switch
     {
-        SteamFriendsAccessException { PrivateList: true } => FriendSourceResult.Failed(Provider, FriendListState.PrivateList, Text("FriendsStateSteamPrivate")),
-        SteamFriendsAccessException or ProviderConnectionRequiredException => FriendSourceResult.Failed(Provider, FriendListState.NeedsReconnect, Text("FriendsStateSteamReconnect")),
+        ProviderConnectionRequiredException => FriendSourceResult.Failed(Provider, FriendListState.NeedsReconnect, Text("FriendsStateSteamReconnect")),
         _ => FriendSourceResult.Failed(Provider, FriendListState.Unavailable, error is HttpRequestException or InvalidOperationException
             ? Text("FriendsStateUnavailable") : error.Message)
     };
+
+    private FriendSourceResult Unavailable() =>
+        FriendSourceResult.Failed(Provider, FriendListState.Unavailable, Text("FriendsStateUnavailable"));
 
     private static string Text(string key) => LocalizationService.TranslateKey(key);
 }

@@ -8,19 +8,35 @@ namespace LaunchLess.Desktop.Services;
 // A splash/anti-cheat popup is not the game. Only a stable full-monitor window or a
 // normal captioned game window can release the cover. Silent/windowed games still work.
 // isAudible (optional): whether the window's process is playing sound; it only shortens the wait for a window already usable.
-internal sealed class GameWindowReadiness(string? gameTitle = null, Func<int, bool>? isAudible = null)
+internal sealed class GameWindowReadiness(string? gameTitle = null, Func<int, bool>? isAudible = null, IDisposable? audioScope = null) : IDisposable
 {
     private readonly GameLaunchReadinessPolicy _policy = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private IDisposable? _audioScope = audioScope;
+    private bool _reachedReady;
 
     public bool IsReady(GameProcessEvidence evidence)
     {
         var handle = evidence.WindowHandle;
         var usable = handle != 0 && IsMainGameWindow(handle, gameTitle)
             && SendMessageTimeout(handle, 0, 0, 0, 2, 100, out _) != 0;
-        var audible = usable && isAudible is not null && isAudible(evidence.ProcessId);
-        return _policy.Observe(handle, evidence.ProcessId, usable, usable && IsFullMonitor(handle), _clock.Elapsed, audible);
+        // Once the game window is ready (or sound was already heard), stop polling WASAPI completely.
+        var audible = usable && !_reachedReady && !_policy.HasHeard && isAudible is not null && isAudible(evidence.ProcessId);
+        var ready = _policy.Observe(handle, evidence.ProcessId, usable, usable && IsFullMonitor(handle), _clock.Elapsed, audible);
+        if (ready || _policy.HasHeard)
+        {
+            if (ready) _reachedReady = true;
+            DisposeAudioScope();
+        }
+        return ready;
     }
+
+    private void DisposeAudioScope()
+    {
+        Interlocked.Exchange(ref _audioScope, null)?.Dispose();
+    }
+
+    public void Dispose() => DisposeAudioScope();
 
     public static nint FindWindow(uint processId, bool mainOnly = false)
     {

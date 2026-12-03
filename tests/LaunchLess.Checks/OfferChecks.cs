@@ -45,6 +45,7 @@ internal static partial class Program
 
         RunOfferEditorialSelectorChecks();
         RunControllerStoreBannerSelectionChecks();
+        await CheckGamePassOfferSectionAsync();
 
         var gamerJson = """
             [
@@ -96,6 +97,75 @@ internal static partial class Program
         var parsedQuotes = IsThereAnyDealOffersProvider.ParsePriceQuotes(Encoding.UTF8.GetBytes(priceJson), "ES", new HashSet<int>([61]), DateTimeOffset.UtcNow);
         Check(parsedQuotes.Count == 1 && parsedQuotes[0].GameId == gameId && parsedQuotes[0].Price is { MinorUnits: 1250, Currency: "EUR" },
             "ITAD interpreta precios observados para alertas y valida tienda, moneda e identidad");
+
+        // F2.4: Mínimo histórico regional de ITAD (historyLow / storeLow) sin llamadas extra ni conversión de divisas
+        var itadHistoricalJson = """
+            {"nextOffset":200,"hasMore":false,"list":[
+              {
+                "id":"01849783-6a26-7147-8de4-c97c587fd7e5",
+                "slug":"low-match",
+                "title":"Historical Low Match",
+                "type":"game",
+                "deal":{
+                  "shop":{"id":61,"name":"Steam"},
+                  "price":{"amount":4.99,"amountInt":499,"currency":"EUR"},
+                  "regular":{"amount":19.99,"amountInt":1999,"currency":"EUR"},
+                  "cut":75,
+                  "historyLow":{"all":{"amount":4.99,"amountInt":499,"currency":"EUR","cut":75,"shop":{"id":61,"name":"Steam"},"timestamp":"2026-03-10T00:00:00Z"}},
+                  "drm":[{"id":61,"name":"Steam"}],
+                  "platforms":[{"id":1,"name":"Windows"}],
+                  "timestamp":"2026-10-01T12:00:00Z",
+                  "expiry":null,
+                  "url":"https://itad.link/low-match/"
+                }
+              },
+              {
+                "id":"01849783-6a26-7147-8de4-c97c587fd7e6",
+                "slug":"store-low-only",
+                "title":"Store Low Fallback",
+                "type":"game",
+                "deal":{
+                  "shop":{"id":35,"name":"GOG"},
+                  "price":{"amount":9.99,"amountInt":999,"currency":"EUR"},
+                  "regular":{"amount":29.99,"amountInt":2999,"currency":"EUR"},
+                  "cut":67,
+                  "storeLow":{"amount":6.99,"amountInt":699,"currency":"EUR"},
+                  "drm":[],
+                  "platforms":[{"id":1,"name":"Windows"}],
+                  "timestamp":"2026-10-01T12:00:00Z",
+                  "expiry":null,
+                  "url":"https://itad.link/store-low/"
+                }
+              }
+            ]}
+            """;
+        var parsedHistorical = IsThereAnyDealOffersProvider.ParseDeals(Encoding.UTF8.GetBytes(itadHistoricalJson), "es");
+        Check(parsedHistorical.Count == 2, "ITAD interpreta ofertas con historyLow y storeLow");
+        var atLow = parsedHistorical[0];
+        var aboveLow = parsedHistorical[1];
+        Check(atLow.HistoricalLow is { Price: { MinorUnits: 499, Currency: "EUR", FractionDigits: 2 }, StoreName: "Steam", CountryCode: "ES", IsStoreSpecific: false }
+            && atLow.HistoricalLow.ObservedAtUtc.HasValue
+            && atLow.IsAtOrBelowHistoricalLow,
+            "ITAD detecta mínimo histórico regional coincidente con fecha, tienda y país");
+        Check(aboveLow.HistoricalLow is { Price: { MinorUnits: 699, Currency: "EUR" }, StoreName: "GOG", CountryCode: "ES", IsStoreSpecific: true }
+            && !aboveLow.IsAtOrBelowHistoricalLow,
+            "ITAD usa storeLow como respaldo sin marcar mínimo histórico cuando el precio actual es superior");
+        Check(!atLow.HistoricalLow!.IsCurrentAtOrBelowLow(new OfferMoney(499, "USD", 2))
+            && !atLow.HistoricalLow.IsCurrentAtOrBelowLow(new OfferMoney(499, "EUR", 3)),
+            "El mínimo histórico rechaza comparaciones entre monedas o decimales distintos");
+        var lowContext = atLow.HistoricalLow.FormatContextLabel(CultureInfo.CurrentCulture);
+        Check(lowContext.Contains("Steam (ES)", StringComparison.Ordinal) && lowContext.Contains("EUR", StringComparison.Ordinal),
+            "La etiqueta contextual de mínimo histórico incluye precio, tienda y país");
+        Check(parsed[0].HistoricalLow is null && !parsed[0].IsAtOrBelowHistoricalLow,
+            "Las ofertas sin historyLow/storeLow dejan HistoricalLow en null sin fabricarlo");
+
+        var priceWithLowJson = $$$"""
+            [{"id":"{{{gameId}}}","historyLow":{"all":{"amountInt":999,"currency":"EUR","shop":{"id":61,"name":"Steam"},"timestamp":"2026-02-15T00:00:00Z"}},"deals":[{"shop":{"id":61,"name":"Steam"},"price":{"amountInt":999,"currency":"EUR"},"regular":{"amountInt":2500,"currency":"EUR"},"cut":60,"timestamp":"2026-10-01T12:00:00Z","expiry":null,"url":"https://itad.link/{{{gameId}}}/"}]}]
+            """;
+        var quotesWithLow = IsThereAnyDealOffersProvider.ParsePriceQuotes(Encoding.UTF8.GetBytes(priceWithLowJson), "ES", new HashSet<int>([61]), DateTimeOffset.UtcNow);
+        Check(quotesWithLow.Count == 1 && quotesWithLow[0].HistoricalLow is { Price: { MinorUnits: 999, Currency: "EUR" }, CountryCode: "ES" },
+            "ParsePriceQuotes conserva el mínimo histórico regional en OfferPriceQuote");
+
         await RunStoreOfferParserChecksAsync();
 
         const string apiKey = "private-api-key-secret";
@@ -153,11 +223,15 @@ internal static partial class Program
                 Check(Convert.ToInt32(await schemaCommand.ExecuteScalarAsync()) == OffersCacheStore.CurrentSchemaVersion, "La caché nueva instala el esquema de observaciones y notificaciones");
             }
             var offer = parsed[0] with { ObservedAtUtc = DateTimeOffset.UtcNow };
-            await cache.SaveCompleteSnapshotAsync("IsThereAnyDeal", "deals:ES:steam", DateTimeOffset.UtcNow, [offer]);
+            var historicalOffer = atLow with { ObservedAtUtc = DateTimeOffset.UtcNow };
+            await cache.SaveCompleteSnapshotAsync("IsThereAnyDeal", "deals:ES:steam", DateTimeOffset.UtcNow, [offer, historicalOffer]);
             await cache.RecordAttemptAsync("IsThereAnyDeal", "deals:ES:steam", DateTimeOffset.UtcNow, "Failed", "Service");
             var snapshots = await cache.GetSnapshotsAsync();
-            Check(snapshots.Count == 1 && snapshots[0].Offers.Single().Title == "Sample Game", "Un fallo de sincronización conserva la última caché completa");
-            Check(snapshots[0].Offers.Single().CurrentPrice is { MinorUnits: 0 }, "La caché conserva el precio numérico cero");
+            Check(snapshots.Count == 1 && snapshots[0].Offers.Count == 2 && snapshots[0].Offers[0].Title == "Sample Game", "Un fallo de sincronización conserva la última caché completa");
+            Check(snapshots[0].Offers[0].CurrentPrice is { MinorUnits: 0 }, "La caché conserva el precio numérico cero");
+            Check(snapshots[0].Offers[1].HistoricalLow is { Price: { MinorUnits: 499, Currency: "EUR" }, StoreName: "Steam", CountryCode: "ES" }
+                && snapshots[0].Offers[1].IsAtOrBelowHistoricalLow,
+                "La caché de ofertas v4 persiste y recupera HistoricalLow sin pérdida");
 
             var freeCalls = 0;
             var freeFeedJson = "[{\"id\":12,\"title\":\"Free Sample\",\"type\":\"game\",\"platforms\":\"PC, Steam\",\"gamerpower_url\":\"https://www.gamerpower.com/giveaway/free-sample\"}]";
@@ -504,6 +578,70 @@ internal static partial class Program
             && storeShelf.NextPageItems.SequenceEqual(shelfOffers.Skip(3).Take(3))
             && storePageChanges >= 4,
             "La flecha izquierda vuelve al inicio de la fila y notifica el cambio de página");
+    }
+
+    private static async Task CheckGamePassOfferSectionAsync()
+    {
+        using var library = new TemporaryLibrary();
+        var directory = Path.GetDirectoryName(library.DatabasePath)!;
+        var cache = new OffersCacheStore(Path.Combine(directory, "offers.db"));
+        using var catalog = new OffersCatalogService(cache, new IsThereAnyDealCredentialStore(directory),
+            new FixedOfferProvider("GamerPower"), new FixedOfferProvider("IsThereAnyDeal"), new FixedOfferProvider("GogCatalog"),
+            new FixedOfferProvider("GmgCatalog"), new FixedOfferProvider("HumbleCatalog"), new FixedOfferProvider("SteamStore"),
+            new FixedOfferProvider("EpicStore"), new FixedOfferProvider("EpicPromotions"),
+            xboxStore: new FixedOfferProvider("XboxStore"), xboxGamePass: new FixedOfferProvider("XboxGamePass"));
+        await catalog.InitializeAsync();
+
+        var now = DateTimeOffset.UtcNow;
+        var xbox = EditorialDiscount("Xbox Deal", 50, now, provider: "XboxStore", offerId: "deal", store: "Xbox");
+        var gamePass = EditorialGiveaway("Game Pass Game", now, "pass") with
+        {
+            Provider = "XboxGamePass", Store = "Xbox", CurrentPrice = null, PromotionMode = OfferPromotionMode.TemporaryAccess
+        };
+        var steamTrial = EditorialGiveaway("Free Weekend", now, "trial") with
+        {
+            Provider = "SteamStore", Store = "Steam", DiscountPercent = 100, PromotionMode = OfferPromotionMode.TemporaryAccess
+        };
+        var giveaway = EditorialGiveaway("Free to Keep", now, "free", end: now.AddDays(1)) with { Provider = "SteamStore", Store = "Steam" };
+        var stores = new HashSet<string>(["xbox", "steam"]);
+        await cache.SaveCompleteSnapshotAsync("XboxStore", OffersCatalogService.ScopeFor("XboxStore", "ES", stores), now, [xbox]);
+        await cache.SaveCompleteSnapshotAsync("XboxGamePass", OffersCatalogService.ScopeFor("XboxGamePass", "ES", stores), now, [gamePass]);
+        await cache.SaveCompleteSnapshotAsync("SteamStore", OffersCatalogService.ScopeFor("SteamStore", "ES", stores), now, [steamTrial, giveaway]);
+
+        var feed = await catalog.ReadCachedAsync("ES", stores);
+        Check(feed.Offers.Take(2).Select(offer => offer.StableKey).SequenceEqual([giveaway.StableKey, xbox.StableKey])
+            && feed.Offers.Skip(2).Select(offer => offer.StableKey).ToHashSet().SetEquals([steamTrial.StableKey, gamePass.StableKey]),
+            "Todas las ofertas de Escritorio muestran los regalos y descuentos antes del acceso temporal");
+
+        var console = new ControllerStoreCatalogService(new OfferEditorialSelector(new OfferPopularityCatalog([])));
+        var snapshot = console.Create(feed.Offers.Select(offer => new ControllerStoreItem(offer, offer.StableKey, offer.StableKey,
+            false, null, ControllerSupport.Unknown, null)), null, false, false, "fixture", now);
+        var consoleOffers = ControllerStoreCatalogService.Query(snapshot, new(ControllerStoreCategory.All));
+        Check(consoleOffers.Count == 4 && consoleOffers.TakeLast(2).Select(item => item.OfferKey).ToHashSet()
+            .SetEquals([steamTrial.StableKey, gamePass.StableKey]),
+            "Todas las ofertas de Console dejan el acceso temporal al final del orden recomendado");
+        Check(ControllerStoreCatalogService.Query(snapshot, new(ControllerStoreCategory.All, Store: "Game Pass")).Single().OfferKey == gamePass.StableKey
+            && ControllerStoreCatalogService.Query(snapshot, new(ControllerStoreCategory.All, Store: "Xbox")).Single().OfferKey == xbox.StableKey
+            && ControllerStoreCatalogService.Query(snapshot, new(ControllerStoreCategory.All, Store: "Steam")).Any(item => item.OfferKey == steamTrial.StableKey),
+            "Game Pass tiene su propio filtro y los fines de semana gratis siguen en Steam");
+
+        await library.Store.InitializeAsync();
+        using var steamApi = new SteamWebApiClient();
+        var vm = new LaunchLess.Desktop.ViewModels.MainViewModel(library.Store,
+            new GameLaunchService(library.Store), new SteamIntegrationService(library.Store, steamApi),
+            new SteamCredentialStore(library.Store), library.DatabasePath);
+        try
+        {
+            vm.ApplyOffersFeed(feed with { CountryCode = null });
+            await WaitUntilAsync(() => Task.FromResult(vm.VisibleOfferListings.Count == 4), TimeSpan.FromSeconds(5));
+            Check(vm.VisibleOfferListings.Select(listing => listing.Offer.StableKey).SequenceEqual(feed.Offers.Select(offer => offer.StableKey))
+                && vm.OfferStoreShelves.Last().Store == "Game Pass", "Escritorio conserva el orden de Todas y agrupa Game Pass al final de las filas por tienda");
+            vm.SelectedOfferStoreOption = vm.OfferStoreFilters.Single(option => option.Label == "Game Pass");
+            await WaitUntilAsync(() => Task.FromResult(vm.VisibleOfferListings.Count == 1), TimeSpan.FromSeconds(5));
+            Check(vm.OfferCatalogHeading == "Game Pass" && !vm.HasEditorialContent && vm.VisibleOfferListings.Single().Offer.StableKey == gamePass.StableKey,
+                "El selector de Escritorio abre el catálogo de Game Pass sin duplicar la fila editorial");
+        }
+        finally { vm.Dispose(); }
     }
 
     private static void RunControllerStoreBannerSelectionChecks()

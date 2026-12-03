@@ -1,6 +1,8 @@
 using LaunchLess.Desktop.Services;
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace LaunchLess.Desktop.Models;
 
@@ -35,7 +37,10 @@ public enum MetadataFieldSource
     Manual,
     Igdb,
     Steam,
-    Epic
+    Epic,
+    Xbox,
+    Itch,
+    Plugin
 }
 
 public sealed record GameMetadataFieldValue(
@@ -97,6 +102,17 @@ public sealed record StoreMetadataImportTarget(long GameId, string ExternalId);
 
 public sealed record NonSteamMetadataImportTarget(long GameId, string Title, string? SourceTitle, string? ResolvedSteamAppId);
 
+public sealed record IgdbMetadataImportTarget(
+    long GameId,
+    string Title,
+    string Platform,
+    string? SourceTitle,
+    string? AssociatedIgdbId,
+    bool NeedsCover,
+    bool NeedsBackground,
+    bool NeedsIcon,
+    bool NeedsFields);
+
 public sealed record MetadataCandidate(
     string Provider,
     string ExternalId,
@@ -108,6 +124,10 @@ public sealed record MetadataCandidate(
     string? Edition = null)
 {
     public IReadOnlyList<string> BackgroundImageCandidates { get; init; } = [];
+    public IReadOnlyList<string> AlternativeNames { get; init; } = [];
+    public IReadOnlyList<string> PlatformAliases { get; init; } = [];
+    public int? GameType { get; init; }
+    public bool HasVersionParent { get; init; }
 
     public string PlatformsLabel => Platforms.Count == 0 ? LocalizationService.Translate("Plataforma sin indicar") : string.Join(" · ", Platforms);
     public string ReleaseLabel => ReleaseDate?.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) ?? LocalizationService.Translate("Fecha sin indicar");
@@ -180,6 +200,19 @@ public static class MetadataValueCodec
     private const int MaxDescriptionLength = 20_000;
     private const int MaxListItems = 50;
     private const int MaxListItemLength = 120;
+
+    internal static string HtmlToPlainText(string? html)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return string.Empty;
+        var text = Regex.Replace(html, "<(script|style)\\b[^>]*>.*?</\\1>", " ", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        text = Regex.Replace(text, "</?(p|div|br|li|h[1-6]|tr)\\b[^>]*>", Environment.NewLine, RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, "<[^>]+>", " ");
+        text = WebUtility.HtmlDecode(text).Replace('\u00a0', ' ').Replace("\r", string.Empty);
+        text = Regex.Replace(text, "[ \\t]+", " ");
+        text = Regex.Replace(text, " *\\n *", "\n");
+        text = Regex.Replace(text, "\\n{3,}", "\n\n");
+        return text.Replace("\n", Environment.NewLine, StringComparison.Ordinal).Trim();
+    }
 
     public static string? Normalize(GameMetadataField field, string? value)
     {

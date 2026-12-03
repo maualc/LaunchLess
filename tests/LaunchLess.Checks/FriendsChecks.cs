@@ -5,6 +5,7 @@ using System.Text.Json;
 using LaunchLess.Desktop.Models.Epic;
 using LaunchLess.Desktop.Models.Friends;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.Authentication;
 using LaunchLess.Desktop.Services.Epic;
 using LaunchLess.Desktop.Services.Friends;
 
@@ -34,6 +35,7 @@ internal static partial class Program
     {
         await CheckFriendStoreAsync();
         CheckSteamFriendParsing();
+        await CheckSteamFriendAccessEdgeCasesAsync();
         CheckEpicFriendParsing();
         await CheckEpicFriendPresenceRequestsAsync();
         CheckExperimentalFriendParsing();
@@ -160,6 +162,84 @@ internal static partial class Program
             Check(SteamWebApiClient.ParseAchievementCount(achievements) == (2, 3), "Los logros de un amigo se cuentan para compararlos");
         using (var hidden = JsonDocument.Parse("""{"playerstats":{"error":"Profile is not public","success":false}}"""))
             Check(SteamWebApiClient.ParseAchievementCount(hidden) is null, "Un perfil que oculta sus logros no da números");
+    }
+
+    private sealed class SequenceHttpHandler(Func<HttpRequestMessage, int, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        private int _calls;
+        public int Calls => _calls;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(respond(request, Interlocked.Increment(ref _calls)));
+    }
+
+    private static async Task CheckSteamFriendAccessEdgeCasesAsync()
+    {
+        // 1. Transient 401 with API key recovers on retry without falsely reporting a private friend list.
+        var transientHandler = new SequenceHttpHandler((_, call) => call == 1
+            ? new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{}") }
+            : new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(Ids("""{"friendslist":{"friends":[{"steamid":"{A}","relationship":"friend","friend_since":1700000000}]}}"""))
+            });
+        using (var api = new SteamWebApiClient(new HttpClient(transientHandler)))
+        {
+            var recovered = await api.GetFriendListAsync(null, "fake-api-key", FriendB);
+            Check(recovered.Count == 1 && recovered[0].SteamId == FriendA && transientHandler.Calls == 2,
+                "Un 401 transitorio en GetFriendList con clave API se reintenta y recupera la lista sin marcarla como privada");
+        }
+
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        var sessions = new SteamWebSessionStore(library.Store);
+        var credentials = new SteamCredentialStore(library.Store);
+        var webSession = new SteamWebSessionCandidate(FriendC, "", "synthetic-web-token", "fixture-profile");
+        await sessions.SaveAsync(new SteamWebSessionValidation(webSession, []));
+        await credentials.SaveAsync("fake-api-key", FriendB);
+
+        var deniedHandler = new SequenceHttpHandler((request, _) =>
+        {
+            Check(request.RequestUri!.Query.Contains("key=fake-api-key&steamid=" + FriendB, StringComparison.Ordinal),
+                "Amigos usa la clave de la cuenta activa aunque haya una sesión web guardada de otra cuenta");
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        });
+        using (var api = new SteamWebApiClient(new HttpClient(deniedHandler)))
+        {
+            var source = new SteamFriendSource(api, sessions, credentials, () => null);
+            var result = await source.ReadAsync(FriendReadMode.Full, [], default);
+            Check(result.State == FriendListState.Unavailable && !result.ListIncluded && deniedHandler.Calls == 2,
+                "Un 401 persistente conserva la lista guardada y se muestra como un fallo de lectura");
+        }
+
+        var forbiddenHandler = new SequenceHttpHandler((_, _) =>
+            new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("<html>Access is denied</html>") });
+        using (var api = new SteamWebApiClient(new HttpClient(forbiddenHandler)))
+        {
+            var source = new SteamFriendSource(api, sessions, credentials, () => null);
+            var result = await source.ReadAsync(FriendReadMode.Full, [], default);
+            Check(result.State == FriendListState.NeedsReconnect && forbiddenHandler.Calls == 1,
+                "Un 403 con clave API sigue indicando que hay que volver a conectar Steam");
+        }
+
+        await sessions.SaveAsync(new SteamWebSessionValidation(webSession, []));
+        var renewedSession = new SteamWebSessionCandidate(FriendC, "", "synthetic-renewed-token", "fixture-profile");
+        var webHandler = new SequenceHttpHandler((request, _) =>
+            request.RequestUri!.Query.Contains("access_token=synthetic-renewed-token", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") }
+                : new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        using (var api = new SteamWebApiClient(new HttpClient(webHandler)))
+        {
+            var renewals = 0;
+            var source = new SteamFriendSource(api, sessions, credentials, () => (_, _) =>
+            {
+                renewals++;
+                return Task.FromResult(new SteamWebSessionValidation(renewedSession, []));
+            });
+            var oldFriend = new StoredFriendAccount(1, 1, "Steam", FriendB, FriendA, "Ana", null, null, null, null, null);
+            var result = await source.ReadAsync(FriendReadMode.Presence, [oldFriend], default);
+            Check(result.State == FriendListState.Complete && result.OwnerAccountId == FriendC && result.ListIncluded
+                && renewals == 1 && webHandler.Calls == 3 && (await sessions.GetAsync())?.AuthorizationToken == renewedSession.AuthorizationToken,
+                "Una sesión web rechazada se renueva una vez y vuelve a leer los amigos de la misma cuenta");
+        }
     }
 
     private static void CheckEpicFriendParsing()
@@ -732,14 +812,19 @@ internal static partial class Program
             INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(2,'Hades II','Windows','','2026-01-01');
             """);
         var steamUp = true;
-        var steam = new FakeFriendSource("Steam", mode => steamUp
-            ? new FriendSourceResult("Steam", "owner", FriendListState.Complete,
-                [new FriendIdentity("Steam", FriendA, "Ana"), new FriendIdentity("Steam", FriendB, "Bruno"), new FriendIdentity("Steam", FriendC, "Carla")],
-                [new FriendPresence("Steam", FriendA, FriendAvailability.Playing, "Counter-Strike 2", "730"),
-                 new FriendPresence("Steam", FriendB, FriendAvailability.Online),
-                 new FriendPresence("Steam", FriendC, FriendAvailability.Offline, LastOnlineUtc: DateTimeOffset.UtcNow.AddHours(-3))],
-                mode == FriendReadMode.Full)
-            : FriendSourceResult.Failed("Steam", FriendListState.Unavailable, "down"));
+        var steamMode = FriendReadMode.Presence;
+        var steam = new FakeFriendSource("Steam", mode =>
+        {
+            steamMode = mode;
+            return steamUp
+                ? new FriendSourceResult("Steam", "owner", FriendListState.Complete,
+                    [new FriendIdentity("Steam", FriendA, "Ana"), new FriendIdentity("Steam", FriendB, "Bruno"), new FriendIdentity("Steam", FriendC, "Carla")],
+                    [new FriendPresence("Steam", FriendA, FriendAvailability.Playing, "Counter-Strike 2", "730"),
+                     new FriendPresence("Steam", FriendB, FriendAvailability.Online),
+                     new FriendPresence("Steam", FriendC, FriendAvailability.Offline, LastOnlineUtc: DateTimeOffset.UtcNow.AddHours(-3))],
+                    mode == FriendReadMode.Full)
+                : FriendSourceResult.Failed("Steam", FriendListState.Unavailable, "down");
+        });
         var epic = new FakeFriendSource("Epic", mode => new FriendSourceResult("Epic", "epic-owner", FriendListState.Complete,
             [new FriendIdentity("Epic", EpicFriend, "Dani")],
             [new FriendPresence("Epic", EpicFriend, FriendAvailability.Playing, "Hades II", "Hades2")], mode == FriendReadMode.Full));
@@ -785,10 +870,64 @@ internal static partial class Program
             && service.Friends.Single(friend => friend.PrimaryName == "Bruno").Availability == FriendAvailability.Unknown,
             "Si Steam falla se conserva la lista y su estado pasa a desconocido");
 
+        steamUp = true;
+        await service.RefreshAsync(lists: false);
+        Check(steamMode == FriendReadMode.Full && service.Status("Steam")!.State == FriendListState.Complete,
+            "Tras fallar, Steam vuelve a descargar la lista aunque el siguiente refresco sea de presencia");
+
         await service.SetProviderEnabledAsync("Epic", false);
         Check(service.Status("Epic")!.State == FriendListState.Disabled && ana.Providers.SequenceEqual(["Steam"]),
             "Ocultar una plataforma quita sus cuentas de la lista");
+        await service.SetProviderEnabledAsync("Epic", true);
         await service.ForgetAsync();
         Check(service.TotalCount == 0, "Olvidar los amigos vacía la lista");
+
+        // Verify ResetProviderForReconnect clears a stale PrivateList banner immediately and a forced RefreshAsync
+        // requested while another provider is still refreshing is queued rather than silently dropped.
+        var slowEpicGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slowEpicStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var steamConnected = false;
+        var steamReads = 0;
+        var steamReconnect = new AsyncFakeFriendSource("Steam", _ =>
+        {
+            steamReads++;
+            return Task.FromResult(steamConnected
+                ? new FriendSourceResult("Steam", "owner", FriendListState.Complete,
+                    [new FriendIdentity("Steam", FriendA, "Ana")],
+                    [new FriendPresence("Steam", FriendA, FriendAvailability.Online)], true)
+                : FriendSourceResult.Failed("Steam", FriendListState.PrivateList, "private"));
+        });
+        var slowEpic = new AsyncFakeFriendSource("Epic", async _ =>
+        {
+            slowEpicStarted.TrySetResult();
+            await slowEpicGate.Task;
+            return new FriendSourceResult("Epic", "epic-owner", FriendListState.Complete, [], [], true);
+        });
+        using var reconnectService = new FriendsService(library.Store, [steamReconnect, slowEpic], new FriendAvatarCache(folder, new System.Net.Http.HttpClient()));
+        await reconnectService.StartAsync();
+        var initialRefresh = reconnectService.RefreshAsync();
+        await slowEpicStarted.Task;
+        // Wait briefly for steamReconnect to fail with PrivateList while slowEpic is still running.
+        for (var i = 0; i < 40 && reconnectService.Status("Steam")!.State != FriendListState.PrivateList; i++)
+            await Task.Delay(25);
+        Check(reconnectService.Status("Steam")!.State == FriendListState.PrivateList,
+            "Steam entra en PrivateList mientras otra plataforma sigue refrescando");
+
+        steamConnected = true;
+        reconnectService.ResetProviderForReconnect("Steam");
+        Check(reconnectService.Status("Steam")!.State == FriendListState.Pending && !reconnectService.Status("Steam")!.HasProblem,
+            "ResetProviderForReconnect limpia inmediatamente el aviso obsoleto de lista privada");
+        var queuedRefresh = reconnectService.RefreshAsync();
+        slowEpicGate.TrySetResult();
+        await Task.WhenAll(initialRefresh, queuedRefresh);
+        Check(steamReads >= 2 && reconnectService.Status("Steam")!.State == FriendListState.Complete && reconnectService.TotalCount == 1,
+            "Un RefreshAsync forzado durante otro refresco en curso se ejecuta al terminar en lugar de descartarse");
+    }
+
+    private sealed class AsyncFakeFriendSource(string provider, Func<FriendReadMode, Task<FriendSourceResult>> read) : IFriendSource
+    {
+        public string Provider => provider;
+        public bool Experimental => false;
+        public Task<FriendSourceResult> ReadAsync(FriendReadMode mode, IReadOnlyCollection<StoredFriendAccount> known, CancellationToken ct) => read(mode);
     }
 }

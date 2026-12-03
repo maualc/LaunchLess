@@ -181,6 +181,7 @@ public partial class MainWindow
         if (selectedTag != "speedtest") DesktopSpeedTestView?.CancelActiveTest();
         if (selectedTag == "storage") _ = RefreshStorageInventoryAsync();
         else if (selectedTag == "media") _ = RefreshMediaInventoryAsync();
+        else if (selectedTag == "plugins") RenderDesktopPluginsPanel();
     }
 
     private void MediaPolicy_Changed(MediaSettingsSnapshot settings) => Dispatcher.BeginInvoke(new Action(() =>

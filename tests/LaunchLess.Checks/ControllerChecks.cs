@@ -172,7 +172,13 @@ internal static partial class Program
             var popularity = OfferPopularityCatalog.LoadBuiltIn();
             var catalog = new ControllerStoreCatalogService(new OfferEditorialSelector(popularity));
             var soonOffer = EditorialGiveaway("Soon Free Game", now, "soon-free") with { StartsAtUtc = now.AddDays(3), EndsAtUtc = now.AddDays(10) };
-            var soonSnapshot = catalog.Create([bannerItem, companionItem, otherItem, StoreItem(soonOffer, "canonical:soon-free")], null, false, false, "fixture", now);
+            var gamePassOffer = EditorialGiveaway("Game Pass Game", now, "pass", mode: OfferPromotionMode.TemporaryAccess) with
+            {
+                Provider = "XboxGamePass", Store = "Xbox", CurrentPrice = null, ImageUrl = coverPath
+            };
+            var steamItem = StoreItem(bannerCompanion with { Store = "Steam" }, "canonical:banner-game");
+            var soonSnapshot = catalog.Create([bannerItem, steamItem, otherItem, StoreItem(soonOffer, "canonical:soon-free"),
+                StoreItem(gamePassOffer, "canonical:pass")], null, false, false, "fixture", now);
             var snapshot = catalog.Create([bannerItem, companionItem, otherItem], null, false, false, "fixture", now);
             var snapshotField = typeof(ControllerWindow).GetField("_storeSnapshot", flags)!;
             typeof(ControllerWindow).GetField("_screen", flags)!.SetValue(window, "Ofertas");
@@ -184,6 +190,18 @@ internal static partial class Program
             Check(ControllerDescendants(soonContent).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == LocalizationService.Translate("Próximamente"))
                 && ControllerDescendants(soonContent).OfType<System.Windows.Controls.Button>().Any(button => Equals(button.Tag, soonOffer.StableKey)),
                 "La portada de ofertas tiene una estantería Próximamente con lo que aún no ha empezado");
+            var storeTabs = (List<System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_storeStoreTabButtons", flags)!.GetValue(window)!;
+            var gamePassTab = storeTabs.Single(button => Equals(button.Tag, "store:store:Game Pass"));
+            Check(storeTabs.Any(button => Equals(button.Tag, "store:store:Steam")) && Equals(gamePassTab.Content, "Game Pass"),
+                "Game Pass aparece en el selector superior de Console junto a las tiendas");
+            gamePassTab.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            window.UpdateLayout();
+            var gamePassCards = ControllerDescendants(soonContent).OfType<System.Windows.Controls.Button>()
+                .Where(button => Equals(button.Tag, gamePassOffer.StableKey)).ToArray();
+            Check(gamePassCards.Length == 1 && !ControllerDescendants(soonContent).OfType<System.Windows.Controls.Button>()
+                .Any(button => Equals(button.Tag, bannerOffer.StableKey)), "La pestaña Game Pass muestra solo su catálogo y cada juego aparece una vez");
+            storeTabs.Single(button => Equals(button.Tag, "store:store:all"))
+                .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
 
             var shelfItems = Enumerable.Range(0, 29).Select(index =>
             {

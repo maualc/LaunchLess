@@ -54,17 +54,41 @@ public sealed record Game(
         .Distinct(StringComparer.Ordinal)
         .Select(path => path!);
 
-    public string? ArtworkSource => ArtworkCandidates.FirstOrDefault();
+    internal (string? CoverPath, string? MetadataCoverPath, string? MediaSteamAppId, IReadOnlyList<GameCopy>? AvailableCopies, IReadOnlyList<GameCopy>? AllCopies, string? Result, bool IsEpicArtwork)? CachedArtworkState { get; init; }
 
-    public bool IsEpicArtwork => CoverPath is null && MetadataCoverPath is null
+    public string? ArtworkSource => CachedArtworkState is { } cached
+        && string.Equals(cached.CoverPath, CoverPath, StringComparison.Ordinal)
+        && string.Equals(cached.MetadataCoverPath, MetadataCoverPath, StringComparison.Ordinal)
+        && string.Equals(cached.MediaSteamAppId, MediaSteamAppId, StringComparison.Ordinal)
+        && ReferenceEquals(cached.AvailableCopies, AvailableCopies)
+        && ReferenceEquals(cached.AllCopies, AllCopies)
+        ? cached.Result
+        : ArtworkCandidates.FirstOrDefault();
+
+    public bool IsEpicArtwork => CachedArtworkState is { } cached
+        && string.Equals(cached.CoverPath, CoverPath, StringComparison.Ordinal)
+        && string.Equals(cached.MetadataCoverPath, MetadataCoverPath, StringComparison.Ordinal)
+        && string.Equals(cached.MediaSteamAppId, MediaSteamAppId, StringComparison.Ordinal)
+        && ReferenceEquals(cached.AvailableCopies, AvailableCopies)
+        && ReferenceEquals(cached.AllCopies, AllCopies)
+        ? cached.IsEpicArtwork
+        : EvaluateIsEpicArtwork();
+
+    private bool EvaluateIsEpicArtwork() => CoverPath is null && MetadataCoverPath is null
         && SourceCopies.FirstOrDefault(copy => GameArtworkResolver.StoreCover(copy) is not null)?.Store == "Epic";
+
+    internal Game WithCachedArtworkState() => this with
+    {
+        CachedArtworkState = (CoverPath, MetadataCoverPath, MediaSteamAppId, AvailableCopies, AllCopies, ArtworkCandidates.FirstOrDefault(), EvaluateIsEpicArtwork())
+    };
 
     // An official promotional picture stored for the game (Console fills it in). It is the game's background when no dedicated
     // hero art exists: a game with a Steam identity keeps the hero Steam made for it.
     public string? PromotionalBackgroundPath { get; init; }
 
     public bool BackgroundFollowsPromotionalPictures => SteamAppId is null
-        && !SourceCopies.Any(copy => copy.Store == "BattleNet" && GameArtworkResolver.StoreBackground(copy) is not null);
+        && !SourceCopies.Any(copy => copy is { IsRetired: false, Store: "BattleNet" or "Xbox" }
+            && !string.IsNullOrWhiteSpace(GameArtworkResolver.StoreBackground(copy)));
 
     public IEnumerable<string> HeroArtworkCandidates => new string?[] { MetadataBackgroundPath }
         .Concat(BackgroundFollowsPromotionalPictures ? new string?[] { PromotionalBackgroundPath } : [])
@@ -82,7 +106,10 @@ public sealed record Game(
 
     public string CopiesLabel => SourceCopies.Count > 1 ? LocalizationService.Format("{0} copias disponibles", SourceCopies.Count) : SourcesLabel;
 
-    public string PlaytimeLabel => PlaytimeSeconds==0 && SourceCopies.Count>0 && SourceCopies.All(c=>c.Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" && c.PlaytimeState=="Unknown") ? LocalizationService.Translate("Horas sin datos") : FormatDuration(PlaytimeSeconds);
+    public static bool IsPluginStore(string? store) =>
+        !string.IsNullOrWhiteSpace(store) && store.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase);
+
+    public string PlaytimeLabel => PlaytimeSeconds==0 && SourceCopies.Count>0 && SourceCopies.All(c=>(c.Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" || IsPluginStore(c.Store)) && c.PlaytimeState=="Unknown") ? LocalizationService.Translate("Horas sin datos") : FormatDuration(PlaytimeSeconds);
 
     public string LastPlayedLabel => LastPlayedAtUtc is null
         ? LocalizationService.Translate(PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada")
@@ -93,7 +120,7 @@ public sealed record Game(
 
     public bool IsInstalled => SourceCopies.Count > 0
         ? SourceCopies.Any(copy => copy.IsInstalled)
-        : File.Exists(ExecutablePath);
+        : !string.IsNullOrWhiteSpace(ExecutablePath) && File.Exists(ExecutablePath);
 
     public bool HasSteamCopy => SourceCopies.Any(copy => copy.Store == "Steam");
 
@@ -101,7 +128,30 @@ public sealed record Game(
 
     public string AvailabilityLabel => LocalizationService.Translate(IsInstalled
         ? "Instalado en este equipo"
-        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : SourceCopies.Any(copy => copy.Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar") ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable");
+        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : SourceCopies.Any(copy => copy.Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" || IsPluginStore(copy.Store)) ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable");
+
+    public string PrimaryStoreLabel => !string.IsNullOrWhiteSpace(SourcesLabel) ? SourcesLabel : Platform;
+
+    public string InstalledStateLabel => LocalizationService.TranslateKey(IsInstalled ? "LibraryTableInstalled" : "LibraryTableInAccount");
+
+    public string PrimaryProvenanceLabel
+    {
+        get
+        {
+            var copy = SourceCopies.FirstOrDefault(c => c.IsInstalled) ?? SourceCopies.FirstOrDefault();
+            return copy?.ProvenanceBadgeText ?? "";
+        }
+    }
+
+    public string FavoriteDisplayLabel => IsFavorite ? "★" : "";
+
+    public string HltbCompactSummary { get; init; } = "—";
+
+    public int? HltbMainMinutes { get; init; }
+
+    public string LastPlayedShortLabel => LastPlayedAtUtc is null
+        ? "—"
+        : LastPlayedAtUtc.Value.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
 
     public static string FormatDuration(long totalSeconds)
     {
@@ -117,6 +167,17 @@ public sealed record Game(
         var minuteUnit = LocalizationService.Translate("min");
         return hours == 0 ? $"{minutes} {minuteUnit}" : minutes == 0 ? $"{hours} {hourUnit}" : $"{hours} {hourUnit} {minutes} {minuteUnit}";
     }
+}
+
+public enum CopyEvidenceKind
+{
+    LocalExecutable,
+    InstalledManifest,
+    OwnedInAccount,
+    SubscriptionCatalog,
+    AccountHistoryOnly,
+    ImportedFromExternalTool,
+    EmulatedRom
 }
 
 public sealed record GameCopy(
@@ -144,32 +205,40 @@ public sealed record GameCopy(
     string? InstallBackend = null,
     string? StableId = null,
     string? LibraryIdentity = null,
-    bool IsRetired = false)
+    bool IsRetired = false,
+    string EvidenceKind = "")
 {
-    public string PlaytimeLabel => Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos") : Game.FormatDuration(PlaytimeSeconds);
+    public string PlaytimeLabel => (Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" || Game.IsPluginStore(Store)) && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos") : Game.FormatDuration(PlaytimeSeconds);
     public string LastPlayedLabel => LastPlayedAtUtc is null
         ? LocalizationService.Translate(PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada")
         : LocalizationService.Format("Última partida {0}", LastPlayedAtUtc.Value.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture));
     public string PlaytimeStatusLabel => Store == "Epic" ? PlaytimeState switch
         { "Available" => LocalizationService.Format("Horas importadas de {0}", DisplayLabel), "Stale" => LocalizationService.Translate("Horas guardadas · actualización pendiente"), _ => "" }
-        : Store is "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" ? PlaytimeState switch
+        : Store is "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" || Game.IsPluginStore(Store) ? PlaytimeState switch
         { "Available" => LocalizationService.Format("Horas importadas de {0}", DisplayLabel), "Stale" => LocalizationService.Translate("Horas guardadas · actualización pendiente"), _ => LocalizationService.Format("{0} aún no ha proporcionado las horas", DisplayLabel) }
         : "";
 
     // The name of a store as it reads on its own, without the notes a copy adds (managed by LaunchLess, retired).
-    public static string StoreLabel(string store) => LocalizationService.Translate(store switch
+    public static string StoreLabel(string store)
     {
-        "Equipo" => "Este equipo",
-        "Steam" => "Steam",
-        "Epic" => "Epic Games",
-        "Amazon" => "Amazon Games",
-        "EA" => "EA app",
-        "Ubisoft" => "Ubisoft Connect",
-        "Rockstar" => "Rockstar Games",
-        "BattleNet" => "Battle.net",
-        "Emulador" => "Emulador",
-        _ => store
-    });
+        if (Game.IsPluginStore(store))
+            return Services.Storefronts.ConnectionProviderRegistry.Find(store)?.Name ?? store["plugin:".Length..];
+        return LocalizationService.Translate(store switch
+        {
+            "Equipo" => "Este equipo",
+            "Steam" => "Steam",
+            "Epic" => "Epic Games",
+            "Amazon" => "Amazon Games",
+            "EA" => "EA app",
+            "Ubisoft" => "Ubisoft Connect",
+            "Rockstar" => "Rockstar Games",
+            "BattleNet" => "Battle.net",
+            "Xbox" => "Xbox",
+            "Itch" => "itch.io",
+            "Emulador" => "Emulador",
+            _ => store
+        });
+    }
 
     public string DisplayLabel => StoreLabel(Store) + (IsManagedInstallation ? " · LaunchLess" : "") + (IsRetired ? " · " + LocalizationService.Translate("Retirada") : "");
 
@@ -206,6 +275,10 @@ public sealed record GameCopy(
         "Ubisoft" => IsInstalled ? "Installed through Ubisoft Connect" : AccountLibraryStatus ?? "Local Ubisoft installation not found",
         "BattleNet" => IsInstalled ? "Instalado en este equipo" : AccountLibraryStatus ?? "No se encuentra la instalación local",
         "Rockstar" => IsInstalled ? "Local Rockstar installation found" : AccountLibraryStatus ?? "Local Rockstar installation not found",
+        "Xbox" => string.Equals(ManagedBy, "PC Game Pass", StringComparison.OrdinalIgnoreCase)
+            ? IsInstalled ? "PC Game Pass · instalado" : "PC Game Pass · disponible en suscripción"
+            : IsInstalled ? "Instalado en Xbox" : AccountLibraryStatus ?? "No se encuentra la instalación local de Xbox",
+        "Itch" => IsInstalled ? "Instalado en itch.io" : AccountLibraryStatus ?? "No se encuentra la instalación local de itch.io",
         "Epic" => IsInstalled ? "Instalado en Epic Games" : OwnershipStatus switch
         {
             "CurrentAccount" => "Adquirido en Epic · no instalado",
@@ -228,15 +301,112 @@ public sealed record GameCopy(
         _ => null
     };
 
+    public CopyEvidenceKind EffectiveEvidenceKind
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(EvidenceKind)
+                && Enum.TryParse<CopyEvidenceKind>(EvidenceKind, ignoreCase: true, out var parsed))
+                return parsed;
+            if (string.Equals(Store, "Emulador", StringComparison.OrdinalIgnoreCase))
+                return CopyEvidenceKind.EmulatedRom;
+            if (string.Equals(Store, "Equipo", StringComparison.OrdinalIgnoreCase))
+                return CopyEvidenceKind.LocalExecutable;
+            if (string.Equals(Store, "Xbox", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(ManagedBy, "PC Game Pass", StringComparison.OrdinalIgnoreCase))
+                return CopyEvidenceKind.SubscriptionCatalog;
+            if (string.Equals(InstallState, "Installed", StringComparison.OrdinalIgnoreCase) || IsInstalled)
+                return CopyEvidenceKind.InstalledManifest;
+            if (string.Equals(Store, "Xbox", StringComparison.OrdinalIgnoreCase))
+                return CopyEvidenceKind.AccountHistoryOnly;
+            return CopyEvidenceKind.OwnedInAccount;
+        }
+    }
+
+    public string ProvenanceBadgeText
+    {
+        get
+        {
+            var store = StoreLabel(Store);
+            if (OwnershipStatus == "Disconnected" && !IsInstalled)
+                return LocalizationService.FormatKey("CopyProvenanceDisconnected", store);
+            return EffectiveEvidenceKind switch
+            {
+                CopyEvidenceKind.LocalExecutable => LocalizationService.TranslateKey("CopyProvenanceLocalExecutable"),
+                CopyEvidenceKind.EmulatedRom => LocalizationService.TranslateKey("CopyProvenanceEmulatedRom"),
+                CopyEvidenceKind.ImportedFromExternalTool => LocalizationService.TranslateKey("CopyProvenanceImportedExternal"),
+                CopyEvidenceKind.SubscriptionCatalog => IsInstalled
+                    ? LocalizationService.TranslateKey("CopyProvenanceSubscriptionInstalled")
+                    : LocalizationService.TranslateKey("CopyProvenanceSubscription"),
+                CopyEvidenceKind.AccountHistoryOnly => IsInstalled
+                    ? LocalizationService.FormatKey("CopyProvenanceInstalledStore", store)
+                    : LocalizationService.FormatKey("CopyProvenanceHistoryOnly", store),
+                CopyEvidenceKind.InstalledManifest => LocalizationService.FormatKey("CopyProvenanceInstalledStore", store),
+                _ => IsInstalled
+                    ? LocalizationService.FormatKey("CopyProvenanceInstalledStore", store)
+                    : LocalizationService.FormatKey("CopyProvenanceOwnedStore", store)
+            };
+        }
+    }
+
+    public string ProvenanceDetailText => string.IsNullOrWhiteSpace(StatusLabel)
+        ? ProvenanceBadgeText
+        : $"{ProvenanceBadgeText} · {StatusLabel}";
+
+    public string WillLaunchWithClientText
+    {
+        get
+        {
+            if (IsManagedInstallation)
+                return LocalizationService.FormatKey("CopyWillLaunchManaged", InstallBackend ?? "LaunchLess");
+            if (string.Equals(Store, "Emulador", StringComparison.OrdinalIgnoreCase))
+            {
+                var emulator = Path.GetFileName(LaunchTarget);
+                return string.IsNullOrWhiteSpace(emulator)
+                    ? LocalizationService.TranslateKey("CopyWillLaunchDirect")
+                    : LocalizationService.FormatKey("CopyWillLaunchWithClient", emulator);
+            }
+            if (string.Equals(Store, "Equipo", StringComparison.OrdinalIgnoreCase))
+                return LocalizationService.TranslateKey("CopyWillLaunchDirect");
+            if (string.Equals(Store, "GOG", StringComparison.OrdinalIgnoreCase)
+                && IsInstalled
+                && !LaunchTarget.Contains("://", StringComparison.Ordinal))
+                return LocalizationService.TranslateKey("CopyWillLaunchDirect");
+            return LocalizationService.FormatKey("CopyWillLaunchWithClient", StoreLabel(Store));
+        }
+    }
+
     public string LaunchDescription => IsManagedInstallation ? "LaunchLess · " + (Store == "Epic" ? "Epic Games" : Store == "Amazon" ? "Amazon Games" : "GOG") : LocalizationService.Translate(Store switch
     {
         "Steam" => $"Steam · AppID {ExternalId}",
         "Epic" => string.IsNullOrWhiteSpace(ManagedBy) ? "Epic Games" : $"Epic Games · requiere {ManagedBy}",
+        "Xbox" => string.Equals(ManagedBy, "PC Game Pass", StringComparison.OrdinalIgnoreCase)
+            ? "Xbox · PC Game Pass"
+            : LaunchTarget.StartsWith("xbox-app://", StringComparison.OrdinalIgnoreCase)
+                ? "Xbox · " + LaunchTarget["xbox-app://".Length..]
+                : "Xbox",
+        "Itch" => Path.GetFileName(LaunchTarget).Equals("itch-setup.exe", StringComparison.OrdinalIgnoreCase)
+            ? $"itch.io · {ExternalId}"
+            : LaunchTarget,
         "Emulador" => $"{Path.GetFileName(LaunchTarget)} · {ExternalId}",
         _ => LaunchTarget
     });
 
-    public bool IsInstalled => !IsRetired && (Store switch
+    internal (string Store, bool IsRetired, string InstallState, string WorkingDirectory, string LaunchTarget, string ExternalId, string? InstallBackend, bool Result)? CachedInstallState { get; init; }
+
+    public bool IsInstalled => !IsRetired && (
+        CachedInstallState is { } cached
+        && string.Equals(cached.Store, Store, StringComparison.Ordinal)
+        && cached.IsRetired == IsRetired
+        && string.Equals(cached.InstallState, InstallState, StringComparison.Ordinal)
+        && string.Equals(cached.WorkingDirectory, WorkingDirectory, StringComparison.Ordinal)
+        && string.Equals(cached.LaunchTarget, LaunchTarget, StringComparison.Ordinal)
+        && string.Equals(cached.ExternalId, ExternalId, StringComparison.Ordinal)
+        && string.Equals(cached.InstallBackend, InstallBackend, StringComparison.Ordinal)
+            ? cached.Result
+            : EvaluateInstalled());
+
+    public bool EvaluateInstalled() => !IsRetired && (Store switch
     {
         "Epic" => InstallState != "NotInstalled" && Directory.Exists(WorkingDirectory),
         "GOG" when InstallBackend == "Gogdl" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
@@ -245,8 +415,20 @@ public sealed record GameCopy(
         "Steam" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
         // A Battle.net game starts through the client, which stays installed after the game is removed.
         "BattleNet" => File.Exists(LaunchTarget) && Directory.Exists(WorkingDirectory),
+        // Packaged Xbox games activate by AUMID (xbox-app://PFN!AppId); Win32 installs also have an executable on disk.
+        "Xbox" => (LaunchTarget.StartsWith("xbox-app://", StringComparison.OrdinalIgnoreCase)
+            && InstallState == "Installed"
+            && (string.IsNullOrWhiteSpace(WorkingDirectory) || Directory.Exists(WorkingDirectory)))
+            || File.Exists(LaunchTarget),
+        // An itch.io game launched through itch-setup.exe stays installed only while its cave folder exists.
+        "Itch" => File.Exists(LaunchTarget) && (string.IsNullOrWhiteSpace(WorkingDirectory) || Directory.Exists(WorkingDirectory)),
         _ => File.Exists(LaunchTarget)
     });
+
+    internal GameCopy WithCachedInstallState() => this with
+    {
+        CachedInstallState = (Store, IsRetired, InstallState, WorkingDirectory, LaunchTarget, ExternalId, InstallBackend, EvaluateInstalled())
+    };
 
 }
 
@@ -314,7 +496,8 @@ public sealed record InstalledGameImport(
     string Arguments,
     string WorkingDirectory,
     string? ProviderNamespace = null,
-    string? CatalogItemId = null);
+    string? CatalogItemId = null,
+    string? CoverUrl = null);
 
 public sealed record InstalledImportReport(int AddedGames, int LinkedCopies, int UpdatedCopies, int TotalGames);
 

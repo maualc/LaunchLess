@@ -319,6 +319,7 @@ public sealed partial class ControllerWindow
         actions.Children.Add(favorite);
         actionsBand.Items.Add(favorite);
 
+        TextBlock? provenanceValue = null;
         if (actionCopies.Count > 1)
         {
             var copyOptions = actionCopies.Select(copy => (copy.Id.ToString(CultureInfo.InvariantCulture), copy.DisplayLabel)).ToArray();
@@ -330,6 +331,7 @@ public sealed partial class ControllerWindow
                 _detailPlayCopyId = selected.Id;
                 if (_detailPlaytimeValue is not null) _detailPlaytimeValue.Text = selected.PlaytimeLabel;
                 if (_detailLastPlayedValue is not null) _detailLastPlayedValue.Text = FormatGameDetailLastPlayed(selected.LastPlayedAtUtc);
+                if (provenanceValue is not null) provenanceValue.Text = $"{selected.ProvenanceBadgeText} · {selected.WillLaunchWithClientText}";
                 if (Services.Achievements.AchievementProviderRegistry.SupportsStoreAchievements(selected.Store))
                     _ = Safe(() => _store.SetPreferenceAsync(AchievementCopyPreference(game.Id), selected.Id.ToString(CultureInfo.InvariantCulture), token));
                 _updateDetailAchievementsCopy?.Invoke(selected);
@@ -358,6 +360,11 @@ public sealed partial class ControllerWindow
         _detailLastPlayedValue = GameText(FormatGameDetailLastPlayed(selectedCopy?.LastPlayedAtUtc ?? game.LastPlayedAtUtc), 18);
         facts.Children.Add(GameFact("Tiempo de juego", _detailPlaytimeValue));
         facts.Children.Add(GameFact("Última partida", _detailLastPlayedValue));
+        if (selectedCopy is not null)
+        {
+            provenanceValue = GameText($"{selectedCopy.ProvenanceBadgeText} · {selectedCopy.WillLaunchWithClientText}", 18);
+            facts.Children.Add(GameFact(LocalizationService.TranslateKey("CopyProvenanceLabel"), provenanceValue));
+        }
         var release = GameText("—", 18);
         facts.Children.Add(GameFact("Lanzamiento", release));
         if (game.HasCompletionStatus)
@@ -519,11 +526,21 @@ public sealed partial class ControllerWindow
 
             if (_offersMediaHandler is null && _mediaPolicySettings.Images.NetworkMode != Services.Media.MediaNetworkMode.Off)
             {
-                var (_, updated) = await _vm.EnsureSteamStoreMetadataForGameAsync(game, selectedCopy, token);
-                if (!updated || !current()) return;
-                metadata = await Task.Run(() => _store.GetMetadataSnapshotAsync(game.Id, token), token);
-                if (!current()) return;
-                Apply(metadata);
+                var (enriched, _, imagesUpdated) = await _vm.EnrichGamePageMetadataWithMediaAsync(game, selectedCopy, metadata, token);
+                if (current() && !ReferenceEquals(metadata, enriched))
+                {
+                    Apply(enriched);
+                    if (imagesUpdated)
+                    {
+                        var updatedGame = game with
+                        {
+                            MetadataCoverPath = enriched.Images.GetValueOrDefault(MetadataImageRole.Cover)?.LocalPath ?? game.MetadataCoverPath,
+                            MetadataBackgroundPath = enriched.Images.GetValueOrDefault(MetadataImageRole.Background)?.LocalPath ?? game.MetadataBackgroundPath,
+                            MetadataIconPath = enriched.Images.GetValueOrDefault(MetadataImageRole.Icon)?.LocalPath ?? game.MetadataIconPath
+                        };
+                        ApplyPreviewArtwork(updatedGame, force: true);
+                    }
+                }
             }
         }
         catch (Exception error) when (error is not OperationCanceledException)

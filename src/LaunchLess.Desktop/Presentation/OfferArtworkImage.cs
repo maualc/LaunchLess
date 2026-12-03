@@ -48,14 +48,18 @@ public sealed class OfferArtworkImage : Image
     private int _generation;
     private int _nextSource;
     private int _sourcesExhaustedGeneration = -1;
+    private DateTimeOffset _exhaustedAtUtc;
     private BitmapImage? _activeBitmap;
     private EventHandler? _downloadCompletedHandler;
     private EventHandler<ExceptionEventArgs>? _downloadFailedHandler;
+    private EventHandler<ExceptionEventArgs>? _decodeFailedHandler;
 
     public OfferArtworkImage()
     {
         ImageFailed += OnImageFailed;
         SizeChanged += OnSizeChanged;
+        Loaded += (_, _) => EnsureReadyArtworkPresented();
+        IsVisibleChanged += (_, _) => EnsureReadyArtworkPresented();
     }
 
     public IReadOnlyList<string>? Sources
@@ -99,10 +103,16 @@ public sealed class OfferArtworkImage : Image
     public event EventHandler? ImageLoaded;
     public event EventHandler? SourcesExhausted;
 
-    internal static BitmapImage? PreloadRemoteImage(string url, int decodePixelWidth) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
-            ? DefaultConverter.Convert(url, typeof(ImageSource), decodePixelWidth, CultureInfo.InvariantCulture) as BitmapImage
+    internal static BitmapImage? PreloadRemoteImage(string url, int decodePixelWidth)
+    {
+        var converter = Application.Current?.TryFindResource("FileImage") as FileImageConverter ?? DefaultConverter;
+        return converter.IsRemoteUri(url, out _)
+            ? converter.Convert(url, typeof(ImageSource), decodePixelWidth, CultureInfo.InvariantCulture) as BitmapImage
             : null;
+    }
+
+    private FileImageConverter ResolveConverter() =>
+        SourceConverter ?? Application.Current?.TryFindResource("FileImage") as FileImageConverter ?? DefaultConverter;
 
     private static void OnSourceListChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
@@ -141,7 +151,7 @@ public sealed class OfferArtworkImage : Image
         Source = null;
 
         var sources = Sources;
-        var converter = SourceConverter ?? DefaultConverter;
+        var converter = ResolveConverter();
         while (sources is not null && _nextSource < sources.Count)
         {
             var source = sources[_nextSource++];
@@ -161,14 +171,29 @@ public sealed class OfferArtworkImage : Image
                 return;
             }
 
+            if (FileImageConverter.IsRemoteFailed(bitmap))
+            {
+                continue;
+            }
+
             _activeBitmap = bitmap;
             if (!bitmap.IsFrozen && bitmap.IsDownloading)
             {
                 _downloadCompletedHandler = (_, _) => CandidateDownloadCompleted(bitmap, generation);
                 _downloadFailedHandler = (_, _) => CandidateDownloadFailed(bitmap, generation);
+                _decodeFailedHandler = (_, _) => CandidateDownloadFailed(bitmap, generation);
                 bitmap.DownloadCompleted += _downloadCompletedHandler;
                 bitmap.DownloadFailed += _downloadFailedHandler;
-                return;
+                bitmap.DecodeFailed += _decodeFailedHandler;
+
+                if (FileImageConverter.IsRemoteFailed(bitmap))
+                {
+                    DetachDownloadHandlers();
+                    _activeBitmap = null;
+                    continue;
+                }
+                if (bitmap.IsDownloading) return;
+                DetachDownloadHandlers();
             }
             if (!IsSuitableImage(bitmap))
             {
@@ -183,6 +208,7 @@ public sealed class OfferArtworkImage : Image
 
         if (_sourcesExhaustedGeneration == generation) return;
         _sourcesExhaustedGeneration = generation;
+        _exhaustedAtUtc = DateTimeOffset.UtcNow;
         SetValue(AreSourcesExhaustedPropertyKey, true);
         SourcesExhausted?.Invoke(this, EventArgs.Empty);
     }
@@ -196,7 +222,7 @@ public sealed class OfferArtworkImage : Image
 
     private void CandidateDownloadCompleted(BitmapImage bitmap, int generation)
     {
-        Dispatcher.BeginInvoke(new Action(() =>
+        void Apply()
         {
             if (generation != _generation || !ReferenceEquals(_activeBitmap, bitmap)) return;
             DetachDownloadHandlers();
@@ -206,15 +232,62 @@ public sealed class OfferArtworkImage : Image
                 return;
             }
             MoveToNextSource();
-        }));
+        }
+
+        if (Dispatcher.CheckAccess()) Apply();
+        else Dispatcher.BeginInvoke(new Action(Apply));
     }
 
     private void CandidateDownloadFailed(BitmapImage bitmap, int generation)
     {
-        Dispatcher.BeginInvoke(new Action(() =>
+        void Apply()
         {
             if (generation == _generation && ReferenceEquals(_activeBitmap, bitmap)) MoveToNextSource();
-        }));
+        }
+
+        if (Dispatcher.CheckAccess()) Apply();
+        else Dispatcher.BeginInvoke(new Action(Apply));
+    }
+
+    internal void EnsureReadyArtworkPresented()
+    {
+        if (!IsLoaded || !IsVisible) return;
+
+        if (HasLoadedImage)
+        {
+            if (Source is BitmapImage loaded && FileImageConverter.IsRemoteFailed(loaded))
+                MoveToNextSource();
+            return;
+        }
+
+        var sources = Sources;
+        if (sources is not { Count: > 0 }) return;
+
+        if (_activeBitmap is { } pending)
+        {
+            if (FileImageConverter.IsRemoteFailed(pending))
+            {
+                MoveToNextSource();
+                return;
+            }
+            if (!pending.IsDownloading)
+            {
+                DetachDownloadHandlers();
+                if (IsSuitableImage(pending)) PresentBitmap(pending, _generation);
+                else MoveToNextSource();
+            }
+            return;
+        }
+
+        if (AreSourcesExhausted)
+        {
+            var converter = ResolveConverter();
+            if (DateTimeOffset.UtcNow - _exhaustedAtUtc >= converter.TransientFailedRemoteTtl
+                && sources.Any(source => !string.IsNullOrWhiteSpace(source) && converter.IsRemoteUri(source, out _)))
+            {
+                ResetSources();
+            }
+        }
     }
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs args)
@@ -235,12 +308,15 @@ public sealed class OfferArtworkImage : Image
         if ((MinimumSourcePixelWidth > 0 || MinimumSourcePixelHeight > 0)
             && original.PixelWidth > DecodePixelWidth && Sources is { } sources && _nextSource > 0)
         {
-            var decoded = (SourceConverter ?? DefaultConverter).Convert(sources[_nextSource - 1], typeof(ImageSource),
+            var decoded = ResolveConverter().Convert(sources[_nextSource - 1], typeof(ImageSource),
                 DecodePixelWidth.ToString(CultureInfo.InvariantCulture), CultureInfo.CurrentCulture);
-            if (decoded is BitmapImage { IsDownloading: false, PixelWidth: > 0 } sized) display = sized;
+            if (decoded is BitmapImage { IsDownloading: false, PixelWidth: > 0 } sized
+                && !FileImageConverter.IsRemoteFailed(sized))
+                display = sized;
         }
         _activeBitmap = display;
         Source = display;
+        InvalidateVisual();
         if (generation != _generation || !ReferenceEquals(_activeBitmap, display)) return;
         SetValue(HasLoadedImagePropertyKey, true);
         ImageLoaded?.Invoke(this, EventArgs.Empty);
@@ -273,7 +349,8 @@ public sealed class OfferArtworkImage : Image
     }
 
     private bool IsSuitableImage(BitmapSource bitmap) =>
-        TryGetPixelSize(bitmap, out var width, out var height)
+        (bitmap is not BitmapImage candidate || !FileImageConverter.IsRemoteFailed(candidate))
+        && TryGetPixelSize(bitmap, out var width, out var height)
         && width >= MinimumSourcePixelWidth && height >= MinimumSourcePixelHeight
         && MatchesExpectedOrientation(width, height) && (AllowUpscaling || HasEnoughResolution(width, height));
 
@@ -353,8 +430,10 @@ public sealed class OfferArtworkImage : Image
         {
             if (_downloadCompletedHandler is not null) bitmap.DownloadCompleted -= _downloadCompletedHandler;
             if (_downloadFailedHandler is not null) bitmap.DownloadFailed -= _downloadFailedHandler;
+            if (_decodeFailedHandler is not null) bitmap.DecodeFailed -= _decodeFailedHandler;
         }
         _downloadCompletedHandler = null;
         _downloadFailedHandler = null;
+        _decodeFailedHandler = null;
     }
 }

@@ -429,6 +429,9 @@ public partial class MainWindow
         FriendDetailJoinButton.IsEnabled = _viewModel.Friends.TotalCount > 1;
         if (friend.LinkedGameId is { } gameId && _viewModel.FindLibraryGame(gameId) is { } game)
             FriendDetailGameButton.Content = new TextBlock { Text = LocalizationService.FormatKey("FriendsOpenGame", game.Title), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 290 };
+        FriendDetailCompareLibraryButton.Visibility = friend.Accounts.Any(account => account.Provider == FriendProviders.Steam)
+            ? Visibility.Visible : Visibility.Collapsed;
+
         // achievements can be compared in the Steam game the friend is playing, when it is in the library
         var target = FriendAchievementTarget(friend);
         FriendDetailAchievements.Visibility = target is null ? Visibility.Collapsed : Visibility.Visible;
@@ -470,6 +473,22 @@ public partial class MainWindow
         catch (Exception error) when (error is InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
         { FriendDetailCompareText.Text = LocalizationService.TranslateKey("FriendsCompareHidden"); }
         finally { FriendDetailCompareButton.IsEnabled = true; }
+    }
+
+    private void FriendDetailCompareLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        if (_friendDetail is { } friend) OpenFriendLibraryComparison(friend, FriendDetailPopup.PlacementTarget as FrameworkElement);
+    }
+
+    private void OpenFriendLibraryComparison(FriendEntry friend, FrameworkElement? opener)
+    {
+        if (friend.Accounts.FirstOrDefault(account => account.Provider == FriendProviders.Steam) is not { } account
+            || _viewModel.Friends.Source(FriendProviders.Steam) is not SteamFriendSource steam) return;
+
+        FriendDetailPopup.IsOpen = false;
+        ShowDesktopBlurredDialog(new DesktopSteamLibraryComparisonWindow(this, steam, friend, account,
+            _viewModel.Friends.Friends, _viewModel.AllLibraryGames, _exitCancellation.Token));
+        opener?.Focus();
     }
 
     private void FriendDetailPopup_Closed(object? sender, EventArgs e) => _friendDetail = null;
@@ -592,8 +611,11 @@ public partial class MainWindow
             open.Click += (_, _) => OpenFriendGame(gameId);
             menu.Items.Add(open);
         }
-        if (friend.Accounts.Any(account => account.ChatUri is not null || account.ProfileUri is not null))
+        var hasSteam = friend.Accounts.Any(account => account.Provider == FriendProviders.Steam);
+        if (hasSteam || friend.Accounts.Any(account => account.ChatUri is not null || account.ProfileUri is not null))
             menu.Items.Add(new Separator { Style = (Style)FindResource("ContextMenuSeparator") });
+        if (hasSteam)
+            menu.Items.Add(FriendMenuItem("FriendsCompareLibrary", "\uE8FD", () => OpenFriendLibraryComparison(friend, row)));
         foreach (var account in friend.Accounts)
         {
             if (account.ChatUri is not null)

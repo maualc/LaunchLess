@@ -36,6 +36,7 @@ public partial class App : Application
         };
         EventManager.RegisterClassHandler(typeof(FrameworkElement), ToolTipService.ToolTipOpeningEvent, suppressDesktopToolTip);
         EventManager.RegisterClassHandler(typeof(FrameworkContentElement), ToolTipService.ToolTipOpeningEvent, suppressDesktopToolTip);
+        Presentation.SearchBoxFocus.EnsureRegistered();
     }
 
     /// <summary>The local profiles. Each one has its own library, store connections, subscriptions and settings.</summary>

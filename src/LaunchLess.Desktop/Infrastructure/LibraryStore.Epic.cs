@@ -133,8 +133,8 @@ public sealed partial class LibraryStore
         await using var insertCopyCmd = connection.CreateCommand();
         insertCopyCmd.Transaction = transaction;
         insertCopyCmd.CommandText = """
-            INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,WorkingDirectory,ProviderNamespace,CatalogItemId,ArtifactId,ProviderTitle,ManagedBy,InstallState,LastSyncedAtUtc,SourceTitle)
-            VALUES($game,'Epic',$app,$launch,$working,$namespace,$catalog,$app,$title,$managed,$state,$now,$title); SELECT last_insert_rowid();
+            INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,WorkingDirectory,ProviderNamespace,CatalogItemId,ArtifactId,ProviderTitle,ManagedBy,InstallState,LastSyncedAtUtc,SourceTitle,EvidenceKind)
+            VALUES($game,'Epic',$app,$launch,$working,$namespace,$catalog,$app,$title,$managed,$state,$now,$title,CASE WHEN $state='Installed' THEN 'InstalledManifest' ELSE 'OwnedInAccount' END); SELECT last_insert_rowid();
             """;
         var insertCopyGameParam = insertCopyCmd.Parameters.Add("$game", SqliteType.Integer);
         var insertCopyAppParam = insertCopyCmd.Parameters.Add("$app", SqliteType.Text);
@@ -235,6 +235,7 @@ public sealed partial class LibraryStore
         await AutoMergeCrossStoreDuplicatesWithinTransactionAsync(connection, transaction, ct);
         ct.ThrowIfCancellationRequested();
         transaction.Commit();
+        MarkLibraryChanged();
         return new EpicSyncReport(snapshot.AllItems.Count, added, updated, linked, snapshot.Games.Count(g => installedByApp.ContainsKey(g.Item.AppName)), excluded, snapshot.Pending, snapshot.Installed.IsComplete);
     }
 
@@ -258,5 +259,6 @@ public sealed partial class LibraryStore
             await update.ExecuteNonQueryAsync(ct);
         }
         ct.ThrowIfCancellationRequested(); transaction.Commit();
+        MarkLibraryChanged();
     }
 }

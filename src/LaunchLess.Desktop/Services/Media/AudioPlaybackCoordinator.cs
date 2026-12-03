@@ -759,7 +759,14 @@ public sealed partial class AudioPlaybackCoordinator : INotifyPropertyChanged, I
             _uiPlayers.Clear();
         }
         if (_dispatcher.CheckAccess()) CloseOnDispatcher();
-        else _dispatcher.Invoke(CloseOnDispatcher);
+        else if (!_dispatcher.HasShutdownStarted && !_dispatcher.HasShutdownFinished
+            && (_player is not null || _loopNext is not null || _loopOutgoing is not null
+                || _loopTimer is not null || _focusWatchTimer is not null || _introTimer is not null
+                || _uiPlayers.Count > 0))
+        {
+            if (ReferenceEquals(Application.Current?.Dispatcher, _dispatcher)) _dispatcher.Invoke(CloseOnDispatcher);
+            else _ = _dispatcher.BeginInvoke(CloseOnDispatcher);
+        }
         _stateMachine.Reset();
         try { _musicVolumeSave?.Cancel(); } catch (ObjectDisposedException) { }
         try { _uiVolumeSave?.Cancel(); } catch (ObjectDisposedException) { }

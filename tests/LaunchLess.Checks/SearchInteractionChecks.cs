@@ -1,10 +1,13 @@
 using LaunchLess.Desktop;
 using LaunchLess.Desktop.ViewModels;
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Windows.Input;
 using LaunchLess.Desktop.Models.Offers;
@@ -292,33 +295,78 @@ internal static partial class Program
         Check(window.FeaturedMedia.Artwork.First().Contains("/1174180/capsule_616x353.jpg", StringComparison.Ordinal),
             "La portada usa la cápsula de escaparate de Steam como arte inicial");
 
+        Check(MainWindow.OfferCarouselDuration == TimeSpan.FromSeconds(12),
+            "El carrusel destacado permanece 12 segundos por juego antes de avanzar");
+
         var preferredBanner = window.FeaturedMedia.Artwork[0];
-        var fixtureUrl = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1174180/ss_fixture.jpg";
-        var fallbackBanner = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1174180/capsule_fixture.jpg";
-        window.FeaturedMedia.SetSteamMedia(new SteamStoreSearchMatch(1174180, first.Title,
-            StoreCapsuleUrls: [fallbackBanner], StoreScreenshotUrls: [fixtureUrl],
-            ReviewSummary: new SteamStoreReviewSummary("Positive", 58)));
-        Check(window.FeaturedMedia.HasResolvedArtwork && window.FeaturedMedia.Artwork.Take(2).SequenceEqual([preferredBanner, fallbackBanner]),
-            "Los recursos de Steam amplian las alternativas sin reemplazar el banner inicial");
-        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        var grid = (ItemsControl)window.FindName("FeaturedScreenshotStrip");
-        var item = Descendants(grid).OfType<Button>().Single();
-        item.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(window.FeaturedMedia.PreviewArtwork?.Single() == fixtureUrl, "La miniatura sustituye la cápsula en la vista principal");
-        item.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(window.FeaturedMedia.PreviewArtwork is null, "Pulsar de nuevo restaura la cápsula");
-        ((Button)window.FindName("FeaturedNextButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(vm.SelectedFeaturedOffer?.Offer == second && window.FeaturedMedia.Screenshots.Count == 0,
-            "Cambiar de destacado limpia las capturas del juego anterior");
-        ((Button)window.FindName("FeaturedPreviousButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(vm.SelectedFeaturedOffer?.Offer == first, "La flecha anterior recupera el juego anterior");
+        var fixtureRoot = Path.Combine(Path.GetTempPath(), "LaunchLess-featured-preview-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(fixtureRoot);
+        try
+        {
+            var localShotOne = CreateFeaturedFixturePng(Path.Combine(fixtureRoot, "shot1.png"), Colors.SteelBlue);
+            var localShotTwo = CreateFeaturedFixturePng(Path.Combine(fixtureRoot, "shot2.png"), Colors.DarkOrange);
+            var fallbackBanner = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1174180/capsule_fixture.jpg";
+            window.FeaturedMedia.SetSteamMedia(new SteamStoreSearchMatch(1174180, first.Title,
+                StoreCapsuleUrls: [fallbackBanner], StoreScreenshotUrls: [localShotOne, localShotTwo],
+                ReviewSummary: new SteamStoreReviewSummary("Positive", 58)));
+            Check(window.FeaturedMedia.HasResolvedArtwork && window.FeaturedMedia.Artwork.Take(2).SequenceEqual([preferredBanner, fallbackBanner]),
+                "Los recursos de Steam amplian las alternativas sin reemplazar el banner inicial");
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            var grid = (ItemsControl)window.FindName("FeaturedScreenshotStrip");
+            var buttons = Descendants(grid).OfType<Button>().ToArray();
+            Check(buttons.Length == 2, "Se muestran los botones de miniaturas del destacado");
+            buttons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(window.FeaturedMedia.PreviewArtwork?.Single() == localShotOne
+                && window.FeaturedScreenshotLayerA.Visibility == Visibility.Visible
+                && window.FeaturedScreenshotImageA.HasLoadedImage,
+                "La miniatura sustituye la cápsula en la vista principal activando la capa de fundido");
+            buttons[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(window.FeaturedMedia.PreviewArtwork?.Single() == localShotTwo
+                && window.FeaturedScreenshotLayerB.Visibility == Visibility.Visible
+                && window.FeaturedScreenshotImageB.HasLoadedImage,
+                "Cambiar a otra miniatura realiza el fundido cruzado en la segunda capa sin parpadeo");
+            buttons[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(window.FeaturedMedia.PreviewArtwork is null, "Pulsar de nuevo restaura la cápsula");
+            ((Button)window.FindName("FeaturedNextButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(vm.SelectedFeaturedOffer?.Offer == second && window.FeaturedMedia.Screenshots.Count == 0
+                && window.FeaturedScreenshotLayerA.Visibility == Visibility.Collapsed
+                && window.FeaturedScreenshotLayerB.Visibility == Visibility.Collapsed,
+                "Cambiar de destacado limpia las capturas y las capas de fundido del juego anterior");
+            ((Button)window.FindName("FeaturedPreviousButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(vm.SelectedFeaturedOffer?.Offer == first, "La flecha anterior recupera el juego anterior");
+        }
+        finally
+        {
+            if (Directory.Exists(fixtureRoot)) Directory.Delete(fixtureRoot, recursive: true);
+        }
         vm.OfferSearchText = "Portal";
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         Check(!carousel.IsVisible, "La búsqueda deja el espacio para los resultados");
         var catalog = (Grid)window.FindName("OffersCatalogSection");
+        Check(ReferenceEquals(window.OfferPagePreloaderConverter, window.TryFindResource("FileImage")),
+            "La precarga de ofertas comparte el mismo FileImageConverter que las tarjetas de la vista");
         Check(!Descendants(catalog).OfType<Button>().Any(button => AutomationProperties.GetName(button) == "PCGamingWiki"),
             "Las tarjetas del catálogo no muestran un botón de PCGamingWiki");
         vm.OfferSearchText = string.Empty;
         Console.WriteLine("PASS: featured offers carousel and Steam screenshot preview.");
+    }
+
+    private static string CreateFeaturedFixturePng(string path, Color color)
+    {
+        const int width = 320, height = 180;
+        var pixels = new byte[width * height * 4];
+        for (var offset = 0; offset < pixels.Length; offset += 4)
+        {
+            pixels[offset] = color.B;
+            pixels[offset + 1] = color.G;
+            pixels[offset + 2] = color.R;
+            pixels[offset + 3] = 255;
+        }
+        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
+        return path;
     }
 }

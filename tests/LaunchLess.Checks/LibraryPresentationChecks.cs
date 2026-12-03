@@ -1,12 +1,16 @@
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Presentation;
 using LaunchLess.Desktop.Services;
 using System.IO;
+using System.Windows;
+using System.Windows.Media;
 
 internal static partial class Program
 {
     private static async Task RunLibraryPresentationChecksAsync()
     {
+        RunOnStaThread(CheckLibraryCoverRows);
         var now = new DateTimeOffset(2026, 10, 29, 12, 0, 0, TimeSpan.Zero);
         var empty = ActivityTimeline.Build([], ActivityPeriod.Year, now, TimeZoneInfo.Utc);
         Check(empty.Count == 52 && empty.All(bar => bar.DurationSeconds == 0 && bar.TopGames.Count == 0), "Actividad vacía conserva los 52 intervalos");
@@ -161,6 +165,64 @@ internal static partial class Program
         try { await library.Store.DeleteUserAddedGameAsync(1); throw new Exception("Se eliminó un juego combinado con tienda"); }
         catch (InvalidOperationException) { Check(await library.ScalarAsync("SELECT COUNT(*) FROM Games WHERE Id=1;") == 1, "No se puede eliminar un juego combinado con una tienda"); }
     }
+    private static void CheckLibraryCoverRows()
+    {
+        foreach (var (width, minimum, columns, remaining) in new[]
+        {
+            (1740d, 150d, 10, 9),
+            (1900d, 190d, 9, 8),
+            (1900d, 190d, 9, 4),
+            (1500d, 230d, 6, 1)
+        })
+        {
+            var full = LayoutRow(width, minimum, columns);
+            var partial = LayoutRow(width, minimum, remaining);
+            var reference = (CoverAspectBorder)full.Children[0];
+            Check(partial.Children.Cast<CoverAspectBorder>().All(cover =>
+                    Math.Abs(cover.ActualWidth - reference.ActualWidth) < 0.01
+                    && Math.Abs(cover.ActualHeight - reference.ActualHeight) < 0.01),
+                $"Una fila de {remaining} de {columns} portadas conserva el tamaño de la fila completa");
+
+            Check(Enumerable.Range(0, remaining).All(index =>
+                    Math.Abs(VisualTreeHelper.GetOffset(partial.Children[index]).X - VisualTreeHelper.GetOffset(full.Children[index]).X) < 0.01),
+                $"Una fila de {remaining} de {columns} portadas se alinea a la izquierda con las columnas de la fila completa");
+        }
+
+        static JustifiedCoverPanel LayoutRow(double width, double minimum, int count)
+        {
+            var panel = new JustifiedCoverPanel { MinimumItemWidth = minimum };
+            for (var index = 0; index < count; index++) panel.Children.Add(new CoverAspectBorder());
+            panel.Measure(new Size(width, double.PositiveInfinity));
+            panel.Arrange(new Rect(0, 0, width, panel.DesiredSize.Height));
+            return panel;
+        }
+    }
+
+    private static void RunOnStaThread(Action action)
+    {
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+        {
+            action();
+            return;
+        }
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try { action(); }
+            catch (Exception error) { failure = error; }
+            finally
+            {
+                try { System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+                catch { }
+            }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (failure is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+    }
+
     private sealed class UninstallFixtureEnvironment(string root, string executable) : IUninstallEnvironment
     {
         public bool Running { get; set; }

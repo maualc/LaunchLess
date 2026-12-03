@@ -73,7 +73,7 @@ public sealed partial class GameLaunchService
             }
             if (signIn == SteamSignInResult.ReadyAfterPrompt) await ResendSteamLaunchIfIdleAsync(copy, observer, ct);
         }
-        var readiness = await CreateReadinessAsync(reservation.GameTitle);
+        using var readiness = await CreateReadinessAsync(reservation.GameTitle);
         var clock = Stopwatch.StartNew();
         TimeSpan? emptySince = null, windowGoneSince = null, runningSince = null;
         TimeSpan lastSeen = TimeSpan.Zero;

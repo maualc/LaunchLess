@@ -1,4 +1,5 @@
 using LaunchLess.Desktop.Infrastructure;
+using Microsoft.Web.WebView2.Core;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -12,7 +13,8 @@ public sealed record StoredWebCookie(
     string Path,
     bool Secure,
     bool HttpOnly,
-    DateTime? ExpiresUtc);
+    DateTime? ExpiresUtc,
+    CoreWebView2CookieSameSiteKind? SameSite = null);
 
 public sealed record BattleNetStoredSession(string AccountId, IReadOnlyList<StoredWebCookie> Cookies)
 {
@@ -88,9 +90,12 @@ public sealed class BattleNetSessionStore(LibraryStore store)
         StoreAccountLibraryReader.MatchesDomain(domain, "battle.net")
         || StoreAccountLibraryReader.MatchesDomain(domain, "blizzard.com");
 
+    internal static CookieContainer CreateCookieContainer() => new(
+        CookieContainer.DefaultCookieLimit, CookieContainer.DefaultCookieLimit, CookieContainer.DefaultCookieLengthLimit);
+
     public static CookieContainer CreateCookieContainer(IReadOnlyList<StoredWebCookie> cookies)
     {
-        var container = new CookieContainer();
+        var container = CreateCookieContainer();
         var now = DateTime.UtcNow;
         foreach (var item in cookies)
         {
@@ -111,6 +116,23 @@ public sealed class BattleNetSessionStore(LibraryStore store)
         }
         return container;
     }
+
+    internal static IReadOnlyList<StoredWebCookie> MergeRefreshedCookies(
+        IReadOnlyList<StoredWebCookie> saved, IReadOnlyList<StoredWebCookie> sent, IReadOnlyList<StoredWebCookie> refreshed)
+    {
+        var comparer = StoreAccountLibraryReader.CookieKeyComparer.Instance;
+        var sentKeys = sent.Select(CookieKey).ToHashSet(comparer);
+        var savedCookies = saved.ToDictionary(CookieKey, comparer);
+        var updated = refreshed.Select(cookie => savedCookies.TryGetValue(CookieKey(cookie), out var original)
+            ? cookie with { SameSite = original.SameSite }
+            : cookie);
+        // A cookie missing from the HTTP jar only means deletion if the jar accepted it in the first place.
+        return updated.Concat(saved.Where(cookie => !sentKeys.Contains(CookieKey(cookie))))
+            .DistinctBy(CookieKey, comparer).ToArray();
+    }
+
+    private static (string Name, string Domain, string Path) CookieKey(StoredWebCookie cookie) =>
+        (cookie.Name, cookie.Domain, string.IsNullOrEmpty(cookie.Path) ? "/" : cookie.Path);
 
     public static IReadOnlyList<StoredWebCookie> ExtractFromContainer(CookieContainer container)
     {

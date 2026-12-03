@@ -127,6 +127,13 @@ public sealed partial class ControllerWindow
         currentPrice.Margin = new Thickness(0, 0, 10, 5);
         foreach (var element in detail ? new UIElement?[] { currentPrice, promotion, oldPrice } : [promotion, oldPrice, currentPrice])
             if (element is not null) priceLine.Children.Add(element);
+        if (item.Offer.IsAtOrBelowHistoricalLow)
+        {
+            var historicalLowBadge = StoreBadge(LocalizationService.TranslateKey("OfferHistoricalLowBadge"));
+            historicalLowBadge.VerticalAlignment = VerticalAlignment.Center;
+            historicalLowBadge.Margin = new Thickness(0, 0, 10, 5);
+            priceLine.Children.Add(historicalLowBadge);
+        }
         if (item.OwnedGameId.HasValue)
         {
             var owned = StoreBadge(LocalizationService.Translate("En tu biblioteca"), subdued: true);

@@ -16,43 +16,66 @@ internal static class GameAudioActivity
     public static float PeakOf(int processId)
     {
         if (processId <= 0) return 0;
-        IMMDeviceEnumerator? enumerator = null;
-        IMMDevice? device = null;
-        IAudioSessionManager2? manager = null;
-        IAudioSessionEnumerator? sessions = null;
-        try
+        using var meter = new SessionMeter();
+        return meter.PeakOf(processId);
+    }
+
+    internal sealed class SessionMeter : IDisposable
+    {
+        private IMMDeviceEnumerator? _enumerator;
+        private bool _disposed;
+
+        public bool IsAudible(int processId) => PeakOf(processId) > AudiblePeak;
+
+        public float PeakOf(int processId)
         {
-            enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(DeviceEnumeratorClassId, throwOnError: true)!)!;
-            if (enumerator.GetDefaultAudioEndpoint(0 /* render */, 1 /* multimedia */, out device) != 0 || device is null) return 0;
-            var interfaceId = SessionManagerId;
-            if (device.Activate(ref interfaceId, 23 /* CLSCTX_ALL */, IntPtr.Zero, out var activated) != 0) return 0;
-            manager = (IAudioSessionManager2)activated;
-            if (manager.GetSessionEnumerator(out sessions) != 0 || sessions is null) return 0;
-            if (sessions.GetCount(out var count) != 0) return 0;
-            float peak = 0;
-            for (var index = 0; index < count; index++)
+            if (_disposed || processId <= 0) return 0;
+            IMMDevice? device = null;
+            IAudioSessionManager2? manager = null;
+            IAudioSessionEnumerator? sessions = null;
+            try
             {
-                IAudioSessionControl? session = null;
-                try
+                _enumerator ??= (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(DeviceEnumeratorClassId, throwOnError: true)!)!;
+                if (_enumerator.GetDefaultAudioEndpoint(0 /* render */, 1 /* multimedia */, out device) != 0 || device is null) return 0;
+                var interfaceId = SessionManagerId;
+                if (device.Activate(ref interfaceId, 23 /* CLSCTX_ALL */, IntPtr.Zero, out var activated) != 0) return 0;
+                manager = (IAudioSessionManager2)activated;
+                if (manager.GetSessionEnumerator(out sessions) != 0 || sessions is null) return 0;
+                if (sessions.GetCount(out var count) != 0) return 0;
+                float peak = 0;
+                for (var index = 0; index < count; index++)
                 {
-                    if (sessions.GetSession(index, out session) != 0 || session is null) continue;
-                    if (session is not IAudioSessionControl2 control || control.GetProcessId(out var owner) != 0 || owner != processId) continue;
-                    if (session is IAudioMeterInformation meter && meter.GetPeakValue(out var value) == 0) peak = Math.Max(peak, value);
+                    IAudioSessionControl? session = null;
+                    try
+                    {
+                        if (sessions.GetSession(index, out session) != 0 || session is null) continue;
+                        if (session is not IAudioSessionControl2 control || control.GetProcessId(out var owner) != 0 || owner != processId) continue;
+                        if (session is IAudioMeterInformation meter && meter.GetPeakValue(out var value) == 0) peak = Math.Max(peak, value);
+                    }
+                    finally { Release(session); }
                 }
-                finally { Release(session); }
+                return peak;
             }
-            return peak;
+            catch (Exception error) when (error is COMException or InvalidCastException or ArgumentException or TypeLoadException)
+            {
+                Release(_enumerator);
+                _enumerator = null;
+                return 0;
+            }
+            finally
+            {
+                Release(sessions);
+                Release(manager);
+                Release(device);
+            }
         }
-        catch (Exception error) when (error is COMException or InvalidCastException or ArgumentException or TypeLoadException)
+
+        public void Dispose()
         {
-            return 0;
-        }
-        finally
-        {
-            Release(sessions);
-            Release(manager);
-            Release(device);
-            Release(enumerator);
+            if (_disposed) return;
+            _disposed = true;
+            Release(_enumerator);
+            _enumerator = null;
         }
     }
 

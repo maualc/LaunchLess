@@ -21,6 +21,7 @@ internal static class StoreLogos
         "rockstar" => "rockstargames",
         "battlenet" => "battledotnet",
         "xbox" or "microsoft store" or "pc game pass" => "xbox",
+        "itch" or "itch.io" => "itchdotio",
         "playstation" or "playstation store" => "playstation",
         "humble" or "humble store" or "humble bundle" => "humblebundle",
         "green man gaming" or "gmg" => "greenmangaming",

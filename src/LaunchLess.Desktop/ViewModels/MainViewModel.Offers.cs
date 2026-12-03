@@ -15,6 +15,7 @@ namespace LaunchLess.Desktop.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    private const string GamePassOfferStoreFilter = "gamepass";
     private readonly OffersCatalogService? _offersService;
     private IReadOnlyDictionary<string, long> _offerProductLinks = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
     private bool _loadingOfferSettings;
@@ -98,10 +99,12 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(PreviousFeaturedOffer));
         OnPropertyChanged(nameof(NextFeaturedOffer));
     }
-    public bool HasEditorialContent => string.IsNullOrWhiteSpace(OfferSearchText);
-    public string OfferCatalogHeading => string.IsNullOrWhiteSpace(OfferSearchText)
-        ? LocalizationService.Translate("Todas las ofertas")
-        : LocalizationService.Format("Resultados para «{0}»", OfferSearchText.Trim());
+    public bool HasEditorialContent => SelectedOfferStore != GamePassOfferStoreFilter && string.IsNullOrWhiteSpace(OfferSearchText);
+    public string OfferCatalogHeading => !string.IsNullOrWhiteSpace(OfferSearchText)
+        ? LocalizationService.Format("Resultados para «{0}»", OfferSearchText.Trim())
+        : SelectedOfferStore == GamePassOfferStoreFilter
+            ? GameOffer.GamePassStoreSection
+            : LocalizationService.Translate("Todas las ofertas");
     public ICollectionView FilteredOfferListings { get; private set; } = null!;
     public bool HasVisibleOffers => _filteredOfferMatches.Length > 0;
     public string OfferEmptyState => LocalizationService.Translate(OfferListings.Count == 0
@@ -119,7 +122,9 @@ public sealed partial class MainViewModel
         new("discounts", LocalizationService.Translate("Descuentos")),
         new("following", LocalizationService.Translate("Seguimiento"))
     ];
-    public IReadOnlyList<LocalizedOption> OfferStoreFilters { get; private set; } =
+    public IReadOnlyList<LocalizedOption> OfferStoreFilters { get; } = CreateOfferStoreFilters();
+
+    private static IReadOnlyList<LocalizedOption> CreateOfferStoreFilters() =>
     [
         new("all", LocalizationService.Translate("Todas las tiendas")),
         new("steam", "Steam"),
@@ -128,6 +133,7 @@ public sealed partial class MainViewModel
         new("humble", "Humble"),
         new("gmg", "GMG"),
         new("xbox", "Xbox"),
+        new(GamePassOfferStoreFilter, GameOffer.GamePassStoreSection),
         new("playstation", "PlayStation")
     ];
     public IReadOnlyList<int> OfferPageSizeOptions { get; } = [20, 50, 100];
@@ -263,11 +269,7 @@ public sealed partial class MainViewModel
             new("discounts", LocalizationService.Translate("Descuentos")), new("following", LocalizationService.Translate("Seguimiento"))
         ]);
         var previousStore = _selectedOfferStore;
-        RefreshOptionLabels(OfferStoreFilters,
-        [
-            new("all", LocalizationService.Translate("Todas las tiendas")), new("steam", "Steam"),
-            new("epic", "Epic Games Store"), new("gog", "GOG"), new("humble", "Humble"), new("gmg", "GMG"), new("xbox", "Xbox"), new("playstation", "PlayStation")
-        ]);
+        RefreshOptionLabels(OfferStoreFilters, CreateOfferStoreFilters());
         SelectedOfferStore = OfferStoreFilters.Any(option => option.Id == previousStore) ? previousStore : "all";
         foreach (var listing in OfferListings) listing.RefreshLocalization();
         foreach (var listing in FeaturedOfferListings) listing.RefreshLocalization();
@@ -321,6 +323,7 @@ public sealed partial class MainViewModel
             _selectedOfferStore = normalized;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedOfferStoreOption));
+            OnPropertyChanged(nameof(OfferCatalogHeading));
             RefreshOfferFilters(refreshEditorial: true);
             SaveOfferFilterPreferences();
         }
@@ -582,7 +585,7 @@ public sealed partial class MainViewModel
                         .ToArray();
                     var eligible = builtListings
                         .Where(listing => listing.Offer.GetPromotionState(now) != OfferPromotionState.Ended)
-                        .Where(listing => selectedStore == "all" || MatchesSelectedStore(listing.Offer.Store, selectedStore))
+                        .Where(listing => MatchesSelectedStore(listing.Offer.StoreSection, selectedStore))
                         .ToLookup(listing => listing.Offer);
                     var snapshot = selector?.Select(eligible.Select(group => group.Key), current.SourceFetchedAtUtc, now);
                     return (Listings: builtListings, Eligible: eligible, Snapshot: snapshot);
@@ -604,7 +607,7 @@ public sealed partial class MainViewModel
                 _offersStatus = null;
                 OnPropertyChanged(nameof(OffersStatus));
                 OnPropertyChanged(nameof(OfferSourceCards));
-                if (prepared.Snapshot is not null)
+                if (prepared.Snapshot is not null && selectedStore == SelectedOfferStore)
                     ApplyOfferEditorialSnapshot(prepared.Eligible, prepared.Snapshot);
                 else
                     RefreshOfferEditorial();
@@ -836,7 +839,7 @@ public sealed partial class MainViewModel
         var now = DateTimeOffset.UtcNow;
         var eligibleListings = OfferListings
             .Where(listing => listing.Offer.GetPromotionState(now) != OfferPromotionState.Ended)
-            .Where(listing => SelectedOfferStore == "all" || MatchesSelectedStore(listing.Offer.Store, SelectedOfferStore))
+            .Where(listing => MatchesSelectedStore(listing.Offer.StoreSection, SelectedOfferStore))
             .ToLookup(listing => listing.Offer);
         var snapshot = _offerEditorialSelector.Select(eligibleListings.Select(group => group.Key), _lastOfferFeed?.SourceFetchedAtUtc, now);
         ApplyOfferEditorialSnapshot(eligibleListings, snapshot);
@@ -989,7 +992,7 @@ public sealed partial class MainViewModel
                     if (kind == "upcoming" && (offer.Kind != GameOfferKind.Giveaway || !offer.IsUpcoming)) continue;
                     if (kind == "discounts" && offer.Kind != GameOfferKind.Discount) continue;
                     if (kind == "following" && !entry.Tracked) continue;
-                    if (store != "all" && !MatchesSelectedStore(offer.Store, store)) continue;
+                    if (!MatchesSelectedStore(offer.StoreSection, store)) continue;
                     if (query.Length > 0 && comparison.IndexOf(offer.Title, query, CompareOptions.IgnoreCase) < 0) continue;
                     results.Add(entry.Listing);
                 }
@@ -999,10 +1002,11 @@ public sealed partial class MainViewModel
             if (_disposed) return;
             _filteredOfferMatches = matches;
             var existingShelves = OfferStoreShelves.ToDictionary(shelf => shelf.Store, StringComparer.OrdinalIgnoreCase);
-            OfferStoreShelves = (query.Length == 0 ? matches : [])
+            OfferStoreShelves = (HasEditorialContent ? matches : [])
                 .Where(listing => !IsKeyGiveaway(listing.Offer))
-                .GroupBy(listing => listing.Offer.Store.Trim(), StringComparer.OrdinalIgnoreCase)
-                .OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase)
+                .GroupBy(listing => listing.Offer.StoreSection, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(group => group.Key == GameOffer.GamePassStoreSection)
+                .ThenBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase)
                 .Select(group =>
                 {
                     var shelf = existingShelves.GetValueOrDefault(group.Key) ?? new OfferStoreShelf(group.Key);
@@ -1109,12 +1113,14 @@ public sealed partial class MainViewModel
     }
     private static bool MatchesSelectedStore(string offerStore, string filter) => filter switch
     {
+        "all" => true,
         "steam" => offerStore.Equals("Steam", StringComparison.OrdinalIgnoreCase),
         "epic" => offerStore.Equals("Epic Games Store", StringComparison.OrdinalIgnoreCase),
         "gog" => offerStore.Equals("GOG", StringComparison.OrdinalIgnoreCase) || offerStore.Equals("GOG.com", StringComparison.OrdinalIgnoreCase),
         "humble" => offerStore.Contains("Humble", StringComparison.OrdinalIgnoreCase),
         "gmg" => offerStore.Equals("Green Man Gaming", StringComparison.OrdinalIgnoreCase) || offerStore.Equals("GMG", StringComparison.OrdinalIgnoreCase),
         "xbox" => offerStore.Equals("Xbox", StringComparison.OrdinalIgnoreCase),
+        GamePassOfferStoreFilter => offerStore.Equals(GameOffer.GamePassStoreSection, StringComparison.OrdinalIgnoreCase),
         "playstation" => offerStore.Equals("PlayStation", StringComparison.OrdinalIgnoreCase),
         _ => false
     };
@@ -1139,6 +1145,7 @@ public sealed partial class MainViewModel
         "humble" or "Humble" => "humble",
         "gmg" or "GMG" or "Green Man Gaming" => "gmg",
         "xbox" or "Xbox" => "xbox",
+        GamePassOfferStoreFilter or GameOffer.GamePassStoreSection => GamePassOfferStoreFilter,
         "playstation" or "PlayStation" => "playstation",
         _ => "all"
     };
@@ -1215,6 +1222,9 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
     public string DiscountLabel => LocalizationService.Translate(Offer.Kind == GameOfferKind.Giveaway
         ? "GRATIS"
         : Offer.DiscountPercent is { } discount ? $"-{discount}%" : string.Empty);
+    public bool IsAtHistoricalLow => Offer.IsAtOrBelowHistoricalLow;
+    public string HistoricalLowBadgeLabel => Offer.HistoricalLowBadgeLabel;
+    public string? HistoricalLowContextLabel => Offer.HistoricalLowContextLabel;
     public string OfferActionLabel => Offer.IsComingSoon || Offer.IsUpcoming && Offer.EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
         ? LocalizationService.Translate("Próximamente")
         : LocalizationService.TranslateKey("OfferActionView");

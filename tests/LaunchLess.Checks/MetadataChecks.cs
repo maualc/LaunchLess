@@ -150,8 +150,8 @@ internal static partial class Program
         var screenshots = await provider.FindCandidatesAsync(screenshotContext, CancellationToken.None);
         Check(screenshots.Count == 6 && screenshots.All(candidate => candidate.Kind == GameMediaKind.PromotionalScreenshot
                 && candidate.Provider == "IGDB" && candidate.ExternalProductId == "101"
-                && candidate.SourceUri?.Host == "images.igdb.com" && candidate.SourceUri.AbsolutePath.Contains("screenshot_huge", StringComparison.Ordinal)),
-            "IGDB expone hasta seis capturas del juego asociado y construye URL de capturas, no de artworks");
+                && candidate.SourceUri?.Host == "images.igdb.com" && candidate.SourceUri.AbsolutePath.Contains("t_screenshot_huge", StringComparison.Ordinal)),
+            "IGDB expone hasta seis capturas del juego asociado y construye URL válida t_screenshot_huge, no de artworks");
         try
         {
             await provider.FindCandidatesAsync(screenshotContext with { ExternalProductId = "102" }, CancellationToken.None);
@@ -335,6 +335,7 @@ internal static partial class Program
             "La copia de seguridad restaura también el encuadre y el sombreado del fondo");
 
         await RunNonSteamSteamMetadataChecksAsync();
+        await RunIgdbEnrichmentChecksAsync();
     }
 
     private static async Task RunNonSteamSteamMetadataChecksAsync()
@@ -453,6 +454,219 @@ internal static partial class Program
               && gogSnapshot.Fields[GameMetadataField.Description].ProviderId == "1091500"
               && MainWindow.ResolveDesktopSteamAppId(gogGame, gogGame.Copies.Single(), gogSnapshot) == 1091500,
             "El enriquecimiento en segundo plano también importa información de Steam para juegos de GOG y otras tiendas");
+    }
+
+    private static async Task RunIgdbEnrichmentChecksAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES
+              (1,'Portal 2','Windows','','2026-01-01T00:00:00Z'),
+              (2,'Cyberpunk 2077','Windows','','2026-01-01T00:00:00Z'),
+              (3,'Alan Wake® 2 - Deluxe Edition','Windows','','2026-01-01T00:00:00Z'),
+              (4,'Super Mario World (USA) [!]','SNES','','2026-01-01T00:00:00Z'),
+              (5,'Delisted Steam Gem','Windows','','2026-01-01T00:00:00Z'),
+              (6,'Doom','Windows','','2026-01-01T00:00:00Z'),
+              (7,'Completely Unknown Indie 9999','Equipo','','2026-01-01T00:00:00Z');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget,SourceTitle) VALUES
+              (1,1,'Steam','620','','Portal 2'),
+              (2,2,'GOG','1423049311','','Cyberpunk 2077'),
+              (3,3,'Epic','epic-aw2','','Alan Wake 2'),
+              (4,4,'Emulador','smw.sfc','','Super Mario World (USA) [!]'),
+              (5,5,'Steam','999999','','Delisted Steam Gem'),
+              (6,6,'GOG','gog-doom','','Doom'),
+              (7,7,'Equipo','unknown.exe','','Completely Unknown Indie 9999');
+            INSERT INTO GameMetadata(GameId,Revision,UpdatedAtUtc) VALUES
+              (1,1,'2026-01-01T00:00:00Z'),
+              (2,1,'2026-01-01T00:00:00Z'),
+              (4,1,'2026-01-01T00:00:00Z');
+            INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride) VALUES
+              (1,'Description','Steam desc for Portal 2','Steam','620','2026-01-01T00:00:00Z',0),
+              (2,'Description','Steam desc for Cyberpunk','Steam','1091500','2026-01-01T00:00:00Z',0),
+              (4,'Genres','["Plataformas clásicas"]','Manual',NULL,'2026-01-01T00:00:00Z',1);
+            INSERT INTO GameStoreMetadataSync(GameId,Store,ExternalId,LastAttemptAtUtc,NextAttemptAtUtc,LastSuccessAtUtc,LastErrorCategory) VALUES
+              (1,'Steam','620','2026-01-01T00:00:00Z','2099-01-01T00:00:00Z','2026-01-01T00:00:00Z',NULL),
+              (2,'Steam','1091500','2026-01-01T00:00:00Z','2099-01-01T00:00:00Z','2026-01-01T00:00:00Z',NULL),
+              (3,'SteamMatch','alan wake 2','2026-01-01T00:00:00Z','2099-01-01T00:00:00Z',NULL,'NoSteamMatch'),
+              (4,'SteamMatch','super mario world usa','2026-01-01T00:00:00Z','2099-01-01T00:00:00Z',NULL,'NoSteamMatch'),
+              (5,'Steam','999999','2026-01-01T00:00:00Z','2099-01-01T00:00:00Z',NULL,'NoStoreData'),
+              (6,'SteamMatch','doom','2026-01-01T00:00:00Z','2099-01-01T00:00:00Z',NULL,'NoSteamMatch'),
+              (7,'SteamMatch','completely unknown indie 9999','2026-01-01T00:00:00Z','2099-01-01T00:00:00Z',NULL,'NoSteamMatch');
+            """);
+
+        var credentials = new IgdbCredentialStore(library.Store);
+        await credentials.SaveAsync("igdb-auto-client", "igdb-auto-secret");
+
+        var samplePngBytes = CreatePngBytes();
+        var igdbSearches = 0;
+        var tokenRequests = 0;
+        var simulatedExpiredOnce = false;
+        using var http = new HttpClient(new FakeHandler((request, _) =>
+        {
+            var host = request.RequestUri!.IdnHost;
+            if (host == "id.twitch.tv")
+            {
+                tokenRequests++;
+                var token = tokenRequests == 1 ? "token-v1" : "token-v2";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    RequestMessage = request,
+                    Content = new StringContent($"{{\"access_token\":\"{token}\",\"expires_in\":3600}}", Encoding.UTF8, "application/json")
+                };
+            }
+            if (host == "images.igdb.com")
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    RequestMessage = request,
+                    Content = new ByteArrayContent(samplePngBytes)
+                };
+                response.Content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+                return response;
+            }
+            if (host == "api.igdb.com")
+            {
+                if (!simulatedExpiredOnce && request.Headers.Authorization?.Parameter == "token-v1" && igdbSearches >= 1)
+                {
+                    simulatedExpiredOnce = true;
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized) { RequestMessage = request };
+                }
+                igdbSearches++;
+                var body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                if (body.Contains("Alan Wake 2", StringComparison.OrdinalIgnoreCase))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        RequestMessage = request,
+                        Content = new StringContent("""
+                            [
+                              {"id":2002,"name":"Alan Wake 2: Night Springs","game_type":1,"summary":"DLC"},
+                              {"id":2001,"name":"Alan Wake 2","game_type":0,"storyline":"Storyline fallback for Alan Wake 2.","first_release_date":1698364800,"total_rating":89.2,"platforms":[{"name":"PC (Microsoft Windows)","abbreviation":"PC"}],"themes":[{"name":"Horror"}],"involved_companies":[{"developer":true,"publisher":false,"company":{"name":"Remedy Entertainment"}},{"developer":false,"publisher":true,"company":{"name":"Epic Games Publishing"}}],"cover":{"image_id":"aw2_cover"},"screenshots":[{"image_id":"aw2_shot1"}]}
+                            ]
+                            """, Encoding.UTF8, "application/json")
+                    };
+                }
+                if (body.Contains("Super Mario World", StringComparison.OrdinalIgnoreCase))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        RequestMessage = request,
+                        Content = new StringContent("""
+                            [
+                              {"id":3001,"name":"Super Mario World","game_type":0,"version_parent":{"summary":"Classic SNES platformer.","first_release_date":659145600,"aggregated_rating":94.0,"genres":[{"name":"Platform"}],"involved_companies":[{"developer":true,"publisher":true,"company":{"name":"Nintendo"}}],"cover":{"image_id":"smw_cover"},"artworks":[{"image_id":"smw_art1"}]},"platforms":[{"name":"Super Nintendo Entertainment System","abbreviation":"SNES"}]}
+                            ]
+                            """, Encoding.UTF8, "application/json")
+                    };
+                }
+                if (body.Contains("Delisted Steam Gem", StringComparison.OrdinalIgnoreCase))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        RequestMessage = request,
+                        Content = new StringContent("""
+                            [
+                              {"id":4001,"name":"Delisted Steam Gem","game_type":0,"summary":"Preserved by IGDB.","first_release_date":1420070400,"rating":81.5,"platforms":[{"name":"PC (Microsoft Windows)"}],"genres":[{"name":"Indie"}],"cover":{"image_id":"delisted_cover"}}
+                            ]
+                            """, Encoding.UTF8, "application/json")
+                    };
+                }
+                if (body.Contains("\"Doom\"", StringComparison.OrdinalIgnoreCase))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        RequestMessage = request,
+                        Content = new StringContent("""
+                            [
+                              {"id":5001,"name":"Doom","game_type":0,"first_release_date":755481600,"platforms":[{"name":"PC (Microsoft Windows)"}]},
+                              {"id":5002,"name":"Doom","game_type":0,"first_release_date":1463097600,"platforms":[{"name":"PC (Microsoft Windows)"}]}
+                            ]
+                            """, Encoding.UTF8, "application/json")
+                    };
+                }
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    RequestMessage = request,
+                    Content = new StringContent("[]", Encoding.UTF8, "application/json")
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = request };
+        }));
+
+        using var provider = new IgdbMetadataProvider(credentials, http);
+        using var imageStore = new MetadataImageStore(library.Root, http);
+        using var enrichment = new IgdbEnrichmentService(library.Store, provider, imageStore, credentials, new LibraryOperationGate());
+
+        Check(await library.Store.HasSteamStoreInfoAsync(1) && await library.Store.HasSteamStoreInfoAsync(2)
+              && !await library.Store.HasSteamStoreInfoAsync(3) && !await library.Store.HasSteamStoreInfoAsync(4)
+              && !await library.Store.HasSteamStoreInfoAsync(5),
+            "La tienda distingue juegos con información de Steam de los juegos que Steam no pudo completar");
+
+        var targets = await library.Store.GetIgdbEnrichmentTargetsAsync(20);
+        Check(!targets.Any(t => t.GameId is 1 or 2)
+              && targets.Any(t => t.GameId == 3 && t.NeedsCover && t.NeedsBackground && t.NeedsFields)
+              && targets.Any(t => t.GameId == 4 && t.NeedsCover && t.NeedsBackground && t.NeedsFields)
+              && targets.Any(t => t.GameId == 5 && t.NeedsFields),
+            "La cola automática de IGDB selecciona únicamente juegos sin información de Steam (incluyendo Steam retirados sin datos) y omite juegos con ficha Steam");
+
+        var report = await enrichment.EnrichLibraryMetadataAsync(batchSize: 10);
+        Check(report.Updated == 3 && report.ImagesUpdated == 3 && report.NotMatched == 2 && tokenRequests == 2,
+            $"El enriquecimiento automático de IGDB completa juegos sin info de Steam, refresca un token caducado (401) y omite coincidencias ambiguas o inexistentes (actual={report}, tokens={tokenRequests})");
+
+        var aw2 = await library.Store.GetMetadataSnapshotAsync(3);
+        Check(aw2.AssociatedProvider == "IGDB" && aw2.AssociatedExternalId == "2001"
+              && aw2.GetDisplayValue(GameMetadataField.Description) == "Storyline fallback for Alan Wake 2."
+              && aw2.GetDisplayValue(GameMetadataField.Genres) == "Horror"
+              && aw2.GetValue(GameMetadataField.ProviderRating) == "89.2"
+              && aw2.Images.TryGetValue(MetadataImageRole.Cover, out var aw2Cover) && File.Exists(aw2Cover.LocalPath)
+              && aw2Cover.ProviderUrl!.Contains("t_cover_big_2x", StringComparison.Ordinal)
+              && aw2.Images.TryGetValue(MetadataImageRole.Background, out var aw2Bg) && File.Exists(aw2Bg.LocalPath)
+              && aw2Bg.ProviderUrl!.Contains("t_screenshot_huge", StringComparison.Ordinal)
+              && aw2.Images.TryGetValue(MetadataImageRole.Icon, out var aw2Icon) && File.Exists(aw2Icon.LocalPath),
+            "IGDB importa portada 2x, fondo desde captura si faltan artworks, icono, storyline, themes, total_rating y asociación IGDB en juegos sin Steam");
+
+        var smw = await library.Store.GetMetadataSnapshotAsync(4);
+        Check(smw.AssociatedProvider == "IGDB" && smw.AssociatedExternalId == "3001"
+              && smw.GetDisplayValue(GameMetadataField.Description) == "Classic SNES platformer."
+              && smw.GetDisplayValue(GameMetadataField.Developers) == "Nintendo"
+              && smw.GetValue(GameMetadataField.ProviderRating) == "94"
+              && smw.GetDisplayValue(GameMetadataField.Genres) == "Plataformas clásicas"
+              && smw.Fields[GameMetadataField.Genres].IsManualOverride
+              && smw.Images.TryGetValue(MetadataImageRole.Cover, out var smwCover) && File.Exists(smwCover.LocalPath)
+              && smw.Images.TryGetValue(MetadataImageRole.Background, out var smwBg) && File.Exists(smwBg.LocalPath),
+            "IGDB limpia etiquetas ROM y alias SNES, hereda datos de version_parent y respeta ediciones manuales");
+
+        var delisted = await library.Store.GetMetadataSnapshotAsync(5);
+        Check(delisted.AssociatedProvider == "IGDB" && delisted.AssociatedExternalId == "4001"
+              && delisted.GetDisplayValue(GameMetadataField.Description) == "Preserved by IGDB.",
+            "Un juego de Steam sin ficha en la tienda (NoStoreData) recibe información de respaldo desde IGDB");
+
+        var doom = await library.Store.GetMetadataSnapshotAsync(6);
+        Check(doom.AssociatedExternalId is null && string.IsNullOrWhiteSpace(doom.GetValue(GameMetadataField.Description)),
+            "Una coincidencia ambigua de IGDB (mismo título en años distintos) no se asigna automáticamente");
+
+        var searchesBeforeRepeat = igdbSearches;
+        var repeatReport = await enrichment.EnrichLibraryMetadataAsync(batchSize: 10);
+        Check(repeatReport.Processed == 0 && igdbSearches == searchesBeforeRepeat,
+            "La repetición respeta el intervalo guardado en GameStoreMetadataSync sin repetir búsquedas en IGDB");
+
+        var allGames = await library.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
+        var portal2 = allGames.Single(g => g.Id == 1);
+        var skippedOutcome = await enrichment.EnsureIgdbMetadataForGameAsync(portal2);
+        Check(!skippedOutcome.Updated && igdbSearches == searchesBeforeRepeat,
+            "EnsureIgdbMetadataForGameAsync no consulta IGDB cuando Steam ya tiene información del juego");
+    }
+
+    private static byte[] CreatePngBytes()
+    {
+        var pixels = new byte[40 * 40 * 4];
+        for (var i = 0; i < pixels.Length; i += 4) { pixels[i] = 40; pixels[i + 1] = 120; pixels[i + 2] = 210; pixels[i + 3] = 255; }
+        var bitmap = BitmapSource.Create(40, 40, 96, 96, PixelFormats.Bgra32, null, pixels, 40 * 4);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return stream.ToArray();
     }
 
     private static Task WritePngAsync(string path)

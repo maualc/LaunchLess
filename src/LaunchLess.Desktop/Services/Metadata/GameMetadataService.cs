@@ -15,7 +15,14 @@ public sealed class GameMetadataService(
     CancellationToken shutdownToken = default)
 {
     private readonly CancellationToken _shutdownToken = shutdownToken;
+    private volatile IReadOnlyList<IGameMetadataProvider> _pluginProviders = [];
     public string ProviderName => provider.Name;
+    public IReadOnlyList<IGameMetadataProvider> AvailableProviders => _pluginProviders.Count == 0
+        ? [provider]
+        : [provider, .. _pluginProviders];
+
+    public void SetPluginProviders(IReadOnlyList<IGameMetadataProvider> pluginProviders) =>
+        _pluginProviders = pluginProviders.ToArray();
 
     public async Task<IReadOnlyList<MetadataCandidate>> SearchAsync(MetadataSearchQuery query, CancellationToken cancellationToken = default)
     {
@@ -23,11 +30,32 @@ public sealed class GameMetadataService(
         return await provider.SearchAsync(query, linked.Token);
     }
 
+    public async Task<IReadOnlyList<MetadataCandidate>> SearchAsync(string providerName, MetadataSearchQuery query, CancellationToken cancellationToken = default)
+    {
+        var target = ResolveProvider(providerName);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdownToken);
+        return await target.SearchAsync(query, linked.Token);
+    }
+
     public async Task<MetadataCandidate> GetDetailsAsync(string externalId, CancellationToken cancellationToken = default)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdownToken);
         return await provider.GetDetailsAsync(externalId, linked.Token);
     }
+
+    public async Task<MetadataCandidate> GetDetailsAsync(string providerName, string externalId, CancellationToken cancellationToken = default)
+    {
+        var target = ResolveProvider(providerName);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdownToken);
+        return await target.GetDetailsAsync(externalId, linked.Token);
+    }
+
+    private IGameMetadataProvider ResolveProvider(string providerName) =>
+        AvailableProviders.FirstOrDefault(p =>
+            string.Equals(p.Name, providerName, StringComparison.OrdinalIgnoreCase)
+            || (p is Services.Plugins.Adapters.PluginMetadataProviderAdapter adapter
+                && string.Equals($"plugin:{adapter.PluginId}", providerName, StringComparison.OrdinalIgnoreCase)))
+        ?? provider;
 
     public Task<GameMetadataSnapshot> GetSnapshotAsync(long gameId, CancellationToken cancellationToken = default) =>
         store.GetMetadataSnapshotAsync(gameId, cancellationToken);
@@ -82,12 +110,15 @@ public sealed class GameMetadataService(
         IReadOnlyDictionary<MetadataImageRole, MetadataImagePresentation>? imagePresentations = null,
         CancellationToken cancellationToken = default)
     {
-        if (!string.Equals(candidate.Provider, provider.Name, StringComparison.Ordinal)) throw new InvalidOperationException("La coincidencia procede de un proveedor no seleccionado.");
+        var isPlugin = candidate.Provider.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase);
+        var fieldSource = isPlugin ? MetadataFieldSource.Plugin : MetadataFieldSource.Igdb;
+        if (!isPlugin && !string.Equals(candidate.Provider, provider.Name, StringComparison.Ordinal))
+            throw new InvalidOperationException("La coincidencia procede de un proveedor no seleccionado.");
         var fields = new Dictionary<GameMetadataField, MetadataFieldEdit>();
         foreach (var field in selectedFields.Distinct())
         {
             if (!candidate.Fields.TryGetValue(field, out var value) || string.IsNullOrWhiteSpace(value)) continue;
-            fields[field] = new MetadataFieldEdit(MetadataChangeAction.Set, value, MetadataFieldSource.Igdb, candidate.ExternalId, ResetManualOverride: true);
+            fields[field] = new MetadataFieldEdit(MetadataChangeAction.Set, value, fieldSource, candidate.ExternalId, ResetManualOverride: true);
         }
         var images = selectedImages.Distinct().ToDictionary(role => role, role =>
         {
@@ -96,7 +127,7 @@ public sealed class GameMetadataService(
             MetadataImagePresentation? presentation = null;
             if (imagePresentations is not null && imagePresentations.TryGetValue(role, out var selectedPresentation))
                 presentation = selectedPresentation.Validate();
-            return new MetadataImageEdit(MetadataChangeAction.Set, ProviderUrl: url, Source: MetadataFieldSource.Igdb,
+            return new MetadataImageEdit(MetadataChangeAction.Set, ProviderUrl: url, Source: fieldSource,
                 ProviderId: candidate.ExternalId, Presentation: presentation);
         });
         return store.CreateMetadataPreviewAsync([

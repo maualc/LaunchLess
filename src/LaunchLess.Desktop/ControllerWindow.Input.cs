@@ -29,6 +29,7 @@ public sealed partial class ControllerWindow
         while (_modalStack.Count > 0)
         {
             var (stacked, _) = _modalStack.Pop();
+            if (stacked.Tag is Action onStackedDismiss) onStackedDismiss();
             _root.Children.Remove(stacked);
         }
         if (_modal?.Tag is ScreenshotViewerTag) CloseScreenshotViewer(immediate: true);
@@ -46,6 +47,7 @@ public sealed partial class ControllerWindow
         if (_modal.Tag is ScreenshotViewerTag) { CloseScreenshotViewer(); return; }
         if (_modal.Tag is "console-quick-menu") CloseQuickMenuPanel();
         var returningFromSelector = string.Equals(_modal.Tag as string, "console-selector", StringComparison.Ordinal);
+        if (_modal.Tag is Action onModalDismiss) onModalDismiss();
         _root.Children.Remove(_modal); _modal = null;
         var target = _returnFocus as FrameworkElement;
         if (returningFromSelector && target is not null) _focusSizeSnapTarget = target;
@@ -236,7 +238,7 @@ public sealed partial class ControllerWindow
     }
     private void Input(ControllerAction action)
     {
-        if (TakeActionForIdleScreen()) return;
+        if (TakeActionForIdleScreen(action)) return;
         if (_modal?.Tag is OfferCurrencyPicker { IsClosing: true }) return;
         if (action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right) MarkDirectionalInput();
         else if (action == ControllerAction.Back && _loadingScreen is null) PlayConsoleSound(Services.Media.UiSound.Back);
@@ -299,13 +301,22 @@ public sealed partial class ControllerWindow
         }
         if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
         {
-        if (_achievementPage || IsHomeTileScreen(_screen)) return;
-        var screens = _navigationOrder.ToArray();
-        var index = Array.IndexOf(screens, _screen);
-        var transitionDirection = action == ControllerAction.Next ? 1 : -1;
-        PlayConsoleSound(Services.Media.UiSound.Section);
-        GoInDirection(screens[(index + (transitionDirection > 0 ? 1 : screens.Length - 1)) % screens.Length], transitionDirection);
-        return;
+            if (_achievementPage || IsHomeTileScreen(_screen)) return;
+            var screens = _navigationOrder.ToArray();
+            var index = Array.IndexOf(screens, _screen);
+            var transitionDirection = action == ControllerAction.Next ? 1 : -1;
+            var nextIndex = index < 0
+                ? (transitionDirection > 0 ? 0 : screens.Length - 1)
+                : (index + (transitionDirection > 0 ? 1 : screens.Length - 1)) % screens.Length;
+            PlayConsoleSound(Services.Media.UiSound.Section);
+            GoInDirection(screens[nextIndex], transitionDirection);
+            return;
+        }
+        if (action is ControllerAction.LeftTrigger or ControllerAction.RightTrigger
+            && _modal is null && _detail is null && _screen == "Biblioteca" && !_searchOpen && !_achievementPage)
+        {
+            if (CycleConsoleLibraryPreset(action == ControllerAction.RightTrigger ? 1 : -1))
+                return;
         }
         var currentFocus = System.Windows.Input.Keyboard.FocusedElement ?? FocusManager.GetFocusedElement(this);
         if (ShowingHome && _modal is null

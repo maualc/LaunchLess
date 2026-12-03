@@ -57,8 +57,73 @@ public sealed partial class LibraryStore
         : provider == "GOG" ? ["achievement.profile.GOG", "gog.libraryAuth.needsReconnect"]
         : provider == "Ubisoft" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.UbisoftSessionStore.PreferenceKey]
         : provider == "BattleNet" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.BattleNetSessionStore.PreferenceKey]
+        : provider == "Xbox" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.XboxSessionStore.PreferenceKey, "achievement.profile.Xbox"]
+        : provider == "Itch" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.ItchSessionStore.PreferenceKey]
         : provider is "EA" or "Rockstar" ? [AccountLibraryReconnectKey(provider)]
         : [$"achievement.profile.{provider}"];
+
+    public async Task<IReadOnlyDictionary<string, Services.Storefronts.ProviderCopyCounts>> GetProviderCopyHealthCountsAsync(CancellationToken ct = default)
+    {
+        var counts = new Dictionary<string, Services.Storefronts.ProviderCopyCounts>(StringComparer.OrdinalIgnoreCase);
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            WITH PresentOwnership AS (
+                SELECT DISTINCT GameCopyId
+                FROM GameCopyOwnership
+                WHERE IsPresent = 1
+            )
+            SELECT c.Store,
+                   SUM(CASE WHEN c.IsRetired = 0 AND c.InstallState = 'Installed' THEN 1 ELSE 0 END) AS InstalledCount,
+                   SUM(CASE WHEN c.IsRetired = 0 AND (
+                       c.EvidenceKind IN ('OwnedInAccount', 'SubscriptionCatalog', 'AccountHistoryOnly')
+                       OR po.GameCopyId IS NOT NULL
+                   ) THEN 1 ELSE 0 END) AS AccountCount,
+                   SUM(CASE WHEN c.IsRetired = 1 THEN 1 ELSE 0 END) AS RetiredCount
+            FROM GameCopies c
+            LEFT JOIN PresentOwnership po ON po.GameCopyId = c.Id
+            GROUP BY c.Store;
+            """;
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            counts[reader.GetString(0)] = new Services.Storefronts.ProviderCopyCounts(
+                InstalledCount: reader.IsDBNull(1) ? 0 : reader.GetInt32(1),
+                AccountLibraryCount: reader.IsDBNull(2) ? 0 : reader.GetInt32(2),
+                RetiredCount: reader.IsDBNull(3) ? 0 : reader.GetInt32(3));
+        }
+        return counts;
+    }
+
+    public async Task<IReadOnlyDictionary<string, Services.Storefronts.ProviderSyncAttemptInfo>> GetLatestProviderSyncAttemptsAsync(CancellationToken ct = default)
+    {
+        var attempts = new Dictionary<string, Services.Storefronts.ProviderSyncAttemptInfo>(StringComparer.OrdinalIgnoreCase);
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Provider, StartedAtUtc, State, ErrorCategory
+            FROM SyncRunHistory
+            ORDER BY StartedAtUtc DESC;
+            """;
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var provider = reader.GetString(0);
+            if (attempts.ContainsKey(provider)) continue;
+            DateTimeOffset? started = DateTimeOffset.TryParse(
+                reader.GetString(1),
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind,
+                out var parsed)
+                ? parsed
+                : null;
+            attempts[provider] = new Services.Storefronts.ProviderSyncAttemptInfo(
+                started,
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3));
+        }
+        return attempts;
+    }
 
     public async Task<(string AccountId, string Name)?> GetStorefrontAccountAsync(string provider, CancellationToken ct = default)
     {
@@ -80,14 +145,16 @@ public sealed partial class LibraryStore
 
     public static string AccountLibraryReconnectKey(string provider) => $"{provider.ToLowerInvariant()}.libraryAuth.needsReconnect";
 
-    /// <summary>Stops using the account of a web-session library (EA, Ubisoft, Battle.net, Rockstar). Its games stay in the library.</summary>
+    /// <summary>Stops using the account of a connected library (EA, Ubisoft, Battle.net, Rockstar, Xbox, itch.io). Its games stay in the library.</summary>
     public async Task DisconnectAccountLibraryAsync(string provider, CancellationToken ct = default)
     {
-        if (provider is not ("EA" or "Ubisoft" or "BattleNet" or "Rockstar")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
+        if (provider is not ("EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
         var extraSessionKey = provider switch
         {
             "Ubisoft" => Services.AccountLibraries.UbisoftSessionStore.PreferenceKey,
             "BattleNet" => Services.AccountLibraries.BattleNetSessionStore.PreferenceKey,
+            "Xbox" => Services.AccountLibraries.XboxSessionStore.PreferenceKey,
+            "Itch" => Services.AccountLibraries.ItchSessionStore.PreferenceKey,
             _ => null
         };
         await using var connection = extraSessionKey is null ? await OpenAsync(ct) : await OpenCredentialsAsync(ct);

@@ -22,6 +22,7 @@ public partial class MainWindow
     private const int OfferCatalogListDecodeWidth = 320;
 
     private OfferPageArtworkPreloader? _offerPagePreloader;
+    internal FileImageConverter? OfferPagePreloaderConverter => _offerPagePreloader?.Converter;
     private OfferStoreShelf[] _subscribedOfferStoreShelves = [];
     private DispatcherTimer? _offerScrollPreloadTimer;
     private bool _offerPreloadQueued;
@@ -29,7 +30,9 @@ public partial class MainWindow
 
     private void InitializeOfferPagePreloading()
     {
-        var converter = Resources["FileImage"] as FileImageConverter ?? new FileImageConverter();
+        var converter = TryFindResource("FileImage") as FileImageConverter
+            ?? Application.Current?.TryFindResource("FileImage") as FileImageConverter
+            ?? new FileImageConverter();
         _offerPagePreloader = new OfferPageArtworkPreloader(converter);
         _offerScrollPreloadTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) };
         _offerScrollPreloadTimer.Tick += (_, _) =>
@@ -110,9 +113,12 @@ public partial class MainWindow
             return;
         }
 
-        var targets = new List<OfferArtworkPreloadTarget>();
+        var currentTargets = new List<OfferArtworkPreloadTarget>();
+        var adjacentTargets = new List<OfferArtworkPreloadTarget>();
         if (_viewModel.HasEditorialContent)
         {
+            AddEditorialShelfTargets(currentTargets, adjacentTargets, PopularOfferShelfHost, _viewModel.PopularOfferShelf);
+
             var storeShelves = _viewModel.OfferStoreShelves;
             for (var index = 0; index < storeShelves.Count; index++)
             {
@@ -123,35 +129,35 @@ public partial class MainWindow
                     : OfferStoreShelvesList.ActualHeight <= 0 && index < 4;
                 if (!nearViewport) continue;
 
-                AddHeroTargets(targets, shelf.Items, OfferStoreCardDecodeWidth);
-                AddHeroTargets(targets, shelf.NextPageItems, OfferStoreCardDecodeWidth);
-                AddHeroTargets(targets, shelf.PreviousPageItems, OfferStoreCardDecodeWidth);
+                AddHeroTargets(currentTargets, shelf.Items, OfferStoreCardDecodeWidth);
+                AddHeroTargets(adjacentTargets, shelf.NextPageItems, OfferStoreCardDecodeWidth);
+                AddHeroTargets(adjacentTargets, shelf.PreviousPageItems, OfferStoreCardDecodeWidth);
             }
 
-            AddEditorialShelfTargets(targets, PopularOfferShelfHost, _viewModel.PopularOfferShelf);
-            AddEditorialShelfTargets(targets, HighDiscountOfferShelfHost, _viewModel.HighDiscountOfferShelf);
-            AddEditorialShelfTargets(targets, FreeOfferShelfHost, _viewModel.FreeOfferShelf);
+            AddEditorialShelfTargets(currentTargets, adjacentTargets, HighDiscountOfferShelfHost, _viewModel.HighDiscountOfferShelf);
+            AddEditorialShelfTargets(currentTargets, adjacentTargets, FreeOfferShelfHost, _viewModel.FreeOfferShelf);
         }
 
         if (_viewModel.HasVisibleOffers && (!_viewModel.HasEditorialContent || IsNearOffersViewport(OffersCatalogSection)))
         {
             var decodeWidth = _viewModel.IsOfferListView ? OfferCatalogListDecodeWidth : OfferCatalogGridDecodeWidth;
-            AddCoverTargets(targets, _viewModel.VisibleOfferListings, decodeWidth);
-            AddCoverTargets(targets, _viewModel.NextOfferPageListings, decodeWidth);
-            AddCoverTargets(targets, _viewModel.PreviousOfferPageListings, decodeWidth);
+            AddCoverTargets(currentTargets, _viewModel.VisibleOfferListings, decodeWidth);
+            AddCoverTargets(adjacentTargets, _viewModel.NextOfferPageListings, decodeWidth);
+            AddCoverTargets(adjacentTargets, _viewModel.PreviousOfferPageListings, decodeWidth);
         }
 
-        _offerPagePreloader.UpdateTargets(targets);
+        currentTargets.AddRange(adjacentTargets);
+        _offerPagePreloader.UpdateTargets(currentTargets);
     }
 
-    private void AddEditorialShelfTargets(List<OfferArtworkPreloadTarget> targets, FrameworkElement host, OfferEditorialShelf shelf)
+    private void AddEditorialShelfTargets(List<OfferArtworkPreloadTarget> currentTargets, List<OfferArtworkPreloadTarget> adjacentTargets, FrameworkElement host, OfferEditorialShelf shelf)
     {
         if (!shelf.HasItems || !IsNearOffersViewport(host)) return;
-        AddEditorialPageTargets(targets, shelf.SpotlightOffer, shelf.Items);
+        AddEditorialPageTargets(currentTargets, shelf.SpotlightOffer, shelf.Items);
         var next = shelf.NextPageSnapshot;
-        AddEditorialPageTargets(targets, next.Spotlight, next.Items);
+        AddEditorialPageTargets(adjacentTargets, next.Spotlight, next.Items);
         var previous = shelf.PreviousPageSnapshot;
-        AddEditorialPageTargets(targets, previous.Spotlight, previous.Items);
+        AddEditorialPageTargets(adjacentTargets, previous.Spotlight, previous.Items);
     }
 
     private static void AddEditorialPageTargets(List<OfferArtworkPreloadTarget> targets, OfferListing? spotlight, IEnumerable<OfferListing> items)

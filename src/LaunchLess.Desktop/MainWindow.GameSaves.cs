@@ -8,7 +8,7 @@ public partial class MainWindow
     {
         if (_viewModel.SelectedGame is not { } game) return;
         var manager = new GameSaveManagerWindow(this, _store, _viewModel.GameSaveSnapshots, _viewModel.LudusaviTools, game,
-            () => _viewModel.GameLauncher.IsGameSessionActive(game.Id));
+            () => _viewModel.GameLauncher.IsGameSessionActive(game.Id), _viewModel.CloudSaveSync);
         manager.ShowDialog();
     }
 }

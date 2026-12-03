@@ -78,6 +78,40 @@ public partial class MainWindow
                     progress?.Invoke("ReauthenticationRequired");
                 }
             }
+            else if (provider == "Xbox")
+            {
+                if (changeAccount) await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, _exitCancellation.Token);
+                var dialog = new XboxAuthenticationWindow(changeAccount: changeAccount) { Owner = this };
+                if (dialog.ShowDialog() == true && dialog.Snapshot is { } xboxLibrary && dialog.StoredSession is { } xboxSession)
+                {
+                    if (dialog.ActiveSession is { } activeXbox) CacheXboxSession(activeXbox);
+                    validation = new()
+                    {
+                        Provider = provider,
+                        AccountId = xboxLibrary.AccountId,
+                        DisplayName = xboxLibrary.DisplayName,
+                        AccountLibrary = xboxLibrary,
+                        XboxSession = xboxSession
+                    };
+                }
+            }
+            else if (provider == "Itch")
+            {
+                if (changeAccount) await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, _exitCancellation.Token);
+                var existingItch = await new Services.AccountLibraries.ItchSessionStore(_store).GetAsync(_exitCancellation.Token);
+                var dialog = new ItchAuthenticationWindow(defaultWindowsOnly: existingItch?.WindowsOnly ?? true) { Owner = this };
+                if (dialog.ShowDialog() == true && dialog.Snapshot is { } itchLibrary && dialog.StoredSession is { } itchSession)
+                {
+                    validation = new()
+                    {
+                        Provider = provider,
+                        AccountId = itchLibrary.AccountId,
+                        DisplayName = itchLibrary.DisplayName,
+                        AccountLibrary = itchLibrary,
+                        ItchSession = itchSession
+                    };
+                }
+            }
             else if (provider == "Amazon")
             {
                 var previousProfile = await _store.GetDownloadEngineProfileAsync("Nile", _exitCancellation.Token);
@@ -100,6 +134,7 @@ public partial class MainWindow
             if (provider == "EA") InvalidateEaWebAccessCache();
             if (provider == "Ubisoft") InvalidateUbisoftSessionCache();
             if (provider == "Rockstar") InvalidateRockstarBearerCache();
+            if (provider == "Xbox" && validation.XboxSession is null) InvalidateXboxSessionCache();
             await ActivateStorefrontAccountAsync(validation, progress);
             if (_viewModel.Friends is not null && Services.Friends.FriendProviders.All.Contains(validation.Provider))
                 _ = RefreshFriendsAfterConnectionAsync();
@@ -136,12 +171,22 @@ public partial class MainWindow
             if (validation.Steam is { } steam)
             {
                 var report = await _viewModel.ActivateSteamWebSessionAsync(steam, attempt.Token);
+                if (_viewModel.Friends is { } friends)
+                {
+                    friends.ResetProviderForReconnect(Services.Friends.FriendProviders.Steam);
+                    _ = friends.RefreshAsync();
+                }
                 var total = await _viewModel.CompleteSteamWebImportAsync(report, attempt.Token, connectionProgress);
                 await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", total, attempt.Token);
             }
             else if (validation.Epic is { } epic)
             {
                 await _viewModel.ActivateEpicSessionAsync(epic, attempt.Token);
+                if (_viewModel.Friends is { } friends)
+                {
+                    friends.ResetProviderForReconnect(Services.Friends.FriendProviders.Epic);
+                    _ = friends.RefreshAsync();
+                }
                 if (await _viewModel.SyncEpicAsync(attempt.Token, epic.Items, connectionProgress) is not { } total)
                     throw new InvalidOperationException("La cuenta se guardó, pero la biblioteca Epic no se pudo actualizar. Reintenta la activación.");
                 await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", total, attempt.Token);
@@ -158,6 +203,10 @@ public partial class MainWindow
                     await SaveUbisoftSessionAsync(ubiSession, attempt.Token);
                 else if (library.Provider == "BattleNet" && validation.BattleNetCookies is { Count: > 0 } bnetCookies)
                     await new Services.AccountLibraries.BattleNetSessionStore(_store).SaveAsync(library.AccountId, bnetCookies, attempt.Token);
+                else if (library.Provider == "Xbox" && validation.XboxSession is { } xboxSession)
+                    await new Services.AccountLibraries.XboxSessionStore(_store).SaveAsync(xboxSession, attempt.Token);
+                else if (library.Provider == "Itch" && validation.ItchSession is { } itchSession)
+                    await new Services.AccountLibraries.ItchSessionStore(_store).SaveAsync(itchSession, attempt.Token);
                 await _syncCoordinator.RecordManualLibrarySuccessAsync(library.Provider, library.Games.Count, attempt.Token);
             }
         }
@@ -178,10 +227,11 @@ public partial class MainWindow
         if (provider == "Steam") await _viewModel.DisconnectSteamAsync(_exitCancellation.Token);
         else if (provider == "Epic") await _viewModel.DisconnectEpicAsync();
         else if (provider == "Amazon") await _viewModel.DisconnectAmazonLibraryAsync(_exitCancellation.Token);
-        else if (provider is "EA" or "Ubisoft" or "BattleNet" or "Rockstar")
+        else if (provider is "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch")
         {
             if (provider == "EA") InvalidateEaWebAccessCache();
             if (provider == "Ubisoft") InvalidateUbisoftSessionCache();
+            if (provider == "Xbox") InvalidateXboxSessionCache();
             if (provider == "Rockstar")
             {
                 InvalidateRockstarBearerCache();
@@ -200,6 +250,12 @@ public partial class MainWindow
 
     private static Task OpenOfficialStoreClientAsync(string provider)
     {
+        if (provider == "Xbox" && Services.AccountLibraries.XboxInstalledGameScanner.IsXboxAppInstalled())
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{Services.AccountLibraries.XboxInstalledGameScanner.XboxAppAumid}") { UseShellExecute = true })?.Dispose();
+            return Task.CompletedTask;
+        }
+
         var launcher = provider switch
         {
             "Steam" => ExternalClientAvailability.FindProtocolExecutable("steam"),
@@ -208,6 +264,7 @@ public partial class MainWindow
             "Ubisoft" => Services.AccountLibraries.UbisoftInstalledGameScanner.FindClient(),
             "Rockstar" => Services.AccountLibraries.InstalledLauncherScanner.FindRockstarLauncher(),
             "BattleNet" => Services.AccountLibraries.BattleNetInstalledGameScanner.FindClient(),
+            "Itch" => Services.AccountLibraries.ItchInstalledGameScanner.FindClient(),
             _ => null
         };
         if (!string.IsNullOrWhiteSpace(launcher) && File.Exists(launcher))

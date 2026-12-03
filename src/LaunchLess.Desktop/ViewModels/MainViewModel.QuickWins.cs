@@ -18,6 +18,7 @@ public sealed partial class MainViewModel
 
     public ExternalClientAutoCloseService ClientAutoClose { get; private set; } = null!;
     public HowLongToBeatService HowLongToBeat { get; private set; } = null!;
+    public HowLongToBeatLibraryIndex HltbIndex { get; private set; } = null!;
     public AppUpdateService AppUpdater { get; private set; } = null!;
 
     public ObservableCollection<LocalizedOption> CompletionStatusOptions { get; } = new(
@@ -90,6 +91,7 @@ public sealed partial class MainViewModel
         ClientAutoClose = new ExternalClientAutoCloseService(_store, _launcher);
         ClientAutoClose.Attach();
         HowLongToBeat = new HowLongToBeatService(_store);
+        HltbIndex = new HowLongToBeatLibraryIndex(_store);
         AppUpdater = new AppUpdateService(Path.GetDirectoryName(Path.GetFullPath(databasePath))!);
     }
 
@@ -116,7 +118,10 @@ public sealed partial class MainViewModel
     {
         var normalized = GameCompletionStatus.Normalize(status);
         await _store.SetGameCompletionStatusAsync(gameId, normalized);
-        await RefreshAsync(preserveGallery: true);
+        var mayAffectFilter = SelectedFilter.StartsWith(CompletionStatusFilterPrefix, StringComparison.Ordinal);
+        PatchGamesInMemory(
+            new Dictionary<long, Func<Game, Game>> { [gameId] = item => item with { CompletionStatus = normalized } },
+            mayAffectFilter);
         OnPropertyChanged(nameof(SelectedGameCompletionStatus));
     }
 
@@ -201,11 +206,18 @@ public sealed partial class MainViewModel
             {
                 _hltbMissesInSession.Remove(game.Id);
                 SelectedGameHltbStatus = string.Empty;
+                HltbIndex.Set(entry);
+                PatchGamesInMemory(
+                    new Dictionary<long, Func<Game, Game>> { [game.Id] = item => HltbIndex.ApplyToGame(item) },
+                    mayAffectActiveFilter: _activeQuickPreset?.HltbMaxMinutes.HasValue == true || _activeQuickPreset?.HltbMinMinutes.HasValue == true);
             }
             else
             {
                 _hltbMissesInSession.Add(game.Id);
                 SelectedGameHltbStatus = LocalizationService.TranslateKey("HltbNotFound");
+                var now = DateTimeOffset.UtcNow;
+                await _store.RecordHowLongToBeatNotFoundAsync(game.Id, now, ct);
+                HltbIndex.Set(new GameHowLongToBeat(game.Id, null, string.Empty, null, null, null, now) { NotFoundObservedAtUtc = now });
             }
         }
         catch (OperationCanceledException) { }
@@ -232,4 +244,45 @@ public sealed partial class MainViewModel
 
     public Task<GameNote> SaveGameNoteDirectAsync(long gameId, string content, CancellationToken ct = default) =>
         _store.SaveGameNoteAsync(gameId, content, ct);
+
+    public void ApplyHltbIndexToLibraryGames()
+    {
+        if (_libraryGames.Count == 0 || HltbIndex.CachedEstimateCount == 0) return;
+        var next = new Game[_libraryGames.Count];
+        var anyChanged = false;
+        for (var i = 0; i < _libraryGames.Count; i++)
+        {
+            var current = _libraryGames[i];
+            var projected = HltbIndex.ApplyToGame(current);
+            if (!ReferenceEquals(projected, current)) anyChanged = true;
+            next[i] = projected;
+        }
+        if (!anyChanged) return;
+        _libraryGames = next;
+        ApplyLibraryFilters();
+    }
+
+    public SurpriseSelectionResult ChooseSurpriseExplainable(
+        SurpriseSelectionCriteria criteria,
+        Random? random = null)
+    {
+        IReadOnlyList<Game> source = criteria.Pool == SurprisePoolKind.CurrentFilter
+            ? Games.ToArray()
+            : _libraryGames;
+        return SurpriseSelectionService.Choose(source, criteria, HltbIndex, LocalGameActivityById, random);
+    }
+
+    public async Task<(int UpdatedCount, int NotFoundCount)> HydrateMissingHltbAsync(
+        int maxGames = 30,
+        Action<int, int>? progress = null,
+        CancellationToken ct = default)
+    {
+        var result = await HltbIndex.HydrateMissingAsync(_libraryGames, HowLongToBeat, maxGames, progress: progress, cancellationToken: ct);
+        if (result.UpdatedCount > 0)
+        {
+            ApplyHltbIndexToLibraryGames();
+            RefreshQuickFilterChips();
+        }
+        return result;
+    }
 }

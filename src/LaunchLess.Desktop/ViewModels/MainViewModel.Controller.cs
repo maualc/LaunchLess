@@ -91,11 +91,27 @@ public sealed partial class MainViewModel
     private ControllerFilter? _controllerPreset;
     public async Task ApplyControllerPresetAsync(ControllerFilter? preset)
     {
-        var games = preset is null ? null : await new ControllerLibraryService(_store).LoadAsync(await _store.GetPreferenceAsync("controller.partial") != "false", preset);
-        _controllerPreset = preset; _controllerPresetGames = games;
+        // Desktop must NOT force compatibleOnly=true when applying a saved filter unless the preset explicitly requests it.
+        var games = preset is null
+            ? null
+            : await new ControllerLibraryService(_store).LoadAsync(
+                await _store.GetPreferenceAsync("controller.partial") != "false",
+                preset,
+                compatibleOnly: false);
+        _controllerPreset = preset;
+        _activeQuickPreset = preset is null ? null : LibraryFilterPreset.FromV1(preset);
+        _controllerPresetGames = games;
         ResetLibraryFilters();
-        if (preset is not null) _selectedSort = preset.Sort switch { "Recent" => "recent", "Playtime" => "playtime", _ => "alphabetical" };
+        if (preset is not null)
+        {
+            _selectedSort = preset.Sort switch { "Recent" => "recent", "Playtime" => "playtime", _ => "alphabetical" };
+            _sortDescending = _selectedSort is "recent" or "playtime";
+        }
         OnPropertyChanged(nameof(SelectedSort));
+        OnPropertyChanged(nameof(ActiveSortKey));
+        OnPropertyChanged(nameof(SortDescending));
+        OnPropertyChanged(nameof(ActiveQuickPreset));
         ApplyLibraryFilters();
+        RefreshQuickFilterChips();
     }
 }

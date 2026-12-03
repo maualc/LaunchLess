@@ -6,7 +6,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 34;
+    public const int CurrentVersion = 44;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1151,6 +1151,262 @@ public static class DatabaseMigrations
                     """;
                 await quickWins.ExecuteNonQueryAsync(ct);
             }
+
+            // Version 35 installed these tables in the preview. Version 36 could have either schema.
+            if (version < 37)
+            {
+                await using var emulation = Command(connection, transaction);
+                emulation.CommandText = """
+                    CREATE TABLE IF NOT EXISTS EmulatorProfiles (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Name TEXT NOT NULL COLLATE NOCASE,
+                        PresetKey TEXT NOT NULL DEFAULT 'custom',
+                        ExecutablePath TEXT NOT NULL,
+                        ArgumentsTemplate TEXT NOT NULL DEFAULT '"{rom}"',
+                        WorkingDirectory TEXT NOT NULL DEFAULT '',
+                        RetroArchCorePath TEXT NOT NULL DEFAULT '',
+                        SystemKey TEXT NOT NULL DEFAULT '',
+                        IsAutoDetected INTEGER NOT NULL DEFAULT 0,
+                        IsEnabled INTEGER NOT NULL DEFAULT 1,
+                        UpdatedAtUtc TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS RomScanFolders (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        FolderPath TEXT NOT NULL,
+                        SystemKey TEXT NOT NULL,
+                        RaConsoleId INTEGER NOT NULL,
+                        EmulatorProfileId INTEGER REFERENCES EmulatorProfiles(Id) ON DELETE SET NULL,
+                        IncludeSubfolders INTEGER NOT NULL DEFAULT 1,
+                        ExtensionsOverride TEXT NOT NULL DEFAULT '',
+                        IsEnabled INTEGER NOT NULL DEFAULT 1,
+                        LastScannedAtUtc TEXT,
+                        UNIQUE(FolderPath COLLATE NOCASE, SystemKey)
+                    );
+
+                    CREATE TABLE IF NOT EXISTS RomCopyMetadata (
+                        GameCopyId INTEGER PRIMARY KEY REFERENCES GameCopies(Id) ON DELETE CASCADE,
+                        ScanFolderId INTEGER REFERENCES RomScanFolders(Id) ON DELETE SET NULL,
+                        EmulatorProfileId INTEGER REFERENCES EmulatorProfiles(Id) ON DELETE SET NULL,
+                        SystemKey TEXT NOT NULL DEFAULT '',
+                        RaConsoleId INTEGER NOT NULL DEFAULT 0,
+                        RomPathNormalized TEXT NOT NULL DEFAULT '',
+                        ArchiveEntryName TEXT NOT NULL DEFAULT '',
+                        FileSizeBytes INTEGER NOT NULL DEFAULT 0,
+                        FileModifiedUtc TEXT,
+                        DiscGroupKey TEXT NOT NULL DEFAULT '',
+                        DiscNumber INTEGER,
+                        RomHash TEXT,
+                        RomHashAlgorithm TEXT,
+                        RomHashState TEXT NOT NULL DEFAULT 'Pending',
+                        RaMatchState TEXT NOT NULL DEFAULT 'Unmatched',
+                        RaGameId TEXT,
+                        RaMatchedTitle TEXT,
+                        LastVerifiedAtUtc TEXT
+                    );
+
+                    CREATE TABLE IF NOT EXISTS RetroAchievementsConsoleCache (
+                        RaConsoleId INTEGER PRIMARY KEY,
+                        CachedAtUtc TEXT NOT NULL,
+                        GameCount INTEGER NOT NULL DEFAULT 0,
+                        HashCount INTEGER NOT NULL DEFAULT 0
+                    );
+
+                    CREATE TABLE IF NOT EXISTS RetroAchievementsHashIndex (
+                        RaConsoleId INTEGER NOT NULL,
+                        Hash TEXT NOT NULL,
+                        RaGameId TEXT NOT NULL,
+                        Title TEXT NOT NULL,
+                        ImageIconUrl TEXT,
+                        BoxArtUrl TEXT,
+                        NumAchievements INTEGER NOT NULL DEFAULT 0,
+                        Points INTEGER NOT NULL DEFAULT 0,
+                        CachedAtUtc TEXT NOT NULL,
+                        PRIMARY KEY (RaConsoleId, Hash)
+                    );
+
+                    CREATE INDEX IF NOT EXISTS IX_RomCopyMetadata_Path ON RomCopyMetadata(RomPathNormalized);
+                    CREATE INDEX IF NOT EXISTS IX_RomCopyMetadata_Hash ON RomCopyMetadata(RaConsoleId, RomHash);
+                    CREATE INDEX IF NOT EXISTS IX_RomCopyMetadata_RaGame ON RomCopyMetadata(RaGameId);
+                    CREATE INDEX IF NOT EXISTS IX_RetroAchievementsHashIndex_Game ON RetroAchievementsHashIndex(RaConsoleId, RaGameId);
+                    PRAGMA user_version=37;
+                    """;
+                await emulation.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 38)
+            {
+                await using var plugins = Command(connection, transaction);
+                plugins.CommandText = """
+                    CREATE TABLE IF NOT EXISTS PluginStates (
+                        PluginId TEXT PRIMARY KEY,
+                        IsEnabled INTEGER NOT NULL DEFAULT 0,
+                        InstalledVersion TEXT NOT NULL DEFAULT '',
+                        GrantedPermissionsJson TEXT NOT NULL DEFAULT '{}',
+                        HealthState TEXT NOT NULL DEFAULT 'Disabled',
+                        ConsecutiveFailures INTEGER NOT NULL DEFAULT 0,
+                        LastError TEXT,
+                        UpdatedAtUtc TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS PluginSettings (
+                        PluginId TEXT NOT NULL,
+                        Key TEXT NOT NULL,
+                        Value TEXT NOT NULL,
+                        PRIMARY KEY (PluginId, Key)
+                    );
+
+                    CREATE TABLE IF NOT EXISTS PluginAssociations (
+                        PluginId TEXT NOT NULL,
+                        EntityType TEXT NOT NULL,
+                        EntityId INTEGER NOT NULL,
+                        ExternalId TEXT NOT NULL,
+                        MetadataJson TEXT,
+                        UpdatedAtUtc TEXT NOT NULL,
+                        PRIMARY KEY (PluginId, EntityType, EntityId)
+                    );
+
+                    CREATE INDEX IF NOT EXISTS IX_PluginAssociations_External ON PluginAssociations(PluginId, EntityType, ExternalId);
+                    PRAGMA user_version=38;
+                    """;
+                await plugins.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 39)
+            {
+                await using (var checkEvidence = Command(connection, transaction))
+                {
+                    checkEvidence.CommandText = "SELECT COUNT(*) FROM pragma_table_info('GameCopies') WHERE name='EvidenceKind';";
+                    if (Convert.ToInt64(await checkEvidence.ExecuteScalarAsync(ct)) == 0)
+                    {
+                        await using var addEvidence = Command(connection, transaction);
+                        addEvidence.CommandText = "ALTER TABLE GameCopies ADD COLUMN EvidenceKind TEXT NOT NULL DEFAULT '';";
+                        await addEvidence.ExecuteNonQueryAsync(ct);
+                    }
+                }
+                await using var provenance = Command(connection, transaction);
+                provenance.CommandText = """
+                    UPDATE GameCopies
+                    SET EvidenceKind = CASE
+                        WHEN Store = 'Emulador' THEN 'EmulatedRom'
+                        WHEN Store = 'Equipo' THEN 'LocalExecutable'
+                        WHEN Store = 'Xbox' AND lower(COALESCE(ManagedBy, '')) = 'pc game pass' THEN 'SubscriptionCatalog'
+                        WHEN InstallState = 'Installed' THEN 'InstalledManifest'
+                        WHEN Store = 'Xbox' THEN 'AccountHistoryOnly'
+                        ELSE 'OwnedInAccount'
+                    END
+                    WHERE COALESCE(EvidenceKind, '') = '';
+                    CREATE INDEX IF NOT EXISTS IX_GameCopies_Store_State_Retired ON GameCopies(Store, IsRetired, InstallState, EvidenceKind);
+                    PRAGMA user_version=39;
+                    """;
+                await provenance.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 40)
+            {
+                await using var importLinks = Command(connection, transaction);
+                importLinks.CommandText = """
+                    CREATE TABLE IF NOT EXISTS ExternalImportLinks (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        SourceKind TEXT NOT NULL,
+                        SourceRecordId TEXT NOT NULL,
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        GameCopyId INTEGER REFERENCES GameCopies(Id) ON DELETE SET NULL,
+                        ImportedAtUtc TEXT NOT NULL,
+                        LastUpdatedAtUtc TEXT NOT NULL,
+                        UNIQUE(SourceKind, SourceRecordId)
+                    );
+                    CREATE INDEX IF NOT EXISTS IX_ExternalImportLinks_Game ON ExternalImportLinks(GameId);
+                    PRAGMA user_version=40;
+                    """;
+                await importLinks.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 41)
+            {
+                await using var checkCol = Command(connection, transaction);
+                checkCol.CommandText = "SELECT COUNT(*) FROM pragma_table_info('GameHowLongToBeat') WHERE name='NotFoundObservedAtUtc';";
+                var hasCol = Convert.ToInt64(await checkCol.ExecuteScalarAsync(ct)) > 0;
+                if (!hasCol)
+                {
+                    await using var alter = Command(connection, transaction);
+                    alter.CommandText = "ALTER TABLE GameHowLongToBeat ADD COLUMN NotFoundObservedAtUtc TEXT NULL;";
+                    await alter.ExecuteNonQueryAsync(ct);
+                }
+                await using var bump = Command(connection, transaction);
+                bump.CommandText = "PRAGMA user_version=41;";
+                await bump.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 42)
+            {
+                await AddColumnIfMissingAsync(connection, transaction, "DownloadJobs", "DlcSelectionMode", "TEXT NOT NULL DEFAULT 'SkipAll'", ct);
+                await AddColumnIfMissingAsync(connection, transaction, "DownloadJobs", "SelectedDlcIdsJson", "TEXT NOT NULL DEFAULT '[]'", ct);
+                await AddColumnIfMissingAsync(connection, transaction, "ManagedInstallReceipts", "InstalledDlcIdsJson", "TEXT NOT NULL DEFAULT '[]'", ct);
+                await using var bump42 = Command(connection, transaction);
+                bump42.CommandText = "PRAGMA user_version=42;";
+                await bump42.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 43)
+            {
+                await using var launchTools = Command(connection, transaction);
+                launchTools.CommandText = """
+                    CREATE TABLE IF NOT EXISTS GameLaunchTools (
+                        Id TEXT PRIMARY KEY,
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        GameCopyId INTEGER REFERENCES GameCopies(Id) ON DELETE SET NULL,
+                        Name TEXT NOT NULL,
+                        ExecutablePath TEXT NOT NULL,
+                        Arguments TEXT NOT NULL DEFAULT '',
+                        WorkingDirectory TEXT NOT NULL DEFAULT '',
+                        Phase TEXT NOT NULL CHECK(Phase IN ('PreLaunch','Companion','PostExit')),
+                        WaitForExit INTEGER NOT NULL DEFAULT 1 CHECK(WaitForExit IN (0,1)),
+                        TimeoutSeconds INTEGER NOT NULL DEFAULT 30 CHECK(TimeoutSeconds BETWEEN 1 AND 120),
+                        FailurePolicy TEXT NOT NULL DEFAULT 'WarnAndContinue' CHECK(FailurePolicy IN ('WarnAndContinue','AbortLaunch')),
+                        AutoCloseOnGameExit INTEGER NOT NULL DEFAULT 1 CHECK(AutoCloseOnGameExit IN (0,1)),
+                        IsEnabled INTEGER NOT NULL DEFAULT 1 CHECK(IsEnabled IN (0,1)),
+                        SortOrder INTEGER NOT NULL DEFAULT 0
+                    );
+                    CREATE INDEX IF NOT EXISTS IX_GameLaunchTools_Game ON GameLaunchTools(GameId, SortOrder);
+                    CREATE TABLE IF NOT EXISTS GameLaunchOverrides (
+                        GameId INTEGER PRIMARY KEY REFERENCES Games(Id) ON DELETE CASCADE,
+                        ExtraArguments TEXT NOT NULL DEFAULT '',
+                        EnvironmentJson TEXT NOT NULL DEFAULT '[]',
+                        UpdatedAtUtc TEXT NOT NULL
+                    );
+                    PRAGMA user_version=43;
+                    """;
+                await launchTools.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 44)
+            {
+                await using var cloudSaves = Command(connection, transaction);
+                cloudSaves.CommandText = """
+                    CREATE TABLE IF NOT EXISTS GameCloudSaveConfigs (
+                        GameId INTEGER PRIMARY KEY REFERENCES Games(Id) ON DELETE CASCADE,
+                        Provider TEXT NOT NULL DEFAULT 'None' CHECK(Provider IN ('None','EpicLegendary','GogGogdl','LocalFolder')),
+                        RemoteSlotName TEXT NOT NULL DEFAULT '',
+                        LocalPathOverride TEXT NOT NULL DEFAULT '',
+                        TargetFolderRoot TEXT NOT NULL DEFAULT '',
+                        AutoSyncBeforeLaunch INTEGER NOT NULL DEFAULT 0 CHECK(AutoSyncBeforeLaunch IN (0,1)),
+                        AutoSyncAfterExit INTEGER NOT NULL DEFAULT 0 CHECK(AutoSyncAfterExit IN (0,1)),
+                        LastSyncedAtUtc TEXT,
+                        LastRemoteTimestampUnix INTEGER,
+                        LastBaseManifestHash TEXT,
+                        LastSyncState TEXT NOT NULL DEFAULT 'Idle',
+                        LastSyncSummary TEXT NOT NULL DEFAULT ''
+                    );
+                    CREATE TABLE IF NOT EXISTS GameCloudSaveHistory (
+                        Id TEXT PRIMARY KEY,
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        TimestampUtc TEXT NOT NULL,
+                        Provider TEXT NOT NULL,
+                        Action TEXT NOT NULL,
+                        Direction TEXT NOT NULL,
+                        ResultState TEXT NOT NULL,
+                        LocalSnapshotId TEXT,
+                        Summary TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS IX_GameCloudSaveHistory_Game ON GameCloudSaveHistory(GameId, TimestampUtc DESC);
+                    PRAGMA user_version=44;
+                    """;
+                await cloudSaves.ExecuteNonQueryAsync(ct);
+            }
             transaction.Commit();
         }
         finally { gate.Release(); }
@@ -1205,5 +1461,17 @@ public static class DatabaseMigrations
     internal static SqliteCommand Command(SqliteConnection connection, SqliteTransaction transaction)
     {
         var command = connection.CreateCommand(); command.Transaction = transaction; return command;
+    }
+
+    private static async Task AddColumnIfMissingAsync(SqliteConnection connection, SqliteTransaction transaction,
+        string table, string column, string definition, CancellationToken ct)
+    {
+        await using var check = Command(connection, transaction);
+        check.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name=$col;";
+        check.Parameters.AddWithValue("$col", column);
+        if (Convert.ToInt64(await check.ExecuteScalarAsync(ct)) > 0) return;
+        await using var alter = Command(connection, transaction);
+        alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition};";
+        await alter.ExecuteNonQueryAsync(ct);
     }
 }

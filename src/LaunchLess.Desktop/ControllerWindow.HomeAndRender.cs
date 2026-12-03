@@ -97,8 +97,7 @@ public sealed partial class ControllerWindow
         if (_screen == NewsScreen) { RenderNewsPage(); return; }
         if (_screen == FriendsScreen) { RenderFriendsPage(); return; }
         var games = home ? GetVisibleGames("Inicio") : _screen == "Biblioteca"
-            ? _games.OrderByDescending(game => game.PlaytimeSeconds)
-                .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToList()
+            ? GetConsoleLibraryGames()
             : _games;
         if (home)
         {
@@ -141,10 +140,10 @@ public sealed partial class ControllerWindow
             var title = Text(_screen, 36);
             Grid.SetRow(title, 0);
             libraryLayout.Children.Add(title);
-            if (_filter.Id != "current")
+            if (_activeConsolePreset is not null || _filter.Id != "current")
             {
                 libraryLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var filterTitle = Text(_filter.Name, 20);
+                var filterTitle = Text(_activeConsolePreset?.Name ?? _filter.Name, 20);
                 filterTitle.TextWrapping = TextWrapping.NoWrap;
                 filterTitle.TextTrimming = TextTrimming.CharacterEllipsis;
                 Grid.SetRow(filterTitle, libraryLayout.RowDefinitions.Count - 1);
@@ -565,17 +564,21 @@ public sealed partial class ControllerWindow
         if (homePreview) ScheduleSteamTrailerPreview(game, trailerCopy);
     }
 
-    private async Task LaunchAsync(Game game, GameCopy copy)
+    private async Task LaunchAsync(Game game, GameCopy copy, bool bypassFilter = false)
     {
         if (_launching) return;
-        var current = (await _library.LoadForConsoleAsync(_partial, _filter, _libraryCompatibleOnly)).FirstOrDefault(g => g.Id == game.Id);
+        var current = bypassFilter ? null : (await _library.LoadForConsoleAsync(_partial, _filter, _libraryCompatibleOnly)).FirstOrDefault(g => g.Id == game.Id);
+        current ??= (await _store.GetGamesAsync(string.Empty, "All", "Title")).FirstOrDefault(g => g.Id == game.Id);
         var target = current?.Copies.FirstOrDefault(c => c.Id == copy.Id);
         if (current is null || target is null) throw new InvalidOperationException("La copia ha cambiado. Actualiza la biblioteca.");
         CancelSteamTrailerPreview(stopAnyTrailer: true);
         if (_detail is null) SaveCurrentViewPosition();
+        CaptureLaunchReturnContext(current, target);
         _vm.SelectedGame = current; _vm.SelectedGameCopy = target; _launching = true;
+        var previousConflictResolver = _vm.ResolveCloudSaveConflictAsync;
+        _vm.ResolveCloudSaveConflictAsync = ShowConsoleCloudSaveConflictAsync;
         try { await _vm.LaunchGameCommand.ExecuteAsync(); _notice.Text = _vm.StatusMessage; }
-        finally { _launching = false; }
+        finally { _vm.ResolveCloudSaveConflictAsync = previousConflictResolver; _launching = false; }
     }
     private void Details(Game game) { CancelSteamTrailerPreview(stopAnyTrailer: true); RenderGameDetails(game); }
     private void OpenGameDetails(Game game)

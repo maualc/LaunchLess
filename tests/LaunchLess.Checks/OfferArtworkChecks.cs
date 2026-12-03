@@ -1,7 +1,13 @@
 using LaunchLess.Desktop.Presentation;
+using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 internal static partial class Program
 {
@@ -177,6 +183,8 @@ internal static partial class Program
             Check(Math.Abs(croppedBackdrop.RenderSize.Width - 1536) < 0.01 && Math.Abs(croppedBackdrop.RenderSize.Height - 864) < 0.01,
                 "CenteredCropImage bounds oversized UniformToFill Console backgrounds to the exact viewport");
 
+            RunRemoteOfferArtworkReliabilityChecks(File.ReadAllBytes(portrait));
+
             string CreateArtwork(string name, int width, int height, Color color)
             {
                 var pixels = new byte[width * height * 4];
@@ -198,6 +206,201 @@ internal static partial class Program
         {
             foreach (var file in Directory.EnumerateFiles(root)) File.Delete(file);
             Directory.Delete(root);
+        }
+    }
+
+    private static void RunRemoteOfferArtworkReliabilityChecks(byte[] validPngBytes)
+    {
+        int port;
+        using (var probe = new TcpListener(IPAddress.Loopback, 0))
+        {
+            probe.Start();
+            port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        }
+
+        using var listener = new HttpListener();
+        var prefix = $"http://127.0.0.1:{port}/";
+        listener.Prefixes.Add(prefix);
+        listener.Start();
+
+        var corruptBytes = Encoding.UTF8.GetBytes("<html><body>503 Service Unavailable</body></html>");
+        var flakyRequests = 0;
+        var serverTask = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                HttpListenerContext context;
+                try { context = await listener.GetContextAsync().ConfigureAwait(false); }
+                catch (HttpListenerException) { break; }
+                catch (ObjectDisposedException) { break; }
+
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var path = context.Request.Url?.AbsolutePath ?? "/";
+                        if (path == "/corrupt.jpg")
+                        {
+                            context.Response.StatusCode = 200;
+                            context.Response.ContentType = "image/jpeg";
+                            context.Response.ContentLength64 = corruptBytes.Length;
+                            await context.Response.OutputStream.WriteAsync(corruptBytes).ConfigureAwait(false);
+                        }
+                        else if (path == "/good.png")
+                        {
+                            context.Response.StatusCode = 200;
+                            context.Response.ContentType = "image/png";
+                            context.Response.ContentLength64 = validPngBytes.Length;
+                            await context.Response.OutputStream.WriteAsync(validPngBytes).ConfigureAwait(false);
+                        }
+                        else if (path == "/flaky.png")
+                        {
+                            if (Interlocked.Increment(ref flakyRequests) == 1)
+                            {
+                                context.Response.StatusCode = 503;
+                            }
+                            else
+                            {
+                                context.Response.StatusCode = 200;
+                                context.Response.ContentType = "image/png";
+                                context.Response.ContentLength64 = validPngBytes.Length;
+                                await context.Response.OutputStream.WriteAsync(validPngBytes).ConfigureAwait(false);
+                            }
+                        }
+                        else if (path.StartsWith("/slow/", StringComparison.Ordinal))
+                        {
+                            await Task.Delay(75).ConfigureAwait(false);
+                            context.Response.StatusCode = 200;
+                            context.Response.ContentType = "image/png";
+                            context.Response.ContentLength64 = validPngBytes.Length;
+                            await context.Response.OutputStream.WriteAsync(validPngBytes).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            context.Response.StatusCode = 404;
+                        }
+                    }
+                    catch { }
+                    finally
+                    {
+                        try { context.Response.Close(); } catch { }
+                    }
+                });
+            }
+        });
+
+        try
+        {
+            var converter = new FileImageConverter
+            {
+                AllowLoopbackHttpForTesting = true,
+                TransientFailedRemoteTtl = TimeSpan.FromMilliseconds(90),
+                PermanentFailedRemoteTtl = TimeSpan.FromMinutes(5)
+            };
+
+            // 1. Corrupt remote response must not hang blank or be treated as loaded; it must advance to fallback.
+            var corruptUrl = prefix + "corrupt.jpg";
+            var goodUrl = prefix + "good.png";
+            var fallbackImage = new OfferArtworkImage
+            {
+                SourceConverter = converter,
+                DecodePixelWidth = 320,
+                AllowUpscaling = true,
+                Sources = [corruptUrl, goodUrl]
+            };
+            PumpOfferArtworkDispatcherUntil(() => fallbackImage.HasLoadedImage || fallbackImage.AreSourcesExhausted, TimeSpan.FromSeconds(4));
+            Check(fallbackImage.HasLoadedImage
+                && fallbackImage.Source is BitmapImage loadedFallback
+                && !FileImageConverter.IsRemoteFailed(loadedFallback)
+                && loadedFallback.UriSource?.AbsolutePath == "/good.png",
+                "Corrupt remote artwork advances to the next fallback instead of hanging blank or showing a failed bitmap");
+
+            // 2. Transient HTTP 503 uses short retry cooldown and recovers when the image becomes visible again,
+            // while HTTP 404 stays cached for the permanent cooldown.
+            var flakyUrl = prefix + "flaky.png";
+            var missing404Url = prefix + "missing-404.png";
+            var hostWindow = new Window { Width = 240, Height = 240, ShowInTaskbar = false, Opacity = 0.01 };
+            var recoveryImage = new OfferArtworkImage
+            {
+                SourceConverter = converter,
+                DecodePixelWidth = 320,
+                AllowUpscaling = true,
+                Visibility = Visibility.Collapsed
+            };
+            hostWindow.Content = recoveryImage;
+            hostWindow.Show();
+            try
+            {
+                recoveryImage.Sources = [flakyUrl];
+                PumpOfferArtworkDispatcherUntil(() => recoveryImage.AreSourcesExhausted, TimeSpan.FromSeconds(4));
+                Check(recoveryImage.AreSourcesExhausted && !recoveryImage.HasLoadedImage,
+                    "Transient HTTP 503 exhausts the initial attempt without marking a failed bitmap as loaded");
+
+                var missing404Bitmap = converter.Convert(missing404Url, typeof(ImageSource), 320, System.Globalization.CultureInfo.InvariantCulture) as BitmapImage;
+                PumpOfferArtworkDispatcherUntil(() => missing404Bitmap is null || FileImageConverter.IsRemoteFailed(missing404Bitmap), TimeSpan.FromSeconds(4));
+                Check(missing404Bitmap is not null && FileImageConverter.IsRemoteFailed(missing404Bitmap),
+                    "HTTP 404 remote bitmap is tracked as failed even when WPF reports DecodePixelWidth as its dimensions");
+
+                PumpOfferArtworkDispatcherFor(TimeSpan.FromMilliseconds(140));
+                Check(converter.Convert(missing404Url, typeof(ImageSource), 320, System.Globalization.CultureInfo.InvariantCulture) is null,
+                    "HTTP 404 stays suppressed for the permanent cooldown");
+
+                recoveryImage.Visibility = Visibility.Visible;
+                PumpOfferArtworkDispatcherUntil(() => recoveryImage.HasLoadedImage, TimeSpan.FromSeconds(4));
+                Check(recoveryImage.HasLoadedImage
+                    && recoveryImage.Source is BitmapImage recovered
+                    && !FileImageConverter.IsRemoteFailed(recovered)
+                    && recovered.UriSource?.AbsolutePath == "/flaky.png",
+                    "Transient remote failure automatically recovers when the offer card becomes visible after cooldown");
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+
+            // 3. OfferPageArtworkPreloader bounds concurrent remote downloads and drains the queue in order.
+            var preloader = new OfferPageArtworkPreloader(converter, maxConcurrentRemoteDownloads: 2);
+            var slowTargets = Enumerable.Range(1, 6)
+                .Select(index => new OfferArtworkPreloadTarget([prefix + $"slow/{index}.png"], 320))
+                .ToArray();
+            preloader.UpdateTargets(slowTargets);
+            Check(preloader.InFlightRemoteCount <= 2,
+                $"OfferPageArtworkPreloader caps concurrent remote downloads (actual={preloader.InFlightRemoteCount})");
+            PumpOfferArtworkDispatcherUntil(() => slowTargets.All(target => preloader.HasLoadedTarget(target.Sources, target.DecodePixelWidth)),
+                TimeSpan.FromSeconds(6));
+            Check(slowTargets.All(target => preloader.HasLoadedTarget(target.Sources, target.DecodePixelWidth))
+                && preloader.InFlightRemoteCount == 0,
+                "OfferPageArtworkPreloader completes all queued remote targets cleanly without starving later entries");
+            preloader.Clear();
+        }
+        finally
+        {
+            try { listener.Stop(); } catch { }
+            try { serverTask.Wait(TimeSpan.FromSeconds(1)); } catch { }
+        }
+    }
+
+    private static void PumpOfferArtworkDispatcherUntil(Func<bool> predicate, TimeSpan timeout)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        while (!predicate() && stopwatch.Elapsed < timeout)
+        {
+            var frame = new DispatcherFrame();
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+            Dispatcher.PushFrame(frame);
+            if (!predicate()) Thread.Sleep(10);
+        }
+    }
+
+    private static void PumpOfferArtworkDispatcherFor(TimeSpan duration)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        while (stopwatch.Elapsed < duration)
+        {
+            var frame = new DispatcherFrame();
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+            Dispatcher.PushFrame(frame);
+            Thread.Sleep(10);
         }
     }
 }

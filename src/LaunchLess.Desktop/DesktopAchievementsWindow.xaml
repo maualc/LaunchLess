@@ -107,6 +107,7 @@
               <ComboBox Width="130" Margin="0,0,8,0" ItemsSource="{Binding AchievementFilters}"
                         DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedAchievementFilter, UpdateSourceTrigger=PropertyChanged}" />
               <TextBox MinWidth="100" Margin="0,0,8,0" VerticalContentAlignment="Center" ToolTip="{loc:Loc Key=T_40d19b52d5d6885c6ce6}"
+                       loc:SearchBoxFocus.ClearFocusOnOutsideClick="True"
                        Text="{Binding SelectedAchievementSearchText, UpdateSourceTrigger=PropertyChanged}" />
               <ComboBox  Width="135" ItemsSource="{Binding AchievementSortOptions}"
                         DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedAchievementSort, UpdateSourceTrigger=PropertyChanged}" />

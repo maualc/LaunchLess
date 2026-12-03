@@ -65,7 +65,8 @@ public sealed class ControllerStoreCatalogService(OfferEditorialSelector editori
         var giveawayKeys = editorialSnapshot.TemporaryGiveaways.Select(offer => offer.StableKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var giveaways = valid.Where(item => giveawayKeys.Contains(item.OfferKey))
             .OrderBy(item => item.Offer.EndsAtUtc).ThenBy(item => item.Offer.Title, StringComparer.OrdinalIgnoreCase).ToArray();
-        var all = valid.OrderByDescending(item => editorial.Score(item.Offer))
+        var all = valid.OrderBy(item => item.Offer.IsTemporaryAccess)
+            .ThenByDescending(item => editorial.Score(item.Offer))
             .ThenByDescending(item => item.Offer.DiscountPercent ?? 0)
             .ThenBy(item => item.Offer.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(item => item.Offer.StableKey, StringComparer.Ordinal).ToArray();
@@ -91,10 +92,11 @@ public sealed class ControllerStoreCatalogService(OfferEditorialSelector editori
             var search = query.Search.Trim();
             items = items.Where(item => item.Offer.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)
                 || (item.Offer.Description?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false)
-                || item.Offer.Store.Contains(search, StringComparison.CurrentCultureIgnoreCase));
+                || item.Offer.Store.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                || item.Offer.StoreSection.Contains(search, StringComparison.CurrentCultureIgnoreCase));
         }
         if (!string.IsNullOrWhiteSpace(query.Store))
-            items = items.Where(item => item.Offer.Store.Contains(query.Store, StringComparison.CurrentCultureIgnoreCase));
+            items = items.Where(item => item.Offer.StoreSection.Contains(query.Store, StringComparison.CurrentCultureIgnoreCase));
         items = query.Support switch
         {
             ControllerStoreSupportFilter.Supported => items.Where(item => item.ControllerSupport is ControllerSupport.Full or ControllerSupport.Partial),

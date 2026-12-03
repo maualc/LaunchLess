@@ -308,6 +308,13 @@ public sealed partial class ControllerWindow
         bool Current() => !token.IsCancellationRequested && !_closed
             && _homePreviewGame?.Id == game.Id && ReferenceEquals(_homeScreenshotsCancellation, cancellation);
         var logoUpdated = false;
+        var artworkApplied = false;
+        void ApplyStoreArtwork(MediaGalleryLoadResult result)
+        {
+            if (artworkApplied || result.UpdatedArtworkGame is not { } updated) return;
+            artworkApplied = true;
+            ApplyResolvedConsoleArtwork(updated, fromHome: true);
+        }
         void ShowLogo(string? logoSource)
         {
             if (ResolveArtwork(logoSource, 700) is { } logo && _homeInfo.Children.Count > 0 && _homeInfo.Children[0] is Grid titleSlot)
@@ -360,6 +367,7 @@ public sealed partial class ControllerWindow
         async Task PublishAsync(MediaGalleryLoadResult partial)
         {
             if (!Current()) return;
+            ApplyStoreArtwork(partial);
             await UpdateLogoAsync();
             if (Current() && partial.Entries.Count > 0)
                 await RenderHomeScreenshotsAsync(partial, service, Current, token, showLoadingPlaceholders: true);
@@ -387,6 +395,7 @@ public sealed partial class ControllerWindow
                 var loaded = await screenshotsTask;
                 if (Current())
                 {
+                    ApplyStoreArtwork(loaded);
                     await RenderHomeScreenshotsAsync(loaded, service, Current, token, showLoadingPlaceholders: false);
                     await UpdateLogoAsync();
                 }

@@ -30,7 +30,8 @@ public sealed class DownloadJob : INotifyPropertyChanged
         string? failureDiagnostic = null, string? pauseReason = null,
         long? estimatedDownloadBytes = null, long? estimatedInstalledBytes = null, long? requiredFreeBytes = null,
         string? estimateSource = null, DateTimeOffset? estimateUpdatedAtUtc = null,
-        string progressPhase = "Preparing", double phaseProgressPercent = 0, DateTimeOffset? scheduledForUtc = null)
+        string progressPhase = "Preparing", double phaseProgressPercent = 0, DateTimeOffset? scheduledForUtc = null,
+        DownloadDlcSelectionMode dlcSelectionMode = DownloadDlcSelectionMode.SkipAll, IReadOnlyList<string>? selectedDlcIds = null)
     {
         Id = id; GameId = gameId; GameCopyId = gameCopyId; Store = store; ExternalId = externalId; Title = title;
         InstallRoot = installRoot; InstallPath = installPath; Language = language; Operation = operation; _state = DownloadJobStateCodec.Normalize(state);
@@ -44,6 +45,10 @@ public sealed class DownloadJob : INotifyPropertyChanged
         RequiredFreeBytes = requiredFreeBytes; EstimateSource = estimateSource; EstimateUpdatedAtUtc = estimateUpdatedAtUtc;
         _progressPhase = NormalizeProgressPhase(progressPhase); _phaseProgressPercent = Math.Clamp(phaseProgressPercent, 0, 100);
         _scheduledForUtc = scheduledForUtc?.ToUniversalTime();
+        DlcSelectionMode = dlcSelectionMode;
+        SelectedDlcIds = selectedDlcIds is { Count: > 0 }
+            ? selectedDlcIds.Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            : Array.Empty<string>();
         CreatedAtUtc = createdAtUtc ?? DateTimeOffset.UtcNow; UpdatedAtUtc = updatedAtUtc ?? CreatedAtUtc;
     }
 
@@ -59,6 +64,15 @@ public sealed class DownloadJob : INotifyPropertyChanged
     public string InstallPath { get; }
     public string Language { get; }
     public string Operation { get; }
+    public DownloadDlcSelectionMode DlcSelectionMode { get; }
+    public IReadOnlyList<string> SelectedDlcIds { get; }
+    public string DlcSummaryLabel => DlcSelectionMode switch
+    {
+        DownloadDlcSelectionMode.AllOwned => LocalizationService.TranslateKey("DownloadDlcAllOwned"),
+        DownloadDlcSelectionMode.SelectedOnly when SelectedDlcIds.Count > 0 =>
+            LocalizationService.FormatKey("DownloadDlcSelectedCount", SelectedDlcIds.Count),
+        _ => ""
+    };
     public string? AccountExternalId { get; internal set; }
     public string? CopyStableId { get; internal set; }
     public string? LibraryIdentity { get; internal set; }

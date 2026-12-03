@@ -42,6 +42,9 @@ public sealed partial class ControllerWindow
         var selectedOperation = operations.Contains(operation) ? operation : operations[0];
         var priority = DownloadPriority.Normal;
         DownloadSizeEstimate? estimate = null;
+        DownloadContentInspection? inspection = null;
+        var selectedDlcIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var dlcSelectionMode = DownloadDlcSelectionMode.SkipAll;
         DownloadStorageAssessment? storage = null;
         var locationsByDrive = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var busy = false;
@@ -143,10 +146,32 @@ public sealed partial class ControllerWindow
         pathRow.Children.Add(finalText);
         pathRow.Children.Add(freeText);
         panel.Children.Add(pathRow);
+        var reservedText = new TextBlock { FontSize = 17, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+        reservedText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        panel.Children.Add(reservedText);
         var missingText = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
         missingText.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
         AutomationProperties.SetLiveSetting(missingText, AutomationLiveSetting.Assertive);
         panel.Children.Add(missingText);
+
+        var dlcValueText = new TextBlock { FontSize = 18, VerticalAlignment = VerticalAlignment.Center };
+        dlcValueText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var dlcRowButton = Button(LocalizationService.TranslateKey("DownloadDlcSectionTitle"), () => { });
+        dlcRowButton.Tag = "download-setup:dlcs";
+        dlcRowButton.MinHeight = 58;
+        dlcRowButton.Margin = new Thickness(0, 14, 0, 0);
+        dlcRowButton.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        dlcRowButton.Padding = new Thickness(16, 8, 16, 8);
+        dlcRowButton.SetResourceReference(BackgroundProperty, "SurfaceBrush");
+        var dlcRowGrid = new Grid();
+        dlcRowGrid.ColumnDefinitions.Add(new ColumnDefinition());
+        dlcRowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        dlcRowGrid.Children.Add(new TextBlock { Text = LocalizationService.TranslateKey("DownloadDlcSectionTitle"), FontSize = 20, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        Grid.SetColumn(dlcValueText, 1);
+        dlcRowGrid.Children.Add(dlcValueText);
+        dlcRowButton.Content = dlcRowGrid;
+        dlcRowButton.Visibility = Visibility.Collapsed;
+        panel.Children.Add(dlcRowButton);
 
         // the advanced options, folded away as on the desktop
         var advanced = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
@@ -351,6 +376,7 @@ public sealed partial class ControllerWindow
         {
             folderValue.Text = location;
             missingText.Visibility = Visibility.Collapsed;
+            reservedText.Visibility = Visibility.Collapsed;
             freeText.Text = "—";
             storage = null;
             var ready = false;
@@ -362,14 +388,20 @@ public sealed partial class ControllerWindow
                 {
                     var installPath = InstallPath()!;
                     finalText.Text = LocalizationService.Format("Final folder: {0}", installPath);
-                    var destination = installed ? Path.GetDirectoryName(installPath) ?? installPath : installPath;
-                    if (!DestinationVolumeService.TryGetAvailableBytes(destination, out var freeSpace, out var volume))
+                    if (!DestinationVolumeService.TryGetAvailableBytes(installPath, out var freeSpace, out var volume))
                         freeText.Text = LocalizationService.Translate("This drive is unavailable.");
                     else
                     {
                         freeText.Text = LocalizationService.Translate("Free") + ": " + DownloadSetupWindow.FormatBytes(freeSpace)
                             + (string.IsNullOrWhiteSpace(volume) ? "" : " · " + volume);
-                        storage = DownloadStoragePolicy.Evaluate(selectedOperation, estimate, freeSpace, volume);
+                        var reserved = _vm.GetQueuedVolumeReservedBytes(installPath);
+                        if (reserved > 0)
+                        {
+                            reservedText.Text = LocalizationService.FormatKey("DownloadSpaceReservedByQueue",
+                                volume ?? "destination", DownloadSetupWindow.FormatBytes(reserved));
+                            reservedText.Visibility = Visibility.Visible;
+                        }
+                        storage = DownloadStoragePolicy.EvaluateWithQueueReserve(selectedOperation, estimate, freeSpace, reserved, volume);
                         if (storage.State == DownloadStorageState.Insufficient)
                         {
                             var prefix = storage.IsLowerBound ? "At least {0} more is required on {1}." : "Not enough space: missing {0} on {1}.";
@@ -386,6 +418,110 @@ public sealed partial class ControllerWindow
             add.IsEnabled = schedule.IsEnabled = ready && !busy;
         }
 
+        void RecalculateDlcSelection()
+        {
+            if (inspection is not { SupportsSelectiveDlc: true, Dlcs.Count: > 0 })
+            {
+                dlcRowButton.Visibility = Visibility.Collapsed;
+                dlcSelectionMode = DownloadDlcSelectionMode.SkipAll;
+                estimate = inspection?.BaseEstimate;
+                ShowEstimate();
+                return;
+            }
+            dlcRowButton.Visibility = Visibility.Visible;
+            var count = inspection.Dlcs.Count(dlc => selectedDlcIds.Contains(dlc.Id));
+            if (count == 0)
+            {
+                dlcSelectionMode = DownloadDlcSelectionMode.SkipAll;
+                dlcValueText.Text = LocalizationService.TranslateKey("DownloadDlcBaseOnlySummary");
+            }
+            else if (count == inspection.Dlcs.Count)
+            {
+                dlcSelectionMode = DownloadDlcSelectionMode.AllOwned;
+                dlcValueText.Text = LocalizationService.FormatKey("DownloadDlcAllSelectedSummary", count);
+            }
+            else
+            {
+                dlcSelectionMode = DownloadDlcSelectionMode.SelectedOnly;
+                dlcValueText.Text = LocalizationService.FormatKey("DownloadDlcPartialSummary", count, inspection.Dlcs.Count);
+            }
+            estimate = inspection.ComputeEffectiveEstimate(dlcSelectionMode, selectedDlcIds);
+            ShowEstimate();
+        }
+
+        void OpenConsoleDlcPicker()
+        {
+            if (inspection is not { SupportsSelectiveDlc: true, Dlcs.Count: > 0 }) return;
+            var dlcPanel = new StackPanel();
+            dlcPanel.Children.Add(Text(LocalizationService.TranslateKey("DownloadDlcSectionTitle"), 30));
+            var listHost = new StackPanel { Margin = new Thickness(0, 12, 0, 12) };
+            var rowButtons = new List<(DownloadableContentItem Dlc, Button Button)>();
+
+            string FormatDlcRowLabel(DownloadableContentItem dlc)
+            {
+                var isChecked = selectedDlcIds.Contains(dlc.Id);
+                var sizePart = dlc.InstalledBytes is long d ? DownloadSetupWindow.FormatBytes(d)
+                    : dlc.DownloadBytes is long dl ? DownloadSetupWindow.FormatBytes(dl) : "";
+                return (isChecked ? "☑ " : "☐ ") + dlc.Title
+                    + (dlc.IsInstalled ? " · " + LocalizationService.TranslateKey("DownloadDlcInstalledTag") : "")
+                    + (sizePart.Length > 0 ? " · " + sizePart : "");
+            }
+
+            void RefreshRowLabels()
+            {
+                foreach (var (dlc, button) in rowButtons)
+                {
+                    var label = FormatDlcRowLabel(dlc);
+                    button.Content = label;
+                    AutomationProperties.SetName(button, label);
+                }
+            }
+
+            foreach (var dlc in inspection.Dlcs)
+            {
+                var captured = dlc;
+                var label = FormatDlcRowLabel(captured);
+                var row = RawButton(label, () =>
+                {
+                    if (!selectedDlcIds.Add(captured.Id)) selectedDlcIds.Remove(captured.Id);
+                    RecalculateDlcSelection();
+                    RefreshRowLabels();
+                });
+                row.HorizontalContentAlignment = HorizontalAlignment.Left;
+                row.Margin = new Thickness(0, 0, 0, 6);
+                rowButtons.Add((captured, row));
+                listHost.Children.Add(row);
+            }
+            ApplyConsoleOverlayStyles(listHost);
+
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 4) };
+            var selectAll = Button(LocalizationService.TranslateKey("DownloadDlcSelectAll"), () =>
+            {
+                foreach (var dlc in inspection.Dlcs) selectedDlcIds.Add(dlc.Id);
+                RecalculateDlcSelection();
+                RefreshRowLabels();
+            });
+            selectAll.Margin = new Thickness(0, 0, 10, 0);
+            var baseOnly = Button(LocalizationService.TranslateKey("DownloadDlcBaseOnly"), () =>
+            {
+                selectedDlcIds.Clear();
+                RecalculateDlcSelection();
+                RefreshRowLabels();
+            });
+            actions.Children.Add(selectAll);
+            actions.Children.Add(baseOnly);
+            dlcPanel.Children.Add(actions);
+            dlcPanel.Children.Add(listHost);
+            var done = Button(LocalizationService.Translate("Done"), Dismiss);
+            done.Margin = new Thickness(0, 10, 0, 0);
+            done.SetResourceReference(StyleProperty, "PrimaryButton");
+            done.SetResourceReference(ForegroundProperty, "AccentTextBrush");
+            dlcPanel.Children.Add(done);
+            ShowModal(dlcPanel, pushCurrentModal: true, width: 920);
+        }
+
+        dlcRowButton.Click += (_, _) => OpenConsoleDlcPicker();
+
         void ShowEstimate()
         {
             transferText.Text = estimate?.DownloadBytes is long transfer ? DownloadSetupWindow.FormatBytes(transfer)
@@ -401,19 +537,44 @@ public sealed partial class ControllerWindow
         }
 
         var estimateRevision = 0;
+        var dlcSelectionInitialized = false;
+        CancellationTokenSource? inspectionCts = null;
+        panel.Unloaded += (_, _) =>
+        {
+            if (completion.Task.IsCompleted)
+            {
+                try { inspectionCts?.Cancel(); } catch (ObjectDisposedException) { }
+            }
+        };
         async Task RefreshEstimateAsync()
         {
             var revision = ++estimateRevision;
             var requested = SelectedLanguage();
+            var nextCts = CancellationTokenSource.CreateLinkedTokenSource(_discoveryCancellation.Token);
+            var previousCts = inspectionCts;
+            inspectionCts = nextCts;
+            try { previousCts?.Cancel(); } catch (ObjectDisposedException) { }
+            inspection = null;
             estimate = null;
+            dlcRowButton.Visibility = Visibility.Collapsed;
             ShowEstimate();
-            DownloadSizeEstimate result;
-            try { result = await _vm.EstimateDownloadSizeAsync(copy, requested, _discoveryCancellation.Token); }
+            DownloadContentInspection result;
+            try { result = await _vm.InspectDownloadContentAsync(copy, requested, nextCts.Token); }
             catch (OperationCanceledException) { return; }
-            catch (Exception) { result = DownloadSizeEstimate.Unknown(); }
+            catch (Exception) { result = DownloadContentInspection.FromBaseOnly(DownloadSizeEstimate.Unknown()); }
+            finally
+            {
+                if (ReferenceEquals(inspectionCts, nextCts)) inspectionCts = null;
+                nextCts.Dispose();
+            }
             if (revision != estimateRevision || completion.Task.IsCompleted) return;
-            estimate = result;
-            ShowEstimate();
+            inspection = result;
+            if (!dlcSelectionInitialized && result.Dlcs.Count > 0)
+            {
+                dlcSelectionInitialized = true;
+                foreach (var dlc in result.Dlcs.Where(d => d.IsInstalled)) selectedDlcIds.Add(dlc.Id);
+            }
+            RecalculateDlcSelection();
         }
 
         // the same checks as the desktop window before the download is added
@@ -429,7 +590,8 @@ public sealed partial class ControllerWindow
                 var destination = installed ? Path.GetDirectoryName(selected) ?? selected : selected;
                 if (!DestinationVolumeService.TryGetAvailableBytes(installPath, out var freeSpace, out var volume))
                     throw new InvalidOperationException(DownloadFailureClassifier.UserMessage("DestinationUnavailable"));
-                storage = DownloadStoragePolicy.Evaluate(selectedOperation, estimate, freeSpace, volume);
+                var reserved = _vm.GetQueuedVolumeReservedBytes(installPath);
+                storage = DownloadStoragePolicy.EvaluateWithQueueReserve(selectedOperation, estimate, freeSpace, reserved, volume);
                 if (storage.State == DownloadStorageState.Insufficient) { UpdateSpace(); return; }
                 if (storage.State == DownloadStorageState.Unavailable)
                     throw new InvalidOperationException(DownloadFailureClassifier.UserMessage("DestinationUnavailable"));
@@ -439,8 +601,13 @@ public sealed partial class ControllerWindow
                 UpdateSpace();
                 await _store.SetPreferenceAsync("downloads.installRoot", installed ? defaultRoot : location.Trim());
                 if (copy.Store == "GOG") await _store.SetPreferenceAsync("downloads.language", language);
+                var validSelectedDlcs = inspection?.Dlcs
+                    .Where(d => selectedDlcIds.Contains(d.Id))
+                    .Select(d => d.Id)
+                    .ToArray() ?? Array.Empty<string>();
                 await _vm.EnqueueDownloadAsync(copy, game.Title, location.Trim(), SelectedLanguage(), selectedOperation, estimate,
-                    _discoveryCancellation.Token, priority, scheduledForUtc);
+                    _discoveryCancellation.Token, priority, scheduledForUtc, dlcSelectionMode, validSelectedDlcs);
+                try { inspectionCts?.Cancel(); } catch (ObjectDisposedException) { }
                 completion.TrySetResult(true);
                 if (_modal?.Tag is DownloadSetupTag) Dismiss();
                 _notice.Text = scheduledForUtc is null
@@ -477,7 +644,11 @@ public sealed partial class ControllerWindow
         {
             modal.Tag = DownloadSetupTag;
             // closing it any other way (Back, B) is cancelling
-            modal.Unloaded += (_, _) => completion.TrySetResult(false);
+            modal.Unloaded += (_, _) =>
+            {
+                try { inspectionCts?.Cancel(); } catch (ObjectDisposedException) { }
+                completion.TrySetResult(false);
+            };
         }
         else completion.TrySetResult(false);
         // the folder is where the person starts: the drive in use is right above it

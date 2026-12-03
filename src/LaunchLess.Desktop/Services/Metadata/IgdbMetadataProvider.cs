@@ -9,10 +9,11 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace LaunchLess.Desktop.Services.Metadata;
 
-public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProvider, IDisposable
+public sealed partial class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProvider, IDisposable
 {
     private const string AuthEndpoint = "https://id.twitch.tv/oauth2/token";
     private const string GamesEndpoint = "https://api.igdb.com/v4/games";
@@ -21,7 +22,66 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
     private static readonly TimeSpan MaxAutomaticRetryAfter = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
     private static readonly HttpRequestScheduler Scheduler = new(2, TimeSpan.FromMilliseconds(340));
-    private static readonly string SearchFields = "fields id,name,version_title,summary,first_release_date,rating,platforms.name,genres.name,involved_companies.developer,involved_companies.publisher,involved_companies.company.name,cover.image_id,artworks.image_id;";
+    private static readonly string SearchFields =
+        "fields id,name,version_title,game_type,summary,storyline,first_release_date,rating,total_rating,aggregated_rating," +
+        "platforms.name,platforms.abbreviation,platforms.alternative_name,genres.name,themes.name,alternative_names.name," +
+        "involved_companies.developer,involved_companies.publisher,involved_companies.company.name," +
+        "cover.image_id,artworks.image_id,screenshots.image_id," +
+        "version_parent.summary,version_parent.storyline,version_parent.first_release_date,version_parent.rating,version_parent.total_rating,version_parent.aggregated_rating," +
+        "version_parent.genres.name,version_parent.themes.name," +
+        "version_parent.involved_companies.developer,version_parent.involved_companies.publisher,version_parent.involved_companies.company.name," +
+        "version_parent.cover.image_id,version_parent.artworks.image_id,version_parent.screenshots.image_id;";
+
+    private static readonly HashSet<string> NonPlatformFilterLabels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "equipo", "este equipo", "emulador", "steam", "epic", "epic games", "gog",
+        "amazon", "amazon games", "ea", "ea app", "ubisoft", "ubisoft connect",
+        "battlenet", "battle.net", "rockstar", "rockstar games", "itch", "itch.io",
+        "otro", "other", "desconocida", "unknown", "all", "todos"
+    };
+
+    private static readonly string[][] PlatformAliasGroups =
+    [
+        ["windows", "pc", "pc (microsoft windows)", "microsoft windows", "win", "win32", "win64", "dos", "ms-dos"],
+        ["mac", "macos", "os x", "mac os"],
+        ["linux", "steamos"],
+        ["nes", "nintendo entertainment system", "famicom", "family computer"],
+        ["snes", "super nintendo", "super nintendo entertainment system", "super famicom", "sfc"],
+        ["n64", "nintendo 64"],
+        ["gb", "game boy", "gameboy"],
+        ["gbc", "game boy color", "gameboy color"],
+        ["gba", "game boy advance", "gameboy advance"],
+        ["nds", "ds", "nintendo ds", "nintendo dsi"],
+        ["3ds", "n3ds", "nintendo 3ds", "new nintendo 3ds"],
+        ["gamecube", "gc", "ngc", "nintendo gamecube"],
+        ["wii", "nintendo wii"],
+        ["wii u", "wiiu", "nintendo wii u"],
+        ["switch", "ns", "nintendo switch"],
+        ["ps1", "psx", "ps", "playstation", "playstation 1", "sony playstation"],
+        ["ps2", "playstation 2", "sony playstation 2"],
+        ["ps3", "playstation 3", "sony playstation 3"],
+        ["ps4", "playstation 4", "sony playstation 4"],
+        ["ps5", "playstation 5", "sony playstation 5"],
+        ["psp", "playstation portable"],
+        ["ps vita", "vita", "psvita", "playstation vita"],
+        ["mega drive", "megadrive", "genesis", "md", "sega mega drive", "sega genesis", "mega drive / genesis", "sega mega drive/genesis"],
+        ["master system", "mastersystem", "sms", "sega master system", "sega master system/mark iii"],
+        ["game gear", "gamegear", "gg", "sega game gear"],
+        ["saturn", "sat", "sega saturn"],
+        ["dreamcast", "dc", "sega dreamcast"],
+        ["sega cd", "segacd", "mega-cd", "mega cd", "scd", "sega cd 32x"],
+        ["pc engine", "pcengine", "pce", "turbografx-16", "turbografx 16", "pc engine / turbografx-16", "turbografx-16/pc engine"],
+        ["atari 2600", "atari2600", "2600"],
+        ["xbox", "microsoft xbox"],
+        ["xbox 360", "x360", "xbox360"],
+        ["xbox one", "xbone", "xone"],
+        ["xbox series", "xbox series x|s", "xbox series x", "xbox series s", "series x|s"],
+        ["android"],
+        ["ios", "iphone", "ipad"]
+    ];
+
+    private static readonly HashSet<int> SecondaryGameTypes = [1, 5, 6, 7, 13, 14]; // DLC, Mod, Episode, Season, Pack, Update
+
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
     private readonly IgdbCredentialStore _credentials;
@@ -44,22 +104,104 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
 
     public async Task<IReadOnlyList<MetadataCandidate>> SearchAsync(MetadataSearchQuery query, CancellationToken cancellationToken = default)
     {
-        var title = query.Title.Trim();
-        if (title.Length < 2 || title.Length > 120 || title.Any(char.IsControl)) throw new ArgumentException("Escribe un título de entre 2 y 120 caracteres.", nameof(query));
-        var key = $"{title}\n{query.Platform?.Trim()}\n{query.Year}";
+        var rawTitle = query.Title.Trim();
+        if (rawTitle.Length < 2 || rawTitle.Length > 120 || rawTitle.Any(char.IsControl))
+            throw new ArgumentException("Escribe un título de entre 2 y 120 caracteres.", nameof(query));
+
+        var cleanedTitle = CleanSearchTitle(rawTitle);
+        var effectiveTitle = cleanedTitle.Length >= 2 ? cleanedTitle : rawTitle;
+        var key = $"{effectiveTitle}\n{query.Platform?.Trim()}\n{query.Year}";
         if (_searchCache.TryGetValue(key, out var cached) && cached.Expires > DateTimeOffset.UtcNow) return cached.Results;
 
+        var candidates = await SearchTermFilteredAsync(effectiveTitle, query.Platform, query.Year, cancellationToken);
+        if (candidates.Length == 0)
+        {
+            foreach (var fallback in BuildFallbackSearchTitles(effectiveTitle))
+            {
+                candidates = await SearchTermFilteredAsync(fallback, query.Platform, query.Year, cancellationToken);
+                if (candidates.Length > 0) break;
+            }
+        }
+
+        IReadOnlyList<MetadataCandidate> result = RankCandidates(candidates, effectiveTitle, query.Platform);
+        _searchCache[key] = (DateTimeOffset.UtcNow + CacheDuration, result);
+        return result;
+    }
+
+    public async Task<MetadataCandidate?> FindBestMatchAsync(
+        IReadOnlyList<string> titles,
+        string? platform = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(titles);
+        var cleanedTargets = new List<(string SearchTerm, string Normalized)>();
+        var seenTargets = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in titles)
+        {
+            if (string.IsNullOrWhiteSpace(raw) || raw.Length > 256 || raw.Any(char.IsControl)) continue;
+            var cleaned = CleanSearchTitle(raw);
+            if (cleaned.Length < 2) continue;
+            if (cleaned.Length > 120) cleaned = cleaned[..120].Trim();
+            var normalized = SteamStoreAppSearchService.NormalizeTitle(cleaned);
+            if (normalized.Length < 2 || !seenTargets.Add(normalized)) continue;
+            cleanedTargets.Add((cleaned, normalized));
+        }
+
+        if (cleanedTargets.Count == 0) return null;
+
+        var allTargetNormalized = cleanedTargets.Select(t => t.Normalized).ToArray();
+        var allowSecondaryTypes = cleanedTargets.Any(t => LooksLikeSecondaryRelease(t.Normalized));
+        var pool = new Dictionary<string, MetadataCandidate>(StringComparer.Ordinal);
+
+        async Task QueryIntoPoolAsync(string term)
+        {
+            var raw = await SearchRawAsync(term, cancellationToken);
+            foreach (var candidate in raw)
+                pool.TryAdd(candidate.ExternalId, candidate);
+        }
+
+        foreach (var (term, _) in cleanedTargets.Take(2))
+        {
+            await QueryIntoPoolAsync(term);
+            if (SelectHighConfidenceMatch(pool.Values, allTargetNormalized, platform, allowSecondaryTypes) is { } match)
+                return match;
+        }
+
+        foreach (var (term, _) in cleanedTargets.Take(2))
+        {
+            foreach (var fallback in BuildFallbackSearchTitles(term).Take(2))
+            {
+                var normalizedFallback = SteamStoreAppSearchService.NormalizeTitle(fallback);
+                if (normalizedFallback.Length < 4 || !seenTargets.Add(normalizedFallback)) continue;
+                await QueryIntoPoolAsync(fallback);
+                if (SelectHighConfidenceMatch(pool.Values, allTargetNormalized, platform, allowSecondaryTypes) is { } match)
+                    return match;
+            }
+        }
+
+        return SelectHighConfidenceMatch(pool.Values, allTargetNormalized, platform, allowSecondaryTypes);
+    }
+
+    private async Task<MetadataCandidate[]> SearchTermFilteredAsync(
+        string term,
+        string? platform,
+        int? year,
+        CancellationToken cancellationToken)
+    {
+        var candidates = await SearchRawAsync(term, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(platform) && !IsNonPlatformFilter(platform))
+            candidates = candidates.Where(candidate => PlatformMatches(platform, candidate)).ToArray();
+        if (year is { } targetYear)
+            candidates = candidates.Where(candidate => candidate.ReleaseDate?.Year == targetYear).ToArray();
+        return candidates;
+    }
+
+    private async Task<MetadataCandidate[]> SearchRawAsync(string title, CancellationToken cancellationToken)
+    {
         var escapedTitle = title.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
         var body = $"{SearchFields} search \"{escapedTitle}\"; limit 30;";
         using var document = await QueryGamesAsync(body, cancellationToken);
-        var candidates = document.RootElement.EnumerateArray().Select(ParseCandidate).ToArray();
-        if (!string.IsNullOrWhiteSpace(query.Platform))
-            candidates = candidates.Where(candidate => PlatformMatches(query.Platform, candidate.Platforms)).ToArray();
-        if (query.Year is { } year)
-            candidates = candidates.Where(candidate => candidate.ReleaseDate?.Year == year).ToArray();
-        IReadOnlyList<MetadataCandidate> result = candidates;
-        _searchCache[key] = (DateTimeOffset.UtcNow + CacheDuration, result);
-        return result;
+        return document.RootElement.EnumerateArray().Select(ParseCandidate).ToArray();
     }
 
     public async Task<MetadataCandidate> GetDetailsAsync(string externalId, CancellationToken cancellationToken = default)
@@ -102,7 +244,7 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
                 || !imageId.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-')
                 || !seen.Add(mediaId)) continue;
             candidates.Add(new MediaCandidate(GameMediaKind.PromotionalScreenshot, "IGDB", context.ExternalProductId,
-                mediaId, new Uri(ImageUrl(imageId, "screenshot_huge")), candidates.Count));
+                mediaId, new Uri(ImageUrl(imageId, "t_screenshot_huge")), candidates.Count));
             if (candidates.Count == 6) break;
         }
         return candidates;
@@ -145,21 +287,33 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
 
     private async Task<JsonDocument> QueryAsync(string endpoint, string query, CancellationToken cancellationToken)
     {
-        var token = await GetAccessTokenAsync(cancellationToken);
-        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        request.Headers.Add("Client-ID", _tokenClientId ?? throw new MetadataProviderException(MetadataProviderFailure.MissingCredentials, "Configura el Client ID y el Client Secret de IGDB para buscar en línea."));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        request.Content = new StringContent(query, Encoding.UTF8, "text/plain");
-        using var response = await SendWithRetryAsync(request, cancellationToken);
-        if (response.StatusCode == HttpStatusCode.Unauthorized || response.StatusCode == HttpStatusCode.Forbidden)
+        for (var authAttempt = 0; authAttempt < 2; authAttempt++)
         {
-            _accessToken = null;
-            throw new MetadataProviderException(MetadataProviderFailure.Authentication, "IGDB rechazó la aplicación. Comprueba sus credenciales.");
+            var hadCachedToken = !string.IsNullOrWhiteSpace(_accessToken) && _tokenExpiresAtUtc > DateTimeOffset.UtcNow.AddMinutes(1);
+            var token = await GetAccessTokenAsync(cancellationToken);
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            request.Headers.Add("Client-ID", _tokenClientId ?? throw new MetadataProviderException(MetadataProviderFailure.MissingCredentials, "Configura el Client ID y el Client Secret de IGDB para buscar en línea."));
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Content = new StringContent(query, Encoding.UTF8, "text/plain");
+            using var response = await SendWithRetryAsync(request, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.Unauthorized && hadCachedToken && authAttempt == 0)
+            {
+                _accessToken = null;
+                _tokenExpiresAtUtc = DateTimeOffset.MinValue;
+                continue;
+            }
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                _accessToken = null;
+                _tokenExpiresAtUtc = DateTimeOffset.MinValue;
+                throw new MetadataProviderException(MetadataProviderFailure.Authentication, "IGDB rechazó la aplicación. Comprueba sus credenciales.");
+            }
+            if (!response.IsSuccessStatusCode) throw ClassifyResponse(response.StatusCode);
+            var bytes = await ReadBoundedAsync(response, cancellationToken);
+            try { return JsonDocument.Parse(bytes); }
+            catch (JsonException exception) { throw new MetadataProviderException(MetadataProviderFailure.InvalidResponse, "IGDB devolvió una respuesta no válida.", exception); }
         }
-        if (!response.IsSuccessStatusCode) throw ClassifyResponse(response.StatusCode);
-        var bytes = await ReadBoundedAsync(response, cancellationToken);
-        try { return JsonDocument.Parse(bytes); }
-        catch (JsonException exception) { throw new MetadataProviderException(MetadataProviderFailure.InvalidResponse, "IGDB devolvió una respuesta no válida.", exception); }
+        throw new MetadataProviderException(MetadataProviderFailure.Authentication, "IGDB rechazó la aplicación. Comprueba sus credenciales.");
     }
 
     private async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken)
@@ -217,6 +371,12 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
             HttpResponseMessage response;
             try { response = await _http.SendAsync(retryRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException exception)
+            {
+                if (attempt >= 2) throw new MetadataProviderException(MetadataProviderFailure.Network, "Tiempo de espera agotado al conectar con IGDB.", exception);
+                await Task.Delay(TimeSpan.FromMilliseconds(350 * (attempt + 1)), cancellationToken);
+                continue;
+            }
             catch (HttpRequestException exception)
             {
                 if (attempt >= 2) throw new MetadataProviderException(MetadataProviderFailure.Network, "No se pudo conectar con IGDB.", exception);
@@ -314,36 +474,125 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
         var id = GetId(game);
         var title = GetString(game, "name");
         if (id.Length == 0 || title.Length == 0) throw new MetadataProviderException(MetadataProviderFailure.InvalidResponse, "IGDB devolvió un juego sin identidad o título.");
-        var release = game.TryGetProperty("first_release_date", out var releaseElement) && releaseElement.TryGetInt64(out var unix)
-            ? DateTimeOffset.FromUnixTimeSeconds(unix) : (DateTimeOffset?)null;
-        var platforms = ReadNames(game, "platforms");
+
+        var hasVersionParent = game.TryGetProperty("version_parent", out var versionParent)
+            && versionParent.ValueKind == JsonValueKind.Object;
+
+        var release = ReadReleaseDate(game) ?? (hasVersionParent ? ReadReleaseDate(versionParent) : null);
+        var (platforms, platformAliases) = ReadPlatforms(game);
         var genres = ReadNames(game, "genres");
+        if (genres.Count == 0 && hasVersionParent) genres = ReadNames(versionParent, "genres");
+        if (genres.Count == 0) genres = ReadNames(game, "themes");
+        if (genres.Count == 0 && hasVersionParent) genres = ReadNames(versionParent, "themes");
+
         var companies = ReadCompanies(game);
-        var rating = game.TryGetProperty("rating", out var ratingElement) && ratingElement.TryGetDouble(out var number)
-            ? number.ToString("0.#", CultureInfo.InvariantCulture) : null;
+        if (hasVersionParent && (companies.Developers.Count == 0 || companies.Publishers.Count == 0))
+        {
+            var parentCompanies = ReadCompanies(versionParent);
+            companies = (
+                companies.Developers.Count > 0 ? companies.Developers : parentCompanies.Developers,
+                companies.Publishers.Count > 0 ? companies.Publishers : parentCompanies.Publishers);
+        }
+
+        var summary = FirstNonEmpty(
+            GetString(game, "summary"),
+            GetString(game, "storyline"),
+            hasVersionParent ? GetString(versionParent, "summary") : string.Empty,
+            hasVersionParent ? GetString(versionParent, "storyline") : string.Empty);
+
+        var ratingNumber = ReadBestRating(game) ?? (hasVersionParent ? ReadBestRating(versionParent) : null);
+        var rating = ratingNumber is { } number ? number.ToString("0.#", CultureInfo.InvariantCulture) : null;
+
         var fields = new Dictionary<GameMetadataField, string?>
         {
-            [GameMetadataField.Description] = GetString(game, "summary") is { Length: > 0 } summary ? summary : null,
+            [GameMetadataField.Description] = summary,
             [GameMetadataField.ReleaseDate] = release?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             [GameMetadataField.Genres] = genres.Count == 0 ? null : string.Join(Environment.NewLine, genres),
             [GameMetadataField.Developers] = companies.Developers.Count == 0 ? null : string.Join(Environment.NewLine, companies.Developers),
             [GameMetadataField.Publishers] = companies.Publishers.Count == 0 ? null : string.Join(Environment.NewLine, companies.Publishers),
             [GameMetadataField.ProviderRating] = rating
         };
+
         var images = new Dictionary<MetadataImageRole, string?>();
-        var cover = GetImageId(game, "cover");
+        var cover = GetImageId(game, "cover") ?? (hasVersionParent ? GetImageId(versionParent, "cover") : null);
         if (cover is not null)
         {
-            images[MetadataImageRole.Cover] = ImageUrl(cover, "t_cover_big");
+            images[MetadataImageRole.Cover] = ImageUrl(cover, "t_cover_big_2x");
             images[MetadataImageRole.Icon] = ImageUrl(cover, "t_thumb");
         }
-        var backgrounds = GetImageIds(game, "artworks").Select(imageId => ImageUrl(imageId, "t_1080p"))
-            .Distinct(StringComparer.Ordinal).Take(12).ToArray();
+
+        var artworkBackgrounds = GetImageIds(game, "artworks")
+            .Concat(hasVersionParent ? GetImageIds(versionParent, "artworks") : [])
+            .Distinct(StringComparer.Ordinal)
+            .Select(imageId => ImageUrl(imageId, "t_1080p"))
+            .Take(12)
+            .ToArray();
+
+        string[] backgrounds;
+        if (artworkBackgrounds.Length > 0)
+        {
+            backgrounds = artworkBackgrounds;
+        }
+        else
+        {
+            backgrounds = GetImageIds(game, "screenshots")
+                .Concat(hasVersionParent ? GetImageIds(versionParent, "screenshots") : [])
+                .Distinct(StringComparer.Ordinal)
+                .Select(imageId => ImageUrl(imageId, "t_screenshot_huge"))
+                .Take(12)
+                .ToArray();
+        }
         if (backgrounds.Length > 0) images[MetadataImageRole.Background] = backgrounds[0];
+
+        var altNames = ReadNames(game, "alternative_names");
+        var gameType = ReadGameType(game);
+
         return new MetadataCandidate("IGDB", id, title, platforms, release, fields, images, GetString(game, "version_title"))
         {
-            BackgroundImageCandidates = backgrounds
+            BackgroundImageCandidates = backgrounds,
+            AlternativeNames = altNames,
+            PlatformAliases = platformAliases,
+            GameType = gameType,
+            HasVersionParent = hasVersionParent || (game.TryGetProperty("version_parent", out var rawParent) && rawParent.ValueKind == JsonValueKind.Number)
         };
+    }
+
+    private static DateTimeOffset? ReadReleaseDate(JsonElement game) =>
+        game.TryGetProperty("first_release_date", out var releaseElement) && releaseElement.TryGetInt64(out var unix)
+            ? DateTimeOffset.FromUnixTimeSeconds(unix)
+            : null;
+
+    private static double? ReadBestRating(JsonElement game)
+    {
+        foreach (var property in new[] { "rating", "total_rating", "aggregated_rating" })
+        {
+            if (game.TryGetProperty(property, out var element) && element.TryGetDouble(out var number)
+                && double.IsFinite(number) && number is >= 0 and <= 100)
+                return number;
+        }
+        return null;
+    }
+
+    private static int? ReadGameType(JsonElement game)
+    {
+        if (game.TryGetProperty("game_type", out var value))
+        {
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var numeric)) return numeric;
+            if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("id", out var idProp) && idProp.TryGetInt32(out var objId)) return objId;
+        }
+        if (game.TryGetProperty("category", out var legacy) && legacy.ValueKind == JsonValueKind.Number && legacy.TryGetInt32(out var legacyId))
+            return legacyId;
+        return null;
+    }
+
+    private static string? FirstNonEmpty(params string[] values)
+    {
+        foreach (var value in values)
+        {
+            var trimmed = value.Trim();
+            if (trimmed.Length > 0) return trimmed;
+        }
+        return null;
     }
 
     private static string GetString(JsonElement element, string property) => element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
@@ -364,10 +613,34 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
         return value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
     }
 
+    private static (IReadOnlyList<string> Names, IReadOnlyList<string> Aliases) ReadPlatforms(JsonElement element)
+    {
+        if (!element.TryGetProperty("platforms", out var values) || values.ValueKind != JsonValueKind.Array)
+            return ([], []);
+        var names = new List<string>();
+        var aliases = new List<string>();
+        foreach (var item in values.EnumerateArray())
+        {
+            var name = GetString(item, "name").Trim();
+            if (name.Length > 0)
+            {
+                names.Add(name);
+                aliases.Add(name);
+            }
+            var abbreviation = GetString(item, "abbreviation").Trim();
+            if (abbreviation.Length > 0) aliases.Add(abbreviation);
+            var alternative = GetString(item, "alternative_name").Trim();
+            if (alternative.Length > 0) aliases.Add(alternative);
+        }
+        return (
+            names.Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToArray(),
+            aliases.Distinct(StringComparer.OrdinalIgnoreCase).Take(120).ToArray());
+    }
+
     private static IReadOnlyList<string> ReadNames(JsonElement element, string property)
     {
         if (!element.TryGetProperty(property, out var values) || values.ValueKind != JsonValueKind.Array) return [];
-        return values.EnumerateArray().Select(item => GetString(item, "name")).Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToArray();
+        return values.EnumerateArray().Select(item => GetString(item, "name").Trim()).Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToArray();
     }
 
     private static (IReadOnlyList<string> Developers, IReadOnlyList<string> Publishers) ReadCompanies(JsonElement game)
@@ -376,7 +649,7 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
         var developers = new List<string>(); var publishers = new List<string>();
         foreach (var item in values.EnumerateArray())
         {
-            var name = item.TryGetProperty("company", out var company) ? GetString(company, "name") : string.Empty;
+            var name = item.TryGetProperty("company", out var company) ? GetString(company, "name").Trim() : string.Empty;
             if (name.Length == 0) continue;
             if (item.TryGetProperty("developer", out var developer) && developer.ValueKind == JsonValueKind.True) developers.Add(name);
             if (item.TryGetProperty("publisher", out var publisher) && publisher.ValueKind == JsonValueKind.True) publishers.Add(name);
@@ -406,14 +679,261 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
 
     private static string ImageUrl(string imageId, string size) => $"https://images.igdb.com/igdb/image/upload/{size}/{imageId}.jpg";
 
-    private static bool PlatformMatches(string? requested, IReadOnlyList<string> available)
+    internal static string CleanSearchTitle(string title)
     {
-        if (string.IsNullOrWhiteSpace(requested)) return true;
-        var normalized = requested.Trim();
-        if (normalized.Equals("Windows", StringComparison.OrdinalIgnoreCase))
-            return available.Any(name => name.Contains("Windows", StringComparison.OrdinalIgnoreCase) || name.Equals("PC (Microsoft Windows)", StringComparison.OrdinalIgnoreCase));
-        return available.Any(name => name.Contains(normalized, StringComparison.OrdinalIgnoreCase) || normalized.Contains(name, StringComparison.OrdinalIgnoreCase));
+        var cleaned = title
+            .Replace("™", string.Empty, StringComparison.Ordinal)
+            .Replace("®", string.Empty, StringComparison.Ordinal)
+            .Replace("©", string.Empty, StringComparison.Ordinal);
+        cleaned = RomBracketTagRegex().Replace(cleaned, " ");
+        cleaned = RomParentheticalTagRegex().Replace(cleaned, " ");
+        cleaned = WhitespaceRegex().Replace(cleaned, " ").Trim();
+        return cleaned.TrimEnd('-', ':', '|', ' ');
     }
+
+    internal static IReadOnlyList<string> BuildFallbackSearchTitles(string cleanedTitle)
+    {
+        var results = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { cleanedTitle };
+
+        void Add(string candidate)
+        {
+            var trimmed = candidate.Trim();
+            if (trimmed.Length >= 3 && seen.Add(trimmed))
+                results.Add(trimmed);
+        }
+
+        foreach (var candidate in SteamStoreAppSearchService.BuildFallbackCandidates(cleanedTitle))
+            Add(candidate);
+
+        var normalized = SteamStoreAppSearchService.NormalizeTitle(cleanedTitle);
+        if (TryReplaceTrailingArabicNumeral(normalized, out var romanized))
+            Add(romanized);
+
+        foreach (var separator in new[] { " - ", ": " })
+        {
+            var index = cleanedTitle.IndexOf(separator, StringComparison.Ordinal);
+            if (index >= 5)
+            {
+                var prefix = cleanedTitle[..index].Trim();
+                if (prefix.Length >= 5) Add(prefix);
+            }
+        }
+
+        return results;
+    }
+
+    private static bool TryReplaceTrailingArabicNumeral(string normalized, out string replaced)
+    {
+        foreach (var (arabic, roman) in new[] { (" 2", " ii"), (" 3", " iii"), (" 4", " iv"), (" 5", " v"), (" 6", " vi") })
+        {
+            if (normalized.EndsWith(arabic, StringComparison.Ordinal))
+            {
+                var stem = normalized[..^arabic.Length];
+                if (stem.Replace(" ", "", StringComparison.Ordinal).Length >= 4)
+                {
+                    replaced = stem + roman;
+                    return true;
+                }
+            }
+        }
+        replaced = string.Empty;
+        return false;
+    }
+
+    private static IReadOnlyList<MetadataCandidate> RankCandidates(
+        IReadOnlyList<MetadataCandidate> candidates,
+        string queryTitle,
+        string? requestedPlatform)
+    {
+        if (candidates.Count <= 1) return candidates;
+        var normalizedQuery = SteamStoreAppSearchService.NormalizeTitle(queryTitle);
+        var strippedQuery = StripEditionSuffixes(normalizedQuery);
+        var hasPlatformFilter = !string.IsNullOrWhiteSpace(requestedPlatform) && !IsNonPlatformFilter(requestedPlatform);
+
+        return candidates
+            .Select((candidate, index) => (Candidate: candidate, Index: index, Score: ScoreCandidate(candidate, normalizedQuery, strippedQuery, requestedPlatform, hasPlatformFilter)))
+            .OrderByDescending(entry => entry.Score)
+            .ThenBy(entry => entry.Index)
+            .Select(entry => entry.Candidate)
+            .ToArray();
+    }
+
+    private static int ScoreCandidate(
+        MetadataCandidate candidate,
+        string normalizedQuery,
+        string strippedQuery,
+        string? requestedPlatform,
+        bool hasPlatformFilter)
+    {
+        var score = 0;
+        var normalizedTitle = SteamStoreAppSearchService.NormalizeTitle(candidate.Title);
+        var strippedTitle = StripEditionSuffixes(normalizedTitle);
+
+        if (normalizedTitle == normalizedQuery) score += 120;
+        else if (candidate.AlternativeNames.Any(alt => SteamStoreAppSearchService.NormalizeTitle(alt) == normalizedQuery)) score += 95;
+        else if (strippedQuery.Length >= 4 && strippedTitle == strippedQuery) score += 80;
+        else if (normalizedTitle.StartsWith(normalizedQuery + " ", StringComparison.Ordinal) || normalizedTitle.Contains(normalizedQuery, StringComparison.Ordinal)) score += 30;
+
+        if (hasPlatformFilter && PlatformMatches(requestedPlatform, candidate)) score += 25;
+
+        if (candidate.GameType is { } gameType)
+        {
+            if (SecondaryGameTypes.Contains(gameType)) score -= 30;
+            else if (gameType is 0 or 8 or 9 or 10 or 11) score += 18;
+        }
+        if (!candidate.HasVersionParent) score += 5;
+
+        if (candidate.Images.ContainsKey(MetadataImageRole.Cover)) score += 8;
+        if (candidate.Images.ContainsKey(MetadataImageRole.Background)) score += 5;
+        if (!string.IsNullOrWhiteSpace(candidate.Fields.GetValueOrDefault(GameMetadataField.Description))) score += 5;
+        if (!string.IsNullOrWhiteSpace(candidate.Fields.GetValueOrDefault(GameMetadataField.ProviderRating))) score += 2;
+        return score;
+    }
+
+    internal static MetadataCandidate? SelectHighConfidenceMatch(
+        IEnumerable<MetadataCandidate> pool,
+        IReadOnlyList<string> targetNormalizedTitles,
+        string? platform,
+        bool allowSecondaryTypes)
+    {
+        var targets = targetNormalizedTitles.Where(t => t.Length >= 2).Distinct(StringComparer.Ordinal).ToArray();
+        if (targets.Length == 0) return null;
+        var strippedTargets = targets.Select(StripEditionSuffixes).Where(t => t.Replace(" ", "", StringComparison.Ordinal).Length >= 4).Distinct(StringComparer.Ordinal).ToArray();
+        var hasPlatform = !string.IsNullOrWhiteSpace(platform) && !IsNonPlatformFilter(platform);
+
+        var scored = new List<(MetadataCandidate Candidate, int Tier, bool PlatformMatched, int Quality)>();
+        foreach (var candidate in pool)
+        {
+            if (!allowSecondaryTypes && candidate.GameType is { } gt && SecondaryGameTypes.Contains(gt))
+                continue;
+
+            var normalizedTitle = SteamStoreAppSearchService.NormalizeTitle(candidate.Title);
+            if (normalizedTitle.Length == 0) continue;
+
+            var tier = 0;
+            if (targets.Contains(normalizedTitle, StringComparer.Ordinal))
+                tier = 3;
+            else if (candidate.AlternativeNames.Any(alt => targets.Contains(SteamStoreAppSearchService.NormalizeTitle(alt), StringComparer.Ordinal)))
+                tier = 2;
+            else if (strippedTargets.Length > 0 && strippedTargets.Contains(StripEditionSuffixes(normalizedTitle), StringComparer.Ordinal))
+                tier = 1;
+
+            if (tier == 0) continue;
+
+            var platformMatched = !hasPlatform || candidate.Platforms.Count == 0 || PlatformMatches(platform, candidate);
+            if (hasPlatform && !platformMatched) continue;
+
+            var quality = 0;
+            if (candidate.GameType is null or 0) quality += 20;
+            else if (candidate.GameType is 8 or 9 or 10 or 11) quality += 12;
+            if (!candidate.HasVersionParent) quality += 6;
+            if (candidate.Images.ContainsKey(MetadataImageRole.Cover)) quality += 5;
+            if (candidate.Images.ContainsKey(MetadataImageRole.Background)) quality += 3;
+            if (!string.IsNullOrWhiteSpace(candidate.Fields.GetValueOrDefault(GameMetadataField.Description))) quality += 4;
+            if (candidate.ReleaseDate is not null) quality += 2;
+            if (hasPlatform && candidate.Platforms.Count > 0 && PlatformMatches(platform, candidate)) quality += 10;
+
+            scored.Add((candidate, tier, platformMatched, quality));
+        }
+
+        if (scored.Count == 0) return null;
+
+        var topTier = scored.Max(item => item.Tier);
+        var topCandidates = scored.Where(item => item.Tier == topTier).ToArray();
+        if (topCandidates.Length == 1) return topCandidates[0].Candidate;
+
+        // If multiple candidates share the top tier, prefer main games over ports/versions/expansions.
+        var mainGames = topCandidates.Where(item => item.Candidate.GameType is null or 0 && !item.Candidate.HasVersionParent).ToArray();
+        if (mainGames.Length == 1) return mainGames[0].Candidate;
+
+        // Disambiguate if all candidates share the same release year or one clearly has the canonical metadata while the other is a bare stub.
+        var ordered = (mainGames.Length > 0 ? mainGames : topCandidates)
+            .OrderByDescending(item => item.Quality)
+            .ToArray();
+        var years = ordered.Select(item => item.Candidate.ReleaseDate?.Year).Where(y => y.HasValue).Distinct().ToArray();
+        if (years.Length <= 1) return ordered[0].Candidate;
+
+        // Two distinct main games with the same title from different years on the same platform: ambiguous, leave for manual selection.
+        return null;
+    }
+
+    private static string StripEditionSuffixes(string normalized)
+    {
+        var fallbacks = SteamStoreAppSearchService.BuildFallbackCandidates(normalized);
+        var stripped = fallbacks.LastOrDefault(candidate => !candidate.EndsWith(" 2", StringComparison.Ordinal)
+            && !candidate.EndsWith(" 3", StringComparison.Ordinal)
+            && !candidate.EndsWith(" 4", StringComparison.Ordinal)
+            && !candidate.EndsWith(" 6", StringComparison.Ordinal));
+        return string.IsNullOrWhiteSpace(stripped) ? normalized : stripped;
+    }
+
+    private static bool LooksLikeSecondaryRelease(string normalized) =>
+        normalized.Contains(" dlc", StringComparison.Ordinal)
+        || normalized.Contains(" soundtrack", StringComparison.Ordinal)
+        || normalized.Contains(" expansion", StringComparison.Ordinal)
+        || normalized.Contains(" season pass", StringComparison.Ordinal)
+        || normalized.Contains(" episode ", StringComparison.Ordinal)
+        || normalized.EndsWith(" mod", StringComparison.Ordinal);
+
+    internal static bool IsNonPlatformFilter(string? requested) =>
+        string.IsNullOrWhiteSpace(requested) || NonPlatformFilterLabels.Contains(requested.Trim());
+
+    internal static bool PlatformMatches(string? requested, MetadataCandidate candidate) =>
+        PlatformMatches(requested, candidate.PlatformAliases.Count > 0 ? candidate.PlatformAliases : candidate.Platforms);
+
+    internal static bool PlatformMatches(string? requested, IReadOnlyList<string> available)
+    {
+        if (IsNonPlatformFilter(requested)) return true;
+        var normalized = requested!.Trim();
+        var requestedGroup = FindPlatformAliasGroup(normalized);
+        foreach (var item in available)
+        {
+            if (item.Equals(normalized, StringComparison.OrdinalIgnoreCase)
+                || item.Contains(normalized, StringComparison.OrdinalIgnoreCase)
+                || normalized.Contains(item, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (requestedGroup is not null)
+            {
+                var itemGroup = FindPlatformAliasGroup(item);
+                if (ReferenceEquals(requestedGroup, itemGroup))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static string[]? FindPlatformAliasGroup(string value)
+    {
+        var trimmed = value.Trim();
+        foreach (var group in PlatformAliasGroups)
+        {
+            foreach (var alias in group)
+            {
+                if (trimmed.Equals(alias, StringComparison.OrdinalIgnoreCase))
+                    return group;
+            }
+        }
+        foreach (var group in PlatformAliasGroups)
+        {
+            foreach (var alias in group)
+            {
+                if (alias.Length >= 4 && trimmed.Contains(alias, StringComparison.OrdinalIgnoreCase))
+                    return group;
+            }
+        }
+        return null;
+    }
+
+    [GeneratedRegex(@"\[[^\]]*\]", RegexOptions.CultureInvariant)]
+    private static partial Regex RomBracketTagRegex();
+
+    [GeneratedRegex(@"\((?:USA|Europe|Japan|World|UK|Spain|France|Germany|Italy|Korea|Australia|Brazil|Asia|EUR|JPN|US|EU|JP|Rev\s*[\w.]+|v\d[\d.]*|Disc\s*\d+|Disk\s*\d+|CD\s*\d+|Proto|Beta|Demo|Sample|Unl|En(?:,[A-Za-z]{2})+)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RomParentheticalTagRegex();
+
+    [GeneratedRegex(@"\s{2,}", RegexOptions.CultureInvariant)]
+    private static partial Regex WhitespaceRegex();
 
     public void Dispose()
     {

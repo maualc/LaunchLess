@@ -1,5 +1,6 @@
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Infrastructure;
+using LaunchLess.Desktop.Services.Media;
 
 namespace LaunchLess.Desktop.ViewModels;
 
@@ -15,16 +16,20 @@ public sealed partial class MainViewModel
     public Func<CancellationToken, Task<Services.AccountLibraries.UbisoftWebSession?>>? ReadUbisoftAchievementSessionAsync { get; set; }
     public Func<Services.AccountLibraries.UbisoftWebSession, CancellationToken, Task>? SaveUbisoftAchievementSessionAsync { get; set; }
     public Func<CancellationToken, Task>? InvalidateUbisoftAchievementSessionAsync { get; set; }
+    public Func<CancellationToken, Task<Services.Friends.XboxSession?>>? ReadXboxAchievementSessionAsync { get; set; }
+    public Func<CancellationToken, Task>? InvalidateXboxAchievementSessionAsync { get; set; }
 
     public bool IsGogConnected => _gogLibrarySessionVerified && !_gogLibraryNeedsReconnect;
     public bool IsEaConnected => _webLibraryVerified.GetValueOrDefault("EA") && !_webLibraryNeedsReconnect.GetValueOrDefault("EA");
     public bool IsUbisoftConnected => _webLibraryVerified.GetValueOrDefault("Ubisoft") && !_webLibraryNeedsReconnect.GetValueOrDefault("Ubisoft");
+    public bool IsXboxConnected => _webLibraryVerified.GetValueOrDefault("Xbox") && !_webLibraryNeedsReconnect.GetValueOrDefault("Xbox");
 
     private void NotifyAccountLibraryAchievementStateChanged()
     {
         OnPropertyChanged(nameof(IsGogConnected));
         OnPropertyChanged(nameof(IsEaConnected));
         OnPropertyChanged(nameof(IsUbisoftConnected));
+        OnPropertyChanged(nameof(IsXboxConnected));
         OnPropertyChanged(nameof(CanSyncAllAchievements));
         OnPropertyChanged(nameof(CanSyncSelectedCopy));
         (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
@@ -45,8 +50,8 @@ public sealed partial class MainViewModel
         NotifyAccountLibraryAchievementStateChanged();
     }
 
-    // The stores whose library is read with the web session of their sign-in page, besides GOG.
-    public static readonly string[] WebSessionLibraryProviders = ["EA", "Ubisoft", "BattleNet", "Rockstar"];
+    // The stores whose library is tracked alongside GOG (web session, OAuth, or API key).
+    public static readonly string[] WebSessionLibraryProviders = ["EA", "Ubisoft", "BattleNet", "Rockstar", "Xbox", "Itch"];
     private readonly Dictionary<string, bool> _webLibraryVerified = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _webLibraryNeedsReconnect = new(StringComparer.Ordinal);
 
@@ -92,7 +97,8 @@ public sealed partial class MainViewModel
         NotifyAccountLibraryAchievementStateChanged();
     }
 
-    public async Task ImportAccountLibraryAsync(AccountLibrarySnapshot snapshot, CancellationToken ct = default, bool throwOnFailure = false, bool restoreRemoved = true)
+    public async Task ImportAccountLibraryAsync(AccountLibrarySnapshot snapshot, CancellationToken ct = default, bool throwOnFailure = false,
+        bool restoreRemoved = true, MediaRequestTrigger mediaTrigger = MediaRequestTrigger.Manual)
     {
         if (IsLoading || IsEpicBusy)
         {
@@ -102,6 +108,12 @@ public sealed partial class MainViewModel
         try
         {
             IsLoading = true; StatusMessage = LocalizationService.Format("Importando la biblioteca de {0}…", snapshot.Provider);
+            if (snapshot.Provider == "Xbox" && (await MediaPolicy.EvaluateAsync(GameMediaKind.PromotionalScreenshot,
+                MediaNetworkOperation.CatalogQuery, mediaTrigger, ct)).Allowed)
+            {
+                using var catalog = new XboxStoreMediaProvider();
+                snapshot = await catalog.FillLibraryArtworkAsync(snapshot, ct);
+            }
             var report = await Task.Run(() => _store.ApplyAccountLibraryAsync(snapshot, ct), ct);
             if (restoreRemoved) await _store.RestoreRemovedImportsAsync(snapshot.Provider, snapshot.AccountId, ct);
             if (snapshot.Provider == "GOG")

@@ -24,6 +24,10 @@ public sealed class StorefrontValidation
     public UbisoftWebSession? UbisoftSession { get; init; }
     /// <summary>The Battle.net cookies captured while connecting Battle.net.</summary>
     public IReadOnlyList<StoredWebCookie>? BattleNetCookies { get; init; }
+    /// <summary>The Xbox OAuth session captured while connecting Xbox / PC Game Pass.</summary>
+    public XboxStoredSession? XboxSession { get; init; }
+    /// <summary>The itch.io API key session captured while connecting itch.io.</summary>
+    public ItchStoredSession? ItchSession { get; init; }
 }
 
 public sealed class StorefrontSignInRequiredException() : InvalidOperationException("Completa el acceso en la página oficial y pulsa Validar sesión.");
@@ -48,7 +52,13 @@ public sealed class StorefrontAccountService(SteamWebApiClient steam, EpicApiCli
                 var raw = JsonSerializer.Deserialize<string>(configuration);
                 if (string.IsNullOrWhiteSpace(raw)) throw new StorefrontSignInRequiredException();
                 using var json = JsonDocument.Parse(raw);
-                var parsed = SteamWebSessionParser.Parse(json.RootElement.GetProperty("userInfo").GetString(), json.RootElement.GetProperty("storeUserConfig").GetString(), host.ProfileId);
+                var storeLoginCookie = await SteamWebSessionParser.ReadStoreLoginSecureCookieAsync(core);
+                ct.ThrowIfCancellationRequested();
+                var parsed = SteamWebSessionParser.Parse(
+                    json.RootElement.GetProperty("userInfo").GetString(),
+                    json.RootElement.GetProperty("storeUserConfig").GetString(),
+                    host.ProfileId,
+                    storeLoginCookie);
                 if (parsed.Candidate is not { } candidate) throw new StorefrontSignInRequiredException();
                 var validation = await new SteamWebSessionService(steam).VerifyAsync(candidate, ct);
                 // Verify Community identity on its own page before attaching cookies to the connector.
@@ -58,20 +68,17 @@ public sealed class StorefrontAccountService(SteamWebApiClient steam, EpicApiCli
                     if (Uri.TryCreate(core.Source, UriKind.Absolute, out var community) && StoreWebViewHost.IsAllowedOfficialPage("Steam", community)
                         && (community.Host == "steamcommunity.com" || community.Host.EndsWith(".steamcommunity.com", StringComparison.OrdinalIgnoreCase)))
                     {
-                        var encoded = await core.ExecuteScriptAsync("document.getElementById('valve-ssr-data')?.textContent || ''");
+                        var encoded = await core.ExecuteScriptAsync(SteamWebSessionParser.ReadCommunityIdentityScript);
                         var text = JsonSerializer.Deserialize<string>(encoded);
-                        if (core.Source == community.AbsoluteUri && !string.IsNullOrEmpty(text))
+                        if (core.Source == community.AbsoluteUri
+                            && SteamWebSessionParser.VerifyCommunityIdentityPayload(text, candidate.AccountId))
                         {
-                            using var document = JsonDocument.Parse(text);
-                            if (document.RootElement.TryGetProperty("UserConfig", out var user)
-                                && user.TryGetProperty("logged_in", out var loggedIn) && loggedIn.ValueKind == JsonValueKind.True
-                                && user.TryGetProperty("steamid", out var id) && id.ToString() == candidate.AccountId)
-                            {
-                                var cookies = (await core.CookieManager.GetCookiesAsync("https://steamcommunity.com/"))
-                                    .Select(c => new SteamCommunityCookie { Name = c.Name, Value = c.Value, Domain = c.Domain, Path = c.Path, IsSecure = c.IsSecure, IsHttpOnly = c.IsHttpOnly })
-                                    .Where(SteamCommunityCookie.IsValid).OrderBy(c => c.Name == "steamLoginSecure" ? 0 : 1).Take(100).ToArray();
+                            var cookies = (await core.CookieManager.GetCookiesAsync("https://steamcommunity.com/"))
+                                .Select(c => new SteamCommunityCookie { Name = c.Name, Value = c.Value, Domain = c.Domain, Path = c.Path, IsSecure = c.IsSecure, IsHttpOnly = c.IsHttpOnly })
+                                .Where(SteamCommunityCookie.IsValid).OrderBy(c => c.Name == "steamLoginSecure" ? 0 : 1).Take(100).ToArray();
+                            if (cookies.Any(c => string.Equals(c.Name, "steamLoginSecure", StringComparison.OrdinalIgnoreCase)
+                                && SteamWebSessionParser.TryExtractAccessTokenFromSteamLoginSecure(c.Value, candidate.AccountId, out _)))
                                 validation = validation.WithCandidate(candidate.WithCommunityCookies(cookies));
-                            }
                         }
                     }
                 }

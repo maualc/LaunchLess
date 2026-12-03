@@ -223,9 +223,9 @@ public partial class MainWindow
                     _viewModel.SetStatusMessage(LocalizationService.Translate("Reconnect the account to install this game."));
                     break;
                 case "edit": _viewModel.EditGameCommand.Execute(null); break;
-                case "client" when action.Provider is "Steam" or "Epic" or "EA" or "EA app" or "Ubisoft" or "Rockstar" or "Rockstar Games" or "BattleNet":
+                case "client" when action.Provider is "Steam" or "Epic" or "EA" or "EA app" or "Ubisoft" or "Rockstar" or "Rockstar Games" or "BattleNet" or "Xbox" or "Itch" or "itch.io":
                     DialogService.Show(this, LocalizationService.Format("Find {0} in the platform library.", game.Title), LocalizationService.Translate("Open platform library"), AppDialogButtons.OK, AppDialogKind.Information);
-                    await OpenOfficialStoreClientAsync(action.Provider switch { "Rockstar Games" => "Rockstar", "EA app" => "EA", _ => action.Provider });
+                    await OpenOfficialStoreClientAsync(action.Provider switch { "Rockstar Games" => "Rockstar", "EA app" => "EA", "itch.io" => "Itch", _ => action.Provider });
                     break;
                 case "client" when action.Target is not null:
                     DialogService.Show(this, LocalizationService.Format("Find {0} in the platform library.", game.Title), LocalizationService.Translate("Open platform library"), AppDialogButtons.OK, AppDialogKind.Information);
@@ -265,6 +265,17 @@ public partial class MainWindow
     private async Task<ContextMenu> BuildGameContextMenuAsync(Game game)
     {
         var menu = new ContextMenu { Padding = new Thickness(1) };
+        if (_viewModel.LibrarySelection.Count >= 2 && _viewModel.LibrarySelection.Contains(game.Id))
+        {
+            var bulkItem = new MenuItem
+            {
+                Header = LocalizationService.FormatKey("BulkContextMenuEditSelected", _viewModel.LibrarySelection.Count),
+                Icon = CreateLibraryContextMenuIcon("Editar")
+            };
+            bulkItem.Click += async (_, _) => await OpenBulkEditorDialogAsync();
+            menu.Items.Add(bulkItem);
+            menu.Items.Add(new Separator());
+        }
         void Action(string title, string iconName, Func<Game, Task> action, bool selectGame = true)
         {
             var item = new MenuItem { Header = LocalizationService.Translate(title), Icon = CreateLibraryContextMenuIcon(iconName) };
@@ -370,6 +381,42 @@ public partial class MainWindow
                 await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
             });
         menu.Items.Add(addTo);
+        if (_plugins is not null)
+        {
+            var pluginActions = await _plugins.GetGameActionsAsync(game, _exitCancellation.Token);
+            if (pluginActions.Count > 0)
+            {
+                menu.Items.Add(new Separator { Style = (Style)FindResource("SidebarGameContextMenuSeparator") });
+                var targetCollection = pluginActions.Count > 2
+                    ? new MenuItem { Header = LocalizationService.TranslateKey("PluginsSettingsTitle"), Icon = CreateLibraryContextMenuIcon("Ajustes") }
+                    : null;
+                foreach (var pluginAction in pluginActions)
+                {
+                    var captured = pluginAction;
+                    var item = new MenuItem
+                    {
+                        Header = $"{captured.Label} ({captured.PluginName})",
+                        Icon = CreateLibraryContextMenuIcon("Ajustes")
+                    };
+                    item.Click += (_, _) => _ = AppDiagnosticsLog.RunSafelyAsync(async () =>
+                    {
+                        if (captured.ConfirmBeforeRun && !DialogService.Confirm(
+                            this,
+                            LocalizationService.FormatKey("PluginsActionConfirmRun", captured.Label, captured.PluginName, game.Title),
+                            captured.PluginName,
+                            LocalizationService.TranslateKey("PluginsActionRunVerb"),
+                            AppDialogKind.Question))
+                            return;
+                        var res = await _plugins.ExecuteGameActionAsync(captured, game, _exitCancellation.Token);
+                        if (!string.IsNullOrWhiteSpace(res.Message))
+                            _viewModel.SetStatusMessage(res.Message);
+                    }, "Plugins", _viewModel.SetStatusMessage);
+                    if (targetCollection is not null) targetCollection.Items.Add(item);
+                    else menu.Items.Add(item);
+                }
+                if (targetCollection is not null) menu.Items.Add(targetCollection);
+            }
+        }
         Action(game.IsHidden ? "Mostrar en biblioteca" : "Ocultar", game.IsHidden ? "Mostrar" : "Ocultar", _ => _viewModel.ToggleHiddenCommand.ExecuteAsync());
         var uninstall = new MenuItem
         {

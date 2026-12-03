@@ -110,6 +110,8 @@ public partial class MainWindow
     internal Button CheckUpdatesNowButton => DesktopSettingsViewHost.CheckUpdatesNowButton;
     internal CheckBox UpdateCheckOnStartupToggle => DesktopSettingsViewHost.UpdateCheckOnStartupToggle;
     internal StackPanel AutoCloseClientsOptionsPanel => DesktopSettingsViewHost.AutoCloseClientsOptionsPanel;
+    internal CheckBox AutoCloseItchToggle => DesktopSettingsViewHost.AutoCloseItchToggle;
+    internal CheckBox AutoCloseXboxToggle => DesktopSettingsViewHost.AutoCloseXboxToggle;
     internal CheckBox AutoCloseRockstarToggle => DesktopSettingsViewHost.AutoCloseRockstarToggle;
     internal CheckBox AutoCloseBattleNetToggle => DesktopSettingsViewHost.AutoCloseBattleNetToggle;
     internal CheckBox AutoCloseUbisoftToggle => DesktopSettingsViewHost.AutoCloseUbisoftToggle;
@@ -129,8 +131,6 @@ public partial class MainWindow
     internal CheckBox GameOverlayEnabledToggle => DesktopSettingsViewHost.GameOverlayEnabledToggle;
     internal ListBox SettingsCategoryList => DesktopSettingsViewHost.SettingsCategoryList;
     internal ScrollViewer ConnectionsScroll => DesktopConnectionsViewHost.ConnectionsScroll;
-    internal PasswordBox RetroAchievementsApiKeyInput => DesktopConnectionsViewHost.RetroAchievementsApiKeyInput;
-    internal TextBox RetroAchievementsUserNameInput => DesktopConnectionsViewHost.RetroAchievementsUserNameInput;
     internal TextBox OfferWishlistSearchInput => DesktopOffersViewHost.OfferWishlistSearchInput;
     internal ScrollViewer OffersContentScroller => DesktopOffersViewHost.OffersContentScroller;
     internal Grid OffersCatalogSection => DesktopOffersViewHost.OffersCatalogSection;
@@ -145,6 +145,10 @@ public partial class MainWindow
     internal LaunchLess.Desktop.Presentation.OfferArtworkImage FeaturedNextArtwork => DesktopOffersViewHost.FeaturedNextArtwork;
     internal Button FeaturedPreviousButton => DesktopOffersViewHost.FeaturedPreviousButton;
     internal LaunchLess.Desktop.Presentation.OfferArtworkImage FeaturedPreviousArtwork => DesktopOffersViewHost.FeaturedPreviousArtwork;
+    internal Grid FeaturedScreenshotLayerA => DesktopOffersViewHost.FeaturedScreenshotLayerA;
+    internal Grid FeaturedScreenshotLayerB => DesktopOffersViewHost.FeaturedScreenshotLayerB;
+    internal LaunchLess.Desktop.Presentation.OfferArtworkImage FeaturedScreenshotImageA => DesktopOffersViewHost.FeaturedScreenshotImageA;
+    internal LaunchLess.Desktop.Presentation.OfferArtworkImage FeaturedScreenshotImageB => DesktopOffersViewHost.FeaturedScreenshotImageB;
     internal ColumnDefinition FeaturedNextColumn => DesktopOffersViewHost.FeaturedNextColumn;
     internal ColumnDefinition FeaturedDetailsColumn => DesktopOffersViewHost.FeaturedDetailsColumn;
     internal ColumnDefinition FeaturedPreviousColumn => DesktopOffersViewHost.FeaturedPreviousColumn;

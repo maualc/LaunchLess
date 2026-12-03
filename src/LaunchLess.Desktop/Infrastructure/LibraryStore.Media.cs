@@ -332,6 +332,33 @@ public sealed partial class LibraryStore
         return new MediaQueryContext(identity, gameId, copyId, provider, product, revision);
     }
 
+    internal async Task<(string? CoverUrl, string? BackgroundUrl)?> FillXboxStoreArtworkAsync(
+        MediaQueryContext context, string? cover, string? background, CancellationToken ct)
+    {
+        if (context.Provider != XboxStoreMediaProvider.ProviderName || context.GameCopyId is not { } copyId
+            || cover is null && background is null) return null;
+        await using var connection = await OpenAsync(ct);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        await LockMediaWriterAsync(connection, transaction, ct);
+        if (!string.Equals(context.LibraryIdentity, await ReadMetadataLibraryIdentityAsync(connection, transaction, ct), StringComparison.Ordinal))
+            return null;
+        var (product, _) = await ReadMediaSourceAsync(connection, transaction, context.GameId, copyId, context.Provider, ct);
+        if (product != context.ExternalProductId) return null;
+        await using var command = EpicCommand(connection, transaction, """
+            UPDATE GameCopies
+            SET CoverUrl=COALESCE(NULLIF(trim(CoverUrl),''),$cover),
+                BackgroundUrl=COALESCE(NULLIF(trim(BackgroundUrl),''),$background)
+            WHERE Id=$copy AND GameId=$game AND Store='Xbox' AND IsRetired=0
+            RETURNING CoverUrl,BackgroundUrl;
+            """, ("$copy", copyId), ("$game", context.GameId), ("$cover", cover), ("$background", background));
+        (string?, string?)? artwork = null;
+        await using (var row = await command.ExecuteReaderAsync(ct))
+            if (await row.ReadAsync(ct))
+                artwork = (row.IsDBNull(0) ? null : row.GetString(0), row.IsDBNull(1) ? null : row.GetString(1));
+        await transaction.CommitAsync(ct);
+        return artwork;
+    }
+
     public async Task<long> SaveMediaAsync(MediaQueryContext context, MediaAsset asset, MediaCandidate candidate, bool pinned, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -470,6 +497,19 @@ public sealed partial class LibraryStore
     private static async Task<(string Product, long Revision)> ReadMediaSourceAsync(SqliteConnection connection, SqliteTransaction tx,
         long gameId, long? copyId, string provider, CancellationToken ct)
     {
+        if (provider == XboxStoreMediaProvider.ProviderName)
+        {
+            await using var xbox = EpicCommand(connection, tx, """
+                SELECT CatalogItemId,ExternalId FROM GameCopies
+                WHERE GameId=$game AND Id=$copy AND Store='Xbox' AND IsRetired=0;
+                """, ("$game", gameId), ("$copy", copyId));
+            await using var copy = await xbox.ExecuteReaderAsync(ct);
+            if (await copy.ReadAsync(ct) && XboxStoreMediaProvider.CatalogIdentity(
+                copy.IsDBNull(0) ? null : copy.GetString(0), copy.GetString(1)) is { } xboxIdentity)
+                return (xboxIdentity, 0);
+            throw new InvalidOperationException("No existe una copia de Xbox confirmada para este juego.");
+        }
+
         if (provider == BattleNetScreenshotProvider.ProviderName)
         {
             var battleNetProduct = await ScalarAsync(connection, tx, """

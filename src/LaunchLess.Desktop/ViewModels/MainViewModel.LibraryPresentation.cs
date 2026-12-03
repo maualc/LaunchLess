@@ -109,8 +109,6 @@ public sealed partial class MainViewModel
     }
     private ActivityPeriod _activityPeriod = ActivityPeriod.Year;
     private int _activityGeneration;
-    public ObservableCollection<SidebarCategory> SidebarCategories { get; } = new ResettableObservableCollection<SidebarCategory>();
-    public ObservableCollection<object> SidebarEntries { get; } = new ResettableObservableCollection<object>();
     public IReadOnlyList<LocalizedOption> ActivityPeriodOptions { get; } = Enum.GetValues<ActivityPeriod>()
         .Select(period => new LocalizedOption(period.ToString(), ActivityPeriodLabel(period))).ToArray();
     public string SelectedActivityPeriod
@@ -184,17 +182,6 @@ public sealed partial class MainViewModel
         try { _collapsedGroups = JsonSerializer.Deserialize<HashSet<string>>(value ?? "[]") ?? []; }
         catch (JsonException) { _collapsedGroups = []; }
     }
-    private void RebuildSidebarGroups(IReadOnlyList<Game> filtered)
-    {
-        var groups = new List<SidebarCategory>();
-        void Add(string key, string name, IReadOnlyList<Game> games) => groups.Add(new(key, name, games, !_collapsedGroups.Contains(key), GroupExpandedChanged));
-        Add("favorites", LocalizationService.Translate("Favoritos"), filtered.Where(game => game.IsFavorite).ToArray());
-        Add("all", LocalizationService.Translate("Todos"), filtered);
-        foreach (var collection in _sidebarCollections)
-            Add("collection:" + collection.Id, collection.Name, filtered.Where(game => collection.GameIds.Contains(game.Id)).ToArray());
-        Replace(SidebarCategories, groups);
-        RefreshSidebarEntries();
-    }
     private void RebuildDesktopSidebarGroups(IReadOnlyList<Game> games)
     {
         var groups = new List<SidebarCategory>();
@@ -215,13 +202,6 @@ public sealed partial class MainViewModel
     {
         if (expanded) _collapsedGroups.Remove(key); else _collapsedGroups.Add(key);
         RebuildDesktopSidebarGroups(DesktopSidebarGames.ToArray());
-        PersistCollapsedGroups();
-    }
-    private void RefreshSidebarEntries() => Replace(SidebarEntries, SidebarCategories.SelectMany(group => new object[] { group }.Concat(group.IsExpanded ? group.Games.Cast<object>() : [])));
-    private void GroupExpandedChanged(string key, bool expanded)
-    {
-        if (expanded) _collapsedGroups.Remove(key); else _collapsedGroups.Add(key);
-        RefreshSidebarEntries();
         PersistCollapsedGroups();
     }
     private void PersistCollapsedGroups()

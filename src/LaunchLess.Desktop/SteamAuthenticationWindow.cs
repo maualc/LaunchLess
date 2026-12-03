@@ -11,7 +11,6 @@ namespace LaunchLess.Desktop;
 public sealed class SteamAuthenticationWindow : Window
 {
     private const string ReadPageConfigurationScript = "(() => { const node = document.querySelector('#application_config'); if (!node) return null; return JSON.stringify({ userInfo: node.getAttribute('data-userinfo') || '', storeUserConfig: node.getAttribute('data-store_user_config') || '' }); })()";
-    private const string ReadCommunitySessionScript = "(() => { const node = document.getElementById('valve-ssr-data'); return node ? node.textContent || '' : ''; })()";
     private readonly SteamWebApiClient _api;
     private readonly StoreWebViewHost _browser;
     private readonly CancellationTokenSource _cancellation;
@@ -137,7 +136,9 @@ public sealed class SteamAuthenticationWindow : Window
             var root = pageConfig.RootElement;
             var userInfo = ReadString(root, "userInfo");
             var storeConfig = ReadString(root, "storeUserConfig");
-            var result = SteamWebSessionParser.Parse(userInfo, storeConfig, _profileId);
+            var storeLoginCookie = await SteamWebSessionParser.ReadStoreLoginSecureCookieAsync(_browser.Browser.CoreWebView2);
+            if (_closed || _cancellation.IsCancellationRequested || attemptId != _attemptId) return;
+            var result = SteamWebSessionParser.Parse(userInfo, storeConfig, _profileId, storeLoginCookie);
             switch (result.State)
             {
                 case SteamWebSessionParseState.NotLoggedIn:
@@ -173,20 +174,10 @@ public sealed class SteamAuthenticationWindow : Window
 
     private async Task VerifyCommunitySessionAsync()
     {
-        var serialized = await _browser.Browser.CoreWebView2.ExecuteScriptAsync(ReadCommunitySessionScript);
+        var serialized = await _browser.Browser.CoreWebView2.ExecuteScriptAsync(SteamWebSessionParser.ReadCommunityIdentityScript);
         if (_closed || _cancellation.IsCancellationRequested) return;
         var communityJson = JsonSerializer.Deserialize<string>(serialized);
-        if (string.IsNullOrWhiteSpace(communityJson))
-        {
-            CompleteWithoutCommunitySession();
-            return;
-        }
-
-        using var document = JsonDocument.Parse(communityJson);
-        var root = document.RootElement;
-        if (!root.TryGetProperty("UserConfig", out var user)
-            || !user.TryGetProperty("logged_in", out var loggedIn) || loggedIn.ValueKind != JsonValueKind.True
-            || !string.Equals(ReadScalar(user, "steamid"), _pendingCommunityCandidate?.AccountId, StringComparison.Ordinal))
+        if (!SteamWebSessionParser.VerifyCommunityIdentityPayload(communityJson, _pendingCommunityCandidate?.AccountId))
         {
             CompleteWithoutCommunitySession();
             return;
@@ -207,7 +198,8 @@ public sealed class SteamAuthenticationWindow : Window
             .OrderBy(cookie => string.Equals(cookie.Name, "steamLoginSecure", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
             .Take(100)
             .ToArray();
-        if (!cookies.Any(cookie => string.Equals(cookie.Name, "steamLoginSecure", StringComparison.OrdinalIgnoreCase)))
+        if (!cookies.Any(cookie => string.Equals(cookie.Name, "steamLoginSecure", StringComparison.OrdinalIgnoreCase)
+            && SteamWebSessionParser.TryExtractAccessTokenFromSteamLoginSecure(cookie.Value, _pendingCommunityCandidate!.AccountId, out _)))
         {
             CompleteWithoutCommunitySession();
             return;
@@ -259,17 +251,6 @@ public sealed class SteamAuthenticationWindow : Window
         value.TryGetProperty(property, out var result) && result.ValueKind == JsonValueKind.String
             ? result.GetString() ?? string.Empty
             : string.Empty;
-
-    private static string ReadScalar(JsonElement value, string property)
-    {
-        if (!value.TryGetProperty(property, out var result)) return string.Empty;
-        return result.ValueKind switch
-        {
-            JsonValueKind.String => result.GetString() ?? string.Empty,
-            JsonValueKind.Number => result.GetRawText(),
-            _ => string.Empty
-        };
-    }
 
     private static bool IsCommunityHost(string host) => host.Equals("steamcommunity.com", StringComparison.OrdinalIgnoreCase)
         || host.EndsWith(".steamcommunity.com", StringComparison.OrdinalIgnoreCase);

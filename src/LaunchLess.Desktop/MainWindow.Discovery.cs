@@ -27,6 +27,18 @@ public partial class MainWindow
     internal void SurpriseNoLocalSession_Click(object sender, RoutedEventArgs e) => SurpriseFromCurrentLibrary(SurpriseGameScope.NoLocalSession);
     internal void SurpriseLibrary_Click(object sender, RoutedEventArgs e) => SurpriseFromCurrentLibrary(SurpriseGameScope.Library);
 
+    internal async void OpenSurprisePicker_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SurprisePickerWindow(_viewModel, SurprisePoolKind.Installed, SurpriseDurationBucket.Short) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.SelectedWinnerToOpen is not { } winner) return;
+        _viewModel.SelectLibraryGameCommand.Execute(winner);
+        if (dialog.LaunchRequested && winner.IsInstalled)
+        {
+            try { await _viewModel.LaunchGameCommand.ExecuteAsync(); }
+            catch (Exception ex) { _viewModel.SetStatusMessage(LocalizationService.Translate(ex.Message)); }
+        }
+    }
+
     private void SurpriseFromCurrentLibrary(SurpriseGameScope scope)
     {
         var game = _viewModel.ChooseSurprise(scope, _viewModel.Games);

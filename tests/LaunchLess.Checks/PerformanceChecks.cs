@@ -40,6 +40,11 @@ internal static partial class Program
             totals.Sort(); submissions.Sort();
             Console.WriteLine($"{name}: median total={totals[2]:F2} ms; caller occupied before await={submissions[2]:F2} ms");
         }
+        await Measure("LibraryStore.GetGamesAsync (1000 games / 20000 sessions)", async () =>
+        {
+            var games = await library.Store.GetGamesAsync("", "all", LaunchLess.Desktop.Infrastructure.LibraryStore.AllCollectionsId);
+            Check(games.Count == 1000 && games.Sum(game => game.PlaytimeSeconds) == 72000000, "Performance fixture preserves games and playtime via CTE query");
+        });
         await Measure("Controller library (1000 games / 20000 sessions)", async () =>
         {
             var games = await controller.LoadAsync(true, new("current", "Library"));
@@ -131,6 +136,28 @@ internal static partial class Program
                 var finalListImages = CountLoadedCoverImages(list);
                 var lastListItemGenerated = list.ItemContainerGenerator.ContainerFromIndex(list.Items.Count - 1) is not null;
 
+                viewModel.IsLibraryTableView = true;
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                window.UpdateLayout();
+                var tableListView = (System.Windows.Controls.ListView)window.FindName("LibraryTableListView");
+                var tableScroll = FindDescendant<ScrollViewer>(tableListView)
+                    ?? throw new InvalidOperationException("No se encontró el ScrollViewer virtualizado de la vista Tabla.");
+                if (tableScroll.ScrollableHeight <= 0)
+                    throw new InvalidOperationException("La vista Tabla sintética no generó un recorrido desplazable.");
+                var initialTableContainers = CountGeneratedContainers(tableListView);
+                var tableTraversal = await TraverseVirtualizedItemsAsync(window, tableScroll);
+                var finalTableContainers = CountGeneratedContainers(tableListView);
+                var lastTableItemGenerated = tableListView.ItemContainerGenerator.ContainerFromIndex(tableListView.Items.Count - 1) is not null;
+
+                var bulkIds = viewModel.Games.Take(Math.Min(500, gameCount)).Select(g => g.Id).ToArray();
+                var bulkWatch = Stopwatch.StartNew();
+                var bulkRes = await viewModel.ApplyBulkEditAsync(new LaunchLess.Desktop.Services.BulkEditCommand(
+                    bulkIds,
+                    SetCompletionStatus: LaunchLess.Desktop.Models.GameCompletionStatus.PlanToPlay,
+                    AddTags: ["scale-check"]));
+                bulkWatch.Stop();
+                await viewModel.UndoBulkEditAsync();
+
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 GC.Collect();
@@ -147,12 +174,18 @@ internal static partial class Program
                     $"La lista virtualiza juegos, recorre el catálogo y retiene un máximo de 64 contenedores para {gameCount} juegos");
                 Check(initialListImages > 0 && finalListImages is > 0 and <= 128,
                     $"La lista conserva imágenes cargadas solo en las filas realizadas para {gameCount} juegos");
+                Check(initialTableContainers <= 64 && finalTableContainers <= 64 && lastTableItemGenerated,
+                    $"La vista Tabla virtualiza filas, recorre el catálogo y retiene un máximo de 64 contenedores para {gameCount} juegos");
+                Check(bulkRes.AffectedCount == bulkIds.Length && bulkWatch.Elapsed.TotalMilliseconds < 2500,
+                    $"Edición masiva en vista Tabla ({bulkIds.Length} filas): db={bulkRes.ElapsedMs} ms, total UI={bulkWatch.Elapsed.TotalMilliseconds:F0} ms");
                 Console.WriteLine(
                     $"Library UI ({gameCount} juegos; 100 portadas sintéticas): carga={loadClock.Elapsed.TotalMilliseconds:F0} ms; "
                     + $"cuadrícula={initialGalleryRows} filas; contenedores={initialGridContainers}->{finalGridContainers}; "
                     + $"imágenes={initialGridImages}->{finalGridImages}; recorrido={gridTraversal.Steps} saltos, mediana={gridTraversal.MedianMilliseconds:F1} ms, total={gridTraversal.TotalMilliseconds:F1} ms; "
                     + $"lista contenedores={initialListContainers}->{finalListContainers}; imágenes={initialListImages}->{finalListImages}; "
                     + $"recorrido={listTraversal.Steps} saltos, mediana={listTraversal.MedianMilliseconds:F1} ms, total={listTraversal.TotalMilliseconds:F1} ms; "
+                    + $"tabla contenedores={initialTableContainers}->{finalTableContainers}; recorrido={tableTraversal.Steps} saltos, mediana={tableTraversal.MedianMilliseconds:F1} ms; "
+                    + $"bulk({bulkIds.Length}) db={bulkRes.ElapsedMs} ms ui={bulkWatch.Elapsed.TotalMilliseconds:F0} ms; "
                     + $"heap={managedBytes / 1024d / 1024d:F1} MiB; working set={process.WorkingSet64 / 1024d / 1024d:F1} MiB; "
                     + $"commit privado={process.PrivateMemorySize64 / 1024d / 1024d:F1} MiB.");
 

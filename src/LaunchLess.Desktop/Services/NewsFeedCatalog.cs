@@ -42,7 +42,20 @@ public static class NewsFeedCatalog
         new("Steam", "https://store.steampowered.com/feeds/news/app/593110/?l=spanish", NewsFeedGroup.Official, Spanish)
     ];
 
-    public static IReadOnlyList<NewsFeedSource> All => Sources;
+    private static volatile IReadOnlyList<NewsFeedSource> _pluginSources = [];
+
+    public static IReadOnlyList<NewsFeedSource> All => _pluginSources.Count == 0
+        ? Sources
+        : [.. Sources, .. _pluginSources];
+
+    internal static void SetPluginSources(IReadOnlyList<NewsFeedSource> sources)
+    {
+        var builtInUrls = Sources.Select(s => s.Url).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _pluginSources = sources
+            .Where(s => !builtInUrls.Contains(s.Url))
+            .DistinctBy(s => s.Url, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
 
     // "en-US" and "es-ES" (the codes of the application) to the language of the sources.
     public static string LanguageOf(string? code) =>
@@ -51,7 +64,7 @@ public static class NewsFeedCatalog
     public static IReadOnlyList<NewsFeedSource> For(string? code)
     {
         var language = LanguageOf(code);
-        return Sources.Where(source => source.Language == language).ToArray();
+        return All.Where(source => source.Language == language).ToArray();
     }
 
     public static IReadOnlyList<string> DefaultUrls(string? code) =>
@@ -59,7 +72,7 @@ public static class NewsFeedCatalog
 
     public static NewsFeedSource? Find(string? url) =>
         string.IsNullOrWhiteSpace(url) ? null
-            : Sources.FirstOrDefault(source => string.Equals(source.Url, url.Trim(), StringComparison.OrdinalIgnoreCase));
+            : All.FirstOrDefault(source => string.Equals(source.Url, url.Trim(), StringComparison.OrdinalIgnoreCase));
 
     // The home page of the site a feed belongs to: the one the catalog names, else the scheme and host of the feed itself.
     public static Uri? SiteOf(string? url)

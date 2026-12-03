@@ -192,7 +192,7 @@ internal static partial class Program
         await fresh.Store.InitializeAsync();
         Check(await fresh.ScalarAsync("PRAGMA user_version;") == LaunchLess.Desktop.Infrastructure.DatabaseMigrations.CurrentVersion && (await fresh.Store.GetProfileAsync()).GamesTotal == 0, "Instalación nueva utilizable");
         await DowngradeAchievementsToV26Async(fresh);
-        await fresh.SqlAsync("DROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; DROP TRIGGER TR_Games_ProfileState; DROP TABLE ProfileGameCollections; DROP TABLE ProfileCollections; DROP TABLE ProfileGameState; DROP TABLE ProfilePreferences; DROP INDEX IX_PlaySessions_Profile_Game_Started; ALTER TABLE PlaySessions DROP COLUMN ProfileId; DROP TABLE LocalProfiles; DELETE FROM Preferences WHERE Key IN ('profiles.active','profiles.chooseAtStartup'); DROP TABLE MediaWatchedFolders; DROP TABLE MediaCatalogExclusions; DROP TABLE GameMediaLinks; DROP TABLE MediaAssets; DROP TABLE MediaSourceBindings; DROP INDEX IX_PlaySessions_Copy_State_Duration; DROP TABLE DownloadJobs; DROP TABLE DownloadEngineProfiles; DROP TABLE ManagedInstallReceipts; DROP TABLE RetiredCopies; ALTER TABLE GameCopies DROP COLUMN InstallBackend; ALTER TABLE GameCopies DROP COLUMN IsRetired; ALTER TABLE GameCopies DROP COLUMN RetiredAtUtc; ALTER TABLE GameCopyOwnership DROP COLUMN LastPlayedAtUtc; ALTER TABLE PlaySessions DROP COLUMN ProviderAccountExternalId; ALTER TABLE PlaySessions DROP COLUMN Provider; ALTER TABLE PlaySessions DROP COLUMN LibraryIdentity; PRAGMA user_version=10;");
+        await fresh.SqlAsync("DROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; DROP TRIGGER TR_Games_ProfileState; DROP TABLE ProfileGameCollections; DROP TABLE ProfileCollections; DROP TABLE ProfileGameState; DROP TABLE ProfilePreferences; DROP INDEX IF EXISTS IX_PlaySessions_Profile_Game_Copy; DROP INDEX IX_PlaySessions_Profile_Game_Started; ALTER TABLE PlaySessions DROP COLUMN ProfileId; DROP TABLE LocalProfiles; DELETE FROM Preferences WHERE Key IN ('profiles.active','profiles.chooseAtStartup'); DROP TABLE MediaWatchedFolders; DROP TABLE MediaCatalogExclusions; DROP TABLE GameMediaLinks; DROP TABLE MediaAssets; DROP TABLE MediaSourceBindings; DROP INDEX IX_PlaySessions_Copy_State_Duration; DROP TABLE DownloadJobs; DROP TABLE DownloadEngineProfiles; DROP TABLE ManagedInstallReceipts; DROP TABLE RetiredCopies; DROP INDEX IF EXISTS IX_GameCopies_Store_State_Retired; ALTER TABLE GameCopies DROP COLUMN InstallBackend; ALTER TABLE GameCopies DROP COLUMN IsRetired; ALTER TABLE GameCopies DROP COLUMN RetiredAtUtc; ALTER TABLE GameCopyOwnership DROP COLUMN LastPlayedAtUtc; ALTER TABLE PlaySessions DROP COLUMN ProviderAccountExternalId; ALTER TABLE PlaySessions DROP COLUMN Provider; ALTER TABLE PlaySessions DROP COLUMN LibraryIdentity; PRAGMA user_version=10;");
         await fresh.Store.InitializeAsync();
         Check(await fresh.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_PlaySessions_Copy_State_Duration';") == 1
             && Directory.GetFiles(Path.Combine(fresh.Root, "Backups"), "*.db").Length == 1,
@@ -202,7 +202,7 @@ internal static partial class Program
             "La lectura única para refrescar incluye juegos visibles y ocultos sin duplicarlos");
         using var interrupted = new TemporaryLibrary(); await interrupted.Store.InitializeAsync();
         await DowngradeAchievementsToV26Async(interrupted);
-        await interrupted.SqlAsync("DROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; INSERT INTO Games(Id,Title,ExecutablePath,AddedAtUtc) VALUES(1,'Migration fixture','','2026-01-01'); INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Cover','keep.png','Manual',1,'2026-01-01'); DROP TRIGGER TR_Games_ProfileState; DROP TABLE ProfileGameCollections; DROP TABLE ProfileCollections; DROP TABLE ProfileGameState; DROP TABLE ProfilePreferences; DROP INDEX IX_PlaySessions_Profile_Game_Started; ALTER TABLE PlaySessions DROP COLUMN ProfileId; DROP TABLE LocalProfiles; DELETE FROM Preferences WHERE Key IN ('profiles.active','profiles.chooseAtStartup'); ALTER TABLE GameMetadataMedia DROP COLUMN FocusX; ALTER TABLE GameMetadataMedia DROP COLUMN FocusY; ALTER TABLE GameMetadataMedia DROP COLUMN Zoom; ALTER TABLE GameMetadataMedia DROP COLUMN Scrim; DROP TABLE MediaWatchedFolders; DROP TABLE MediaCatalogExclusions; DROP TABLE GameMediaLinks; DROP TABLE MediaSourceBindings; DROP TABLE MediaAssets; CREATE TABLE MediaAssets(Id TEXT); PRAGMA user_version=20;");
+        await interrupted.SqlAsync("DROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; INSERT INTO Games(Id,Title,ExecutablePath,AddedAtUtc) VALUES(1,'Migration fixture','','2026-01-01'); INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Cover','keep.png','Manual',1,'2026-01-01'); DROP TRIGGER TR_Games_ProfileState; DROP TABLE ProfileGameCollections; DROP TABLE ProfileCollections; DROP TABLE ProfileGameState; DROP TABLE ProfilePreferences; DROP INDEX IF EXISTS IX_PlaySessions_Profile_Game_Copy; DROP INDEX IX_PlaySessions_Profile_Game_Started; ALTER TABLE PlaySessions DROP COLUMN ProfileId; DROP TABLE LocalProfiles; DELETE FROM Preferences WHERE Key IN ('profiles.active','profiles.chooseAtStartup'); ALTER TABLE GameMetadataMedia DROP COLUMN FocusX; ALTER TABLE GameMetadataMedia DROP COLUMN FocusY; ALTER TABLE GameMetadataMedia DROP COLUMN Zoom; ALTER TABLE GameMetadataMedia DROP COLUMN Scrim; DROP TABLE MediaWatchedFolders; DROP TABLE MediaCatalogExclusions; DROP TABLE GameMediaLinks; DROP TABLE MediaSourceBindings; DROP TABLE MediaAssets; CREATE TABLE MediaAssets(Id TEXT); PRAGMA user_version=20;");
         try { await interrupted.Store.InitializeAsync(); throw new Exception("La migración ignoró un fallo sintético"); }
         catch (SqliteException)
         {
@@ -219,6 +219,37 @@ internal static partial class Program
             "La migración reintentada prepara las columnas del catálogo personal");
         Check(await interrupted.ScalarAsync("SELECT FocusX=0.5 AND FocusY=0.5 AND Zoom=1.0 AND Scrim=0.35 FROM GameMetadataMedia WHERE GameId=1 AND Role='Cover';") == 1,
             "La migración de encuadre asigna valores predeterminados a imágenes existentes");
+
+        using var emulationPreview = new TemporaryLibrary();
+        await emulationPreview.Store.InitializeAsync();
+        await emulationPreview.SqlAsync("""
+            INSERT INTO Games(Id,Title,ExecutablePath,AddedAtUtc) VALUES(1,'Preview library game','','2026-01-01');
+            INSERT INTO EmulatorProfiles(Id,Name,ExecutablePath,UpdatedAtUtc) VALUES(1,'Preview emulator','emulator.exe','2026-01-01');
+            PRAGMA user_version=35;
+            """);
+        await emulationPreview.Store.InitializeAsync();
+        await emulationPreview.Store.InitializeAsync();
+        Check(await emulationPreview.ScalarAsync("PRAGMA user_version;") == DatabaseMigrations.CurrentVersion
+            && (await emulationPreview.Store.GetGamesAsync("Preview library game", "", LibraryStore.AllCollectionsId)).Count == 1
+            && await emulationPreview.ScalarAsync("SELECT COUNT(*) FROM EmulatorProfiles;") == 1
+            && Directory.GetFiles(Path.Combine(emulationPreview.Root, "Backups"), "library-v35-before-v*.db").Length == 1,
+            "La biblioteca del instalador de prueba v35 vuelve a abrir y conserva los datos y la copia previa");
+
+        using var preEmulation = new TemporaryLibrary();
+        await preEmulation.Store.InitializeAsync();
+        await preEmulation.SqlAsync("""
+            DROP TABLE RomCopyMetadata;
+            DROP TABLE RomScanFolders;
+            DROP TABLE EmulatorProfiles;
+            DROP TABLE RetroAchievementsHashIndex;
+            DROP TABLE RetroAchievementsConsoleCache;
+            PRAGMA user_version=36;
+            """);
+        await preEmulation.Store.InitializeAsync();
+        Check(await preEmulation.ScalarAsync("PRAGMA user_version;") == DatabaseMigrations.CurrentVersion
+            && (await preEmulation.Store.GetEmulatorProfilesAsync()).Count == 0
+            && (await preEmulation.Store.GetRomScanFoldersAsync()).Count == 0,
+            "La actualización desde v36 instala las tablas de emulación que faltan");
     }
 
     internal const string DowngradeAchievementsToV26Sql = """

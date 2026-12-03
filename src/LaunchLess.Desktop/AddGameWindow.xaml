@@ -66,6 +66,7 @@
                    Height="40"
                    Padding="12,0,34,0"
                    VerticalContentAlignment="Center"
+                   loc:SearchBoxFocus.ClearFocusOnOutsideClick="True"
                    TextChanged="SteamSearchInput_TextChanged"
                    PreviewKeyDown="SteamSearchInput_PreviewKeyDown"
                    AutomationProperties.Name="{loc:Loc Key=AddGameSteamSearchLabel}" />

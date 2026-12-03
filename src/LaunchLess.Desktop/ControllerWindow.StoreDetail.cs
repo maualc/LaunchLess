@@ -114,6 +114,12 @@ public sealed partial class ControllerWindow
         hero.Children.Add(storeLine);
         hero.Children.Add(CreateStoreOfferTitle(offer, compact ? 64 : Height < 900 ? 92 : 116, 42, hero.MaxWidth, wrapText: true));
         hero.Children.Add(CreateStorePriceLine(item, compact: false, detail: true));
+        if (offer.HistoricalLowContextLabel is { } historicalLowLine)
+        {
+            var historicalLowText = GameText(historicalLowLine, 15, muted: true);
+            historicalLowText.Margin = new Thickness(2, 6, 0, 0);
+            hero.Children.Add(historicalLowText);
+        }
 
         hero.Children.Add(CreateStoreDetailActions(item));
 

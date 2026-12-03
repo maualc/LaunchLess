@@ -12,16 +12,27 @@ public sealed record DownloadStorageAssessment(
     long? MissingBytes,
     string? VolumeLabel,
     bool IsLowerBound,
-    string? Message = null);
+    string? Message = null,
+    long ReservedByQueueBytes = 0)
+{
+    public long? EffectiveAvailableBytes => AvailableBytes is long available
+        ? Math.Max(0, available - Math.Max(0, ReservedByQueueBytes))
+        : null;
+}
 
 /// <summary>Single source of truth for install-space estimates and checks.</summary>
 public static class DownloadStoragePolicy
 {
     public static DownloadStorageAssessment Evaluate(string operation, DownloadSizeEstimate? estimate,
-        long? availableBytes, string? volumeLabel)
+        long? availableBytes, string? volumeLabel) =>
+        EvaluateWithQueueReserve(operation, estimate, availableBytes, 0, volumeLabel);
+
+    public static DownloadStorageAssessment EvaluateWithQueueReserve(string operation, DownloadSizeEstimate? estimate,
+        long? availableBytes, long reservedByQueueBytes, string? volumeLabel)
     {
-        if (availableBytes is < 0) return new(DownloadStorageState.Unavailable, null, null, null, volumeLabel, false);
-        if (availableBytes is null) return new(DownloadStorageState.Unavailable, null, null, null, volumeLabel, false);
+        var reserved = Math.Max(0, reservedByQueueBytes);
+        if (availableBytes is < 0) return new(DownloadStorageState.Unavailable, null, null, null, volumeLabel, false, ReservedByQueueBytes: reserved);
+        if (availableBytes is null) return new(DownloadStorageState.Unavailable, null, null, null, volumeLabel, false, ReservedByQueueBytes: reserved);
 
         var required = estimate?.RequiredFreeBytes;
         var lowerBound = false;
@@ -33,18 +44,39 @@ public static class DownloadStoragePolicy
             lowerBound = true;
         }
         if (required is null)
-            return new(DownloadStorageState.Unknown, availableBytes, null, null, volumeLabel, false);
+            return new(DownloadStorageState.Unknown, availableBytes, null, null, volumeLabel, false, ReservedByQueueBytes: reserved);
 
-        var missing = Math.Max(0, required.Value - availableBytes.Value);
+        var effectiveAvailable = Math.Max(0, availableBytes.Value - reserved);
+        var missing = Math.Max(0, required.Value - effectiveAvailable);
         return missing > 0
-            ? new(DownloadStorageState.Insufficient, availableBytes, required, missing, volumeLabel, lowerBound)
-            : new(DownloadStorageState.Ready, availableBytes, required, 0, volumeLabel, lowerBound);
+            ? new(DownloadStorageState.Insufficient, availableBytes, required, missing, volumeLabel, lowerBound, ReservedByQueueBytes: reserved)
+            : new(DownloadStorageState.Ready, availableBytes, required, 0, volumeLabel, lowerBound, ReservedByQueueBytes: reserved);
     }
 }
 
 /// <summary>Resolves the actual mounted volume for paths beneath a mount point.</summary>
 public static partial class DestinationVolumeService
 {
+    public static bool TryGetVolumeLabel(string path, out string volumeLabel)
+    {
+        volumeLabel = "";
+        if (TryGetAvailableBytes(path, out _, out var resolved) && !string.IsNullOrWhiteSpace(resolved))
+        {
+            volumeLabel = resolved;
+            return true;
+        }
+        try
+        {
+            if (Path.IsPathFullyQualified(path) && Path.GetPathRoot(path) is { Length: > 0 } root)
+            {
+                volumeLabel = root.TrimEnd('\\', '/');
+                return volumeLabel.Length > 0;
+            }
+        }
+        catch (ArgumentException) { }
+        return false;
+    }
+
     public static bool TryGetAvailableBytes(string path, out long availableBytes, out string? volumeLabel)
     {
         availableBytes = 0;

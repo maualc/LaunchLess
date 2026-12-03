@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using System.Collections.Concurrent;
 using System.Globalization;
 using LaunchLess.Desktop.Models;
 
@@ -6,9 +7,23 @@ namespace LaunchLess.Desktop.Services;
 
 public static class GameArtworkResolver
 {
+    private const int MaxCachedSteamAssets = 8192;
+    private static readonly ConcurrentDictionary<string, string?> SteamAssetCache = new(StringComparer.OrdinalIgnoreCase);
+
+    public static void InvalidateCache() => SteamAssetCache.Clear();
+
+    private static string? GetOrCacheSteamAsset(string cacheKey, Func<string?> resolve)
+    {
+        if (SteamAssetCache.TryGetValue(cacheKey, out var cached)) return cached;
+        if (SteamAssetCache.Count >= MaxCachedSteamAssets) SteamAssetCache.Clear();
+        var value = resolve();
+        SteamAssetCache[cacheKey] = value;
+        return value;
+    }
+
     public static string? StoreCover(GameCopy copy) => copy.Store switch
     {
-        "Epic" or "Amazon" => Existing(copy.CoverCachePath) ?? copy.CoverUrl,
+        "Epic" or "Amazon" or "Xbox" or "Itch" or "Emulador" => Existing(copy.CoverCachePath) ?? copy.CoverUrl,
         "GOG" => Existing(copy.CoverCachePath) ?? ValidGogAsset(copy.CoverUrl),
         "BattleNet" when !copy.IsRetired => Existing(copy.CoverCachePath) ?? copy.CoverUrl ?? AccountLibraries.BattleNetArtwork.Find(copy.ExternalId)?.Cover,
         _ => null
@@ -16,7 +31,7 @@ public static class GameArtworkResolver
 
     public static string? StoreBackground(GameCopy copy) => copy.Store switch
     {
-        "Epic" => Existing(copy.BackgroundCachePath) ?? copy.BackgroundUrl,
+        "Epic" or "Xbox" => Existing(copy.BackgroundCachePath) ?? copy.BackgroundUrl,
         "GOG" => Existing(copy.BackgroundCachePath) ?? ValidGogAsset(copy.BackgroundUrl),
         "BattleNet" when !copy.IsRetired => Existing(copy.BackgroundCachePath) ?? copy.BackgroundUrl ?? AccountLibraries.BattleNetArtwork.Find(copy.ExternalId)?.Background,
         _ => null
@@ -38,10 +53,17 @@ public static class GameArtworkResolver
     private static string? Existing(string? path) => path is not null && File.Exists(path) ? path : null;
     private static readonly Lazy<string?> SteamDirectory = new(FindSteamDirectory);
 
-    public static string? SteamLibraryHero(string? appId) => FindSteamLibraryAsset(appId,
-        ["library_hero", "hero", "library_header", "header"]);
+    public static string? SteamLibraryHero(string? appId) =>
+        uint.TryParse(appId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id != 0
+            ? GetOrCacheSteamAsset("hero:" + id.ToString(CultureInfo.InvariantCulture),
+                () => FindSteamLibraryAsset(appId, ["library_hero", "hero", "library_header", "header"]))
+            : null;
 
-    public static string? SteamLibraryLogo(string? appId) => FindSteamLibraryAsset(appId, ["logo", "library_logo"], pngOnly: true);
+    public static string? SteamLibraryLogo(string? appId) =>
+        uint.TryParse(appId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id != 0
+            ? GetOrCacheSteamAsset("logo:" + id.ToString(CultureInfo.InvariantCulture),
+                () => FindSteamLibraryAsset(appId, ["logo", "library_logo"], pngOnly: true))
+            : null;
 
     private static string? FindSteamLibraryAsset(string? appId, IReadOnlyList<string> namePrefixes, bool pngOnly = false)
     {
@@ -91,18 +113,22 @@ public static class GameArtworkResolver
             return null;
         }
 
-        if (SteamDirectory.Value is { } root)
+        var idText = id.ToString(CultureInfo.InvariantCulture);
+        return GetOrCacheSteamAsset($"app:{idText}:{asset}", () =>
         {
-            var local = FindSteamLibraryAsset(appId, [Path.GetFileNameWithoutExtension(asset)]);
-            if (local is not null) return local;
-            var cached = Path.Combine(root, "appcache", "librarycache", id.ToString(CultureInfo.InvariantCulture), asset);
-            if (File.Exists(cached))
+            if (SteamDirectory.Value is { } root)
             {
-                return cached;
+                var local = FindSteamLibraryAsset(appId, [Path.GetFileNameWithoutExtension(asset)]);
+                if (local is not null) return local;
+                var cached = Path.Combine(root, "appcache", "librarycache", idText, asset);
+                if (File.Exists(cached))
+                {
+                    return cached;
+                }
             }
-        }
 
-        return $"https://cdn.akamai.steamstatic.com/steam/apps/{id}/{asset}";
+            return $"https://cdn.akamai.steamstatic.com/steam/apps/{id}/{asset}";
+        });
     }
 
     private static string? FindSteamDirectory()

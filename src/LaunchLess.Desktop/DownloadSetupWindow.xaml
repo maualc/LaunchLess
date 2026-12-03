@@ -102,8 +102,46 @@
           <TextBlock x:Name="FreeSpaceText" Grid.Column="1" Foreground="{DynamicResource MutedBrush}"
                      TextAlignment="Right" Margin="12,0,0,0" VerticalAlignment="Top" />
         </Grid>
+        <TextBlock x:Name="ReservedSpaceText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                   Margin="0,5,0,0" Visibility="Collapsed" />
         <TextBlock x:Name="MissingSpaceText" Foreground="{DynamicResource ErrorBrush}" FontWeight="SemiBold"
                    TextWrapping="Wrap" Margin="0,7,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+
+        <Border x:Name="DlcSectionBorder" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,12,0,0" Visibility="Collapsed">
+          <StackPanel>
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{loc:Loc Key=DownloadDlcSectionTitle}" FontWeight="SemiBold" FontSize="14" />
+                <TextBlock x:Name="DlcSummaryText" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,2,0,0" />
+              </StackPanel>
+              <Button Grid.Column="1" x:Name="SelectAllDlcsButton" Content="{loc:Loc Key=DownloadDlcSelectAll}"
+                      Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="8,0,6,0" Click="SelectAllDlcs_Click" />
+              <Button Grid.Column="2" x:Name="SelectBaseOnlyButton" Content="{loc:Loc Key=DownloadDlcBaseOnly}"
+                      Style="{StaticResource SecondaryButton}" Padding="8,4" Click="SelectBaseOnly_Click" />
+            </Grid>
+            <ScrollViewer MaxHeight="148" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl x:Name="DlcItemsControl">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Margin="0,3">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Checked="DlcCheckBox_Changed" Unchecked="DlcCheckBox_Changed"
+                                VerticalAlignment="Center" Content="{Binding Title}" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <TextBlock Text="{Binding StatusLabel}" Foreground="{DynamicResource AccentBrush}" FontSize="12"
+                                   Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding SizeLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                                   VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
 
         <Expander x:Name="AdvancedOptionsExpander" Header="{loc:Loc Key=T_9443ff69463ef46b44b1}" Margin="0,13,0,0">
           <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"

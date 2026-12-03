@@ -43,7 +43,19 @@ internal sealed class ConsoleIdleScreen : Grid
     private readonly HashSet<int> _unreadable = [];
     private readonly Image _first = NewPicture(), _second = NewPicture();
     private readonly Grid _captions = new() { IsHitTestVisible = false };
+    private readonly StackPanel _hintsBar = new()
+    {
+        Orientation = Orientation.Horizontal,
+        HorizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment = VerticalAlignment.Bottom,
+        Margin = new Thickness(80, 0, 0, 22),
+        Opacity = 0.84,
+        IsHitTestVisible = false
+    };
     private readonly TextBlock _clock, _date;
+    private readonly bool _highContrast;
+    private ConsoleInputMode _inputMode;
+    private ControllerFamily _controllerFamily;
     private Image _top;
     private Task<Ready?>? _preloading;
     private Ready? _prepared;
@@ -53,15 +65,19 @@ internal sealed class ConsoleIdleScreen : Grid
     // findLogo looks for the title logo of a slide that has none (on disk or from the web); the first slide waits for it a few
     // seconds, the others have a whole slide's time while the one before is shown, and whatever arrives late is there the next time.
     public ConsoleIdleScreen(IReadOnlyList<ConsoleIdleSlide> slides, bool motion, bool highContrast, CultureInfo culture,
-        Func<DateTime>? now = null, Func<ConsoleIdleSlide, CancellationToken, Task<string?>>? findLogo = null, TimeSpan? logoWait = null)
+        Func<DateTime>? now = null, Func<ConsoleIdleSlide, CancellationToken, Task<string?>>? findLogo = null, TimeSpan? logoWait = null,
+        ConsoleInputMode inputMode = ConsoleInputMode.Gamepad, ControllerFamily controllerFamily = ControllerFamily.Xbox)
     {
         _slides = slides;
         _motion = motion;
+        _highContrast = highContrast;
         _culture = culture;
         _now = now ?? (() => DateTime.Now);
         _findLogo = findLogo;
         _firstLogoWait = logoWait ?? TimeSpan.FromSeconds(3);
         _laterLogoWait = logoWait ?? TimeSpan.FromSeconds(9);
+        _inputMode = inputMode;
+        _controllerFamily = controllerFamily;
         _top = _second;
         Background = Brushes.Black;
         Cursor = Cursors.None;
@@ -108,6 +124,9 @@ internal sealed class ConsoleIdleScreen : Grid
         corner.Children.Add(_date);
         Panel.SetZIndex(corner, 8);
         Children.Add(corner);
+        Panel.SetZIndex(_hintsBar, 8);
+        Children.Add(_hintsBar);
+        UpdateControlHints(_inputMode, _controllerFamily);
 
         // the screen is decoration: whatever goes wrong while it turns, it ends quietly instead of taking Console with it
         _turn.Tick += async (_, _) =>
@@ -124,6 +143,84 @@ internal sealed class ConsoleIdleScreen : Grid
     internal string ClockText => _clock.Text;
 
     internal TextBlock Clock => _clock;
+
+    internal string HintSummaryText { get; private set; } = string.Empty;
+
+    internal void UpdateControlHints(ConsoleInputMode mode, ControllerFamily family)
+    {
+        _inputMode = mode;
+        _controllerFamily = family;
+        _hintsBar.Children.Clear();
+        _hintsBar.Opacity = _highContrast ? 1.0 : 0.84;
+        var detailText = LocalizationService.TranslateKey("IdleScreenHintOpenDetail");
+        var playText = LocalizationService.TranslateKey("IdleScreenHintPlay");
+        var backText = LocalizationService.TranslateKey("IdleScreenHintBack");
+
+        if (mode == ConsoleInputMode.Mouse)
+        {
+            var mouseHint = LocalizationService.TranslateKey("IdleScreenHintMouseWake");
+            HintSummaryText = mouseHint;
+            _hintsBar.Children.Add(new TextBlock
+            {
+                Text = mouseHint,
+                FontSize = 14,
+                Foreground = Ink(_highContrast ? (byte)0xFF : (byte)0xCC),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            return;
+        }
+
+        var summaryParts = new List<string>(3);
+        void AddHint(FrameworkElement? glyph, string keyLabel, string actionLabel)
+        {
+            if (_hintsBar.Children.Count > 0)
+            {
+                _hintsBar.Children.Add(new TextBlock
+                {
+                    Text = "·",
+                    FontSize = 14,
+                    Foreground = Ink(0x88),
+                    Margin = new Thickness(12, 0, 12, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+            if (glyph is not null)
+            {
+                glyph.Margin = new Thickness(0, 0, 7, 0);
+                glyph.VerticalAlignment = VerticalAlignment.Center;
+                _hintsBar.Children.Add(glyph);
+            }
+            _hintsBar.Children.Add(new TextBlock
+            {
+                Text = actionLabel,
+                FontSize = 14,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Ink(_highContrast ? (byte)0xFF : (byte)0xE0),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            summaryParts.Add($"{keyLabel} {actionLabel}");
+        }
+
+        if (mode == ConsoleInputMode.Gamepad)
+        {
+            var confirmLabel = ConsoleButtonGlyphs.Label(ConsoleControl.Confirm, mode, family) ?? "A";
+            var contextLabel = ConsoleButtonGlyphs.Label(ConsoleControl.Context, mode, family) ?? "X";
+            var backLabel = ConsoleButtonGlyphs.Label(ConsoleControl.Back, mode, family) ?? "B";
+            AddHint(ConsoleButtonGlyphs.Create(ConsoleControl.Confirm, mode, family, 20), confirmLabel, detailText);
+            AddHint(ConsoleButtonGlyphs.Create(ConsoleControl.Context, mode, family, 20), contextLabel, playText);
+            AddHint(ConsoleButtonGlyphs.Create(ConsoleControl.Back, mode, family, 20), backLabel, backText);
+        }
+        else
+        {
+            var enterLabel = LocalizationService.TranslateKey("ConsoleKeyEnter");
+            var spaceLabel = LocalizationService.TranslateKey("IdleScreenHintSpace");
+            AddHint(ConsoleButtonGlyphs.Keycap(enterLabel, 20), enterLabel, detailText);
+            AddHint(ConsoleButtonGlyphs.Keycap(spaceLabel, 20), spaceLabel, playText);
+            AddHint(ConsoleButtonGlyphs.Keycap("Esc", 20), "Esc", backText);
+        }
+
+        HintSummaryText = string.Join(" · ", summaryParts);
+    }
 
     // Opens the first picture that can be read; false when none can, so there is nothing to show.
     public async Task<bool> PrepareAsync()
@@ -259,16 +356,17 @@ internal sealed class ConsoleIdleScreen : Grid
         }
     }
 
-    // Decoded away from the window's thread, no wider than the screen can use, and frozen so it can be shared.
+    // Decoded away from the window's thread in a single file open, no wider than the screen can use, and frozen so it can be shared.
     private static Task<BitmapSource?> LoadAsync(string path, int maximumWidth, int minimumWidth, bool cropTransparency) => Task.Run(() =>
     {
         try
         {
-            int width;
-            using (var header = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                width = BitmapFrame.Create(header, BitmapCreateOptions.IgnoreColorProfile | BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).PixelWidth;
-            if (width < minimumWidth) return null;
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.IgnoreColorProfile | BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+            if (decoder.Frames.Count == 0) return null;
+            var width = decoder.Frames[0].PixelWidth;
+            if (width < minimumWidth) return null;
+            stream.Position = 0;
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;

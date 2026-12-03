@@ -198,7 +198,10 @@ public partial class MainWindow
             var online = await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, cancellationToken, preferSteam: true);
             if (!IsCurrentGallerySelection(game.Id, cancellationToken)) return;
             await RenderDesktopGalleryAsync(game.Id, online, cancellationToken, loaded: true);
-            await RefreshSelectedSteamArtworkAsync(game, cancellationToken);
+            if (online.UpdatedArtworkGame is not null && IsCurrentGallerySelection(game.Id, cancellationToken))
+                await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
+            else
+                await RefreshSelectedSteamArtworkAsync(game, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception)

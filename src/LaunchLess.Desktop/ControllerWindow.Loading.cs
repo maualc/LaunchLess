@@ -91,8 +91,10 @@ public sealed partial class ControllerWindow
             ReportLoading("ConsoleLoadingLibrary", 20);
             var profile = await Task.Run(() => _store.GetActiveLocalProfileIdAsync(), token).WaitAsync(token);
             var revision = _libraryRevision;
+            var storeRevision = _store.ChangeRevision;
             var games = await _library.LoadForConsoleAsync(_partial, _filter, _libraryCompatibleOnly).WaitAsync(token);
             token.ThrowIfCancellationRequested();
+            _lastLoadedStoreChangeRevision = storeRevision;
             var prepared = new PreparedLibrary(profile, _filter, _partial, _libraryCompatibleOnly, revision, games);
             _preparedLibraries["Inicio"] = prepared; _preparedLibraries["Biblioteca"] = prepared;
             _games = games.ToList();
@@ -258,11 +260,16 @@ public sealed partial class ControllerWindow
 
     private async Task<IReadOnlyList<Game>> LoadPreparedLibraryAsync()
     {
+        var storeRevision = _store.ChangeRevision;
         var profile = await _store.GetActiveLocalProfileIdAsync();
+        IReadOnlyList<Game> games;
         if (_preparedLibraries.Remove(_screen, out var prepared) && prepared.Profile == profile && prepared.Filter == _filter
             && prepared.Partial == _partial && prepared.Compatible == _libraryCompatibleOnly && prepared.Revision == _libraryRevision)
-            return prepared.Games;
-        return await _library.LoadForConsoleAsync(_partial, _filter, _libraryCompatibleOnly);
+            games = prepared.Games;
+        else
+            games = await _library.LoadForConsoleAsync(_partial, _filter, _libraryCompatibleOnly);
+        _lastLoadedStoreChangeRevision = storeRevision;
+        return games;
     }
 
     private async Task ConfigureConsoleEntryAsync(CancellationToken token)

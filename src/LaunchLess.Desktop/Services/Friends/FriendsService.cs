@@ -77,6 +77,8 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
     private IReadOnlyList<FriendGameLink> _links = [];
     private DateTimeOffset _lastList = DateTimeOffset.MinValue, _lastPresence = DateTimeOffset.MinValue;
     private Task? _refresh;
+    private bool _pendingForcedRefresh;
+    private FriendReadMode _pendingForcedMode;
     private bool _active, _started, _isRefreshing, _avatarsRunning;
     private int _playingCount, _onlineCount;
 
@@ -90,6 +92,27 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
             { State = _sources.ContainsKey(provider) ? FriendListState.Pending : FriendListState.NotConnected });
         _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = PresenceInterval };
         _timer.Tick += (_, _) => { if (_active) _ = RefreshSafelyAsync(DueMode()); };
+    }
+
+    public void SetPluginSources(IEnumerable<IFriendSource> pluginSources)
+    {
+        foreach (var existing in _sources.Keys.Where(k => k.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase)).ToArray())
+        {
+            _sources.Remove(existing);
+            var status = Providers.FirstOrDefault(p => string.Equals(p.Provider, existing, StringComparison.OrdinalIgnoreCase));
+            if (status is not null) Providers.Remove(status);
+        }
+
+        foreach (var source in pluginSources)
+        {
+            if (!source.Provider.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase)) continue;
+            _sources[source.Provider] = source;
+            Providers.Add(new FriendProviderStatus(source.Provider, source.Experimental)
+            {
+                State = FriendListState.Pending
+            });
+        }
+        Notify(nameof(HasAnySource));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -184,13 +207,45 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
 
     public Task RefreshAsync(bool lists = true) => RefreshSafelyAsync(lists ? FriendReadMode.Full : FriendReadMode.Presence, force: true);
 
+    /// <summary>Clears any stale error/private state for a provider right after a new sign-in or credential update.</summary>
+    public void ResetProviderForReconnect(string provider)
+    {
+        _retryAfter.Remove(provider);
+        if (Status(provider) is { } status && status.State is FriendListState.PrivateList or FriendListState.NeedsReconnect
+            or FriendListState.NoPermission or FriendListState.Unavailable or FriendListState.NotConnected)
+        {
+            status.State = FriendListState.Pending;
+            status.Message = "";
+        }
+    }
+
     private FriendReadMode DueMode() => DateTimeOffset.UtcNow - _lastList >= ListInterval ? FriendReadMode.Full : FriendReadMode.Presence;
 
     private Task RefreshSafelyAsync(FriendReadMode mode, bool force = false)
     {
-        if (_refresh is { IsCompleted: false } running) return running;
         if (!_started || _disposed.IsCancellationRequested) return Task.CompletedTask;
-        return _refresh = RunRefreshAsync(mode, force);
+        if (_refresh is { IsCompleted: false } running)
+        {
+            if (force)
+            {
+                _pendingForcedRefresh = true;
+                if (mode == FriendReadMode.Full) _pendingForcedMode = FriendReadMode.Full;
+            }
+            return running;
+        }
+        return _refresh = RunRefreshLoopAsync(mode, force);
+    }
+
+    private async Task RunRefreshLoopAsync(FriendReadMode mode, bool force)
+    {
+        await RunRefreshAsync(mode, force);
+        while (_pendingForcedRefresh && !_disposed.IsCancellationRequested)
+        {
+            var nextMode = _pendingForcedMode;
+            _pendingForcedRefresh = false;
+            _pendingForcedMode = FriendReadMode.Presence;
+            await RunRefreshAsync(nextMode, force: true);
+        }
     }
 
     private async Task RunRefreshAsync(FriendReadMode mode, bool force)
@@ -208,7 +263,10 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
                 if (!_sources.TryGetValue(status.Provider, out var source)) { status.State = FriendListState.NotConnected; continue; }
                 if (!status.Enabled) { status.State = FriendListState.Disabled; ClearPresence(status.Provider); continue; }
                 if (!force && _retryAfter.TryGetValue(status.Provider, out var retry) && retry > now) continue;
-                var providerMode = mode == FriendReadMode.Full || !known.ContainsKey(status.Provider) ? FriendReadMode.Full : FriendReadMode.Presence;
+                // A presence-only read can succeed while Steam is still refusing the friend list.
+                var providerMode = mode == FriendReadMode.Full || !known.ContainsKey(status.Provider)
+                    || (status.Provider == FriendProviders.Steam && status.HasProblem)
+                    ? FriendReadMode.Full : FriendReadMode.Presence;
                 pending.Add((source, ReadSourceAsync(source, providerMode, known.GetValueOrDefault(status.Provider) ?? [], ct)));
             }
             if (mode == FriendReadMode.Full)

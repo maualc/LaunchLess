@@ -20,6 +20,13 @@ internal static partial class Program
         if (args.Contains("--library-session-features"))
             return RunDesktopSettingsChecks(CheckLibrarySessionFeaturesAsync, "library and session features");
         if (args.Contains("--quick-wins")) return RunDesktopSettingsChecks(RunQuickWinsChecksAsync, "quick wins");
+        if (args.Contains("--plugins"))
+        {
+            var hostExeArg = args.FirstOrDefault(a => a.StartsWith("--plugin-host-exe=", StringComparison.Ordinal))?["--plugin-host-exe=".Length..];
+            var sampleDllArg = args.FirstOrDefault(a => a.StartsWith("--sample-plugin-dll=", StringComparison.Ordinal))?["--sample-plugin-dll=".Length..];
+            try { RunPluginChecksAsync(hostExeArg, sampleDllArg).GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} plugin checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
         if (args.Contains("--offer-artwork"))
         {
             try { RunOfferArtworkChecks(); Console.WriteLine($"PASS: {_checks} offer artwork checks."); return 0; }
@@ -39,11 +46,13 @@ internal static partial class Program
         if (args.Contains("--console-captures")) return RunConsoleCaptureChecks();
         if (args.Contains("--profile-picker")) return RunProfilePickerChecks();
         if (args.Contains("--desktop-profile-ui")) return RunDesktopProfileUiChecks();
+        if (args.Contains("--desktop-emulation-ui")) return RunDesktopSettingsChecks(CheckDesktopEmulationAsync, "desktop emulation UI");
         if (args.Contains("--news-settings-ui")) return RunDesktopSettingsChecks(CheckDesktopNewsFeedSettingsAsync, "desktop news settings");
         if (args.Contains("--game-overlay-controller")) return RunDesktopSettingsChecks(CheckGameOverlayControllerAsync, "game overlay controller");
         if (args.Contains("--game-overlay")) return RunDesktopSettingsChecks(CheckGameOverlayAsync, "game overlay");
         if (args.Contains("--desktop-news-ui")) return RunDesktopSettingsChecks(CheckDesktopNewsPageAndMoreMenuAsync, "desktop news page and more menu");
         if (args.Contains("--desktop-browser-ui")) return RunDesktopSettingsChecks(CheckDesktopBrowserAsync, "desktop embedded browser");
+        if (args.Contains("--search-box-focus")) return RunDesktopSettingsChecks(CheckSearchBoxFocusAsync, "search box outside-click focus");
         if (args.Contains("--speedtest")) return RunSpeedTestChecks(args.FirstOrDefault(a => a.StartsWith("--capture-dir=", StringComparison.Ordinal))?["--capture-dir=".Length..]);
         if (args.Contains("--speedtest-live")) return RunSpeedTestLiveChecks();
         if (args.Contains("--desktop-hover")) return RunDesktopHoverPreviewChecks();
@@ -51,6 +60,7 @@ internal static partial class Program
         if (args.Contains("--friends-ui")) return RunFriendsUiChecks();
         if (args.Contains("--friends-sign-in")) return RunFriendsUiChecks(signInOnly: true);
         if (args.Contains("--steam-friend-chat")) return RunFriendsUiChecks(steamChatOnly: true);
+        if (args.Contains("--steam-library-comparison")) return RunFriendsUiChecks(comparisonOnly: true);
         if (args.Contains("--friends-console")) return RunFriendsConsoleChecks();
         if (args.Contains("--friends-live")) return RunFriendsLiveChecks();
         if (args.Contains("--console-input")) return RunConsoleInputChecks();
@@ -83,6 +93,13 @@ internal static partial class Program
         if (args.Contains("--store-libraries"))
         {
             try { RunStoreLibraryChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} store library checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
+        if (args.Contains("--xbox-itch-ui"))
+            return RunXboxItchUiChecks(args.FirstOrDefault(a => a.StartsWith("--capture-dir=", StringComparison.Ordinal))?["--capture-dir=".Length..]);
+        if (args.Contains("--rom-emulation"))
+        {
+            try { RunRomEmulationChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} ROM emulation and RetroAchievements checks."); return 0; }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
         if (args.Contains("--message-boxes")) return RunMessageBoxChecks();
@@ -126,6 +143,17 @@ internal static partial class Program
             return 2;
         }
         if (args.Contains("--persistence")) return RunIsolatedCheckGroup("persistence", RunPersistenceChecksAsync);
+        if (args.Contains("--launch-return")) return RunLaunchReturnChecks();
+        if (args.Contains("--library-import")) return RunIsolatedCheckGroup("library import", RunLibraryImportChecksAsync);
+        if (args.Contains("--bulk-edit-table")) return RunIsolatedCheckGroup("bulk edit & table", RunBulkEditTableChecksAsync);
+        if (args.Contains("--saved-filters")) return RunIsolatedCheckGroup("saved filters", RunSavedFiltersChecksAsync);
+        if (args.Contains("--hltb-surprise")) return RunIsolatedCheckGroup("HLTB & surprise wheel", RunHltbSurpriseChecksAsync);
+        if (args.Contains("--idle-screen-launch")) return RunIdleScreenLaunchChecks();
+        if (args.Contains("--plugin-recovery")) return RunIsolatedCheckGroup("plugin recovery", RunPluginRecoveryChecksAsync);
+        if (args.Contains("--download-dlc")) return RunIsolatedCheckGroup("download DLC & space", RunDownloadDlcChecksAsync);
+        if (args.Contains("--launch-tools")) return RunIsolatedCheckGroup("launch companion tools", RunLaunchToolsChecksAsync);
+        if (args.Contains("--cloud-saves")) return RunIsolatedCheckGroup("cloud & folder saves", RunCloudSaveChecksAsync);
+        if (args.Contains("--emulation-guided")) return RunIsolatedCheckGroup("emulation guided & incremental", RunEmulationGuidedChecksAsync);
         if (args.Contains("--local-profiles")) return RunIsolatedCheckGroup("local profiles", RunLocalProfileChecksAsync);
         if (args.Contains("--profile-separation")) return RunIsolatedCheckGroup("profile separation", RunProfileSeparationChecksAsync);
         if (args.Contains("--surprise-wheel"))
@@ -341,6 +369,21 @@ internal static partial class Program
         await RunGroup("media", RunMediaChecksAsync);
         await RunGroup("offers (en-US/es-ES)", () => RunInSpanishAndEnglishAsync(RunOfferChecksAsync));
         await RunGroup("resilience (en-US/es-ES)", () => RunInSpanishAndEnglishAsync(RunResilienceChecksAsync));
+        await RunGroup("launch return", RunLaunchReturnCoreChecksAsync);
+        await RunGroup("library import", RunLibraryImportChecksAsync);
+        await RunGroup("bulk edit & table", RunBulkEditTableChecksAsync);
+        await RunGroup("saved filters", RunSavedFiltersChecksAsync);
+        await RunGroup("HLTB & surprise wheel", RunHltbSurpriseChecksAsync);
+        await RunGroup("idle screen launch", () =>
+        {
+            if (RunIdleScreenLaunchChecks() != 0) throw new InvalidOperationException("Fallaron las comprobaciones de idle screen launch.");
+            return Task.CompletedTask;
+        });
+        await RunGroup("plugin recovery", RunPluginRecoveryChecksAsync);
+        await RunGroup("download DLC & space", RunDownloadDlcChecksAsync);
+        await RunGroup("launch companion tools", RunLaunchToolsChecksAsync);
+        await RunGroup("cloud & folder saves", RunCloudSaveChecksAsync);
+        await RunGroup("emulation guided & incremental", RunEmulationGuidedChecksAsync);
         Console.WriteLine($"Resumen: {totalGroups - failures.Count}/{totalGroups} grupos correctos; {_checks} comprobaciones completadas.");
         if (failures.Count > 0)
             throw new InvalidOperationException("Grupos con error: " + string.Join(", ", failures) + ". Consulta el diagnóstico de cada grupo.");

@@ -142,7 +142,8 @@ public sealed class AchievementSyncService
     private readonly LibraryStore store;
     private readonly AchievementIconCache? iconCache;
     private readonly IAchievementProvider[] _providers;
-    private readonly IAchievementTargetProvider[] _targetProviders;
+    private readonly IAchievementTargetProvider[] _builtInTargetProviders;
+    private volatile IAchievementTargetProvider[] _targetProviders;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _providerLocks = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _globalConcurrency = new(2, 2);
     public AchievementProviderRegistry Registry { get; }
@@ -153,8 +154,16 @@ public sealed class AchievementSyncService
         this.store = store;
         this.iconCache = iconCache;
         _providers = providers.ToArray();
-        _targetProviders = (targetProviders ?? []).ToArray();
+        _builtInTargetProviders = _targetProviders = (targetProviders ?? []).ToArray();
         Registry = new(_providers, _targetProviders);
+    }
+
+    public void SetPluginProviders(IEnumerable<IAchievementTargetProvider> pluginProviders)
+    {
+        var extras = pluginProviders
+            .Where(p => p.Provider.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        _targetProviders = extras.Length == 0 ? _builtInTargetProviders : [.. _builtInTargetProviders, .. extras];
     }
 
     public async Task<AchievementSyncSummary> SyncAsync(GameCopy copy, CancellationToken ct = default, bool forceRefresh = true)
@@ -345,9 +354,16 @@ public sealed class AchievementSyncService
             .SingleOrDefault(item => item.Provider == providerId)
             ?? throw new InvalidOperationException($"{providerId} todavía no permite validar una cuenta.");
         var account = await identity.ValidateIdentityAsync(ct);
-        var targets = (await discovery.DiscoverTitlesAsync(account, ct))
+        var discovered = await discovery.DiscoverTitlesAsync(account, ct);
+        IEnumerable<AchievementTarget> combined = discovered;
+        if (providerId == "RetroAchievements")
+        {
+            var romBound = await store.GetBoundRetroAchievementsTargetsAsync(ct);
+            combined = discovered.Concat(romBound);
+        }
+        var targets = combined
             .Where(target => target.Provider == providerId && !string.IsNullOrWhiteSpace(target.ScopeId))
-            .DistinctBy(target => (target.ExternalTitleId, target.ScopeId, target.PlatformVariant))
+            .DistinctBy(target => (target.ExternalTitleId, target.ScopeId))
             .ToArray();
         var finished = 0; var updated = 0; var cached = 0; var unsupported = 0; var notExposed = 0; var failed = 0;
         AchievementSyncFailureKind? failureKind = null;
@@ -374,6 +390,19 @@ public sealed class AchievementSyncService
             progress?.Report(new(finished, targets.Length, $"{providerId} · {target.Title ?? target.ExternalTitleId}", outcome));
         }
         return new(targets.Length, updated, cached, unsupported, notExposed, failed, failureKind);
+    }
+
+    public async Task<AchievementSyncSummary> SyncBoundEmulatorCopyAsync(GameCopy copy, string mode,
+        CancellationToken ct = default, bool forceRefresh = true)
+    {
+        ArgumentNullException.ThrowIfNull(copy);
+        if (!AchievementMode.IsValid(mode) || mode == AchievementMode.Default)
+            mode = AchievementMode.Softcore;
+        var target = await store.GetRetroAchievementsTargetForCopyAsync(copy.Id, ct)
+            ?? throw new AchievementProviderException(AchievementSyncFailureKind.Association,
+                "Esta ROM aún no está vinculada a ningún juego de RetroAchievements.");
+        var context = await store.GetAchievementSyncContextAsync(target, mode, LocalizationService.CurrentCode, ct: ct);
+        return await SyncAsync(context, ct, forceRefresh);
     }
 
     public async Task<AchievementBatchSummary> SyncAllAsync(IEnumerable<GameCopy> copies,

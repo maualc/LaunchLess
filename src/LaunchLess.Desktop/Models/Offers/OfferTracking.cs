@@ -29,6 +29,7 @@ public sealed record OfferPriceQuote(
     int DiscountPercent,
     string? Url,
     DateTimeOffset? EndsAtUtc,
-    DateTimeOffset ObservedAtUtc);
+    DateTimeOffset ObservedAtUtc,
+    OfferHistoricalLow? HistoricalLow = null);
 
 public sealed record QueuedOfferNotification(long RuleId, string DedupeKey, string Title, string Message);

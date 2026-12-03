@@ -49,9 +49,17 @@ public sealed partial class ControllerWindow
     {
         var service = _mediaGalleryService!;
         var cards = new Dictionary<string, Border>(StringComparer.Ordinal);
+        var artworkApplied = false;
         async Task RenderAsync(MediaGalleryLoadResult result)
         {
             if (!current()) return;
+            if (!artworkApplied && result.UpdatedArtworkGame is { } updated)
+            {
+                artworkApplied = true;
+                var enriched = ApplyResolvedConsoleArtwork(updated);
+                if (_gameIdentity is { } identity && Descendants(identity).OfType<OfferArtworkImage>().FirstOrDefault() is { } cover)
+                    cover.Sources = enriched.ArtworkCandidates.ToArray();
+            }
             var official = result.Entries.Where(item => item.Asset.Kind == GameMediaKind.PromotionalScreenshot
                 && MediaGalleryService.IsPromotionalProvider(item.Link.Provider)
                 && item.Asset.Availability == MediaAvailability.LocalReady).ToList();
@@ -95,7 +103,8 @@ public sealed partial class ControllerWindow
             if (!current()) return;
             var settings = await _vm.MediaPolicy.LoadAsync(token);
             if (!current() || settings.Images.NetworkMode != MediaNetworkMode.OnSelection || !settings.Images.AllowPersistentDownloads) return;
-            var copy = game.SourceCopies.FirstOrDefault(item => item.Store == "Steam" && !item.IsRetired)
+            var copy = game.SourceCopies.FirstOrDefault(item => item.Id == _detailPlayCopyId && !item.IsRetired)
+                ?? game.SourceCopies.FirstOrDefault(item => item.Store == "Steam" && !item.IsRetired)
                 ?? game.SourceCopies.FirstOrDefault(item => !item.IsRetired);
             await RenderAsync(await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, RenderAsync, includeEpicStore: true));
         }

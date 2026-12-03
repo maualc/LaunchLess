@@ -457,9 +457,6 @@ Conservando el primero: {5}</value>
   <data name="T_d9b20ad963330f61e661" xml:space="preserve">
     <value>Buscar juego</value>
   </data>
-  <data name="T_6a72877e833be6d5d5ef" xml:space="preserve">
-    <value>Buscar juegos instalados</value>
-  </data>
   <data name="T_8dcdc88bcf9f2b0b26d9" xml:space="preserve">
     <value>Buscar juegos para editar</value>
   </data>
@@ -3624,7 +3621,6 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_89c9d28878b72ddffe01" xml:space="preserve"><value>El acceso a la biblioteca de cuenta está pendiente de verificación. Detecta los juegos instalados desde Biblioteca.</value></data>
   <data name="T_6f59ad8c61ccc5a010b7" xml:space="preserve"><value>Abrir cliente</value></data>
   <data name="T_9f8a9e29b61d1ac9bc7e" xml:space="preserve"><value>Abriendo el cliente oficial…</value></data>
-  <data name="T_e12c16ad520768421e61" xml:space="preserve"><value>Se ha abierto el cliente oficial de {0}. Busca los juegos instalados desde Biblioteca.</value></data>
   <data name="T_996d39d2ff04c40a1fac" xml:space="preserve"><value>Buscando juegos instalados de Epic, GOG, Battle.net, EA, Ubisoft Connect y Rockstar…</value></data>
   <data name="T_5e62bd0049e2efd64f74" xml:space="preserve"><value>No se encontraron instalaciones de Epic, GOG, Battle.net, EA, Ubisoft Connect o Rockstar en este equipo.</value></data>
   <data name="T_3bfa2d7dda180fe3b7c4" xml:space="preserve"><value>EA app</value></data>
@@ -4268,7 +4264,7 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="MediaTrailerDownloadPolicyPrompt" xml:space="preserve"><value>El acceso a la red o las descargas permanentes de trailers de Steam están desactivados. ¿Quieres abrir Ajustes &gt; Medios para revisar esos permisos?</value></data>
   <data name="MediaTrailerDownloadFailed" xml:space="preserve"><value>No se pudo guardar el tráiler de Steam para reproducirlo sin conexión. Los detalles del juego siguen disponibles.</value></data>
   <data name="MediaTrailerNoResults" xml:space="preserve"><value>No hay ningún tráiler de Steam disponible para este juego.</value></data>
-  <data name="MediaTrailerPolicyPrompt" xml:space="preserve"><value>El acceso a la red o el streaming de trailers de Steam está desactivado. ¿Quieres abrir Ajustes &gt; Medios para revisar esos permisos?</value></data>
+  <data name="MediaTrailerPolicyPrompt" xml:space="preserve"><value>El acceso a la red o el streaming de tráilers está desactivado. ¿Quieres abrir Ajustes &gt; Medios para revisar esos permisos?</value></data>
   <data name="MediaTrailerLoadFailed" xml:space="preserve"><value>No se pudo reproducir el tráiler de Steam. Los detalles del juego siguen disponibles.</value></data>
   <data name="MediaTrailerFallbackFailed" xml:space="preserve"><value>Windows no pudo abrir este tráiler en la tienda de Steam.</value></data>
   <data name="LocalProfilesManage" xml:space="preserve"><value>Cambiar o administrar perfiles</value></data>
@@ -4492,19 +4488,18 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="AudioTrackNameOpenKeyboard" xml:space="preserve"><value>Teclado en pantalla</value></data>
   <data name="AudioCurrentTrack" xml:space="preserve"><value>Pista actual</value></data>
   <data name="YouTubeTrailerTitle" xml:space="preserve"><value>Tráiler de YouTube</value></data>
-  <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Elige un enlace de vídeo o busca en YouTube con tu propia clave API. Los vídeos se abren en el navegador y no se descargan.</value></data>
+  <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Abre un enlace guardado o busca el tráiler del juego en YouTube.</value></data>
   <data name="YouTubeSearchButton" xml:space="preserve"><value>Buscar en YouTube</value></data>
   <data name="YouTubeSearchTitle" xml:space="preserve"><value>Buscar un tráiler de YouTube</value></data>
   <data name="YouTubeSearchReview" xml:space="preserve"><value>Resultados de YouTube. Revisa el título y el canal: pueden no corresponder al juego. Al elegir se abre el navegador; para conservar un enlace, añádelo manualmente.</value></data>
   <data name="YouTubeSearchSelect" xml:space="preserve"><value>Abrir vídeo seleccionado</value></data>
   <data name="YouTubeSearchEmpty" xml:space="preserve"><value>No se encontraron vídeos.</value></data>
-  <data name="YouTubeSearchFailed" xml:space="preserve"><value>No se pudo completar la búsqueda. Revisa la clave, la cuota y la conexión.</value></data>
+  <data name="YouTubeSearchFailed" xml:space="preserve"><value>No se pudo completar la búsqueda en YouTube.</value></data>
   <data name="YouTubeKeyTitle" xml:space="preserve"><value>Clave de YouTube Data API (opcional)</value></data>
-  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Los tráilers de Steam y las imágenes de los juegos funcionan automáticamente sin clave. Solo es necesaria si quieres buscar tráilers en YouTube o verificar y reproducir tráilers de IGDB dentro de LaunchLess. La clave se cifra para tu cuenta de Windows y solo se envía a Google para esas comprobaciones o al buscar.</value></data>
+  <data name="YouTubeAutomaticDescription" xml:space="preserve"><value>Si Steam no tiene tráiler, LaunchLess puede buscar en YouTube y guardar un clip de hasta 90 segundos sin clave API. La primera vista previa descarga las herramientas necesarias. Esta función respeta los permisos de descarga de tráilers.</value></data>
+  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Esta clave opcional permite ver resultados de búsqueda dentro de LaunchLess y verificar los vídeos integrados de IGDB. Windows protege la clave en este equipo.</value></data>
   <data name="YouTubeKeyConfigured" xml:space="preserve"><value>Hay una clave guardada en este equipo.</value></data>
-  <data name="YouTubeKeyMissing" xml:space="preserve"><value>No hay una clave guardada; los enlaces directos siguen disponibles, pero la búsqueda y los tráileres de IGDB necesitan una clave.</value></data>
-  <data name="YouTubeKeyMissingPrompt" xml:space="preserve"><value>Guarda una clave de YouTube Data API en Ajustes de medios para buscar y verificar los tráileres de IGDB. ¿Abrir ajustes ahora?</value></data>
-  <data name="YouTubeKeyMissingConsole" xml:space="preserve"><value>Guarda una clave de YouTube Data API en Ajustes de medios del escritorio para verificar y reproducir los tráileres de IGDB.</value></data>
+  <data name="YouTubeKeyMissing" xml:space="preserve"><value>No hay ninguna clave opcional guardada.</value></data>
   <data name="YouTubeKeySaveFailed" xml:space="preserve"><value>No se pudo guardar o eliminar la clave.</value></data>
   <data name="YouTubeRemoveKey" xml:space="preserve"><value>Eliminar clave</value></data>
   <data name="YouTubePrivacyTitle" xml:space="preserve"><value>Condiciones y privacidad de YouTube</value></data>
@@ -5206,6 +5201,27 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="FriendsCompareHidden" xml:space="preserve"><value>Su perfil de Steam no deja ver los logros de este juego.</value></data>
   <data name="FriendsCompareResult" xml:space="preserve"><value>{0}: {1} de {2} logros · Tú: {3} de {4}</value></data>
   <data name="FriendsCompareTheirs" xml:space="preserve"><value>{0}: {1} de {2} logros. Sincroniza tus logros para compararlos.</value></data>
+  <data name="FriendsCompareLibrary" xml:space="preserve"><value>Comparar bibliotecas</value></data>
+  <data name="FriendsCompareLibraryTitle" xml:space="preserve"><value>Comparar bibliotecas de Steam</value></data>
+  <data name="FriendsCompareLibraryYou" xml:space="preserve"><value>Tú</value></data>
+  <data name="FriendsCompareLibraryReading" xml:space="preserve"><value>Leyendo la biblioteca de Steam…</value></data>
+  <data name="FriendsCompareLibraryHidden" xml:space="preserve"><value>Detalles de juegos ocultos en Steam</value></data>
+  <data name="FriendsCompareLibraryFailed" xml:space="preserve"><value>No se pudo leer la biblioteca. Inténtalo de nuevo.</value></data>
+  <data name="FriendsCompareLibraryCount" xml:space="preserve"><value>Juegos ({0:N0})</value></data>
+  <data name="FriendsCompareLibraryFriendPicker" xml:space="preserve"><value>Amigos de Steam</value></data>
+  <data name="FriendsCompareLibraryAddFriend" xml:space="preserve"><value>Añadir amigo</value></data>
+  <data name="FriendsCompareLibraryRemove" xml:space="preserve"><value>Quitar a {0} de la comparación</value></data>
+  <data name="FriendsCompareLibrarySearch" xml:space="preserve"><value>Buscar juegos</value></data>
+  <data name="FriendsCompareLibraryShow" xml:space="preserve"><value>Mostrar</value></data>
+  <data name="FriendsCompareLibraryAll" xml:space="preserve"><value>Todos los juegos</value></data>
+  <data name="FriendsCompareLibraryShared" xml:space="preserve"><value>Compartidos por dos o más</value></data>
+  <data name="FriendsCompareLibraryEveryone" xml:space="preserve"><value>En todas las bibliotecas</value></data>
+  <data name="FriendsCompareLibraryExclusive" xml:space="preserve"><value>Exclusivos de una biblioteca</value></data>
+  <data name="FriendsCompareLibraryNeedTwo" xml:space="preserve"><value>Se necesitan dos bibliotecas visibles. Puedes añadir otro amigo de Steam.</value></data>
+  <data name="FriendsCompareLibraryNoResults" xml:space="preserve"><value>No hay juegos para esta vista.</value></data>
+  <data name="FriendsCompareLibraryIncludeOwn" xml:space="preserve"><value>Incluir mi biblioteca</value></data>
+  <data name="FriendsCompareLibraryReconnect" xml:space="preserve"><value>Vuelve a conectar Steam para leer la biblioteca.</value></data>
+  <data name="FriendsCompareLibraryUnknownGame" xml:space="preserve"><value>Aplicación de Steam {0}</value></data>
   <data name="T_b276c19c96386fb1afa9" xml:space="preserve"><value>Conectar {0}</value></data>
   <data name="T_5e1d58a6cda7dc4d8f9d" xml:space="preserve"><value>Inicia sesión en la página oficial de {0}. La biblioteca se importa automáticamente cuando se verifica tu cuenta.</value></data>
   <data name="T_0e6da776191fc67cf106" xml:space="preserve"><value>Utiliza el acceso oficial de {0}; las páginas externas no se abren en esta ventana.</value></data>
@@ -5284,6 +5300,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="DesktopAchievementsClose" xml:space="preserve"><value>Cerrar logros</value></data>
   <data name="DesktopAchievementsGlobalStats" xml:space="preserve"><value>Mostrar porcentajes de desbloqueo globales</value></data>
   <data name="DesktopSidebarMore" xml:space="preserve"><value>MÁS</value></data>
+  <data name="DesktopSidebarEmulation" xml:space="preserve"><value>EMULADORES</value></data>
   <data name="DesktopSidebarCaptures" xml:space="preserve"><value>MEDIA</value></data>
   <data name="MediaSectionTitle" xml:space="preserve"><value>Media</value></data>
   <data name="DesktopSidebarNews" xml:space="preserve"><value>NOTICIAS</value></data>
@@ -5714,4 +5731,698 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="PortableCopyFailed" xml:space="preserve"><value>No se pudo crear la copia portátil. {0}</value></data>
   <data name="PortableInvalidFolder" xml:space="preserve"><value>No se pudo abrir la carpeta de datos portátil o su identificador. Mueve LaunchLess a una carpeta con permisos de escritura.</value></data>
   <data name="PortableStartupFailed" xml:space="preserve"><value>LaunchLess no pudo abrir la edición portátil. Comprueba los permisos de la carpeta y que la edición esté cerrada en otras sesiones. {0}</value></data>
+  <data name="T_04752f65ab8fcc433dcf" xml:space="preserve"><value>Buscando juegos instalados de Epic, GOG, Battle.net, Xbox, EA, Ubisoft Connect, Rockstar e itch.io…</value></data>
+  <data name="T_c0676280efd1b14feaa7" xml:space="preserve"><value>No se encontraron instalaciones de Epic, GOG, Battle.net, Xbox, EA, Ubisoft Connect, Rockstar o itch.io en este equipo.</value></data>
+  <data name="T_88cdff7bde6fd2ddbf8e" xml:space="preserve"><value>PC Game Pass · instalado</value></data>
+  <data name="T_8c40f61903b1af1e31de" xml:space="preserve"><value>PC Game Pass · disponible en suscripción</value></data>
+  <data name="T_d609a96ceabd22a827e1" xml:space="preserve"><value>Instalado en Xbox</value></data>
+  <data name="T_4bc629eeee9dd127ce77" xml:space="preserve"><value>No se encuentra la instalación local de Xbox</value></data>
+  <data name="T_3503153a849f5a89aa1c" xml:space="preserve"><value>Instalado en itch.io</value></data>
+  <data name="T_b3163e80cb12d57dcb30" xml:space="preserve"><value>No se encuentra la instalación local de itch.io</value></data>
+  <data name="T_a30e473f7e29d75553dd" xml:space="preserve"><value>Instalar en Xbox</value></data>
+  <data name="T_029d6ea9bcbe67f71b54" xml:space="preserve"><value>Abrir Xbox</value></data>
+  <data name="T_63d9b8a5fba1d5681420" xml:space="preserve"><value>Instalar en itch.io</value></data>
+  <data name="T_22d1327d1865d26f0bb1" xml:space="preserve"><value>Abrir itch.io</value></data>
+  <data name="T_2f1cfd751a0422c21dca" xml:space="preserve"><value>Sincronizar Xbox</value></data>
+  <data name="T_d57c2cfc57e68b20ca92" xml:space="preserve"><value>Origen: Xbox</value></data>
+  <data name="T_4c4235895f64a59a034b" xml:space="preserve"><value>Origen: itch.io</value></data>
+  <data name="T_deb5171000ffff07edf4" xml:space="preserve"><value>Conectar Xbox</value></data>
+  <data name="T_b067766a904872771143" xml:space="preserve"><value>Conectar itch.io</value></data>
+  <data name="T_c5c78793c7ab9183c1bf" xml:space="preserve"><value>Conectar cuenta de itch.io</value></data>
+  <data name="T_5d2831e86a3fd3004609" xml:space="preserve"><value>Clave API de itch.io</value></data>
+  <data name="T_22c917c12b320acbf972" xml:space="preserve"><value>Obtener clave API en itch.io</value></data>
+  <data name="T_e4e7361e35f292e6fc55" xml:space="preserve"><value>Conectar e importar</value></data>
+  <data name="T_8c5ab67c6fd94485d4b4" xml:space="preserve"><value>Importar solo juegos compatibles con Windows</value></data>
+  <data name="T_f067f803a3bf0a2a1a31" xml:space="preserve"><value>Inicia sesión con tu cuenta de Microsoft / Xbox para importar tu biblioteca de PC, PC Game Pass y logros.</value></data>
+  <data name="T_fe6d60da30fd9332cdd4" xml:space="preserve"><value>LaunchLess no guarda tu contraseña; solo conserva una sesión renovable cifrada en este equipo.</value></data>
+  <data name="T_1c50ed98a8ac44283f14" xml:space="preserve"><value>Genera una clave API en los ajustes de tu cuenta de itch.io y pégala aquí. Se guarda cifrada en este equipo y solo importa tus compras y juegos reclamados (excluyendo herramientas, cómics y bandas sonoras).</value></data>
+  <data name="T_62f21dde7d5ec218f086" xml:space="preserve"><value>Sincronizando la biblioteca de {0}…</value></data>
+  <data name="T_d62736322673e4ad3712" xml:space="preserve"><value>Se ha iniciado {0} a través de Xbox.</value></data>
+  <data name="T_756f7bbdb0f6a17d7a42" xml:space="preserve"><value>Se ha iniciado {0} desde itch.io.</value></data>
+  <data name="T_24ffec55af715392954a" xml:space="preserve"><value>Inicia sesión en Xbox antes de importar.</value></data>
+  <data name="T_9d2f71461ffbf2b5dff8" xml:space="preserve"><value>Introduce una clave API válida de itch.io antes de importar.</value></data>
+  <data name="T_8cbf480812b9bba9d6e5" xml:space="preserve"><value>Introduce una clave API válida de itch.io.</value></data>
+  <data name="T_6c20b6caad98ce1b6b0c" xml:space="preserve"><value>Xbox devolvió una biblioteca incompleta. Los datos guardados se conservan.</value></data>
+  <data name="T_d9e5bcae578799e7331e" xml:space="preserve"><value>itch.io devolvió una biblioteca incompleta. Los datos guardados se conservan.</value></data>
+  <data name="T_164db55cae2d940dd2a0" xml:space="preserve"><value>Leyendo tu biblioteca de Xbox y PC Game Pass… {0}%</value></data>
+  <data name="T_4aec7f41d7d09ddc9c7f" xml:space="preserve"><value>Leyendo tu biblioteca de itch.io… {0}%</value></data>
+  <data name="T_8829d2d9e0a9e33387e5" xml:space="preserve"><value>Verificando la cuenta de Xbox y leyendo tu biblioteca de PC…</value></data>
+  <data name="T_70921a94748d30b19a5f" xml:space="preserve"><value>Verificando tu cuenta de itch.io…</value></data>
+  <data name="EmulationScanRomsButton" xml:space="preserve"><value>Escanear ROMs</value></data>
+  <data name="DesktopEmulationTitle" xml:space="preserve"><value>Emuladores</value></data>
+  <data name="DesktopEmulationSubtitle" xml:space="preserve"><value>Explora tus juegos por consola y gestiona los emuladores y carpetas de ROMs que usas para jugarlos.</value></data>
+  <data name="DesktopEmulationGames" xml:space="preserve"><value>Juegos</value></data>
+  <data name="DesktopEmulationFolders" xml:space="preserve"><value>Carpetas de ROMs</value></data>
+  <data name="DesktopEmulationSystems" xml:space="preserve"><value>Filtrar por consola</value></data>
+  <data name="DesktopEmulationAllSystems" xml:space="preserve"><value>Todas las consolas</value></data>
+  <data name="DesktopEmulationOneGame" xml:space="preserve"><value>1 juego</value></data>
+  <data name="DesktopEmulationGameCount" xml:space="preserve"><value>{0:N0} juegos</value></data>
+  <data name="DesktopEmulationUnknownSystem" xml:space="preserve"><value>Otros sistemas</value></data>
+  <data name="DesktopEmulationMultiSystem" xml:space="preserve"><value>Multisistema</value></data>
+  <data name="DesktopEmulationAutomaticProfile" xml:space="preserve"><value>Selección automática de emulador</value></data>
+  <data name="DesktopEmulationProfileDisabled" xml:space="preserve"><value>Desactivado</value></data>
+  <data name="DesktopEmulationProfileReady" xml:space="preserve"><value>Ejecutable disponible</value></data>
+  <data name="DesktopEmulationExecutableMissing" xml:space="preserve"><value>No se encuentra el ejecutable</value></data>
+  <data name="DesktopEmulationNoGames" xml:space="preserve"><value>Añade una carpeta de ROMs y escanéala para ver tus juegos aquí.</value></data>
+  <data name="DesktopEmulationNoSystemGames" xml:space="preserve"><value>Todavía no hay juegos importados para esta consola.</value></data>
+  <data name="DesktopEmulationMoreGames" xml:space="preserve"><value>Mostrar más juegos</value></data>
+  <data name="DesktopEmulationProfiles" xml:space="preserve"><value>Emuladores configurados</value></data>
+  <data name="DesktopEmulationConfigureEmulators" xml:space="preserve"><value>Configurar emuladores</value></data>
+  <data name="DesktopEmulationManageFolders" xml:space="preserve"><value>Gestionar carpetas</value></data>
+  <data name="DesktopEmulationNoEmulators" xml:space="preserve"><value>Todavía no hay emuladores configurados. Detecta los instalados o selecciona un ejecutable manualmente.</value></data>
+  <data name="DesktopEmulationAddEmulator" xml:space="preserve"><value>Añadir emulador</value></data>
+  <data name="DesktopEmulationRemoveEmulator" xml:space="preserve"><value>Quitar emulador seleccionado</value></data>
+  <data name="DesktopEmulationConfigureEmulator" xml:space="preserve"><value>Configuración del emulador</value></data>
+  <data name="DesktopEmulationEmulatorName" xml:space="preserve"><value>Nombre del emulador</value></data>
+  <data name="DesktopEmulationSaveEmulator" xml:space="preserve"><value>Guardar emulador</value></data>
+  <data name="DesktopEmulationEmulatorSaved" xml:space="preserve"><value>Se guardó «{0}».</value></data>
+  <data name="DesktopEmulationEmulatorRemoved" xml:space="preserve"><value>Se quitó «{0}».</value></data>
+  <data name="DesktopEmulationSearchLocations" xml:space="preserve"><value>Dónde se buscan los emuladores</value></data>
+  <data name="DesktopEmulationSearchLocationsHint" xml:space="preserve"><value>La detección busca ejecutables compatibles en estas rutas y en subcarpetas con nombres conocidos. También consulta el registro de Windows.</value></data>
+  <data name="DesktopEmulationNoDetectedEmulators" xml:space="preserve"><value>No se encontraron emuladores en las rutas indicadas en Emuladores. Selecciona el archivo .exe para añadir uno manualmente.</value></data>
+  <data name="DesktopEmulationDetectionComplete" xml:space="preserve"><value>Se detectaron {0} emuladores y se guardaron {1} configuraciones nuevas.</value></data>
+  <data name="DesktopEmulationRomScanLocations" xml:space="preserve"><value>LaunchLess escanea las carpetas de ROMs que añadas aquí. Elige una carpeta y su consola para empezar.</value></data>
+  <data name="DesktopEmulationNoConfiguredRomFolders" xml:space="preserve"><value>Todavía no hay carpetas de ROMs configuradas.</value></data>
+  <data name="DesktopEmulationRomFolderDisabled" xml:space="preserve"><value>Carpeta excluida del escaneo</value></data>
+  <data name="DesktopEmulationRomFolderMissing" xml:space="preserve"><value>Carpeta no disponible</value></data>
+  <data name="DesktopEmulationRomFolderUnavailable" xml:space="preserve"><value>No se puede acceder a la carpeta de ROMs {0}.</value></data>
+  <data name="DesktopEmulationNoCompatibleRoms" xml:space="preserve"><value>No se encontraron ROMs compatibles en {0}.</value></data>
+  <data name="DesktopEmulationScanning" xml:space="preserve"><value>Escaneando carpetas de ROMs…</value></data>
+  <data name="DesktopEmulationKeysError" xml:space="preserve"><value>No se pudo abrir la configuración de claves de RetroAchievements. Inicia sesión en retroachievements.org para abrirla.</value></data>
+  <data name="T_aa766af3e2d8feb58156" xml:space="preserve"><value>Incluir subcarpetas</value></data>
+  <data name="T_9026d23cbb87335906f4" xml:space="preserve"><value>Forzar actualización del índice de RetroAchievements</value></data>
+  <data name="T_5a9ea1d26d3e09c941bf" xml:space="preserve"><value>Sincronizar logros de RetroAchievements tras importar</value></data>
+  <data name="T_cc499bb17472e0d1bcb5" xml:space="preserve"><value>Importar ROMs previsualizadas</value></data>
+  <data name="T_f89de94d6380855b3d05" xml:space="preserve"><value>Emulación y autoescaneo de ROMs</value></data>
+  <data name="T_266bd9e8e8bee7abc596" xml:space="preserve"><value>Emulación y ROMs</value></data>
+  <data name="T_a90ef8b5f685173873b5" xml:space="preserve"><value>Configura tus emuladores, asigna carpetas de ROMs por consola e identifica tus juegos automáticamente con hashes compatibles con RetroAchievements (rcheevos).</value></data>
+  <data name="T_3bb36072e8f758aaddaa" xml:space="preserve"><value>Detectar emuladores instalados</value></data>
+  <data name="T_95819530cf566c79a2e4" xml:space="preserve"><value>Eliminar perfil seleccionado</value></data>
+  <data name="T_15bcd63df57e6deb9831" xml:space="preserve"><value>Añadir o actualizar perfil de emulador</value></data>
+  <data name="T_a6d4e78e76045d540989" xml:space="preserve"><value>Plantilla de emulador</value></data>
+  <data name="T_5c8fba6e4fc094a1ff74" xml:space="preserve"><value>Cualquier consola / general</value></data>
+  <data name="T_b4dad080170d4de84567" xml:space="preserve"><value>Nombre del perfil</value></data>
+  <data name="T_313e9052ac3b9ed1fe19" xml:space="preserve"><value>Consola predeterminada</value></data>
+  <data name="T_c18d2d14aa0a45ee413f" xml:space="preserve"><value>Ejecutable del emulador (.exe)</value></data>
+  <data name="T_01cc3d1639050c539496" xml:space="preserve"><value>Ejecutables (*.exe)|*.exe|Todos los archivos (*.*)|*.*</value></data>
+  <data name="T_2aeddc073c1d7033e798" xml:space="preserve"><value>Argumentos (usa {rom} para la ruta de la ROM)</value></data>
+  <data name="T_7b27ea4a7943819d646e" xml:space="preserve"><value>Core de RetroArch (opcional, *_libretro.dll)</value></data>
+  <data name="T_dcd98cd6535b12f3d888" xml:space="preserve"><value>Cores Libretro (*.dll)|*.dll|Todos los archivos (*.*)|*.*</value></data>
+  <data name="T_494ce1f850ee3a080058" xml:space="preserve"><value>Guardar perfil de emulador</value></data>
+  <data name="T_b35caeef4d16ef90a2e5" xml:space="preserve"><value>Emuladores</value></data>
+  <data name="T_a35adaa23c2860caa259" xml:space="preserve"><value>Añadir carpeta de ROMs</value></data>
+  <data name="T_7f7a68084c0bfd10a781" xml:space="preserve"><value>Carpeta de ROMs</value></data>
+  <data name="T_51f793d6a9987f548ba9" xml:space="preserve"><value>Selecciona una carpeta de ROMs</value></data>
+  <data name="T_401e1e9034a9c2487673" xml:space="preserve"><value>Consola / sistema</value></data>
+  <data name="T_c6dd61eb7d88b04fbfd9" xml:space="preserve"><value>Emulador asignado</value></data>
+  <data name="T_97bd8bc24e104b49ebf3" xml:space="preserve"><value>Añadir carpeta</value></data>
+  <data name="T_1ae417e31e96ce0ec116" xml:space="preserve"><value>Detectar emuladores</value></data>
+  <data name="T_d156107bcb3b198af39c" xml:space="preserve"><value>Carpetas configuradas</value></data>
+  <data name="T_4ef315b0bd57cb331ffc" xml:space="preserve"><value>Previsualizar escaneo</value></data>
+  <data name="T_951001b0ea4a9c10b4b9" xml:space="preserve"><value>Escanear e importar todas</value></data>
+  <data name="T_fbf552fb7c243ede7181" xml:space="preserve"><value>Eliminar carpeta</value></data>
+  <data name="T_91da9a47224ad8e02fe5" xml:space="preserve"><value>Vista previa de ROMs e identificación RetroAchievements</value></data>
+  <data name="T_435d4af52d1724670dca" xml:space="preserve"><value>Selecciona una carpeta y pulsa «Previsualizar escaneo» para ver las coincidencias antes de importar.</value></data>
+  <data name="T_5f76aa506b87ebda8779" xml:space="preserve"><value>Carpetas de ROMs y escaneo</value></data>
+  <data name="T_b3c6b08c9bbcb68c8b75" xml:space="preserve"><value>Sin emulador</value></data>
+  <data name="T_1d4bedbaee3a561aa18e" xml:space="preserve"><value>Nunca escaneada</value></data>
+  <data name="T_02f522cc29253600f61d" xml:space="preserve"><value>Buscando emuladores instalados…</value></data>
+  <data name="T_f3c87bbb30f581ae3374" xml:space="preserve"><value>No se encontraron emuladores en las rutas habituales. Puedes añadirlos manualmente.</value></data>
+  <data name="T_6207a3fbdbd3f7d2ebf4" xml:space="preserve"><value>Detección terminada: {0} emuladores detectados ({1} nuevos perfiles guardados).</value></data>
+  <data name="T_59d7d0eb21cf3f233863" xml:space="preserve"><value>Perfil «{0}» guardado.</value></data>
+  <data name="T_d82229d378965b64243a" xml:space="preserve"><value>Perfil «{0}» eliminado.</value></data>
+  <data name="T_ebab3507838f7cae4f6e" xml:space="preserve"><value>Carpeta de ROMs guardada.</value></data>
+  <data name="T_5ac8c9b83ebd618113d1" xml:space="preserve"><value>Carpeta eliminada de la lista de escaneo (tus juegos ya importados se conservan).</value></data>
+  <data name="T_46c8858cf3ebeddfbac9" xml:space="preserve"><value>Selecciona primero una carpeta configurada.</value></data>
+  <data name="T_3dd00d4b00417781a810" xml:space="preserve"><value>Configura o detecta al menos un emulador antes de escanear.</value></data>
+  <data name="T_6e1eb52b71b9ca1c27c7" xml:space="preserve"><value>Detectadas {0} ROMs ({1} nuevas) · {2} con logros en RA · {3} sin set RA · {4} sin coincidencia · {5} pistas/discos omitidos.</value></data>
+  <data name="T_1f827715578895ca27c7" xml:space="preserve"><value>Vista previa lista. Revisa las coincidencias y pulsa «Importar ROMs previsualizadas».</value></data>
+  <data name="T_4017a7d7decf67e1b94e" xml:space="preserve"><value>Importando ROMs y vinculando RetroAchievements…</value></data>
+  <data name="T_9416da56d6104976ffc1" xml:space="preserve"><value>Sincronizando logros de RetroAchievements…</value></data>
+  <data name="T_076c8325e5253e829564" xml:space="preserve"><value>Importación terminada: {0} añadidas · {1} actualizadas · {2} reubicadas · {3} enlazadas con RA · {4} marcadas ausentes.</value></data>
+  <data name="T_fa75887b603fbf9f6497" xml:space="preserve"><value>Escaneo global terminado: {0} añadidas · {1} actualizadas · {2} reubicadas · {3} enlazadas con RA.</value></data>
+  <data name="T_fef7ca2a3f02e513f571" xml:space="preserve"><value>Escaneo de ROMs completado: {0} añadidas · {1} actualizadas · {2} reubicadas · {3} enlazadas con RetroAchievements.</value></data>
+  <data name="T_de74c2b670ba4a5b34d7" xml:space="preserve"><value>RA (sin set)</value></data>
+  <data name="T_63558ed4778f43da92b0" xml:space="preserve"><value>RA (ambiguo · enlace manual)</value></data>
+  <data name="T_e9da6494b2be17e9c980" xml:space="preserve"><value>Formato sin hash (enlace manual)</value></data>
+  <data name="T_3685cf339aaeffb66769" xml:space="preserve"><value>Sin coincidencia RA</value></data>
+  <data name="T_9beddb9604eb1c133b25" xml:space="preserve"><value>Vincular juego seleccionado</value></data>
+  <data name="T_7d4a8a2305b0e31cebe1" xml:space="preserve"><value>Actualizar índice RA</value></data>
+  <data name="T_591acaa646b4449bcfbe" xml:space="preserve"><value>Vincular ROM con RetroAchievements</value></data>
+  <data name="T_026ad910437adb87944d" xml:space="preserve"><value>Busca el juego oficial en el catálogo local de RetroAchievements para enlazar manualmente esta ROM.</value></data>
+  <data name="T_37eef4e1fe4e91a6ea4f" xml:space="preserve"><value>Todas las consolas</value></data>
+  <data name="T_76c925049afa6662ac98" xml:space="preserve"><value>{0} logros · {1} pts</value></data>
+  <data name="T_0d57edca069cc4a9812d" xml:space="preserve"><value>Sin set de logros</value></data>
+  <data name="T_3b2b51c7e334f72a5ea4" xml:space="preserve"><value>Sin resultados en el índice local. Pulsa «Actualizar índice RA» para descargar el catálogo de esta consola.</value></data>
+  <data name="T_3a95633c666b0f2dd29a" xml:space="preserve"><value>{0} juegos encontrados en el índice local.</value></data>
+  <data name="T_832feb0a5a3ddeb6531d" xml:space="preserve"><value>Selecciona una consola concreta antes de actualizar su índice de RetroAchievements.</value></data>
+  <data name="T_745550fc5540c8caab41" xml:space="preserve"><value>Actualizando índice de RetroAchievements…</value></data>
+  <data name="T_f8caccccde21b6692cf0" xml:space="preserve"><value>Índice actualizado ({0} hashes).</value></data>
+  <data name="T_7e8e5f0608d60b97c225" xml:space="preserve"><value>Sin hash rcheevos calculado</value></data>
+  <data name="T_f3e5bd4c67961a7f200f" xml:space="preserve"><value>RetroAchievements: {0} (ID {1} · {2})</value></data>
+  <data name="T_e59bf7826a72e809420d" xml:space="preserve"><value>RetroAchievements: Sin vinculación activa</value></data>
+  <data name="T_bdfb0d99f7ec301f09f6" xml:space="preserve"><value>Vinculación de RetroAchievements actualizada.</value></data>
+  <data name="T_c0a5e43139be3787b148" xml:space="preserve"><value>Vinculación de RetroAchievements eliminada.</value></data>
+  <data name="T_002d6fb58bbef5c4ccb1" xml:space="preserve"><value>Identificación de ROM y RetroAchievements</value></data>
+  <data name="T_442798953741a7547593" xml:space="preserve"><value>Vincular / cambiar en RetroAchievements…</value></data>
+  <data name="T_35ecafdbc2fd0b936693" xml:space="preserve"><value>Desvincular RA</value></data>
+  <data name="T_1c25a2c96966a2d4724d" xml:space="preserve"><value>Se ha abierto el cliente oficial de {0}.</value></data>
+  <data name="PluginsSettingsTitle" xml:space="preserve"><value>Plugins</value></data>
+  <data name="PluginsSettingsDescription" xml:space="preserve"><value>Gestiona plugins locales declarativos (temas, noticias, emulación, idiomas y acciones) y plugins .NET ejecutados en un proceso auxiliar aislado. Ningún plugin se activa sin tu aprobación.</value></data>
+  <data name="PluginsSafeModeBanner" xml:space="preserve"><value>Modo seguro de plugins activo: los plugins de código .NET se han omitido en este arranque tras un cierre inesperado o inicio con --no-plugins.</value></data>
+  <data name="PluginsInstallPackage" xml:space="preserve"><value>Instalar paquete (.llplugin)</value></data>
+  <data name="PluginsInstallFolder" xml:space="preserve"><value>Instalar carpeta</value></data>
+  <data name="PluginsOpenFolder" xml:space="preserve"><value>Abrir carpeta de plugins</value></data>
+  <data name="PluginsReload" xml:space="preserve"><value>Recargar</value></data>
+  <data name="PluginsEmptyTitle" xml:space="preserve"><value>No hay plugins instalados</value></data>
+  <data name="PluginsEmptyDescription" xml:space="preserve"><value>Instala un paquete .llplugin o una carpeta local con plugin.json para añadir temas, fuentes de noticias, sistemas de emulación, traducciones, acciones de juego o proveedores externos.</value></data>
+  <data name="PluginsStateActive" xml:space="preserve"><value>Activo</value></data>
+  <data name="PluginsStateDisabled" xml:space="preserve"><value>Desactivado</value></data>
+  <data name="PluginsStateNeedsApproval" xml:space="preserve"><value>Requiere aprobación</value></data>
+  <data name="PluginsStateIncompatible" xml:space="preserve"><value>Incompatible</value></data>
+  <data name="PluginsStateFaulted" xml:space="preserve"><value>Con errores</value></data>
+  <data name="PluginsStateQuarantined" xml:space="preserve"><value>En cuarentena</value></data>
+  <data name="PluginsKindDotNet" xml:space="preserve"><value>Código .NET</value></data>
+  <data name="PluginsKindDotNetLong" xml:space="preserve"><value>Código .NET (proceso auxiliar)</value></data>
+  <data name="PluginsKindDeclarative" xml:space="preserve"><value>Declarativo</value></data>
+  <data name="PluginsKindDeclarativeLong" xml:space="preserve"><value>Declarativo (sin código)</value></data>
+  <data name="PluginsActionDisable" xml:space="preserve"><value>Desactivar</value></data>
+  <data name="PluginsActionEnable" xml:space="preserve"><value>Activar</value></data>
+  <data name="PluginsActionReviewAndEnable" xml:space="preserve"><value>Revisar y activar</value></data>
+  <data name="PluginsActionSyncLibrary" xml:space="preserve"><value>Sincronizar biblioteca</value></data>
+  <data name="PluginsActionSettings" xml:space="preserve"><value>Ajustes</value></data>
+  <data name="PluginsActionPermissions" xml:space="preserve"><value>Permisos</value></data>
+  <data name="PluginsActionUninstall" xml:space="preserve"><value>Desinstalar</value></data>
+  <data name="PluginsStatusEnabled" xml:space="preserve"><value>Plugin '{0}' activado.</value></data>
+  <data name="PluginsStatusDisabled" xml:space="preserve"><value>Plugin '{0}' desactivado.</value></data>
+  <data name="PluginsStatusSyncing" xml:space="preserve"><value>Sincronizando biblioteca de '{0}'…</value></data>
+  <data name="PluginsStatusSynced" xml:space="preserve"><value>Biblioteca sincronizada ({0}): {1} nuevos, {2} actualizados.</value></data>
+  <data name="PluginsStatusSettingsSaved" xml:space="preserve"><value>Ajustes guardados para '{0}'.</value></data>
+  <data name="PluginsStatusUninstalled" xml:space="preserve"><value>Plugin '{0}' desinstalado.</value></data>
+  <data name="PluginsStatusInstalledPackage" xml:space="preserve"><value>Plugin '{0}' instalado. Revísalo y actívalo para usarlo.</value></data>
+  <data name="PluginsStatusInstalledFolder" xml:space="preserve"><value>Plugin '{0}' instalado desde carpeta. Revísalo y actívalo para usarlo.</value></data>
+  <data name="PluginsStatusReloaded" xml:space="preserve"><value>Catálogo de plugins actualizado ({0} instalados).</value></data>
+  <data name="PluginsUninstallTitle" xml:space="preserve"><value>Desinstalar plugin</value></data>
+  <data name="PluginsUninstallConfirm" xml:space="preserve"><value>¿Desinstalar '{0}'? Se eliminarán sus archivos, ajustes y secretos guardados. Tus juegos y partidas no se verán afectados.</value></data>
+  <data name="PluginsInstallPackageDialogTitle" xml:space="preserve"><value>Instalar paquete de plugin</value></data>
+  <data name="PluginsInstallPackageFilter" xml:space="preserve"><value>Paquetes de plugin LaunchLess (*.llplugin;*.zip)|*.llplugin;*.zip|Todos los archivos (*.*)|*.*</value></data>
+  <data name="PluginsInstallFolderDialogTitle" xml:space="preserve"><value>Seleccionar carpeta de plugin (con plugin.json)</value></data>
+  <data name="PluginsPermissionsInspectTitle" xml:space="preserve"><value>Permisos de {0}</value></data>
+  <data name="PluginsPermissionsApproveTitle" xml:space="preserve"><value>Aprobar plugin: {0}</value></data>
+  <data name="PluginsPermissionsDotNetWarning" xml:space="preserve"><value>Los plugins de código .NET se ejecutan en un proceso auxiliar separado de LaunchLess. Activa únicamente plugins procedentes de fuentes en las que confíes.</value></data>
+  <data name="PluginsPermissionsHeader" xml:space="preserve"><value>PERMISOS SOLICITADOS</value></data>
+  <data name="PluginsPermissionsApproveButton" xml:space="preserve"><value>Aprobar y activar</value></data>
+  <data name="PluginsSettingsDialogTitle" xml:space="preserve"><value>Ajustes · {0}</value></data>
+  <data name="PluginsSettingsBrowse" xml:space="preserve"><value>Examinar…</value></data>
+  <data name="PluginsSettingsRemoveSecret" xml:space="preserve"><value>Eliminar valor guardado</value></data>
+  <data name="PluginsSettingsSavedSecretHint" xml:space="preserve"><value>Ya hay un valor cifrado guardado. Déjalo vacío para conservarlo.</value></data>
+  <data name="PluginsPermDotNet" xml:space="preserve"><value>Ejecutar código .NET en el proceso auxiliar de plugins</value></data>
+  <data name="PluginsPermLibraryRead" xml:space="preserve"><value>Leer juegos y copias de tu biblioteca local</value></data>
+  <data name="PluginsPermLibraryMetadata" xml:space="preserve"><value>Leer tu biblioteca y proponer metadatos o portadas</value></data>
+  <data name="PluginsPermLibraryCopies" xml:space="preserve"><value>Leer tu biblioteca y proponer cambios de copias o metadatos</value></data>
+  <data name="PluginsPermLaunchObserve" xml:space="preserve"><value>Observar el inicio y cierre de tus sesiones de juego</value></data>
+  <data name="PluginsPermLaunchPre" xml:space="preserve"><value>Ejecutar acciones antes de iniciar un juego</value></data>
+  <data name="PluginsPermLaunchPost" xml:space="preserve"><value>Recibir el resumen al terminar una sesión de juego</value></data>
+  <data name="PluginsPermNetwork" xml:space="preserve"><value>Conectar por HTTPS a: {0}</value></data>
+  <data name="PluginsPermNotifications" xml:space="preserve"><value>Mostrar notificaciones dentro de LaunchLess</value></data>
+  <data name="PluginsPermSecrets" xml:space="preserve"><value>Guardar sus propias claves o tokens cifrados en este equipo</value></data>
+  <data name="PluginsPermExternalProcess" xml:space="preserve"><value>Abrir herramientas externas con tu confirmación</value></data>
+  <data name="PluginsPermNone" xml:space="preserve"><value>Sin permisos especiales (solo recursos declarativos locales)</value></data>
+  <data name="PluginsConsoleActionsTitle" xml:space="preserve"><value>Acciones de plugins</value></data>
+  <data name="PluginsConsoleNoActions" xml:space="preserve"><value>Ningún plugin devolvió acciones para este juego.</value></data>
+  <data name="PluginsActionConfirmRun" xml:space="preserve"><value>¿Ejecutar '{0}' del plugin '{1}' sobre '{2}'?</value></data>
+  <data name="PluginsActionRunVerb" xml:space="preserve"><value>Ejecutar</value></data>
+  <data name="MetadataProviderSelectorName" xml:space="preserve"><value>Proveedor de metadatos</value></data>
+  <data name="MetadataSearchingProvider" xml:space="preserve"><value>Buscando coincidencias en {0}…</value></data>
+  <data name="MetadataUpdatingAssociation" xml:space="preserve"><value>Actualizando la asociación aprobada…</value></data>
+  <data name="DesktopPluginEmulatorCatalogTitle" xml:space="preserve"><value>Descargar emuladores</value></data>
+  <data name="DesktopPluginEmulatorSearch" xml:space="preserve"><value>Nombre del emulador o consola</value></data>
+  <data name="DesktopPluginEmulatorOpen" xml:space="preserve"><value>Abrir la página de descarga en el navegador</value></data>
+  <data name="DesktopPluginEmulatorRequiresCore" xml:space="preserve"><value>Multisistema · requiere un núcleo</value></data>
+  <data name="DesktopPluginEmulatorExperimental" xml:space="preserve"><value>Experimental</value></data>
+  <data name="DesktopPluginEmulatorCompatibilityLayer" xml:space="preserve"><value>Capa de compatibilidad experimental</value></data>
+  <data name="DesktopPluginEmulatorNoResults" xml:space="preserve"><value>No hay emuladores que coincidan con tu búsqueda.</value></data>
+  <data name="DesktopPluginEmulatorOpenFailed" xml:space="preserve"><value>No se pudo abrir la página de descarga en el navegador.</value></data>
+  <data name="DesktopPluginRomCatalogTitle" xml:space="preserve"><value>Catálogo de ROMs online</value></data>
+  <data name="DesktopPluginRomProviderLabel" xml:space="preserve"><value>Origen del catálogo</value></data>
+  <data name="DesktopPluginRomSearch" xml:space="preserve"><value>Buscar</value></data>
+  <data name="DesktopPluginRomSearchHint" xml:space="preserve"><value>Título del juego</value></data>
+  <data name="DesktopPluginRomCancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="DesktopPluginRomDownload" xml:space="preserve"><value>Descargar ROM</value></data>
+  <data name="DesktopPluginRomOpenSource" xml:space="preserve"><value>Ver ficha de origen</value></data>
+  <data name="DesktopPluginRomPrevious" xml:space="preserve"><value>Anterior</value></data>
+  <data name="DesktopPluginRomNext" xml:space="preserve"><value>Siguiente</value></data>
+  <data name="DesktopPluginRomPage" xml:space="preserve"><value>Página {0} de {1}</value></data>
+  <data name="DesktopPluginRomSearching" xml:space="preserve"><value>Buscando en el catálogo…</value></data>
+  <data name="DesktopPluginRomSearchFailed" xml:space="preserve"><value>No se pudo buscar en el catálogo de ROMs. Vuelve a intentarlo en unos instantes.</value></data>
+  <data name="DesktopPluginRomNoResults" xml:space="preserve"><value>No hay ROMs descargables en esta página.</value></data>
+  <data name="DesktopPluginRomSave" xml:space="preserve"><value>Guardar ROM</value></data>
+  <data name="DesktopPluginRomDownloading" xml:space="preserve"><value>Descargando la ROM…</value></data>
+  <data name="DesktopPluginRomDownloadFailed" xml:space="preserve"><value>No se pudo descargar la ROM.</value></data>
+  <data name="DesktopPluginRomSavedForScan" xml:space="preserve"><value>Guardada en {0}. Escanea las carpetas de ROMs para añadirla a Juegos.</value></data>
+  <data name="DesktopPluginRomSaved" xml:space="preserve"><value>Guardada en {0}. Añade esa carpeta para esta consola en Gestionar carpetas para escanear la ROM.</value></data>
+  <data name="DesktopPluginRomCancelled" xml:space="preserve"><value>Operación cancelada.</value></data>
+  <data name="DesktopPluginRomSourceFailed" xml:space="preserve"><value>No se pudo abrir la ficha de origen en el navegador.</value></data>
+  <data name="DesktopPluginRomWrongExtension" xml:space="preserve"><value>Conserva la extensión original del archivo ROM.</value></data>
+  <data name="DesktopPluginRomFileExists" xml:space="preserve"><value>Ya existe un archivo con ese nombre.</value></data>
+  <data name="DesktopPluginRomInvalidFile" xml:space="preserve"><value>La descarga no contenía una ROM completa dentro del tamaño admitido.</value></data>
+  <data name="DesktopPluginRomAddFolderAndImport" xml:space="preserve"><value>Añadir carpeta e importar ROM</value></data>
+  <data name="DesktopEmulationAddRomButton" xml:space="preserve"><value>Añadir ROM…</value></data>
+  <data name="DesktopEmulationQuickAddEmulatorButton" xml:space="preserve"><value>Añadir emulador…</value></data>
+  <data name="DesktopEmulationAddAndScanFolder" xml:space="preserve"><value>Añadir y escanear</value></data>
+  <data name="DesktopEmulationEmulatorPresetDetected" xml:space="preserve"><value>Emulador reconocido: {0}. Pulsa «Guardar emulador» para terminar.</value></data>
+  <data name="DesktopEmulationConsoleAutoDetected" xml:space="preserve"><value>Consola detectada automáticamente por los archivos de la carpeta: {0}.</value></data>
+  <data name="DesktopEmulationFolderSavedNeedEmulator" xml:space="preserve"><value>Carpeta guardada. Añade o detecta un emulador en la pestaña «Emuladores» para importar tus ROMs.</value></data>
+  <data name="DesktopEmulationNeedEmulatorBeforeScan" xml:space="preserve"><value>Añade o detecta al menos un emulador antes de escanear tus carpetas de ROMs.</value></data>
+  <data name="DesktopEmulationNoCompatibleRomsWithExts" xml:space="preserve"><value>No se encontraron ROMs compatibles en {0} para {1} ({2}). Comprueba que la consola elegida coincide con tus archivos.</value></data>
+  <data name="DesktopEmulationScanFoundNothing" xml:space="preserve"><value>No se encontraron ROMs compatibles en las carpetas configuradas. Comprueba que cada carpeta tenga asignada su consola (por ejemplo, Game Boy para .gb).</value></data>
+  <data name="DesktopEmulationAddRomDialogTitle" xml:space="preserve"><value>Selecciona un archivo ROM para añadir</value></data>
+  <data name="DesktopEmulationRomFileMissing" xml:space="preserve"><value>El archivo ROM seleccionado ya no existe.</value></data>
+  <data name="DesktopEmulationCouldNotGuessConsole" xml:space="preserve"><value>No se pudo identificar la consola automáticamente por la extensión. Añade su carpeta eligiendo la consola en Gestionar carpetas.</value></data>
+  <data name="DesktopEmulationNeedEmulatorTitle" xml:space="preserve"><value>Falta un emulador</value></data>
+  <data name="DesktopEmulationNeedEmulatorPrompt" xml:space="preserve"><value>Para importar y jugar a ROMs de {0}, LaunchLess necesita el ejecutable de un emulador (por ejemplo mGBA, SameBoy o RetroArch). ¿Quieres elegir su archivo .exe ahora?</value></data>
+  <data name="DesktopEmulationPickEmulatorExe" xml:space="preserve"><value>Elegir emulador (.exe)</value></data>
+  <data name="DesktopEmulationPickEmulatorExeTitle" xml:space="preserve"><value>Selecciona el ejecutable del emulador (.exe)</value></data>
+  <data name="DesktopEmulationFolderSavedForSystemNeedEmulator" xml:space="preserve"><value>Carpeta de {0} guardada. Añade un emulador para que LaunchLess pueda importar y lanzar tus ROMs.</value></data>
+  <data name="DesktopEmulationQuickRomImported" xml:space="preserve"><value>Importada(s) {2} ROM(s) de {0} con {1}.</value></data>
+  <data name="DesktopEmulationEmulatorAddedReadyForRoms" xml:space="preserve"><value>Emulador «{0}» guardado. Ahora pulsa «Añadir ROM…» o «Gestionar carpetas» para importar tus juegos.</value></data>
+  <data name="MetadataFilterWithoutSteam" xml:space="preserve"><value>Sin info de Steam</value></data>
+  <data name="MetadataAutoFillIgdbButton" xml:space="preserve"><value>Completar faltantes con IGDB</value></data>
+  <data name="MetadataAutoFillIgdbTooltip" xml:space="preserve"><value>Importa automáticamente portada, fondo, icono e información desde IGDB para los juegos de los que Steam no tiene información.</value></data>
+  <data name="MetadataAutoFillIgdbNoneEligible" xml:space="preserve"><value>No hay juegos sin información de Steam para completar con IGDB.</value></data>
+  <data name="MetadataAutoFillIgdbSummary" xml:space="preserve"><value>Autocompletado IGDB finalizado: {0} actualizados ({1} con imágenes) · {2} omitidos (Steam) · {3} sin coincidencia · {4} con error.</value></data>
+  <data name="MetadataAutoFillIgdbCancelled" xml:space="preserve"><value>Autocompletado IGDB cancelado. Los juegos ya actualizados se han guardado.</value></data>
+  <data name="MetadataAutoFillIgdbStoppedEarly" xml:space="preserve"><value>El autocompletado IGDB se detuvo por credenciales o límite de peticiones. Revisa tus credenciales o inténtalo más tarde.</value></data>
+  <data name="GameLaunchLauncherFocusBlockedBy" xml:space="preserve"><value>LaunchLess no pudo recuperar el foco porque {0} está activo. Selecciona LaunchLess en la barra de tareas.</value></data>
+  <data name="GameLaunchCloseCancel" xml:space="preserve"><value>Seguir jugando</value></data>
+  <data name="CopyProvenanceLabel" xml:space="preserve"><value>Origen</value></data>
+  <data name="CopyProvenanceDisconnected" xml:space="preserve"><value>Sesión caducada · {0}</value></data>
+  <data name="CopyProvenanceLocalExecutable" xml:space="preserve"><value>Ejecutable local</value></data>
+  <data name="CopyProvenanceEmulatedRom" xml:space="preserve"><value>ROM emulada</value></data>
+  <data name="CopyProvenanceImportedExternal" xml:space="preserve"><value>Importado externamente</value></data>
+  <data name="CopyProvenanceSubscriptionInstalled" xml:space="preserve"><value>PC Game Pass · Instalado</value></data>
+  <data name="CopyProvenanceSubscription" xml:space="preserve"><value>Suscripción · PC Game Pass</value></data>
+  <data name="CopyProvenanceInstalledStore" xml:space="preserve"><value>Instalado · {0}</value></data>
+  <data name="CopyProvenanceHistoryOnly" xml:space="preserve"><value>Historial {0} (sin verificar)</value></data>
+  <data name="CopyProvenanceOwnedStore" xml:space="preserve"><value>En cuenta · {0}</value></data>
+  <data name="CopyWillLaunchManaged" xml:space="preserve"><value>Gestionado por LaunchLess ({0})</value></data>
+  <data name="CopyWillLaunchDirect" xml:space="preserve"><value>Ejecución directa</value></data>
+  <data name="CopyWillLaunchWithClient" xml:space="preserve"><value>Se abrirá con {0}</value></data>
+  <data name="ConnectionHealthConnected" xml:space="preserve"><value>Conectado</value></data>
+  <data name="ConnectionHealthLocalOnly" xml:space="preserve"><value>Solo local</value></data>
+  <data name="ConnectionHealthSyncing" xml:space="preserve"><value>Sincronizando</value></data>
+  <data name="ConnectionHealthReconnectRequired" xml:space="preserve"><value>Sesión caducada</value></data>
+  <data name="ConnectionHealthOffline" xml:space="preserve"><value>Sin red</value></data>
+  <data name="ConnectionHealthPartial" xml:space="preserve"><value>Lectura parcial</value></data>
+  <data name="ConnectionHealthRecoverableError" xml:space="preserve"><value>Error recuperable</value></data>
+  <data name="ConnectionHealthNotConfigured" xml:space="preserve"><value>Sin configurar</value></data>
+  <data name="ConnectionInventoryInstalledCount" xml:space="preserve"><value>{0} instalados</value></data>
+  <data name="ConnectionInventoryAccountCount" xml:space="preserve"><value>{0} en cuenta</value></data>
+  <data name="ConnectionInventoryRetiredCount" xml:space="preserve"><value>{0} retirados</value></data>
+  <data name="ConnectionHealthExpiredPreserved" xml:space="preserve"><value>Sesión caducada (tus {0} juegos siguen disponibles)</value></data>
+  <data name="ConnectionHealthOfflinePreserved" xml:space="preserve"><value>Sin red (tus {0} juegos siguen disponibles)</value></data>
+  <data name="ConnectionLastValidSync" xml:space="preserve"><value>Última lectura válida: {0}</value></data>
+  <data name="ConnectionLastValidSyncWithNote" xml:space="preserve"><value>Última lectura válida: {0} · {1}</value></data>
+  <data name="ImportPlayniteUnmappedPluginsWarning" xml:space="preserve"><value>{0} juego(s) de plugins no mapeados de Playnite se conservarán como entradas locales.</value></data>
+  <data name="ImportPlayniteSkippedFieldsWarning" xml:space="preserve"><value>Se omitieron de forma segura {0} campo(s) de scripts o plugins externos de Playnite.</value></data>
+  <data name="ImportPlayniteMissingAuxFile" xml:space="preserve"><value>Archivo auxiliar ausente: {0}</value></data>
+  <data name="ImportItemMatchedDetail" xml:space="preserve"><value>Emparejado con tu biblioteca</value></data>
+  <data name="ImportItemUnmappedDetail" xml:space="preserve"><value>Origen no mapeado (conservado como entrada local)</value></data>
+  <data name="ImportItemMergeableDetail" xml:space="preserve"><value>Duplicado agrupable</value></data>
+  <data name="ImportItemBrokenPathDetail" xml:space="preserve"><value>Ruta local rota</value></data>
+  <data name="ImportItemNewDetail" xml:space="preserve"><value>Juego nuevo</value></data>
+  <data name="ImportLibraryWindowTitle" xml:space="preserve"><value>Importar o exportar biblioteca</value></data>
+  <data name="ImportLibraryWindowSubtitle" xml:space="preserve"><value>Importa pasivamente tu biblioteca de Playnite o intercambia tu organización en formato JSON de LaunchLess con copia de seguridad automática.</value></data>
+  <data name="ImportStep1Heading" xml:space="preserve"><value>1. Elige un origen</value></data>
+  <data name="ImportPlayniteSafetyNote" xml:space="preserve"><value>LaunchLess lee las bases de datos de Playnite en modo solo lectura y nunca ejecuta scripts, plugins ni binarios de Playnite.</value></data>
+  <data name="ImportDetectPlayniteButton" xml:space="preserve"><value>Detectar carpeta de Playnite automáticamente</value></data>
+  <data name="ImportPlayniteNotDetected" xml:space="preserve"><value>No se encontró ninguna biblioteca de Playnite en %AppData%\Playnite\library.</value></data>
+  <data name="ImportPickPlayniteFolderButton" xml:space="preserve"><value>Elegir carpeta de Playnite…</value></data>
+  <data name="ImportPickPlayniteZipButton" xml:space="preserve"><value>Elegir copia de Playnite (.zip)…</value></data>
+  <data name="ImportPickExchangeJsonButton" xml:space="preserve"><value>Importar JSON de intercambio…</value></data>
+  <data name="ExportExchangeJsonButton" xml:space="preserve"><value>Exportar JSON de intercambio…</value></data>
+  <data name="ExportExchangeJsonSuccess" xml:space="preserve"><value>Se exportaron {0} juego(s) al formato JSON de intercambio de LaunchLess.</value></data>
+  <data name="ImportExternalLibraryButton" xml:space="preserve"><value>Importar Playnite / JSON…</value></data>
+  <data name="ImportFilterAll" xml:space="preserve"><value>Todos</value></data>
+  <data name="ImportFilterNew" xml:space="preserve"><value>Nuevos</value></data>
+  <data name="ImportFilterMatched" xml:space="preserve"><value>Emparejados</value></data>
+  <data name="ImportFilterBroken" xml:space="preserve"><value>Rutas rotas</value></data>
+  <data name="ImportFilterUnmapped" xml:space="preserve"><value>Omitidos / no mapeados</value></data>
+  <data name="ImportColumnTitle" xml:space="preserve"><value>Título</value></data>
+  <data name="ImportColumnStore" xml:space="preserve"><value>Origen</value></data>
+  <data name="ImportColumnStatus" xml:space="preserve"><value>Acción</value></data>
+  <data name="ImportColumnDetails" xml:space="preserve"><value>Detalles</value></data>
+  <data name="ImportFieldStatuses" xml:space="preserve"><value>Estados</value></data>
+  <data name="ImportFieldTags" xml:space="preserve"><value>Etiquetas</value></data>
+  <data name="ImportFieldCollections" xml:space="preserve"><value>Colecciones</value></data>
+  <data name="ImportFieldFavoritesHidden" xml:space="preserve"><value>Favoritos / Ocultos</value></data>
+  <data name="ImportFieldNotes" xml:space="preserve"><value>Notas</value></data>
+  <data name="ImportFieldCovers" xml:space="preserve"><value>Portadas locales</value></data>
+  <data name="ImportPlaytimePolicyLabel" xml:space="preserve"><value>Política de horas de juego (sin doble conteo)</value></data>
+  <data name="ImportPlaytimeOrganizationOnly" xml:space="preserve"><value>Solo organización (recomendado si ya sincronizas tus tiendas)</value></data>
+  <data name="ImportPlaytimeLocalOrEmpty" xml:space="preserve"><value>Importar horas solo para juegos locales/emulados o sin horas</value></data>
+  <data name="ImportPlaytimeOverwriteLocal" xml:space="preserve"><value>Sobrescribir horas locales (nunca pisa horas sincronizadas de tienda)</value></data>
+  <data name="ImportCollisionPolicyLabel" xml:space="preserve"><value>Política de colisión de campos personales</value></data>
+  <data name="ImportCollisionFillEmpty" xml:space="preserve"><value>Solo rellenar vacíos (por defecto)</value></data>
+  <data name="ImportCollisionMergeKeepLocal" xml:space="preserve"><value>Combinar etiquetas/colecciones y conservar valores de LaunchLess</value></data>
+  <data name="ImportCollisionPreferImported" xml:space="preserve"><value>Priorizar datos importados</value></data>
+  <data name="ImportBackButton" xml:space="preserve"><value>Atrás</value></data>
+  <data name="ImportConfirmButton" xml:space="preserve"><value>Crear respaldo de seguridad e importar</value></data>
+  <data name="ImportStep3Heading" xml:space="preserve"><value>3. Resultado de la importación</value></data>
+  <data name="ImportCancelButton" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="ImportUndoButton" xml:space="preserve"><value>Deshacer importación (restaurar copia previa)</value></data>
+  <data name="ImportCloseButton" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="ImportAnalyzingStatus" xml:space="preserve"><value>Analizando biblioteca de origen…</value></data>
+  <data name="ImportPreviewKpiSummary" xml:space="preserve"><value>Nuevos: {0} · Emparejados: {1} · Duplicados agrupables: {2} · Rutas rotas: {3} · Campos omitidos de plugins: {4}</value></data>
+  <data name="ImportPreviewReadyNote" xml:space="preserve"><value>Formato detectado: {0}</value></data>
+  <data name="ImportCancelledStatus" xml:space="preserve"><value>Importación cancelada.</value></data>
+  <data name="ImportCommittingStatus" xml:space="preserve"><value>Creando copia de seguridad y aplicando la importación en una sola transacción…</value></data>
+  <data name="ImportCommitSummary" xml:space="preserve"><value>Importación completada en {3} ms: {0} añadidos · {1} actualizados · {2} registros de horas actualizados.</value></data>
+  <data name="ImportUndoingStatus" xml:space="preserve"><value>Restaurando la copia previa a la importación…</value></data>
+  <data name="ImportUndoSuccess" xml:space="preserve"><value>Importación deshecha. Tu biblioteca volvió al estado exacto previo.</value></data>
+  <data name="LibraryTableViewLabel" xml:space="preserve"><value>Vista de tabla</value></data>
+  <data name="LibraryTableColumnsButton" xml:space="preserve"><value>Columnas</value></data>
+  <data name="LibraryTableResetColumns" xml:space="preserve"><value>Restablecer columnas</value></data>
+  <data name="LibraryTableInstalled" xml:space="preserve"><value>Instalado</value></data>
+  <data name="LibraryTableInAccount" xml:space="preserve"><value>En cuenta</value></data>
+  <data name="LibraryTableColSelect" xml:space="preserve"><value>✓</value></data>
+  <data name="LibraryTableColCover" xml:space="preserve"><value>Portada</value></data>
+  <data name="LibraryTableColTitle" xml:space="preserve"><value>Título</value></data>
+  <data name="LibraryTableColStores" xml:space="preserve"><value>Origen / Tiendas</value></data>
+  <data name="LibraryTableColInstalled" xml:space="preserve"><value>Instalación</value></data>
+  <data name="LibraryTableColStatus" xml:space="preserve"><value>Estado</value></data>
+  <data name="LibraryTableColPlaytime" xml:space="preserve"><value>Tiempo jugado</value></data>
+  <data name="LibraryTableColLastPlayed" xml:space="preserve"><value>Última partida</value></data>
+  <data name="LibraryTableColHltb" xml:space="preserve"><value>HLTB</value></data>
+  <data name="LibraryTableColTags" xml:space="preserve"><value>Etiquetas</value></data>
+  <data name="LibraryTableColCollections" xml:space="preserve"><value>Colecciones</value></data>
+  <data name="LibraryTableColFavorite" xml:space="preserve"><value>Favorito</value></data>
+  <data name="LibraryTableColPlatform" xml:space="preserve"><value>Plataforma</value></data>
+  <data name="LibraryTableColProvenance" xml:space="preserve"><value>Evidencia de copia</value></data>
+  <data name="BulkSelectToggleLabel" xml:space="preserve"><value>Seleccionar</value></data>
+  <data name="BulkSelectToggleTooltip" xml:space="preserve"><value>Seleccionar varios juegos para edición masiva (Ctrl+Clic, Shift+Clic, Ctrl+A)</value></data>
+  <data name="BulkSelectionOneCount" xml:space="preserve"><value>{0} juego seleccionado</value></data>
+  <data name="BulkSelectionCount" xml:space="preserve"><value>{0} juegos seleccionados</value></data>
+  <data name="BulkSelectAllVisible" xml:space="preserve"><value>Seleccionar todos</value></data>
+  <data name="BulkClearSelection" xml:space="preserve"><value>Limpiar (Esc)</value></data>
+  <data name="BulkQuickStatus" xml:space="preserve"><value>Estado</value></data>
+  <data name="BulkQuickTags" xml:space="preserve"><value>Etiquetas</value></data>
+  <data name="BulkQuickCollections" xml:space="preserve"><value>Colecciones</value></data>
+  <data name="BulkQuickFavorite" xml:space="preserve"><value>Favorito</value></data>
+  <data name="BulkQuickVisibility" xml:space="preserve"><value>Visibilidad</value></data>
+  <data name="BulkQuickAddToCollection" xml:space="preserve"><value>Añadir a colección</value></data>
+  <data name="BulkQuickRemoveFromCollection" xml:space="preserve"><value>Quitar de colección</value></data>
+  <data name="BulkOpenFullEditor" xml:space="preserve"><value>Abrir editor en lote…</value></data>
+  <data name="BulkOpenEditorButton" xml:space="preserve"><value>Editar en lote…</value></data>
+  <data name="BulkUndoButton" xml:space="preserve"><value>Deshacer (Ctrl+Z)</value></data>
+  <data name="BulkUndoActionHint" xml:space="preserve"><value>Pulsa para deshacer (Ctrl+Z)</value></data>
+  <data name="BulkToastTitle" xml:space="preserve"><value>{0} juegos actualizados</value></data>
+  <data name="BulkUndoneTitle" xml:space="preserve"><value>Edición en lote deshecha</value></data>
+  <data name="BulkUndoneStatus" xml:space="preserve"><value>Se restauró el estado anterior de {0} juegos.</value></data>
+  <data name="BulkRedoneTitle" xml:space="preserve"><value>Edición en lote reaplicada</value></data>
+  <data name="BulkRedoneStatus" xml:space="preserve"><value>Se reaplicaron los cambios en {0} juegos.</value></data>
+  <data name="BulkContextMenuEditSelected" xml:space="preserve"><value>Editar {0} juegos seleccionados…</value></data>
+  <data name="BulkEditorTitle" xml:space="preserve"><value>Edición masiva de juegos</value></data>
+  <data name="BulkEditorSubtitle" xml:space="preserve"><value>Editando {0} juegos seleccionados</value></data>
+  <data name="BulkEditorHint" xml:space="preserve"><value>Solo se modificarán los campos rellenados. Todos los cambios se guardan en una sola transacción y se pueden deshacer con Ctrl+Z.</value></data>
+  <data name="BulkEditorApplyButton" xml:space="preserve"><value>Aplicar cambios</value></data>
+  <data name="BulkKeepUnchanged" xml:space="preserve"><value>Sin cambios</value></data>
+  <data name="BulkFieldStatus" xml:space="preserve"><value>Estado completado</value></data>
+  <data name="BulkFieldAddTags" xml:space="preserve"><value>Añadir etiquetas (separadas por coma)</value></data>
+  <data name="BulkFieldRemoveTags" xml:space="preserve"><value>Quitar etiquetas (separadas por coma)</value></data>
+  <data name="BulkReplaceTagsCheckbox" xml:space="preserve"><value>Reemplazar las etiquetas actuales por las anteriores</value></data>
+  <data name="BulkFieldAddCollections" xml:space="preserve"><value>Añadir a colecciones (separadas por coma)</value></data>
+  <data name="BulkFieldRemoveCollections" xml:space="preserve"><value>Quitar de colecciones (separadas por coma)</value></data>
+  <data name="BulkFieldFavorite" xml:space="preserve"><value>Favorito</value></data>
+  <data name="BulkFieldVisibility" xml:space="preserve"><value>Visibilidad</value></data>
+  <data name="BulkOpStatus" xml:space="preserve"><value>Estado → {0}</value></data>
+  <data name="BulkOpReplaceTags" xml:space="preserve"><value>reemplazar etiquetas «{0}»</value></data>
+  <data name="BulkOpAddTags" xml:space="preserve"><value>+etiqueta «{0}»</value></data>
+  <data name="BulkOpRemoveTags" xml:space="preserve"><value>-etiqueta «{0}»</value></data>
+  <data name="BulkOpAddCollections" xml:space="preserve"><value>+colección «{0}»</value></data>
+  <data name="BulkOpRemoveCollections" xml:space="preserve"><value>-colección «{0}»</value></data>
+  <data name="BulkOpSetFavorite" xml:space="preserve"><value>Marcar como favorito</value></data>
+  <data name="BulkOpUnsetFavorite" xml:space="preserve"><value>Quitar de favoritos</value></data>
+  <data name="BulkOpSetHidden" xml:space="preserve"><value>Ocultar juegos</value></data>
+  <data name="BulkOpUnsetHidden" xml:space="preserve"><value>Mostrar juegos</value></data>
+  <data name="BulkPreviewNoChanges" xml:space="preserve"><value>Elige al menos un campo para actualizar en {0} juegos.</value></data>
+  <data name="BulkPreviewSummary" xml:space="preserve"><value>Se actualizarán {0} juegos: {1}</value></data>
+  <data name="QuickFilterInstalled" xml:space="preserve"><value>Instalados</value></data>
+  <data name="QuickFilterPlanToPlay" xml:space="preserve"><value>Por jugar</value></data>
+  <data name="QuickFilterInstalledControllerBacklog" xml:space="preserve"><value>Instalado · Con mando · Por jugar</value></data>
+  <data name="QuickFilterShortHltb" xml:space="preserve"><value>Partida corta (≤ 5 h)</value></data>
+  <data name="QuickFilterFavorites" xml:space="preserve"><value>Favoritos</value></data>
+  <data name="QuickFilterSaveViewButton" xml:space="preserve"><value>+ Guardar vista</value></data>
+  <data name="QuickFilterManageButton" xml:space="preserve"><value>Gestionar</value></data>
+  <data name="QuickFilterSavePromptTitle" xml:space="preserve"><value>Guardar vista actual</value></data>
+  <data name="QuickFilterSavePromptMessage" xml:space="preserve"><value>Nombre para este filtro rápido fijado:</value></data>
+  <data name="SavedFilterMatchCount" xml:space="preserve"><value>Coincide con {0} juegos</value></data>
+  <data name="SavedFilterPinnedBadge" xml:space="preserve"><value>Fijado</value></data>
+  <data name="SavedFilterMoveUp" xml:space="preserve"><value>Subir</value></data>
+  <data name="SavedFilterMoveDown" xml:space="preserve"><value>Bajar</value></data>
+  <data name="SavedFilterCompletionLabel" xml:space="preserve"><value>Estado completado</value></data>
+  <data name="SavedFilterAnyValue" xml:space="preserve"><value>Cualquiera</value></data>
+  <data name="SavedFilterTagsLabel" xml:space="preserve"><value>Etiquetas (separadas por coma)</value></data>
+  <data name="SavedFilterTagsMatchAll" xml:space="preserve"><value>Exigir todas las etiquetas indicadas</value></data>
+  <data name="SavedFilterControllerModeLabel" xml:space="preserve"><value>Soporte de mando</value></data>
+  <data name="SavedFilterControllerAny" xml:space="preserve"><value>Cualquiera (no filtrar por mando)</value></data>
+  <data name="SavedFilterControllerCompatible" xml:space="preserve"><value>Compatible con mando (completo o parcial)</value></data>
+  <data name="SavedFilterControllerVerified" xml:space="preserve"><value>Solo soporte completo de mando</value></data>
+  <data name="SavedFilterPlaytimeModeLabel" xml:space="preserve"><value>Tiempo jugado</value></data>
+  <data name="SavedFilterPlaytimeNever" xml:space="preserve"><value>Nunca jugados</value></data>
+  <data name="SavedFilterPlaytimePlayed" xml:space="preserve"><value>Jugados al menos una vez</value></data>
+  <data name="SavedFilterMaxHltbLabel" xml:space="preserve"><value>Duración máxima HLTB (horas, opcional)</value></data>
+  <data name="SavedFilterPinToBar" xml:space="preserve"><value>Fijar en la barra rápida (Escritorio y Console)</value></data>
+  <data name="SavedFilterLivePreview" xml:space="preserve"><value>Vista previa: {0} juegos coincidentes en tu biblioteca</value></data>
+  <data name="ConsoleOpenSavedFiltersButton" xml:space="preserve"><value>Filtros guardados y reglas…</value></data>
+  <data name="SurprisePoolKindInstalled" xml:space="preserve"><value>Instalados</value></data>
+  <data name="SurprisePoolKindNotPlayed" xml:space="preserve"><value>Sin jugar</value></data>
+  <data name="SurprisePoolKindPlanToPlay" xml:space="preserve"><value>Por jugar</value></data>
+  <data name="SurprisePoolKindCurrentFilter" xml:space="preserve"><value>Filtro actual</value></data>
+  <data name="SurprisePoolKindAll" xml:space="preserve"><value>Todos</value></data>
+  <data name="SurpriseDurationAny" xml:space="preserve"><value>Cualquier duración</value></data>
+  <data name="SurpriseDurationShort" xml:space="preserve"><value>Partida corta (≤ 5 h)</value></data>
+  <data name="SurpriseDurationMedium" xml:space="preserve"><value>Media (5–15 h)</value></data>
+  <data name="SurpriseDurationLong" xml:space="preserve"><value>Larga (15–40 h)</value></data>
+  <data name="SurpriseDurationEpic" xml:space="preserve"><value>Épica (&gt; 40 h)</value></data>
+  <data name="SurpriseDurationCustomMax" xml:space="preserve"><value>≤ {0} h</value></data>
+  <data name="SurpriseMetricMain" xml:space="preserve"><value>Historia</value></data>
+  <data name="SurpriseMetricMainExtra" xml:space="preserve"><value>Historia + Extra</value></data>
+  <data name="SurpriseExplainNoCandidates" xml:space="preserve"><value>Sin candidatos para estos criterios</value></data>
+  <data name="SurpriseExplainPoolCount" xml:space="preserve"><value>Elegido entre {0} juegos</value></data>
+  <data name="SurpriseExplainExcludedNoHltb" xml:space="preserve"><value>{0} excluidos sin datos HLTB</value></data>
+  <data name="SurpriseIncludeWithoutHltb" xml:space="preserve"><value>Incluir juegos sin duración HLTB</value></data>
+  <data name="SurprisePickerTitle" xml:space="preserve"><value>Sorpréndeme · Elegir a qué jugar</value></data>
+  <data name="SurprisePickerShortGameButton" xml:space="preserve"><value>Partida corta</value></data>
+  <data name="SurprisePickerPoolLabel" xml:space="preserve"><value>Grupo de juegos</value></data>
+  <data name="SurprisePickerDurationLabel" xml:space="preserve"><value>Duración HLTB</value></data>
+  <data name="SurprisePickerMetricLabel" xml:space="preserve"><value>Métrica</value></data>
+  <data name="SurprisePickerSpinAgain" xml:space="preserve"><value>Volver a tirar</value></data>
+  <data name="SurprisePickerOpenDetails" xml:space="preserve"><value>Abrir ficha</value></data>
+  <data name="SurprisePickerPlay" xml:space="preserve"><value>Jugar</value></data>
+  <data name="SurprisePickerHydrateButton" xml:space="preserve"><value>Completar duraciones HLTB faltantes</value></data>
+  <data name="SurprisePickerHydratingStatus" xml:space="preserve"><value>Consultando HLTB ({0}/{1})…</value></data>
+  <data name="SurprisePickerHydrateDone" xml:space="preserve"><value>Actualización HLTB completada: {0} actualizados · {1} sin coincidencia.</value></data>
+  <data name="SurprisePickerCandidatePreview" xml:space="preserve"><value>{0} candidatos elegibles · {1} excluidos sin datos HLTB</value></data>
+  <data name="OfferHistoricalLowBadge" xml:space="preserve"><value>Mínimo histórico</value></data>
+  <data name="OfferHistoricalLowPrice" xml:space="preserve"><value>Mín. hist. {0}</value></data>
+  <data name="IdleScreenHintOpenDetail" xml:space="preserve"><value>Ver ficha</value></data>
+  <data name="IdleScreenHintPlay" xml:space="preserve"><value>Jugar</value></data>
+  <data name="IdleScreenHintBack" xml:space="preserve"><value>Volver</value></data>
+  <data name="IdleScreenHintSpace" xml:space="preserve"><value>Espacio</value></data>
+  <data name="IdleScreenHintMouseWake" xml:space="preserve"><value>Mueve el ratón o pulsa una tecla para volver</value></data>
+  <data name="IdleScreenLaunchConfirmTitle" xml:space="preserve"><value>¿Abrir juego desde el modo reposo?</value></data>
+  <data name="IdleScreenLaunchConfirmHint" xml:space="preserve"><value>Confirma antes de abrir este juego desde la pantalla de reposo.</value></data>
+  <data name="IdleScreenActionPlayNow" xml:space="preserve"><value>Jugar ahora</value></data>
+  <data name="IdleScreenActionOpenDetail" xml:space="preserve"><value>Abrir ficha</value></data>
+  <data name="IdleScreenActionCancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="IdleScreenStatusInstalled" xml:space="preserve"><value>Instalado</value></data>
+  <data name="IdleScreenStatusNotInstalled" xml:space="preserve"><value>No instalado</value></data>
+  <data name="QuickFilterToggleShowTooltip" xml:space="preserve"><value>Mostrar filtros rápidos</value></data>
+  <data name="QuickFilterToggleHideTooltip" xml:space="preserve"><value>Ocultar filtros rápidos</value></data>
+  <data name="ConsoleQuickViewsSectionTitle" xml:space="preserve"><value>Vistas rápidas</value></data>
+  <data name="PluginsTrustTierDotNet" xml:space="preserve"><value>Plugin local de código .NET (confianza de usuario)</value></data>
+  <data name="PluginsTrustExplainDotNet" xml:space="preserve"><value>Se ejecuta en el proceso anfitrión aislado de LaunchLess con los permisos de tu usuario de Windows. Activa solo plugins de autores de confianza.</value></data>
+  <data name="PluginsTrustTierDeclarative" xml:space="preserve"><value>Paquete declarativo (sin código ejecutable)</value></data>
+  <data name="PluginsTrustExplainDeclarative" xml:space="preserve"><value>Aporta definiciones validadas de temas, fuentes o sistemas sin ejecutar ensamblados .NET.</value></data>
+  <data name="PluginsTrustIntegrityLine" xml:space="preserve"><value>SHA-256 del paquete: {0} · {1} archivos ({2} KB)</value></data>
+  <data name="PluginsCopyHashButton" xml:space="preserve"><value>Copiar hash</value></data>
+  <data name="PluginsPermissionsAddedHeader" xml:space="preserve"><value>PERMISOS NUEVOS O AMPLIADOS</value></data>
+  <data name="PluginsPermissionsExistingHeader" xml:space="preserve"><value>PERMISOS YA CONCEDIDOS</value></data>
+  <data name="PluginsActionRetry" xml:space="preserve"><value>Reintentar</value></data>
+  <data name="PluginsStatusRetried" xml:space="preserve"><value>Reintentando el plugin «{0}»…</value></data>
+  <data name="PluginsSafeModeSuspectsLine" xml:space="preserve"><value>Plugins de código activos durante el último cierre inesperado: {0}</value></data>
+  <data name="PluginsSafeModeDisableAndResume" xml:space="preserve"><value>Desactivar sospechosos y reanudar</value></data>
+  <data name="PluginsSafeModeResumeAll" xml:space="preserve"><value>Reanudar todos</value></data>
+  <data name="PluginsStatusSafeModeExitedDisabled" xml:space="preserve"><value>Modo seguro desactivado. Se desactivaron los plugins sospechosos.</value></data>
+  <data name="PluginsStatusSafeModeExitedAll" xml:space="preserve"><value>Modo seguro desactivado. Se reanudaron los plugins activos.</value></data>
+  <data name="PluginsHostStatusRunning" xml:space="preserve"><value>Proceso auxiliar activo · PID {0}</value></data>
+  <data name="PluginsHostStatusIdle" xml:space="preserve"><value>Proceso auxiliar detenido (se inicia bajo demanda al activar plugins .NET)</value></data>
+  <data name="PluginsHostStatusSafeMode" xml:space="preserve"><value>Proceso auxiliar pausado (modo seguro activo)</value></data>
+  <data name="PluginsHostRecoveredNotifTitle" xml:space="preserve"><value>Proceso de plugins recuperado</value></data>
+  <data name="PluginsHostRecoveredGenericBody" xml:space="preserve"><value>El proceso aislado de plugins se cerró de forma inesperada y se reinició automáticamente.</value></data>
+  <data name="PluginsHostRecoveredInFlightBody" xml:space="preserve"><value>El proceso de plugins falló durante la ejecución de «{0}» y se reinició automáticamente.</value></data>
+  <data name="PluginsHostSafeModeNotifTitle" xml:space="preserve"><value>Modo seguro de plugins activado</value></data>
+  <data name="PluginsHostSafeModeNotifBody" xml:space="preserve"><value>El proceso de plugins falló repetidamente y se pausaron los plugins de código en Ajustes → Plugins.</value></data>
+  <data name="DownloadDlcSectionTitle" xml:space="preserve"><value>Contenido descargable (DLC)</value></data>
+  <data name="DownloadDlcSelectAll" xml:space="preserve"><value>Seleccionar todos</value></data>
+  <data name="DownloadDlcBaseOnly" xml:space="preserve"><value>Solo juego base</value></data>
+  <data name="DownloadDlcBaseOnlySummary" xml:space="preserve"><value>Solo juego base (sin DLCs seleccionados)</value></data>
+  <data name="DownloadDlcAllSelectedSummary" xml:space="preserve"><value>Todos los DLCs seleccionados ({0})</value></data>
+  <data name="DownloadDlcPartialSummary" xml:space="preserve"><value>{0} de {1} DLCs seleccionados</value></data>
+  <data name="DownloadDlcInstalledTag" xml:space="preserve"><value>Instalado</value></data>
+  <data name="DownloadDlcAllOwned" xml:space="preserve"><value>Incluye todos los DLCs</value></data>
+  <data name="DownloadDlcSelectedCount" xml:space="preserve"><value>Incluye {0} DLC(s) seleccionados</value></data>
+  <data name="DownloadSpaceReservedByQueue" xml:space="preserve"><value>Reservado por otras descargas en cola en {0}: {1}</value></data>
+  <data name="LaunchToolsTabTitle" xml:space="preserve"><value>Lanzamiento y herramientas</value></data>
+  <data name="LaunchToolsOverridesHeading" xml:space="preserve"><value>Argumentos extra y variables de entorno aisladas</value></data>
+  <data name="LaunchToolsProtocolNotice" xml:space="preserve"><value>Los argumentos extra y variables de entorno se aplican a lanzamientos directos, emulados y gestionados. Las copias por protocolo de tienda (Steam/Epic/EA/Ubisoft) siguen ejecutando las herramientas acompañantes, pero su cliente controla el entorno del juego.</value></data>
+  <data name="LaunchToolsExtraArgsLabel" xml:space="preserve"><value>Argumentos de inicio adicionales</value></data>
+  <data name="LaunchToolsEnvVarsLabel" xml:space="preserve"><value>Variables de entorno (una línea CLAVE=VALOR por variable)</value></data>
+  <data name="LaunchToolsListHeading" xml:space="preserve"><value>Herramientas acompañantes y hooks pre/post lanzamiento</value></data>
+  <data name="LaunchToolsAddButton" xml:space="preserve"><value>Añadir herramienta…</value></data>
+  <data name="LaunchToolsEmptyList" xml:space="preserve"><value>Todavía no hay herramientas acompañantes configuradas para este juego.</value></data>
+  <data name="LaunchToolsTestButton" xml:space="preserve"><value>Probar</value></data>
+  <data name="LaunchToolsSavedStatus" xml:space="preserve"><value>Herramienta acompañante guardada.</value></data>
+  <data name="LaunchToolsRemovedStatus" xml:space="preserve"><value>Herramienta acompañante eliminada.</value></data>
+  <data name="LaunchToolsLogHeading" xml:space="preserve"><value>Registro de la última sesión</value></data>
+  <data name="LaunchToolsLogEmpty" xml:space="preserve"><value>No hay ejecuciones de herramientas registradas para este juego en la sesión actual.</value></data>
+  <data name="LaunchToolsDialogAddTitle" xml:space="preserve"><value>Añadir herramienta acompañante</value></data>
+  <data name="LaunchToolsDialogEditTitle" xml:space="preserve"><value>Editar herramienta acompañante</value></data>
+  <data name="LaunchToolsNameLabel" xml:space="preserve"><value>Nombre visible</value></data>
+  <data name="LaunchToolsExeLabel" xml:space="preserve"><value>Ejecutable local</value></data>
+  <data name="LaunchToolsArgsLabel" xml:space="preserve"><value>Argumentos (variables: {gameDir}, {exePath}, {gameTitle})</value></data>
+  <data name="LaunchToolsWorkDirLabel" xml:space="preserve"><value>Carpeta de trabajo (opcional)</value></data>
+  <data name="LaunchToolsPhaseLabel" xml:space="preserve"><value>Momento de ejecución</value></data>
+  <data name="LaunchToolsPhasePreLaunch" xml:space="preserve"><value>Antes de abrir el juego</value></data>
+  <data name="LaunchToolsPhaseCompanion" xml:space="preserve"><value>Acompañante (mientras juegas)</value></data>
+  <data name="LaunchToolsPhasePostExit" xml:space="preserve"><value>Al cerrar el juego</value></data>
+  <data name="LaunchToolsFailurePolicyLabel" xml:space="preserve"><value>Si falla o vence el tiempo</value></data>
+  <data name="LaunchToolsPolicyWarn" xml:space="preserve"><value>Avisar y continuar</value></data>
+  <data name="LaunchToolsPolicyAbort" xml:space="preserve"><value>Cancelar el inicio del juego</value></data>
+  <data name="LaunchToolsTimeoutLabel" xml:space="preserve"><value>Tiempo máximo en segundos (1–120)</value></data>
+  <data name="LaunchToolsWaitForExit" xml:space="preserve"><value>Esperar a que termine antes de seguir (Pre / Post)</value></data>
+  <data name="LaunchToolsAutoClose" xml:space="preserve"><value>Cerrar automáticamente al salir del juego</value></data>
+  <data name="LaunchToolsValidationName" xml:space="preserve"><value>Introduce un nombre para la herramienta.</value></data>
+  <data name="LaunchToolsValidationExe" xml:space="preserve"><value>Selecciona una ruta válida de ejecutable local.</value></data>
+  <data name="LaunchToolsValidationTimeout" xml:space="preserve"><value>El tiempo máximo debe estar entre 1 y 120 segundos.</value></data>
+  <data name="LaunchToolsInvalidEnvName" xml:space="preserve"><value>El nombre de la variable de entorno no puede estar vacío ni contener '='.</value></data>
+  <data name="LaunchToolsBlockedEnvName" xml:space="preserve"><value>La variable de entorno «{0}» está bloqueada por seguridad.</value></data>
+  <data name="LaunchToolsInvalidEnvLine" xml:space="preserve"><value>Línea de variable no válida (se esperaba CLAVE=VALOR): {0}</value></data>
+  <data name="LaunchToolsPreLaunchAborted" xml:space="preserve"><value>Inicio cancelado por la herramienta previa «{0}»: {1}</value></data>
+  <data name="LaunchToolsMissingExecutable" xml:space="preserve"><value>No se encuentra el ejecutable en disco.</value></data>
+  <data name="LaunchToolsStartFailed" xml:space="preserve"><value>Windows no pudo iniciar el proceso de la herramienta.</value></data>
+  <data name="LaunchToolsCompanionStarted" xml:space="preserve"><value>Iniciada (PID {0}).</value></data>
+  <data name="LaunchToolsCompanionClosed" xml:space="preserve"><value>Cerrada automáticamente al salir del juego.</value></data>
+  <data name="LaunchToolsStartedDetached" xml:space="preserve"><value>Iniciada en segundo plano.</value></data>
+  <data name="LaunchToolsExitedOk" xml:space="preserve"><value>Completada (código 0).</value></data>
+  <data name="LaunchToolsExitedNonZero" xml:space="preserve"><value>Terminó con código {0}.</value></data>
+  <data name="LaunchToolsTimedOut" xml:space="preserve"><value>Superó el límite de {0} s y se detuvo.</value></data>
+  <data name="LaunchToolsConsoleMenuLabel" xml:space="preserve"><value>Herramientas acompañantes</value></data>
+  <data name="LaunchToolsConsoleEmpty" xml:space="preserve"><value>No hay herramientas configuradas. Añádelas desde Editar en escritorio → Lanzamiento y herramientas.</value></data>
+  <data name="CloudSaveSectionHeading" xml:space="preserve"><value>Sincronización en nube y carpeta local (opcional)</value></data>
+  <data name="CloudSaveSectionExplanation" xml:space="preserve"><value>Sincroniza partidas directamente con la nube de tu propia cuenta de Epic o GOG (mediante legendary/gogdl) o con una carpeta local / USB. LaunchLess no usa servidor propio y siempre crea una copia local de recuperación antes de sobrescribir.</value></data>
+  <data name="CloudSaveProviderLabel" xml:space="preserve"><value>Proveedor de sincronización</value></data>
+  <data name="CloudSaveProviderNone" xml:space="preserve"><value>Desactivada (solo copias locales)</value></data>
+  <data name="CloudSaveProviderLocalFolder" xml:space="preserve"><value>Carpeta local / USB / NAS</value></data>
+  <data name="CloudSaveProviderEpic" xml:space="preserve"><value>Nube de Epic Games (legendary)</value></data>
+  <data name="CloudSaveProviderGog" xml:space="preserve"><value>Nube de GOG (gogdl)</value></data>
+  <data name="CloudSaveTargetFolderLabel" xml:space="preserve"><value>Carpeta destino de sincronización (local / USB / NAS)</value></data>
+  <data name="CloudSaveBrowseFolder" xml:space="preserve"><value>Examinar…</value></data>
+  <data name="CloudSaveRemoteSlotLabel" xml:space="preserve"><value>Nombre del slot remoto (opcional, GOG)</value></data>
+  <data name="CloudSaveAutoBeforeLaunch" xml:space="preserve"><value>Comprobar y sincronizar partidas antes de abrir el juego</value></data>
+  <data name="CloudSaveAutoAfterExit" xml:space="preserve"><value>Subir partidas automáticamente al cerrar el juego</value></data>
+  <data name="CloudSaveSaveConfig" xml:space="preserve"><value>Guardar ajustes</value></data>
+  <data name="CloudSaveCheckStatus" xml:space="preserve"><value>Comprobar estado</value></data>
+  <data name="CloudSaveSyncNow" xml:space="preserve"><value>Sincronizar ahora</value></data>
+  <data name="CloudSaveExportZip" xml:space="preserve"><value>Exportar .zip</value></data>
+  <data name="CloudSaveImportZip" xml:space="preserve"><value>Importar .zip</value></data>
+  <data name="CloudSaveDisabledSummary" xml:space="preserve"><value>La sincronización de partidas está desactivada para este juego.</value></data>
+  <data name="CloudSaveReadyToCheck" xml:space="preserve"><value>Listo para comprobar el estado de sincronización.</value></data>
+  <data name="CloudSaveConfigSaved" xml:space="preserve"><value>Configuración de sincronización guardada.</value></data>
+  <data name="CloudSaveServiceUnavailable" xml:space="preserve"><value>El servicio de sincronización no está disponible en esta ventana.</value></data>
+  <data name="CloudSaveNoLocalFolder" xml:space="preserve"><value>Añade arriba una carpeta local de guardados antes de sincronizar.</value></data>
+  <data name="CloudSaveLocalFolderNotConfigured" xml:space="preserve"><value>Elige primero una carpeta destino de sincronización (local o USB).</value></data>
+  <data name="CloudSaveLocalFolderUnavailable" xml:space="preserve"><value>La carpeta de sincronización no está disponible ahora (¿unidad desconectada?): {0}</value></data>
+  <data name="CloudSaveStateUpToDate" xml:space="preserve"><value>Las partidas están al día.</value></data>
+  <data name="CloudSaveStateUploadNeeded" xml:space="preserve"><value>Hay cambios locales nuevos ({0} archivo(s) distintos). Listo para subir.</value></data>
+  <data name="CloudSaveStateDownloadNeeded" xml:space="preserve"><value>Hay cambios más recientes en la nube/carpeta ({0} archivo(s) distintos). Listo para descargar.</value></data>
+  <data name="CloudSaveStateConflict" xml:space="preserve"><value>Conflicto detectado: cambiaron tanto las partidas locales como las del destino ({0} archivo(s) distintos).</value></data>
+  <data name="CloudSaveStateUnavailable" xml:space="preserve"><value>El destino de sincronización no está disponible en este momento.</value></data>
+  <data name="CloudSaveSyncSkipped" xml:space="preserve"><value>Sincronización omitida; no se modificaron archivos locales ni remotos.</value></data>
+  <data name="CloudSaveLocalMissing" xml:space="preserve"><value>La carpeta local de guardados configurada no existe.</value></data>
+  <data name="CloudSaveLocalEmpty" xml:space="preserve"><value>La carpeta local de guardados no tiene archivos para exportar.</value></data>
+  <data name="CloudSaveRemoteEmpty" xml:space="preserve"><value>La carpeta de sincronización aún no tiene partidas para este juego.</value></data>
+  <data name="CloudSaveUploadedCount" xml:space="preserve"><value>Se subieron {0} archivo(s) de guardado a la carpeta de sincronización.</value></data>
+  <data name="CloudSaveDownloadedCount" xml:space="preserve"><value>Se descargaron {0} archivo(s) tras crear una copia local de recuperación.</value></data>
+  <data name="CloudSaveZipNotFound" xml:space="preserve"><value>No se encontró el paquete de partidas seleccionado.</value></data>
+  <data name="CloudSaveZipInvalidManifest" xml:space="preserve"><value>El archivo .zip seleccionado no es un paquete portátil válido de LaunchLess.</value></data>
+  <data name="CloudSaveZipMissingFile" xml:space="preserve"><value>Falta un archivo esperado en el paquete portátil: {0}</value></data>
+  <data name="CloudSaveZipCorruptFile" xml:space="preserve"><value>Falló la comprobación de integridad (SHA-256) para: {0}</value></data>
+  <data name="CloudSaveZipExportedSummary" xml:space="preserve"><value>Paquete portátil de partidas exportado: {0}</value></data>
+  <data name="CloudSaveZipImportedSummary" xml:space="preserve"><value>Se importaron {0} archivo(s) desde {1} (copia de recuperación creada antes).</value></data>
+  <data name="CloudSaveNoEpicCopy" xml:space="preserve"><value>Este juego no tiene una copia activa de Epic Games vinculada.</value></data>
+  <data name="CloudSaveEpicNotConnected" xml:space="preserve"><value>Vuelve a conectar tu cuenta de Epic Games para sincronizar su nube.</value></data>
+  <data name="CloudSaveNoGogCopy" xml:space="preserve"><value>Este juego no tiene una copia activa de GOG vinculada.</value></data>
+  <data name="CloudSaveGogNotConnected" xml:space="preserve"><value>Conecta primero el acceso de descargas de GOG para sincronizar su nube.</value></data>
+  <data name="CloudSaveOfflineError" xml:space="preserve"><value>No se pudo comprobar la nube (sin conexión o motor no disponible): {0}</value></data>
+  <data name="CloudSaveRemoteUploadNeeded" xml:space="preserve"><value>Las partidas locales tienen cambios listos para subir a la nube.</value></data>
+  <data name="CloudSaveRemoteDownloadNeeded" xml:space="preserve"><value>Hay partidas más recientes en la nube listas para descargar.</value></data>
+  <data name="CloudSaveRemoteConflict" xml:space="preserve"><value>Conflicto detectado entre las partidas locales y la nube de la tienda.</value></data>
+  <data name="CloudSaveGogChooseDirection" xml:space="preserve"><value>Primera sincronización con GOG Cloud: elige si subir las partidas locales o descargar desde la nube.</value></data>
+  <data name="CloudSaveEngineFailed" xml:space="preserve"><value>Falló la sincronización con {0} (código {1}): {2}</value></data>
+  <data name="CloudSaveEngineSyncOk" xml:space="preserve"><value>Sincronización con {0} completada ({1}).</value></data>
+  <data name="CloudSaveConflictTitle" xml:space="preserve"><value>Conflicto de guardados · {0}</value></data>
+  <data name="CloudSaveConflictIntro" xml:space="preserve"><value>Tanto las partidas locales como el destino de sincronización tienen cambios. Elige qué copia conservar. Al usar la copia remota siempre se crea antes una copia local de recuperación.</value></data>
+  <data name="CloudSaveConflictLocalCard" xml:space="preserve"><value>Este PC (Local)</value></data>
+  <data name="CloudSaveConflictRemoteCard" xml:space="preserve"><value>Nube / Carpeta de sincronización</value></data>
+  <data name="CloudSaveConflictChangedFiles" xml:space="preserve"><value>Archivos diferentes:</value></data>
+  <data name="CloudSaveSideModified" xml:space="preserve"><value>Última modificación: {0}</value></data>
+  <data name="CloudSaveSideStats" xml:space="preserve"><value>{0} archivo(s) · {1}</value></data>
+  <data name="CloudSaveConflictKeepLocal" xml:space="preserve"><value>Conservar local y subir</value></data>
+  <data name="CloudSaveConflictUseRemote" xml:space="preserve"><value>Usar nube / carpeta (copia local antes)</value></data>
+  <data name="CloudSaveConflictSkip" xml:space="preserve"><value>Omitir por ahora</value></data>
+  <data name="EmulationWizardButton" xml:space="preserve"><value>Asistente guiado</value></data>
+  <data name="EmulationWizardTitle" xml:space="preserve"><value>Configuración guiada de emulación</value></data>
+  <data name="EmulationWizardBack" xml:space="preserve"><value>Atrás</value></data>
+  <data name="EmulationWizardNext" xml:space="preserve"><value>Siguiente</value></data>
+  <data name="EmulationWizardScanAndReview" xml:space="preserve"><value>Analizar y previsualizar</value></data>
+  <data name="EmulationWizardImportNow" xml:space="preserve"><value>Importar ROMs</value></data>
+  <data name="EmulationWizardLoading" xml:space="preserve"><value>Cargando emuladores y carpetas configuradas…</value></data>
+  <data name="EmulationWizardStep1Title" xml:space="preserve"><value>Paso 1 de 3 · Emuladores y verificación</value></data>
+  <data name="EmulationWizardStep1Subtitle" xml:space="preserve"><value>Detecta emuladores locales instalados o añade un ejecutable manualmente. LaunchLess valida ejecutables, cores de RetroArch y argumentos sin abrir ningún proceso.</value></data>
+  <data name="EmulationWizardStep2Title" xml:space="preserve"><value>Paso 2 de 3 · Carpetas de ROMs</value></data>
+  <data name="EmulationWizardStep2Subtitle" xml:space="preserve"><value>Selecciona las carpetas locales de tus ROMs por sistema. Tus archivos permanecen en su sitio y nunca se mueven ni duplican.</value></data>
+  <data name="EmulationWizardStep3Title" xml:space="preserve"><value>Paso 3 de 3 · Vista previa e importación</value></data>
+  <data name="EmulationWizardStep3Subtitle" xml:space="preserve"><value>Revisa archivos nuevos, movidos, duplicados, sin cambios y omitidos antes de actualizar la biblioteca. Se conservan las vinculaciones manuales de RetroAchievements.</value></data>
+  <data name="EmulationWizardAutoDetect" xml:space="preserve"><value>Detectar emuladores locales</value></data>
+  <data name="EmulationWizardAddEmulatorExe" xml:space="preserve"><value>Añadir ejecutable de emulador…</value></data>
+  <data name="EmulationWizardNoEmulatorsYet" xml:space="preserve"><value>Todavía no hay emuladores locales configurados. Usa la detección automática o selecciona un ejecutable.</value></data>
+  <data name="EmulationWizardDryRunLabel" xml:space="preserve"><value>Vista previa de lanzamiento: {0}</value></data>
+  <data name="EmulationWizardAddRomFolder" xml:space="preserve"><value>Añadir carpeta de ROMs…</value></data>
+  <data name="EmulationWizardPickFolderFor" xml:space="preserve"><value>Elegir carpeta de ROMs para {0}</value></data>
+  <data name="EmulationWizardNoFoldersYet" xml:space="preserve"><value>Aún no hay carpetas de ROMs configuradas. Elige una consola arriba y selecciona su carpeta local.</value></data>
+  <data name="EmulationWizardMissingEmulator" xml:space="preserve"><value>Sin emulador asignado</value></data>
+  <data name="EmulationWizardNothingToImport" xml:space="preserve"><value>No hay carpetas analizables con un emulador asignado.</value></data>
+  <data name="EmulationWizardPreviewCounts" xml:space="preserve"><value>Nuevas: {0} · Movidas: {1} · Duplicadas: {2} · Sin cambios: {3} · Omitidas: {4}</value></data>
+  <data name="EmulationWizardSkippedHeader" xml:space="preserve"><value>Archivos omitidos ({0}) — pulsa para ver los motivos</value></data>
+  <data name="EmulationWizardDetecting" xml:space="preserve"><value>Detectando emuladores instalados…</value></data>
+  <data name="EmulationWizardDetectedCount" xml:space="preserve"><value>Se detectaron {0} perfil(es) de emulador local.</value></data>
+  <data name="EmulationWizardImporting" xml:space="preserve"><value>Importando ROMs de forma incremental…</value></data>
+  <data name="EmulationWizardFinishedSummary" xml:space="preserve"><value>Importación guiada completada: {0} añadidas · {1} actualizadas · {2} reubicadas · {3} sin cambios.</value></data>
+  <data name="EmulationValidationReady" xml:space="preserve"><value>Verificado</value></data>
+  <data name="EmulationValidationNeedsFix" xml:space="preserve"><value>Requiere revisión</value></data>
+  <data name="EmulationValidationMissingExe" xml:space="preserve"><value>No se encuentra el ejecutable del emulador: {0}</value></data>
+  <data name="EmulationValidationMissingCore" xml:space="preserve"><value>No se encuentra el core de RetroArch: {0}</value></data>
+  <data name="EmulationValidationNoCore" xml:space="preserve"><value>RetroArch todavía no tiene un core asignado (-L core.dll).</value></data>
+  <data name="EmulationValidationMissingRomPlaceholder" xml:space="preserve"><value>Los argumentos no contienen {rom}; la ruta de la ROM se añadirá al final.</value></data>
+  <data name="EmulationSkippedUnsupportedExt" xml:space="preserve"><value>La extensión {0} no está habilitada para {1}.</value></data>
+  <data name="EmulationSkippedSuppressedTrack" xml:space="preserve"><value>Referenciado por un descriptor .cue/.gdi/.ccd/.m3u (evita pistas duplicadas).</value></data>
+  <data name="EmulationSkippedEmptyFile" xml:space="preserve"><value>Archivo vacío (0 bytes).</value></data>
+  <data name="EmulationFolderChangesDetected" xml:space="preserve"><value>Cambios detectados · Reescanea para actualizar</value></data>
+  <data name="EmulationIncrementalUpToDate" xml:space="preserve"><value>Las {0} ROM(s) ya están al día (sin escrituras redundantes).</value></data>
+  <data name="DesktopPluginEmulatorGuideHeader" xml:space="preserve"><value>Guía de configuración: {0}</value></data>
+  <data name="DesktopPluginEmulatorDocs" xml:space="preserve"><value>Guía / Docs</value></data>
+  <data name="DesktopPluginEmulatorCompatibility" xml:space="preserve"><value>Compatibilidad</value></data>
+  <data name="DesktopPluginRomSourceFilter" xml:space="preserve"><value>Fuente de ROMs</value></data>
 </root>

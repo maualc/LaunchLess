@@ -9,7 +9,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public sealed class OffersCacheStore(string databasePath)
 {
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
     private readonly string _databasePath = Path.GetFullPath(databasePath);
@@ -31,6 +31,11 @@ public sealed class OffersCacheStore(string databasePath)
             Directory.CreateDirectory(Path.GetDirectoryName(_databasePath)!);
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using (var wal = connection.CreateCommand())
+            {
+                wal.CommandText = "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY;";
+                await wal.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
             var version = await GetVersionAsync(connection, cancellationToken).ConfigureAwait(false);
             if (version > CurrentSchemaVersion) throw new InvalidOperationException("La caché de ofertas necesita una versión más reciente de LaunchLess.");
             if (version == 0)
@@ -107,6 +112,35 @@ public sealed class OffersCacheStore(string databasePath)
                     PRAGMA user_version=3;
                     """;
                 await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                version = 3;
+            }
+
+            if (version == 3)
+            {
+                await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                await using var checkCol = connection.CreateCommand();
+                checkCol.Transaction = (SqliteTransaction)transaction;
+                checkCol.CommandText = "SELECT COUNT(*) FROM pragma_table_info('OfferPriceObservations') WHERE name='HistoricalLowMinor';";
+                var hasHistoricalLow = Convert.ToInt64(await checkCol.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) > 0;
+                if (!hasHistoricalLow)
+                {
+                    await using var alter = connection.CreateCommand();
+                    alter.Transaction = (SqliteTransaction)transaction;
+                    alter.CommandText = """
+                        ALTER TABLE OfferPriceObservations ADD COLUMN HistoricalLowMinor INTEGER NULL;
+                        ALTER TABLE OfferPriceObservations ADD COLUMN HistoricalLowCurrency TEXT NULL;
+                        ALTER TABLE OfferPriceObservations ADD COLUMN HistoricalLowFractionDigits INTEGER NULL;
+                        ALTER TABLE OfferPriceObservations ADD COLUMN HistoricalLowStore TEXT NULL;
+                        ALTER TABLE OfferPriceObservations ADD COLUMN HistoricalLowCountry TEXT NULL;
+                        ALTER TABLE OfferPriceObservations ADD COLUMN HistoricalLowObservedAtUtc TEXT NULL;
+                        """;
+                    await alter.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+                await using var bump = connection.CreateCommand();
+                bump.Transaction = (SqliteTransaction)transaction;
+                bump.CommandText = "PRAGMA user_version=4;";
+                await bump.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
         }
@@ -409,6 +443,11 @@ public sealed class OffersCacheStore(string databasePath)
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using (var pragma = connection.CreateCommand())
+            {
+                pragma.CommandText = "PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY;";
+                await pragma.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
             var version = await GetVersionAsync(connection, cancellationToken).ConfigureAwait(false);
             if (version != CurrentSchemaVersion) throw new InvalidOperationException("La caché de ofertas no está inicializada.");
             return connection;

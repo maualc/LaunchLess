@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>LaunchLess.PluginSdk</AssemblyName>
+    <RootNamespace>LaunchLess.PluginSdk</RootNamespace>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Authors>LaunchLess</Authors>
+    <Description>Public contracts and DTOs for LaunchLess plugins.</Description>
+  </PropertyGroup>
+
+</Project>

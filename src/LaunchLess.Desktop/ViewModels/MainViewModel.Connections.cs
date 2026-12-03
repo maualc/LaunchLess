@@ -69,6 +69,8 @@ public sealed partial class MainViewModel
 
     public async Task RefreshConnectionCardsAsync(CancellationToken ct = default)
     {
+        var copyCounts = await _store.GetProviderCopyHealthCountsAsync(ct);
+        var syncAttempts = await _store.GetLatestProviderSyncAttemptsAsync(ct);
         var steamLibrary = await _store.GetAccountLibrarySummaryAsync("Steam", ct);
         var epicLibrary = await _store.GetAccountLibrarySummaryAsync("Epic", ct);
         var gogLibrary = await _store.GetAccountLibrarySummaryAsync("GOG", ct);
@@ -79,22 +81,39 @@ public sealed partial class MainViewModel
             var profileAccount = await _store.GetDownloadEngineProfileAccountIdAsync("Nile", ct);
             _amazonLibrarySessionVerified = !string.IsNullOrWhiteSpace(active) && string.Equals(active, profileAccount, StringComparison.Ordinal);
         }
+
+        void UpdateCard(string provider, bool connected, bool needsReconnect, AccountLibrarySummary library)
+        {
+            var card = ConnectionCards.FirstOrDefault(item => item.Provider == provider);
+            if (card is null) return;
+            var counts = copyCounts.TryGetValue(provider, out var foundCounts)
+                ? foundCounts
+                : new Services.Storefronts.ProviderCopyCounts(0, library.ImportedGameCount, 0);
+            syncAttempts.TryGetValue(provider, out var attempt);
+            var health = Services.Storefronts.ConnectionHealthSnapshotBuilder.Build(
+                provider,
+                card.HasAccountLibraryCapability,
+                connected,
+                needsReconnect,
+                card.IsBusy,
+                library,
+                counts,
+                attempt);
+            card.Update(connected, needsReconnect, library, health);
+        }
+
         var steamConnected = IsSteamLibraryConnected && !SteamNeedsReconnect;
         var epicConnected = IsEpicConnected && !EpicNeedsReconnect;
-        ConnectionCards.First(card => card.Provider == "Steam")
-            .Update(steamConnected, SteamNeedsReconnect || !steamConnected && steamLibrary.IsActive, steamLibrary);
-        ConnectionCards.First(card => card.Provider == "Epic")
-            .Update(epicConnected, EpicNeedsReconnect || !epicConnected && epicLibrary.IsActive, epicLibrary);
-        ConnectionCards.First(card => card.Provider == "GOG")
-            .Update(_gogLibrarySessionVerified, _gogLibraryNeedsReconnect, gogLibrary);
-        ConnectionCards.First(card => card.Provider == "Amazon")
-            .Update(_amazonLibrarySessionVerified, _amazonNeedsReconnect || !_amazonLibrarySessionVerified && amazonLibrary.IsActive, amazonLibrary);
+        UpdateCard("Steam", steamConnected, SteamNeedsReconnect || !steamConnected && steamLibrary.IsActive, steamLibrary);
+        UpdateCard("Epic", epicConnected, EpicNeedsReconnect || !epicConnected && epicLibrary.IsActive, epicLibrary);
+        UpdateCard("GOG", _gogLibrarySessionVerified, _gogLibraryNeedsReconnect, gogLibrary);
+        UpdateCard("Amazon", _amazonLibrarySessionVerified, _amazonNeedsReconnect || !_amazonLibrarySessionVerified && amazonLibrary.IsActive, amazonLibrary);
         foreach (var provider in WebSessionLibraryProviders)
         {
             var library = await _store.GetAccountLibrarySummaryAsync(provider, ct);
             var verified = _webLibraryVerified.GetValueOrDefault(provider);
             var reconnect = _webLibraryNeedsReconnect.GetValueOrDefault(provider);
-            ConnectionCards.First(card => card.Provider == provider).Update(verified, reconnect, library);
+            UpdateCard(provider, verified, reconnect, library);
         }
         UpdateConnectionFriendCounts();
     }

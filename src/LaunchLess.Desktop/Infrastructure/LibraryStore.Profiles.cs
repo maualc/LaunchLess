@@ -178,6 +178,7 @@ public sealed partial class LibraryStore
             throw new InvalidOperationException("El perfil seleccionado ya no existe.");
         await SetGlobalPreferenceAsync(connection, (SqliteTransaction)transaction, ActiveLocalProfilePreference, profileId, ct);
         await transaction.CommitAsync(ct);
+        MarkLibraryChanged();
     }
 
     public async Task<LocalProfileInfo> DeleteLocalProfileAsync(string profileId, CancellationToken ct = default)

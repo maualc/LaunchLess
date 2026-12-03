@@ -126,6 +126,7 @@ public sealed class LibraryBackupService(LibraryStore store)
                 InstallRestoredProfileAvatars(stagingRoot, restoredAvatarPaths, avatarCheckpoints);
                 await new LibraryStore(store.DatabasePath).InitializeAsync(ct);
                 await ValidateDatabaseAsync(store.DatabasePath, ct);
+                store.MarkLibraryChanged();
                 var rollback = store.DatabasePath + ".before-restore";
                 if (File.Exists(rollback)) File.Delete(rollback);
                 if (owner is null) RemoveUnreferencedProfileAvatars(previousAvatarPaths, restoredAvatarPaths);
@@ -169,6 +170,7 @@ public sealed class LibraryBackupService(LibraryStore store)
                 await MergeDatabaseAsync(store.DatabasePath, incomingDatabase, validated.Manifest.SchemaVersion < 24, ct, singleProfile: owner is not null);
                 if (owner is not null) await ProfileDirectory.BindDatabaseAsync(store.DatabasePath, owner, adoptExistingProfile: false, ct);
                 await ValidateDatabaseAsync(store.DatabasePath, ct);
+                store.MarkLibraryChanged();
             }
             catch
             {
@@ -247,7 +249,11 @@ public sealed class LibraryBackupService(LibraryStore store)
                 UPDATE PlaySessions SET State='Interrupted',EndedAtUtc=COALESCE(EndedAtUtc,$now) WHERE State='Running';
                 UPDATE ProviderAccounts SET IsActive=0;
                 DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs;
-                DELETE FROM GameSaveTargets; DELETE FROM GameSaveSettings;
+                DELETE FROM GameSaveTargets; DELETE FROM GameSaveSettings; DELETE FROM GameCloudSaveConfigs; DELETE FROM GameCloudSaveHistory;
+                UPDATE PluginStates SET IsEnabled=0,HealthState='Disabled',GrantedPermissionsJson='{}',ConsecutiveFailures=0,LastError=NULL;
+                DELETE FROM PluginSettings WHERE lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE '%password%';
+                UPDATE GameLaunchTools SET IsEnabled=0;
+                DELETE FROM GameLaunchOverrides;
                 DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language');
                 UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END;
                 DELETE FROM GameMetadataMedia WHERE IsManual=0;
@@ -668,7 +674,7 @@ public sealed class LibraryBackupService(LibraryStore store)
     {
         await using var connection = await OpenDatabaseAsync(database, ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs; DELETE FROM GameSaveTargets; DELETE FROM GameSaveSettings; UPDATE ProviderAccounts SET IsActive=0,ConnectionRevision=ConnectionRevision+1; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
+        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs; DELETE FROM GameSaveTargets; DELETE FROM GameSaveSettings; DELETE FROM GameCloudSaveConfigs; DELETE FROM GameCloudSaveHistory; UPDATE ProviderAccounts SET IsActive=0,ConnectionRevision=ConnectionRevision+1; UPDATE PluginStates SET IsEnabled=0,HealthState='Disabled',GrantedPermissionsJson='{}',ConsecutiveFailures=0,LastError=NULL; DELETE FROM PluginSettings WHERE lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE '%password%'; UPDATE GameLaunchTools SET IsEnabled=0; DELETE FROM GameLaunchOverrides; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
         await command.ExecuteNonQueryAsync(ct);
     }
 
@@ -677,6 +683,7 @@ public sealed class LibraryBackupService(LibraryStore store)
         if (!File.Exists(source)) return;
         var roots = new List<(string Id, string StableGameId, string Path, string Created)>();
         var settings = new List<(string StableGameId, long Automatic, long Retention)>();
+        var cloudConfigs = new List<(string StableGameId, string Provider, string Slot, string LocalOverride, string TargetRoot, long Before, long After, string? LastSynced, long? LastRemoteTs, string? LastBaseHash, string LastSyncState, string LastSyncSummary)>();
         await using (var current = await OpenDatabaseAsync(source, ct))
         {
             await using (var read = current.CreateCommand())
@@ -685,10 +692,33 @@ public sealed class LibraryBackupService(LibraryStore store)
                 await using var reader = await read.ExecuteReaderAsync(ct);
                 while (await reader.ReadAsync(ct)) roots.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3)));
             }
-            await using var readSettings = current.CreateCommand();
-            readSettings.CommandText = "SELECT g.StableId,s.AutoBackup,s.RetentionCount FROM GameSaveSettings s JOIN Games g ON g.Id=s.GameId WHERE g.StableId IS NOT NULL;";
-            await using var settingsReader = await readSettings.ExecuteReaderAsync(ct);
-            while (await settingsReader.ReadAsync(ct)) settings.Add((settingsReader.GetString(0), settingsReader.GetInt64(1), settingsReader.GetInt64(2)));
+            await using (var readSettings = current.CreateCommand())
+            {
+                readSettings.CommandText = "SELECT g.StableId,s.AutoBackup,s.RetentionCount FROM GameSaveSettings s JOIN Games g ON g.Id=s.GameId WHERE g.StableId IS NOT NULL;";
+                await using var settingsReader = await readSettings.ExecuteReaderAsync(ct);
+                while (await settingsReader.ReadAsync(ct)) settings.Add((settingsReader.GetString(0), settingsReader.GetInt64(1), settingsReader.GetInt64(2)));
+            }
+            await using var readCloud = current.CreateCommand();
+            readCloud.CommandText = "SELECT g.StableId,c.Provider,c.RemoteSlotName,c.LocalPathOverride,c.TargetFolderRoot,c.AutoSyncBeforeLaunch,c.AutoSyncAfterExit,c.LastSyncedAtUtc,c.LastRemoteTimestampUnix,c.LastBaseManifestHash,c.LastSyncState,c.LastSyncSummary FROM GameCloudSaveConfigs c JOIN Games g ON g.Id=c.GameId WHERE g.StableId IS NOT NULL;";
+            try
+            {
+                await using var cloudReader = await readCloud.ExecuteReaderAsync(ct);
+                while (await cloudReader.ReadAsync(ct))
+                    cloudConfigs.Add((
+                        cloudReader.GetString(0),
+                        cloudReader.GetString(1),
+                        cloudReader.GetString(2),
+                        cloudReader.GetString(3),
+                        cloudReader.GetString(4),
+                        cloudReader.GetInt64(5),
+                        cloudReader.GetInt64(6),
+                        cloudReader.IsDBNull(7) ? null : cloudReader.GetString(7),
+                        cloudReader.IsDBNull(8) ? null : cloudReader.GetInt64(8),
+                        cloudReader.IsDBNull(9) ? null : cloudReader.GetString(9),
+                        cloudReader.IsDBNull(10) ? "Idle" : cloudReader.GetString(10),
+                        cloudReader.IsDBNull(11) ? "" : cloudReader.GetString(11)));
+            }
+            catch (SqliteException) { }
         }
         await using var restored = await OpenDatabaseAsync(target, ct);
         await using var transaction = (SqliteTransaction)await restored.BeginTransactionAsync(ct);
@@ -715,6 +745,28 @@ public sealed class LibraryBackupService(LibraryStore store)
             insert.Parameters.AddWithValue("$auto", setting.Automatic);
             insert.Parameters.AddWithValue("$retention", setting.Retention);
             insert.Parameters.AddWithValue("$stable", setting.StableGameId);
+            await insert.ExecuteNonQueryAsync(ct);
+        }
+        foreach (var cloud in cloudConfigs)
+        {
+            await using var insert = restored.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = """
+                INSERT OR IGNORE INTO GameCloudSaveConfigs(GameId,Provider,RemoteSlotName,LocalPathOverride,TargetFolderRoot,AutoSyncBeforeLaunch,AutoSyncAfterExit,LastSyncedAtUtc,LastRemoteTimestampUnix,LastBaseManifestHash,LastSyncState,LastSyncSummary)
+                SELECT g.Id,$provider,$slot,$local,$target,$before,$after,$lastSynced,$lastRemoteTs,$lastBaseHash,$lastSyncState,$lastSyncSummary FROM Games g WHERE g.StableId=$stable;
+                """;
+            insert.Parameters.AddWithValue("$provider", cloud.Provider);
+            insert.Parameters.AddWithValue("$slot", cloud.Slot);
+            insert.Parameters.AddWithValue("$local", cloud.LocalOverride);
+            insert.Parameters.AddWithValue("$target", cloud.TargetRoot);
+            insert.Parameters.AddWithValue("$before", cloud.Before);
+            insert.Parameters.AddWithValue("$after", cloud.After);
+            insert.Parameters.AddWithValue("$lastSynced", (object?)cloud.LastSynced ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$lastRemoteTs", (object?)cloud.LastRemoteTs ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$lastBaseHash", (object?)cloud.LastBaseHash ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$lastSyncState", cloud.LastSyncState);
+            insert.Parameters.AddWithValue("$lastSyncSummary", cloud.LastSyncSummary);
+            insert.Parameters.AddWithValue("$stable", cloud.StableGameId);
             await insert.ExecuteNonQueryAsync(ct);
         }
         await transaction.CommitAsync(ct);
@@ -1110,38 +1162,70 @@ public sealed class LibraryBackupService(LibraryStore store)
             await syncNamesAndAvatars.ExecuteNonQueryAsync(ct);
         }
 
-        var states = new List<(string ProfileId, long GameId, string Tags, bool Favorite, bool Hidden)>();
+        var states = new List<(string ProfileId, long GameId, string Tags, bool Favorite, bool Hidden, string CompletionStatus, string Notes, string? NotesUpdatedAtUtc)>();
         await using (var readStates = connection.CreateCommand())
         {
             readStates.Transaction = tx;
-            readStates.CommandText = "SELECT map.LocalId,gameMap.LocalId,state.Tags,state.IsFavorite,state.IsHidden FROM incoming.ProfileGameState state JOIN temp.ProfileMergeMap map ON map.IncomingId=state.ProfileId JOIN temp.ProfileGameMap gameMap ON gameMap.IncomingId=state.GameId;";
+            readStates.CommandText = "SELECT map.LocalId,gameMap.LocalId,state.Tags,state.IsFavorite,state.IsHidden,COALESCE(state.CompletionStatus,'None'),COALESCE(state.Notes,''),state.NotesUpdatedAtUtc FROM incoming.ProfileGameState state JOIN temp.ProfileMergeMap map ON map.IncomingId=state.ProfileId JOIN temp.ProfileGameMap gameMap ON gameMap.IncomingId=state.GameId;";
             await using var reader = await readStates.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct)) states.Add((reader.GetString(0), reader.GetInt64(1), reader.GetString(2), reader.GetInt64(3) != 0, reader.GetInt64(4) != 0));
+            while (await reader.ReadAsync(ct))
+                states.Add((reader.GetString(0), reader.GetInt64(1), reader.GetString(2), reader.GetInt64(3) != 0, reader.GetInt64(4) != 0,
+                    reader.GetString(5), reader.GetString(6), reader.IsDBNull(7) ? null : reader.GetString(7)));
         }
         foreach (var incoming in states)
         {
             string localTags = string.Empty;
             var localFavorite = false;
             var localHidden = false;
+            var localCompletionStatus = GameCompletionStatus.None;
+            var localNotes = string.Empty;
+            string? localNotesUpdatedAt = null;
             await using (var readLocal = connection.CreateCommand())
             {
                 readLocal.Transaction = tx;
-                readLocal.CommandText = "SELECT Tags,IsFavorite,IsHidden FROM main.ProfileGameState WHERE ProfileId=$profile AND GameId=$game;";
+                readLocal.CommandText = "SELECT Tags,IsFavorite,IsHidden,COALESCE(CompletionStatus,'None'),COALESCE(Notes,''),NotesUpdatedAtUtc FROM main.ProfileGameState WHERE ProfileId=$profile AND GameId=$game;";
                 readLocal.Parameters.AddWithValue("$profile", incoming.ProfileId); readLocal.Parameters.AddWithValue("$game", incoming.GameId);
                 await using var reader = await readLocal.ExecuteReaderAsync(ct);
                 if (await reader.ReadAsync(ct))
                 {
                     localTags = reader.GetString(0); localFavorite = reader.GetInt64(1) != 0; localHidden = reader.GetInt64(2) != 0;
+                    localCompletionStatus = reader.GetString(3); localNotes = reader.GetString(4);
+                    localNotesUpdatedAt = reader.IsDBNull(5) ? null : reader.GetString(5);
                 }
             }
             var tags = string.Join(", ", SplitTags(localTags).Concat(SplitTags(incoming.Tags)).Distinct(StringComparer.OrdinalIgnoreCase));
+            var completionStatus = LibraryStore.MergeCompletionStatuses(localCompletionStatus, incoming.CompletionStatus);
+            var (notes, notesUpdatedAt) = LibraryStore.MergeNotesContent(localNotes, localNotesUpdatedAt, incoming.Notes, incoming.NotesUpdatedAtUtc);
             await using var save = connection.CreateCommand();
             save.Transaction = tx;
-            save.CommandText = "INSERT INTO main.ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden) VALUES($profile,$game,$tags,$favorite,$hidden) ON CONFLICT(ProfileId,GameId) DO UPDATE SET Tags=excluded.Tags,IsFavorite=excluded.IsFavorite,IsHidden=excluded.IsHidden;";
+            save.CommandText = "INSERT INTO main.ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden,CompletionStatus,Notes,NotesUpdatedAtUtc) VALUES($profile,$game,$tags,$favorite,$hidden,$completion,$notes,$notesUpdated) ON CONFLICT(ProfileId,GameId) DO UPDATE SET Tags=excluded.Tags,IsFavorite=excluded.IsFavorite,IsHidden=excluded.IsHidden,CompletionStatus=excluded.CompletionStatus,Notes=excluded.Notes,NotesUpdatedAtUtc=excluded.NotesUpdatedAtUtc;";
             save.Parameters.AddWithValue("$profile", incoming.ProfileId); save.Parameters.AddWithValue("$game", incoming.GameId);
             save.Parameters.AddWithValue("$tags", tags); save.Parameters.AddWithValue("$favorite", localFavorite || incoming.Favorite ? 1 : 0);
             save.Parameters.AddWithValue("$hidden", localHidden && incoming.Hidden ? 1 : 0);
+            save.Parameters.AddWithValue("$completion", completionStatus);
+            save.Parameters.AddWithValue("$notes", notes);
+            save.Parameters.AddWithValue("$notesUpdated", (object?)notesUpdatedAt ?? DBNull.Value);
             await save.ExecuteNonQueryAsync(ct);
+        }
+        await using (var hltb = connection.CreateCommand())
+        {
+            hltb.Transaction = tx;
+            hltb.CommandText = """
+                INSERT INTO main.GameHowLongToBeat(GameId,HltbGameId,MatchedTitle,MainStoryMinutes,MainExtraMinutes,CompletionistMinutes,ObservedAtUtc)
+                SELECT gameMap.LocalId,h.HltbGameId,h.MatchedTitle,h.MainStoryMinutes,h.MainExtraMinutes,h.CompletionistMinutes,h.ObservedAtUtc
+                FROM incoming.GameHowLongToBeat h
+                JOIN temp.ProfileGameMap gameMap ON gameMap.IncomingId=h.GameId
+                WHERE 1=1
+                ON CONFLICT(GameId) DO UPDATE SET
+                    HltbGameId=excluded.HltbGameId,
+                    MatchedTitle=excluded.MatchedTitle,
+                    MainStoryMinutes=excluded.MainStoryMinutes,
+                    MainExtraMinutes=excluded.MainExtraMinutes,
+                    CompletionistMinutes=excluded.CompletionistMinutes,
+                    ObservedAtUtc=excluded.ObservedAtUtc
+                WHERE excluded.ObservedAtUtc > GameHowLongToBeat.ObservedAtUtc;
+                """;
+            await hltb.ExecuteNonQueryAsync(ct);
         }
         await using (var collections = connection.CreateCommand())
         {
@@ -1419,7 +1503,14 @@ public sealed class LibraryBackupService(LibraryStore store)
     }
     private static async Task SnapshotDatabaseAsync(string sourcePath, string destinationPath, CancellationToken ct)
     {
-        await using var source = await OpenDatabaseAsync(sourcePath, ct); await using var destination = await OpenDatabaseAsync(destinationPath, ct, create: true); source.BackupDatabase(destination);
+        await using var source = await OpenDatabaseAsync(sourcePath, ct);
+        await using (var checkpoint = source.CreateCommand())
+        {
+            checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            await checkpoint.ExecuteNonQueryAsync(ct);
+        }
+        await using var destination = await OpenDatabaseAsync(destinationPath, ct, create: true);
+        source.BackupDatabase(destination);
     }
     private static async Task ValidateDatabaseAsync(string path, CancellationToken ct)
     {

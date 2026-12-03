@@ -14,6 +14,7 @@ internal static partial class Program
 {
     private static async Task RunMediaChecksAsync()
     {
+        await CheckXboxStoreMediaAsync();
         var steamContext = new MediaQueryContext("library-test", 1, 5, "Steam", "570", 0);
         var noScreenshots = SteamStoreScreenshotProvider.ParseCandidates(
             System.Text.Encoding.UTF8.GetBytes("{\"570\":{\"success\":true,\"data\":{\"screenshots\":[],\"artworks\":[{\"id\":99}]}}}"), steamContext);
@@ -88,6 +89,26 @@ internal static partial class Program
         await policy.SetCategoryAsync(MediaContentCategory.Images, MediaContentPolicy.Disabled);
         Check((await policy.ReloadAsync()).Images == MediaContentPolicy.Disabled,
             "Después de la migración se respeta la opción elegida por el usuario");
+        await using (var independentJobs = new MediaWorkQueue(policy))
+        {
+            var streaming = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var finishStreaming = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stream = await independentJobs.EnqueueAsync("Store trailer", GameMediaKind.Trailer,
+                MediaNetworkOperation.Streaming, MediaRequestTrigger.Selection, MediaWorkClass.HeavyMedia, async (_, token) =>
+                {
+                    streaming.TrySetResult();
+                    await finishStreaming.Task.WaitAsync(token);
+                    return true;
+                });
+            await streaming.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var thumbnailJob = await independentJobs.EnqueueAsync("Gallery thumbnail", GameMediaKind.PromotionalScreenshot,
+                MediaNetworkOperation.LocalProcessing, MediaRequestTrigger.Selection, MediaWorkClass.HeavyMedia,
+                (_, _) => Task.FromResult(true));
+            Check(await thumbnailJob.Completion.WaitAsync(TimeSpan.FromSeconds(5)) && !stream.Completion.IsCompleted,
+                "Trailer playback leaves gallery thumbnail processing available");
+            finishStreaming.TrySetResult();
+            await stream.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        }
         var original = Path.Combine(library.Root, "personal.png");
         await WritePngAsync(original);
         await CheckManualSteamArtworkAsync();
@@ -626,6 +647,95 @@ internal static partial class Program
         await RejectAsync(()=>wrongAccount.GetPlaytimeAsync(session),EpicFailure.Protocol);
         await RunPersonalMediaChecksAsync();
         await RunEpicStoreMediaChecksAsync();
+    }
+
+    private static async Task CheckXboxStoreMediaAsync()
+    {
+        const string productId = "9PGW18NPBZV5";
+        const string packageFamily = "Microsoft.4297127D64EC6_8wekyb3d8bbwe";
+        const string catalog = """
+            {"Products":[
+              {"ProductId":"9NXP44L49SHJ","LocalizedProperties":[{"Images":[{"ImagePurpose":"Poster","Uri":"//store-images.s-microsoft.com/image/wrong"}]}]},
+              {"ProductId":"9PGW18NPBZV5","AlternateIds":[{"IdType":"XboxTitleId","Value":"1794566092"}],
+               "Properties":{"PackageFamilyName":"Microsoft.4297127D64EC6_8wekyb3d8bbwe"},
+               "LocalizedProperties":[{"CMSVideos":[
+                 {"DASH":"https://unrelated.test/f0bae98a-bc6b-47ea-98e9-03d347dfbdd0-AVS.mpd","VideoPurpose":"HeroTrailer"},
+                 {"DASH":"https://cdn-dynmedia-1.microsoft.com/is/content/microsoftassets/f0bae98a-bc6b-47ea-98e9-03d347dfbdd0-AVS.mpd","VideoPurpose":"trailer"},
+                 {"DASH":"https://cdn-dynmedia-1.microsoft.com/is/content/microsoftassets/904db935-6385-4a2d-82ec-5dfda3c36c6d-AVS.mpd","VideoPurpose":"HeroTrailer","Caption":"Minecraft Launcher"}
+               ],"Images":[
+                 {"ImagePurpose":"TitledHeroArt","Uri":"//store-images.s-microsoft.com/image/titled"},
+                 {"ImagePurpose":"SuperHeroArt","Uri":"//store-images.s-microsoft.com/image/hero"},
+                 {"ImagePurpose":"BoxArt","Uri":"//store-images.s-microsoft.com/image/box"},
+                 {"ImagePurpose":"Poster","Uri":"//store-images.s-microsoft.com/image/poster"},
+                 {"ImagePurpose":"Screenshot","ImagePositionInfo":"Console/1","Uri":"//store-images.s-microsoft.com/image/console"},
+                 {"ImagePurpose":"Screenshot","ImagePositionInfo":"Desktop/1","Uri":"//store-images.s-microsoft.com/image/screen"},
+                 {"ImagePurpose":"Screenshot","ImagePositionInfo":"Desktop/2","Uri":"https://unrelated.test/image/ignored"}
+               ]}]}
+            ]}
+            """;
+        var parsed = XboxStoreMediaProvider.ParseCatalog(System.Text.Encoding.UTF8.GetBytes(catalog), productId);
+        Check(parsed is { CoverUrl: "https://store-images.s-microsoft.com/image/poster?w=720",
+            BackgroundUrl: "https://store-images.s-microsoft.com/image/hero?w=1920" }
+            && parsed.Screenshots.SequenceEqual(["https://store-images.s-microsoft.com/image/screen?w=1280"]),
+            "Xbox media selects the exact product, untitled hero, portrait cover and approved PC screenshots");
+        Check(parsed?.Trailer is { Caption: "Minecraft Launcher" } trailer
+            && XboxStoreMediaProvider.IsApprovedTrailerManifest(trailer.Manifest)
+            && trailer.Manifest.AbsolutePath.EndsWith("/904db935-6385-4a2d-82ec-5dfda3c36c6d-AVS.mpd", StringComparison.Ordinal)
+            && XboxStoreMediaProvider.IsApprovedTrailerSegment(new Uri(trailer.Manifest,
+                "_media_/0c3/0c378562-0a08-4475-82c7-3501aa59da4c-stream.mp4?utm_medium=fmp4_dash"))
+            && !XboxStoreMediaProvider.IsApprovedTrailerSegment(new Uri(trailer.Manifest, "_media_/other.txt")),
+            "The Microsoft Store hero trailer uses the public playback CDN and restricts video resources");
+        var body = System.Text.Encoding.UTF8.GetBytes(catalog);
+        Check(XboxStoreMediaProvider.ParseCatalog(body, XboxStoreMediaProvider.CatalogIdentity(packageFamily, "xbox:1794566092")!)?.CoverUrl == parsed?.CoverUrl
+            && XboxStoreMediaProvider.ParseCatalog(body, XboxStoreMediaProvider.CatalogIdentity(null, "xbox:1794566092")!)?.CoverUrl == parsed?.CoverUrl
+            && XboxStoreMediaProvider.ParseCatalog(body, "title:1234") is null,
+            "Xbox package and title lookups only accept matching store products");
+
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Minecraft Launcher','Windows','','2026-01-01T00:00:00Z');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds,CatalogItemId,CoverUrl)
+            VALUES(1,1,'Xbox','xbox:1794566092','xbox://game/9PGW18NPBZV5',0,'9PGW18NPBZV5','https://store-images.s-microsoft.com/image/kept');
+            """);
+        var screenshot = Path.Combine(library.Root, "xbox-fixture.png");
+        await WritePngAsync(screenshot);
+        var pixels = await File.ReadAllBytesAsync(screenshot);
+        var policy = new MediaPolicyService(library.Store);
+        await using var jobs = new MediaWorkQueue(policy);
+        var requests = 0;
+        using var http = new HttpClient(new FakeHandler((request, _) =>
+        {
+            if (request.RequestUri is not { Host: "displaycatalog.mp.microsoft.com" } uri || !uri.Query.Contains("bigIds=" + productId))
+                throw new InvalidOperationException("The Xbox catalog request did not identify the selected product.");
+            Interlocked.Increment(ref requests);
+            return Json(catalog);
+        }));
+        using var importCatalog = new XboxStoreMediaProvider(http);
+        var snapshot = await importCatalog.FillLibraryArtworkAsync(
+            new AccountLibrarySnapshot("Xbox", "fixture", "Xbox", [
+                new AccountLibraryGame("xbox:1794566092", "Minecraft Launcher", "xbox://game/9PGW18NPBZV5",
+                    CoverUrl: "https://store-images.s-microsoft.com/image/kept", CatalogItemId: productId)
+            ]), CancellationToken.None);
+        Check(snapshot.Games.Single() is { CoverUrl: "https://store-images.s-microsoft.com/image/kept" } imported
+            && imported.BackgroundUrl == parsed?.BackgroundUrl, "Xbox imports fill missing Store artwork and keep supplied artwork");
+        requests = 0;
+        using var gallery = new MediaGalleryService(library.Store, policy, jobs, new SteamStoreScreenshotProvider(),
+            new IgdbMetadataProvider(new IgdbCredentialStore(library.Store)), null, (_, _) =>
+                throw new InvalidOperationException("The confirmed Xbox gallery should not fall back to Steam."),
+            () => new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(pixels) }),
+            xbox: new XboxStoreMediaProvider(http));
+        var copy = new GameCopy(1, 1, "Xbox", "xbox:1794566092", "xbox://game/9PGW18NPBZV5", "", "", 0, null,
+            CatalogItemId: productId, CoverUrl: "https://store-images.s-microsoft.com/image/kept");
+        var game = new Game(1, "Minecraft Launcher", "Windows", "", "", "", null, "", false, false, 0, null, "", [copy]);
+        var result = await gallery.LoadAsync(game, copy, MediaRequestTrigger.Selection, preferSteam: true);
+        var updated = result.UpdatedArtworkGame;
+        Check(requests == 1 && updated?.ArtworkSource == copy.CoverUrl && updated?.HeroArtworkSource == parsed?.BackgroundUrl
+            && result.Entries.Count == 1 && result.Entries[0].Link is { Provider: "Xbox", GameCopyId: 1 }
+            && result.Entries[0].Asset.Availability == MediaAvailability.LocalReady,
+            "The Xbox library fills a missing banner, keeps the existing cover, and caches a screenshot for the selected copy");
+        Check(updated is { BackgroundFollowsPromotionalPictures: false } && MediaGalleryService.IsPromotionalProvider("Xbox"),
+            "The Xbox banner takes precedence over the official screenshot strip");
     }
 
     private static async Task CheckManualSteamArtworkAsync()

@@ -2,7 +2,6 @@ using LaunchLess.Desktop.Models;
 using System.Globalization;
 using System.Net.Http;
 using System.Net;
-using System.Text.RegularExpressions;
 using System.Text.Json;
 
 namespace LaunchLess.Desktop.Services;
@@ -145,8 +144,8 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
         var fields = new Dictionary<GameMetadataField, string?>();
         var descriptionHtml = ReadString(data, "about_the_game");
         if (string.IsNullOrWhiteSpace(descriptionHtml)) descriptionHtml = ReadString(data, "detailed_description");
-        var description = HtmlToPlainText(descriptionHtml);
-        if (description.Length == 0) description = HtmlToPlainText(ReadString(data, "short_description"));
+        var description = MetadataValueCodec.HtmlToPlainText(descriptionHtml);
+        if (description.Length == 0) description = MetadataValueCodec.HtmlToPlainText(ReadString(data, "short_description"));
         if (description.Length > 20_000) description = description[..20_000].TrimEnd();
         if (description.Length > 0) fields[GameMetadataField.Description] = description;
 
@@ -203,19 +202,6 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
         if (!data.TryGetProperty(property, out var values) || values.ValueKind != JsonValueKind.Array) return [];
         return values.EnumerateArray().Where(value => value.ValueKind == JsonValueKind.String).Select(value => value.GetString() ?? string.Empty)
             .Select(value => value.Trim()).Where(value => value.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToArray();
-    }
-
-    private static string HtmlToPlainText(string html)
-    {
-        if (string.IsNullOrWhiteSpace(html)) return string.Empty;
-        var text = Regex.Replace(html, "<(script|style)\\b[^>]*>.*?</\\1>", " ", RegexOptions.IgnoreCase | RegexOptions.Singleline);
-        text = Regex.Replace(text, "</?(p|div|br|li|h[1-6]|tr)\\b[^>]*>", Environment.NewLine, RegexOptions.IgnoreCase);
-        text = Regex.Replace(text, "<[^>]+>", " ");
-        text = WebUtility.HtmlDecode(text).Replace('\u00a0', ' ').Replace("\r", string.Empty);
-        text = Regex.Replace(text, "[ \\t]+", " ");
-        text = Regex.Replace(text, " *\\n *", "\n");
-        text = Regex.Replace(text, "\\n{3,}", "\n\n");
-        return text.Replace("\n", Environment.NewLine, StringComparison.Ordinal).Trim();
     }
 
     public async Task<IReadOnlyList<SteamAchievementDefinition>> GetAchievementsAsync(

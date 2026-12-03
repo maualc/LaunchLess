@@ -116,6 +116,7 @@ public sealed partial class DesktopBrowserView : UserControl, IDisposable
         _profilePath = System.IO.Path.Combine(_profileRoot, "Profile");
         _sessionPath = System.IO.Path.Combine(_profileRoot, "session.bin");
 
+        Presentation.SearchBoxFocus.SetClearFocusOnOutsideClick(_addressBox, true);
         BuildLayout();
         ApplyLocalization();
         UpdateToolbarState();

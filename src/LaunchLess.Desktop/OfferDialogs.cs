@@ -96,6 +96,7 @@ public sealed class OfferGameLinkWindow : Window
         Grid.SetRow(description, 1);
         content.Children.Add(description);
         var search = new TextBox { MinHeight = 36, Padding = new Thickness(9, 5, 9, 5), ToolTip = LocalizationService.Translate("Filtrar juegos por título") };
+        Presentation.SearchBoxFocus.SetClearFocusOnOutsideClick(search, true);
         Grid.SetRow(search, 2);
         content.Children.Add(search);
         gamesView.Filter = item => item is Game game && game.Title.Contains(search.Text.Trim(), StringComparison.CurrentCultureIgnoreCase);
@@ -184,6 +185,22 @@ public sealed class OfferWatchSettingsWindow : Window
         content.Children.Add(new TextBlock { Text = LocalizationService.Translate("Avisarme cuando baje"), FontSize = 24, FontWeight = FontWeights.SemiBold });
         content.Children.Add(new TextBlock { Text = offer.Title, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 12) });
         content.Children.Add(new TextBlock { Text = LocalizationService.Format("Precio de referencia: {0} · {1}", _currencyReference.ToDisplayString(), offer.Store), Opacity = .78, TextWrapping = TextWrapping.Wrap });
+        if (offer.HistoricalLow is { } historicalLow)
+        {
+            var lowText = historicalLow.FormatContextLabel(CultureInfo.CurrentCulture);
+            if (offer.IsAtOrBelowHistoricalLow)
+                lowText += " · " + LocalizationService.TranslateKey("OfferHistoricalLowBadge");
+            var lowBlock = new TextBlock
+            {
+                Text = lowText,
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = .88,
+                Margin = new Thickness(0, 4, 0, 0)
+            };
+            if (offer.IsAtOrBelowHistoricalLow)
+                lowBlock.SetResourceReference(TextBlock.ForegroundProperty, "OfferDiscountBrush");
+            content.Children.Add(lowBlock);
+        }
         content.Children.Add(new TextBlock { Text = LocalizationService.Format("Precio máximo ({0})", _currencyReference.Currency), Margin = new Thickness(0, 16, 0, 5) });
         var amount = existingRule?.TargetPrice is { } previous && previous.Currency == _currencyReference.Currency
             ? previous.Amount : _currencyReference.Amount;

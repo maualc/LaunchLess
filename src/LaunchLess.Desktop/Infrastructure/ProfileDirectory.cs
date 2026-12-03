@@ -29,7 +29,7 @@ public sealed class ProfileDirectory
     // What stays in the application folder when the shared data of earlier versions moves into the folder of the first profile.
     private static readonly HashSet<string> ApplicationEntries = new(StringComparer.OrdinalIgnoreCase)
     {
-        "profiles", "profile", "Logs", "taskbar-icons", "EngineSessions",
+        "profiles", "profile", "Logs", "Plugins", "taskbar-icons", "EngineSessions",
         RegistryFileName, RegistryFileName + "-wal", RegistryFileName + "-shm", RegistryFileName + ".tmp"
     };
 

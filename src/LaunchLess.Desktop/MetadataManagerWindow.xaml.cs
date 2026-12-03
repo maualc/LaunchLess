@@ -18,7 +18,9 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     private readonly bool _singleGame;
     private readonly LibraryStore _store;
     private readonly GameMetadataService _service;
+    private readonly IgdbEnrichmentService? _igdbEnrichment;
     private readonly HashSet<long> _selectedIds = [];
+    private IReadOnlySet<long> _gameIdsWithoutSteamInfo = new HashSet<long>();
     private readonly Dictionary<long, GameMetadataSnapshot> _snapshots = [];
     private CancellationTokenSource? _searchCancellation;
     private CancellationTokenSource? _applyCancellation;
@@ -36,6 +38,8 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     private string _previewSummary = string.Empty;
     private string _candidateDetailLabel = "Selecciona una coincidencia para revisar sus valores.";
     private bool _includeHidden;
+    private bool _onlyWithoutSteamInfo;
+    private bool _hasIgdbCredentials;
     private bool _isSearching;
     private bool _isApplying;
     private bool _closeWhenIdle;
@@ -43,7 +47,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     private int _previewGeneration;
     private int _queryGeneration;
 
-    public MetadataManagerWindow(LibraryStore store, GameMetadataService service, long? initialGameId = null, bool singleGame = false)
+    public MetadataManagerWindow(LibraryStore store, GameMetadataService service, long? initialGameId = null, bool singleGame = false, IgdbEnrichmentService? igdbEnrichment = null)
     {
         InitializeComponent();
         DialogWindowAppearance.UseTitleBar(this);
@@ -56,6 +60,10 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         MinHeight = Math.Min(MinHeight, Height);
         _store = store;
         _service = service;
+        _igdbEnrichment = igdbEnrichment;
+        foreach (var providerItem in _service.AvailableProviders)
+            AvailableMetadataProviders.Add(providerItem.Name);
+        _selectedMetadataProvider = _service.ProviderName;
         RowsView = CollectionViewSource.GetDefaultView(Rows);
         RowsView.Filter = MatchesFilter;
         foreach (var field in Enum.GetValues<GameMetadataField>()) FieldEditors.Add(new MetadataFieldEditorRow(field, InvalidatePreview));
@@ -75,9 +83,24 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     public ObservableCollection<CandidateFieldReview> CandidateFields { get; } = [];
     public ObservableCollection<CandidateImageReview> CandidateImages { get; } = [];
     public ObservableCollection<MetadataPreviewItem> PreviewItems { get; } = [];
+    public ObservableCollection<string> AvailableMetadataProviders { get; } = [];
+    public bool HasMultipleProviders => AvailableMetadataProviders.Count > 1;
+    private string _selectedMetadataProvider = "IGDB";
+    public string SelectedMetadataProvider
+    {
+        get => _selectedMetadataProvider;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value) || _selectedMetadataProvider == value) return;
+            _selectedMetadataProvider = value;
+            OnPropertyChanged();
+            CancelProviderOperationForQueryChange();
+        }
+    }
 
     public string FilterText { get => _filterText; set { if (_filterText == value) return; _filterText = value; OnPropertyChanged(); RowsView.Refresh(); } }
     public bool IncludeHidden { get => _includeHidden; set { if (_includeHidden == value) return; _includeHidden = value; OnPropertyChanged(); RowsView.Refresh(); UpdateSelectionState(); _ = RefreshSelectionSnapshotsAsync(); } }
+    public bool OnlyWithoutSteamInfo { get => _onlyWithoutSteamInfo; set { if (_onlyWithoutSteamInfo == value) return; _onlyWithoutSteamInfo = value; OnPropertyChanged(); RowsView.Refresh(); } }
     public string SearchTitle { get => _searchTitle; set { if (_searchTitle == value) return; _searchTitle = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanSearch)); CancelProviderOperationForQueryChange(); } }
     public string SearchPlatform { get => _searchPlatform; set { if (_searchPlatform == value) return; _searchPlatform = value; OnPropertyChanged(); CancelProviderOperationForQueryChange(); } }
     public string SearchYear { get => _searchYear; set { if (_searchYear == value) return; _searchYear = value; OnPropertyChanged(); CancelProviderOperationForQueryChange(); } }
@@ -86,8 +109,9 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     public string StatusText { get => LocalizationService.Translate(_statusText); private set { if (_statusText == value) return; _statusText = value; OnPropertyChanged(); } }
     public string PreviewSummary { get => LocalizationService.Translate(_previewSummary); private set { if (_previewSummary == value) return; _previewSummary = value; OnPropertyChanged(); } }
     public string CandidateDetailLabel { get => LocalizationService.Translate(_candidateDetailLabel); private set { if (_candidateDetailLabel == value) return; _candidateDetailLabel = value; OnPropertyChanged(); } }
-    public bool IsSearching { get => _isSearching; private set { if (_isSearching == value) return; _isSearching = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanSearch)); OnPropertyChanged(nameof(CanSelectCandidate)); OnPropertyChanged(nameof(CanLoadCandidate)); OnPropertyChanged(nameof(CanReviewCandidate)); } }
-    public bool IsApplying { get => _isApplying; private set { if (_isApplying == value) return; _isApplying = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanApplyPreview)); } }
+    public bool IsSearching { get => _isSearching; private set { if (_isSearching == value) return; _isSearching = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanSearch)); OnPropertyChanged(nameof(CanSelectCandidate)); OnPropertyChanged(nameof(CanLoadCandidate)); OnPropertyChanged(nameof(CanReviewCandidate)); OnPropertyChanged(nameof(CanAutoFillIgdb)); } }
+    public bool IsApplying { get => _isApplying; private set { if (_isApplying == value) return; _isApplying = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanApplyPreview)); OnPropertyChanged(nameof(CanAutoFillIgdb)); } }
+    public bool CanAutoFillIgdb => !IsSearching && !IsApplying && _igdbEnrichment is not null && _hasIgdbCredentials && Rows.Count > 0;
     public string SelectionLabel
     {
         get
@@ -103,8 +127,17 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     public bool CanReviewCandidate => !IsSearching && SelectedCandidate is not null && (CandidateFields.Count > 0 || CandidateImages.Count > 0) && SelectedGameIds.Length == 1;
     public bool CanLoadApprovedAssociation => !IsSearching && SelectedRow is not null
         && _snapshots.TryGetValue(SelectedRow.Game.Id, out var snapshot)
-        && string.Equals(snapshot.AssociatedProvider, "IGDB", StringComparison.Ordinal)
+        && IsSupportedAssociationProvider(snapshot.AssociatedProvider)
         && !string.IsNullOrWhiteSpace(snapshot.AssociatedExternalId);
+
+    private bool IsSupportedAssociationProvider(string? providerName)
+    {
+        if (string.IsNullOrWhiteSpace(providerName)) return false;
+        if (string.Equals(providerName, "IGDB", StringComparison.Ordinal)) return true;
+        return providerName.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase)
+            && _service.AvailableProviders.OfType<Services.Plugins.Adapters.PluginMetadataProviderAdapter>()
+                .Any(adapter => string.Equals($"plugin:{adapter.PluginId}", providerName, StringComparison.OrdinalIgnoreCase));
+    }
     public bool CanApplyPreview => !IsApplying && _preview is { ChangedGameCount: > 0 };
     public MetadataCandidateRow? SelectedCandidate
     {
@@ -131,7 +164,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             if (value is not null)
             {
                 SearchTitle = value.Title;
-                SearchPlatform = value.Platform;
+                SearchPlatform = IgdbMetadataProvider.IsNonPlatformFilter(value.Platform) ? string.Empty : value.Platform;
                 _ = RefreshSelectionSnapshotsAsync();
             }
             ClearCandidateReview();
@@ -152,6 +185,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         {
             var visible = await _store.GetGamesAsync(string.Empty, "all", LibraryStore.AllCollectionsId);
             var hidden = await _store.GetGamesAsync(string.Empty, "hidden", LibraryStore.AllCollectionsId);
+            _gameIdsWithoutSteamInfo = await _store.GetGameIdsWithoutSteamInfoAsync();
             var games = visible.Concat(hidden).DistinctBy(game => game.Id).OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
             Rows.Clear();
             foreach (var game in games.Where(game => !_singleGame || game.Id == InitialGameId))
@@ -173,6 +207,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             }
             RowsView.Refresh();
             UpdateSelectionState();
+            OnPropertyChanged(nameof(CanAutoFillIgdb));
         }
         catch
         {
@@ -186,6 +221,8 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         {
             var clientId = await _service.GetProviderClientIdAsync();
             var configured = await _service.HasProviderCredentialsAsync();
+            _hasIgdbCredentials = configured;
+            OnPropertyChanged(nameof(CanAutoFillIgdb));
             ProviderStatus = configured
                 ? LocalizationService.Format("IGDB configurado para este usuario · Client ID {0}.", MaskClientId(clientId))
                 : "Búsqueda opcional · añade tu Client ID y Client Secret de IGDB. El secreto queda protegido con DPAPI en este equipo.";
@@ -200,6 +237,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     {
         if (item is not MetadataLibraryRow row) return false;
         if (!IncludeHidden && row.IsHidden) return false;
+        if (OnlyWithoutSteamInfo && !_gameIdsWithoutSteamInfo.Contains(row.Game.Id)) return false;
         var query = FilterText.Trim();
         return query.Length == 0 || row.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
             || row.Platform.Contains(query, StringComparison.CurrentCultureIgnoreCase)
@@ -293,13 +331,21 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         var queryGeneration = Volatile.Read(ref _queryGeneration);
         IsSearching = true;
         Candidates.Clear(); SelectedCandidate = null; ClearCandidateReview(); ClearPreview();
-        SearchStatus = "Buscando coincidencias en IGDB…";
+        SearchStatus = LocalizationService.FormatKey("MetadataSearchingProvider", SelectedMetadataProvider);
         try
         {
-            var candidates = await _service.SearchAsync(new MetadataSearchQuery(title, SearchPlatform, year), cancellation.Token);
+            var candidates = await _service.SearchAsync(SelectedMetadataProvider, new MetadataSearchQuery(title, SearchPlatform, year), cancellation.Token);
             if (!IsCurrentProviderOperation(cancellation) || queryGeneration != Volatile.Read(ref _queryGeneration)) return;
-            foreach (var candidate in candidates) Candidates.Add(new MetadataCandidateRow(candidate));
+            var addedRows = new List<MetadataCandidateRow>(candidates.Count);
+            foreach (var candidate in candidates)
+            {
+                var row = new MetadataCandidateRow(candidate);
+                Candidates.Add(row);
+                addedRows.Add(row);
+            }
             SearchStatus = candidates.Count == 0 ? "No se encontraron coincidencias. Prueba otro título, plataforma o año." : $"{candidates.Count} coincidencia(s). Revisa título, edición, plataforma y año.";
+            if (addedRows.Count > 0)
+                _ = LoadCandidateThumbnailsAsync(addedRows, queryGeneration);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { if (IsLatestProviderOperation(cancellation) && queryGeneration == Volatile.Read(ref _queryGeneration)) SearchStatus = "Búsqueda cancelada."; }
         catch (MetadataProviderException exception) { if (IsLatestProviderOperation(cancellation) && queryGeneration == Volatile.Read(ref _queryGeneration)) SearchStatus = exception.Message; }
@@ -326,7 +372,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         {
             IsSearching = true;
             SearchStatus = "Cargando detalles de la coincidencia…";
-            var detailed = await _service.GetDetailsAsync(candidate.ExternalId, cancellation.Token);
+            var detailed = await _service.GetDetailsAsync(SelectedMetadataProvider, candidate.ExternalId, cancellation.Token);
             if (!IsCurrentProviderOperation(cancellation) || queryGeneration != Volatile.Read(ref _queryGeneration)
                 || !ReferenceEquals(SelectedCandidate, selectedRow)) return;
             selectedRow.Candidate = detailed;
@@ -344,7 +390,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     {
         if (IsSearching) return;
         if (SelectedRow is null || !_snapshots.TryGetValue(SelectedRow.Game.Id, out var snapshot)
-            || !string.Equals(snapshot.AssociatedProvider, "IGDB", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(snapshot.AssociatedExternalId)) return;
+            || !IsSupportedAssociationProvider(snapshot.AssociatedProvider) || string.IsNullOrWhiteSpace(snapshot.AssociatedExternalId)) return;
         var selectedGameId = SelectedRow.Game.Id;
         _searchCancellation?.Cancel(); _searchCancellation?.Dispose();
         var cancellation = _searchCancellation = CancellationTokenSource.CreateLinkedTokenSource(_windowCancellation.Token);
@@ -352,8 +398,8 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         try
         {
             IsSearching = true;
-            SearchStatus = "Actualizando la asociación aprobada de IGDB…";
-            var candidate = await _service.GetDetailsAsync(snapshot.AssociatedExternalId, cancellation.Token);
+            SearchStatus = LocalizationService.TranslateKey("MetadataUpdatingAssociation");
+            var candidate = await _service.GetDetailsAsync(snapshot.AssociatedProvider!, snapshot.AssociatedExternalId, cancellation.Token);
             if (!IsCurrentProviderOperation(cancellation) || queryGeneration != Volatile.Read(ref _queryGeneration)
                 || SelectedRow?.Game.Id != selectedGameId) return;
             var wrapper = new MetadataCandidateRow(candidate);
@@ -365,6 +411,60 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { if (IsLatestProviderOperation(cancellation) && queryGeneration == Volatile.Read(ref _queryGeneration)) SearchStatus = "Actualización de la asociación cancelada."; }
         catch (MetadataProviderException exception) { if (IsLatestProviderOperation(cancellation) && queryGeneration == Volatile.Read(ref _queryGeneration)) SearchStatus = exception.Message; }
         catch { if (IsLatestProviderOperation(cancellation) && queryGeneration == Volatile.Read(ref _queryGeneration)) SearchStatus = "No se pudo actualizar la asociación aprobada."; }
+        finally { FinishProviderOperation(cancellation); }
+    }
+
+    private async void AutoFillIgdb_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsSearching || IsApplying || _igdbEnrichment is null) return;
+        var selectedGames = Rows
+            .Where(row => row.IsSelected && (IncludeHidden || !row.IsHidden))
+            .Select(row => row.Game)
+            .ToArray();
+        var targets = selectedGames.Length > 0
+            ? selectedGames
+            : Rows.Where(row => (IncludeHidden || !row.IsHidden) && _gameIdsWithoutSteamInfo.Contains(row.Game.Id))
+                .Select(row => row.Game)
+                .ToArray();
+        if (targets.Length == 0)
+        {
+            SearchStatus = LocalizationService.TranslateKey("MetadataAutoFillIgdbNoneEligible");
+            return;
+        }
+
+        _searchCancellation?.Cancel(); _searchCancellation?.Dispose();
+        var cancellation = _searchCancellation = CancellationTokenSource.CreateLinkedTokenSource(_windowCancellation.Token);
+        var queryGeneration = Volatile.Read(ref _queryGeneration);
+        IsSearching = true;
+        ClearPreview();
+        var progress = new Progress<string>(message =>
+        {
+            if (IsCurrentProviderOperation(cancellation)) SearchStatus = message;
+        });
+        try
+        {
+            var report = await _igdbEnrichment.EnrichGamesWithoutSteamInfoAsync(targets, progress, cancellation.Token);
+            if (!IsCurrentProviderOperation(cancellation) || queryGeneration != Volatile.Read(ref _queryGeneration)) return;
+            await LoadRowsAsync();
+            await RefreshSelectionSnapshotsAsync();
+            SearchStatus = report.StoppedEarly
+                ? LocalizationService.TranslateKey("MetadataAutoFillIgdbStoppedEarly")
+                : LocalizationService.FormatKey("MetadataAutoFillIgdbSummary",
+                    report.Updated, report.ImagesUpdated, report.SkippedHasSteamInfo, report.NotMatched, report.Failed);
+            StatusText = SearchStatus;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            if (IsLatestProviderOperation(cancellation)) SearchStatus = LocalizationService.TranslateKey("MetadataAutoFillIgdbCancelled");
+        }
+        catch (MetadataProviderException exception)
+        {
+            if (IsLatestProviderOperation(cancellation)) SearchStatus = exception.Message;
+        }
+        catch
+        {
+            if (IsLatestProviderOperation(cancellation)) SearchStatus = "No se pudo buscar en IGDB. Comprueba la conexión y las credenciales.";
+        }
         finally { FinishProviderOperation(cancellation); }
     }
 
@@ -421,7 +521,22 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         {
             if (string.IsNullOrWhiteSpace(url)) continue;
             var currentImage = snapshot.Images.GetValueOrDefault(role);
-            var currentLabel = role == MetadataImageRole.Cover && !string.IsNullOrWhiteSpace(SelectedRow?.Game.CoverPath)
+            var selectedGame = SelectedRow?.Game;
+            var hasExistingRoleImage = role switch
+            {
+                MetadataImageRole.Cover => currentImage is not null
+                    || !string.IsNullOrWhiteSpace(selectedGame?.CoverPath)
+                    || (selectedGame?.HasSteamCopy ?? false)
+                    || (selectedGame?.SourceCopies.Any(c => !c.IsRetired && Services.GameArtworkResolver.StoreCover(c) is not null) ?? false),
+                MetadataImageRole.Background => currentImage is not null
+                    || (selectedGame?.HasSteamCopy ?? false)
+                    || (selectedGame?.SourceCopies.Any(c => !c.IsRetired && Services.GameArtworkResolver.StoreBackground(c) is not null) ?? false),
+                MetadataImageRole.Icon => currentImage is not null
+                    || !string.IsNullOrWhiteSpace(selectedGame?.CoverPath)
+                    || (selectedGame?.SourceCopies.Any(c => !c.IsRetired && !string.IsNullOrWhiteSpace(c.IconUrl)) ?? false),
+                _ => currentImage is not null
+            };
+            var currentLabel = role == MetadataImageRole.Cover && !string.IsNullOrWhiteSpace(selectedGame?.CoverPath)
                 ? "Portada manual existente"
                 : currentImage is not null
                     ? currentImage.IsManual ? "Imagen manual guardada" : "Imagen de IGDB guardada"
@@ -431,9 +546,10 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
                     .Distinct(StringComparer.Ordinal).Select((candidateUrl, index) => new CandidateImageOption(
                         LocalizationService.Format("Fondo {0}", index + 1), candidateUrl)).ToArray()
                 : [];
+            var autoIncludeImage = !hasExistingRoleImage && (role != MetadataImageRole.Background || backgroundOptions.Length == 1);
             CandidateImageReview? review = null;
             var currentPresentation = currentImage?.Presentation ?? MetadataImagePresentation.Standard;
-            review = new CandidateImageReview(role, ImageLabel(role), currentLabel, false, backgroundOptions, currentPresentation,
+            review = new CandidateImageReview(role, ImageLabel(role), currentLabel, autoIncludeImage, backgroundOptions, currentPresentation,
                 InvalidatePreview, selectedUrl => _ = LoadCandidateBackgroundPreviewAsync(review!, selectedUrl));
             CandidateImages.Add(review);
             if (review.SelectedBackgroundCandidate is { } initialBackground)
@@ -444,15 +560,34 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
 
     private async Task LoadCandidateThumbnailAsync(MetadataCandidateRow row)
     {
+        if (row.Thumbnail is not null) return;
         var url = row.Candidate.Images.GetValueOrDefault(MetadataImageRole.Cover)
             ?? row.Candidate.Images.GetValueOrDefault(MetadataImageRole.Icon);
         if (string.IsNullOrWhiteSpace(url)) return;
         try
         {
             var bitmap = await _service.LoadPreviewImageAsync(url, _windowCancellation.Token);
-            if (ReferenceEquals(SelectedCandidate, row)) row.Thumbnail = bitmap;
+            if (Candidates.Contains(row) || ReferenceEquals(SelectedCandidate, row)) row.Thumbnail = bitmap;
         }
+        catch (OperationCanceledException) when (_windowCancellation.IsCancellationRequested) { }
         catch (Exception diagnosticError) { LaunchLess.Desktop.Services.AppDiagnosticsLog.Warning("MetadataManagerWindow", "MetadataManagerWindow suppressed exception", diagnosticError); }
+    }
+
+    private async Task LoadCandidateThumbnailsAsync(IReadOnlyList<MetadataCandidateRow> rows, int queryGeneration)
+    {
+        using var concurrency = new SemaphoreSlim(3, 3);
+        var tasks = rows.Take(10).Select(async row =>
+        {
+            await concurrency.WaitAsync(_windowCancellation.Token);
+            try
+            {
+                if (queryGeneration != Volatile.Read(ref _queryGeneration) || _windowCancellation.IsCancellationRequested) return;
+                await LoadCandidateThumbnailAsync(row);
+            }
+            finally { concurrency.Release(); }
+        }).ToArray();
+        try { await Task.WhenAll(tasks); }
+        catch (OperationCanceledException) when (_windowCancellation.IsCancellationRequested) { }
     }
 
     private async Task LoadCandidateBackgroundPreviewAsync(CandidateImageReview review, string url)
@@ -621,7 +756,19 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     private void CandidateList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         ClearCandidateReview();
-        if (SelectedCandidate is { } candidate) CandidateDetailLabel = LocalizationService.Format("{0} · selecciona Cargar detalles para revisar los campos completos.", candidate.Title);
+        if (SelectedCandidate is not { } candidate) return;
+        if (string.Equals(candidate.Candidate.Provider, "IGDB", StringComparison.Ordinal)
+            && (candidate.Candidate.Fields.Values.Any(value => !string.IsNullOrWhiteSpace(value)) || candidate.Candidate.Images.Count > 0))
+        {
+            PopulateCandidateReview(candidate.Candidate);
+            CandidateDetailLabel = candidate.Candidate.ReleaseDate is { } release
+                ? $"{candidate.Title} · {release.Year}"
+                : candidate.Title;
+        }
+        else
+        {
+            CandidateDetailLabel = LocalizationService.Format("{0} · selecciona Cargar detalles para revisar los campos completos.", candidate.Title);
+        }
     }
 
     private void SelectionList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)

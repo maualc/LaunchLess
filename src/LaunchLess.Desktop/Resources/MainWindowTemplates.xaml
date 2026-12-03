@@ -73,8 +73,8 @@
             <Border Height="{DynamicResource LibraryCoverHeight}" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="2">
               <Grid>
                 <StackPanel VerticalAlignment="Center" Margin="14"><TextBlock Text="{Binding Initials}" FontSize="32" Foreground="{DynamicResource AccentBrush}" FontWeight="Light" HorizontalAlignment="Center" /><TextBlock Text="{Binding Title}" TextWrapping="Wrap" TextAlignment="Center" FontSize="14" Margin="0,12,0,0" /></StackPanel>
-                <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=480}" Stretch="{Binding DataContext.CoverImageStretch, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding IsEpicArtwork, Converter={StaticResource InverseBooleanToVisibility}}" ImageFailed="GameCoverImage_Failed" />
-                <layout:CenteredCoverImage Source="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=480}" Visibility="{Binding IsEpicArtwork, Converter={StaticResource BooleanToVisibility}}" IsHitTestVisible="False" />
+                <Image Stretch="{Binding DataContext.CoverImageStretch, RelativeSource={RelativeSource AncestorType=Window}}" ImageFailed="GameCoverImage_Failed"><Image.Style><Style TargetType="Image"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsEpicArtwork}" Value="False"><Setter Property="Visibility" Value="Visible" /><Setter Property="Source" Value="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=480}" /></DataTrigger></Style.Triggers></Style></Image.Style></Image>
+                <layout:CenteredCoverImage IsHitTestVisible="False"><layout:CenteredCoverImage.Style><Style TargetType="layout:CenteredCoverImage"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsEpicArtwork}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Source" Value="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=480}" /></DataTrigger></Style.Triggers></Style></layout:CenteredCoverImage.Style></layout:CenteredCoverImage>
                 <Border VerticalAlignment="Bottom" Background="#DA151515" Padding="8,4"><Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsFavorite}" Value="True" /><Condition Binding="{Binding DataContext.ShowFavoriteBadge, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{loc:Loc Key=T_e7a2c0c4dbfbbf3db62c}" Foreground="#F2F2F2" FontSize="11" /></Border>
                 <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" Background="{DynamicResource AccentBrush}" Padding="5,3" ToolTip="{loc:Loc Key=T_6684678516785d046c67}">
                   <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsInstalled}" Value="True" /><Condition Binding="{Binding DataContext.ShowInstalledBadge, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></Border.Style>
@@ -104,16 +104,29 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <Grid Grid.Row="0" Background="Transparent" MouseEnter="GameCover_MouseEnter" MouseLeave="GameCover_MouseLeave">
           <Button Style="{StaticResource NavigationButton}" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
+                  PreviewMouseLeftButtonDown="LibraryCard_PreviewMouseLeftButtonDown"
                   Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
             <layout:CoverAspectBorder HeightToWidthRatio="1.5" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="2">
               <Grid>
                 <StackPanel VerticalAlignment="Center" Margin="14"><TextBlock Text="{Binding Initials}" FontSize="32" Foreground="{DynamicResource AccentBrush}" FontWeight="Light" HorizontalAlignment="Center" /><TextBlock Text="{Binding Title}" TextWrapping="Wrap" TextAlignment="Center" FontSize="14" Margin="0,12,0,0" /></StackPanel>
-                <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=480}" Stretch="{Binding DataContext.CoverImageStretch, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding IsEpicArtwork, Converter={StaticResource InverseBooleanToVisibility}}" ImageFailed="GameCoverImage_Failed" />
-                <layout:CenteredCoverImage Source="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=480}" Visibility="{Binding IsEpicArtwork, Converter={StaticResource BooleanToVisibility}}" IsHitTestVisible="False" />
+                <Image Stretch="{Binding DataContext.CoverImageStretch, RelativeSource={RelativeSource AncestorType=Window}}" ImageFailed="GameCoverImage_Failed"><Image.Style><Style TargetType="Image"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsEpicArtwork}" Value="False"><Setter Property="Visibility" Value="Visible" /><Setter Property="Source" Value="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=480}" /></DataTrigger></Style.Triggers></Style></Image.Style></Image>
+                <layout:CenteredCoverImage IsHitTestVisible="False"><layout:CenteredCoverImage.Style><Style TargetType="layout:CenteredCoverImage"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding IsEpicArtwork}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Source" Value="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=480}" /></DataTrigger></Style.Triggers></Style></layout:CenteredCoverImage.Style></layout:CenteredCoverImage>
                 <Border VerticalAlignment="Bottom" Background="#DA151515" Padding="8,4"><Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsFavorite}" Value="True" /><Condition Binding="{Binding DataContext.ShowFavoriteBadge, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{loc:Loc Key=T_e7a2c0c4dbfbbf3db62c}" Foreground="#F2F2F2" FontSize="11" /></Border>
                 <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" Background="{DynamicResource AccentBrush}" Padding="5,3" ToolTip="{loc:Loc Key=T_6684678516785d046c67}">
                   <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsInstalled}" Value="True" /><Condition Binding="{Binding DataContext.ShowInstalledBadge, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></Border.Style>
                   <TextBlock Text="{loc:Loc Key=T_6684678516785d046c67}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" />
+                </Border>
+                <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="2" IsHitTestVisible="False">
+                  <Border.Visibility>
+                    <MultiBinding Converter="{StaticResource GameMultiSelected}">
+                      <Binding Path="Id" />
+                      <Binding Path="DataContext.LibrarySelection" RelativeSource="{RelativeSource AncestorType=Window}" />
+                      <Binding Path="DataContext.LibrarySelection.Version" RelativeSource="{RelativeSource AncestorType=Window}" />
+                    </MultiBinding>
+                  </Border.Visibility>
+                  <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AccentBrush}">
+                    <TextBlock Text="✓" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
                 </Border>
               </Grid>
             </layout:CoverAspectBorder>
@@ -137,6 +150,7 @@
     <DataTemplate x:Key="LibraryListRow" DataType="{x:Type models:Game}">
       <Grid Margin="0,0,16,8">
         <Button Style="{StaticResource SecondaryButton}" Padding="10" MinHeight="82" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                PreviewMouseLeftButtonDown="LibraryCard_PreviewMouseLeftButtonDown"
                 Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
                 ContextMenuOpening="SidebarGame_ContextMenuOpening" AutomationProperties.Name="{Binding Title}">
           <Grid>
@@ -156,6 +170,15 @@
             <TextBlock Grid.Column="3" Text="{Binding PlaytimeLabel}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,14,0" />
           </Grid>
         </Button>
+        <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="4" IsHitTestVisible="False">
+          <Border.Visibility>
+            <MultiBinding Converter="{StaticResource GameMultiSelected}">
+              <Binding Path="Id" />
+              <Binding Path="DataContext.LibrarySelection" RelativeSource="{RelativeSource AncestorType=Window}" />
+              <Binding Path="DataContext.LibrarySelection.Version" RelativeSource="{RelativeSource AncestorType=Window}" />
+            </MultiBinding>
+          </Border.Visibility>
+        </Border>
         <Button HorizontalAlignment="Right" VerticalAlignment="Center" Width="34" Height="34" Padding="8" Margin="0,0,10,0" Style="{StaticResource NavigationButton}" Click="LibraryListGameMenu_Click" AutomationProperties.Name="{loc:Loc Key=T_fb89a30ba7f64d186e0d}">
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
             <Ellipse Width="3" Height="3" Fill="{DynamicResource MutedBrush}" Margin="1" />
@@ -168,6 +191,7 @@
     <Style x:Key="OffersSearchField" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
       <Setter Property="Height" Value="36" />
       <Setter Property="Padding" Value="0" />
+      <Setter Property="loc:SearchBoxFocus.ClearFocusOnOutsideClick" Value="True" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">
@@ -239,16 +263,14 @@
             <Grid>
               <TextBlock Text="{Binding Offer.Title}" Foreground="{DynamicResource MutedBrush}" FontWeight="SemiBold" TextWrapping="Wrap"
                          TextAlignment="Center" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MaxHeight="50" Margin="7" />
-              <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" Sources="{Binding ArtworkSources}" DecodePixelWidth="320"
-                                        Stretch="Uniform" ExpectedOrientation="PortraitOrSquare" AllowUpscaling="True">
+              <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="320" Stretch="Uniform" ExpectedOrientation="PortraitOrSquare" AllowUpscaling="True" Sources="{Binding ArtworkSources}">
                 <Image.Style>
                   <Style TargetType="Image">
                     <Style.Triggers><DataTrigger Binding="{Binding HasLoadedImage, ElementName=WishlistCapsule}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
                   </Style>
                 </Image.Style>
               </layout:OfferArtworkImage>
-              <layout:OfferArtworkImage x:Name="WishlistCapsule" SourceConverter="{StaticResource FileImage}" Sources="{Binding ArtworkSources}" DecodePixelWidth="480"
-                                        Stretch="Uniform" ExpectedOrientation="Landscape" AllowUpscaling="True" />
+              <layout:OfferArtworkImage x:Name="WishlistCapsule" SourceConverter="{StaticResource FileImage}" DecodePixelWidth="480" Stretch="Uniform" ExpectedOrientation="Landscape" AllowUpscaling="True" Sources="{Binding ArtworkSources}" />
             </Grid>
           </layout:CoverAspectBorder>
           <Grid Grid.Column="1">
@@ -306,7 +328,7 @@
                                         Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="3">
                 <Grid>
                   <TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10" FontSize="14" Foreground="{DynamicResource MutedBrush}" />
-                  <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="480" Stretch="Uniform" Sources="{Binding CoverImageSources}" />
+                  <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="480" AllowUpscaling="True" Stretch="Uniform" Sources="{Binding CoverImageSources}" />
                 </Grid>
               </layout:CoverAspectBorder>
               <Border Background="#D9151515" CornerRadius="3" Padding="6,3" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7" Visibility="{Binding Offer.ProductKindLabel, Converter={StaticResource NotNullToVisibility}}">
@@ -333,6 +355,8 @@
                 <TextBlock Text="{Binding Offer.CardPriceLabel}" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Text="{Binding Offer.OriginalPriceLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextDecorations="Strikethrough" VerticalAlignment="Center" Margin="6,0,0,0" />
               </Grid>
+              <Border Background="{DynamicResource OfferDiscountBrush}" CornerRadius="3" Padding="6,2" HorizontalAlignment="Left" Margin="0,0,0,4" Visibility="{Binding IsAtHistoricalLow, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="{Binding HistoricalLowBadgeLabel}" Foreground="{DynamicResource AccentTextBrush}" FontSize="10" FontWeight="SemiBold" /></Border>
+              <TextBlock Text="{Binding HistoricalLowContextLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" Visibility="{Binding HistoricalLowContextLabel, Converter={StaticResource NotNullToVisibility}}" ToolTip="{Binding HistoricalLowContextLabel}" />
               <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OfferCardActions}" HorizontalAlignment="Left" />
               <Button Content="{Binding Offer.SourceName}" Tag="{Binding Offer.SourceUrl}" Click="OpenOffer_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource MutedBrush}" Padding="0" FontSize="10" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding Offer.SourceUrl, Converter={StaticResource NotNullToVisibility}}" ToolTip="{loc:Loc Key=T_eccf684b55b8d0afef5d}" />
               <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" ToolTip="{loc:Loc Key=T_373351d5719e417f4f71}" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
@@ -343,6 +367,7 @@
         <ToolTipService.ToolTip>
           <ToolTip><StackPanel MaxWidth="360">
             <TextBlock Text="{Binding Offer.Conditions}" TextWrapping="Wrap" Visibility="{Binding Offer.Conditions, Converter={StaticResource NotNullToVisibility}}" />
+            <TextBlock Text="{Binding HistoricalLowContextLabel}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding HistoricalLowContextLabel, Converter={StaticResource NotNullToVisibility}}" />
             <TextBlock Text="{Binding ExpirationLabel}" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" />
           </StackPanel></ToolTip>
         </ToolTipService.ToolTip>
@@ -354,7 +379,7 @@
           <Grid.ColumnDefinitions><ColumnDefinition Width="70" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
           <Grid Width="70" Height="82" Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
             <TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="10" Margin="5" Foreground="{DynamicResource MutedBrush}" />
-            <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="320" Stretch="Uniform" Sources="{Binding CoverImageSources}" />
+            <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="320" AllowUpscaling="True" Stretch="Uniform" Sources="{Binding CoverImageSources}" />
             <Border Background="{DynamicResource PlayBrush}" CornerRadius="2" Padding="3,2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="3"><TextBlock Text="{Binding Offer.ShortKindLabel}" Foreground="{DynamicResource PlayTextBrush}" FontSize="9" FontWeight="Bold" /></Border>
           </Grid>
           <StackPanel Grid.Column="2" VerticalAlignment="Center">
@@ -364,8 +389,10 @@
             <WrapPanel Margin="0,6,0,0">
               <TextBlock Text="{Binding Offer.CardPriceLabel}" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" Margin="0,0,12,0" />
               <TextBlock Text="{Binding Offer.OriginalPriceLabel}" Foreground="{DynamicResource MutedBrush}" TextDecorations="Strikethrough" Margin="0,0,12,0" />
-              <TextBlock Text="{Binding ExpirationLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+              <Border Background="{DynamicResource OfferDiscountBrush}" CornerRadius="3" Padding="6,2" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding IsAtHistoricalLow, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="{Binding HistoricalLowBadgeLabel}" Foreground="{DynamicResource AccentTextBrush}" FontSize="10" FontWeight="SemiBold" /></Border>
+              <TextBlock Text="{Binding ExpirationLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
             </WrapPanel>
+            <TextBlock Text="{Binding HistoricalLowContextLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" Visibility="{Binding HistoricalLowContextLabel, Converter={StaticResource NotNullToVisibility}}" ToolTip="{Binding HistoricalLowContextLabel}" />
             <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" ToolTip="{loc:Loc Key=T_373351d5719e417f4f71}" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
             <Button Content="{loc:Loc Key=OpenLinkedOfferGame}" Tag="{Binding LinkedGameId}" Click="OpenLinkedOfferGame_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Padding="8,4" Margin="0,5,0,0" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
           </StackPanel>
@@ -378,7 +405,7 @@
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="76" /><ColumnDefinition Width="9" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
           <layout:CoverAspectBorder Width="76" HeightToWidthRatio="1.5" Background="{DynamicResource RaisedBrush}" CornerRadius="3" ClipToBounds="True">
-            <Grid><TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="8" Foreground="{DynamicResource MutedBrush}" Margin="3" /><layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="320" Stretch="Uniform" Sources="{Binding CoverImageSources}" /></Grid>
+            <Grid><TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="8" Foreground="{DynamicResource MutedBrush}" Margin="3" /><layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="320" AllowUpscaling="True" Stretch="Uniform" Sources="{Binding CoverImageSources}" /></Grid>
           </layout:CoverAspectBorder>
           <StackPanel Grid.Column="2" VerticalAlignment="Center">
             <TextBlock Text="{Binding Offer.Title}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" MaxHeight="34" TextWrapping="Wrap" ToolTip="{Binding Offer.Title}" />
@@ -409,6 +436,8 @@
                 <TextBlock Text="{Binding Offer.OriginalPriceLabel}" TextDecorations="Strikethrough" Foreground="#999999" VerticalAlignment="Center" Margin="0,0,7,0" />
                 <TextBlock Text="{Binding Offer.CardPriceLabel}" FontWeight="Bold" VerticalAlignment="Center" />
               </WrapPanel>
+              <Border Background="{DynamicResource OfferDiscountBrush}" CornerRadius="3" Padding="6,2" HorizontalAlignment="Left" Margin="0,0,0,4" Visibility="{Binding IsAtHistoricalLow, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="{Binding HistoricalLowBadgeLabel}" Foreground="{DynamicResource AccentTextBrush}" FontSize="10" FontWeight="SemiBold" /></Border>
+              <TextBlock Text="{Binding HistoricalLowContextLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" Visibility="{Binding HistoricalLowContextLabel, Converter={StaticResource NotNullToVisibility}}" ToolTip="{Binding HistoricalLowContextLabel}" />
               <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OfferCardActions}" HorizontalAlignment="Left" />
             </StackPanel>
           </Border>
@@ -524,13 +553,46 @@
               </Grid>
             </Border>
             <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
-              <TextBlock Text="{Binding Name}" FontSize="19" FontWeight="SemiBold" />
+              <WrapPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding Name}" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <Border CornerRadius="10" Padding="9,3,9,2" Margin="0,2,0,0" VerticalAlignment="Center" BorderThickness="1">
+                  <Border.Style>
+                    <Style TargetType="Border">
+                      <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
+                      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding HealthBadgeText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                        <DataTrigger Binding="{Binding HealthStateKey}" Value="Connected"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding HealthStateKey}" Value="ReconnectRequired"><Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding HealthStateKey}" Value="Offline"><Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding HealthStateKey}" Value="RecoverableError"><Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Border.Style>
+                  <TextBlock Text="{Binding HealthBadgeText}" FontSize="11" FontWeight="SemiBold">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding HealthStateKey}" Value="Connected"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /></DataTrigger>
+                          <DataTrigger Binding="{Binding HealthStateKey}" Value="ReconnectRequired"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
+                          <DataTrigger Binding="{Binding HealthStateKey}" Value="Offline"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
+                          <DataTrigger Binding="{Binding HealthStateKey}" Value="RecoverableError"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </Border>
+              </WrapPanel>
               <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+              <TextBlock Text="{Binding InventoryBreakdownText}" Foreground="{DynamicResource TextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0">
+                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding InventoryBreakdownText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+              </TextBlock>
               <TextBlock Text="{Binding Account}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0">
                 <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Account}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
               </TextBlock>
-              <TextBlock Text="{Binding LastSync}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0">
-                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding LastSync}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+              <TextBlock Text="{Binding FreshnessText}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0">
+                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding FreshnessText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
               </TextBlock>
             </StackPanel>
             <StackPanel Grid.Column="2" VerticalAlignment="Center" Visibility="{Binding IsAvailable, Converter={StaticResource BooleanToVisibility}}">

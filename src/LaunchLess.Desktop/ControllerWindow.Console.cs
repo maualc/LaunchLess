@@ -796,7 +796,7 @@ public sealed partial class ControllerWindow
         // The previous image remains opaque until the new one has fully arrived.
         var generation = ++_backgroundAnimationGeneration;
         var homeCrossfade = ShowingHome && _outgoingGameBackground.Visibility == Visibility.Visible;
-        var fade = new DoubleAnimation(0, _background.Opacity, TimeSpan.FromMilliseconds(homeCrossfade ? 450 : 280))
+        var fade = new DoubleAnimation(0, _background.Opacity, TimeSpan.FromMilliseconds(homeCrossfade ? 382 : 238))
         {
             EasingFunction = homeCrossfade
                 ? new QuadraticEase { EasingMode = EasingMode.EaseInOut }

@@ -11,15 +11,16 @@ public sealed partial class ControllerWindow
         var keys = new Services.Media.YouTubeApiKeyStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
         var key = await keys.GetAsync();
         if (_closed || (_detail?.Id ?? _focusedGame) != game.Id || !_vm.YouTubeTrailers.IsCurrentSelection(game.Id, selectionVersion)) return;
-        if (key is null)
-        {
-            var missing = new System.Windows.Controls.StackPanel();
-            missing.Children.Add(Text("YouTubeKeyMissingConsole", 22));
-            ShowModal(missing);
-            return;
-        }
         IReadOnlyList<Services.Media.YouTubeTrailerCandidate> candidates;
-        try { candidates = await new Services.Media.YouTubeTrailerSearch(_store, _vm.MediaPolicy).SearchAsync(game.Title, key); }
+        try
+        {
+            if (key is null)
+            {
+                await _vm.YouTubeTrailers.SearchInBrowserAsync(game, selectionVersion, _discoveryCancellation.Token);
+                return;
+            }
+            candidates = await new Services.Media.YouTubeTrailerSearch(_store, _vm.MediaPolicy).SearchAsync(game.Title, key);
+        }
         catch (Services.Media.YouTubeConsentRequiredException)
         {
             if (_closed || !_vm.YouTubeTrailers.IsCurrentSelection(game.Id, selectionVersion)) return;
@@ -77,9 +78,11 @@ public sealed partial class ControllerWindow
         try { await _vm.YouTubeTrailers.OpenForGameAsync(game.Id); }
         catch (Services.Media.MediaPolicyDeniedException)
         {
-            if (DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerPolicyPrompt"),
-                    LocalizationService.TranslateKey("YouTubeTrailerTitle"), AppDialogButtons.YesNo, AppDialogKind.Question) == AppDialogResult.Yes)
-                Go("Ajustes");
+            if (_closed) return;
+            var denied = new System.Windows.Controls.StackPanel();
+            denied.Children.Add(Text("MediaTrailerPolicyPrompt", 22));
+            denied.Children.Add(Button("Ajustes", () => { Dismiss(); Go("Ajustes"); }));
+            ShowModal(denied);
         }
     }
 
