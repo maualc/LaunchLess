@@ -158,7 +158,7 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
     public static IReadOnlyList<OfferPriceQuote> ParsePriceQuotes(
         byte[] body, string countryCode, IReadOnlySet<int> allowedShopIds, DateTimeOffset observedAtUtc)
     {
-        _ = NormalizeCountry(countryCode);
+        var normalizedCountry = NormalizeCountry(countryCode);
         try
         {
             using var document = JsonDocument.Parse(body);
@@ -171,6 +171,8 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
                 var gameId = OfferMoney.ReadString(item, "id");
                 if (string.IsNullOrWhiteSpace(gameId) || !Guid.TryParse(gameId, out _)
                     || !item.TryGetProperty("deals", out var deals) || deals.ValueKind != JsonValueKind.Array) continue;
+
+                var itemHistoricalLow = ReadHistoricalLow(item, string.Empty, normalizedCountry);
 
                 foreach (var deal in deals.EnumerateArray())
                 {
@@ -185,9 +187,10 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
                     var regular = ReadMoney(deal, "regular");
                     var discount = OfferMoney.TryReadInt64(deal, "cut", out var rawDiscount) && rawDiscount is >= 0 and <= 100
                         ? (int)rawDiscount : 0;
+                    var historicalLow = ReadHistoricalLow(deal, shopName, normalizedCountry) ?? itemHistoricalLow;
                     quotes.Add(new OfferPriceQuote(gameId, shopName, price, regular, discount,
                         SafeDealUrl(OfferMoney.ReadString(deal, "url")), ParseDate(OfferMoney.ReadString(deal, "expiry")),
-                        observedAtUtc));
+                        observedAtUtc, historicalLow));
                 }
             }
             return quotes;
@@ -200,6 +203,7 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
 
     public static IReadOnlyList<GameOffer> ParseDeals(byte[] body, string countryCode)
     {
+        var normalizedCountry = NormalizeCountry(countryCode);
         using var document = JsonDocument.Parse(body);
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("list", out var list) || list.ValueKind != JsonValueKind.Array)
@@ -225,6 +229,8 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
             var ends = ParseDate(OfferMoney.ReadString(deal, "expiry"));
             if (ends is { } end && end <= DateTimeOffset.UtcNow) continue;
             var timestamp = ParseDate(OfferMoney.ReadString(deal, "timestamp"));
+            var historicalLow = ReadHistoricalLow(deal, shop, normalizedCountry)
+                ?? ReadHistoricalLow(item, string.Empty, normalizedCountry);
             offers.Add(new GameOffer(
                 "IsThereAnyDeal",
                 id,
@@ -232,7 +238,7 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
                 GameOfferKind.Discount,
                 OfferProductKind.Game,
                 shop,
-                NormalizeCountry(countryCode),
+                normalizedCountry,
                 price,
                 regular,
                 (int)cut,
@@ -246,9 +252,72 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
                 SourceUrl: "https://isthereanydeal.com/",
                 ObservedAtUtc: timestamp ?? DateTimeOffset.UtcNow,
                 AccessType: OfferAccessType.Unknown,
-                ActivationPlatform: activation));
+                ActivationPlatform: activation,
+                HistoricalLow: historicalLow));
         }
         return offers;
+    }
+
+    private static OfferHistoricalLow? ReadHistoricalLow(JsonElement parent, string fallbackStore, string countryCode)
+    {
+        if (parent.ValueKind != JsonValueKind.Object) return null;
+
+        if (parent.TryGetProperty("historyLow", out var historyLow) && historyLow.ValueKind == JsonValueKind.Object)
+        {
+            if (TryReadLowCandidate(historyLow, "all", fallbackStore: string.Empty, countryCode, isStoreSpecific: false) is { } allTime)
+                return allTime;
+            if (TryReadLowCandidate(historyLow, "y1", fallbackStore: string.Empty, countryCode, isStoreSpecific: false) is { } oneYear)
+                return oneYear;
+            if (TryParseLowEntry(historyLow, fallbackStore: string.Empty, countryCode, isStoreSpecific: false) is { } directHistory)
+                return directHistory;
+        }
+
+        if (TryReadLowCandidate(parent, "storeLow", fallbackStore, countryCode, isStoreSpecific: true) is { } storeLow)
+            return storeLow;
+
+        return null;
+    }
+
+    private static OfferHistoricalLow? TryReadLowCandidate(
+        JsonElement parent,
+        string property,
+        string fallbackStore,
+        string countryCode,
+        bool isStoreSpecific)
+    {
+        if (!parent.TryGetProperty(property, out var element) || element.ValueKind != JsonValueKind.Object)
+            return null;
+        return TryParseLowEntry(element, fallbackStore, countryCode, isStoreSpecific);
+    }
+
+    private static OfferHistoricalLow? TryParseLowEntry(
+        JsonElement element,
+        string fallbackStore,
+        string countryCode,
+        bool isStoreSpecific)
+    {
+        if (element.ValueKind != JsonValueKind.Object) return null;
+
+        // ITAD responses expose either { price: { amount, amountInt, currency }, cut, shop, timestamp }
+        // or a direct money object { amount, amountInt, currency, cut?, shop?, timestamp? }.
+        var money = ReadMoney(element, "price") ?? OfferMoney.FromApi(element);
+        if (money is null) return null;
+
+        int? discount = OfferMoney.TryReadInt64(element, "cut", out var rawCut) && rawCut is >= 0 and <= 100
+            ? (int)rawCut
+            : null;
+        var storeName = element.TryGetProperty("shop", out var shopElement) && shopElement.ValueKind == JsonValueKind.Object
+            ? OfferMoney.ReadString(shopElement, "name")?.Trim()
+            : OfferMoney.ReadString(element, "shop")?.Trim();
+        var observedAt = ParseDate(OfferMoney.ReadString(element, "timestamp"));
+
+        return new OfferHistoricalLow(
+            Price: money,
+            DiscountPercent: discount,
+            StoreName: !string.IsNullOrWhiteSpace(storeName) ? storeName : fallbackStore,
+            CountryCode: countryCode,
+            ObservedAtUtc: observedAt,
+            IsStoreSpecific: isStoreSpecific);
     }
 
     public static string? MapStore(string title)

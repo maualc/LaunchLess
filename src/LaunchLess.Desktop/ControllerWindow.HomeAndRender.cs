@@ -568,10 +568,11 @@ public sealed partial class ControllerWindow
         if (homePreview) ScheduleSteamTrailerPreview(game, trailerCopy);
     }
 
-    private async Task LaunchAsync(Game game, GameCopy copy)
+    private async Task LaunchAsync(Game game, GameCopy copy, bool bypassFilter = false)
     {
         if (_launching) return;
-        var current = (await _library.LoadForConsoleAsync(_partial, _filter, _libraryCompatibleOnly)).FirstOrDefault(g => g.Id == game.Id);
+        var current = bypassFilter ? null : (await _library.LoadForConsoleAsync(_partial, _filter, _libraryCompatibleOnly)).FirstOrDefault(g => g.Id == game.Id);
+        current ??= (await _store.GetGamesAsync(string.Empty, "All", "Title")).FirstOrDefault(g => g.Id == game.Id);
         var target = current?.Copies.FirstOrDefault(c => c.Id == copy.Id);
         if (current is null || target is null) throw new InvalidOperationException("La copia ha cambiado. Actualiza la biblioteca.");
         CancelSteamTrailerPreview(stopAnyTrailer: true);

@@ -238,7 +238,7 @@ public sealed partial class ControllerWindow
     }
     private void Input(ControllerAction action)
     {
-        if (TakeActionForIdleScreen()) return;
+        if (TakeActionForIdleScreen(action)) return;
         if (_modal?.Tag is OfferCurrencyPicker { IsClosing: true }) return;
         if (action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right) MarkDirectionalInput();
         else if (action == ControllerAction.Back && _loadingScreen is null) PlayConsoleSound(Services.Media.UiSound.Back);

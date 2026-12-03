@@ -83,6 +83,7 @@ public sealed partial class ControllerWindow
     {
         UpdateNavigationShoulderHints();
         UpdateControllerHints(HintsForBrowser);
+        _idleScreen?.UpdateControlHints(_inputMode.Mode, ControllerFamilyInUse);
     }
 
     // ---- section arrows (beside the tabs) ----

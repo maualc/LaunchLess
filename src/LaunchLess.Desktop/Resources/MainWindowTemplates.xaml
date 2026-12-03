@@ -355,6 +355,8 @@
                 <TextBlock Text="{Binding Offer.CardPriceLabel}" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Text="{Binding Offer.OriginalPriceLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextDecorations="Strikethrough" VerticalAlignment="Center" Margin="6,0,0,0" />
               </Grid>
+              <Border Background="{DynamicResource OfferDiscountBrush}" CornerRadius="3" Padding="6,2" HorizontalAlignment="Left" Margin="0,0,0,4" Visibility="{Binding IsAtHistoricalLow, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="{Binding HistoricalLowBadgeLabel}" Foreground="{DynamicResource AccentTextBrush}" FontSize="10" FontWeight="SemiBold" /></Border>
+              <TextBlock Text="{Binding HistoricalLowContextLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" Visibility="{Binding HistoricalLowContextLabel, Converter={StaticResource NotNullToVisibility}}" ToolTip="{Binding HistoricalLowContextLabel}" />
               <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OfferCardActions}" HorizontalAlignment="Left" />
               <Button Content="{Binding Offer.SourceName}" Tag="{Binding Offer.SourceUrl}" Click="OpenOffer_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource MutedBrush}" Padding="0" FontSize="10" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding Offer.SourceUrl, Converter={StaticResource NotNullToVisibility}}" ToolTip="{loc:Loc Key=T_eccf684b55b8d0afef5d}" />
               <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" ToolTip="{loc:Loc Key=T_373351d5719e417f4f71}" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
@@ -365,6 +367,7 @@
         <ToolTipService.ToolTip>
           <ToolTip><StackPanel MaxWidth="360">
             <TextBlock Text="{Binding Offer.Conditions}" TextWrapping="Wrap" Visibility="{Binding Offer.Conditions, Converter={StaticResource NotNullToVisibility}}" />
+            <TextBlock Text="{Binding HistoricalLowContextLabel}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding HistoricalLowContextLabel, Converter={StaticResource NotNullToVisibility}}" />
             <TextBlock Text="{Binding ExpirationLabel}" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" />
           </StackPanel></ToolTip>
         </ToolTipService.ToolTip>
@@ -386,8 +389,10 @@
             <WrapPanel Margin="0,6,0,0">
               <TextBlock Text="{Binding Offer.CardPriceLabel}" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" Margin="0,0,12,0" />
               <TextBlock Text="{Binding Offer.OriginalPriceLabel}" Foreground="{DynamicResource MutedBrush}" TextDecorations="Strikethrough" Margin="0,0,12,0" />
-              <TextBlock Text="{Binding ExpirationLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+              <Border Background="{DynamicResource OfferDiscountBrush}" CornerRadius="3" Padding="6,2" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding IsAtHistoricalLow, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="{Binding HistoricalLowBadgeLabel}" Foreground="{DynamicResource AccentTextBrush}" FontSize="10" FontWeight="SemiBold" /></Border>
+              <TextBlock Text="{Binding ExpirationLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
             </WrapPanel>
+            <TextBlock Text="{Binding HistoricalLowContextLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" Visibility="{Binding HistoricalLowContextLabel, Converter={StaticResource NotNullToVisibility}}" ToolTip="{Binding HistoricalLowContextLabel}" />
             <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" ToolTip="{loc:Loc Key=T_373351d5719e417f4f71}" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
             <Button Content="{loc:Loc Key=OpenLinkedOfferGame}" Tag="{Binding LinkedGameId}" Click="OpenLinkedOfferGame_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Padding="8,4" Margin="0,5,0,0" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
           </StackPanel>
@@ -431,6 +436,8 @@
                 <TextBlock Text="{Binding Offer.OriginalPriceLabel}" TextDecorations="Strikethrough" Foreground="#999999" VerticalAlignment="Center" Margin="0,0,7,0" />
                 <TextBlock Text="{Binding Offer.CardPriceLabel}" FontWeight="Bold" VerticalAlignment="Center" />
               </WrapPanel>
+              <Border Background="{DynamicResource OfferDiscountBrush}" CornerRadius="3" Padding="6,2" HorizontalAlignment="Left" Margin="0,0,0,4" Visibility="{Binding IsAtHistoricalLow, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="{Binding HistoricalLowBadgeLabel}" Foreground="{DynamicResource AccentTextBrush}" FontSize="10" FontWeight="SemiBold" /></Border>
+              <TextBlock Text="{Binding HistoricalLowContextLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" Visibility="{Binding HistoricalLowContextLabel, Converter={StaticResource NotNullToVisibility}}" ToolTip="{Binding HistoricalLowContextLabel}" />
               <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OfferCardActions}" HorizontalAlignment="Left" />
             </StackPanel>
           </Border>

@@ -148,6 +148,7 @@ internal static partial class Program
         if (args.Contains("--bulk-edit-table")) return RunIsolatedCheckGroup("bulk edit & table", RunBulkEditTableChecksAsync);
         if (args.Contains("--saved-filters")) return RunIsolatedCheckGroup("saved filters", RunSavedFiltersChecksAsync);
         if (args.Contains("--hltb-surprise")) return RunIsolatedCheckGroup("HLTB & surprise wheel", RunHltbSurpriseChecksAsync);
+        if (args.Contains("--idle-screen-launch")) return RunIdleScreenLaunchChecks();
         if (args.Contains("--local-profiles")) return RunIsolatedCheckGroup("local profiles", RunLocalProfileChecksAsync);
         if (args.Contains("--profile-separation")) return RunIsolatedCheckGroup("profile separation", RunProfileSeparationChecksAsync);
         if (args.Contains("--surprise-wheel"))
@@ -368,6 +369,11 @@ internal static partial class Program
         await RunGroup("bulk edit & table", RunBulkEditTableChecksAsync);
         await RunGroup("saved filters", RunSavedFiltersChecksAsync);
         await RunGroup("HLTB & surprise wheel", RunHltbSurpriseChecksAsync);
+        await RunGroup("idle screen launch", () =>
+        {
+            if (RunIdleScreenLaunchChecks() != 0) throw new InvalidOperationException("Fallaron las comprobaciones de idle screen launch.");
+            return Task.CompletedTask;
+        });
         Console.WriteLine($"Resumen: {totalGroups - failures.Count}/{totalGroups} grupos correctos; {_checks} comprobaciones completadas.");
         if (failures.Count > 0)
             throw new InvalidOperationException("Grupos con error: " + string.Join(", ", failures) + ". Consulta el diagnóstico de cada grupo.");

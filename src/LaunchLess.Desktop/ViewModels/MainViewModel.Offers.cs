@@ -1222,6 +1222,9 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
     public string DiscountLabel => LocalizationService.Translate(Offer.Kind == GameOfferKind.Giveaway
         ? "GRATIS"
         : Offer.DiscountPercent is { } discount ? $"-{discount}%" : string.Empty);
+    public bool IsAtHistoricalLow => Offer.IsAtOrBelowHistoricalLow;
+    public string HistoricalLowBadgeLabel => Offer.HistoricalLowBadgeLabel;
+    public string? HistoricalLowContextLabel => Offer.HistoricalLowContextLabel;
     public string OfferActionLabel => Offer.IsComingSoon || Offer.IsUpcoming && Offer.EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
         ? LocalizationService.Translate("Próximamente")
         : LocalizationService.TranslateKey("OfferActionView");

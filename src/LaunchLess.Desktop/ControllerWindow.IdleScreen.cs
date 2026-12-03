@@ -1,8 +1,11 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
+using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Presentation;
 using LaunchLess.Desktop.Services;
 
@@ -95,17 +98,170 @@ public sealed partial class ControllerWindow
             e.Handled = true;
             return true;
         }
+        var slideGame = _idleScreen?.Current?.Source;
         if (!WakeIdleScreen()) return false;
         _idleSwallowedKey = key;
         e.Handled = true;
+        var mappedAction = key switch
+        {
+            Key.Enter => ControllerAction.Confirm,
+            Key.Space => ControllerAction.Context,
+            _ => (ControllerAction?)null
+        };
+        if (mappedAction is { } action) HandleIdleScreenWakeAction(action, slideGame);
         return true;
     }
 
-    private bool TakeActionForIdleScreen()
+    private bool TakeActionForIdleScreen(ControllerAction action)
     {
+        var slideGame = _idleScreen?.Current?.Source;
         if (!WakeIdleScreen()) return false;
         _input.RequireRelease();
+        HandleIdleScreenWakeAction(action, slideGame);
         return true;
+    }
+
+    private void HandleIdleScreenWakeAction(ControllerAction action, Game? slideGame)
+    {
+        if (slideGame is null) return;
+        var resolved = _vm.AllLibraryGames.FirstOrDefault(game => game.Id == slideGame.Id)
+            ?? _games.FirstOrDefault(game => game.Id == slideGame.Id)
+            ?? slideGame;
+        if (action == ControllerAction.Confirm)
+        {
+            OpenGameDetails(resolved);
+            return;
+        }
+        if (action == ControllerAction.Context)
+            ShowIdleScreenLaunchConfirmModal(resolved);
+    }
+
+    private void ShowIdleScreenLaunchConfirmModal(Game game)
+    {
+        var activeCopies = game.Copies.Where(copy => !copy.IsRetired).ToArray();
+        var launchCopy = activeCopies.FirstOrDefault(copy => copy.IsInstalled) ?? activeCopies.FirstOrDefault();
+        var isInstalled = launchCopy is { IsInstalled: true };
+
+        var panel = new StackPanel { Margin = new Thickness(0) };
+        var titleBlock = new TextBlock
+        {
+            Text = LocalizationService.TranslateKey("IdleScreenLaunchConfirmTitle"),
+            FontSize = 24,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 14)
+        };
+        titleBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        panel.Children.Add(titleBlock);
+
+        var header = new Grid { Margin = new Thickness(0, 0, 0, 14) };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var coverBorder = new Border
+        {
+            Width = 84,
+            Height = 126,
+            CornerRadius = new CornerRadius(6),
+            Margin = new Thickness(0, 0, 18, 0),
+            ClipToBounds = true,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        coverBorder.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+        if (!string.IsNullOrWhiteSpace(game.ArtworkSource)
+            && _images.Convert(game.ArtworkSource, typeof(ImageSource), 240, CultureInfo.CurrentCulture) is ImageSource coverSource)
+        {
+            coverBorder.Child = new Image
+            {
+                Source = coverSource,
+                Stretch = Stretch.UniformToFill
+            };
+        }
+        else
+        {
+            var fallback = new TextBlock
+            {
+                Text = game.Title,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(6)
+            };
+            fallback.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            coverBorder.Child = fallback;
+        }
+        header.Children.Add(coverBorder);
+
+        var meta = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(meta, 1);
+        var gameTitle = new TextBlock
+        {
+            Text = game.Title,
+            FontSize = 26,
+            FontWeight = FontWeights.Bold,
+            TextWrapping = TextWrapping.Wrap
+        };
+        gameTitle.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        meta.Children.Add(gameTitle);
+
+        var clientText = launchCopy is not null
+            ? launchCopy.WillLaunchWithClientText
+            : GameCopy.StoreLabel(game.Platform);
+        var installText = LocalizationService.TranslateKey(isInstalled ? "IdleScreenStatusInstalled" : "IdleScreenStatusNotInstalled");
+        var metaLine = new TextBlock
+        {
+            Text = $"{clientText} · {installText}",
+            FontSize = 16,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 6, 0, 0)
+        };
+        metaLine.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        meta.Children.Add(metaLine);
+
+        var hintLine = new TextBlock
+        {
+            Text = LocalizationService.TranslateKey("IdleScreenLaunchConfirmHint"),
+            FontSize = 15,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 8, 0, 0)
+        };
+        hintLine.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        meta.Children.Add(hintLine);
+        header.Children.Add(meta);
+        panel.Children.Add(header);
+
+        Button CreateActionRow(string key, string tag, Action action, bool isPrimary = false)
+        {
+            var label = LocalizationService.TranslateKey(key);
+            var button = Button(label, action, translate: false);
+            button.Tag = tag;
+            button.HorizontalAlignment = HorizontalAlignment.Stretch;
+            button.HorizontalContentAlignment = HorizontalAlignment.Left;
+            button.Margin = new Thickness(0, 0, 0, 8);
+            if (!isPrimary) button.SetResourceReference(StyleProperty, "ConsoleActionRow");
+            return button;
+        }
+
+        if (isInstalled && launchCopy is not null)
+        {
+            panel.Children.Add(CreateActionRow("IdleScreenActionPlayNow", "idle-confirm-play", () =>
+            {
+                Dismiss();
+                _ = Safe(() => LaunchAsync(game, launchCopy, bypassFilter: true));
+            }, isPrimary: true));
+        }
+
+        panel.Children.Add(CreateActionRow("IdleScreenActionOpenDetail", "idle-confirm-detail", () =>
+        {
+            Dismiss();
+            OpenGameDetails(game);
+        }, isPrimary: !isInstalled));
+
+        panel.Children.Add(CreateActionRow("IdleScreenActionCancel", "idle-confirm-cancel", () => Dismiss()));
+
+        ShowModal(panel, backRow: false, width: 720);
+        if (_modal is not null) _modal.Tag = "idle-launch-confirm";
     }
 
     private void IdleScreenSampled(ControllerSample sample)
@@ -153,7 +309,8 @@ public sealed partial class ControllerWindow
         _idleBuilding = true;
         try
         {
-            var games = _games.ToArray();
+            var fullLibrary = _vm.AllLibraryGames.Where(game => !game.IsHidden).ToArray();
+            var games = fullLibrary.Length > 0 ? fullLibrary : _games.Where(game => !game.IsHidden).ToArray();
             var slides = await Task.Run(() => ConsoleIdleSlides.Build(games, Random.Shared));
             if (!IdleStillDue()) return;
             // no art to show, or none that opens: look again after another full wait, not every few seconds
@@ -165,7 +322,8 @@ public sealed partial class ControllerWindow
             // the games whose art has no title logo get one from Steam, when the images policy allows asking for it
             var gallery = _mediaGalleryService;
             var screen = new ConsoleIdleScreen(slides, MotionEnabled, _accessibilitySettings.HighContrast || SystemParameters.HighContrast,
-                CultureInfo.CurrentCulture, findLogo: gallery is null ? null : (slide, token) => gallery.FindTitleLogoAsync(slide.Source!, token));
+                CultureInfo.CurrentCulture, findLogo: gallery is null ? null : (slide, token) => gallery.FindTitleLogoAsync(slide.Source!, token),
+                inputMode: _inputMode.Mode, controllerFamily: ControllerFamilyInUse);
             if (!await screen.PrepareAsync())
             {
                 _idleMonitor.Touch();

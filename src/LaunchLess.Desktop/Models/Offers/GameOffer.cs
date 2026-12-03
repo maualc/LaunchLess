@@ -137,6 +137,44 @@ public sealed record OfferMoney(long MinorUnits, string Currency, byte FractionD
     }
 }
 
+public sealed record OfferHistoricalLow(
+    OfferMoney Price,
+    int? DiscountPercent,
+    string StoreName,
+    string CountryCode,
+    DateTimeOffset? ObservedAtUtc,
+    bool IsStoreSpecific)
+{
+    public bool IsCurrentAtOrBelowLow(OfferMoney? current) =>
+        current is not null
+        && string.Equals(current.Currency, Price.Currency, StringComparison.Ordinal)
+        && current.FractionDigits == Price.FractionDigits
+        && current.MinorUnits <= Price.MinorUnits;
+
+    public string FormatContextLabel(CultureInfo? culture = null)
+    {
+        culture ??= CultureInfo.CurrentCulture;
+        var priceText = Price.ToDisplayString(culture);
+        var parts = new List<string>(3)
+        {
+            LocalizationService.FormatKey("OfferHistoricalLowPrice", priceText)
+        };
+        var store = StoreName?.Trim();
+        var country = CountryCode?.Trim().ToUpperInvariant();
+        if (!string.IsNullOrWhiteSpace(store) && !string.IsNullOrWhiteSpace(country))
+            parts.Add($"{store} ({country})");
+        else if (!string.IsNullOrWhiteSpace(store))
+            parts.Add(store);
+        else if (!string.IsNullOrWhiteSpace(country))
+            parts.Add(country);
+
+        if (ObservedAtUtc is { } observed)
+            parts.Add(observed.ToLocalTime().ToString("MMM yyyy", culture));
+
+        return string.Join(" · ", parts);
+    }
+}
+
 public sealed record GameOffer(
     string Provider,
     string OfferId,
@@ -167,11 +205,17 @@ public sealed record GameOffer(
     string? HeroImageUrl = null,
     string? Description = null,
     string? CoverImageUrl = null,
-    int? ListRank = null)
+    int? ListRank = null,
+    OfferHistoricalLow? HistoricalLow = null)
 {
     internal const string GamePassStoreSection = "Game Pass";
 
     public string StableKey => $"{Provider}:{OfferId}";
+    public bool IsAtOrBelowHistoricalLow => HistoricalLow is { } low && low.IsCurrentAtOrBelowLow(CurrentPrice);
+    public string? HistoricalLowContextLabel => HistoricalLow?.FormatContextLabel();
+    public string HistoricalLowBadgeLabel => IsAtOrBelowHistoricalLow
+        ? LocalizationService.TranslateKey("OfferHistoricalLowBadge")
+        : string.Empty;
     internal string StoreSection => Provider.Equals("XboxGamePass", StringComparison.OrdinalIgnoreCase) ? GamePassStoreSection : Store.Trim();
     internal bool IsTemporaryAccess => EffectivePromotionMode == OfferPromotionMode.TemporaryAccess;
     // The Steam app the offer is the page of (a sale or an unreleased game), when the store says so.

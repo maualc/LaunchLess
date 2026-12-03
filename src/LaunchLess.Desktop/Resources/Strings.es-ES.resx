@@ -6224,4 +6224,18 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="SurprisePickerHydratingStatus" xml:space="preserve"><value>Consultando HLTB ({0}/{1})…</value></data>
   <data name="SurprisePickerHydrateDone" xml:space="preserve"><value>Actualización HLTB completada: {0} actualizados · {1} sin coincidencia.</value></data>
   <data name="SurprisePickerCandidatePreview" xml:space="preserve"><value>{0} candidatos elegibles · {1} excluidos sin datos HLTB</value></data>
+  <data name="OfferHistoricalLowBadge" xml:space="preserve"><value>Mínimo histórico</value></data>
+  <data name="OfferHistoricalLowPrice" xml:space="preserve"><value>Mín. hist. {0}</value></data>
+  <data name="IdleScreenHintOpenDetail" xml:space="preserve"><value>Ver ficha</value></data>
+  <data name="IdleScreenHintPlay" xml:space="preserve"><value>Jugar</value></data>
+  <data name="IdleScreenHintBack" xml:space="preserve"><value>Volver</value></data>
+  <data name="IdleScreenHintSpace" xml:space="preserve"><value>Espacio</value></data>
+  <data name="IdleScreenHintMouseWake" xml:space="preserve"><value>Mueve el ratón o pulsa una tecla para volver</value></data>
+  <data name="IdleScreenLaunchConfirmTitle" xml:space="preserve"><value>¿Abrir juego desde el modo reposo?</value></data>
+  <data name="IdleScreenLaunchConfirmHint" xml:space="preserve"><value>Confirma antes de abrir este juego desde la pantalla de reposo.</value></data>
+  <data name="IdleScreenActionPlayNow" xml:space="preserve"><value>Jugar ahora</value></data>
+  <data name="IdleScreenActionOpenDetail" xml:space="preserve"><value>Abrir ficha</value></data>
+  <data name="IdleScreenActionCancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="IdleScreenStatusInstalled" xml:space="preserve"><value>Instalado</value></data>
+  <data name="IdleScreenStatusNotInstalled" xml:space="preserve"><value>No instalado</value></data>
 </root>

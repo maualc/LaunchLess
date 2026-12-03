@@ -6224,4 +6224,18 @@ Do you want to open the official {1} download page?</value></data>
   <data name="SurprisePickerHydratingStatus" xml:space="preserve"><value>Checking HLTB ({0}/{1})…</value></data>
   <data name="SurprisePickerHydrateDone" xml:space="preserve"><value>HLTB check finished: {0} updated · {1} without match.</value></data>
   <data name="SurprisePickerCandidatePreview" xml:space="preserve"><value>{0} eligible candidates · {1} excluded without HLTB data</value></data>
+  <data name="OfferHistoricalLowBadge" xml:space="preserve"><value>Historical low</value></data>
+  <data name="OfferHistoricalLowPrice" xml:space="preserve"><value>Hist. low {0}</value></data>
+  <data name="IdleScreenHintOpenDetail" xml:space="preserve"><value>View details</value></data>
+  <data name="IdleScreenHintPlay" xml:space="preserve"><value>Play</value></data>
+  <data name="IdleScreenHintBack" xml:space="preserve"><value>Back</value></data>
+  <data name="IdleScreenHintSpace" xml:space="preserve"><value>Space</value></data>
+  <data name="IdleScreenHintMouseWake" xml:space="preserve"><value>Move the mouse or press a key to return</value></data>
+  <data name="IdleScreenLaunchConfirmTitle" xml:space="preserve"><value>Launch from idle mode?</value></data>
+  <data name="IdleScreenLaunchConfirmHint" xml:space="preserve"><value>Confirm before opening this game from the idle screen.</value></data>
+  <data name="IdleScreenActionPlayNow" xml:space="preserve"><value>Play now</value></data>
+  <data name="IdleScreenActionOpenDetail" xml:space="preserve"><value>Open game details</value></data>
+  <data name="IdleScreenActionCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="IdleScreenStatusInstalled" xml:space="preserve"><value>Installed</value></data>
+  <data name="IdleScreenStatusNotInstalled" xml:space="preserve"><value>Not installed</value></data>
 </root>
