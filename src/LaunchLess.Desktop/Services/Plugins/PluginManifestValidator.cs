@@ -27,6 +27,8 @@ public static partial class PluginManifestValidator
         "appearance.theme",
         "news.feeds",
         "emulation.systems",
+        "emulation.directory",
+        "emulation.roms",
         "localization.pack",
         "game.actions",
         "lifecycle.hooks",

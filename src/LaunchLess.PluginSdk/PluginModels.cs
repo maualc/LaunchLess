@@ -164,3 +164,63 @@ public sealed record PluginLibrarySnapshot(
     IReadOnlyList<PluginLibraryGame> Games,
     bool IsComplete = true,
     string? ErrorMessage = null);
+
+public sealed record PluginEmulatorSystem(
+    string Key,
+    string DisplayName,
+    string ShortName);
+
+public sealed record PluginEmulatorEntry(
+    string Name,
+    string DownloadUrl,
+    IReadOnlyList<string> SystemKeys,
+    string Kind = "Standalone",
+    string? AccentColorHex = null,
+    string? LogoUrl = null,
+    string? ConsoleLogoRelativePath = null);
+
+public sealed record PluginEmulatorCatalog(
+    string? SectionTitle,
+    IReadOnlyList<PluginEmulatorSystem> Systems,
+    IReadOnlyList<PluginEmulatorEntry> Emulators);
+
+public sealed record PluginRomCatalogInfo(
+    string Title,
+    string? Description,
+    IReadOnlyList<PluginEmulatorSystem> Systems,
+    string? SourceLabel = null);
+
+public sealed record PluginRomSearchQuery(
+    string Query,
+    string? SystemKey = null,
+    int Page = 1);
+
+public sealed record PluginRomEntry(
+    string Id,
+    string Title,
+    string SystemKey,
+    string SystemName,
+    string FileName,
+    string? Developer = null,
+    string? License = null,
+    string? Details = null,
+    string? ScreenshotUrl = null,
+    string? SourceUrl = null,
+    string? DownloadToken = null);
+
+public sealed record PluginRomSearchPage(
+    bool Succeeded,
+    IReadOnlyList<PluginRomEntry> Items,
+    int CurrentPage,
+    int TotalPages,
+    string? ErrorMessage = null);
+
+public sealed record PluginRomDownloadRequest(
+    string Id,
+    string FileName,
+    string? DownloadToken = null);
+
+public sealed record PluginRomDownloadResult(
+    bool Succeeded,
+    string? StagedRelativePath = null,
+    string? ErrorMessage = null);

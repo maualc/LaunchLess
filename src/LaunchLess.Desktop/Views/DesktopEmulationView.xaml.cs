@@ -52,6 +52,7 @@ public partial class DesktopEmulationView : UserControl
             return new FolderTile(folder, ResolveSystem(folder.SystemKey, folder.RaConsoleId), status);
         }).ToArray();
         FoldersList.ItemsSource = folderTiles;
+        _pluginRomFolders = folders;
         EmulatorsList.ItemsSource = profiles.Select(profile =>
         {
             var system = ResolveSystem(profile.SystemKey, fallback: LocalizationService.TranslateKey("DesktopEmulationMultiSystem"));
@@ -93,6 +94,9 @@ public partial class DesktopEmulationView : UserControl
     internal void SetScanning(bool scanning)
     {
         ScanButton.IsEnabled = !scanning;
+        AddRomFileButton.IsEnabled = !scanning;
+        QuickAddEmulatorButton.IsEnabled = !scanning;
+        EmptyAddRomButton.IsEnabled = !scanning;
         EmptyManageFoldersButton.IsEnabled = !scanning;
         ConfigureEmulatorsButton.IsEnabled = !scanning;
         EmulatorsList.IsEnabled = !scanning;
@@ -142,6 +146,16 @@ public partial class DesktopEmulationView : UserControl
     private async void Scan_Click(object sender, RoutedEventArgs e)
     {
         if (HostWindow is { } window) await window.ScanDesktopRomFoldersAsync();
+    }
+
+    private void AddRomFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (HostWindow is { } window) _ = window.AddSingleDesktopRomAsync();
+    }
+
+    private void QuickAddEmulator_Click(object sender, RoutedEventArgs e)
+    {
+        if (HostWindow is { } window) _ = window.QuickAddDesktopEmulatorAsync();
     }
 
     private async void ConfigureEmulators_Click(object sender, RoutedEventArgs e)

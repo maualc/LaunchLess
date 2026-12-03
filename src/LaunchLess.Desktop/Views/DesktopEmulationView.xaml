@@ -7,6 +7,47 @@
     <Geometry x:Key="HandheldIcon">M6,2 H18 A2,2 0 0 1 20,4 V19 L17,22 H6 A2,2 0 0 1 4,20 V4 A2,2 0 0 1 6,2 Z M7,5 H17 V12 H7 Z M9,15 V19 M7,17 H11 M15,17 H16 M17,15 H18</Geometry>
     <Geometry x:Key="DiscIcon">M12,2 A10,10 0 1 1 12,22 A10,10 0 1 1 12,2 Z M12,9 A3,3 0 1 1 12,15 A3,3 0 1 1 12,9 Z M5,12 A7,7 0 0 1 12,5 M19,12 A7,7 0 0 1 12,19</Geometry>
     <Geometry x:Key="FolderIcon">M2,6 H9 L11,8 H22 V20 H2 Z</Geometry>
+    <loc:PluginEmulatorCardArtworkConverter x:Key="PluginEmulatorCardArtwork" />
+    <DataTemplate x:Key="PluginEmulatorBackdrop">
+      <Border CornerRadius="7,7,0,0" IsHitTestVisible="False">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,1" EndPoint="1,0">
+            <GradientStop Color="#111522" Offset="0" />
+            <GradientStop Color="{Binding Shade}" Offset="1" />
+          </LinearGradientBrush>
+        </Border.Background>
+        <Grid ClipToBounds="True">
+          <Path Data="M0,60 H36 L53,43 H89 L116,16 H156 M0,44 H26 L44,26 H80 M0,27 H16 L28,15 H63"
+                Stroke="#32FFFFFF" StrokeThickness="1" VerticalAlignment="Center" HorizontalAlignment="Left" />
+          <Path Data="M0,87 H70 L138,0 H126 Z" Fill="#0FFFFFFF" HorizontalAlignment="Right" Stretch="Fill"
+                Width="145" Margin="0,0,4,0" />
+          <Grid Width="118" HorizontalAlignment="Right" Margin="0,0,28,0">
+            <Ellipse Width="72" Height="72" Fill="#35101724" StrokeThickness="1">
+              <Ellipse.Stroke><SolidColorBrush Color="{Binding Accent}" Opacity="0.64" /></Ellipse.Stroke>
+            </Ellipse>
+            <Ellipse Width="60" Height="60" Stroke="#24FFFFFF" StrokeThickness="1" />
+            <Image x:Name="PluginEmulatorConsoleLogo"
+                   Source="{Binding ConsoleLogoPath, Converter={StaticResource FileImage}, ConverterParameter=220}"
+                   Width="110" Height="50" Stretch="Uniform">
+              <Image.Style>
+                <Style TargetType="Image">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding HasLoadedImage, ElementName=PluginEmulatorCardLogo}" Value="True">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Image.Style>
+            </Image>
+            <loc:OfferArtworkImage x:Name="PluginEmulatorCardLogo" Sources="{Binding LogoSources}" SourceConverter="{StaticResource FileImage}"
+                                   DecodePixelWidth="128" AllowUpscaling="True" Width="48" Height="48" Stretch="Uniform" />
+          </Grid>
+          <Border Height="2" VerticalAlignment="Bottom">
+            <Border.Background><SolidColorBrush Color="{Binding Accent}" Opacity="0.75" /></Border.Background>
+          </Border>
+        </Grid>
+      </Border>
+    </DataTemplate>
     <ItemsPanelTemplate x:Key="WrappingCards"><WrapPanel /></ItemsPanelTemplate>
     <Style x:Key="EmulationTile" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
       <Setter Property="Padding" Value="0" />
@@ -15,6 +56,28 @@
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="VerticalContentAlignment" Value="Stretch" />
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    </Style>
+    <Style x:Key="PluginEmulatorTile" TargetType="Button" BasedOn="{StaticResource EmulationTile}">
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="AutomationProperties.HelpText" Value="{loc:Loc Key=DesktopPluginEmulatorOpen}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="TileSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" SnapsToDevicePixels="True">
+              <ContentPresenter />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="TileSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="TileSurface" Property="Opacity" Value="0.8" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style x:Key="EmulationSectionTitle" TargetType="TextBlock">
       <Setter Property="FontSize" Value="21" />
@@ -91,8 +154,14 @@
                 <TextBlock Text="{loc:Loc Key=DesktopEmulationFolders}" Style="{StaticResource EmulationSmallText}" />
               </StackPanel>
             </WrapPanel>
-            <Button x:Name="ScanButton" Content="{loc:Loc Key=EmulationScanRomsButton}" Click="Scan_Click"
-                    Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+            <WrapPanel Margin="0,6,0,0">
+              <Button x:Name="ScanButton" Content="{loc:Loc Key=EmulationScanRomsButton}" Click="Scan_Click"
+                      Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" />
+              <Button x:Name="AddRomFileButton" Content="{loc:Loc Key=DesktopEmulationAddRomButton}" Click="AddRomFile_Click"
+                      Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" />
+              <Button x:Name="QuickAddEmulatorButton" Content="{loc:Loc Key=DesktopEmulationQuickAddEmulatorButton}" Click="QuickAddEmulator_Click"
+                      Style="{StaticResource SecondaryButton}" Margin="0,0,0,6" />
+            </WrapPanel>
           </StackPanel>
           <Viewbox Grid.Column="1" MaxWidth="280" MaxHeight="186" Margin="10,0,0,0" IsHitTestVisible="False">
             <Canvas Width="244" Height="178">
@@ -184,8 +253,12 @@
             <Border x:Name="NoGames" Style="{StaticResource EmulationEmptyCard}" Visibility="Collapsed">
               <StackPanel>
                 <TextBlock x:Name="NoGamesMessage" TextWrapping="Wrap" Margin="0,0,0,12" />
-                <Button x:Name="EmptyManageFoldersButton" Content="{loc:Loc Key=DesktopEmulationManageFolders}" Style="{StaticResource SecondaryButton}"
-                        Click="ManageFolders_Click" HorizontalAlignment="Left" />
+                <WrapPanel>
+                  <Button x:Name="EmptyAddRomButton" Content="{loc:Loc Key=DesktopEmulationAddRomButton}" Style="{StaticResource PrimaryButton}"
+                          Click="AddRomFile_Click" Margin="0,0,8,6" />
+                  <Button x:Name="EmptyManageFoldersButton" Content="{loc:Loc Key=DesktopEmulationManageFolders}" Style="{StaticResource SecondaryButton}"
+                          Click="ManageFolders_Click" Margin="0,0,0,6" />
+                </WrapPanel>
               </StackPanel>
             </Border>
             <Button x:Name="MoreGamesButton" Content="{loc:Loc Key=DesktopEmulationMoreGames}" Click="MoreGames_Click"
@@ -223,6 +296,108 @@
             <Border x:Name="NoEmulators" Style="{StaticResource EmulationEmptyCard}" Visibility="Collapsed">
               <TextBlock Text="{loc:Loc Key=DesktopEmulationNoEmulators}" TextWrapping="Wrap" />
             </Border>
+            <Border x:Name="PluginEmulatorCatalogPanel" Style="{StaticResource EmulationEmptyCard}" Margin="0,20,0,0" Visibility="Collapsed">
+              <StackPanel>
+                <DockPanel>
+                  <Border x:Name="PluginEmulatorSourceBadge" DockPanel.Dock="Right" Background="{DynamicResource RaisedBrush}"
+                          BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="8,3" VerticalAlignment="Center">
+                    <TextBlock x:Name="PluginEmulatorSourceText" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                  </Border>
+                  <TextBlock x:Name="PluginEmulatorCatalogTitle" Text="{loc:Loc Key=DesktopPluginEmulatorCatalogTitle}"
+                             Style="{StaticResource EmulationSectionTitle}" VerticalAlignment="Center" />
+                </DockPanel>
+                <Grid Margin="0,12,0,14">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,10,0">
+                    <TextBlock Text="{loc:Loc Key=DesktopEmulationSystems}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
+                    <ComboBox x:Name="PluginEmulatorSystemFilter" MinHeight="36" MaxDropDownHeight="360"
+                              SelectionChanged="PluginEmulatorFilter_Changed"
+                              AutomationProperties.Name="{loc:Loc Key=DesktopEmulationSystems}">
+                      <ComboBoxItem Content="{loc:Loc Key=DesktopEmulationAllSystems}" IsSelected="True" />
+                    </ComboBox>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="{loc:Loc Key=DesktopPluginEmulatorSearch}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
+                    <TextBox x:Name="PluginEmulatorSearchInput" MinHeight="36" Padding="9,6" VerticalContentAlignment="Center"
+                             loc:SearchBoxFocus.ClearFocusOnOutsideClick="True"
+                             TextChanged="PluginEmulatorFilter_Changed"
+                             AutomationProperties.Name="{loc:Loc Key=DesktopPluginEmulatorSearch}" />
+                  </StackPanel>
+                </Grid>
+                <ItemsControl x:Name="PluginEmulatorItems" UseLayoutRounding="True">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><loc:JustifiedCoverPanel MinimumItemWidth="238" ItemSpacing="10" RowSpacing="10" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Button x:Name="PluginEmulatorCard" Style="{StaticResource PluginEmulatorTile}" Click="OpenPluginEmulatorDownload_Click"
+                              ToolTip="{Binding DownloadPage.AbsoluteUri}" AutomationProperties.Name="{Binding Name}">
+                        <Grid>
+                          <Grid.RowDefinitions>
+                            <RowDefinition Height="80" />
+                            <RowDefinition Height="Auto" />
+                          </Grid.RowDefinitions>
+                          <ContentPresenter Content="{Binding Converter={StaticResource PluginEmulatorCardArtwork}}"
+                                            ContentTemplate="{StaticResource PluginEmulatorBackdrop}" IsHitTestVisible="False" />
+                          <Border x:Name="ExperimentalWarning" Visibility="Collapsed" Background="#E6191821"
+                                  Width="24" Height="24" CornerRadius="5" Margin="0,6,6,0"
+                                  HorizontalAlignment="Right" VerticalAlignment="Top" ToolTipService.InitialShowDelay="250">
+                            <Path Data="M8,1 L15,14 H1 Z M8,5 V9 M8,11 V12" Width="15" Height="15" Stretch="Uniform"
+                                  Stroke="#FFD071" StrokeThickness="1.35" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                          </Border>
+                          <Grid Grid.Row="1" Margin="12,10">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                              <TextBlock Margin="0,3,0,0">
+                                <TextBlock.Style>
+                                  <Style TargetType="TextBlock" BasedOn="{StaticResource EmulationSmallText}">
+                                    <Setter Property="Text" Value="{Binding SystemsLabel}" />
+                                    <Style.Triggers>
+                                      <DataTrigger Binding="{Binding Kind}" Value="CoreFrontend">
+                                        <Setter Property="Text" Value="{loc:Loc Key=DesktopPluginEmulatorRequiresCore}" />
+                                      </DataTrigger>
+                                    </Style.Triggers>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                              <TextBlock Text="{Binding DownloadPage.Host}" Foreground="{DynamicResource AccentBrush}"
+                                         FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,7,0,0" />
+                            </StackPanel>
+                            <Path Grid.Column="1" Data="M10,4 H4 V20 H20 V14 M14,2 H22 V10 M22,2 L11,13" Width="15" Height="15"
+                                  Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Stretch="Uniform"
+                                  VerticalAlignment="Center" Margin="8,0,0,0" />
+                          </Grid>
+                        </Grid>
+                      </Button>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Kind}" Value="Experimental">
+                          <Setter TargetName="ExperimentalWarning" Property="Visibility" Value="Visible" />
+                          <Setter TargetName="ExperimentalWarning" Property="ToolTip" Value="{loc:Loc Key=DesktopPluginEmulatorExperimental}" />
+                          <Setter TargetName="PluginEmulatorCard" Property="AutomationProperties.HelpText" Value="{loc:Loc Key=DesktopPluginEmulatorExperimental}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Kind}" Value="ExperimentalCompatibilityLayer">
+                          <Setter TargetName="ExperimentalWarning" Property="Visibility" Value="Visible" />
+                          <Setter TargetName="ExperimentalWarning" Property="ToolTip" Value="{loc:Loc Key=DesktopPluginEmulatorCompatibilityLayer}" />
+                          <Setter TargetName="PluginEmulatorCard" Property="AutomationProperties.HelpText" Value="{loc:Loc Key=DesktopPluginEmulatorCompatibilityLayer}" />
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock x:Name="PluginEmulatorNoResults" Text="{loc:Loc Key=DesktopPluginEmulatorNoResults}"
+                           Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                <TextBlock x:Name="PluginEmulatorError" Text="{loc:Loc Key=DesktopPluginEmulatorOpenFailed}"
+                           Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Visibility="Collapsed"
+                           AutomationProperties.LiveSetting="Polite" />
+              </StackPanel>
+            </Border>
           </StackPanel>
         </TabItem>
 
@@ -255,6 +430,92 @@
             </ItemsControl>
             <Border x:Name="NoFolders" Style="{StaticResource EmulationEmptyCard}" Visibility="Collapsed">
               <TextBlock Text="{loc:Loc Key=DesktopEmulationNoConfiguredRomFolders}" TextWrapping="Wrap" />
+            </Border>
+            <Border x:Name="PluginRomCatalogPanel" Style="{StaticResource EmulationEmptyCard}" Margin="0,20,0,0" Visibility="Collapsed">
+              <StackPanel>
+                <DockPanel>
+                  <Border x:Name="PluginRomSourceBadge" DockPanel.Dock="Right" Background="{DynamicResource RaisedBrush}"
+                          BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="8,3" VerticalAlignment="Center">
+                    <TextBlock x:Name="PluginRomSourceText" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                  </Border>
+                  <TextBlock x:Name="PluginRomCatalogTitle" Text="{loc:Loc Key=DesktopPluginRomCatalogTitle}"
+                             Style="{StaticResource EmulationSectionTitle}" VerticalAlignment="Center" />
+                </DockPanel>
+                <TextBlock x:Name="PluginRomCatalogDescription" Foreground="{DynamicResource MutedBrush}"
+                           TextWrapping="Wrap" Margin="0,4,0,12" Visibility="Collapsed" />
+                <StackPanel x:Name="PluginRomProviderRow" Margin="0,0,0,10" Visibility="Collapsed">
+                  <TextBlock Text="{loc:Loc Key=DesktopPluginRomProviderLabel}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
+                  <ComboBox x:Name="PluginRomProviderSelector" MinHeight="34" MaxWidth="360" HorizontalAlignment="Left"
+                            SelectionChanged="PluginRomProvider_SelectionChanged" />
+                </StackPanel>
+                <DockPanel x:Name="PluginRomSearchForm" Margin="0,0,0,8">
+                  <Button x:Name="PluginRomSearchButton" DockPanel.Dock="Right" Content="{loc:Loc Key=DesktopPluginRomSearch}"
+                          Click="PluginRomSearch_Click" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                  <ComboBox x:Name="PluginRomSystemFilter" DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="145"
+                            AutomationProperties.Name="{loc:Loc Key=DesktopEmulationSystems}">
+                    <ComboBoxItem Content="{loc:Loc Key=DesktopEmulationAllSystems}" IsSelected="True" />
+                  </ComboBox>
+                  <TextBox x:Name="PluginRomTitleInput" Height="36" Padding="9,6" MaxLength="120" VerticalContentAlignment="Center"
+                           loc:SearchBoxFocus.ClearFocusOnOutsideClick="True"
+                           PreviewKeyDown="PluginRomTitleInput_PreviewKeyDown"
+                           ToolTip="{loc:Loc Key=DesktopPluginRomSearchHint}" AutomationProperties.Name="{loc:Loc Key=DesktopPluginRomSearchHint}" />
+                </DockPanel>
+                <WrapPanel Margin="0,0,0,8">
+                  <Button x:Name="PluginRomCancelButton" Content="{loc:Loc Key=DesktopPluginRomCancel}" Click="PluginRomCancel_Click"
+                          Style="{StaticResource SecondaryButton}" Visibility="Collapsed" Margin="0,0,8,0" />
+                  <Button x:Name="PluginRomScanButton" Content="{loc:Loc Key=EmulationScanRomsButton}" Click="PluginRomScanDownloaded_Click"
+                          Style="{StaticResource SecondaryButton}" Visibility="Collapsed" Margin="0,0,8,0" />
+                  <Button x:Name="PluginRomAddFolderAndImportButton" Content="{loc:Loc Key=DesktopPluginRomAddFolderAndImport}"
+                          Click="PluginRomAddFolderAndImport_Click" Style="{StaticResource PrimaryButton}" Visibility="Collapsed" />
+                </WrapPanel>
+                <TextBlock x:Name="PluginRomStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,0,0,8" />
+                <ItemsControl x:Name="PluginRomResults">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
+                              BorderThickness="1" CornerRadius="7" Padding="10" Margin="0,0,0,7">
+                        <DockPanel>
+                          <Button DockPanel.Dock="Right" Content="{loc:Loc Key=DesktopPluginRomDownload}" Click="DownloadPluginRom_Click"
+                                  Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                  AutomationProperties.HelpText="{Binding Title}" />
+                          <Grid DockPanel.Dock="Left" Width="78" Height="55" Margin="0,0,12,0" Background="{DynamicResource CanvasBrush}">
+                            <Path Data="{StaticResource CartridgeIcon}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"
+                                  Stretch="Uniform" Width="24" Height="24" />
+                            <Image Source="{Binding ScreenshotUrl, Converter={StaticResource FileImage}, ConverterParameter=160}" Stretch="Uniform"
+                                   RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                          </Grid>
+                          <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Details}" Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                                       TextWrapping="Wrap" Margin="0,2,0,0" />
+                            <TextBlock FontSize="12" Margin="0,2,0,0">
+                              <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                  <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SourceUri}" Value="{x:Null}">
+                                      <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                  </Style.Triggers>
+                                </Style>
+                              </TextBlock.Style>
+                              <Hyperlink NavigateUri="{Binding SourceUri}" RequestNavigate="OpenPluginRomSource_Click"
+                                         Foreground="{DynamicResource AccentBrush}"><Run Text="{Binding SourceLabel}" /></Hyperlink>
+                            </TextBlock>
+                          </StackPanel>
+                        </DockPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel x:Name="PluginRomPagination" Orientation="Horizontal" Visibility="Collapsed" Margin="0,5,0,0">
+                  <Button x:Name="PluginRomPreviousPage" Content="{loc:Loc Key=DesktopPluginRomPrevious}" Click="PluginRomPreviousPage_Click"
+                          Style="{StaticResource SecondaryButton}" />
+                  <TextBlock x:Name="PluginRomPageLabel" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0" />
+                  <Button x:Name="PluginRomNextPage" Content="{loc:Loc Key=DesktopPluginRomNext}" Click="PluginRomNextPage_Click"
+                          Style="{StaticResource SecondaryButton}" />
+                </StackPanel>
+              </StackPanel>
             </Border>
           </StackPanel>
         </TabItem>

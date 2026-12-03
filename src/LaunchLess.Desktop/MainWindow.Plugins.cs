@@ -72,6 +72,8 @@ public partial class MainWindow
         Services.Storefronts.ConnectionProviderRegistry.SetPluginProviders(libraryProviders);
         _syncCoordinator.SetPluginProviders(libraryProviders.Select(p => p.Id));
         RenderDesktopPluginsPanel();
+        if (_desktopEmulationView is not null)
+            _ = AppDiagnosticsLog.RunSafelyAsync(() => RefreshDesktopEmulationPluginCatalogsAsync(), "EmulationPlugins", SetDesktopEmulationStatus, _exitCancellation.Token);
     }
 
     private void RefreshPluginDependentUi()

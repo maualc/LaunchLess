@@ -5956,6 +5956,57 @@ Do you want to open the official {1} download page?</value></data>
   <data name="MetadataProviderSelectorName" xml:space="preserve"><value>Metadata provider</value></data>
   <data name="MetadataSearchingProvider" xml:space="preserve"><value>Searching matches on {0}…</value></data>
   <data name="MetadataUpdatingAssociation" xml:space="preserve"><value>Updating approved association…</value></data>
+  <data name="DesktopPluginEmulatorCatalogTitle" xml:space="preserve"><value>Emulator directory</value></data>
+  <data name="DesktopPluginEmulatorSearch" xml:space="preserve"><value>Emulator or console name</value></data>
+  <data name="DesktopPluginEmulatorOpen" xml:space="preserve"><value>Open the download page in the browser</value></data>
+  <data name="DesktopPluginEmulatorRequiresCore" xml:space="preserve"><value>Multi-system · requires a core</value></data>
+  <data name="DesktopPluginEmulatorExperimental" xml:space="preserve"><value>Experimental</value></data>
+  <data name="DesktopPluginEmulatorCompatibilityLayer" xml:space="preserve"><value>Experimental compatibility layer</value></data>
+  <data name="DesktopPluginEmulatorNoResults" xml:space="preserve"><value>No emulators match your search.</value></data>
+  <data name="DesktopPluginEmulatorOpenFailed" xml:space="preserve"><value>Could not open the download page in the browser.</value></data>
+  <data name="DesktopPluginRomCatalogTitle" xml:space="preserve"><value>Online ROM catalog</value></data>
+  <data name="DesktopPluginRomProviderLabel" xml:space="preserve"><value>Catalog source</value></data>
+  <data name="DesktopPluginRomSearch" xml:space="preserve"><value>Search</value></data>
+  <data name="DesktopPluginRomSearchHint" xml:space="preserve"><value>Game title</value></data>
+  <data name="DesktopPluginRomCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="DesktopPluginRomDownload" xml:space="preserve"><value>Download ROM</value></data>
+  <data name="DesktopPluginRomOpenSource" xml:space="preserve"><value>View source page</value></data>
+  <data name="DesktopPluginRomPrevious" xml:space="preserve"><value>Previous</value></data>
+  <data name="DesktopPluginRomNext" xml:space="preserve"><value>Next</value></data>
+  <data name="DesktopPluginRomPage" xml:space="preserve"><value>Page {0} of {1}</value></data>
+  <data name="DesktopPluginRomSearching" xml:space="preserve"><value>Searching catalog…</value></data>
+  <data name="DesktopPluginRomSearchFailed" xml:space="preserve"><value>Could not search the ROM catalog. Please try again shortly.</value></data>
+  <data name="DesktopPluginRomNoResults" xml:space="preserve"><value>No downloadable ROMs on this page.</value></data>
+  <data name="DesktopPluginRomSave" xml:space="preserve"><value>Save ROM</value></data>
+  <data name="DesktopPluginRomDownloading" xml:space="preserve"><value>Downloading ROM…</value></data>
+  <data name="DesktopPluginRomDownloadFailed" xml:space="preserve"><value>Could not download the ROM.</value></data>
+  <data name="DesktopPluginRomSavedForScan" xml:space="preserve"><value>Saved to {0}. Scan your ROM folders to add it to Games.</value></data>
+  <data name="DesktopPluginRomSaved" xml:space="preserve"><value>Saved to {0}. Add that folder for this console in Manage folders to scan the ROM.</value></data>
+  <data name="DesktopPluginRomCancelled" xml:space="preserve"><value>Operation cancelled.</value></data>
+  <data name="DesktopPluginRomSourceFailed" xml:space="preserve"><value>Could not open the source page in the browser.</value></data>
+  <data name="DesktopPluginRomWrongExtension" xml:space="preserve"><value>Keep the original ROM file extension.</value></data>
+  <data name="DesktopPluginRomFileExists" xml:space="preserve"><value>A file with that name already exists.</value></data>
+  <data name="DesktopPluginRomInvalidFile" xml:space="preserve"><value>The download did not contain a complete ROM within the supported size.</value></data>
+  <data name="DesktopPluginRomAddFolderAndImport" xml:space="preserve"><value>Add folder and import ROM</value></data>
+  <data name="DesktopEmulationAddRomButton" xml:space="preserve"><value>Add ROM…</value></data>
+  <data name="DesktopEmulationQuickAddEmulatorButton" xml:space="preserve"><value>Add emulator…</value></data>
+  <data name="DesktopEmulationAddAndScanFolder" xml:space="preserve"><value>Add and scan</value></data>
+  <data name="DesktopEmulationEmulatorPresetDetected" xml:space="preserve"><value>Recognized emulator: {0}. Click Save emulator to finish.</value></data>
+  <data name="DesktopEmulationConsoleAutoDetected" xml:space="preserve"><value>Console detected automatically from folder contents: {0}.</value></data>
+  <data name="DesktopEmulationFolderSavedNeedEmulator" xml:space="preserve"><value>ROM folder saved. Add or detect an emulator in the Emulators tab to import your ROMs.</value></data>
+  <data name="DesktopEmulationNeedEmulatorBeforeScan" xml:space="preserve"><value>Add or detect at least one emulator before scanning your ROM folders.</value></data>
+  <data name="DesktopEmulationNoCompatibleRomsWithExts" xml:space="preserve"><value>No compatible ROMs found in {0} for {1} ({2}). Check that you picked the right console.</value></data>
+  <data name="DesktopEmulationScanFoundNothing" xml:space="preserve"><value>No matching ROMs were found in your configured folders. Check that each folder is assigned to the right console (e.g. Game Boy for .gb).</value></data>
+  <data name="DesktopEmulationAddRomDialogTitle" xml:space="preserve"><value>Select a ROM file to add</value></data>
+  <data name="DesktopEmulationRomFileMissing" xml:space="preserve"><value>The selected ROM file no longer exists.</value></data>
+  <data name="DesktopEmulationCouldNotGuessConsole" xml:space="preserve"><value>Could not identify the console automatically from this file. Add its folder and pick the console in Manage folders.</value></data>
+  <data name="DesktopEmulationNeedEmulatorTitle" xml:space="preserve"><value>Emulator required</value></data>
+  <data name="DesktopEmulationNeedEmulatorPrompt" xml:space="preserve"><value>To import and play {0} ROMs, LaunchLess needs an emulator executable (for example mGBA, SameBoy, or RetroArch). Do you want to choose its .exe file now?</value></data>
+  <data name="DesktopEmulationPickEmulatorExe" xml:space="preserve"><value>Choose emulator (.exe)</value></data>
+  <data name="DesktopEmulationPickEmulatorExeTitle" xml:space="preserve"><value>Select the emulator executable (.exe)</value></data>
+  <data name="DesktopEmulationFolderSavedForSystemNeedEmulator" xml:space="preserve"><value>{0} ROM folder saved. Add an emulator so LaunchLess can import and launch your ROMs.</value></data>
+  <data name="DesktopEmulationQuickRomImported" xml:space="preserve"><value>Imported {2} {0} ROM(s) using {1}.</value></data>
+  <data name="DesktopEmulationEmulatorAddedReadyForRoms" xml:space="preserve"><value>Emulator '{0}' saved. Now click Add ROM… or Manage folders to import your games.</value></data>
   <data name="MetadataFilterWithoutSteam" xml:space="preserve"><value>Without Steam info</value></data>
   <data name="MetadataAutoFillIgdbButton" xml:space="preserve"><value>Auto-fill missing with IGDB</value></data>
   <data name="MetadataAutoFillIgdbTooltip" xml:space="preserve"><value>Automatically imports cover, background, icon, and metadata from IGDB for games that Steam has no information for.</value></data>

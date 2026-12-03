@@ -97,4 +97,148 @@ public static class EmulationSystemCatalog
         || extension.Equals(".wav", StringComparison.OrdinalIgnoreCase)
         || extension.Equals(".sub", StringComparison.OrdinalIgnoreCase)
         || extension.Equals(".ecm", StringComparison.OrdinalIgnoreCase);
+
+    private static readonly Dictionary<string, string> PrimaryExtensionToSystem = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".gb"] = "gb",
+        [".gbc"] = "gbc",
+        [".gba"] = "gba",
+        [".nes"] = "nes",
+        [".unf"] = "nes",
+        [".unif"] = "nes",
+        [".fds"] = "nes",
+        [".sfc"] = "snes",
+        [".smc"] = "snes",
+        [".swc"] = "snes",
+        [".fig"] = "snes",
+        [".z64"] = "n64",
+        [".v64"] = "n64",
+        [".n64"] = "n64",
+        [".nds"] = "nds",
+        [".dsi"] = "nds",
+        [".3ds"] = "n3ds",
+        [".cci"] = "n3ds",
+        [".cxi"] = "n3ds",
+        [".cia"] = "n3ds",
+        [".md"] = "megadrive",
+        [".gen"] = "megadrive",
+        [".smd"] = "megadrive",
+        [".sms"] = "mastersystem",
+        [".gg"] = "gamegear",
+        [".pce"] = "pcengine",
+        [".a26"] = "atari2600",
+        [".gcm"] = "gamecube",
+        [".rvz"] = "gamecube",
+        [".gcz"] = "gamecube",
+        [".gdi"] = "dreamcast",
+        [".cdi"] = "dreamcast",
+        [".cso"] = "psp"
+    };
+
+    public static EmulationSystemDefinition? GuessSystemForFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)) return null;
+        var ext = Path.GetExtension(filePath);
+        if (!string.IsNullOrWhiteSpace(ext) && PrimaryExtensionToSystem.TryGetValue(ext, out var directKey))
+        {
+            var direct = FindByKey(directKey);
+            if (direct is not null) return direct;
+        }
+
+        // Check plugin-contributed or built-in unique extensions.
+        if (!string.IsNullOrWhiteSpace(ext)
+            && !ext.Equals(".zip", StringComparison.OrdinalIgnoreCase)
+            && !ext.Equals(".iso", StringComparison.OrdinalIgnoreCase)
+            && !ext.Equals(".chd", StringComparison.OrdinalIgnoreCase)
+            && !ext.Equals(".bin", StringComparison.OrdinalIgnoreCase)
+            && !ext.Equals(".cue", StringComparison.OrdinalIgnoreCase)
+            && !ext.Equals(".m3u", StringComparison.OrdinalIgnoreCase))
+        {
+            var uniqueMatches = All.Where(s => s.Extensions.Contains(ext, StringComparer.OrdinalIgnoreCase)).Take(2).ToArray();
+            if (uniqueMatches.Length == 1) return uniqueMatches[0];
+        }
+
+        var parentDir = Path.GetFileName(Path.GetDirectoryName(filePath) ?? "");
+        return GuessSystemFromFolderName(parentDir);
+    }
+
+    public static EmulationSystemDefinition? GuessSystemForFolder(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath)) return null;
+
+        var votes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var checkedFiles = 0;
+        const int maxFilesToInspect = 200;
+
+        void InspectDirectory(string dir, int depth)
+        {
+            if (checkedFiles >= maxFilesToInspect) return;
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(dir))
+                {
+                    if (++checkedFiles > maxFilesToInspect) break;
+                    var ext = Path.GetExtension(file);
+                    if (string.IsNullOrWhiteSpace(ext)) continue;
+                    if (PrimaryExtensionToSystem.TryGetValue(ext, out var sysKey))
+                    {
+                        votes[sysKey] = votes.GetValueOrDefault(sysKey) + 1;
+                    }
+                    else if (!ext.Equals(".zip", StringComparison.OrdinalIgnoreCase)
+                             && !ext.Equals(".iso", StringComparison.OrdinalIgnoreCase)
+                             && !ext.Equals(".chd", StringComparison.OrdinalIgnoreCase)
+                             && !ext.Equals(".bin", StringComparison.OrdinalIgnoreCase)
+                             && !ext.Equals(".cue", StringComparison.OrdinalIgnoreCase)
+                             && !ext.Equals(".m3u", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var matches = All.Where(s => s.Extensions.Contains(ext, StringComparer.OrdinalIgnoreCase)).Take(2).ToArray();
+                        if (matches.Length == 1)
+                            votes[matches[0].Key] = votes.GetValueOrDefault(matches[0].Key) + 1;
+                    }
+                }
+                if (depth < 1 && checkedFiles < maxFilesToInspect)
+                {
+                    foreach (var sub in Directory.EnumerateDirectories(dir))
+                        InspectDirectory(sub, depth + 1);
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                AppDiagnosticsLog.Warning("Emulation", $"Could not inspect folder '{dir}' for console detection", error);
+            }
+        }
+
+        InspectDirectory(folderPath, 0);
+        if (votes.Count > 0)
+        {
+            var topKey = votes.OrderByDescending(kv => kv.Value).First().Key;
+            if (FindByKey(topKey) is { } detected) return detected;
+        }
+
+        return GuessSystemFromFolderName(Path.GetFileName(folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
+    }
+
+    public static string BuildRomFileDialogFilter()
+    {
+        var allExts = All
+            .SelectMany(s => s.Extensions)
+            .Where(ext => !string.IsNullOrWhiteSpace(ext))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(ext => ext, StringComparer.OrdinalIgnoreCase)
+            .Select(ext => "*" + ext)
+            .ToArray();
+        var pattern = string.Join(";", allExts);
+        return $"ROMs ({pattern})|{pattern}|{LocalizationService.Translate("Todos los archivos (*.*)|*.*")}";
+    }
+
+    private static EmulationSystemDefinition? GuessSystemFromFolderName(string? folderName)
+    {
+        if (string.IsNullOrWhiteSpace(folderName)) return null;
+        var clean = folderName.Trim();
+        return All.FirstOrDefault(s =>
+            string.Equals(s.Key, clean, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(s.ShortName, clean, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(s.DisplayName, clean, StringComparison.OrdinalIgnoreCase)
+            || clean.Contains(s.DisplayName, StringComparison.OrdinalIgnoreCase));
+    }
 }

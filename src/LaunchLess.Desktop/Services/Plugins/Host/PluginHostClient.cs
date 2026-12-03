@@ -17,7 +17,9 @@ internal sealed record LoadedPluginCapabilities(
     string? OffersProviderName,
     string? AchievementProviderName,
     string? FriendProviderName,
-    string? LibraryProviderName = null);
+    string? LibraryProviderName = null,
+    string? EmulatorCatalogProviderName = null,
+    string? RomCatalogProviderName = null);
 
 internal sealed class PluginHostClient : IAsyncDisposable
 {
@@ -103,6 +105,7 @@ internal sealed class PluginHostClient : IAsyncDisposable
             foreach (var plugin in desired.Values)
             {
                 if (_loaded.ContainsKey(plugin.Id)) continue;
+                if (plugin.EffectiveHealth == PluginHealthState.Faulted) continue;
                 await LoadSinglePluginUnsafeAsync(plugin, ct).ConfigureAwait(false);
             }
         }
@@ -143,10 +146,10 @@ internal sealed class PluginHostClient : IAsyncDisposable
         }
     }
 
-    public async Task<T?> InvokePluginAsync<T>(string pluginId, string method, object? payload, bool isProviderCall, CancellationToken ct = default)
+    public async Task<T?> InvokePluginAsync<T>(string pluginId, string method, object? payload, bool isProviderCall, CancellationToken ct = default, TimeSpan? timeoutOverride = null)
     {
         if (!IsRunning || !_loaded.ContainsKey(pluginId)) return default;
-        var timeout = isProviderCall ? ProviderRpcTimeout : DefaultRpcTimeout;
+        var timeout = timeoutOverride ?? (isProviderCall ? ProviderRpcTimeout : DefaultRpcTimeout);
         try
         {
             var element = payload is null ? (JsonElement?)null : PluginRpcFraming.ToElement(payload);
@@ -234,7 +237,9 @@ internal sealed class PluginHostClient : IAsyncDisposable
                 loadedInfo?.OffersProviderName,
                 loadedInfo?.AchievementProviderName,
                 loadedInfo?.FriendProviderName,
-                loadedInfo?.LibraryProviderName);
+                loadedInfo?.LibraryProviderName,
+                loadedInfo?.EmulatorCatalogProviderName,
+                loadedInfo?.RomCatalogProviderName);
         }
         catch (Exception error)
         {

@@ -77,3 +77,17 @@ public interface IPluginLibraryProvider
     string ProviderName { get; }
     Task<PluginLibrarySnapshot> ReadLibraryAsync(CancellationToken cancellationToken = default);
 }
+
+public interface IPluginEmulatorCatalogProvider
+{
+    string ProviderName { get; }
+    Task<PluginEmulatorCatalog> GetCatalogAsync(CancellationToken cancellationToken = default);
+}
+
+public interface IPluginRomCatalogProvider
+{
+    string ProviderName { get; }
+    Task<PluginRomCatalogInfo> GetCatalogInfoAsync(CancellationToken cancellationToken = default);
+    Task<PluginRomSearchPage> SearchRomsAsync(PluginRomSearchQuery query, CancellationToken cancellationToken = default);
+    Task<PluginRomDownloadResult> DownloadRomAsync(PluginRomDownloadRequest request, CancellationToken cancellationToken = default);
+}

@@ -172,17 +172,14 @@ public sealed partial class RomScannerService(
         CancellationToken ct = default)
     {
         var folders = (await store.GetRomScanFoldersAsync(ct)).Where(item => item.IsEnabled).ToArray();
-        var emulators = (await store.GetEmulatorProfilesAsync(ct)).ToDictionary(item => item.Id);
+        var emulators = await store.GetEmulatorProfilesAsync(ct);
         var added = 0; var updated = 0; var relocated = 0; var missing = 0; var retired = 0; var raLinked = 0; var total = 0;
 
         foreach (var folder in folders)
         {
             ct.ThrowIfCancellationRequested();
             if (!Directory.Exists(folder.FolderPath)) continue;
-            EmulatorProfile? emulator = null;
-            if (folder.EmulatorProfileId is { } emuId) emulators.TryGetValue(emuId, out emulator);
-            emulator ??= emulators.Values.FirstOrDefault(e => e.IsEnabled && string.Equals(e.SystemKey, folder.SystemKey, StringComparison.OrdinalIgnoreCase))
-                         ?? emulators.Values.FirstOrDefault(e => e.IsEnabled);
+            var emulator = EmulatorDetectorService.FindBestEmulatorForSystem(emulators, folder.SystemKey, folder.EmulatorProfileId);
             if (emulator is null) continue;
 
             var preview = await ScanFolderAsync(folder, emulator, refreshRaIndex, progress, ct);

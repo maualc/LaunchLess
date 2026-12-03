@@ -34,7 +34,9 @@ internal sealed record PluginLoadResponse(
     string? OffersProviderName = null,
     string? AchievementProviderName = null,
     string? FriendProviderName = null,
-    string? LibraryProviderName = null);
+    string? LibraryProviderName = null,
+    string? EmulatorCatalogProviderName = null,
+    string? RomCatalogProviderName = null);
 
 internal static class PluginRpcFraming
 {

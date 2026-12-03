@@ -62,7 +62,7 @@ internal static partial class PluginHostEntryPoint
 
         public HttpClient CreateHttpClient() => new(new PluginNetworkPolicyHandler(request.AllowedNetworkHosts))
         {
-            Timeout = TimeSpan.FromSeconds(20),
+            Timeout = TimeSpan.FromSeconds(45),
             MaxResponseContentBufferSize = 8 * 1024 * 1024
         };
 
@@ -201,7 +201,7 @@ internal static partial class PluginHostEntryPoint
 
                 var context = new PluginLoadContext(req.PluginId, assemblyPath);
                 var assembly = context.LoadFromAssemblyPath(assemblyPath);
-                var type = assembly.GetType(req.EntryType, throwOnError: false, ignoreCase: false)
+                var type = assembly.GetType(req.EntryType, throwOnError: true, ignoreCase: false)
                     ?? throw new InvalidOperationException($"No se encontró el tipo '{req.EntryType}' en '{req.EntryAssembly}'.");
                 if (Activator.CreateInstance(type) is not ILaunchLessPlugin plugin)
                     throw new InvalidOperationException($"El tipo '{req.EntryType}' no implementa ILaunchLessPlugin.");
@@ -221,6 +221,8 @@ internal static partial class PluginHostEntryPoint
                 if (plugin is IPluginAchievementProvider) interfaces.Add("achievements");
                 if (plugin is IPluginFriendSource) interfaces.Add("friends");
                 if (plugin is IPluginLibraryProvider) interfaces.Add("library");
+                if (plugin is IPluginEmulatorCatalogProvider) interfaces.Add("emulation.directory");
+                if (plugin is IPluginRomCatalogProvider) interfaces.Add("emulation.roms");
 
                 return PluginRpcFraming.ToElement(new PluginLoadResponse(
                     interfaces,
@@ -228,7 +230,9 @@ internal static partial class PluginHostEntryPoint
                     (plugin as IPluginOffersProvider)?.ProviderName,
                     (plugin as IPluginAchievementProvider)?.ProviderName,
                     (plugin as IPluginFriendSource)?.ProviderName,
-                    (plugin as IPluginLibraryProvider)?.ProviderName));
+                    (plugin as IPluginLibraryProvider)?.ProviderName,
+                    (plugin as IPluginEmulatorCatalogProvider)?.ProviderName,
+                    (plugin as IPluginRomCatalogProvider)?.ProviderName));
             }
 
             case "unloadPlugin":
@@ -356,6 +360,44 @@ internal static partial class PluginHostEntryPoint
                     return PluginRpcFraming.ToElement(new PluginLibrarySnapshot(false, "", "", [], false, "El plugin no implementa biblioteca."));
                 var snapshot = await provider.ReadLibraryAsync(ct).ConfigureAwait(false);
                 return PluginRpcFraming.ToElement(snapshot);
+            }
+
+            case "emulation.catalog":
+            {
+                var item = RequireLoaded(loaded, envelope.PluginId);
+                if (item.Instance is not IPluginEmulatorCatalogProvider provider)
+                    return PluginRpcFraming.ToElement(new PluginEmulatorCatalog(null, [], []));
+                var catalog = await provider.GetCatalogAsync(ct).ConfigureAwait(false);
+                return PluginRpcFraming.ToElement(catalog);
+            }
+
+            case "roms.info":
+            {
+                var item = RequireLoaded(loaded, envelope.PluginId);
+                if (item.Instance is not IPluginRomCatalogProvider provider)
+                    return null;
+                var info = await provider.GetCatalogInfoAsync(ct).ConfigureAwait(false);
+                return PluginRpcFraming.ToElement(info);
+            }
+
+            case "roms.search":
+            {
+                var item = RequireLoaded(loaded, envelope.PluginId);
+                if (item.Instance is not IPluginRomCatalogProvider provider)
+                    return PluginRpcFraming.ToElement(new PluginRomSearchPage(false, [], 1, 1, "El plugin no implementa catálogo de ROMs."));
+                var query = PluginRpcFraming.FromElement<PluginRomSearchQuery>(envelope.Payload) ?? new PluginRomSearchQuery("");
+                var page = await provider.SearchRomsAsync(query, ct).ConfigureAwait(false);
+                return PluginRpcFraming.ToElement(page);
+            }
+
+            case "roms.download":
+            {
+                var item = RequireLoaded(loaded, envelope.PluginId);
+                if (item.Instance is not IPluginRomCatalogProvider provider)
+                    return PluginRpcFraming.ToElement(new PluginRomDownloadResult(false, null, "El plugin no implementa descargas de ROMs."));
+                var req = PluginRpcFraming.FromElement<PluginRomDownloadRequest>(envelope.Payload)!;
+                var result = await provider.DownloadRomAsync(req, ct).ConfigureAwait(false);
+                return PluginRpcFraming.ToElement(result);
             }
 
             default:

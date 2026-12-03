@@ -22,9 +22,10 @@ public sealed record CombinedPluginGameAction(
     Uri? DeclarativeUri = null,
     bool ConfirmBeforeRun = false);
 
-public sealed class PluginRuntimeCoordinator : IAsyncDisposable
+public sealed partial class PluginRuntimeCoordinator : IAsyncDisposable
 {
     private readonly LibraryStore _store;
+    private readonly string _profileDataRoot;
     private readonly PluginManagerService _manager;
     private readonly PluginHostClient _host;
     private readonly GameLaunchService? _launcher;
@@ -42,6 +43,7 @@ public sealed class PluginRuntimeCoordinator : IAsyncDisposable
         string? hostExecutablePath = null)
     {
         _store = store;
+        _profileDataRoot = Path.GetFullPath(profileDataRoot);
         _manager = new PluginManagerService(store, pluginsRoot, profileDataRoot);
         _host = new PluginHostClient(_manager, store, profileDataRoot, appVersion, notifications, hostExecutablePath);
         _launcher = launcher;

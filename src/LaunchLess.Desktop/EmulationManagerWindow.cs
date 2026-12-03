@@ -45,6 +45,7 @@ public sealed class EmulationManagerWindow : Window
     private readonly Button _importPreviewButton = new() { Content = LocalizationService.Translate("Importar ROMs previsualizadas"), IsEnabled = false };
 
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly TabControl _tabs = new();
     private readonly CancellationTokenSource _cts = new();
 
     private IReadOnlyList<EmulatorProfile> _emulators = [];
@@ -111,11 +112,10 @@ public sealed class EmulationManagerWindow : Window
         DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(footer);
 
-        var tabs = new TabControl();
-        tabs.Items.Add(BuildFoldersTab());
-        tabs.Items.Add(BuildEmulatorsTab());
-        tabs.SelectedIndex = showEmulators ? 1 : 0;
-        root.Children.Add(tabs);
+        _tabs.Items.Add(BuildFoldersTab());
+        _tabs.Items.Add(BuildEmulatorsTab());
+        _tabs.SelectedIndex = showEmulators ? 1 : 0;
+        root.Children.Add(_tabs);
 
         Loaded += async (_, _) => await ReloadDataAsync(profileId, folderId);
         Closed += (_, _) => { _cts.Cancel(); _cts.Dispose(); };
@@ -188,7 +188,9 @@ public sealed class EmulationManagerWindow : Window
         AddPathField(form, "Ejecutable del emulador (.exe)", _emuExe, () =>
         {
             var picker = new OpenFileDialog { Filter = LocalizationService.Translate("Ejecutables (*.exe)|*.exe|Todos los archivos (*.*)|*.*"), CheckFileExists = true };
-            if (picker.ShowDialog(this) == true) _emuExe.Text = picker.FileName;
+            if (picker.ShowDialog(this) != true) return;
+            _emuExe.Text = picker.FileName;
+            AutoFillEmulatorFromExecutable(picker.FileName);
         });
         AddField(form, "Argumentos (usa {rom} para la ruta de la ROM)", _emuArgs);
         AddPathField(form, "Core de RetroArch (opcional, *_libretro.dll)", _emuCore, () =>
@@ -228,7 +230,9 @@ public sealed class EmulationManagerWindow : Window
         AddPathField(addForm, "Carpeta de ROMs", _folderPath, () =>
         {
             var picker = new OpenFolderDialog { Title = LocalizationService.Translate("Selecciona una carpeta de ROMs") };
-            if (picker.ShowDialog(this) == true) _folderPath.Text = picker.FolderName;
+            if (picker.ShowDialog(this) != true) return;
+            _folderPath.Text = picker.FolderName;
+            AutoDetectFolderConsole(picker.FolderName);
         });
 
         var sysOptions = EmulationSystemCatalog.All
@@ -237,6 +241,7 @@ public sealed class EmulationManagerWindow : Window
         _folderSystemSelector.ItemsSource = sysOptions;
         _folderSystemSelector.DisplayMemberPath = nameof(SystemChoice.Label);
         _folderSystemSelector.SelectedIndex = 0;
+        _folderSystemSelector.SelectionChanged += (_, _) => SelectBestEmulatorForSelectedSystem();
         AddField(addForm, "Consola / sistema", _folderSystemSelector);
 
         _folderEmulatorSelector.DisplayMemberPath = nameof(EmulatorListItem.ShortLabel);
@@ -244,7 +249,7 @@ public sealed class EmulationManagerWindow : Window
 
         addForm.Children.Add(_includeSubfolders);
         var addFolderActions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        addFolderActions.Children.Add(StyledButton("Añadir carpeta", "PrimaryButton", async () => await AddFolderAsync()));
+        addFolderActions.Children.Add(StyledButton("DesktopEmulationAddAndScanFolder", "PrimaryButton", async () => await AddFolderAndScanAsync()));
         addFolderActions.Children.Add(StyledButton("Detectar emuladores", "SecondaryButton", async () => await DetectEmulatorsAsync()));
         addForm.Children.Add(addFolderActions);
         addCard.Child = addForm;
@@ -427,16 +432,77 @@ public sealed class EmulationManagerWindow : Window
         _status.Text = LocalizationService.FormatKey("DesktopEmulationEmulatorRemoved", item.Profile.Name);
     }
 
-    private async Task AddFolderAsync()
+    private void AutoFillEmulatorFromExecutable(string executablePath)
     {
+        var matchedPreset = EmulatorDetectorService.MatchPresetByExecutable(executablePath);
+        if (matchedPreset is not null)
+        {
+            _presetSelector.SelectedItem = matchedPreset;
+            _emuName.Text = matchedPreset.DisplayName;
+            _emuArgs.Text = matchedPreset.DefaultArgumentsTemplate;
+            if (_emuSystemSelector.ItemsSource is IEnumerable<SystemChoice> choices)
+                _emuSystemSelector.SelectedItem = choices.FirstOrDefault(c => c.Key == matchedPreset.DefaultSystemKey) ?? choices.First();
+            _status.Text = LocalizationService.FormatKey("DesktopEmulationEmulatorPresetDetected", matchedPreset.DisplayName);
+        }
+        else if (string.IsNullOrWhiteSpace(_emuName.Text)
+                 || EmulatorDetectorService.Presets.Any(p => p.DisplayName == _emuName.Text))
+        {
+            var inferredName = Path.GetFileNameWithoutExtension(executablePath);
+            if (!string.IsNullOrWhiteSpace(inferredName))
+                _emuName.Text = inferredName;
+            if (string.IsNullOrWhiteSpace(_emuArgs.Text))
+                _emuArgs.Text = "\"{rom}\"";
+        }
+    }
+
+    private void AutoDetectFolderConsole(string folderPath)
+    {
+        var guessed = EmulationSystemCatalog.GuessSystemForFolder(folderPath);
+        if (guessed is null) return;
+        if (_folderSystemSelector.ItemsSource is IEnumerable<SystemChoice> choices)
+        {
+            var match = choices.FirstOrDefault(c => string.Equals(c.Key, guessed.Key, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                _folderSystemSelector.SelectedItem = match;
+                SelectBestEmulatorForSelectedSystem();
+                _status.Text = LocalizationService.FormatKey("DesktopEmulationConsoleAutoDetected", guessed.DisplayName);
+            }
+        }
+    }
+
+    private void SelectBestEmulatorForSelectedSystem()
+    {
+        var sysKey = (_folderSystemSelector.SelectedItem as SystemChoice)?.Key;
+        if (_folderEmulatorSelector.ItemsSource is not IEnumerable<EmulatorListItem> items) return;
+        var list = items.ToArray();
+        if (list.Length == 0) return;
+        var best = EmulatorDetectorService.FindBestEmulatorForSystem(_emulators, sysKey);
+        if (best is not null)
+        {
+            var item = list.FirstOrDefault(i => i.Profile.Id == best.Id);
+            if (item is not null) _folderEmulatorSelector.SelectedItem = item;
+        }
+    }
+
+    private async Task AddFolderAndScanAsync()
+    {
+        if (_busy) return;
         try
         {
+            var rawPath = _folderPath.Text.Trim();
+            if (string.IsNullOrWhiteSpace(rawPath) || !Directory.Exists(rawPath))
+            {
+                _status.Text = LocalizationService.Translate("Selecciona una carpeta de ROMs.");
+                return;
+            }
+
             var systemKey = (_folderSystemSelector.SelectedItem as SystemChoice)?.Key ?? "";
             var system = EmulationSystemCatalog.FindByKey(systemKey);
             var emulatorId = (_folderEmulatorSelector.SelectedItem as EmulatorListItem)?.Profile.Id;
             var folder = new RomScanFolder(
                 0,
-                _folderPath.Text.Trim(),
+                rawPath,
                 systemKey,
                 system?.RaConsoleId ?? 0,
                 emulatorId,
@@ -444,11 +510,52 @@ public sealed class EmulationManagerWindow : Window
                 "",
                 IsEnabled: true,
                 LastScannedAtUtc: null);
-            await _store.SaveRomScanFolderAsync(folder, _cts.Token);
+            var saved = await _store.SaveRomScanFolderAsync(folder, _cts.Token);
             _folderPath.Clear();
-            await ReloadDataAsync();
-            _status.Text = LocalizationService.Translate("Carpeta de ROMs guardada.");
+            await ReloadDataAsync(folderId: saved.Id);
+
+            var emulator = ResolveEmulatorForFolder(saved);
+            if (emulator is null)
+            {
+                _status.Text = LocalizationService.TranslateKey("DesktopEmulationFolderSavedNeedEmulator");
+                _tabs.SelectedIndex = 1;
+                return;
+            }
+
+            _busy = true;
+            try
+            {
+                var progress = new Progress<string>(msg => _status.Text = msg);
+                var ct = _cts.Token;
+                var refresh = _refreshRaIndexToggle.IsChecked == true;
+                var preview = await Task.Run(() => _scanner.ScanFolderAsync(saved, emulator, refresh, progress, ct), ct);
+                _currentPreview = preview;
+                _previewList.ItemsSource = preview.Candidates.Select(c => new PreviewRow(c)).ToArray();
+
+                if (preview.Candidates.Count == 0)
+                {
+                    var expectedExts = string.Join(", ", EmulationSystemCatalog.ResolveExtensions(saved));
+                    _previewSummary.Text = LocalizationService.FormatKey("DesktopEmulationNoCompatibleRomsWithExts", saved.FolderPath, system?.DisplayName ?? saved.SystemKey, expectedExts);
+                    _status.Text = _previewSummary.Text;
+                    return;
+                }
+
+                var report = await Task.Run(() => _store.ImportScannedRomsAsync(saved, emulator, preview.Candidates, markMissingInFolder: true, ct), ct);
+                LibraryChanged = true;
+                if (_syncRaAfterImport.IsChecked == true && report.RaLinked > 0 && _syncRetroAchievementsAsync is not null)
+                {
+                    _status.Text = LocalizationService.Translate("Sincronizando logros de RetroAchievements…");
+                    await _syncRetroAchievementsAsync(ct);
+                }
+                await ReloadDataAsync(folderId: saved.Id);
+                _previewSummary.Text = LocalizationService.Format(
+                    "Importación terminada: {0} añadidas · {1} actualizadas · {2} reubicadas · {3} enlazadas con RA · {4} marcadas ausentes.",
+                    report.Added, report.Updated, report.Relocated, report.RaLinked, report.MarkedMissing);
+                _status.Text = _previewSummary.Text;
+            }
+            finally { _busy = false; }
         }
+        catch (OperationCanceledException) { }
         catch (Exception error) { _status.Text = error.Message; }
     }
 
@@ -536,6 +643,12 @@ public sealed class EmulationManagerWindow : Window
     private async Task ScanAndImportAllAsync()
     {
         if (_busy) return;
+        if (!_emulators.Any(e => e.IsEnabled))
+        {
+            _status.Text = LocalizationService.TranslateKey("DesktopEmulationNeedEmulatorBeforeScan");
+            _tabs.SelectedIndex = 1;
+            return;
+        }
         _busy = true;
         try
         {
@@ -559,16 +672,8 @@ public sealed class EmulationManagerWindow : Window
         finally { _busy = false; }
     }
 
-    private EmulatorProfile? ResolveEmulatorForFolder(RomScanFolder folder)
-    {
-        if (folder.EmulatorProfileId is { } id)
-        {
-            var exact = _emulators.FirstOrDefault(e => e.Id == id);
-            if (exact is not null) return exact;
-        }
-        return _emulators.FirstOrDefault(e => e.IsEnabled && string.Equals(e.SystemKey, folder.SystemKey, StringComparison.OrdinalIgnoreCase))
-            ?? _emulators.FirstOrDefault(e => e.IsEnabled);
-    }
+    private EmulatorProfile? ResolveEmulatorForFolder(RomScanFolder folder) =>
+        EmulatorDetectorService.FindBestEmulatorForSystem(_emulators, folder.SystemKey, folder.EmulatorProfileId);
 
     private static TextBox Input(string value = "")
     {
