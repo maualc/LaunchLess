@@ -6,7 +6,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 38;
+    public const int CurrentVersion = 39;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1269,6 +1269,35 @@ public static class DatabaseMigrations
                     PRAGMA user_version=38;
                     """;
                 await plugins.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 39)
+            {
+                await using (var checkEvidence = Command(connection, transaction))
+                {
+                    checkEvidence.CommandText = "SELECT COUNT(*) FROM pragma_table_info('GameCopies') WHERE name='EvidenceKind';";
+                    if (Convert.ToInt64(await checkEvidence.ExecuteScalarAsync(ct)) == 0)
+                    {
+                        await using var addEvidence = Command(connection, transaction);
+                        addEvidence.CommandText = "ALTER TABLE GameCopies ADD COLUMN EvidenceKind TEXT NOT NULL DEFAULT '';";
+                        await addEvidence.ExecuteNonQueryAsync(ct);
+                    }
+                }
+                await using var provenance = Command(connection, transaction);
+                provenance.CommandText = """
+                    UPDATE GameCopies
+                    SET EvidenceKind = CASE
+                        WHEN Store = 'Emulador' THEN 'EmulatedRom'
+                        WHEN Store = 'Equipo' THEN 'LocalExecutable'
+                        WHEN Store = 'Xbox' AND lower(COALESCE(ManagedBy, '')) = 'pc game pass' THEN 'SubscriptionCatalog'
+                        WHEN InstallState = 'Installed' THEN 'InstalledManifest'
+                        WHEN Store = 'Xbox' THEN 'AccountHistoryOnly'
+                        ELSE 'OwnedInAccount'
+                    END
+                    WHERE COALESCE(EvidenceKind, '') = '';
+                    CREATE INDEX IF NOT EXISTS IX_GameCopies_Store_State_Retired ON GameCopies(Store, IsRetired, InstallState, EvidenceKind);
+                    PRAGMA user_version=39;
+                    """;
+                await provenance.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

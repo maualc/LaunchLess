@@ -569,8 +569,8 @@ public sealed partial class LibraryStore
                     insertCopy.CommandText = """
                         INSERT INTO GameCopies (
                             GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory,
-                            LastSyncedAtUtc, InstallState, InstallationObservedAtUtc, SourceTitle, CoverUrl)
-                        VALUES ($game, 'Emulador', $rom, $emu, $args, $dir, $now, 'Installed', $now, $title, $cover);
+                            LastSyncedAtUtc, InstallState, InstallationObservedAtUtc, SourceTitle, CoverUrl, EvidenceKind)
+                        VALUES ($game, 'Emulador', $rom, $emu, $args, $dir, $now, 'Installed', $now, $title, $cover, 'EmulatedRom');
                         SELECT last_insert_rowid();
                         """;
                     insertCopy.Parameters.AddWithValue("$game", gameId);

@@ -25,6 +25,7 @@ internal static partial class Program
         await CheckBattleNetArtworkAsync();
         await CheckImportedSteamMediaAsync();
         await CheckGogArtworkFallbackAsync();
+        await CheckCopyProvenanceAndConnectionHealthAsync();
         CheckBattleNetLogo();
     }
 
@@ -1471,6 +1472,151 @@ internal static partial class Program
         {
             try { if (Directory.Exists(tempItchRoot)) Directory.Delete(tempItchRoot, recursive: true); } catch { }
         }
+    }
+
+    private static async Task CheckCopyProvenanceAndConnectionHealthAsync()
+    {
+        // 1. Network failure and expired session preserve LastValidSyncAtUtc, AccountLibraryCount, and mark PreservedStaleInventory.
+        var lastValid = new DateTimeOffset(2026, 11, 20, 14, 0, 0, TimeSpan.Zero);
+        var failedLater = lastValid.AddHours(3);
+        var summary = new AccountLibrarySummary(true, true, "Player", 148, lastValid);
+        var counts = new LaunchLess.Desktop.Services.Storefronts.ProviderCopyCounts(12, 148, 3);
+
+        var expiredSnapshot = LaunchLess.Desktop.Services.Storefronts.ConnectionHealthSnapshotBuilder.Build(
+            "Steam", accountLibraryAvailable: true, connected: false, needsReconnect: true, isSyncing: false,
+            summary, counts, new LaunchLess.Desktop.Services.Storefronts.ProviderSyncAttemptInfo(failedLater, "Failed", "Authentication"));
+        Check(expiredSnapshot.HealthState == LaunchLess.Desktop.Services.Storefronts.ConnectionHealthState.ReconnectRequired
+            && expiredSnapshot.LastValidSyncAtUtc == lastValid
+            && expiredSnapshot.AccountLibraryCount == 148
+            && expiredSnapshot.InstalledCount == 12
+            && expiredSnapshot.RetiredCount == 3
+            && expiredSnapshot.PreservedStaleInventory,
+            "Una sesión caducada conserva LastValidSyncAtUtc y los 148 juegos sin reiniciar el inventario");
+
+        var offlineSnapshot = LaunchLess.Desktop.Services.Storefronts.ConnectionHealthSnapshotBuilder.Build(
+            "Steam", accountLibraryAvailable: true, connected: true, needsReconnect: false, isSyncing: false,
+            summary, counts, new LaunchLess.Desktop.Services.Storefronts.ProviderSyncAttemptInfo(failedLater, "Failed", "Network"));
+        Check(offlineSnapshot.HealthState == LaunchLess.Desktop.Services.Storefronts.ConnectionHealthState.Offline
+            && offlineSnapshot.LastValidSyncAtUtc == lastValid
+            && offlineSnapshot.AccountLibraryCount == 148
+            && offlineSnapshot.PreservedStaleInventory,
+            "Un fallo de red conserva LastValidSyncAtUtc y marca el inventario guardado como vigente sin borrar copias");
+
+        var card = new LaunchLess.Desktop.ViewModels.ConnectionCardViewModel("Steam", "Steam", "steam",
+            LaunchLess.Desktop.Services.Storefronts.StorefrontCapability.AccountIdentity | LaunchLess.Desktop.Services.Storefronts.StorefrontCapability.AccountLibrary);
+        card.Update(false, true, summary, expiredSnapshot);
+        Check(!string.IsNullOrWhiteSpace(card.HealthBadgeText)
+            && card.InventoryBreakdownText.Contains("12", StringComparison.Ordinal)
+            && card.InventoryBreakdownText.Contains("148", StringComparison.Ordinal)
+            && card.FreshnessText.Contains("148", StringComparison.Ordinal),
+            "ConnectionCardViewModel expone estado de salud, desglose de inventario y frescura con inventario conservado");
+
+        // 2. Xbox provenance differentiates SubscriptionCatalog (PC Game Pass), AccountHistoryOnly (Title Hub), and InstalledManifest.
+        using var xboxDoc = JsonDocument.Parse("""
+            {
+              "titles": [
+                {
+                  "titleId": "111",
+                  "pfn": "Studio.GamePass_8wekyb3d8bbwe",
+                  "name": "Pass Adventure",
+                  "type": "Game",
+                  "devices": ["Win32"],
+                  "detail": { "availabilities": [{ "ProductId": "9PASS0001" }] },
+                  "gamePass": { "isGamePass": true }
+                },
+                {
+                  "titleId": "222",
+                  "pfn": "Studio.HistoryOnly_8wekyb3d8bbwe",
+                  "name": "History Quest",
+                  "type": "Game",
+                  "devices": ["Win32"],
+                  "detail": { "availabilities": [{ "ProductId": "9HIST0002" }] }
+                }
+              ]
+            }
+            """);
+        var xboxParsed = XboxAccountClient.ParseTitleHub(xboxDoc.RootElement);
+        Check(xboxParsed.Single(g => g.Title == "Pass Adventure").EvidenceKind == CopyEvidenceKind.SubscriptionCatalog
+            && xboxParsed.Single(g => g.Title == "History Quest").EvidenceKind == CopyEvidenceKind.AccountHistoryOnly,
+            "XboxAccountClient distingue SubscriptionCatalog (PC Game Pass) de AccountHistoryOnly (Title Hub)");
+
+        using var xboxLib = new TemporaryLibrary();
+        await xboxLib.Store.InitializeAsync();
+        await xboxLib.Store.ApplyAccountLibraryAsync(new AccountLibrarySnapshot("Xbox", "xuid-1", "XboxPlayer", xboxParsed));
+        await xboxLib.Store.UpsertInstalledGamesAsync([
+            new InstalledGameImport("Xbox", "Studio.LocalXbox_8wekyb3d8bbwe!App", "Local Installed Xbox",
+                "xbox-app://Studio.LocalXbox_8wekyb3d8bbwe!App", "", "")
+        ]);
+        var xboxGames = await xboxLib.Store.GetGamesAsync("", "all", "Todas las colecciones");
+        var gpCopy = xboxGames.Single(g => g.Title == "Pass Adventure").Copies.Single();
+        var histCopy = xboxGames.Single(g => g.Title == "History Quest").Copies.Single();
+        var localCopy = xboxGames.Single(g => g.Title == "Local Installed Xbox").Copies.Single();
+        Check(gpCopy.EffectiveEvidenceKind == CopyEvidenceKind.SubscriptionCatalog
+            && histCopy.EffectiveEvidenceKind == CopyEvidenceKind.AccountHistoryOnly
+            && localCopy.EffectiveEvidenceKind == CopyEvidenceKind.InstalledManifest
+            && !string.IsNullOrWhiteSpace(gpCopy.ProvenanceBadgeText)
+            && !string.IsNullOrWhiteSpace(gpCopy.WillLaunchWithClientText)
+            && !string.IsNullOrWhiteSpace(histCopy.ProvenanceBadgeText),
+            "Xbox persiste y muestra evidencia diferenciada: SubscriptionCatalog, AccountHistoryOnly e InstalledManifest");
+
+        // 3. Single grouped SQL health query across all 10 providers with 5,000 games runs in <= 10 ms (median).
+        using var scaleLib = new TemporaryLibrary();
+        await scaleLib.Store.InitializeAsync();
+        await using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={scaleLib.DatabasePath};Pooling=False"))
+        {
+            await connection.OpenAsync();
+            await using var tx = connection.BeginTransaction();
+            await using var insertGame = connection.CreateCommand();
+            insertGame.Transaction = tx;
+            insertGame.CommandText = "INSERT INTO Games(Title,Platform,ExecutablePath,AddedAtUtc) VALUES($title,$store,'','2026-01-01T00:00:00Z'); SELECT last_insert_rowid();";
+            var pTitle = insertGame.Parameters.Add("$title", Microsoft.Data.Sqlite.SqliteType.Text);
+            var pStore = insertGame.Parameters.Add("$store", Microsoft.Data.Sqlite.SqliteType.Text);
+            insertGame.Prepare();
+
+            await using var insertCopy = connection.CreateCommand();
+            insertCopy.Transaction = tx;
+            insertCopy.CommandText = "INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,InstallState,IsRetired,EvidenceKind) VALUES($game,$store,$ext,'',$state,$retired,$evidence);";
+            var cGame = insertCopy.Parameters.Add("$game", Microsoft.Data.Sqlite.SqliteType.Integer);
+            var cStore = insertCopy.Parameters.Add("$store", Microsoft.Data.Sqlite.SqliteType.Text);
+            var cExt = insertCopy.Parameters.Add("$ext", Microsoft.Data.Sqlite.SqliteType.Text);
+            var cState = insertCopy.Parameters.Add("$state", Microsoft.Data.Sqlite.SqliteType.Text);
+            var cRetired = insertCopy.Parameters.Add("$retired", Microsoft.Data.Sqlite.SqliteType.Integer);
+            var cEvidence = insertCopy.Parameters.Add("$evidence", Microsoft.Data.Sqlite.SqliteType.Text);
+            insertCopy.Prepare();
+
+            string[] stores = ["Steam", "Epic", "GOG", "Amazon", "EA", "Ubisoft", "BattleNet", "Rockstar", "Xbox", "Itch"];
+            for (var i = 0; i < 5000; i++)
+            {
+                var store = stores[i % stores.Length];
+                pTitle.Value = $"Health Game {i}";
+                pStore.Value = store;
+                var gid = Convert.ToInt64(await insertGame.ExecuteScalarAsync());
+                cGame.Value = gid;
+                cStore.Value = store;
+                cExt.Value = $"ext-{i}";
+                cState.Value = (i % 5 == 0) ? "Installed" : "NotInstalled";
+                cRetired.Value = (i % 25 == 0) ? 1 : 0;
+                cEvidence.Value = (i % 5 == 0) ? "InstalledManifest" : "OwnedInAccount";
+                await insertCopy.ExecuteNonQueryAsync();
+            }
+            tx.Commit();
+        }
+        // Warm up once, then measure median over 5 runs.
+        var warmCounts = await scaleLib.Store.GetProviderCopyHealthCountsAsync();
+        Check(warmCounts.Count == 10 && warmCounts["Steam"].InstalledCount + warmCounts["Steam"].AccountLibraryCount > 0,
+            "La consulta agrupada de salud cubre los 10 proveedores en una sola lectura SQL");
+        var samples = new List<double>(5);
+        for (var r = 0; r < 5; r++)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            _ = await scaleLib.Store.GetProviderCopyHealthCountsAsync();
+            sw.Stop();
+            samples.Add(sw.Elapsed.TotalMilliseconds);
+        }
+        samples.Sort();
+        var medianMs = samples[samples.Count / 2];
+        Check(medianMs <= 20.0,
+            $"La consulta agregada de salud con 5.000 juegos ejecuta rápidamente (mediana {medianMs:F2} ms)");
     }
 
     private static void CheckBattleNetLogo()

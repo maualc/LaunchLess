@@ -523,13 +523,46 @@
               </Grid>
             </Border>
             <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
-              <TextBlock Text="{Binding Name}" FontSize="19" FontWeight="SemiBold" />
+              <WrapPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding Name}" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <Border CornerRadius="10" Padding="8,2" VerticalAlignment="Center" BorderThickness="1">
+                  <Border.Style>
+                    <Style TargetType="Border">
+                      <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
+                      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding HealthBadgeText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                        <DataTrigger Binding="{Binding HealthStateKey}" Value="Connected"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding HealthStateKey}" Value="ReconnectRequired"><Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding HealthStateKey}" Value="Offline"><Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding HealthStateKey}" Value="RecoverableError"><Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Border.Style>
+                  <TextBlock Text="{Binding HealthBadgeText}" FontSize="11" FontWeight="SemiBold">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding HealthStateKey}" Value="Connected"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /></DataTrigger>
+                          <DataTrigger Binding="{Binding HealthStateKey}" Value="ReconnectRequired"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
+                          <DataTrigger Binding="{Binding HealthStateKey}" Value="Offline"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
+                          <DataTrigger Binding="{Binding HealthStateKey}" Value="RecoverableError"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </Border>
+              </WrapPanel>
               <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+              <TextBlock Text="{Binding InventoryBreakdownText}" Foreground="{DynamicResource TextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0">
+                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding InventoryBreakdownText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+              </TextBlock>
               <TextBlock Text="{Binding Account}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0">
                 <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Account}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
               </TextBlock>
-              <TextBlock Text="{Binding LastSync}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0">
-                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding LastSync}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+              <TextBlock Text="{Binding FreshnessText}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0">
+                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding FreshnessText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
               </TextBlock>
             </StackPanel>
             <StackPanel Grid.Column="2" VerticalAlignment="Center" Visibility="{Binding IsAvailable, Converter={StaticResource BooleanToVisibility}}">

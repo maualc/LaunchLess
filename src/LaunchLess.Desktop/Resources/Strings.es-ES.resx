@@ -6015,4 +6015,32 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="MetadataAutoFillIgdbStoppedEarly" xml:space="preserve"><value>El autocompletado IGDB se detuvo por credenciales o límite de peticiones. Revisa tus credenciales o inténtalo más tarde.</value></data>
   <data name="GameLaunchLauncherFocusBlockedBy" xml:space="preserve"><value>LaunchLess no pudo recuperar el foco porque {0} está activo. Selecciona LaunchLess en la barra de tareas.</value></data>
   <data name="GameLaunchCloseCancel" xml:space="preserve"><value>Seguir jugando</value></data>
+  <data name="CopyProvenanceLabel" xml:space="preserve"><value>Origen</value></data>
+  <data name="CopyProvenanceDisconnected" xml:space="preserve"><value>Sesión caducada · {0}</value></data>
+  <data name="CopyProvenanceLocalExecutable" xml:space="preserve"><value>Ejecutable local</value></data>
+  <data name="CopyProvenanceEmulatedRom" xml:space="preserve"><value>ROM emulada</value></data>
+  <data name="CopyProvenanceImportedExternal" xml:space="preserve"><value>Importado externamente</value></data>
+  <data name="CopyProvenanceSubscriptionInstalled" xml:space="preserve"><value>PC Game Pass · Instalado</value></data>
+  <data name="CopyProvenanceSubscription" xml:space="preserve"><value>Suscripción · PC Game Pass</value></data>
+  <data name="CopyProvenanceInstalledStore" xml:space="preserve"><value>Instalado · {0}</value></data>
+  <data name="CopyProvenanceHistoryOnly" xml:space="preserve"><value>Historial {0} (sin verificar)</value></data>
+  <data name="CopyProvenanceOwnedStore" xml:space="preserve"><value>En cuenta · {0}</value></data>
+  <data name="CopyWillLaunchManaged" xml:space="preserve"><value>Gestionado por LaunchLess ({0})</value></data>
+  <data name="CopyWillLaunchDirect" xml:space="preserve"><value>Ejecución directa</value></data>
+  <data name="CopyWillLaunchWithClient" xml:space="preserve"><value>Se abrirá con {0}</value></data>
+  <data name="ConnectionHealthConnected" xml:space="preserve"><value>Conectado</value></data>
+  <data name="ConnectionHealthLocalOnly" xml:space="preserve"><value>Solo local</value></data>
+  <data name="ConnectionHealthSyncing" xml:space="preserve"><value>Sincronizando</value></data>
+  <data name="ConnectionHealthReconnectRequired" xml:space="preserve"><value>Sesión caducada</value></data>
+  <data name="ConnectionHealthOffline" xml:space="preserve"><value>Sin red</value></data>
+  <data name="ConnectionHealthPartial" xml:space="preserve"><value>Lectura parcial</value></data>
+  <data name="ConnectionHealthRecoverableError" xml:space="preserve"><value>Error recuperable</value></data>
+  <data name="ConnectionHealthNotConfigured" xml:space="preserve"><value>Sin configurar</value></data>
+  <data name="ConnectionInventoryInstalledCount" xml:space="preserve"><value>{0} instalados</value></data>
+  <data name="ConnectionInventoryAccountCount" xml:space="preserve"><value>{0} en cuenta</value></data>
+  <data name="ConnectionInventoryRetiredCount" xml:space="preserve"><value>{0} retirados</value></data>
+  <data name="ConnectionHealthExpiredPreserved" xml:space="preserve"><value>Sesión caducada (tus {0} juegos siguen disponibles)</value></data>
+  <data name="ConnectionHealthOfflinePreserved" xml:space="preserve"><value>Sin red (tus {0} juegos siguen disponibles)</value></data>
+  <data name="ConnectionLastValidSync" xml:space="preserve"><value>Última lectura válida: {0}</value></data>
+  <data name="ConnectionLastValidSyncWithNote" xml:space="preserve"><value>Última lectura válida: {0} · {1}</value></data>
 </root>

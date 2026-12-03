@@ -6015,4 +6015,32 @@ Do you want to open the official {1} download page?</value></data>
   <data name="MetadataAutoFillIgdbStoppedEarly" xml:space="preserve"><value>IGDB auto-fill paused due to credentials or rate limit. Check your IGDB credentials or try again shortly.</value></data>
   <data name="GameLaunchLauncherFocusBlockedBy" xml:space="preserve"><value>LaunchLess could not take focus because {0} is active. Select LaunchLess from the taskbar.</value></data>
   <data name="GameLaunchCloseCancel" xml:space="preserve"><value>Keep playing</value></data>
+  <data name="CopyProvenanceLabel" xml:space="preserve"><value>Origin</value></data>
+  <data name="CopyProvenanceDisconnected" xml:space="preserve"><value>Session expired · {0}</value></data>
+  <data name="CopyProvenanceLocalExecutable" xml:space="preserve"><value>Local executable</value></data>
+  <data name="CopyProvenanceEmulatedRom" xml:space="preserve"><value>Emulated ROM</value></data>
+  <data name="CopyProvenanceImportedExternal" xml:space="preserve"><value>Imported externally</value></data>
+  <data name="CopyProvenanceSubscriptionInstalled" xml:space="preserve"><value>PC Game Pass · Installed</value></data>
+  <data name="CopyProvenanceSubscription" xml:space="preserve"><value>Subscription · PC Game Pass</value></data>
+  <data name="CopyProvenanceInstalledStore" xml:space="preserve"><value>Installed · {0}</value></data>
+  <data name="CopyProvenanceHistoryOnly" xml:space="preserve"><value>{0} history (unverified)</value></data>
+  <data name="CopyProvenanceOwnedStore" xml:space="preserve"><value>In account · {0}</value></data>
+  <data name="CopyWillLaunchManaged" xml:space="preserve"><value>Managed by LaunchLess ({0})</value></data>
+  <data name="CopyWillLaunchDirect" xml:space="preserve"><value>Direct launch</value></data>
+  <data name="CopyWillLaunchWithClient" xml:space="preserve"><value>Opens with {0}</value></data>
+  <data name="ConnectionHealthConnected" xml:space="preserve"><value>Connected</value></data>
+  <data name="ConnectionHealthLocalOnly" xml:space="preserve"><value>Local only</value></data>
+  <data name="ConnectionHealthSyncing" xml:space="preserve"><value>Syncing</value></data>
+  <data name="ConnectionHealthReconnectRequired" xml:space="preserve"><value>Session expired</value></data>
+  <data name="ConnectionHealthOffline" xml:space="preserve"><value>Offline</value></data>
+  <data name="ConnectionHealthPartial" xml:space="preserve"><value>Partial sync</value></data>
+  <data name="ConnectionHealthRecoverableError" xml:space="preserve"><value>Recoverable error</value></data>
+  <data name="ConnectionHealthNotConfigured" xml:space="preserve"><value>Not configured</value></data>
+  <data name="ConnectionInventoryInstalledCount" xml:space="preserve"><value>{0} installed</value></data>
+  <data name="ConnectionInventoryAccountCount" xml:space="preserve"><value>{0} in account</value></data>
+  <data name="ConnectionInventoryRetiredCount" xml:space="preserve"><value>{0} retired</value></data>
+  <data name="ConnectionHealthExpiredPreserved" xml:space="preserve"><value>Session expired (your {0} games remain available)</value></data>
+  <data name="ConnectionHealthOfflinePreserved" xml:space="preserve"><value>Offline (your {0} games remain available)</value></data>
+  <data name="ConnectionLastValidSync" xml:space="preserve"><value>Last valid sync: {0}</value></data>
+  <data name="ConnectionLastValidSyncWithNote" xml:space="preserve"><value>Last valid sync: {0} · {1}</value></data>
 </root>

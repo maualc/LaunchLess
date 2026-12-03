@@ -160,6 +160,10 @@ public sealed class XboxAccountClient(HttpClient http)
                 && gp.TryGetProperty("isGamePass", out var isGp) && isGp.ValueKind == JsonValueKind.True)
                 managedBy = "PC Game Pass";
 
+            var evidenceKind = string.Equals(managedBy, "PC Game Pass", StringComparison.OrdinalIgnoreCase)
+                ? CopyEvidenceKind.SubscriptionCatalog
+                : CopyEvidenceKind.AccountHistoryOnly;
+
             var catalogItemId = storeId ?? pfn;
             var launchTarget = LaunchUri(storeId ?? titleId);
             var entry = new AccountLibraryGame(
@@ -173,7 +177,8 @@ public sealed class XboxAccountClient(HttpClient http)
                 ProviderNamespace: titleId,
                 CatalogItemId: catalogItemId,
                 ManagedBy: managedBy,
-                BackgroundUrl: backgroundUrl);
+                BackgroundUrl: backgroundUrl,
+                EvidenceKind: evidenceKind);
 
             if (!games.TryGetValue(externalId, out var existing))
             {
@@ -181,6 +186,11 @@ public sealed class XboxAccountClient(HttpClient http)
             }
             else
             {
+                var mergedManagedBy = existing.ManagedBy ?? entry.ManagedBy;
+                var mergedEvidence = existing.EvidenceKind == CopyEvidenceKind.SubscriptionCatalog
+                    || entry.EvidenceKind == CopyEvidenceKind.SubscriptionCatalog
+                    ? CopyEvidenceKind.SubscriptionCatalog
+                    : existing.EvidenceKind ?? entry.EvidenceKind;
                 games[externalId] = existing with
                 {
                     LastPlayedAtUtc = entry.LastPlayedAtUtc is { } next && (existing.LastPlayedAtUtc is null || next > existing.LastPlayedAtUtc)
@@ -188,7 +198,8 @@ public sealed class XboxAccountClient(HttpClient http)
                     CoverUrl = existing.CoverUrl ?? entry.CoverUrl,
                     BackgroundUrl = existing.BackgroundUrl ?? entry.BackgroundUrl,
                     CatalogItemId = existing.CatalogItemId ?? entry.CatalogItemId,
-                    ManagedBy = existing.ManagedBy ?? entry.ManagedBy
+                    ManagedBy = mergedManagedBy,
+                    EvidenceKind = mergedEvidence
                 };
             }
         }

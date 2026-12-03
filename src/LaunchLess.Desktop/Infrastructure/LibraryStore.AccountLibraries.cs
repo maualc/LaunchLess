@@ -191,6 +191,12 @@ public sealed partial class LibraryStore
                     linked++;
                 }
             }
+            var defaultEvidence = game.EvidenceKind?.ToString()
+                ?? (snapshot.Provider == "Xbox"
+                    ? (string.Equals(game.ManagedBy, "PC Game Pass", StringComparison.OrdinalIgnoreCase)
+                        ? nameof(CopyEvidenceKind.SubscriptionCatalog)
+                        : nameof(CopyEvidenceKind.AccountHistoryOnly))
+                    : nameof(CopyEvidenceKind.OwnedInAccount));
             if (copyId == 0)
             {
                 await using var insert = EpicCommand(connection, transaction, """
@@ -200,10 +206,10 @@ public sealed partial class LibraryStore
                 gameId = Convert.ToInt64(await insert.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
                 added++;
                 await using var insertCopy = EpicCommand(connection, transaction, """
-                    INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,WorkingDirectory,SourceTitle,ProviderNamespace,CatalogItemId,ManagedBy) VALUES($game,$provider,$external,$launch,'',$title,$namespace,$catalog,$managedBy);
+                    INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,WorkingDirectory,SourceTitle,ProviderNamespace,CatalogItemId,ManagedBy,EvidenceKind) VALUES($game,$provider,$external,$launch,'',$title,$namespace,$catalog,$managedBy,$evidence);
                     SELECT last_insert_rowid();
                     """, ("$game", gameId), ("$provider", snapshot.Provider), ("$external", game.Id), ("$launch", game.LaunchUri), ("$title", game.Title),
-                    ("$namespace", game.ProviderNamespace), ("$catalog", game.CatalogItemId), ("$managedBy", game.ManagedBy));
+                    ("$namespace", game.ProviderNamespace), ("$catalog", game.CatalogItemId), ("$managedBy", game.ManagedBy), ("$evidence", defaultEvidence));
                 copyId = Convert.ToInt64(await insertCopy.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
             }
             else updated++;
@@ -220,6 +226,9 @@ public sealed partial class LibraryStore
                 || snapshot.Provider is "GOG" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" && File.Exists(localTarget)
                 && (snapshot.Provider is not ("BattleNet" or "Itch") || Directory.Exists(working));
             var installed = snapshot.Provider is "BattleNet" or "Xbox" or "Itch" ? keepLocal : File.Exists(localTarget) || Directory.Exists(working);
+            var effectiveEvidence = installed && !string.Equals(defaultEvidence, nameof(CopyEvidenceKind.SubscriptionCatalog), StringComparison.Ordinal)
+                ? nameof(CopyEvidenceKind.InstalledManifest)
+                : defaultEvidence;
             var launch = keepLocal ? localTarget! : game.LaunchUri;
             if (reconciles && !keepLocal) working = "";
             await using (var save = EpicCommand(connection, transaction, """
@@ -229,6 +238,7 @@ public sealed partial class LibraryStore
                     ProviderNamespace=COALESCE($namespace,ProviderNamespace),
                     CatalogItemId=COALESCE($catalog,CatalogItemId),
                     ManagedBy=CASE WHEN $provider='Xbox' THEN $managedBy ELSE COALESCE($managedBy,ManagedBy) END,
+                    EvidenceKind=$evidence,
                     LastPlayedAtUtc=COALESCE($last,LastPlayedAtUtc),LastSyncedAtUtc=$now,CoverUrl=COALESCE($cover,CoverUrl),BackgroundUrl=COALESCE($background,BackgroundUrl),
                     LaunchTarget=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN LaunchTarget ELSE $launch END,
                     WorkingDirectory=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN WorkingDirectory ELSE $working END,
@@ -240,7 +250,7 @@ public sealed partial class LibraryStore
                     PlaytimeObservedAtUtc=COALESCE(excluded.PlaytimeObservedAtUtc,GameCopyOwnership.PlaytimeObservedAtUtc),
                     LastPlayedAtUtc=COALESCE(excluded.LastPlayedAtUtc,GameCopyOwnership.LastPlayedAtUtc);
                 """, ("$external", external), ("$provider", snapshot.Provider), ("$clearArguments", reconciles && !keepLocal ? 1 : 0), ("$launch", launch), ("$working", working), ("$seconds", seconds ?? 0), ("$state", game.PlaytimeSeconds is not null ? "Available" : seconds is not null ? "Stale" : "Unknown"),
-                ("$namespace", game.ProviderNamespace), ("$catalog", game.CatalogItemId), ("$managedBy", game.ManagedBy),
+                ("$namespace", game.ProviderNamespace), ("$catalog", game.CatalogItemId), ("$managedBy", game.ManagedBy), ("$evidence", effectiveEvidence),
                 ("$last", game.LastPlayedAtUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)), ("$now", now), ("$cover", game.CoverUrl), ("$background", game.BackgroundUrl),
                 ("$install", installed ? "Installed" : "NotInstalled"), ("$copy", copyId), ("$account", accountId), ("$run", run), ("$title", game.Title),
                 ("$lastPlayed", game.LastPlayedAtUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)),

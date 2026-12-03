@@ -146,6 +146,17 @@ public sealed record Game(
     }
 }
 
+public enum CopyEvidenceKind
+{
+    LocalExecutable,
+    InstalledManifest,
+    OwnedInAccount,
+    SubscriptionCatalog,
+    AccountHistoryOnly,
+    ImportedFromExternalTool,
+    EmulatedRom
+}
+
 public sealed record GameCopy(
     long Id,
     long GameId,
@@ -171,7 +182,8 @@ public sealed record GameCopy(
     string? InstallBackend = null,
     string? StableId = null,
     string? LibraryIdentity = null,
-    bool IsRetired = false)
+    bool IsRetired = false,
+    string EvidenceKind = "")
 {
     public string PlaytimeLabel => (Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" || Game.IsPluginStore(Store)) && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos") : Game.FormatDuration(PlaytimeSeconds);
     public string LastPlayedLabel => LastPlayedAtUtc is null
@@ -265,6 +277,81 @@ public sealed record GameCopy(
         "Disconnected" => "Cuenta sin conexión · acceso sin verificar",
         _ => null
     };
+
+    public CopyEvidenceKind EffectiveEvidenceKind
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(EvidenceKind)
+                && Enum.TryParse<CopyEvidenceKind>(EvidenceKind, ignoreCase: true, out var parsed))
+                return parsed;
+            if (string.Equals(Store, "Emulador", StringComparison.OrdinalIgnoreCase))
+                return CopyEvidenceKind.EmulatedRom;
+            if (string.Equals(Store, "Equipo", StringComparison.OrdinalIgnoreCase))
+                return CopyEvidenceKind.LocalExecutable;
+            if (string.Equals(Store, "Xbox", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(ManagedBy, "PC Game Pass", StringComparison.OrdinalIgnoreCase))
+                return CopyEvidenceKind.SubscriptionCatalog;
+            if (string.Equals(InstallState, "Installed", StringComparison.OrdinalIgnoreCase) || IsInstalled)
+                return CopyEvidenceKind.InstalledManifest;
+            if (string.Equals(Store, "Xbox", StringComparison.OrdinalIgnoreCase))
+                return CopyEvidenceKind.AccountHistoryOnly;
+            return CopyEvidenceKind.OwnedInAccount;
+        }
+    }
+
+    public string ProvenanceBadgeText
+    {
+        get
+        {
+            var store = StoreLabel(Store);
+            if (OwnershipStatus == "Disconnected" && !IsInstalled)
+                return LocalizationService.FormatKey("CopyProvenanceDisconnected", store);
+            return EffectiveEvidenceKind switch
+            {
+                CopyEvidenceKind.LocalExecutable => LocalizationService.TranslateKey("CopyProvenanceLocalExecutable"),
+                CopyEvidenceKind.EmulatedRom => LocalizationService.TranslateKey("CopyProvenanceEmulatedRom"),
+                CopyEvidenceKind.ImportedFromExternalTool => LocalizationService.TranslateKey("CopyProvenanceImportedExternal"),
+                CopyEvidenceKind.SubscriptionCatalog => IsInstalled
+                    ? LocalizationService.TranslateKey("CopyProvenanceSubscriptionInstalled")
+                    : LocalizationService.TranslateKey("CopyProvenanceSubscription"),
+                CopyEvidenceKind.AccountHistoryOnly => IsInstalled
+                    ? LocalizationService.FormatKey("CopyProvenanceInstalledStore", store)
+                    : LocalizationService.FormatKey("CopyProvenanceHistoryOnly", store),
+                CopyEvidenceKind.InstalledManifest => LocalizationService.FormatKey("CopyProvenanceInstalledStore", store),
+                _ => IsInstalled
+                    ? LocalizationService.FormatKey("CopyProvenanceInstalledStore", store)
+                    : LocalizationService.FormatKey("CopyProvenanceOwnedStore", store)
+            };
+        }
+    }
+
+    public string ProvenanceDetailText => string.IsNullOrWhiteSpace(StatusLabel)
+        ? ProvenanceBadgeText
+        : $"{ProvenanceBadgeText} · {StatusLabel}";
+
+    public string WillLaunchWithClientText
+    {
+        get
+        {
+            if (IsManagedInstallation)
+                return LocalizationService.FormatKey("CopyWillLaunchManaged", InstallBackend ?? "LaunchLess");
+            if (string.Equals(Store, "Emulador", StringComparison.OrdinalIgnoreCase))
+            {
+                var emulator = Path.GetFileName(LaunchTarget);
+                return string.IsNullOrWhiteSpace(emulator)
+                    ? LocalizationService.TranslateKey("CopyWillLaunchDirect")
+                    : LocalizationService.FormatKey("CopyWillLaunchWithClient", emulator);
+            }
+            if (string.Equals(Store, "Equipo", StringComparison.OrdinalIgnoreCase))
+                return LocalizationService.TranslateKey("CopyWillLaunchDirect");
+            if (string.Equals(Store, "GOG", StringComparison.OrdinalIgnoreCase)
+                && IsInstalled
+                && !LaunchTarget.Contains("://", StringComparison.Ordinal))
+                return LocalizationService.TranslateKey("CopyWillLaunchDirect");
+            return LocalizationService.FormatKey("CopyWillLaunchWithClient", StoreLabel(Store));
+        }
+    }
 
     public string LaunchDescription => IsManagedInstallation ? "LaunchLess · " + (Store == "Epic" ? "Epic Games" : Store == "Amazon" ? "Amazon Games" : "GOG") : LocalizationService.Translate(Store switch
     {

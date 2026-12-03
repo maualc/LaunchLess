@@ -28,9 +28,14 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
     private bool _isExpanded;
     private bool _hasImportedLibrary;
     private AccountLibrarySummary? _library;
+    private ConnectionHealthSnapshot? _health;
     private int? _importedFriendsCount;
     private bool _lastConnected;
     private bool _lastNeedsReconnect;
+    private string _healthBadgeText = "";
+    private string _healthStateKey = nameof(ConnectionHealthState.NotConfigured);
+    private string _inventoryBreakdownText = "";
+    private string _freshnessText = "";
     private readonly bool _accountLibraryAvailable;
     private readonly bool _canOpenClient;
 
@@ -102,13 +107,18 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
     public bool CanRunAction => IsAvailable && !IsBusy && !IsOperationBlocked;
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
     public bool HasImportedLibrary { get => _hasImportedLibrary; private set => Set(ref _hasImportedLibrary, value); }
+    public ConnectionHealthSnapshot? Health => _health;
+    public string HealthBadgeText { get => _healthBadgeText; private set => Set(ref _healthBadgeText, value); }
+    public string HealthStateKey { get => _healthStateKey; private set => Set(ref _healthStateKey, value); }
+    public string InventoryBreakdownText { get => _inventoryBreakdownText; private set => Set(ref _inventoryBreakdownText, value); }
+    public string FreshnessText { get => _freshnessText; private set => Set(ref _freshnessText, value); }
 
     internal string? ActiveAccountId => _library is { IsActive: true } ? _library.ExternalAccountId : null;
     internal bool CanSyncLibrary => (IsConnected && !NeedsReconnect) || (Provider == "BattleNet" && ActiveAccountId is not null);
 
     internal void SetImportedFriendsCount(int? count) => Set(ref _importedFriendsCount, count, nameof(Summary));
 
-    public void Update(bool connected, bool needsReconnect, AccountLibrarySummary library)
+    public void Update(bool connected, bool needsReconnect, AccountLibrarySummary library, ConnectionHealthSnapshot? health = null)
     {
         _lastConnected = connected;
         _lastNeedsReconnect = needsReconnect;
@@ -136,18 +146,77 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
             ? LocalizationService.Format("Last synced: {0}", last.ToLocalTime().ToString("g", LocalizationService.ProviderCulture))
             : library.IsActive ? LocalizationService.Translate("Not yet synchronized") : "";
         ActionLabel = LocalizationService.Translate(needsReconnect ? "Reconnect" : connected ? "Sync" : _canOpenClient && !_accountLibraryAvailable ? "Open client" : "Connect");
+
+        var effectiveHealth = health ?? ConnectionHealthSnapshotBuilder.Build(
+            Provider,
+            _accountLibraryAvailable,
+            connected,
+            needsReconnect,
+            _isBusy,
+            library,
+            new ProviderCopyCounts(0, library.ImportedGameCount, 0));
+        ApplyHealthSnapshot(effectiveHealth);
+    }
+
+    public void ApplyHealthSnapshot(ConnectionHealthSnapshot snapshot)
+    {
+        _health = snapshot;
+        OnPropertyChanged(nameof(Health));
+        HealthStateKey = snapshot.HealthState.ToString();
+        HealthBadgeText = snapshot.HealthState switch
+        {
+            ConnectionHealthState.Connected => LocalizationService.TranslateKey("ConnectionHealthConnected"),
+            ConnectionHealthState.LocalOnly => LocalizationService.TranslateKey("ConnectionHealthLocalOnly"),
+            ConnectionHealthState.Syncing => LocalizationService.TranslateKey("ConnectionHealthSyncing"),
+            ConnectionHealthState.ReconnectRequired => LocalizationService.TranslateKey("ConnectionHealthReconnectRequired"),
+            ConnectionHealthState.Offline => LocalizationService.TranslateKey("ConnectionHealthOffline"),
+            ConnectionHealthState.Partial => LocalizationService.TranslateKey("ConnectionHealthPartial"),
+            ConnectionHealthState.RecoverableError => LocalizationService.TranslateKey("ConnectionHealthRecoverableError"),
+            _ => LocalizationService.TranslateKey("ConnectionHealthNotConfigured")
+        };
+
+        var parts = new List<string>(3);
+        if (snapshot.InstalledCount > 0)
+            parts.Add(LocalizationService.FormatKey("ConnectionInventoryInstalledCount", snapshot.InstalledCount));
+        if (snapshot.AccountLibraryCount > 0)
+            parts.Add(LocalizationService.FormatKey("ConnectionInventoryAccountCount", snapshot.AccountLibraryCount));
+        if (snapshot.RetiredCount > 0)
+            parts.Add(LocalizationService.FormatKey("ConnectionInventoryRetiredCount", snapshot.RetiredCount));
+        InventoryBreakdownText = string.Join(" · ", parts);
+
+        if (snapshot.PreservedStaleInventory)
+        {
+            var preservedNote = snapshot.HealthState == ConnectionHealthState.ReconnectRequired
+                ? LocalizationService.FormatKey("ConnectionHealthExpiredPreserved", snapshot.AccountLibraryCount)
+                : LocalizationService.FormatKey("ConnectionHealthOfflinePreserved", snapshot.AccountLibraryCount);
+            FreshnessText = snapshot.LastValidSyncAtUtc is { } validSync
+                ? LocalizationService.FormatKey("ConnectionLastValidSyncWithNote",
+                    validSync.ToLocalTime().ToString("g", LocalizationService.ProviderCulture),
+                    preservedNote)
+                : preservedNote;
+        }
+        else if (snapshot.LastValidSyncAtUtc is { } valid)
+        {
+            FreshnessText = LocalizationService.FormatKey("ConnectionLastValidSync",
+                valid.ToLocalTime().ToString("g", LocalizationService.ProviderCulture));
+        }
+        else
+        {
+            FreshnessText = "";
+        }
     }
 
     public void RefreshLocalization()
     {
         if (_library is { } library)
-            Update(_lastConnected, _lastNeedsReconnect, library);
+            Update(_lastConnected, _lastNeedsReconnect, library, _health);
         else
         {
             Summary = LocalizationService.Translate(_accountLibraryAvailable
                 ? "Connect your account to import games."
                 : _canOpenClient ? "Account library access is pending verification. Detect installed games from Library." : "Coming soon");
             ActionLabel = LocalizationService.Translate(_accountLibraryAvailable ? "Connect" : _canOpenClient ? "Open client" : "");
+            if (_health is { } health) ApplyHealthSnapshot(health);
         }
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(OperationStatus));

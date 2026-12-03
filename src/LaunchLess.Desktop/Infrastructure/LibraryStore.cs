@@ -1024,12 +1024,13 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 writeCopy.Transaction = (SqliteTransaction)transaction;
                 writeCopy.CommandText = copyId is null ? """
                     INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds,PlaytimeState,PlaytimeObservedAtUtc,
-                        LastPlayedAtUtc,LastSyncedAtUtc,IconUrl,SourceTitle)
-                    VALUES($game,'Steam',$appId,$launch,$playtime,'Available',$synced,$lastPlayed,$synced,$icon,$title);
+                        LastPlayedAtUtc,LastSyncedAtUtc,IconUrl,SourceTitle,EvidenceKind)
+                    VALUES($game,'Steam',$appId,$launch,$playtime,'Available',$synced,$lastPlayed,$synced,$icon,$title,'OwnedInAccount');
                     SELECT last_insert_rowid();
                     """ : """
                     UPDATE GameCopies SET LaunchTarget=$launch,PlaytimeSeconds=$playtime,PlaytimeState='Available',
-                        PlaytimeObservedAtUtc=$synced,LastPlayedAtUtc=$lastPlayed,LastSyncedAtUtc=$synced,IconUrl=$icon
+                        PlaytimeObservedAtUtc=$synced,LastPlayedAtUtc=$lastPlayed,LastSyncedAtUtc=$synced,IconUrl=$icon,
+                        EvidenceKind=CASE WHEN COALESCE(EvidenceKind,'')='' THEN 'OwnedInAccount' ELSE EvidenceKind END
                     WHERE Id=$copy;
                     SELECT $copy;
                     """;
@@ -1155,6 +1156,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                         WorkingDirectory=CASE WHEN InstallBackend IS NULL THEN $working ELSE WorkingDirectory END,
                         LastSyncedAtUtc=$synced,
                         InstallState=CASE WHEN InstallBackend IS NULL THEN 'Installed' ELSE InstallState END,
+                        EvidenceKind=CASE WHEN EvidenceKind='SubscriptionCatalog' THEN EvidenceKind ELSE 'InstalledManifest' END,
                         InstallationObservedAtUtc=CASE WHEN InstallBackend IS NULL THEN $synced ELSE InstallationObservedAtUtc END,
                         ProviderNamespace=COALESCE($namespace,ProviderNamespace),CatalogItemId=COALESCE($catalog,CatalogItemId),
                         ArtifactId=COALESCE($artifact,ArtifactId),
@@ -1197,8 +1199,8 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             insertCopy.Transaction = (SqliteTransaction)transaction;
             insertCopy.CommandText = """
                 INSERT INTO GameCopies (
-                    GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory, LastSyncedAtUtc,InstallState,InstallationObservedAtUtc,ProviderNamespace,CatalogItemId,ArtifactId,SourceTitle,CoverUrl)
-                VALUES ($game, $store, $external, $launch, $arguments, $working, $synced,'Installed',$synced,$namespace,$catalog,$artifact,$title,$cover);
+                    GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory, LastSyncedAtUtc,InstallState,InstallationObservedAtUtc,ProviderNamespace,CatalogItemId,ArtifactId,SourceTitle,CoverUrl,EvidenceKind)
+                VALUES ($game, $store, $external, $launch, $arguments, $working, $synced,'Installed',$synced,$namespace,$catalog,$artifact,$title,$cover,'InstalledManifest');
                 """;
             insertCopy.Parameters.AddWithValue("$game", gameId!.Value);
             insertCopy.Parameters.AddWithValue("$store", imported.Store);
@@ -1462,7 +1464,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                        COALESCE(co.HasActiveAny, 0), COALESCE(co.TotalOwnership, 0),
                        c.ManagedBy, c.CoverUrl, c.BackgroundUrl, c.CoverCachePath, c.BackgroundCachePath,
                        c.PlaytimeState, c.SourceTitle, c.LastSyncedAtUtc, g.AddedAtUtc, c.InstallBackend,
-                       c.StableId, c.IsRetired
+                       c.StableId, c.IsRetired, c.EvidenceKind
                 FROM GameCopies c
                 JOIN Games g ON g.Id = c.GameId
                 LEFT JOIN CopySessions cs ON cs.GameCopyId = c.Id
@@ -1513,7 +1515,8 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                     copiesReader.IsDBNull(27) ? null : copiesReader.GetString(27),
                     copiesReader.IsDBNull(28) ? null : copiesReader.GetString(28),
                     libraryIdentity,
-                    copiesReader.GetInt64(29) == 1));
+                    copiesReader.GetInt64(29) == 1,
+                    copiesReader.IsDBNull(30) ? "" : copiesReader.GetString(30)));
             }
         }
         var metadataImages = games.ToDictionary(game => game.Id, _ => new Dictionary<MetadataImageRole, string>());
