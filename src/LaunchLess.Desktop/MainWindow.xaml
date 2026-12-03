@@ -1077,12 +1077,23 @@
                         <Border x:Name="DesktopGameAchievementsCard" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                                 BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,18">
                           <StackPanel>
-                            <DockPanel Margin="0,0,0,10">
-                              <TextBlock DockPanel.Dock="Right" Text="{Binding DataContext.SelectedAchievementCountLabel, RelativeSource={RelativeSource AncestorType=Window}}"
-                                         Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
-                              <TextBlock Text="{loc:Loc Key=T_469f68b5b6d652874677}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <Grid x:Name="DesktopAchievementTilesRow" SizeChanged="DesktopAchievementTilesRow_SizeChanged"
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                              </Grid.ColumnDefinitions>
+                              <TextBlock x:Name="DesktopGameAchievementsTitle" Text="{loc:Loc Key=T_469f68b5b6d652874677}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                              <TextBlock x:Name="DesktopGameAchievementsCount" Grid.Column="1" Margin="10,0,0,0"
+                                         Text="{Binding DataContext.SelectedAchievementCountLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                         Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center"
+                                         HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                                         Visibility="{Binding DataContext.HasSelectedAchievements, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
+                            </Grid>
+                            <TextBlock x:Name="DesktopGameAchievementsEmptyStatus" Margin="0,6,0,0"
+                                       Text="{Binding DataContext.SelectedAchievementCountLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                       Foreground="{DynamicResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap"
+                                       Visibility="{Binding DataContext.HasSelectedAchievements, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" />
+                            <Grid x:Name="DesktopAchievementTilesRow" Margin="0,10,0,0" SizeChanged="DesktopAchievementTilesRow_SizeChanged"
                                   Visibility="{Binding DataContext.HasSelectedAchievements, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}">
                               <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
