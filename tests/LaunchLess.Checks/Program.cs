@@ -52,6 +52,7 @@ internal static partial class Program
         if (args.Contains("--game-overlay")) return RunDesktopSettingsChecks(CheckGameOverlayAsync, "game overlay");
         if (args.Contains("--desktop-news-ui")) return RunDesktopSettingsChecks(CheckDesktopNewsPageAndMoreMenuAsync, "desktop news page and more menu");
         if (args.Contains("--desktop-browser-ui")) return RunDesktopSettingsChecks(CheckDesktopBrowserAsync, "desktop embedded browser");
+        if (args.Contains("--search-box-focus")) return RunDesktopSettingsChecks(CheckSearchBoxFocusAsync, "search box outside-click focus");
         if (args.Contains("--speedtest")) return RunSpeedTestChecks(args.FirstOrDefault(a => a.StartsWith("--capture-dir=", StringComparison.Ordinal))?["--capture-dir=".Length..]);
         if (args.Contains("--speedtest-live")) return RunSpeedTestLiveChecks();
         if (args.Contains("--desktop-hover")) return RunDesktopHoverPreviewChecks();

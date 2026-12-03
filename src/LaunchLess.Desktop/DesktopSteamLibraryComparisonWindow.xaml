@@ -146,6 +146,7 @@
         <StackPanel Margin="0,0,10,0">
           <TextBlock Text="{loc:Loc Key=FriendsCompareLibrarySearch}" Margin="0,0,0,4" />
           <TextBox x:Name="GameSearch" MinHeight="36" VerticalContentAlignment="Center"
+                   loc:SearchBoxFocus.ClearFocusOnOutsideClick="True"
                    AutomationProperties.Name="{loc:Loc Key=FriendsCompareLibrarySearch}" TextChanged="GameSearch_TextChanged" />
         </StackPanel>
         <StackPanel Grid.Column="1" Margin="0,0,10,0">

@@ -602,6 +602,7 @@
           </DockPanel>
           <Grid Grid.Row="1" Margin="14,0,14,8" Height="32">
             <TextBox x:Name="DesktopFriendsSearchInput" Height="32" Padding="9,0,30,0" TextChanged="DesktopFriendsSearch_TextChanged"
+                     loc:SearchBoxFocus.ClearFocusOnOutsideClick="True"
                      AutomationProperties.Name="{loc:Loc Key=FriendsSearch}" />
             <TextBlock x:Name="DesktopFriendsSearchPlaceholder" Text="{loc:Loc Key=FriendsSearch}" Margin="11,0,30,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" />
           </Grid>
@@ -780,7 +781,7 @@
               <Grid Grid.Column="1" x:Name="LibrarySearchToolbar" VerticalAlignment="Center">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="1.7*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <Grid x:Name="LibrarySearchBox" Height="36" Margin="0,0,10,0">
-                  <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,0,38,0" AutomationProperties.Name="{loc:Loc Key=T_a9d415c860d53ec00784}" ToolTip="{loc:Loc Key=T_82847d47597a6e9c85bc}" />
+                  <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,0,38,0" loc:SearchBoxFocus.ClearFocusOnOutsideClick="True" AutomationProperties.Name="{loc:Loc Key=T_a9d415c860d53ec00784}" ToolTip="{loc:Loc Key=T_82847d47597a6e9c85bc}" />
                   <TextBlock Text="{loc:Loc Key=T_a9d415c860d53ec00784}" Margin="13,0,38,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                   <Button HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Click="ClearLibrarySearch_Click" ToolTip="{loc:Loc Key=T_08df229fa5adc7fa78db}" AutomationProperties.Name="{loc:Loc Key=T_08df229fa5adc7fa78db}">
                     <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SearchClearButton}"><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></Button.Style>

@@ -28,6 +28,7 @@
     <Grid Grid.Row="1" Margin="0,0,0,14">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
       <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" Height="36" VerticalContentAlignment="Center"
+               loc:SearchBoxFocus.ClearFocusOnOutsideClick="True"
                ToolTip="{loc:Loc Key=T_cb30927f00c885905ce0}" AutomationProperties.Name="{loc:Loc Key=T_8dcdc88bcf9f2b0b26d9}" />
       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
         <CheckBox Content="{loc:Loc Key=MetadataFilterWithoutSteam}" IsChecked="{Binding OnlyWithoutSteamInfo, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,18,0" />
@@ -143,9 +144,9 @@
                 </DockPanel>
                 <TextBlock Text="{loc:Loc Key=T_f66ee2992bf48725cfce}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,8" />
               </StackPanel>
-              <TextBox Grid.Row="1" Grid.Column="0" x:Name="SearchTitleBox" Text="{Binding SearchTitle, UpdateSourceTrigger=PropertyChanged}" ToolTip="{loc:Loc Key=T_5d32ccf314c75fdc5ab6}" VerticalContentAlignment="Center" Margin="0,0,8,7" />
-              <TextBox Grid.Row="1" Grid.Column="1" x:Name="SearchPlatformBox" Text="{Binding SearchPlatform, UpdateSourceTrigger=PropertyChanged}" ToolTip="{loc:Loc Key=T_2014eed7cc3210e87b08}" VerticalContentAlignment="Center" Margin="0,0,8,7" />
-              <TextBox Grid.Row="1" Grid.Column="2" x:Name="SearchYearBox" Text="{Binding SearchYear, UpdateSourceTrigger=PropertyChanged}" ToolTip="{loc:Loc Key=T_1ce6fb9241ead5fbbf95}" VerticalContentAlignment="Center" Margin="0,0,8,7" />
+              <TextBox Grid.Row="1" Grid.Column="0" x:Name="SearchTitleBox" Text="{Binding SearchTitle, UpdateSourceTrigger=PropertyChanged}" loc:SearchBoxFocus.ClearFocusOnOutsideClick="True" ToolTip="{loc:Loc Key=T_5d32ccf314c75fdc5ab6}" VerticalContentAlignment="Center" Margin="0,0,8,7" />
+              <TextBox Grid.Row="1" Grid.Column="1" x:Name="SearchPlatformBox" Text="{Binding SearchPlatform, UpdateSourceTrigger=PropertyChanged}" loc:SearchBoxFocus.ClearFocusOnOutsideClick="True" ToolTip="{loc:Loc Key=T_2014eed7cc3210e87b08}" VerticalContentAlignment="Center" Margin="0,0,8,7" />
+              <TextBox Grid.Row="1" Grid.Column="2" x:Name="SearchYearBox" Text="{Binding SearchYear, UpdateSourceTrigger=PropertyChanged}" loc:SearchBoxFocus.ClearFocusOnOutsideClick="True" ToolTip="{loc:Loc Key=T_1ce6fb9241ead5fbbf95}" VerticalContentAlignment="Center" Margin="0,0,8,7" />
               <Button Grid.Row="1" Grid.Column="3" Content="{loc:Loc Key=T_5f55edf9008960128df9}" Style="{StaticResource PrimaryButton}" Click="Search_Click" IsEnabled="{Binding CanSearch}" Margin="0,0,0,7" />
               <Expander Grid.Row="2" Grid.ColumnSpan="4" Header="{loc:Loc Key=T_ad719a92676ce652161e}" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,7">
                 <Grid Margin="0,8,0,0">

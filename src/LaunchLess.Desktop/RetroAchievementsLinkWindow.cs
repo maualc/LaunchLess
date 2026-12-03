@@ -87,6 +87,7 @@ public sealed class RetroAchievementsLinkWindow : Window
         filters.Children.Add(_consoleSelector);
 
         _searchBox.Text = initialQuery ?? "";
+        Presentation.SearchBoxFocus.SetClearFocusOnOutsideClick(_searchBox, true);
         _searchBox.SetResourceReference(BackgroundProperty, "SurfaceBrush");
         _searchBox.SetResourceReference(ForegroundProperty, "TextBrush");
         _searchBox.SetResourceReference(BorderBrushProperty, "LineBrush");

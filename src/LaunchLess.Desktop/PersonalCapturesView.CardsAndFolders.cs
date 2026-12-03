@@ -851,6 +851,7 @@ public sealed partial class PersonalCapturesView
             ToolTip = TK("CapturesLinkSearchPlaceholder")
         };
         AutomationProperties.SetName(search, TK("CapturesLinkSearchPlaceholder"));
+        Presentation.SearchBoxFocus.SetClearFocusOnOutsideClick(search, true);
         Grid.SetRow(search, 1);
         root.Children.Add(search);
 

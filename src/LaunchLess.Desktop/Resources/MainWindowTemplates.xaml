@@ -168,6 +168,7 @@
     <Style x:Key="OffersSearchField" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
       <Setter Property="Height" Value="36" />
       <Setter Property="Padding" Value="0" />
+      <Setter Property="loc:SearchBoxFocus.ClearFocusOnOutsideClick" Value="True" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">

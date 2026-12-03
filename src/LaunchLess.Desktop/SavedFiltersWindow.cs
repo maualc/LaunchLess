@@ -83,7 +83,9 @@ public sealed class SavedFiltersWindow : Window
                 collections.Add(new SidebarCollection(missingId, LocalizationService.Format("Colección desconocida: {0}", missingId), new HashSet<long>()));
             var category = new ComboBox { ItemsSource = collections, DisplayMemberPath = nameof(SidebarCollection.Name), SelectedItem = collections.FirstOrDefault(collection => collection.Id == editing?.CollectionId) ?? collections[0], MinHeight = 34 }; panel.Children.Add(category);
             Label("Búsqueda");
-            var search = new TextBox { Text = editing?.Search ?? vm.SearchText, MinHeight = 34 }; panel.Children.Add(search);
+            var search = new TextBox { Text = editing?.Search ?? vm.SearchText, MinHeight = 34 };
+            Presentation.SearchBoxFocus.SetClearFocusOnOutsideClick(search, true);
+            panel.Children.Add(search);
             var favorite = new CheckBox { Content = LocalizationService.Translate("Favoritos"), IsChecked = editing?.Favorites ?? false, Margin = new Thickness(0, 9, 0, 0) };
             var installed = new CheckBox { Content = LocalizationService.Translate("Solo instalados"), IsChecked = editing?.Installed ?? false, Margin = new Thickness(0, 7, 0, 0) };
             var hidden = new CheckBox { Content = LocalizationService.Translate("Ocultos"), IsChecked = editing?.Hidden ?? false, Margin = new Thickness(0, 7, 0, 0) };

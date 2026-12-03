@@ -96,6 +96,7 @@ public sealed class OfferGameLinkWindow : Window
         Grid.SetRow(description, 1);
         content.Children.Add(description);
         var search = new TextBox { MinHeight = 36, Padding = new Thickness(9, 5, 9, 5), ToolTip = LocalizationService.Translate("Filtrar juegos por título") };
+        Presentation.SearchBoxFocus.SetClearFocusOnOutsideClick(search, true);
         Grid.SetRow(search, 2);
         content.Children.Add(search);
         gamesView.Filter = item => item is Game game && game.Title.Contains(search.Text.Trim(), StringComparison.CurrentCultureIgnoreCase);
