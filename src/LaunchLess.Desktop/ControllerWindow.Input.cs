@@ -29,6 +29,7 @@ public sealed partial class ControllerWindow
         while (_modalStack.Count > 0)
         {
             var (stacked, _) = _modalStack.Pop();
+            if (stacked.Tag is Action onStackedDismiss) onStackedDismiss();
             _root.Children.Remove(stacked);
         }
         if (_modal?.Tag is ScreenshotViewerTag) CloseScreenshotViewer(immediate: true);
@@ -46,6 +47,7 @@ public sealed partial class ControllerWindow
         if (_modal.Tag is ScreenshotViewerTag) { CloseScreenshotViewer(); return; }
         if (_modal.Tag is "console-quick-menu") CloseQuickMenuPanel();
         var returningFromSelector = string.Equals(_modal.Tag as string, "console-selector", StringComparison.Ordinal);
+        if (_modal.Tag is Action onModalDismiss) onModalDismiss();
         _root.Children.Remove(_modal); _modal = null;
         var target = _returnFocus as FrameworkElement;
         if (returningFromSelector && target is not null) _focusSizeSnapTarget = target;

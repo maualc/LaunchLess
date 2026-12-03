@@ -534,7 +534,7 @@ internal sealed class GameOverlayController : IDisposable
         overlay.Close();
     }
 
-    internal static int NativeInputStructSize => Marshal.SizeOf<NativeInput>();
+    internal static int NativeInputStructSize => ForegroundWindowRestorer.NativeInputStructSize;
 
     private static void ActivateOverlayWindow(GameOverlayWindow overlay, nint currentForeground, bool allowSyntheticAltFallback)
     {
@@ -550,82 +550,8 @@ internal sealed class GameOverlayController : IDisposable
     }
 
     internal static bool TryForceForeground(nint targetWindow, nint fallbackForeground = 0,
-        bool makeTopmost = false, bool allowSyntheticAltFallback = true)
-    {
-        if (targetWindow == 0) return false;
-        if (TryFocusWithThreadAttach(targetWindow, fallbackForeground, makeTopmost)) return true;
-        if (!allowSyntheticAltFallback) return false;
-
-        // Fallback for strict Windows foreground locks when AttachThreadInput alone is not enough:
-        // briefly signal non-extended Left Alt (never extended AltGr / VK_RMENU) around SetForegroundWindow.
-        var altDown = new NativeInput
-        {
-            Type = 1, // INPUT_KEYBOARD
-            Data = new NativeInputUnion
-            {
-                Keyboard = new NativeKeyboardInput
-                {
-                    VirtualKey = 0x12, // VK_MENU (non-extended -> Left Alt)
-                    Flags = 0
-                }
-            }
-        };
-        var altUp = new NativeInput
-        {
-            Type = 1, // INPUT_KEYBOARD
-            Data = new NativeInputUnion
-            {
-                Keyboard = new NativeKeyboardInput
-                {
-                    VirtualKey = 0x12, // VK_MENU (non-extended -> Left Alt)
-                    Flags = 0x0002 // KEYEVENTF_KEYUP
-                }
-            }
-        };
-        _ = SendInput(1, [altDown], Marshal.SizeOf<NativeInput>());
-        try
-        {
-            return TryFocusWithThreadAttach(targetWindow, fallbackForeground, makeTopmost);
-        }
-        finally
-        {
-            _ = SendInput(1, [altUp], Marshal.SizeOf<NativeInput>());
-        }
-    }
-
-    private static bool TryFocusWithThreadAttach(nint targetWindow, nint fallbackForeground, bool makeTopmost)
-    {
-        var currentForeground = GetForegroundWindow();
-        if (currentForeground == targetWindow)
-        {
-            if (makeTopmost)
-                _ = SetWindowPos(targetWindow, new nint(-1), 0, 0, 0, 0, 0x0043);
-            _ = SetActiveWindow(targetWindow);
-            _ = SetFocus(targetWindow);
-            return true;
-        }
-        var attachSource = currentForeground != 0 ? currentForeground : fallbackForeground;
-        var currentThread = GetCurrentThreadId();
-        var foregroundThread = attachSource != 0 ? GetWindowThreadProcessId(attachSource, out _) : 0;
-        var attached = foregroundThread != 0 && foregroundThread != currentThread
-            && AttachThreadInput(currentThread, foregroundThread, true);
-        try
-        {
-            _ = AllowSetForegroundWindow(unchecked((uint)-1));
-            _ = ShowWindow(targetWindow, 5); // SW_SHOW
-            if (makeTopmost)
-                _ = SetWindowPos(targetWindow, new nint(-1), 0, 0, 0, 0, 0x0043); // HWND_TOPMOST | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW
-            _ = BringWindowToTop(targetWindow);
-            _ = SetForegroundWindow(targetWindow);
-            _ = SetActiveWindow(targetWindow);
-            _ = SetFocus(targetWindow);
-        }
-        finally
-        {
-            if (attached) _ = AttachThreadInput(currentThread, foregroundThread, false);
-        }
-        return GetForegroundWindow() == targetWindow;
-    }
+        bool makeTopmost = false, bool allowSyntheticAltFallback = true) =>
+        ForegroundWindowRestorer.TryForceForeground(targetWindow, fallbackForeground, makeTopmost, allowSyntheticAltFallback);
 
     public void Dispose()
     {
@@ -681,51 +607,11 @@ internal sealed class GameOverlayController : IDisposable
         return GameOverlayForeground.Other;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativeInput
-    {
-        public uint Type;
-        public NativeInputUnion Data;
-    }
-
-    [StructLayout(LayoutKind.Explicit)]
-    private struct NativeInputUnion
-    {
-        [FieldOffset(0)] public NativeMouseInput Mouse;
-        [FieldOffset(0)] public NativeKeyboardInput Keyboard;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativeMouseInput
-    {
-        public int Dx, Dy;
-        public uint MouseData, Flags, Time;
-        public nuint ExtraInfo;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativeKeyboardInput
-    {
-        public ushort VirtualKey, Scan;
-        public uint Flags, Time;
-        public nuint ExtraInfo;
-    }
-
-    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int virtualKey);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint command);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint processId);
-    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, [MarshalAs(UnmanagedType.Bool)] bool attach);
-    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool AllowSetForegroundWindow(uint processId);
-    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ShowWindow(nint window, int cmdShow);
-    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowPos(nint window, nint insertAfter, int x, int y, int width, int height, uint flags);
-    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool BringWindowToTop(nint window);
-    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetForegroundWindow(nint window);
-    [DllImport("user32.dll")] private static extern nint SetActiveWindow(nint window);
-    [DllImport("user32.dll")] private static extern nint SetFocus(nint window);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ClipCursor(nint rect);
-    [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, NativeInput[] inputs, int size);
 }
 
 internal enum GameOverlayForeground { None, Game, Overlay, Other }

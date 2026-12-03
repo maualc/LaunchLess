@@ -78,9 +78,11 @@ public sealed partial class ControllerWindow
         try { await _vm.YouTubeTrailers.OpenForGameAsync(game.Id); }
         catch (Services.Media.MediaPolicyDeniedException)
         {
-            if (DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerPolicyPrompt"),
-                    LocalizationService.TranslateKey("YouTubeTrailerTitle"), AppDialogButtons.YesNo, AppDialogKind.Question) == AppDialogResult.Yes)
-                Go("Ajustes");
+            if (_closed) return;
+            var denied = new System.Windows.Controls.StackPanel();
+            denied.Children.Add(Text("MediaTrailerPolicyPrompt", 22));
+            denied.Children.Add(Button("Ajustes", () => { Dismiss(); Go("Ajustes"); }));
+            ShowModal(denied);
         }
     }
 

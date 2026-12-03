@@ -280,6 +280,7 @@ public sealed class ControllerInputService : IDisposable
     {
         if (_backend is SdlGamepadBackend sdl) sdl.RequestImmediateDeviceScan();
         else if (_backend is SdlGamepadBackend.SharedSdlGamepadLease lease) lease.RequestImmediateDeviceScan();
+        if (_timer.Interval != TimeSpan.FromMilliseconds(16)) _timer.Interval = TimeSpan.FromMilliseconds(16);
     }
     public event Action<ControllerAction>? Action;
     public event Action? BackgroundReturnRequested;

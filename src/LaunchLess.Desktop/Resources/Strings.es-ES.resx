@@ -6013,4 +6013,6 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="MetadataAutoFillIgdbSummary" xml:space="preserve"><value>Autocompletado IGDB finalizado: {0} actualizados ({1} con imágenes) · {2} omitidos (Steam) · {3} sin coincidencia · {4} con error.</value></data>
   <data name="MetadataAutoFillIgdbCancelled" xml:space="preserve"><value>Autocompletado IGDB cancelado. Los juegos ya actualizados se han guardado.</value></data>
   <data name="MetadataAutoFillIgdbStoppedEarly" xml:space="preserve"><value>El autocompletado IGDB se detuvo por credenciales o límite de peticiones. Revisa tus credenciales o inténtalo más tarde.</value></data>
+  <data name="GameLaunchLauncherFocusBlockedBy" xml:space="preserve"><value>LaunchLess no pudo recuperar el foco porque {0} está activo. Selecciona LaunchLess en la barra de tareas.</value></data>
+  <data name="GameLaunchCloseCancel" xml:space="preserve"><value>Seguir jugando</value></data>
 </root>

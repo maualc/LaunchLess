@@ -143,6 +143,7 @@ internal static partial class Program
             return 2;
         }
         if (args.Contains("--persistence")) return RunIsolatedCheckGroup("persistence", RunPersistenceChecksAsync);
+        if (args.Contains("--launch-return")) return RunLaunchReturnChecks();
         if (args.Contains("--local-profiles")) return RunIsolatedCheckGroup("local profiles", RunLocalProfileChecksAsync);
         if (args.Contains("--profile-separation")) return RunIsolatedCheckGroup("profile separation", RunProfileSeparationChecksAsync);
         if (args.Contains("--surprise-wheel"))
@@ -358,6 +359,7 @@ internal static partial class Program
         await RunGroup("media", RunMediaChecksAsync);
         await RunGroup("offers (en-US/es-ES)", () => RunInSpanishAndEnglishAsync(RunOfferChecksAsync));
         await RunGroup("resilience (en-US/es-ES)", () => RunInSpanishAndEnglishAsync(RunResilienceChecksAsync));
+        await RunGroup("launch return", RunLaunchReturnCoreChecksAsync);
         Console.WriteLine($"Resumen: {totalGroups - failures.Count}/{totalGroups} grupos correctos; {_checks} comprobaciones completadas.");
         if (failures.Count > 0)
             throw new InvalidOperationException("Grupos con error: " + string.Join(", ", failures) + ". Consulta el diagnóstico de cada grupo.");

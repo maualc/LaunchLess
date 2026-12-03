@@ -573,6 +573,7 @@ public sealed partial class ControllerWindow
         if (current is null || target is null) throw new InvalidOperationException("La copia ha cambiado. Actualiza la biblioteca.");
         CancelSteamTrailerPreview(stopAnyTrailer: true);
         if (_detail is null) SaveCurrentViewPosition();
+        CaptureLaunchReturnContext(current, target);
         _vm.SelectedGame = current; _vm.SelectedGameCopy = target; _launching = true;
         try { await _vm.LaunchGameCommand.ExecuteAsync(); _notice.Text = _vm.StatusMessage; }
         finally { _launching = false; }

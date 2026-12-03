@@ -113,6 +113,12 @@ public static partial class AppDiagnosticsLog
             sb.AppendLine($"Plugins ({pluginLines.Count}):");
             foreach (var line in pluginLines) sb.AppendLine("  - " + Sanitize(line));
         }
+        var launchReturnLines = GameLaunchReturnDiagnostics.ExportSummaryLines();
+        if (launchReturnLines.Count > 0)
+        {
+            sb.AppendLine($"LaunchReturn ({launchReturnLines.Count}):");
+            foreach (var line in launchReturnLines) sb.AppendLine("  - " + Sanitize(line));
+        }
         sb.AppendLine($"CapturedEntries: {entries.Count}/{MaxEntries}");
         sb.AppendLine(new string('-', 72));
         if (entries.Count == 0)

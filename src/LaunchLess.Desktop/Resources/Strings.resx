@@ -6013,4 +6013,6 @@ Do you want to open the official {1} download page?</value></data>
   <data name="MetadataAutoFillIgdbSummary" xml:space="preserve"><value>IGDB auto-fill finished: {0} updated ({1} with images) · {2} skipped (Steam) · {3} unmatched · {4} failed.</value></data>
   <data name="MetadataAutoFillIgdbCancelled" xml:space="preserve"><value>IGDB auto-fill cancelled. Games already updated were saved.</value></data>
   <data name="MetadataAutoFillIgdbStoppedEarly" xml:space="preserve"><value>IGDB auto-fill paused due to credentials or rate limit. Check your IGDB credentials or try again shortly.</value></data>
+  <data name="GameLaunchLauncherFocusBlockedBy" xml:space="preserve"><value>LaunchLess could not take focus because {0} is active. Select LaunchLess from the taskbar.</value></data>
+  <data name="GameLaunchCloseCancel" xml:space="preserve"><value>Keep playing</value></data>
 </root>
