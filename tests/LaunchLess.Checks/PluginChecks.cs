@@ -205,7 +205,7 @@ internal static partial class Program
         var storeB = new LibraryStore(Path.Combine(profileBRoot, "library.db"));
         await storeA.InitializeAsync();
         await storeB.InitializeAsync();
-        Check(DatabaseMigrations.CurrentVersion == 38, "Esquema SQLite migrado a versión 38");
+        Check(DatabaseMigrations.CurrentVersion >= 38, "Esquema SQLite migrado con soporte de plugins (>= 38)");
 
         var managerA = new PluginManagerService(storeA, pluginsRoot, profileARoot);
         await managerA.InitializeAsync();

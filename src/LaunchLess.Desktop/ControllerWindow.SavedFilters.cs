@@ -115,6 +115,7 @@ public sealed partial class ControllerWindow
     {
         if (_activeConsolePreset is not null)
         {
+            var hltbMap = _vm.HltbIndex?.CachedEstimateCount > 0 ? _vm.HltbIndex.BuildMainMinutesMap() : null;
             var eval = LibraryFilterEngine.EvaluateAll(
                 _games,
                 [],
@@ -123,7 +124,8 @@ public sealed partial class ControllerWindow
                 controllerPreferences: _consoleControllerPreferences,
                 includePartialControllerSupport: _partial,
                 isConsole: true,
-                consoleCompatibleOnly: _libraryCompatibleOnly);
+                consoleCompatibleOnly: _libraryCompatibleOnly,
+                hltbMainMinutesByGame: hltbMap);
             return eval.FilteredGames.ToList();
         }
 
@@ -149,6 +151,7 @@ public sealed partial class ControllerWindow
         if (!_consolePresetsLoaded) _ = EnsureConsolePresetsLoadedAsync();
 
         var pinned = GetConsolePinnedPresets();
+        var hltbMap = _vm.HltbIndex?.CachedEstimateCount > 0 ? _vm.HltbIndex.BuildMainMinutesMap() : null;
         var eval = LibraryFilterEngine.EvaluateAll(
             _games,
             pinned,
@@ -157,7 +160,8 @@ public sealed partial class ControllerWindow
             controllerPreferences: _consoleControllerPreferences,
             includePartialControllerSupport: _partial,
             isConsole: true,
-            consoleCompatibleOnly: _libraryCompatibleOnly);
+            consoleCompatibleOnly: _libraryCompatibleOnly,
+            hltbMainMinutesByGame: hltbMap);
 
         var bar = new DockPanel { Margin = new Thickness(0, 6, 0, 8), LastChildFill = true };
         var ltHint = CreateConsoleChipHint("LT");

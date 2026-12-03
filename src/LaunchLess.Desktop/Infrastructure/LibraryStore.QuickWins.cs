@@ -106,6 +106,40 @@ public sealed partial class LibraryStore
         return map.TryGetValue(gameId, out var entry) ? entry : null;
     }
 
+    public async Task<IReadOnlyDictionary<long, GameHowLongToBeat>> GetAllHowLongToBeatAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var result = new Dictionary<long, GameHowLongToBeat>();
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT GameId, HltbGameId, MatchedTitle, MainStoryMinutes, MainExtraMinutes, CompletionistMinutes, ObservedAtUtc, NotFoundObservedAtUtc
+            FROM GameHowLongToBeat;
+            """;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var observed = DateTimeOffset.TryParse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+                ? parsed
+                : DateTimeOffset.UtcNow;
+            DateTimeOffset? notFoundAt = !reader.IsDBNull(7) && DateTimeOffset.TryParse(reader.GetString(7), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var nf)
+                ? nf
+                : null;
+            result[reader.GetInt64(0)] = new GameHowLongToBeat(
+                reader.GetInt64(0),
+                reader.IsDBNull(1) ? null : reader.GetString(1),
+                reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetInt32(3),
+                reader.IsDBNull(4) ? null : reader.GetInt32(4),
+                reader.IsDBNull(5) ? null : reader.GetInt32(5),
+                observed)
+            {
+                NotFoundObservedAtUtc = notFoundAt
+            };
+        }
+        return result;
+    }
+
     public async Task<IReadOnlyDictionary<long, GameHowLongToBeat>> GetHowLongToBeatMapAsync(
         IEnumerable<long> gameIds,
         CancellationToken cancellationToken = default)
@@ -125,7 +159,7 @@ public sealed partial class LibraryStore
                 command.Parameters.AddWithValue(param, batch[index]);
             }
             command.CommandText = $"""
-                SELECT GameId, HltbGameId, MatchedTitle, MainStoryMinutes, MainExtraMinutes, CompletionistMinutes, ObservedAtUtc
+                SELECT GameId, HltbGameId, MatchedTitle, MainStoryMinutes, MainExtraMinutes, CompletionistMinutes, ObservedAtUtc, NotFoundObservedAtUtc
                 FROM GameHowLongToBeat
                 WHERE GameId IN ({string.Join(",", placeholders)});
                 """;
@@ -135,6 +169,9 @@ public sealed partial class LibraryStore
                 var observed = DateTimeOffset.TryParse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
                     ? parsed
                     : DateTimeOffset.UtcNow;
+                DateTimeOffset? notFoundAt = !reader.IsDBNull(7) && DateTimeOffset.TryParse(reader.GetString(7), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var nf)
+                    ? nf
+                    : null;
                 result[reader.GetInt64(0)] = new GameHowLongToBeat(
                     reader.GetInt64(0),
                     reader.IsDBNull(1) ? null : reader.GetString(1),
@@ -142,7 +179,10 @@ public sealed partial class LibraryStore
                     reader.IsDBNull(3) ? null : reader.GetInt32(3),
                     reader.IsDBNull(4) ? null : reader.GetInt32(4),
                     reader.IsDBNull(5) ? null : reader.GetInt32(5),
-                    observed);
+                    observed)
+                {
+                    NotFoundObservedAtUtc = notFoundAt
+                };
             }
         }
         return result;
@@ -153,15 +193,16 @@ public sealed partial class LibraryStore
         await using var connection = await OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO GameHowLongToBeat(GameId, HltbGameId, MatchedTitle, MainStoryMinutes, MainExtraMinutes, CompletionistMinutes, ObservedAtUtc)
-            VALUES($game, $hltbId, $title, $main, $extra, $comp, $observed)
+            INSERT INTO GameHowLongToBeat(GameId, HltbGameId, MatchedTitle, MainStoryMinutes, MainExtraMinutes, CompletionistMinutes, ObservedAtUtc, NotFoundObservedAtUtc)
+            VALUES($game, $hltbId, $title, $main, $extra, $comp, $observed, $notFound)
             ON CONFLICT(GameId) DO UPDATE SET
                 HltbGameId=excluded.HltbGameId,
                 MatchedTitle=excluded.MatchedTitle,
                 MainStoryMinutes=excluded.MainStoryMinutes,
                 MainExtraMinutes=excluded.MainExtraMinutes,
                 CompletionistMinutes=excluded.CompletionistMinutes,
-                ObservedAtUtc=excluded.ObservedAtUtc;
+                ObservedAtUtc=excluded.ObservedAtUtc,
+                NotFoundObservedAtUtc=excluded.NotFoundObservedAtUtc;
             """;
         command.Parameters.AddWithValue("$game", entry.GameId);
         command.Parameters.AddWithValue("$hltbId", (object?)entry.HltbGameId ?? DBNull.Value);
@@ -170,9 +211,18 @@ public sealed partial class LibraryStore
         command.Parameters.AddWithValue("$extra", entry.MainExtraMinutes is >= 0 ? entry.MainExtraMinutes.Value : DBNull.Value);
         command.Parameters.AddWithValue("$comp", entry.CompletionistMinutes is >= 0 ? entry.CompletionistMinutes.Value : DBNull.Value);
         command.Parameters.AddWithValue("$observed", entry.ObservedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$notFound", entry.NotFoundObservedAtUtc.HasValue
+            ? entry.NotFoundObservedAtUtc.Value.ToString("O", CultureInfo.InvariantCulture)
+            : DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
         MarkLibraryChanged();
     }
+
+    public Task RecordHowLongToBeatNotFoundAsync(long gameId, DateTimeOffset observedAtUtc, CancellationToken cancellationToken = default) =>
+        SaveHowLongToBeatAsync(new GameHowLongToBeat(gameId, null, string.Empty, null, null, null, observedAtUtc)
+        {
+            NotFoundObservedAtUtc = observedAtUtc
+        }, cancellationToken);
 
     public async Task ClearHowLongToBeatAsync(long gameId, CancellationToken cancellationToken = default)
     {

@@ -794,6 +794,7 @@
               </Grid>
               <DockPanel x:Name="DesktopQuickFilterBar" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,12,0,0" LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                  <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=SurprisePickerShortGameButton}" Click="OpenSurprisePicker_Click" Padding="10,4" Height="29" Margin="0,0,6,0" FontSize="11.5" />
                   <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=QuickFilterSaveViewButton}" Click="QuickFilterSaveCurrent_Click" Padding="10,4" Height="29" Margin="0,0,6,0" FontSize="11.5" />
                   <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=QuickFilterManageButton}" Click="QuickFilterManage_Click" Padding="10,4" Height="29" FontSize="11.5" />
                 </StackPanel>

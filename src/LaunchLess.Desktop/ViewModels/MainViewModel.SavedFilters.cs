@@ -84,6 +84,7 @@ public sealed partial class MainViewModel
     {
         var pinned = GetDesktopPinnedPresets();
         var colById = BuildCollectionMembershipById();
+        var hltbMap = HltbIndex?.CachedEstimateCount > 0 ? HltbIndex.BuildMainMinutesMap() : null;
         var eval = LibraryFilterEngine.EvaluateAll(
             _libraryGames,
             pinned,
@@ -92,7 +93,8 @@ public sealed partial class MainViewModel
             controllerPreferences: _cachedControllerPreferences,
             includePartialControllerSupport: _cachedIncludePartialController,
             isConsole: false,
-            consoleCompatibleOnly: false);
+            consoleCompatibleOnly: false,
+            hltbMainMinutesByGame: hltbMap);
 
         var items = new List<QuickFilterChipItem>(pinned.Count + 1)
         {
@@ -139,6 +141,7 @@ public sealed partial class MainViewModel
         }
 
         var colById = BuildCollectionMembershipById();
+        var hltbMap = HltbIndex?.CachedEstimateCount > 0 ? HltbIndex.BuildMainMinutesMap() : null;
         var evaluated = LibraryFilterEngine.EvaluateAll(
             _libraryGames,
             [],
@@ -147,7 +150,8 @@ public sealed partial class MainViewModel
             controllerPreferences: _cachedControllerPreferences,
             includePartialControllerSupport: _cachedIncludePartialController,
             isConsole: false,
-            consoleCompatibleOnly: false);
+            consoleCompatibleOnly: false,
+            hltbMainMinutesByGame: hltbMap);
 
         _controllerPresetGames = evaluated.FilteredGames;
         ResetLibraryFilters();
@@ -235,6 +239,7 @@ public sealed partial class MainViewModel
 
     public int EvaluatePresetMatchCount(LibraryFilterPreset preset)
     {
+        var hltbMap = HltbIndex?.CachedEstimateCount > 0 ? HltbIndex.BuildMainMinutesMap() : null;
         var eval = LibraryFilterEngine.EvaluateAll(
             _libraryGames,
             [preset],
@@ -243,7 +248,8 @@ public sealed partial class MainViewModel
             controllerPreferences: _cachedControllerPreferences,
             includePartialControllerSupport: _cachedIncludePartialController,
             isConsole: false,
-            consoleCompatibleOnly: false);
+            consoleCompatibleOnly: false,
+            hltbMainMinutesByGame: hltbMap);
         return eval.CountsByPresetId.GetValueOrDefault(preset.Id);
     }
 

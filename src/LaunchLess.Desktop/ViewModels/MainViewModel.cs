@@ -987,6 +987,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 return;
             }
+            await HltbIndex.LoadAsync(cancellationToken);
+            ApplyHltbIndexToLibraryGames();
             await ReloadQuickFilterPresetsAsync(cancellationToken);
 
             if (!deferSecondary && HasNewsFeeds) _ = RefreshNewsAsync();

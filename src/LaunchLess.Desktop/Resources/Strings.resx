@@ -6195,4 +6195,33 @@ Do you want to open the official {1} download page?</value></data>
   <data name="SavedFilterPinToBar" xml:space="preserve"><value>Pin to quick filter bar (Desktop &amp; Console)</value></data>
   <data name="SavedFilterLivePreview" xml:space="preserve"><value>Preview: {0} matching games in your library</value></data>
   <data name="ConsoleOpenSavedFiltersButton" xml:space="preserve"><value>Saved filters &amp; rules…</value></data>
+  <data name="SurprisePoolKindInstalled" xml:space="preserve"><value>Installed</value></data>
+  <data name="SurprisePoolKindNotPlayed" xml:space="preserve"><value>Not played yet</value></data>
+  <data name="SurprisePoolKindPlanToPlay" xml:space="preserve"><value>Plan to play</value></data>
+  <data name="SurprisePoolKindCurrentFilter" xml:space="preserve"><value>Current filter</value></data>
+  <data name="SurprisePoolKindAll" xml:space="preserve"><value>All games</value></data>
+  <data name="SurpriseDurationAny" xml:space="preserve"><value>Any duration</value></data>
+  <data name="SurpriseDurationShort" xml:space="preserve"><value>Short (≤ 5 h)</value></data>
+  <data name="SurpriseDurationMedium" xml:space="preserve"><value>Medium (5–15 h)</value></data>
+  <data name="SurpriseDurationLong" xml:space="preserve"><value>Long (15–40 h)</value></data>
+  <data name="SurpriseDurationEpic" xml:space="preserve"><value>Epic (&gt; 40 h)</value></data>
+  <data name="SurpriseDurationCustomMax" xml:space="preserve"><value>≤ {0} h</value></data>
+  <data name="SurpriseMetricMain" xml:space="preserve"><value>Main story</value></data>
+  <data name="SurpriseMetricMainExtra" xml:space="preserve"><value>Main + Extra</value></data>
+  <data name="SurpriseExplainNoCandidates" xml:space="preserve"><value>No matching games for these criteria</value></data>
+  <data name="SurpriseExplainPoolCount" xml:space="preserve"><value>Chosen from {0} games</value></data>
+  <data name="SurpriseExplainExcludedNoHltb" xml:space="preserve"><value>{0} excluded without HLTB data</value></data>
+  <data name="SurpriseIncludeWithoutHltb" xml:space="preserve"><value>Include games without HLTB duration</value></data>
+  <data name="SurprisePickerTitle" xml:space="preserve"><value>Surprise me · Pick what to play</value></data>
+  <data name="SurprisePickerShortGameButton" xml:space="preserve"><value>Short game</value></data>
+  <data name="SurprisePickerPoolLabel" xml:space="preserve"><value>Game pool</value></data>
+  <data name="SurprisePickerDurationLabel" xml:space="preserve"><value>HLTB duration</value></data>
+  <data name="SurprisePickerMetricLabel" xml:space="preserve"><value>Metric</value></data>
+  <data name="SurprisePickerSpinAgain" xml:space="preserve"><value>Spin again</value></data>
+  <data name="SurprisePickerOpenDetails" xml:space="preserve"><value>Open details</value></data>
+  <data name="SurprisePickerPlay" xml:space="preserve"><value>Play</value></data>
+  <data name="SurprisePickerHydrateButton" xml:space="preserve"><value>Fill missing HLTB durations</value></data>
+  <data name="SurprisePickerHydratingStatus" xml:space="preserve"><value>Checking HLTB ({0}/{1})…</value></data>
+  <data name="SurprisePickerHydrateDone" xml:space="preserve"><value>HLTB check finished: {0} updated · {1} without match.</value></data>
+  <data name="SurprisePickerCandidatePreview" xml:space="preserve"><value>{0} eligible candidates · {1} excluded without HLTB data</value></data>
 </root>

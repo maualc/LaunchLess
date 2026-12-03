@@ -23,6 +23,8 @@ public sealed partial class ControllerWindow
     private long? _surpriseLastPickId;
     private bool _surpriseSpinning;
     private SurpriseWheelView? _surpriseWheel;
+    private SurpriseDurationBucket _surpriseDurationBucket = SurpriseDurationBucket.Any;
+    private bool? _surpriseIncludeWithoutHltb;
     private readonly Random _surpriseRandom = new();
     private readonly Dictionary<SurprisePool, Button> _surprisePoolButtons = [];
 
@@ -96,7 +98,17 @@ public sealed partial class ControllerWindow
         _surprisePoolButtons.Clear();
         var pool = EffectiveSurprisePool;
         if (_surprisePreset is { } preset && pool == SurprisePool.Installed && !preset.IsInstalled) pool = SurprisePool.All;
-        var candidates = SurprisePoolSelector.Candidates(_games, pool, _vm.LocalGameActivityById);
+        var selectionCriteria = new SurpriseSelectionCriteria(
+            Pool: SurpriseSelectionService.FromLegacyConsolePool(pool),
+            DurationBucket: _surpriseDurationBucket,
+            DurationMetric: SurpriseDurationMetric.MainStory,
+            IncludeGamesWithoutHltb: _surpriseIncludeWithoutHltb,
+            ExcludeLastPickedGameId: _surpriseLastPickId);
+        var (candidates, excludedMissingHltb) = SurpriseSelectionService.EvaluateCandidates(
+            _games,
+            selectionCriteria,
+            _vm.HltbIndex,
+            _vm.LocalGameActivityById);
         var generation = _generation;
 
         var column = new StackPanel { HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -131,6 +143,51 @@ public sealed partial class ControllerWindow
             pills.Children.Add(pill);
         }
         header.Children.Add(pills);
+
+        // Duration filter pills (Any | Short <= 5 h | Medium 5-15 h | Long 15-40 h) + optional Include without HLTB toggle
+        var durationPills = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 6) };
+        foreach (var bucket in new[] { SurpriseDurationBucket.Any, SurpriseDurationBucket.Short, SurpriseDurationBucket.Medium, SurpriseDurationBucket.Long })
+        {
+            var captured = bucket;
+            var selected = _surpriseDurationBucket == bucket;
+            var dPill = RawButton(SurpriseSelectionService.DurationBucketLabel(bucket), () =>
+            {
+                if (_surpriseDurationBucket == captured) return;
+                _surpriseDurationBucket = captured;
+                _surpriseIncludeWithoutHltb = null;
+                _surprisePick = null;
+                _surprisePreset = null;
+                _homePageFocusTag = "surprise-duration:" + captured;
+                Render();
+            });
+            dPill.Tag = "surprise-duration:" + bucket;
+            dPill.FontSize = 15;
+            dPill.MinHeight = 38;
+            dPill.Padding = new Thickness(12, 4, 12, 4);
+            if (selected) dPill.SetResourceReference(BackgroundProperty, "SelectedBrush");
+            durationPills.Children.Add(dPill);
+        }
+        if (_surpriseDurationBucket != SurpriseDurationBucket.Any)
+        {
+            var includeMissing = selectionCriteria.EffectiveIncludeWithoutHltb;
+            var toggleBtn = RawButton(
+                LocalizationService.TranslateKey("SurpriseIncludeWithoutHltb") + (includeMissing ? "  ✓" : ""),
+                () =>
+                {
+                    _surpriseIncludeWithoutHltb = !includeMissing;
+                    _surprisePick = null;
+                    _surprisePreset = null;
+                    _homePageFocusTag = "surprise-include-no-hltb";
+                    Render();
+                });
+            toggleBtn.Tag = "surprise-include-no-hltb";
+            toggleBtn.FontSize = 15;
+            toggleBtn.MinHeight = 38;
+            toggleBtn.Padding = new Thickness(12, 4, 12, 4);
+            if (includeMissing) toggleBtn.SetResourceReference(BackgroundProperty, "SelectedBrush");
+            durationPills.Children.Add(toggleBtn);
+        }
+        header.Children.Add(durationPills);
         column.Children.Add(header);
 
         // the wheel takes what the page leaves under the title and the pools (smaller windows get smaller covers)
@@ -233,6 +290,14 @@ public sealed partial class ControllerWindow
             };
             if (pick.LastPlayedAtUtc.HasValue)
                 parts.Add(LocalizationService.FormatKey("SurpriseLastPlayed", ActivityAgoLabel(pick.LastPlayedAtUtc).ToLower(CultureInfo.CurrentCulture)));
+            if (_vm.HltbIndex.TryGet(pick.Id, out var hltb) && hltb.MainStoryMinutes is > 0)
+                parts.Add("HLTB: ~" + GameHowLongToBeat.FormatMinutes(hltb.MainStoryMinutes));
+            if (_surpriseDurationBucket != SurpriseDurationBucket.Any || excludedMissingHltb > 0)
+            {
+                parts.Add(LocalizationService.FormatKey("SurpriseExplainPoolCount", candidates.Count));
+                if (excludedMissingHltb > 0)
+                    parts.Add(LocalizationService.FormatKey("SurpriseExplainExcludedNoHltb", excludedMissingHltb));
+            }
             facts.Text = string.Join("  ·  ", parts);
             var playCopy = ChoosePlayCopy(pick);
             play.Content = playCopy is null ? LocalizationService.TranslateKey("SurpriseShowDetails") : LocalizationService.Translate(InitialActionLabel(playCopy));

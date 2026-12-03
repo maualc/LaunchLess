@@ -6195,4 +6195,33 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="SavedFilterPinToBar" xml:space="preserve"><value>Fijar en la barra rápida (Escritorio y Console)</value></data>
   <data name="SavedFilterLivePreview" xml:space="preserve"><value>Vista previa: {0} juegos coincidentes en tu biblioteca</value></data>
   <data name="ConsoleOpenSavedFiltersButton" xml:space="preserve"><value>Filtros guardados y reglas…</value></data>
+  <data name="SurprisePoolKindInstalled" xml:space="preserve"><value>Instalados</value></data>
+  <data name="SurprisePoolKindNotPlayed" xml:space="preserve"><value>Sin jugar</value></data>
+  <data name="SurprisePoolKindPlanToPlay" xml:space="preserve"><value>Por jugar</value></data>
+  <data name="SurprisePoolKindCurrentFilter" xml:space="preserve"><value>Filtro actual</value></data>
+  <data name="SurprisePoolKindAll" xml:space="preserve"><value>Todos</value></data>
+  <data name="SurpriseDurationAny" xml:space="preserve"><value>Cualquier duración</value></data>
+  <data name="SurpriseDurationShort" xml:space="preserve"><value>Partida corta (≤ 5 h)</value></data>
+  <data name="SurpriseDurationMedium" xml:space="preserve"><value>Media (5–15 h)</value></data>
+  <data name="SurpriseDurationLong" xml:space="preserve"><value>Larga (15–40 h)</value></data>
+  <data name="SurpriseDurationEpic" xml:space="preserve"><value>Épica (&gt; 40 h)</value></data>
+  <data name="SurpriseDurationCustomMax" xml:space="preserve"><value>≤ {0} h</value></data>
+  <data name="SurpriseMetricMain" xml:space="preserve"><value>Historia</value></data>
+  <data name="SurpriseMetricMainExtra" xml:space="preserve"><value>Historia + Extra</value></data>
+  <data name="SurpriseExplainNoCandidates" xml:space="preserve"><value>Sin candidatos para estos criterios</value></data>
+  <data name="SurpriseExplainPoolCount" xml:space="preserve"><value>Elegido entre {0} juegos</value></data>
+  <data name="SurpriseExplainExcludedNoHltb" xml:space="preserve"><value>{0} excluidos sin datos HLTB</value></data>
+  <data name="SurpriseIncludeWithoutHltb" xml:space="preserve"><value>Incluir juegos sin duración HLTB</value></data>
+  <data name="SurprisePickerTitle" xml:space="preserve"><value>Sorpréndeme · Elegir a qué jugar</value></data>
+  <data name="SurprisePickerShortGameButton" xml:space="preserve"><value>Partida corta</value></data>
+  <data name="SurprisePickerPoolLabel" xml:space="preserve"><value>Grupo de juegos</value></data>
+  <data name="SurprisePickerDurationLabel" xml:space="preserve"><value>Duración HLTB</value></data>
+  <data name="SurprisePickerMetricLabel" xml:space="preserve"><value>Métrica</value></data>
+  <data name="SurprisePickerSpinAgain" xml:space="preserve"><value>Volver a tirar</value></data>
+  <data name="SurprisePickerOpenDetails" xml:space="preserve"><value>Abrir ficha</value></data>
+  <data name="SurprisePickerPlay" xml:space="preserve"><value>Jugar</value></data>
+  <data name="SurprisePickerHydrateButton" xml:space="preserve"><value>Completar duraciones HLTB faltantes</value></data>
+  <data name="SurprisePickerHydratingStatus" xml:space="preserve"><value>Consultando HLTB ({0}/{1})…</value></data>
+  <data name="SurprisePickerHydrateDone" xml:space="preserve"><value>Actualización HLTB completada: {0} actualizados · {1} sin coincidencia.</value></data>
+  <data name="SurprisePickerCandidatePreview" xml:space="preserve"><value>{0} candidatos elegibles · {1} excluidos sin datos HLTB</value></data>
 </root>

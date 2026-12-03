@@ -6,7 +6,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 40;
+    public const int CurrentVersion = 41;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1317,6 +1317,21 @@ public static class DatabaseMigrations
                     PRAGMA user_version=40;
                     """;
                 await importLinks.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 41)
+            {
+                await using var checkCol = Command(connection, transaction);
+                checkCol.CommandText = "SELECT COUNT(*) FROM pragma_table_info('GameHowLongToBeat') WHERE name='NotFoundObservedAtUtc';";
+                var hasCol = Convert.ToInt64(await checkCol.ExecuteScalarAsync(ct)) > 0;
+                if (!hasCol)
+                {
+                    await using var alter = Command(connection, transaction);
+                    alter.CommandText = "ALTER TABLE GameHowLongToBeat ADD COLUMN NotFoundObservedAtUtc TEXT NULL;";
+                    await alter.ExecuteNonQueryAsync(ct);
+                }
+                await using var bump = Command(connection, transaction);
+                bump.CommandText = "PRAGMA user_version=41;";
+                await bump.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

@@ -65,7 +65,9 @@ public sealed record GameHowLongToBeat(
     int? CompletionistMinutes,
     DateTimeOffset ObservedAtUtc)
 {
+    public DateTimeOffset? NotFoundObservedAtUtc { get; init; }
     public bool HasAnyEstimate => MainStoryMinutes is > 0 || MainExtraMinutes is > 0 || CompletionistMinutes is > 0;
+    public bool IsNegativeCacheEntry => !HasAnyEstimate && NotFoundObservedAtUtc.HasValue;
 
     public string MainStoryLabel => FormatMinutes(MainStoryMinutes);
     public string MainExtraLabel => FormatMinutes(MainExtraMinutes);
