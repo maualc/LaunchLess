@@ -26,6 +26,9 @@ public sealed partial class DownloadQueueManager : IAsyncDisposable
     private readonly ConcurrentDictionary<string, string> _stopReasons = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DownloadJob> _jobs = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DownloadJob> _pendingStorageWrites = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (DateTimeOffset CachedAtUtc, DownloadContentInspection Inspection)> _contentInspectionCache = new(StringComparer.OrdinalIgnoreCase);
+    private string? _cachedLegendaryListJson;
+    private DateTimeOffset _cachedLegendaryListAtUtc;
     private readonly object _storageStateGate = new();
     private readonly object _activeExecutionGate = new();
     private readonly CancellationTokenSource _shutdown = new();
@@ -344,6 +347,122 @@ public sealed partial class DownloadQueueManager : IAsyncDisposable
         return await EstimateDownloadSizeAsync(copy.Store, copy.ExternalId, language, ct);
     }
 
+    public long GetReservedBytesForVolume(string path, string? excludeJobId = null)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !DestinationVolumeService.TryGetVolumeLabel(path, out var targetVolume))
+            return 0;
+        long total = 0;
+        foreach (var job in _jobs.Values)
+        {
+            if (excludeJobId is not null && string.Equals(job.Id, excludeJobId, StringComparison.Ordinal))
+                continue;
+            if (job.State is not ("Queued" or "Downloading" or "Paused"))
+                continue;
+            if (!DestinationVolumeService.TryGetVolumeLabel(job.InstallPath, out var jobVolume)
+                || !string.Equals(jobVolume, targetVolume, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var required = job.RequiredFreeBytes
+                ?? (string.Equals(job.Operation, "Install", StringComparison.Ordinal) ? job.EstimatedInstalledBytes : null);
+            if (required is not > 0) continue;
+            var remaining = Math.Max(0, required.Value - Math.Max(0, job.BytesDownloaded));
+            total = total > long.MaxValue - remaining ? long.MaxValue : total + remaining;
+        }
+        return total;
+    }
+
+    public async Task<DownloadContentInspection> InspectContentAsync(GameCopy copy, string language, CancellationToken ct = default)
+    {
+        var normalizedLang = copy.Store == "GOG" ? DownloadContentLanguage.RequireSupported(language) : "engine-default";
+        var cacheKey = $"{copy.Store}|{copy.ExternalId}|{normalizedLang}";
+        var installedDlcs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (copy.Id > 0)
+        {
+            var receipt = await _store.GetManagedInstallReceiptAsync(copy.Id, ct);
+            if (receipt?.InstalledDlcIds is { Count: > 0 } existing)
+                foreach (var id in existing) installedDlcs.Add(id);
+        }
+
+        if (_contentInspectionCache.TryGetValue(cacheKey, out var cached)
+            && DateTimeOffset.UtcNow - cached.CachedAtUtc < TimeSpan.FromMinutes(5))
+        {
+            if (cached.Inspection.Dlcs.Count == 0) return cached.Inspection;
+            var refreshed = cached.Inspection.Dlcs
+                .Select(d => d with { IsInstalled = installedDlcs.Contains(d.Id) }).ToArray();
+            return cached.Inspection with { Dlcs = refreshed };
+        }
+
+        DownloadContentInspection inspection;
+        var cacheable = false;
+        if (copy.Store == "Amazon")
+        {
+            var est = await EstimateDownloadSizeAsync(copy.Store, copy.ExternalId, normalizedLang, ct);
+            inspection = DownloadContentInspection.FromBaseOnly(est);
+            cacheable = est.DownloadBytes is not null || est.InstalledBytes is not null;
+        }
+        else if (copy.Store == "Epic")
+        {
+            var epicOk = false;
+            inspection = await _profiles.WithProfileAsync("Legendary", async directory =>
+            {
+                var account = await _store.GetActiveProviderAccountExternalIdAsync("Epic", ct);
+                await SeedLegendarySessionAsync(directory, ct, account);
+                var infoOut = new StringBuilder();
+                string? listJson = null;
+                int infoCode;
+                try
+                {
+                    infoCode = await _runner.RunAsync("Legendary", ["info", copy.ExternalId, "--platform", "Windows", "--json"],
+                        directory, ct: ct, standardOutput: infoOut);
+                    if (_cachedLegendaryListJson is not null && DateTimeOffset.UtcNow - _cachedLegendaryListAtUtc < TimeSpan.FromMinutes(5))
+                    {
+                        listJson = _cachedLegendaryListJson;
+                    }
+                    else
+                    {
+                        var listOut = new StringBuilder();
+                        var listCode = await _runner.RunAsync("Legendary", ["list", "--platform", "Windows", "--json"], directory, ct: ct, standardOutput: listOut);
+                        if (listCode == 0 && listOut.Length > 0)
+                        {
+                            listJson = listOut.ToString();
+                            _cachedLegendaryListJson = listJson;
+                            _cachedLegendaryListAtUtc = DateTimeOffset.UtcNow;
+                        }
+                    }
+                }
+                finally { await SyncLegendarySessionAsync(directory, CancellationToken.None); }
+                epicOk = infoCode == 0 && listJson is not null;
+                return DownloadContentInspector.ParseLegendaryContentInspection(
+                    infoCode == 0 ? infoOut.ToString() : null, listJson, copy.ExternalId, installedDlcs);
+            }, ct);
+            cacheable = epicOk;
+        }
+        else if (copy.Store == "GOG")
+        {
+            if (!await HasGogCredentialsAsync(ct))
+                return DownloadContentInspection.FromBaseOnly(DownloadSizeEstimate.Unknown("Connect the owning GOG account to calculate an estimate."));
+            var gogOk = false;
+            inspection = await _profiles.WithProfileAsync("Gogdl", async directory =>
+            {
+                var output = new StringBuilder();
+                var code = await _runner.RunAsync("Gogdl", ["info", copy.ExternalId, "--platform", "windows", "--lang", normalizedLang, "--with-dlcs"],
+                    directory, ct: ct, standardOutput: output);
+                if (code != 0)
+                    return DownloadContentInspection.FromBaseOnly(DownloadSizeEstimate.Unknown("gogdl could not estimate this game's content."));
+                gogOk = true;
+                return DownloadContentInspector.ParseGogContentInspection(output.ToString(), copy.ExternalId, normalizedLang, installedDlcs);
+            }, ct);
+            cacheable = gogOk;
+        }
+        else
+        {
+            inspection = DownloadContentInspection.FromBaseOnly(DownloadSizeEstimate.Unknown());
+        }
+
+        if (cacheable)
+            _contentInspectionCache[cacheKey] = (DateTimeOffset.UtcNow, inspection);
+        return inspection;
+    }
+
     private async Task<DownloadSizeEstimate> EstimateDownloadSizeAsync(string store, string externalId, string language, CancellationToken ct)
     {
         if (store == "Amazon")
@@ -399,6 +518,7 @@ public sealed partial class DownloadQueueManager : IAsyncDisposable
             await GogAuthorization.SaveCodeAsync(authorizationCode, Path.Combine(directory, "auth.json"), ct, accountId);
             return true;
         }, ct);
+        _contentInspectionCache.Clear();
     }
 
     public async Task DisconnectEpicAsync(CancellationToken ct = default)
@@ -409,6 +529,8 @@ public sealed partial class DownloadQueueManager : IAsyncDisposable
         {
             await DisconnectStoreJobsAsync("Epic", ct);
             await _profiles.RemoveProfileAsync("Legendary", ct);
+            _contentInspectionCache.Clear();
+            _cachedLegendaryListJson = null;
         }
         finally { Interlocked.Exchange(ref _epicDisconnecting, 0); }
     }
@@ -421,6 +543,7 @@ public sealed partial class DownloadQueueManager : IAsyncDisposable
         {
             await DisconnectStoreJobsAsync("GOG", ct);
             await _profiles.RemoveProfileAsync("Gogdl", ct);
+            _contentInspectionCache.Clear();
         }
         finally { Interlocked.Exchange(ref _gogDisconnecting, 0); }
     }
@@ -433,6 +556,7 @@ public sealed partial class DownloadQueueManager : IAsyncDisposable
         {
             await DisconnectStoreJobsAsync("Amazon", ct);
             await _profiles.DisconnectAmazonAccountAsync(ct);
+            _contentInspectionCache.Clear();
         }
         finally { Interlocked.Exchange(ref _amazonDisconnecting, 0); }
     }
@@ -471,7 +595,9 @@ public sealed partial class DownloadQueueManager : IAsyncDisposable
 
     public async Task<DownloadJob> EnqueueAsync(GameCopy copy, string title, string installRoot, string language,
         string operation = "Install", DownloadSizeEstimate? estimate = null, CancellationToken ct = default,
-        DownloadPriority priority = DownloadPriority.Normal, DateTimeOffset? scheduledForUtc = null)
+        DownloadPriority priority = DownloadPriority.Normal, DateTimeOffset? scheduledForUtc = null,
+        DownloadDlcSelectionMode dlcSelectionMode = DownloadDlcSelectionMode.SkipAll,
+        IReadOnlyList<string>? selectedDlcIds = null)
     {
         ThrowIfDisposed();
         if (scheduledForUtc is { } requestedSchedule && requestedSchedule.ToUniversalTime() <= DateTimeOffset.UtcNow)
@@ -525,13 +651,15 @@ public sealed partial class DownloadQueueManager : IAsyncDisposable
             if (Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any())
                 throw new InvalidOperationException("La carpeta elegida ya contiene archivos. Selecciona otra ubicación o usa Reanudar para continuar la descarga existente.");
         }
-        if (!DestinationVolumeService.TryGetAvailableBytes(path, out var freeSpace, out var volumeLabel))
-            throw new InvalidOperationException(DownloadFailureClassifier.UserMessage("DestinationUnavailable"));
-        var storage = DownloadStoragePolicy.Evaluate(operation, estimate, freeSpace, volumeLabel);
-        if (storage.State == DownloadStorageState.Insufficient)
-            throw new InvalidOperationException(LocalizationService.Format("Not enough space: missing {0} on {1}.", FormatBytes(storage.MissingBytes ?? 0), storage.VolumeLabel ?? "destination"));
         if (!DestinationVolumeService.TryValidateWritableDirectory(root, out var writeError))
             throw new InvalidOperationException(writeError ?? DownloadFailureClassifier.UserMessage("AccessDenied"));
+
+        var effectiveDlcMode = copy.Store is "Epic" or "GOG" ? dlcSelectionMode : DownloadDlcSelectionMode.SkipAll;
+        var effectiveDlcIds = effectiveDlcMode is DownloadDlcSelectionMode.SelectedOnly or DownloadDlcSelectionMode.AllOwned
+            ? selectedDlcIds
+            : null;
+        if (effectiveDlcMode == DownloadDlcSelectionMode.SelectedOnly && (effectiveDlcIds is null || effectiveDlcIds.Count == 0))
+            effectiveDlcMode = DownloadDlcSelectionMode.SkipAll;
 
         var job = new DownloadJob(Guid.NewGuid().ToString("N"), copy.GameId, copy.Id, copy.Store, copy.ExternalId, title,
             root, path, copy.Store == "GOG" ? DownloadContentLanguage.RequireSupported(language) : "engine-default",
@@ -539,12 +667,19 @@ public sealed partial class DownloadQueueManager : IAsyncDisposable
             providerNamespace: copy.ProviderNamespace, catalogItemId: copy.CatalogItemId, artifactId: copy.ArtifactId,
             priority: (int)priority, estimatedDownloadBytes: estimate?.DownloadBytes, estimatedInstalledBytes: estimate?.InstalledBytes,
             requiredFreeBytes: estimate?.RequiredFreeBytes, estimateSource: estimate is null ? null : copy.Store switch { "Epic" => "Legendary manifest", "GOG" => "gogdl manifest", _ => "Nile" },
-            estimateUpdatedAtUtc: estimate is null ? null : DateTimeOffset.UtcNow, scheduledForUtc: scheduledForUtc);
+            estimateUpdatedAtUtc: estimate is null ? null : DateTimeOffset.UtcNow, scheduledForUtc: scheduledForUtc,
+            dlcSelectionMode: effectiveDlcMode, selectedDlcIds: effectiveDlcIds);
         await _jobsGate.WaitAsync(ct);
         try
         {
             if (copy.Store == "Amazon" && Volatile.Read(ref _amazonDisconnecting) != 0)
                 throw new InvalidOperationException("Espera a que termine la desconexión de Amazon antes de añadir descargas.");
+            if (!DestinationVolumeService.TryGetAvailableBytes(path, out var freeSpace, out var volumeLabel))
+                throw new InvalidOperationException(DownloadFailureClassifier.UserMessage("DestinationUnavailable"));
+            var reservedByQueue = GetReservedBytesForVolume(path);
+            var storage = DownloadStoragePolicy.EvaluateWithQueueReserve(operation, estimate, freeSpace, reservedByQueue, volumeLabel);
+            if (storage.State == DownloadStorageState.Insufficient)
+                throw new InvalidOperationException(LocalizationService.Format("Not enough space: missing {0} on {1}.", FormatBytes(storage.MissingBytes ?? 0), storage.VolumeLabel ?? "destination"));
             if (_jobs.Values.Any(existing => SamePath(existing.InstallPath, job.InstallPath)
                 && existing.State is "Queued" or "Downloading" or "Paused" or "NeedsAccount" or "NeedsReview" or "SetupPending"))
                 throw new InvalidOperationException("Ya hay una descarga activa en esa carpeta.");

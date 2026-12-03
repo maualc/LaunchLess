@@ -6268,4 +6268,14 @@ Do you want to open the official {1} download page?</value></data>
   <data name="DesktopPluginEmulatorDocs" xml:space="preserve"><value>Docs</value></data>
   <data name="DesktopPluginEmulatorCompatibility" xml:space="preserve"><value>Compatibility</value></data>
   <data name="DesktopPluginRomSourceFilter" xml:space="preserve"><value>ROM source</value></data>
+  <data name="DownloadDlcSectionTitle" xml:space="preserve"><value>Downloadable content (DLC)</value></data>
+  <data name="DownloadDlcSelectAll" xml:space="preserve"><value>Select all</value></data>
+  <data name="DownloadDlcBaseOnly" xml:space="preserve"><value>Base game only</value></data>
+  <data name="DownloadDlcBaseOnlySummary" xml:space="preserve"><value>Base game only (no DLC selected)</value></data>
+  <data name="DownloadDlcAllSelectedSummary" xml:space="preserve"><value>All owned DLCs selected ({0})</value></data>
+  <data name="DownloadDlcPartialSummary" xml:space="preserve"><value>{0} of {1} DLCs selected</value></data>
+  <data name="DownloadDlcInstalledTag" xml:space="preserve"><value>Installed</value></data>
+  <data name="DownloadDlcAllOwned" xml:space="preserve"><value>Includes all DLCs</value></data>
+  <data name="DownloadDlcSelectedCount" xml:space="preserve"><value>Includes {0} selected DLC(s)</value></data>
+  <data name="DownloadSpaceReservedByQueue" xml:space="preserve"><value>Reserved by other queued downloads on {0}: {1}</value></data>
 </root>

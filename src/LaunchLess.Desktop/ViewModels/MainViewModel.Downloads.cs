@@ -264,9 +264,11 @@ public sealed partial class MainViewModel
 
     public async Task EnqueueDownloadAsync(GameCopy copy, string title, string root, string language, string operation,
         DownloadSizeEstimate? estimate = null, CancellationToken ct = default, DownloadPriority priority = DownloadPriority.Normal,
-        DateTimeOffset? scheduledForUtc = null)
+        DateTimeOffset? scheduledForUtc = null,
+        DownloadDlcSelectionMode dlcSelectionMode = DownloadDlcSelectionMode.SkipAll,
+        IReadOnlyList<string>? selectedDlcIds = null)
     {
-        var job = await _downloads.EnqueueAsync(copy, title, root, language, operation, estimate, ct, priority, scheduledForUtc);
+        var job = await _downloads.EnqueueAsync(copy, title, root, language, operation, estimate, ct, priority, scheduledForUtc, dlcSelectionMode, selectedDlcIds);
         SelectedPageIndex = 6;
         DownloadStatus = LocalizationService.Format("Added {0} to the download queue.", title);
         if (!DownloadJobs.Any(existing => existing.Id == job.Id)) DownloadJobs.Add(job);
@@ -297,6 +299,11 @@ public sealed partial class MainViewModel
 
     public Task<DownloadSizeEstimate> EstimateDownloadSizeAsync(GameCopy copy, string language, CancellationToken ct = default) =>
         _downloads.EstimateDownloadSizeAsync(copy, language, ct);
+
+    public Task<DownloadContentInspection> InspectDownloadContentAsync(GameCopy copy, string language, CancellationToken ct = default) =>
+        _downloads.InspectContentAsync(copy, language, ct);
+
+    public long GetQueuedVolumeReservedBytes(string path) => _downloads.GetReservedBytesForVolume(path);
 
     private async Task ApplyDownloadRateLimitAsync()
     {

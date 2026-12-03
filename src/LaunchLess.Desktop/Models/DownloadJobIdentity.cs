@@ -32,4 +32,5 @@ public sealed record ManagedInstallReceipt(
     string InstallPath,
     int EvidenceVersion,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    IReadOnlyList<string>? InstalledDlcIds = null);

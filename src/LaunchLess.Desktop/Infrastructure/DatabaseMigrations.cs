@@ -6,7 +6,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 41;
+    public const int CurrentVersion = 42;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1333,6 +1333,15 @@ public static class DatabaseMigrations
                 bump.CommandText = "PRAGMA user_version=41;";
                 await bump.ExecuteNonQueryAsync(ct);
             }
+            if (version < 42)
+            {
+                await AddColumnIfMissingAsync(connection, transaction, "DownloadJobs", "DlcSelectionMode", "TEXT NOT NULL DEFAULT 'SkipAll'", ct);
+                await AddColumnIfMissingAsync(connection, transaction, "DownloadJobs", "SelectedDlcIdsJson", "TEXT NOT NULL DEFAULT '[]'", ct);
+                await AddColumnIfMissingAsync(connection, transaction, "ManagedInstallReceipts", "InstalledDlcIdsJson", "TEXT NOT NULL DEFAULT '[]'", ct);
+                await using var bump42 = Command(connection, transaction);
+                bump42.CommandText = "PRAGMA user_version=42;";
+                await bump42.ExecuteNonQueryAsync(ct);
+            }
             transaction.Commit();
         }
         finally { gate.Release(); }
@@ -1387,5 +1396,17 @@ public static class DatabaseMigrations
     internal static SqliteCommand Command(SqliteConnection connection, SqliteTransaction transaction)
     {
         var command = connection.CreateCommand(); command.Transaction = transaction; return command;
+    }
+
+    private static async Task AddColumnIfMissingAsync(SqliteConnection connection, SqliteTransaction transaction,
+        string table, string column, string definition, CancellationToken ct)
+    {
+        await using var check = Command(connection, transaction);
+        check.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name=$col;";
+        check.Parameters.AddWithValue("$col", column);
+        if (Convert.ToInt64(await check.ExecuteScalarAsync(ct)) > 0) return;
+        await using var alter = Command(connection, transaction);
+        alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition};";
+        await alter.ExecuteNonQueryAsync(ct);
     }
 }

@@ -6268,4 +6268,14 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="DesktopPluginEmulatorDocs" xml:space="preserve"><value>Guía / Docs</value></data>
   <data name="DesktopPluginEmulatorCompatibility" xml:space="preserve"><value>Compatibilidad</value></data>
   <data name="DesktopPluginRomSourceFilter" xml:space="preserve"><value>Fuente de ROMs</value></data>
+  <data name="DownloadDlcSectionTitle" xml:space="preserve"><value>Contenido descargable (DLC)</value></data>
+  <data name="DownloadDlcSelectAll" xml:space="preserve"><value>Seleccionar todos</value></data>
+  <data name="DownloadDlcBaseOnly" xml:space="preserve"><value>Solo juego base</value></data>
+  <data name="DownloadDlcBaseOnlySummary" xml:space="preserve"><value>Solo juego base (sin DLCs seleccionados)</value></data>
+  <data name="DownloadDlcAllSelectedSummary" xml:space="preserve"><value>Todos los DLCs seleccionados ({0})</value></data>
+  <data name="DownloadDlcPartialSummary" xml:space="preserve"><value>{0} de {1} DLCs seleccionados</value></data>
+  <data name="DownloadDlcInstalledTag" xml:space="preserve"><value>Instalado</value></data>
+  <data name="DownloadDlcAllOwned" xml:space="preserve"><value>Incluye todos los DLCs</value></data>
+  <data name="DownloadDlcSelectedCount" xml:space="preserve"><value>Incluye {0} DLC(s) seleccionados</value></data>
+  <data name="DownloadSpaceReservedByQueue" xml:space="preserve"><value>Reservado por otras descargas en cola en {0}: {1}</value></data>
 </root>

@@ -22,14 +22,21 @@ public partial class DownloadSetupWindow : Window
 
     private readonly Game _game;
     private readonly GameCopy _copy;
+    private readonly Func<string, long>? _getReservedBytesForPath;
     private readonly Dictionary<string, string> _locationsByDrive = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ObservableCollection<SelectableDownloadDlcItem> _dlcItems = [];
+    private DownloadContentInspection? _contentInspection;
     private bool _estimateLoaded;
+    private bool _hasInitializedDlcSelection;
     private bool _updatingDriveSelection;
+    private bool _updatingDlcs;
     private bool _isScheduling;
     private DownloadStorageAssessment? _storage;
     private HwndSource? _windowSource;
 
     public DownloadSizeEstimate? Estimate { get; private set; }
+    public DownloadDlcSelectionMode DlcSelectionMode { get; private set; } = DownloadDlcSelectionMode.SkipAll;
+    public IReadOnlyList<string> SelectedDlcIds { get; private set; } = Array.Empty<string>();
     public DateTimeOffset? ScheduledForUtc { get; private set; }
     public string InstallLocation => PathInput.Text.Trim();
     public DownloadPriority SelectedPriority => PriorityInput.SelectedValue is DownloadPriority value ? value : DownloadPriority.Normal;
@@ -40,12 +47,14 @@ public partial class DownloadSetupWindow : Window
     public event EventHandler? ContentLanguageChanged;
 
     public DownloadSetupWindow(Game game, GameCopy copy, string defaultLocation, string language, string operation,
-        long maxDownloadBytesPerSecond = 0)
+        long maxDownloadBytesPerSecond = 0, Func<string, long>? getReservedBytesForPath = null)
     {
         InitializeComponent();
         DialogWindowAppearance.UseTitleBar(this, allowMinimize: true);
         _game = game;
         _copy = copy;
+        _getReservedBytesForPath = getReservedBytesForPath;
+        DlcItemsControl.ItemsSource = _dlcItems;
         DataContext = game;
         ContinueButton.IsEnabled = false;
         ScheduleButton.IsEnabled = false;
@@ -122,6 +131,101 @@ public partial class DownloadSetupWindow : Window
     }
 
     private ObservableCollection<DriveOption> DriveOptions { get; } = [];
+
+    public void SetContentInspection(DownloadContentInspection? inspection)
+    {
+        _contentInspection = inspection;
+        if (inspection is null)
+        {
+            // Keep previously chosen DLC IDs intact while reloading estimates (e.g., on GOG language switch).
+            SetEstimatedSize(null);
+            return;
+        }
+
+        _updatingDlcs = true;
+        try
+        {
+            var previouslySelected = new HashSet<string>(SelectedDlcIds, StringComparer.OrdinalIgnoreCase);
+            var preserveSelection = _hasInitializedDlcSelection;
+            _dlcItems.Clear();
+            if (inspection is { SupportsSelectiveDlc: true, Dlcs.Count: > 0 })
+            {
+                foreach (var dlc in inspection.Dlcs)
+                {
+                    var isSelected = preserveSelection
+                        ? previouslySelected.Contains(dlc.Id)
+                        : dlc.IsInstalled;
+                    var sizeLabel = dlc.InstalledBytes is long disk
+                        ? FormatBytes(disk)
+                        : dlc.DownloadBytes is long dl
+                            ? FormatBytes(dl)
+                            : LocalizationService.Translate("Not available");
+                    var statusLabel = dlc.IsInstalled ? LocalizationService.TranslateKey("DownloadDlcInstalledTag") : "";
+                    _dlcItems.Add(new SelectableDownloadDlcItem(dlc, isSelected, sizeLabel, statusLabel));
+                }
+                _hasInitializedDlcSelection = true;
+                DlcSectionBorder.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                DlcSectionBorder.Visibility = Visibility.Collapsed;
+            }
+        }
+        finally { _updatingDlcs = false; }
+
+        ApplyDlcSelectionAndRefreshEstimate();
+    }
+
+    private void SelectAllDlcs_Click(object sender, RoutedEventArgs e)
+    {
+        _updatingDlcs = true;
+        try { foreach (var item in _dlcItems) item.IsSelected = true; }
+        finally { _updatingDlcs = false; }
+        ApplyDlcSelectionAndRefreshEstimate();
+    }
+
+    private void SelectBaseOnly_Click(object sender, RoutedEventArgs e)
+    {
+        _updatingDlcs = true;
+        try { foreach (var item in _dlcItems) item.IsSelected = false; }
+        finally { _updatingDlcs = false; }
+        ApplyDlcSelectionAndRefreshEstimate();
+    }
+
+    private void DlcCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_updatingDlcs) return;
+        ApplyDlcSelectionAndRefreshEstimate();
+    }
+
+    private void ApplyDlcSelectionAndRefreshEstimate()
+    {
+        var selectedIds = _dlcItems.Where(item => item.IsSelected).Select(item => item.Id).ToArray();
+        if (_dlcItems.Count == 0 || selectedIds.Length == 0)
+        {
+            DlcSelectionMode = DownloadDlcSelectionMode.SkipAll;
+            SelectedDlcIds = Array.Empty<string>();
+            DlcSummaryText.Text = LocalizationService.TranslateKey("DownloadDlcBaseOnlySummary");
+        }
+        else if (selectedIds.Length == _dlcItems.Count)
+        {
+            DlcSelectionMode = DownloadDlcSelectionMode.AllOwned;
+            SelectedDlcIds = selectedIds;
+            DlcSummaryText.Text = LocalizationService.FormatKey("DownloadDlcAllSelectedSummary", selectedIds.Length);
+        }
+        else
+        {
+            DlcSelectionMode = DownloadDlcSelectionMode.SelectedOnly;
+            SelectedDlcIds = selectedIds;
+            DlcSummaryText.Text = LocalizationService.FormatKey("DownloadDlcPartialSummary", selectedIds.Length, _dlcItems.Count);
+        }
+
+        if (_contentInspection is not null)
+        {
+            var effective = _contentInspection.ComputeEffectiveEstimate(DlcSelectionMode, SelectedDlcIds);
+            SetEstimatedSize(effective);
+        }
+    }
 
     public void SetEstimatedSize(DownloadSizeEstimate? estimate)
     {
@@ -252,6 +356,7 @@ public partial class DownloadSetupWindow : Window
     private void UpdateSpace()
     {
         MissingSpaceText.Visibility = Visibility.Collapsed;
+        ReservedSpaceText.Visibility = Visibility.Collapsed;
         FreeSpaceText.Text = "—";
         _storage = null;
         if (string.IsNullOrWhiteSpace(PathInput.Text))
@@ -275,8 +380,7 @@ public partial class DownloadSetupWindow : Window
                 : DownloadInstallPaths.GetGameInstallPath(requestedPath, _game.Title);
             FinalPathText.Text = LocalizationService.Format("Final folder: {0}", installPath);
 
-            var destination = _copy.IsInstalled ? Path.GetDirectoryName(installPath) ?? installPath : installPath;
-            if (!DestinationVolumeService.TryGetAvailableBytes(destination, out var freeSpace, out var volume))
+            if (!DestinationVolumeService.TryGetAvailableBytes(installPath, out var freeSpace, out var volume))
             {
                 FreeSpaceText.Text = LocalizationService.Translate("This drive is unavailable.");
                 ContinueButton.IsEnabled = ScheduleButton.IsEnabled = false;
@@ -285,7 +389,14 @@ public partial class DownloadSetupWindow : Window
 
             FreeSpaceText.Text = LocalizationService.Translate("Free") + ": " + FormatBytes(freeSpace)
                 + (string.IsNullOrWhiteSpace(volume) ? "" : " · " + volume);
-            _storage = DownloadStoragePolicy.Evaluate(SelectedOperation, Estimate, freeSpace, volume);
+            var reserved = _getReservedBytesForPath?.Invoke(installPath) ?? 0;
+            if (reserved > 0)
+            {
+                ReservedSpaceText.Text = LocalizationService.FormatKey("DownloadSpaceReservedByQueue",
+                    volume ?? "destination", FormatBytes(reserved));
+                ReservedSpaceText.Visibility = Visibility.Visible;
+            }
+            _storage = DownloadStoragePolicy.EvaluateWithQueueReserve(SelectedOperation, Estimate, freeSpace, reserved, volume);
             if (_storage.State == DownloadStorageState.Insufficient)
             {
                 var prefix = _storage.IsLowerBound ? "At least {0} more is required on {1}." : "Not enough space: missing {0} on {1}.";
@@ -334,7 +445,8 @@ public partial class DownloadSetupWindow : Window
             var destination = _copy.IsInstalled ? Path.GetDirectoryName(selected) ?? selected : selected;
             if (!DestinationVolumeService.TryGetAvailableBytes(installPath, out var freeSpace, out var volume))
                 throw new InvalidOperationException(DownloadFailureClassifier.UserMessage("DestinationUnavailable"));
-            _storage = DownloadStoragePolicy.Evaluate(SelectedOperation, Estimate, freeSpace, volume);
+            var reserved = _getReservedBytesForPath?.Invoke(installPath) ?? 0;
+            _storage = DownloadStoragePolicy.EvaluateWithQueueReserve(SelectedOperation, Estimate, freeSpace, reserved, volume);
             if (_storage.State == DownloadStorageState.Insufficient)
             {
                 UpdateSpace();

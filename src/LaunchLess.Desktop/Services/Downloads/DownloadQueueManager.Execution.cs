@@ -171,25 +171,14 @@ public sealed partial class DownloadQueueManager
                 if (engine == "Legendary")
                 {
                     await SeedLegendarySessionAsync(directory, ct, job.AccountExternalId);
-                    var command = "install";
-                    arguments = ["-y", command, job.ExternalId, "--base-path", job.InstallRoot, "--game-folder", Path.GetFileName(job.InstallPath), "--platform", "Windows", "--skip-dlcs", "--skip-sdl"];
-                    if (job.Operation == "Update") arguments = [.. arguments, "--update-only"];
-                    if (job.Operation == "Repair") arguments = [.. arguments, "--repair"];
+                    arguments = DownloadContentInspector.BuildLegendaryArguments(job);
                 }
                 else if (engine == "Gogdl")
                 {
                     var profileAccount = GogAuthorization.ReadAccountId(Path.Combine(directory, "auth.json"));
                     if (!string.Equals(profileAccount, job.AccountExternalId, StringComparison.Ordinal))
                         throw new DownloadJobValidationException("NeedsAccount", "The job belongs to a different store account. Reconnect the original account to resume it.");
-                    var command = job.Operation switch
-                    {
-                        "Install" => "download",
-                        "Update" => "update",
-                        "Repair" => "repair",
-                        _ => throw new InvalidOperationException("gogdl no admite esta operación de descarga.")
-                    };
-                    arguments = [command, job.ExternalId, "--platform", "windows", "--path", job.InstallPath,
-                        "--support", Path.Combine(job.InstallPath, "__support"), "--skip-dlcs", "--lang", job.Language];
+                    arguments = DownloadContentInspector.BuildGogdlArguments(job);
                 }
                 else
                 {
@@ -200,30 +189,77 @@ public sealed partial class DownloadQueueManager
                     var command = job.Operation switch { "Install" => "install", "Update" => "update", "Repair" => "verify", _ => throw new InvalidOperationException("Operación de Amazon no compatible.") };
                     arguments = [command, job.ExternalId, "--path", job.InstallPath];
                 }
-                EnsureTargetVolumeAvailable(job);
+                // Cumulative queue reservation is enforced at admission/UI time; the single active job must not be starved by queued/paused jobs.
+                EnsureTargetVolumeAvailable(job, reservedByOtherJobs: 0);
                 var code = 0;
-                try { code = await _runner.RunAsync(engine, arguments, directory, async report =>
+                try
                 {
-                    await progressGate.WaitAsync(ct);
-                    try
+                    code = await _runner.RunAsync(engine, arguments, directory, async report =>
                     {
-                        job.ProgressPhase = report.Phase;
-                        job.PhaseProgressPercent = report.PhaseProgressPercent;
-                        if (report.Phase != "Verifying") job.ProgressPercent = report.Percent;
-                        if (report.TotalBytes > 0) job.TotalBytes = report.TotalBytes;
-                        if (report.BytesDownloaded > 0) job.BytesDownloaded = report.BytesDownloaded > long.MaxValue - bytesBeforeRun
-                            ? long.MaxValue : bytesBeforeRun + report.BytesDownloaded;
-                        job.SpeedBytesPerSecond = report.SpeedBytesPerSecond;
-                        job.UpdatedAtUtc = DateTimeOffset.UtcNow;
-                        Publish(job);
-                        if (job.UpdatedAtUtc - lastSaved >= TimeSpan.FromSeconds(2))
+                        await progressGate.WaitAsync(ct);
+                        try
                         {
-                            lastSaved = job.UpdatedAtUtc;
-                            await PersistAsync(job, CancellationToken.None);
+                            job.ProgressPhase = report.Phase;
+                            job.PhaseProgressPercent = report.PhaseProgressPercent;
+                            if (report.Phase != "Verifying") job.ProgressPercent = report.Percent;
+                            if (report.TotalBytes > 0) job.TotalBytes = report.TotalBytes;
+                            if (report.BytesDownloaded > 0) job.BytesDownloaded = report.BytesDownloaded > long.MaxValue - bytesBeforeRun
+                                ? long.MaxValue : bytesBeforeRun + report.BytesDownloaded;
+                            job.SpeedBytesPerSecond = report.SpeedBytesPerSecond;
+                            job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+                            Publish(job);
+                            if (job.UpdatedAtUtc - lastSaved >= TimeSpan.FromSeconds(2))
+                            {
+                                lastSaved = job.UpdatedAtUtc;
+                                await PersistAsync(job, CancellationToken.None);
+                            }
+                        }
+                        finally { progressGate.Release(); }
+                    }, ct, standardOutput: engineOutput, standardError: engineError, useDownloadProxy: true);
+
+                    if (code == 0 && engine == "Legendary"
+                        && DownloadContentInspector.ShouldInstallLegendaryDlcsSeparately(job)
+                        && job.SelectedDlcIds.Count > 0)
+                    {
+                        var totalDlcs = job.SelectedDlcIds.Count;
+                        for (var i = 0; i < totalDlcs; i++)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            var dlcId = job.SelectedDlcIds[i];
+                            var bytesBeforeDlc = job.BytesDownloaded;
+                            job.ProgressPhase = "Installing";
+                            job.PhaseProgressPercent = Math.Round((double)i / totalDlcs * 100.0, 1);
+                            job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+                            Publish(job);
+                            var dlcArgs = DownloadContentInspector.BuildLegendarySelectedDlcArguments(job, dlcId);
+                            var dlcCode = await _runner.RunAsync(engine, dlcArgs, directory, async report =>
+                            {
+                                await progressGate.WaitAsync(ct);
+                                try
+                                {
+                                    job.ProgressPhase = "Installing";
+                                    job.PhaseProgressPercent = Math.Round(((i + report.Percent / 100.0) / totalDlcs) * 100.0, 1);
+                                    if (report.BytesDownloaded > 0) job.BytesDownloaded = report.BytesDownloaded > long.MaxValue - bytesBeforeDlc
+                                        ? long.MaxValue : bytesBeforeDlc + report.BytesDownloaded;
+                                    job.SpeedBytesPerSecond = report.SpeedBytesPerSecond;
+                                    job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+                                    Publish(job);
+                                    if (job.UpdatedAtUtc - lastSaved >= TimeSpan.FromSeconds(2))
+                                    {
+                                        lastSaved = job.UpdatedAtUtc;
+                                        await PersistAsync(job, CancellationToken.None);
+                                    }
+                                }
+                                finally { progressGate.Release(); }
+                            }, ct, standardOutput: engineOutput, standardError: engineError, useDownloadProxy: true);
+                            if (dlcCode != 0)
+                            {
+                                code = dlcCode;
+                                break;
+                            }
                         }
                     }
-                    finally { progressGate.Release(); }
-                }, ct, standardOutput: engineOutput, standardError: engineError, useDownloadProxy: true); }
+                }
                 finally { if (engine == "Legendary") await SyncLegendarySessionAsync(directory, CancellationToken.None); }
                 if (engine == "Nile" && engineError.ToString().Split('\n').Any(line => line.TrimStart().StartsWith("ERROR [", StringComparison.Ordinal)))
                     throw new InvalidOperationException("Nile informó de un error durante la operación de descarga.");
@@ -609,7 +645,7 @@ public sealed partial class DownloadQueueManager
             && property.TryGetInt64(out value)
             && value >= 0;
     }
-    private static void EnsureTargetVolumeAvailable(DownloadJob job)
+    private static void EnsureTargetVolumeAvailable(DownloadJob job, long reservedByOtherJobs = 0)
     {
         if (!DestinationVolumeService.TryGetAvailableBytes(job.InstallPath, out var available, out var volume))
             throw new InvalidOperationException(DownloadFailureClassifier.UserMessage("DestinationUnavailable"));
@@ -617,7 +653,7 @@ public sealed partial class DownloadQueueManager
         var effectiveOperation = freshInstall ? job.Operation : job.Operation == "Install" ? "Resume" : job.Operation;
         var estimate = new DownloadSizeEstimate(job.EstimatedDownloadBytes, job.EstimatedInstalledBytes, null,
             job.RequiredFreeBytes, volume, false);
-        var assessment = DownloadStoragePolicy.Evaluate(effectiveOperation, estimate, available, volume);
+        var assessment = DownloadStoragePolicy.EvaluateWithQueueReserve(effectiveOperation, estimate, available, reservedByOtherJobs, volume);
         if (assessment.State == DownloadStorageState.Insufficient)
             throw new InvalidOperationException(LocalizationService.Format("Not enough space: missing {0} on {1}.",
                 FormatBytes(assessment.MissingBytes ?? 0), assessment.VolumeLabel ?? "destination"));

@@ -469,7 +469,8 @@ public partial class MainWindow : Window
                 : await _store.GetPreferenceAsync("downloads.installRoot") ?? Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
             var language = await _store.GetPreferenceAsync("downloads.language") ?? DownloadContentLanguage.DefaultCode;
             var setup = new DownloadSetupWindow(e.Game, e.Copy, root, language, e.Operation,
-                _viewModel.Downloads.MaxDownloadBytesPerSecond) { Owner = this };
+                _viewModel.Downloads.MaxDownloadBytesPerSecond,
+                _viewModel.GetQueuedVolumeReservedBytes) { Owner = this };
             CancellationTokenSource? estimateCancellation = null;
             var estimateRevision = 0;
             async Task RefreshEstimateAsync()
@@ -480,17 +481,17 @@ public partial class MainWindow : Window
                 var previous = estimateCancellation;
                 estimateCancellation = next;
                 previous?.Cancel();
-                setup.SetEstimatedSize(null);
+                setup.SetContentInspection(null);
                 try
                 {
-                    var estimate = await _viewModel.EstimateDownloadSizeAsync(e.Copy, currentLanguage, next.Token);
+                    var inspection = await _viewModel.InspectDownloadContentAsync(e.Copy, currentLanguage, next.Token);
                     if (revision == estimateRevision && string.Equals(currentLanguage, setup.SelectedLanguage, StringComparison.OrdinalIgnoreCase))
-                        setup.SetEstimatedSize(estimate);
+                        setup.SetContentInspection(inspection);
                 }
                 catch (OperationCanceledException) when (next.IsCancellationRequested) { }
                 catch (Exception) when (!_exitCancellation.IsCancellationRequested)
                 {
-                    if (revision == estimateRevision) setup.SetEstimatedSize(DownloadSizeEstimate.Unknown());
+                    if (revision == estimateRevision) setup.SetContentInspection(DownloadContentInspection.FromBaseOnly(DownloadSizeEstimate.Unknown()));
                 }
                 finally
                 {
@@ -509,7 +510,8 @@ public partial class MainWindow : Window
                 await _store.SetPreferenceAsync("downloads.installRoot", e.Copy.IsInstalled ? root : setup.InstallLocation);
                 if (e.Copy.Store == "GOG") await _store.SetPreferenceAsync("downloads.language", setup.SelectedLanguage);
                 await _viewModel.EnqueueDownloadAsync(e.Copy, e.Game.Title, setup.InstallLocation, setup.SelectedLanguage,
-                    setup.SelectedOperation, setup.Estimate, _exitCancellation.Token, setup.SelectedPriority, setup.ScheduledForUtc);
+                    setup.SelectedOperation, setup.Estimate, _exitCancellation.Token, setup.SelectedPriority, setup.ScheduledForUtc,
+                    setup.DlcSelectionMode, setup.SelectedDlcIds);
             }
             finally { estimateCancellation?.Cancel(); }
         }
