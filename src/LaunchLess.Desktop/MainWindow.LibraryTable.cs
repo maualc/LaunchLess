@@ -70,12 +70,17 @@ public partial class MainWindow
         _ = _store.SetPreferenceAsync(QuickFiltersExpandedPreferenceKey, next ? "true" : "false");
     }
 
+    private int _quickFiltersAnimationGeneration;
+
     private void SetQuickFiltersDrawerExpanded(bool expand, bool animate)
     {
         _quickFiltersExpanded = expand;
         if (DesktopQuickFilterDrawer is null || DesktopQuickFilterBar is null) return;
 
+        var generation = ++_quickFiltersAnimationGeneration;
         var useAnimation = animate && SystemParameters.ClientAreaAnimation;
+        var currentHeight = DesktopQuickFilterDrawer.Visibility == Visibility.Visible ? DesktopQuickFilterDrawer.ActualHeight : 0d;
+        var currentOpacity = DesktopQuickFilterDrawer.Visibility == Visibility.Visible ? DesktopQuickFilterDrawer.Opacity : 0d;
         DesktopQuickFilterDrawer.BeginAnimation(HeightProperty, null);
         DesktopQuickFilterDrawer.BeginAnimation(OpacityProperty, null);
 
@@ -97,19 +102,17 @@ public partial class MainWindow
             }
         }
 
-        if (DesktopQuickFiltersToggleButton is not null)
-        {
-            DesktopQuickFiltersToggleButton.ToolTip = LocalizationService.TranslateKey(
-                expand ? "QuickFilterToggleHideTooltip" : "QuickFilterToggleShowTooltip");
-        }
+        UpdateQuickFiltersToggleAccessibility();
 
         if (expand)
         {
             DesktopQuickFilterDrawer.Visibility = Visibility.Visible;
             DesktopQuickFilterDrawer.Height = double.NaN;
             var availableWidth = LibraryHeader.ActualWidth > 0 ? LibraryHeader.ActualWidth : Math.Max(400, ActualWidth - 56);
-            DesktopQuickFilterBar.Measure(new Size(availableWidth, double.PositiveInfinity));
-            var targetHeight = Math.Max(42, DesktopQuickFilterBar.DesiredSize.Height + DesktopQuickFilterBar.Margin.Top + DesktopQuickFilterBar.Margin.Bottom);
+            DesktopQuickFilterDrawer.Measure(new Size(availableWidth, double.PositiveInfinity));
+            var targetHeight = DesktopQuickFilterDrawer.DesiredSize.Height > 0
+                ? DesktopQuickFilterDrawer.DesiredSize.Height
+                : 41d;
 
             if (!useAnimation)
             {
@@ -118,25 +121,35 @@ public partial class MainWindow
                 return;
             }
 
-            var startHeight = DesktopQuickFilterDrawer.ActualHeight > 0 ? DesktopQuickFilterDrawer.ActualHeight : 0;
+            var startHeight = Math.Clamp(currentHeight, 0, targetHeight);
             DesktopQuickFilterDrawer.Height = startHeight;
+            DesktopQuickFilterDrawer.Opacity = currentOpacity;
             var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
             var heightAnim = new System.Windows.Media.Animation.DoubleAnimation(startHeight, targetHeight, TimeSpan.FromMilliseconds(210))
             {
                 EasingFunction = ease,
-                FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop
+                FillBehavior = System.Windows.Media.Animation.FillBehavior.HoldEnd
             };
             heightAnim.Completed += (_, _) =>
             {
-                if (_quickFiltersExpanded)
+                if (generation == _quickFiltersAnimationGeneration && _quickFiltersExpanded)
                 {
-                    DesktopQuickFilterDrawer.BeginAnimation(HeightProperty, null);
                     DesktopQuickFilterDrawer.Height = double.NaN;
+                    DesktopQuickFilterDrawer.BeginAnimation(HeightProperty, null);
                 }
             };
-            var opacityAnim = new System.Windows.Media.Animation.DoubleAnimation(DesktopQuickFilterDrawer.Opacity, 1, TimeSpan.FromMilliseconds(180))
+            var opacityAnim = new System.Windows.Media.Animation.DoubleAnimation(currentOpacity, 1, TimeSpan.FromMilliseconds(180))
             {
-                EasingFunction = ease
+                EasingFunction = ease,
+                FillBehavior = System.Windows.Media.Animation.FillBehavior.HoldEnd
+            };
+            opacityAnim.Completed += (_, _) =>
+            {
+                if (generation == _quickFiltersAnimationGeneration && _quickFiltersExpanded)
+                {
+                    DesktopQuickFilterDrawer.Opacity = 1;
+                    DesktopQuickFilterDrawer.BeginAnimation(OpacityProperty, null);
+                }
             };
             DesktopQuickFilterDrawer.BeginAnimation(HeightProperty, heightAnim);
             DesktopQuickFilterDrawer.BeginAnimation(OpacityProperty, opacityAnim);
@@ -151,30 +164,49 @@ public partial class MainWindow
                 return;
             }
 
-            var startHeight = DesktopQuickFilterDrawer.ActualHeight > 0 ? DesktopQuickFilterDrawer.ActualHeight : 42;
+            var startHeight = currentHeight > 0 ? currentHeight : 41d;
             DesktopQuickFilterDrawer.Height = startHeight;
+            DesktopQuickFilterDrawer.Opacity = currentOpacity;
             var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
             var heightAnim = new System.Windows.Media.Animation.DoubleAnimation(startHeight, 0, TimeSpan.FromMilliseconds(190))
             {
                 EasingFunction = ease,
-                FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop
+                FillBehavior = System.Windows.Media.Animation.FillBehavior.HoldEnd
             };
             heightAnim.Completed += (_, _) =>
             {
-                if (!_quickFiltersExpanded)
+                if (generation == _quickFiltersAnimationGeneration && !_quickFiltersExpanded)
                 {
-                    DesktopQuickFilterDrawer.BeginAnimation(HeightProperty, null);
                     DesktopQuickFilterDrawer.Height = 0;
                     DesktopQuickFilterDrawer.Visibility = Visibility.Collapsed;
+                    DesktopQuickFilterDrawer.BeginAnimation(HeightProperty, null);
                 }
             };
-            var opacityAnim = new System.Windows.Media.Animation.DoubleAnimation(DesktopQuickFilterDrawer.Opacity, 0, TimeSpan.FromMilliseconds(150))
+            var opacityAnim = new System.Windows.Media.Animation.DoubleAnimation(currentOpacity, 0, TimeSpan.FromMilliseconds(150))
             {
-                EasingFunction = ease
+                EasingFunction = ease,
+                FillBehavior = System.Windows.Media.Animation.FillBehavior.HoldEnd
+            };
+            opacityAnim.Completed += (_, _) =>
+            {
+                if (generation == _quickFiltersAnimationGeneration && !_quickFiltersExpanded)
+                {
+                    DesktopQuickFilterDrawer.Opacity = 0;
+                    DesktopQuickFilterDrawer.BeginAnimation(OpacityProperty, null);
+                }
             };
             DesktopQuickFilterDrawer.BeginAnimation(HeightProperty, heightAnim);
             DesktopQuickFilterDrawer.BeginAnimation(OpacityProperty, opacityAnim);
         }
+    }
+
+    private void UpdateQuickFiltersToggleAccessibility()
+    {
+        if (DesktopQuickFiltersToggleButton is null) return;
+        var label = LocalizationService.TranslateKey(
+            _quickFiltersExpanded ? "QuickFilterToggleHideTooltip" : "QuickFilterToggleShowTooltip");
+        DesktopQuickFiltersToggleButton.ToolTip = label;
+        System.Windows.Automation.AutomationProperties.SetName(DesktopQuickFiltersToggleButton, label);
     }
 
     private void DisposeLibraryTable()

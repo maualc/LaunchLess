@@ -1101,6 +1101,7 @@ public partial class MainWindow : Window
         _storefrontView.RefreshLocalization();
         DesktopSpeedTestView?.RefreshLocalization();
         UpdateOverlayShortcutButton();
+        UpdateQuickFiltersToggleAccessibility();
         if (NewsFeedSettingsPanel.IsVisible) RefreshDesktopNewsFeeds();
         if (IsLoaded) RefreshMediaJobsPresentation();
         if (IsLoaded && SettingsCategoryList.SelectedItem is ListBoxItem { Tag: "media" })
