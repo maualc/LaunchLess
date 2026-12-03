@@ -5202,6 +5202,27 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsCompareHidden" xml:space="preserve"><value>Their Steam profile does not show the achievements of this game.</value></data>
   <data name="FriendsCompareResult" xml:space="preserve"><value>{0}: {1} of {2} achievements · You: {3} of {4}</value></data>
   <data name="FriendsCompareTheirs" xml:space="preserve"><value>{0}: {1} of {2} achievements. Synchronise your achievements to compare them.</value></data>
+  <data name="FriendsCompareLibrary" xml:space="preserve"><value>Compare libraries</value></data>
+  <data name="FriendsCompareLibraryTitle" xml:space="preserve"><value>Compare Steam libraries</value></data>
+  <data name="FriendsCompareLibraryYou" xml:space="preserve"><value>You</value></data>
+  <data name="FriendsCompareLibraryReading" xml:space="preserve"><value>Reading Steam library…</value></data>
+  <data name="FriendsCompareLibraryHidden" xml:space="preserve"><value>Game details hidden on Steam</value></data>
+  <data name="FriendsCompareLibraryFailed" xml:space="preserve"><value>Could not read the library. Try again.</value></data>
+  <data name="FriendsCompareLibraryCount" xml:space="preserve"><value>Games ({0:N0})</value></data>
+  <data name="FriendsCompareLibraryFriendPicker" xml:space="preserve"><value>Steam friends</value></data>
+  <data name="FriendsCompareLibraryAddFriend" xml:space="preserve"><value>Add friend</value></data>
+  <data name="FriendsCompareLibraryRemove" xml:space="preserve"><value>Remove {0} from the comparison</value></data>
+  <data name="FriendsCompareLibrarySearch" xml:space="preserve"><value>Search games</value></data>
+  <data name="FriendsCompareLibraryShow" xml:space="preserve"><value>Show</value></data>
+  <data name="FriendsCompareLibraryAll" xml:space="preserve"><value>All games</value></data>
+  <data name="FriendsCompareLibraryShared" xml:space="preserve"><value>Shared by two or more</value></data>
+  <data name="FriendsCompareLibraryEveryone" xml:space="preserve"><value>In every library</value></data>
+  <data name="FriendsCompareLibraryExclusive" xml:space="preserve"><value>In one library only</value></data>
+  <data name="FriendsCompareLibraryNeedTwo" xml:space="preserve"><value>At least two visible libraries are needed. You can add another Steam friend.</value></data>
+  <data name="FriendsCompareLibraryNoResults" xml:space="preserve"><value>No games match this view.</value></data>
+  <data name="FriendsCompareLibraryIncludeOwn" xml:space="preserve"><value>Include my library</value></data>
+  <data name="FriendsCompareLibraryReconnect" xml:space="preserve"><value>Reconnect Steam to read the library.</value></data>
+  <data name="FriendsCompareLibraryUnknownGame" xml:space="preserve"><value>Steam App {0}</value></data>
   <data name="T_b276c19c96386fb1afa9" xml:space="preserve"><value>Connect {0}</value></data>
   <data name="T_5e1d58a6cda7dc4d8f9d" xml:space="preserve"><value>Sign in on the official {0} page. The library imports automatically when your account is verified.</value></data>
   <data name="T_0e6da776191fc67cf106" xml:space="preserve"><value>Use the official {0} sign-in; external pages do not open in this window.</value></data>

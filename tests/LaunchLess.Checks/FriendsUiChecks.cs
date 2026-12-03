@@ -1,4 +1,6 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -11,7 +13,9 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using LaunchLess.Desktop;
 using LaunchLess.Desktop.Infrastructure;
+using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Friends;
+using LaunchLess.Desktop.Presentation;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Authentication;
 using LaunchLess.Desktop.Services.Friends;
@@ -26,7 +30,7 @@ internal static partial class Program
     // The friends panel of the desktop with synthetic friends of every platform: collapsed at the start, expanded, searched, and a
     // friend's card. Uses a temporary library and the avatars bundled with the app as the friends' pictures; no network.
     // PNGs go to work/friends/.
-    private static int RunFriendsUiChecks(bool signInOnly = false, bool steamChatOnly = false)
+    private static int RunFriendsUiChecks(bool signInOnly = false, bool steamChatOnly = false, bool comparisonOnly = false)
     {
         Application? app = null;
         try
@@ -40,7 +44,10 @@ internal static partial class Program
             AppearancePaletteService.Apply(app.Resources, false, "charcoal", "neutral");
             LocalizationService.SetLanguage("es-ES");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = steamChatOnly ? CheckSteamFriendChatAsync() : signInOnly ? CheckFriendsSignInAsync() : CheckFriendsUiAsync();
+            var task = comparisonOnly ? CheckSteamLibraryComparisonAsync()
+                : steamChatOnly ? CheckSteamFriendChatAsync()
+                : signInOnly ? CheckFriendsSignInAsync()
+                : CheckFriendsUiAsync();
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -363,6 +370,7 @@ internal static partial class Program
 
     private static async Task CheckFriendsUiAsync()
     {
+        await CheckSteamLibraryComparisonAsync();
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
         await library.Store.SetPreferenceAsync("sync.enabled", "false");
@@ -381,6 +389,20 @@ internal static partial class Program
         {
             await window.Initialization.WaitAsync(TimeSpan.FromSeconds(20));
             await Task.Delay(1500);
+            var titleBar = (FrameworkElement)window.FindName("DesktopTitleBar");
+            var background = (FrameworkElement)window.FindName("DesktopDialogBackground");
+            var modal = new Window { Owner = window, ShowInTaskbar = false, Width = 400, Height = 300 };
+            var captionIsClear = false;
+            modal.Loaded += (_, _) =>
+            {
+                captionIsClear = background.Effect is System.Windows.Media.Effects.BlurEffect
+                    && !background.IsAncestorOf(titleBar) && titleBar.Effect is null
+                    && ((UIElement)window.Content).Effect is null;
+                modal.Close();
+            };
+            typeof(MainWindow).GetMethod("ShowDesktopBlurredDialog", flags)!.Invoke(window, [modal]);
+            Check(captionIsClear && background.Effect is null,
+                "La barra de título queda nítida durante el diálogo y el difuminado se retira al cerrarlo");
             var viewModel = Field<MainViewModel>("_viewModel");
             var friends = InstallSyntheticFriends(viewModel, library.Root);
             await friends.RefreshAsync();
@@ -481,6 +503,8 @@ internal static partial class Program
             Check(((FrameworkElement)window.FindName("FriendDetailAchievements")).Visibility == Visibility.Visible
                 && Descendants(detail).OfType<TextBlock>().Any(text => text.Text == "Comparar logros de Counter-Strike 2"),
                 "La ficha permite comparar los logros del juego de Steam al que juega");
+            Check(((Button)window.FindName("FriendDetailCompareLibraryButton")).IsVisible,
+                "La ficha permite comparar la biblioteca de un amigo de Steam");
             CaptureFriends(window, popup, "friends-3-detail");
             popup.IsOpen = false;
 
@@ -515,6 +539,106 @@ internal static partial class Program
                 "El aviso no ocupa espacio cuando no hay amigos jugando");
         }
         finally { window.Close(); SqliteConnection.ClearAllPools(); }
+    }
+
+    private static async Task CheckSteamLibraryComparisonAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        var sessions = new SteamWebSessionStore(library.Store);
+        const string privateId = "76561198000000004";
+        await sessions.SaveAsync(new SteamWebSessionValidation(new(FriendA, "", "synthetic-web-token-123456", "synthetic-compare"), []));
+        using var http = new HttpClient(new SequenceHttpHandler((request, _) =>
+        {
+            var query = Uri.UnescapeDataString(request.RequestUri!.Query);
+            var games = query.Contains(FriendA) ? """[{"appid":10,"name":"Alpha"},{"appid":20,"name":"Beta"}]"""
+                : query.Contains(FriendB) ? """[{"appid":10,"name":"Alpha"},{"appid":30,"name":"Gamma"}]"""
+                : """[{"appid":20,"name":"Beta"},{"appid":30,"name":"Gamma"}]""";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(query.Contains(privateId) ? """{"response":{}}"""
+                    : $$$"""{"response":{"game_count":2,"games":{{{games}}} }}""")
+            };
+        }));
+        using var api = new SteamWebApiClient(http);
+        var steam = new SteamFriendSource(api, sessions, new SteamCredentialStore(library.Store), () => null);
+        var artworkPath = Path.Combine(library.Root, "comparison-artwork.png");
+        File.WriteAllBytes(artworkPath, DetailPicture());
+        Game LibraryGame(long id, string title) => new(id, title, "Windows", "", "", "", artworkPath, "", false, false, 0, null, "",
+            [new GameCopy(id, id, "Steam", id.ToString(System.Globalization.CultureInfo.InvariantCulture), "", "", "", 0, null)]);
+        FriendEntry Friend(long id, string steamId, string name) => new(id)
+        {
+            PrimaryName = name,
+            Accounts = [new(id, "Steam", "Steam", name, steamId, artworkPath, FriendAvailability.Offline, "", null, null, null, null, false)]
+        };
+        var ana = Friend(1, FriendB, "Ana");
+        var bruno = Friend(2, FriendC, "Bruno");
+        var carla = Friend(3, privateId, "Carla");
+        var owner = new Window { ShowInTaskbar = false, Width = 1100, Height = 720 };
+        owner.Show();
+        var comparison = new DesktopSteamLibraryComparisonWindow(owner, steam, ana, ana.Accounts[0], [ana, bruno, carla],
+            [LibraryGame(10, "Alpha"), LibraryGame(20, "Beta"), LibraryGame(30, "Gamma")], default);
+        try
+        {
+            comparison.Show();
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            var list = (ItemsControl)comparison.FindName("GameList");
+            var search = (TextBox)comparison.FindName("GameSearch");
+            var filter = (ComboBox)comparison.FindName("GameFilter");
+            var own = (CheckBox)comparison.FindName("IncludeOwnLibrary");
+            var profiles = (ItemsControl)comparison.FindName("Participants");
+            var add = (Button)comparison.FindName("AddFriendButton");
+            OfferArtworkImage[] Covers()
+            {
+                comparison.UpdateLayout();
+                return Descendants(list).OfType<OfferArtworkImage>().ToArray();
+            }
+            double Top(FrameworkElement element) => element.TranslatePoint(new Point(), comparison).Y;
+            double Left(FrameworkElement element) => element.TranslatePoint(new Point(), comparison).X;
+            var initialCovers = Covers();
+            Check(initialCovers.Length == 3 && initialCovers.All(cover => cover.HasLoadedImage),
+                "La unión por AppID muestra las tres carátulas reutilizando las imágenes de la biblioteca");
+            Check(Top(profiles) < Top(filter) && Top(filter) < Top(list) &&
+                initialCovers[0].TranslatePoint(new Point(), list).X < initialCovers[1].TranslatePoint(new Point(), list).X,
+                "Los perfiles y los filtros preceden a la cuadrícula de carátulas");
+            Check(Left(add) + add.ActualWidth <= Left(profiles) && Top(add) < Top(profiles) + profiles.ActualHeight,
+                "Añadir amigo queda a la izquierda de los perfiles");
+            Check(Left(search) < Left(filter) && Left(filter) < Left(own),
+                "La búsqueda, el filtro y la casilla de mi biblioteca aparecen en ese orden");
+            var tick = (System.Windows.Shapes.Path)own.Template.FindName("CheckMark", own);
+            Check(tick.IsVisible, "El control de mi biblioteca muestra el tick integrado al estar activo");
+            var cards = Descendants(list).OfType<RadioButton>().ToArray();
+            void SelectCard(RadioButton card) =>
+                ((ISelectionItemProvider)new RadioButtonAutomationPeer(card).GetPattern(PatternInterface.SelectionItem)!).Select();
+            SelectCard(cards[0]);
+            Check(cards[0].IsChecked == true && cards.Skip(1).All(card => card.IsChecked == false),
+                "Seleccionar la primera carátula no selecciona la fila");
+            SelectCard(cards[1]);
+            Check(cards[1].IsChecked == true && cards[0].IsChecked == false && cards[2].IsChecked == false,
+                "Al seleccionar otra carátula se quita la selección anterior");
+            filter.SelectedIndex = 1;
+            Check(Covers().Length == 1, "El filtro de compartidos muestra la carátula del juego que tienen los dos");
+            Check(Descendants(list).OfType<RadioButton>().Single().IsChecked == false,
+                "Al filtrar un juego seleccionado, la selección no se transfiere a otra carátula");
+            add.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            Check(Covers().Length == 3, "Añadir a Bruno compara los juegos con las tres bibliotecas");
+            add.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            Check(Covers().Length == 3 && Descendants(comparison).OfType<TextBlock>().Any(text =>
+                text.Text == "Detalles de juegos ocultos en Steam"), "Una biblioteca privada conserva la comparación anterior y muestra su estado");
+            ((IToggleProvider)new CheckBoxAutomationPeer(own).GetPattern(PatternInterface.Toggle)!).Toggle();
+            filter.SelectedIndex = 2;
+            Check(!tick.IsVisible, "Al excluir mi biblioteca desaparece el tick integrado");
+            Check(profiles.Items.Count == 3, $"Solo se muestran los perfiles incluidos en la comparación ({profiles.Items.Count} perfiles)");
+            Check(Covers().Length == 1 && Descendants(list).OfType<TextBlock>().Any(text => text.Text == "Ana · Bruno"),
+                "La comparación entre amigos muestra los propietarios del único juego en común");
+        }
+        finally
+        {
+            comparison.Close();
+            owner.Close();
+        }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);

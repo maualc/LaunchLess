@@ -68,6 +68,37 @@ public sealed class SteamFriendSource(
         catch (Exception error) when (error is HttpRequestException or InvalidOperationException) { return null; }
     }
 
+    internal async Task<IReadOnlyDictionary<uint, string>?> GetComparisonLibraryAsync(string? friendSteamId, CancellationToken ct)
+    {
+        SteamWebSessionCandidate? session = null;
+        if (await sessions.GetActiveMethodAsync(ct) != "api")
+        {
+            try { session = await sessions.GetAsync(ct); }
+            catch (CryptographicException) { }
+        }
+
+        var ownLibrary = friendSteamId is null;
+        if (session is not null)
+        {
+            try
+            {
+                return await api.GetComparisonLibraryAsync(session.AuthorizationToken, null, friendSteamId ?? session.AccountId, ownLibrary, ct);
+            }
+            catch (ProviderConnectionRequiredException)
+            {
+                // A saved API key can also read this library when it belongs to the active account.
+            }
+        }
+
+        string? apiKey = null;
+        try { apiKey = await credentials.GetApiKeyAsync(ct); }
+        catch (Exception error) when (error is CryptographicException or FormatException) { }
+        var owner = await credentials.GetSteamIdAsync(ct);
+        if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(apiKey) || session is not null && owner != session.AccountId)
+            throw new ProviderConnectionRequiredException(Text("FriendsCompareLibraryReconnect"));
+        return await api.GetComparisonLibraryAsync(null, apiKey, friendSteamId ?? owner, ownLibrary, ct);
+    }
+
     private async Task<FriendSourceResult> ReadWithAsync(string? token, string? apiKey, string steamId, FriendReadMode mode,
         IReadOnlyCollection<StoredFriendAccount> known, CancellationToken ct)
     {

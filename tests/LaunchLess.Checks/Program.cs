@@ -59,6 +59,7 @@ internal static partial class Program
         if (args.Contains("--friends-ui")) return RunFriendsUiChecks();
         if (args.Contains("--friends-sign-in")) return RunFriendsUiChecks(signInOnly: true);
         if (args.Contains("--steam-friend-chat")) return RunFriendsUiChecks(steamChatOnly: true);
+        if (args.Contains("--steam-library-comparison")) return RunFriendsUiChecks(comparisonOnly: true);
         if (args.Contains("--friends-console")) return RunFriendsConsoleChecks();
         if (args.Contains("--friends-live")) return RunFriendsLiveChecks();
         if (args.Contains("--console-input")) return RunConsoleInputChecks();

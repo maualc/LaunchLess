@@ -274,19 +274,19 @@ public partial class MainWindow
     private void DesktopGameSeeAllAchievements_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.SelectedGame is null || sender is not Button opener) return;
-        var dialog = new DesktopAchievementsWindow(this, _viewModel);
-        if (Content is UIElement background)
-        {
-            var previousEffect = background.Effect;
-            background.SetCurrentValue(UIElement.EffectProperty, new System.Windows.Media.Effects.BlurEffect
-            {
-                Radius = 16,
-                RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance
-            });
-            try { dialog.ShowDialog(); }
-            finally { background.SetCurrentValue(UIElement.EffectProperty, previousEffect); }
-        }
-        else dialog.ShowDialog();
+        ShowDesktopBlurredDialog(new DesktopAchievementsWindow(this, _viewModel));
         opener.Focus();
+    }
+
+    private void ShowDesktopBlurredDialog(Window dialog)
+    {
+        var previousEffect = DesktopDialogBackground.Effect;
+        DesktopDialogBackground.SetCurrentValue(UIElement.EffectProperty, new System.Windows.Media.Effects.BlurEffect
+        {
+            Radius = 16,
+            RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance
+        });
+        try { dialog.ShowDialog(); }
+        finally { DesktopDialogBackground.SetCurrentValue(UIElement.EffectProperty, previousEffect); }
     }
 }

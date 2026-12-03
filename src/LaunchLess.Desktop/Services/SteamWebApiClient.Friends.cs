@@ -204,6 +204,58 @@ public sealed partial class SteamWebApiClient
         return null;
     }
 
+    internal async Task<IReadOnlyDictionary<uint, string>?> GetComparisonLibraryAsync(
+        string? accessToken, string? apiKey, string steamId, bool ownLibrary, CancellationToken ct)
+    {
+        if (!IsSteamId64(steamId)) throw new InvalidOperationException("Invalid Steam ID for library comparison.");
+        var parameters = CredentialParameters(accessToken, apiKey);
+        parameters["input_json"] = JsonSerializer.Serialize(new
+        {
+            steamid = ulong.Parse(steamId, CultureInfo.InvariantCulture),
+            include_appinfo = true,
+            include_played_free_games = true
+        });
+        var (status, document) = await GetFriendJsonAsync(BuildUri("IPlayerService", "GetOwnedGames", 1, parameters), ct);
+        using (document)
+        {
+            if (document is not null) return ParseComparisonLibrary(document);
+            if (!ownLibrary && status == HttpStatusCode.Forbidden) return null;
+            if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest)
+                throw new ProviderConnectionRequiredException(LocalizationService.TranslateKey("FriendsCompareLibraryReconnect"));
+            throw new HttpRequestException($"Steam returned HTTP {(int)status} for the library comparison.", null, status);
+        }
+    }
+
+    internal static IReadOnlyDictionary<uint, string>? ParseComparisonLibrary(JsonDocument document)
+    {
+        if (document.RootElement.ValueKind != JsonValueKind.Object
+            || !document.RootElement.TryGetProperty("response", out var response)
+            || response.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException("Steam did not return a game library response.");
+
+        if (!response.EnumerateObject().Any()) return null;
+        var games = new Dictionary<uint, string>();
+        var hasCount = response.TryGetProperty("game_count", out var count);
+        if (!response.TryGetProperty("games", out var items))
+        {
+            if (hasCount && count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out var total) && total == 0)
+                return games;
+            throw new InvalidOperationException("Steam did not return a complete game library.");
+        }
+        if (items.ValueKind != JsonValueKind.Array || hasCount && (count.ValueKind != JsonValueKind.Number
+            || !count.TryGetInt32(out var declared) || declared != items.GetArrayLength()))
+            throw new InvalidOperationException("Steam did not return a complete game library.");
+
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("appid", out var id)
+                || id.ValueKind != JsonValueKind.Number || !id.TryGetUInt32(out var appId) || appId == 0)
+                throw new InvalidOperationException("Steam returned incomplete game information.");
+            games.TryAdd(appId, ReadString(item, "name").Trim());
+        }
+        return games;
+    }
+
     /// <summary>How many achievements of a game a player has unlocked, out of how many; null when their profile hides them.</summary>
     public async Task<(int Unlocked, int Total)?> GetPlayerAchievementCountAsync(string? accessToken, string? apiKey, string steamId, uint appId, CancellationToken ct = default)
     {
