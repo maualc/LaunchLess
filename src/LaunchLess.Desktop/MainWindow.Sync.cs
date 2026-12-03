@@ -82,7 +82,8 @@ public partial class MainWindow
                     var xboxAccount = await _store.GetStorefrontAccountAsync("Xbox", ct)
                         ?? throw new ProviderConnectionRequiredException("Vuelve a conectar Xbox para actualizar la biblioteca.");
                     var xboxLibrary = await ReadXboxLibraryAsync(xboxAccount.AccountId, ct);
-                    await _viewModel.ImportAccountLibraryAsync(xboxLibrary, ct, throwOnFailure: true, restoreRemoved: false);
+                    await _viewModel.ImportAccountLibraryAsync(xboxLibrary, ct, throwOnFailure: true, restoreRemoved: false,
+                        mediaTrigger: Services.Media.MediaRequestTrigger.Selection);
                     count = xboxLibrary.Games.Count;
                     break;
                 }

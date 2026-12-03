@@ -37,6 +37,14 @@
         && /^\/offline\/[0-9a-f]{32}\/manifest\.mpd$/i.test(uri.pathname);
     } catch { return false; }
   };
+  const isApprovedMicrosoftStoreManifest = value => {
+    try {
+      const uri = new URL(value);
+      return uri.protocol === "https:" && uri.hostname === "cdn.trailers.xboxservices.com" && !uri.port
+        && !uri.username && !uri.password && !uri.search && !uri.hash
+        && /^\/trailers\/00000000-0000-0000-0000-000000000000\/is\/content\/microsoftassets\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}-AVS\.mpd$/i.test(uri.pathname);
+    } catch { return false; }
+  };
   const finite = value => Number.isFinite(value) && value >= 0;
   const seekable = () => {
     try { return Number.isFinite(video.duration) && video.duration > 0 && video.seekable.length > 0; }
@@ -125,7 +133,8 @@
       video.muted = typeof command.muted === "boolean" ? command.muted : false;
       video.volume = Number.isFinite(command.volume) ? Math.min(1, Math.max(0, command.volume)) : 1;
       if (typeof command.streamUri === "string") {
-        if ((!isApprovedSteamManifest(command.streamUri) && !isApprovedOfflineManifest(command.streamUri)) || !window.dashjs) {
+        if ((!isApprovedSteamManifest(command.streamUri) && !isApprovedOfflineManifest(command.streamUri)
+          && !isApprovedMicrosoftStoreManifest(command.streamUri)) || !window.dashjs) {
           state("failed");
           post({ type: "error", playbackId: current(), mediaErrorCode: 4 });
           return;

@@ -64,7 +64,8 @@ public sealed record Game(
     public string? PromotionalBackgroundPath { get; init; }
 
     public bool BackgroundFollowsPromotionalPictures => SteamAppId is null
-        && !SourceCopies.Any(copy => copy.Store == "BattleNet" && GameArtworkResolver.StoreBackground(copy) is not null);
+        && !SourceCopies.Any(copy => copy is { IsRetired: false, Store: "BattleNet" or "Xbox" }
+            && !string.IsNullOrWhiteSpace(GameArtworkResolver.StoreBackground(copy)));
 
     public IEnumerable<string> HeroArtworkCandidates => new string?[] { MetadataBackgroundPath }
         .Concat(BackgroundFollowsPromotionalPictures ? new string?[] { PromotionalBackgroundPath } : [])

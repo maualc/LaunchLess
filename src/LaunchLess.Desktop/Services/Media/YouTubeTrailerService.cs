@@ -138,6 +138,17 @@ public sealed class YouTubeTrailerService : INotifyPropertyChanged, IDisposable
         return IsCurrentSelection(gameId, selectionVersion) && OpenVideo(videoId);
     }
 
+    public async Task SearchInBrowserAsync(Game game, int selectionVersion, CancellationToken cancellationToken = default)
+    {
+        await _policy.EnsureAllowedAsync(GameMediaKind.Trailer, MediaNetworkOperation.CatalogQuery,
+            MediaRequestTrigger.Manual, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!IsCurrentSelection(game.Id, selectionVersion)) return;
+        var query = Uri.EscapeDataString(game.Title + " official trailer");
+        using var browser = Process.Start(new ProcessStartInfo("https://www.youtube.com/results?search_query=" + query)
+            { UseShellExecute = true });
+    }
+
     public void FinishExternalPlayback()
     {
         if (_externalVideoSuspension is null) return;

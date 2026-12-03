@@ -189,14 +189,14 @@ internal static partial class Program
             var sidebarStack = (StackPanel)consoleButton.Parent;
 
             Check(sidebarStack.Children.IndexOf(moreButton) == sidebarStack.Children.IndexOf(consoleButton) + 1,
-                "El botón MÁS ocupa la posición del menú lateral donde estaba Capturas");
-            Check(moreLabel.Text == "MÁS" && capturesMenuLabel.Text == "CAPTURAS" && newsMenuLabel.Text == "NOTICIAS" && browserMenuLabel.Text == "NAVEGADOR",
-                "El botón MÁS y su cuadro lateral muestran textos en mayúsculas en español (incluyendo NAVEGADOR)");
+                "El botón MÁS aparece justo debajo de Console en la barra lateral");
+            Check(moreLabel.Text == "MÁS" && capturesMenuLabel.Text == "MEDIA" && newsMenuLabel.Text == "NOTICIAS" && browserMenuLabel.Text == "NAVEGADOR",
+                "El menú MÁS muestra MEDIA, NOTICIAS y NAVEGADOR en español");
 
             LocalizationService.SetLanguage("en-US");
             await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
-            Check(moreLabel.Text == "MORE" && capturesMenuLabel.Text == "CAPTURES" && newsMenuLabel.Text == "NEWS" && browserMenuLabel.Text == "BROWSER",
-                "Cambiar a inglés actualiza MÁS/CAPTURAS/NOTICIAS/NAVEGADOR a MORE/CAPTURES/NEWS/BROWSER");
+            Check(moreLabel.Text == "MORE" && capturesMenuLabel.Text == "MEDIA" && newsMenuLabel.Text == "NEWS" && browserMenuLabel.Text == "BROWSER",
+                "Al cambiar a inglés, el menú MORE muestra MEDIA, NEWS y BROWSER");
             LocalizationService.SetLanguage("es-ES");
             await window.Dispatcher.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
 
@@ -219,12 +219,12 @@ internal static partial class Program
             await WaitForUiAsync(() => !morePopup.IsOpen, TimeSpan.FromSeconds(2));
             Check(!morePopup.IsOpen, "Al retirar el ratón de MÁS y del cuadro, el menú lateral se cierra automáticamente");
 
-            // Hover over MORE -> navigate to Captures
+            // Hover over MORE and open Media
             moreButton.RaiseEvent(hoverEnter);
             Check(morePopup.IsOpen, "Volver a pasar el ratón por MÁS vuelve a abrir el cuadro");
             Click(capturesMenuItem);
             Check(!morePopup.IsOpen && vm.SelectedPageIndex == 7,
-                "Elegir CAPTURAS en MÁS cierra el cuadro y abre la página de Capturas");
+                "Elegir MEDIA en MÁS cierra el cuadro y abre la página de Media");
 
             // Hover over MORE -> navigate to Browser
             moreButton.RaiseEvent(hoverEnter);

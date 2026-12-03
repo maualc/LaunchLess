@@ -9,7 +9,10 @@ namespace LaunchLess.Desktop.Services.Media;
 
 public enum MediaGalleryLoadState { Ready, Empty, NoConfirmedSource, NetworkRestricted, RecoverableError }
 
-public sealed record MediaGalleryLoadResult(IReadOnlyList<GameMediaEntry> Entries, MediaGalleryLoadState State);
+public sealed record MediaGalleryLoadResult(IReadOnlyList<GameMediaEntry> Entries, MediaGalleryLoadState State)
+{
+    internal Game? UpdatedArtworkGame { get; init; }
+}
 
 public sealed class MediaGalleryNavigation(int count, int initialIndex = 0)
 {
@@ -87,6 +90,7 @@ public sealed class MediaGalleryService : IDisposable
     private readonly IgdbMetadataProvider _igdb;
     private readonly Lazy<EpicStoreScreenshotProvider> _epic;
     private readonly BattleNetScreenshotProvider _battleNet = new();
+    private readonly XboxStoreMediaProvider _xbox;
     private readonly IGameMediaProvider _igdbVideos;
     private readonly SteamStoreAppSearchService _steamSearch = new();
     private readonly GogArtworkClient _gogArtwork = new();
@@ -105,9 +109,10 @@ public sealed class MediaGalleryService : IDisposable
         SteamStoreScreenshotProvider steam, IgdbMetadataProvider igdb, EpicStoreScreenshotProvider? epic,
         Func<string, CancellationToken, Task<uint?>>? steamTitleSearch, Func<HttpMessageHandler>? downloadHandler,
         Func<string, CancellationToken, Task<GogProductArtwork?>>? gogArtworkLookup = null,
-        SteamAddGameLookupService? steamArtwork = null)
+        SteamAddGameLookupService? steamArtwork = null, XboxStoreMediaProvider? xbox = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _xbox = xbox ?? new XboxStoreMediaProvider();
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
         _jobs = jobs ?? throw new ArgumentNullException(nameof(jobs));
         _steam = steam ?? throw new ArgumentNullException(nameof(steam));
@@ -197,7 +202,8 @@ public sealed class MediaGalleryService : IDisposable
 
     // The sources whose official images belong in the Console home strip; manual and personal files do not.
     public static bool IsPromotionalProvider(string provider) =>
-        provider is "Steam" or "IGDB" or EpicStoreScreenshotProvider.ProviderName or BattleNetScreenshotProvider.ProviderName;
+        provider is "Steam" or "IGDB" or EpicStoreScreenshotProvider.ProviderName or BattleNetScreenshotProvider.ProviderName
+            or XboxStoreMediaProvider.ProviderName;
 
     public async Task<IReadOnlyList<MediaCandidate>> GetIgdbTrailerCandidatesAsync(long gameId, long? copyId,
         MediaRequestTrigger trigger, CancellationToken cancellationToken = default)
@@ -224,21 +230,70 @@ public sealed class MediaGalleryService : IDisposable
         bool includeEpicStore = false, bool preferSteam = false)
     {
         ArgumentNullException.ThrowIfNull(game);
+        var xboxCopy = selectedCopy is { Store: "Xbox", IsRetired: false } ? selectedCopy
+            : selectedCopy is null ? game.SourceCopies.FirstOrDefault(copy => copy is { Store: "Xbox", IsRetired: false }) : null;
+        var xboxIdentity = xboxCopy is null ? null : XboxStoreMediaProvider.CatalogIdentity(xboxCopy.CatalogItemId, xboxCopy.ExternalId);
+        var xboxArtworkMissing = xboxIdentity is not null && xboxCopy is not null
+            && (string.IsNullOrWhiteSpace(GameArtworkResolver.StoreCover(xboxCopy))
+                || string.IsNullOrWhiteSpace(GameArtworkResolver.StoreBackground(xboxCopy)));
+        Game? updatedArtwork = null;
+        MediaGalleryLoadResult Result(IReadOnlyList<GameMediaEntry> entries, MediaGalleryLoadState state) =>
+            new(entries, state) { UpdatedArtworkGame = updatedArtwork };
         var existing = await GetGameEntriesAsync(game.Id, cancellationToken);
         var hasIncompleteDownload = _incompleteGames.ContainsKey(game.Id)
             || await _store.GetPreferenceAsync(IncompleteGalleryKey(game.Id), cancellationToken) == "1";
         var readyPromotional = existing.Where(entry =>
             entry.Asset.Kind == GameMediaKind.PromotionalScreenshot
             && entry.Asset.Availability == MediaAvailability.LocalReady
-            && (!((preferSteam && game.CanUseSteamMediaFallback) || game.IsUserAdded) || entry.Link.Provider == "Steam")).ToArray();
-        if (trigger == MediaRequestTrigger.Selection && readyPromotional.Length > 0
-            && (!hasIncompleteDownload || readyPromotional.Length >= InitialProviderLimit))
-            return new MediaGalleryLoadResult(existing, MediaGalleryLoadState.Ready);
+            && (xboxIdentity is not null ? entry.Link.Provider == XboxStoreMediaProvider.ProviderName
+                && entry.Link.GameCopyId == xboxCopy?.Id && entry.Link.ExternalProductId == xboxIdentity
+                : !((preferSteam && game.CanUseSteamMediaFallback) || game.IsUserAdded) || entry.Link.Provider == "Steam")).ToArray();
+        var canUseCached = trigger == MediaRequestTrigger.Selection && readyPromotional.Length > 0
+            && (!hasIncompleteDownload || readyPromotional.Length >= InitialProviderLimit);
+        if (canUseCached && !xboxArtworkMissing) return Result(existing, MediaGalleryLoadState.Ready);
         MediaQueryContext? context = null;
         IGameMediaProvider? provider = null;
         IReadOnlyList<MediaCandidate> candidates = Array.Empty<MediaCandidate>();
         var hadConfirmedSource = false;
         var providerFailed = false;
+
+        if (xboxCopy is not null && xboxIdentity is not null)
+        {
+            try
+            {
+                var xboxContext = await _catalog.CaptureQueryAsync(game.Id, xboxCopy.Id, XboxStoreMediaProvider.ProviderName, cancellationToken);
+                if (xboxContext.ExternalProductId == xboxIdentity)
+                {
+                    context = xboxContext;
+                    provider = _xbox;
+                    hadConfirmedSource = true;
+                    candidates = await _catalog.FindCandidatesAsync(xboxContext, _xbox, GameMediaKind.PromotionalScreenshot, trigger, cancellationToken);
+                    if (xboxArtworkMissing && _xbox.GetCachedMedia(xboxIdentity) is { } media)
+                    {
+                        var cover = string.IsNullOrWhiteSpace(GameArtworkResolver.StoreCover(xboxCopy)) ? media.CoverUrl : null;
+                        var background = string.IsNullOrWhiteSpace(GameArtworkResolver.StoreBackground(xboxCopy)) ? media.BackgroundUrl : null;
+                        if (await _store.FillXboxStoreArtworkAsync(xboxContext, cover, background, cancellationToken) is { } stored
+                            && (stored.CoverUrl != xboxCopy.CoverUrl || stored.BackgroundUrl != xboxCopy.BackgroundUrl))
+                        {
+                            GameCopy Update(GameCopy copy) => copy.Id == xboxCopy.Id
+                                ? copy with { CoverUrl = stored.CoverUrl, BackgroundUrl = stored.BackgroundUrl } : copy;
+                            updatedArtwork = game with
+                            {
+                                AvailableCopies = game.Copies.Select(Update).ToArray(),
+                                AllCopies = game.SourceCopies.Select(Update).ToArray()
+                            };
+                        }
+                    }
+                    if (canUseCached) return Result(existing, MediaGalleryLoadState.Ready);
+                }
+            }
+            catch (MediaPolicyDeniedException)
+            {
+                return Result(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception) { providerFailed = true; }
+        }
 
         if (selectedCopy is { Store: "Steam", IsRetired: false })
         {
@@ -251,7 +306,7 @@ public sealed class MediaGalleryService : IDisposable
             }
             catch (MediaPolicyDeniedException)
             {
-                return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
+                return Result(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception) { providerFailed = true; }
@@ -279,7 +334,7 @@ public sealed class MediaGalleryService : IDisposable
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (MediaPolicyDeniedException)
             {
-                return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
+                return Result(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
             }
             catch (InvalidOperationException) when (includeEpicStore || battleNetCopy?.Store == "BattleNet") { }
             catch (Exception) { providerFailed = true; }
@@ -296,7 +351,7 @@ public sealed class MediaGalleryService : IDisposable
             }
             catch (MediaPolicyDeniedException)
             {
-                return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
+                return Result(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception) { providerFailed = true; }
@@ -317,7 +372,7 @@ public sealed class MediaGalleryService : IDisposable
             }
             catch (MediaPolicyDeniedException)
             {
-                return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
+                return Result(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (InvalidOperationException) { }
@@ -335,7 +390,7 @@ public sealed class MediaGalleryService : IDisposable
             }
             catch (MediaPolicyDeniedException)
             {
-                return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
+                return Result(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (InvalidOperationException) { }
@@ -343,32 +398,32 @@ public sealed class MediaGalleryService : IDisposable
         }
 
         if (context is null || provider is null)
-            return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready
+            return Result(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready
                 : providerFailed ? MediaGalleryLoadState.RecoverableError : MediaGalleryLoadState.NoConfirmedSource);
         if (candidates.Count == 0)
-            return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready
+            return Result(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready
                 : providerFailed ? MediaGalleryLoadState.RecoverableError
                 : hadConfirmedSource ? MediaGalleryLoadState.Empty : MediaGalleryLoadState.NoConfirmedSource);
 
         try
         {
-            if (updated is not null) await updated(new MediaGalleryLoadResult(existing, MediaGalleryLoadState.Ready));
+            if (updated is not null) await updated(Result(existing, MediaGalleryLoadState.Ready));
             await StoreCandidatesAsync(context, provider, candidates.Take(InitialProviderLimit), trigger, existing, cancellationToken, updated);
         }
         catch (MediaPolicyDeniedException)
         {
             var refreshed = await GetGameEntriesAsync(game.Id, cancellationToken);
-            return new MediaGalleryLoadResult(refreshed, refreshed.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
+            return Result(refreshed, refreshed.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception)
         {
             var refreshed = await GetGameEntriesAsync(game.Id, cancellationToken);
-            return new MediaGalleryLoadResult(refreshed, refreshed.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.RecoverableError);
+            return Result(refreshed, refreshed.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.RecoverableError);
         }
 
         var loaded = await GetGameEntriesAsync(game.Id, cancellationToken);
-        return new MediaGalleryLoadResult(loaded, loaded.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.Empty);
+        return Result(loaded, loaded.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.Empty);
     }
 
     public async Task<MediaGalleryLoadResult> AddLocalFilesAsync(long gameId, IReadOnlyList<string> paths,
@@ -414,6 +469,8 @@ public sealed class MediaGalleryService : IDisposable
                 EpicStoreScreenshotProvider.ApprovedImageHosts, EpicStoreScreenshotProvider.IsApprovedImageUri),
             BattleNetScreenshotProvider => Transfer(BattleNetScreenshotProvider.ProviderName,
                 BattleNetScreenshotProvider.ImageHosts, BattleNetScreenshotProvider.IsApprovedImageUri),
+            XboxStoreMediaProvider => Transfer(XboxStoreMediaProvider.ProviderName,
+                [XboxStoreMediaProvider.ImageHost], XboxStoreMediaProvider.IsApprovedImageUri),
             _ => throw new InvalidOperationException("No hay un servicio de descarga para el proveedor de la galería.")
         };
 
@@ -513,6 +570,7 @@ public sealed class MediaGalleryService : IDisposable
         _steam.Dispose();
         _steamSearch.Dispose();
         _gogArtwork.Dispose();
+        _xbox.Dispose();
         _igdb.Dispose();
         if (_epic.IsValueCreated) _epic.Value.Dispose();
         if (_titleLogos.IsValueCreated) _titleLogos.Value.Dispose();

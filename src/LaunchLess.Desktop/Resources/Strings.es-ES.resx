@@ -4264,7 +4264,7 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="MediaTrailerDownloadPolicyPrompt" xml:space="preserve"><value>El acceso a la red o las descargas permanentes de trailers de Steam están desactivados. ¿Quieres abrir Ajustes &gt; Medios para revisar esos permisos?</value></data>
   <data name="MediaTrailerDownloadFailed" xml:space="preserve"><value>No se pudo guardar el tráiler de Steam para reproducirlo sin conexión. Los detalles del juego siguen disponibles.</value></data>
   <data name="MediaTrailerNoResults" xml:space="preserve"><value>No hay ningún tráiler de Steam disponible para este juego.</value></data>
-  <data name="MediaTrailerPolicyPrompt" xml:space="preserve"><value>El acceso a la red o el streaming de trailers de Steam está desactivado. ¿Quieres abrir Ajustes &gt; Medios para revisar esos permisos?</value></data>
+  <data name="MediaTrailerPolicyPrompt" xml:space="preserve"><value>El acceso a la red o el streaming de tráilers está desactivado. ¿Quieres abrir Ajustes &gt; Medios para revisar esos permisos?</value></data>
   <data name="MediaTrailerLoadFailed" xml:space="preserve"><value>No se pudo reproducir el tráiler de Steam. Los detalles del juego siguen disponibles.</value></data>
   <data name="MediaTrailerFallbackFailed" xml:space="preserve"><value>Windows no pudo abrir este tráiler en la tienda de Steam.</value></data>
   <data name="LocalProfilesManage" xml:space="preserve"><value>Cambiar o administrar perfiles</value></data>
@@ -4488,19 +4488,18 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="AudioTrackNameOpenKeyboard" xml:space="preserve"><value>Teclado en pantalla</value></data>
   <data name="AudioCurrentTrack" xml:space="preserve"><value>Pista actual</value></data>
   <data name="YouTubeTrailerTitle" xml:space="preserve"><value>Tráiler de YouTube</value></data>
-  <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Elige un enlace de vídeo o busca en YouTube con tu propia clave API. Los vídeos se abren en el navegador y no se descargan.</value></data>
+  <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Abre un enlace guardado o busca el tráiler del juego en YouTube.</value></data>
   <data name="YouTubeSearchButton" xml:space="preserve"><value>Buscar en YouTube</value></data>
   <data name="YouTubeSearchTitle" xml:space="preserve"><value>Buscar un tráiler de YouTube</value></data>
   <data name="YouTubeSearchReview" xml:space="preserve"><value>Resultados de YouTube. Revisa el título y el canal: pueden no corresponder al juego. Al elegir se abre el navegador; para conservar un enlace, añádelo manualmente.</value></data>
   <data name="YouTubeSearchSelect" xml:space="preserve"><value>Abrir vídeo seleccionado</value></data>
   <data name="YouTubeSearchEmpty" xml:space="preserve"><value>No se encontraron vídeos.</value></data>
-  <data name="YouTubeSearchFailed" xml:space="preserve"><value>No se pudo completar la búsqueda. Revisa la clave, la cuota y la conexión.</value></data>
+  <data name="YouTubeSearchFailed" xml:space="preserve"><value>No se pudo completar la búsqueda en YouTube.</value></data>
   <data name="YouTubeKeyTitle" xml:space="preserve"><value>Clave de YouTube Data API (opcional)</value></data>
-  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Los tráilers de Steam y las imágenes de los juegos funcionan automáticamente sin clave. Solo es necesaria si quieres buscar tráilers en YouTube o verificar y reproducir tráilers de IGDB dentro de LaunchLess. La clave se cifra para tu cuenta de Windows y solo se envía a Google para esas comprobaciones o al buscar.</value></data>
+  <data name="YouTubeAutomaticDescription" xml:space="preserve"><value>Si Steam no tiene tráiler, LaunchLess puede buscar en YouTube y guardar un clip de hasta 90 segundos sin clave API. La primera vista previa descarga las herramientas necesarias. Esta función respeta los permisos de descarga de tráilers.</value></data>
+  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Esta clave opcional permite ver resultados de búsqueda dentro de LaunchLess y verificar los vídeos integrados de IGDB. Windows protege la clave en este equipo.</value></data>
   <data name="YouTubeKeyConfigured" xml:space="preserve"><value>Hay una clave guardada en este equipo.</value></data>
-  <data name="YouTubeKeyMissing" xml:space="preserve"><value>No hay una clave guardada; los enlaces directos siguen disponibles, pero la búsqueda y los tráileres de IGDB necesitan una clave.</value></data>
-  <data name="YouTubeKeyMissingPrompt" xml:space="preserve"><value>Guarda una clave de YouTube Data API en Ajustes de medios para buscar y verificar los tráileres de IGDB. ¿Abrir ajustes ahora?</value></data>
-  <data name="YouTubeKeyMissingConsole" xml:space="preserve"><value>Guarda una clave de YouTube Data API en Ajustes de medios del escritorio para verificar y reproducir los tráileres de IGDB.</value></data>
+  <data name="YouTubeKeyMissing" xml:space="preserve"><value>No hay ninguna clave opcional guardada.</value></data>
   <data name="YouTubeKeySaveFailed" xml:space="preserve"><value>No se pudo guardar o eliminar la clave.</value></data>
   <data name="YouTubeRemoveKey" xml:space="preserve"><value>Eliminar clave</value></data>
   <data name="YouTubePrivacyTitle" xml:space="preserve"><value>Condiciones y privacidad de YouTube</value></data>

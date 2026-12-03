@@ -91,20 +91,21 @@ public sealed class VideoPlaybackService : IDisposable
         else window.Dispatcher.BeginInvoke(new Action(Apply));
     }
 
-    public async Task PlayTrailerStreamAsync(IReadOnlyList<VideoPlaybackItem> playlist, Window owner,
+    public async Task<bool> PlayTrailerStreamAsync(IReadOnlyList<VideoPlaybackItem> playlist, Window owner,
         bool preview, bool muted, CancellationToken cancellationToken, Task? startPlayback = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(playlist);
         ArgumentNullException.ThrowIfNull(owner);
         cancellationToken.ThrowIfCancellationRequested();
-        if (playlist.Count == 0) return;
+        if (playlist.Count == 0) return false;
         using var audioSuspension = muted ? null : _audio?.SuspendForVideo();
 
         var dispatcher = owner.Dispatcher;
         var closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         VideoPlayerWindow? window = null;
         UIElement? surface = null;
+        var firstFrameDisplayed = false;
         await dispatcher.InvokeAsync(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -120,12 +121,19 @@ public sealed class VideoPlaybackService : IDisposable
             if (embedded) TrailerPreviewLog.Write($"play: {playlist.Count} item(s), muted={muted}");
             window.FirstFrameDisplayed += (_, _) =>
             {
+                firstFrameDisplayed = true;
                 if (preview && ReferenceEquals(_trailerWindow, window)) SetTrailerPreviewVisible(true);
             };
             // the trailer is over: its sound button goes away and the music it paused comes back while the picture fades out
             window.PreviewEnded += (_, _) =>
             {
-                if (ReferenceEquals(_trailerWindow, window)) SetTrailerPreviewVisible(false);
+                if (!ReferenceEquals(_trailerWindow, window)) return;
+                SetTrailerPreviewVisible(false);
+                if (owner is MainWindow && embedded)
+                    dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (ReferenceEquals(_trailerWindow, window)) window.Close();
+                    }));
             };
             if (_embeddedPreview)
             {
@@ -174,6 +182,7 @@ public sealed class VideoPlaybackService : IDisposable
                 }, DispatcherPriority.Normal, cancellationToken);
             }
             await closed.Task.WaitAsync(cancellationToken);
+            return firstFrameDisplayed;
         }
         finally
         {

@@ -282,16 +282,14 @@ public partial class MainWindow
             var appIdText = copy?.Store == "Steam"
                 ? copy.ExternalId
                 : resolvedAppId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? game.MediaSteamAppId;
-            if (!canStream && (appIdText is null || !await playback.HasCachedTrailerAsync(game.Id, appIdText, token))) return;
+            var canPlaySteam = canStream || (appIdText is not null && await playback.HasCachedTrailerAsync(game.Id, appIdText, token));
             if (token.IsCancellationRequested || _hoverCard is not null) return;
 
-            bool played;
-            if (copy?.Store == "Steam" || game.CanUseSteamMediaFallback)
+            bool played = false;
+            if (canPlaySteam && (copy?.Store == "Steam" || game.CanUseSteamMediaFallback))
                 played = await playback.PlayAsync(game, copy, this, MediaRequestTrigger.Selection, preview: true, token);
-            else if (resolvedAppId is > 0)
+            else if (canStream && resolvedAppId is > 0)
                 played = await playback.PlayAppPreviewAsync(resolvedAppId.Value, game.Title, this, token);
-            else
-                played = false;
 
             if (!played && !token.IsCancellationRequested && _hoverCard is null)
                 await PlayDesktopMediaYouTubeTrailerAsync(game, copy, token);
@@ -309,6 +307,10 @@ public partial class MainWindow
     {
         try
         {
+            if (token.IsCancellationRequested || _hoverCard is not null) return;
+            if (_steamTrailerPlaybackService is { } playback
+                && await playback.PlayYouTubePreviewAsync(game, this, token)) return;
+
             var embed = _youtubeTrailerEmbedService;
             var gallery = _mediaGalleryService;
             if (embed is null || gallery is null || _desktopMediaTrailerHost is null || _hoverCard is not null) return;

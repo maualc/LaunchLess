@@ -33,6 +33,18 @@ internal static partial class Program
         try { YouTubeTrailerService.CreateWatchUri("AbCdEfGhIjK&autoplay=1"); }
         catch (ArgumentException) { invalidIdRejected = true; }
         Check(invalidIdRejected, "Canonical watch URL creation rejects arbitrary command or URL fragments");
+        const string searchOutput = """
+            {"id":"Dungeons001","title":"Minecraft Dungeons | Official Launch Trailer","channel":"Minecraft","duration":78,"channel_is_verified":true}
+            {"id":"Movie000001","title":"A Minecraft Movie | Official Trailer","channel":"Minecraft","duration":150,"channel_is_verified":true}
+            {"id":"Update00001","title":"The Copper Age | Official Minecraft Trailer","channel":"Minecraft","duration":79,"channel_is_verified":true}
+            {"id":"Trailer0001","title":"Official Minecraft Trailer","channel":"Minecraft","duration":61,"channel_is_verified":true}
+            {"id":"Edition0001","title":"Minecraft: Java & Bedrock Edition – Official Trailer","channel":"Minecraft","duration":64,"channel_is_verified":true}
+            {"id":"Live0000001","title":"Official Minecraft Trailer","channel":"Minecraft","duration":60,"live_status":"is_live","channel_is_verified":true}
+            """;
+        Check(YouTubeTrailerPreviewService.SelectVideoIds("Minecraft", searchOutput).SequenceEqual(["Trailer0001", "Edition0001"])
+            && YouTubeTrailerPreviewService.SelectVideoIds("Minecraft for Windows", searchOutput).SequenceEqual(["Edition0001", "Trailer0001"])
+            && YouTubeTrailerPreviewService.SelectVideoIds("Minecraft Dungeons", searchOutput).SequenceEqual(["Dungeons001"]),
+            "Automatic search ranks the selected Minecraft edition and excludes related films, updates and live videos");
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
         var audio = new AudioPlaybackCoordinator(library.Store);
@@ -49,6 +61,27 @@ internal static partial class Program
         catch (MediaPolicyDeniedException) { denied = true; }
         Check(denied && !trailers.IsExternalPlaybackActive,
             "Opening an external trailer respects the disabled streaming policy");
+        var dataRoot = Path.GetDirectoryName(library.Store.DatabasePath)!;
+        var toolPath = Path.Combine(dataRoot, "YouTubeTools");
+        await using var jobs = new MediaWorkQueue(policy);
+        var previews = new YouTubeTrailerPreviewService(Path.Combine(dataRoot, "TrailerCache"), new(toolPath), jobs);
+        var game = new LaunchLess.Desktop.Models.Game(42, "Minecraft", "PC", "", "", "", null, "", false, false, 0, null, "");
+        var downloadDenied = false;
+        try { await previews.GetAsync(game, MediaRequestTrigger.Selection, CancellationToken.None); }
+        catch (MediaPolicyDeniedException) { downloadDenied = true; }
+        Check(downloadDenied && !Directory.Exists(toolPath), "Disabled trailer downloads prevent automatic tool installation");
+        var cacheRoot = YouTubeTrailerPreviewService.CacheRootFor(library.Store.DatabasePath);
+        Directory.CreateDirectory(cacheRoot);
+        var cachedClip = Path.Combine(cacheRoot, new string('a', 64) + ".mp4");
+        var unrelatedFile = Path.Combine(cacheRoot, "other.mp4");
+        await File.WriteAllBytesAsync(cachedClip, [1, 2, 3]);
+        await File.WriteAllBytesAsync(unrelatedFile, [1]);
+        var inventory = new MediaStorageInventoryService(library.Store);
+        var cleanup = await inventory.PreviewCleanupAsync(GameMediaKind.Trailer);
+        Check(cleanup is { AssetCount: 1, BytesToFree: 3 }, "Trailer cleanup counts completed YouTube clips");
+        var cleared = await inventory.ClearCachedContentAsync(GameMediaKind.Trailer);
+        Check(cleared is { AssetsCleared: 1, BytesFreed: 3 } && !File.Exists(cachedClip) && File.Exists(unrelatedFile),
+            "Trailer cleanup removes the app-owned YouTube clip");
         await policy.SetCategoryAsync(MediaContentCategory.Trailers, new MediaContentPolicy(MediaNetworkMode.Manual, false, false));
         var safeRequest = false;
         using var http = new System.Net.Http.HttpClient(new FakeHandler((request, _) =>

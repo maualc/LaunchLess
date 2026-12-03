@@ -4264,7 +4264,7 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="MediaTrailerDownloadPolicyPrompt" xml:space="preserve"><value>Steam trailer network access or persistent downloads are disabled. Open Settings &gt; Media to review those permissions?</value></data>
   <data name="MediaTrailerDownloadFailed" xml:space="preserve"><value>The Steam trailer could not be saved for offline playback. The game details are still available.</value></data>
   <data name="MediaTrailerNoResults" xml:space="preserve"><value>No Steam trailer is available for this game.</value></data>
-  <data name="MediaTrailerPolicyPrompt" xml:space="preserve"><value>Steam trailer network access or streaming is disabled. Open Settings &gt; Media to review those permissions?</value></data>
+  <data name="MediaTrailerPolicyPrompt" xml:space="preserve"><value>Trailer network access or streaming is disabled. Open Settings &gt; Media to review those permissions?</value></data>
   <data name="MediaTrailerLoadFailed" xml:space="preserve"><value>The Steam trailer could not be played. The game details are still available.</value></data>
   <data name="MediaTrailerFallbackFailed" xml:space="preserve"><value>Windows could not open this trailer in the Steam Store.</value></data>
   <data name="LocalProfilesManage" xml:space="preserve"><value>Switch or manage profiles</value></data>
@@ -4488,19 +4488,18 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="AudioTrackNameOpenKeyboard" xml:space="preserve"><value>On-screen keyboard</value></data>
   <data name="AudioCurrentTrack" xml:space="preserve"><value>Current track</value></data>
   <data name="YouTubeTrailerTitle" xml:space="preserve"><value>YouTube trailer</value></data>
-  <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Choose a video link or search YouTube with your own API key. Videos open in your browser and are not downloaded.</value></data>
+  <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Open a saved video link or search for the game's trailer on YouTube.</value></data>
   <data name="YouTubeSearchButton" xml:space="preserve"><value>Search YouTube</value></data>
   <data name="YouTubeSearchTitle" xml:space="preserve"><value>Find a YouTube trailer</value></data>
   <data name="YouTubeSearchReview" xml:space="preserve"><value>YouTube results. Review the title and channel: they may be unrelated to this game. Selecting opens your browser; add a link manually to keep it.</value></data>
   <data name="YouTubeSearchSelect" xml:space="preserve"><value>Open selected video</value></data>
   <data name="YouTubeSearchEmpty" xml:space="preserve"><value>No videos were found.</value></data>
-  <data name="YouTubeSearchFailed" xml:space="preserve"><value>YouTube search could not be completed. Check your key, quota and connection.</value></data>
+  <data name="YouTubeSearchFailed" xml:space="preserve"><value>YouTube search could not be completed.</value></data>
   <data name="YouTubeKeyTitle" xml:space="preserve"><value>YouTube Data API key (optional)</value></data>
-  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Steam trailers and game images work automatically without a key. Only needed if you want to search YouTube trailers or verify and play IGDB YouTube trailers inside LaunchLess. Your key is encrypted for your Windows account and sent to Google only for those checks or a search.</value></data>
+  <data name="YouTubeAutomaticDescription" xml:space="preserve"><value>When Steam has no trailer, LaunchLess can search YouTube and cache a clip of up to 90 seconds without an API key. The first preview downloads the required tools. This feature follows your trailer download permissions.</value></data>
+  <data name="YouTubeKeyDescription" xml:space="preserve"><value>This optional key enables search results inside LaunchLess and verification of embedded IGDB videos. Windows protects the key on this PC.</value></data>
   <data name="YouTubeKeyConfigured" xml:space="preserve"><value>A key is saved on this PC.</value></data>
-  <data name="YouTubeKeyMissing" xml:space="preserve"><value>No key is saved; direct video links still work, but search and IGDB trailer playback need a key.</value></data>
-  <data name="YouTubeKeyMissingPrompt" xml:space="preserve"><value>Save a YouTube Data API key in Media settings to search and verify IGDB trailers. Open settings now?</value></data>
-  <data name="YouTubeKeyMissingConsole" xml:space="preserve"><value>Save a YouTube Data API key in desktop Media settings to verify and play IGDB trailers.</value></data>
+  <data name="YouTubeKeyMissing" xml:space="preserve"><value>No optional key is saved.</value></data>
   <data name="YouTubeKeySaveFailed" xml:space="preserve"><value>The key could not be saved or removed.</value></data>
   <data name="YouTubeRemoveKey" xml:space="preserve"><value>Remove key</value></data>
   <data name="YouTubePrivacyTitle" xml:space="preserve"><value>YouTube features terms and privacy</value></data>

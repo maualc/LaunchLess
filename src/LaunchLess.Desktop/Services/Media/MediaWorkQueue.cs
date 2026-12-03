@@ -50,6 +50,7 @@ public sealed class MediaWorkQueue : IAsyncDisposable
     private readonly SemaphoreSlim _providerQueries = new(2, 2);
     private readonly SemaphoreSlim _imageTransfers = new(2, 2);
     private readonly SemaphoreSlim _heavyMedia = new(1, 1);
+    private readonly SemaphoreSlim _trailerStreams = new(1, 1);
     private readonly CancellationTokenSource _shutdown = new();
     private int _pauseHeavyWorkWhileGameRuns = 1;
     private int _disposed;
@@ -214,6 +215,8 @@ public sealed class MediaWorkQueue : IAsyncDisposable
         {
             MediaWorkClass.ProviderQuery => _providerQueries,
             MediaWorkClass.ImageTransfer => _imageTransfers,
+            MediaWorkClass.HeavyMedia when entry.Kind == GameMediaKind.Trailer
+                && entry.Operation == MediaNetworkOperation.Streaming => _trailerStreams,
             _ => _heavyMedia
         };
         var acquired = false;
@@ -336,6 +339,7 @@ public sealed class MediaWorkQueue : IAsyncDisposable
         foreach (var entry in _jobs.Values) entry.Dispose();
         _shutdown.Dispose();
         _providerQueries.Dispose(); _imageTransfers.Dispose(); _heavyMedia.Dispose();
+        _trailerStreams.Dispose();
     }
 
     private sealed class JobEntry

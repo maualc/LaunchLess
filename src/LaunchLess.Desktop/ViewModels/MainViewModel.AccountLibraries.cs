@@ -1,5 +1,6 @@
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Infrastructure;
+using LaunchLess.Desktop.Services.Media;
 
 namespace LaunchLess.Desktop.ViewModels;
 
@@ -96,7 +97,8 @@ public sealed partial class MainViewModel
         NotifyAccountLibraryAchievementStateChanged();
     }
 
-    public async Task ImportAccountLibraryAsync(AccountLibrarySnapshot snapshot, CancellationToken ct = default, bool throwOnFailure = false, bool restoreRemoved = true)
+    public async Task ImportAccountLibraryAsync(AccountLibrarySnapshot snapshot, CancellationToken ct = default, bool throwOnFailure = false,
+        bool restoreRemoved = true, MediaRequestTrigger mediaTrigger = MediaRequestTrigger.Manual)
     {
         if (IsLoading || IsEpicBusy)
         {
@@ -106,6 +108,12 @@ public sealed partial class MainViewModel
         try
         {
             IsLoading = true; StatusMessage = LocalizationService.Format("Importando la biblioteca de {0}…", snapshot.Provider);
+            if (snapshot.Provider == "Xbox" && (await MediaPolicy.EvaluateAsync(GameMediaKind.PromotionalScreenshot,
+                MediaNetworkOperation.CatalogQuery, mediaTrigger, ct)).Allowed)
+            {
+                using var catalog = new XboxStoreMediaProvider();
+                snapshot = await catalog.FillLibraryArtworkAsync(snapshot, ct);
+            }
             var report = await Task.Run(() => _store.ApplyAccountLibraryAsync(snapshot, ct), ct);
             if (restoreRemoved) await _store.RestoreRemovedImportsAsync(snapshot.Provider, snapshot.AccountId, ct);
             if (snapshot.Provider == "GOG")

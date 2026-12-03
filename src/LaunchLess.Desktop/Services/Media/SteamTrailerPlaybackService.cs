@@ -1,6 +1,8 @@
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Services.Offers;
 using System.Globalization;
+using System.Net.Http;
 using System.Windows;
 
 namespace LaunchLess.Desktop.Services.Media;
@@ -13,6 +15,8 @@ public sealed class SteamTrailerPlaybackService : IDisposable
     private readonly SteamDashTrailerCacheService _cache;
     private readonly MediaWorkQueue _jobs;
     private readonly VideoPlaybackService _playback;
+    private readonly YouTubeTrailerPreviewService _youtube;
+    private readonly XboxStoreMediaProvider _xbox = new();
     private readonly object _gate = new();
     private CancellationTokenSource? _activeRequest;
     private bool _activePreview;
@@ -38,6 +42,9 @@ public sealed class SteamTrailerPlaybackService : IDisposable
         _jobs = jobs ?? throw new ArgumentNullException(nameof(jobs));
         _playback = playback ?? throw new ArgumentNullException(nameof(playback));
         _cache = new SteamDashTrailerCacheService(store, _catalog, _policy, _jobs);
+        var toolRoot = Path.Combine(AppDataPaths.MachineRuntimeFor(AppDataPaths.ApplicationRoot), "Tools", "YouTubeTrailers");
+        _youtube = new YouTubeTrailerPreviewService(YouTubeTrailerPreviewService.CacheRootFor(store.DatabasePath),
+            new YouTubeTrailerTools(toolRoot), _jobs);
     }
 
     public async Task PreloadTrailerCatalogAsync(Game game, GameCopy? copy, CancellationToken cancellationToken)
@@ -82,23 +89,20 @@ public sealed class SteamTrailerPlaybackService : IDisposable
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(owner);
         if (copy?.IsRetired == true) return false;
-        var confirmedSteamCopy = TryGetSteamAppId(copy, out var appId);
-        if (!confirmedSteamCopy && copy?.Store == "Steam") return false;
 
-        using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        CancellationTokenSource? previous;
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            previous = _activeRequest;
-            _activeRequest = request;
-            _activePreview = preview;
-        }
-        previous?.Cancel();
-        _playback.StopTrailerStream();
+        using var request = BeginRequest(preview, cancellationToken);
 
         try
         {
+            if (copy is { Store: "Xbox" })
+            {
+                if (await TryPlayMicrosoftStoreTrailerAsync(game, copy, owner, trigger, preview, startPlayback, request.Token))
+                    return true;
+                copy = game.SourceCopies.FirstOrDefault(candidate => !candidate.IsRetired && TryGetSteamAppId(candidate, out _)) ?? copy;
+            }
+            var confirmedSteamCopy = TryGetSteamAppId(copy, out var appId);
+            if (!confirmedSteamCopy && copy?.Store == "Steam") return false;
+
             string appIdText;
             if (confirmedSteamCopy)
                 appIdText = appId.ToString(CultureInfo.InvariantCulture);
@@ -163,15 +167,69 @@ public sealed class SteamTrailerPlaybackService : IDisposable
         }
         finally
         {
-            lock (_gate)
-            {
-                if (ReferenceEquals(_activeRequest, request))
-                {
-                    _activeRequest = null;
-                    _activePreview = false;
-                }
-            }
+            FinishRequest(request);
         }
+    }
+
+    private async Task<bool> TryPlayMicrosoftStoreTrailerAsync(Game game, GameCopy copy, Window owner,
+        MediaRequestTrigger trigger, bool preview, Task? startPlayback, CancellationToken token)
+    {
+        if (XboxStoreMediaProvider.CatalogIdentity(copy.CatalogItemId, copy.ExternalId) is not { } identity) return false;
+        try
+        {
+            var context = await _catalog.CaptureQueryAsync(game.Id, copy.Id, XboxStoreMediaProvider.ProviderName, token);
+            if (context.ExternalProductId != identity) return false;
+            var lookup = await _jobs.EnqueueAsync(game.Title + " · Microsoft Store", GameMediaKind.Trailer,
+                MediaNetworkOperation.CatalogQuery, trigger, MediaWorkClass.ProviderQuery,
+                (_, cancellation) => _xbox.FetchAsync(identity, cancellation), token);
+            if (await lookup.Completion is not { Trailer: { } trailer } product) return false;
+            if (await _catalog.CaptureQueryAsync(game.Id, copy.Id, XboxStoreMediaProvider.ProviderName, token) != context) return false;
+
+            var asset = new MediaAsset("xbox-trailer-" + product.ProductId, GameMediaKind.Trailer,
+                MediaStorageKind.ExternalReference, null, trailer.Manifest, null, "application/dash+xml", null,
+                null, null, null, DateTimeOffset.UtcNow, MediaAvailability.RemoteOnly);
+            var item = new VideoPlaybackItem(Guid.NewGuid().ToString("N"), asset, null,
+                string.IsNullOrWhiteSpace(trailer.Caption) ? game.Title : trailer.Caption, "application/dash+xml", null,
+                trailer.Manifest, new Uri("https://apps.microsoft.com/detail/" + product.ProductId));
+            var playback = await _jobs.EnqueueAsync(game.Title + " · Microsoft Store", GameMediaKind.Trailer,
+                MediaNetworkOperation.Streaming, trigger, MediaWorkClass.HeavyMedia,
+                (_, cancellation) => _playback.PlayTrailerStreamAsync([item], owner, preview, muted: preview,
+                    cancellation, startPlayback), token);
+            return await playback.Completion;
+        }
+        catch (MediaPolicyDeniedException) { return false; }
+        catch (Exception error) when (error is HttpRequestException or OfferApiException or System.Text.Json.JsonException
+            or IOException or InvalidOperationException)
+        {
+            AppDiagnosticsLog.Warning(nameof(SteamTrailerPlaybackService), "Microsoft Store trailer unavailable", error);
+            return false;
+        }
+    }
+
+    public async Task<bool> PlayYouTubePreviewAsync(Game game, Window owner, CancellationToken cancellationToken,
+        Task? startPlayback = null)
+    {
+        const MediaRequestTrigger trigger = MediaRequestTrigger.Selection;
+        var cached = _youtube.FindCached(game);
+        if (cached is null && !(await _policy.EvaluateAsync(GameMediaKind.Trailer,
+            MediaNetworkOperation.PersistentDownload, trigger, cancellationToken)).Allowed) return false;
+
+        using var request = BeginRequest(preview: true, cancellationToken);
+        try
+        {
+            var item = cached ?? await _youtube.GetAsync(game, trigger, request.Token);
+            if (item is null) return false;
+            await _playback.PlayTrailerStreamAsync([item], owner, preview: true, muted: true, request.Token, startPlayback);
+            return true;
+        }
+        catch (MediaPolicyDeniedException) { return false; }
+        catch (Exception error) when (error is IOException or InvalidDataException or HttpRequestException
+            or TimeoutException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        {
+            AppDiagnosticsLog.Warning(nameof(SteamTrailerPlaybackService), "YouTube trailer preview unavailable", error);
+            return false;
+        }
+        finally { FinishRequest(request); }
     }
 
     // The trailer of a Steam app that is not a game of the library (the Steam game behind an offer), played as Console's
@@ -183,17 +241,7 @@ public sealed class SteamTrailerPlaybackService : IDisposable
         ArgumentNullException.ThrowIfNull(owner);
         if (appId == 0) return false;
 
-        using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        CancellationTokenSource? previous;
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            previous = _activeRequest;
-            _activeRequest = request;
-            _activePreview = true;
-        }
-        previous?.Cancel();
-        _playback.StopTrailerStream();
+        using var request = BeginRequest(preview: true, cancellationToken);
 
         try
         {
@@ -217,14 +265,35 @@ public sealed class SteamTrailerPlaybackService : IDisposable
         }
         finally
         {
-            lock (_gate)
-            {
-                if (ReferenceEquals(_activeRequest, request))
-                {
-                    _activeRequest = null;
-                    _activePreview = false;
-                }
-            }
+            FinishRequest(request);
+        }
+    }
+
+    private CancellationTokenSource BeginRequest(bool preview, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        CancellationTokenSource request;
+        CancellationTokenSource? previous;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            previous = _activeRequest;
+            _activeRequest = request;
+            _activePreview = preview;
+        }
+        try { previous?.Cancel(); } catch (ObjectDisposedException) { }
+        _playback.StopTrailerStream();
+        return request;
+    }
+
+    private void FinishRequest(CancellationTokenSource request)
+    {
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_activeRequest, request)) return;
+            _activeRequest = null;
+            _activePreview = false;
         }
     }
 
@@ -318,6 +387,7 @@ public sealed class SteamTrailerPlaybackService : IDisposable
         }
         try { request?.Cancel(); } catch (ObjectDisposedException) { }
         _provider.Dispose();
+        _xbox.Dispose();
         _cache.Dispose();
         _playback.StopTrailerStream();
     }

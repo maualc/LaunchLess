@@ -75,6 +75,13 @@ public sealed class MediaStorageInventoryService(LibraryStore store)
             roots.Add(new MediaStorageRootUsage(root, string.Equals(root, activeRoot, StringComparison.OrdinalIgnoreCase),
                 originals, thumbnails, temporary, byKind, checked(originals + thumbnails + temporary)));
         }
+        var youtubeClips = GetYouTubeClips(inaccessible);
+        if (youtubeClips.Count != 0)
+        {
+            var bytes = youtubeClips.Sum(clip => clip.Length);
+            var byKind = Enum.GetValues<GameMediaKind>().ToDictionary(kind => kind, kind => kind == GameMediaKind.Trailer ? bytes : 0L);
+            roots.Add(new MediaStorageRootUsage(YouTubeCacheRoot, false, bytes, 0, 0, byKind, bytes));
+        }
         var active = roots.FirstOrDefault(root => root.IsActive);
         var activeBytes = active?.TotalBytes ?? 0;
         var limit = MediaStorageSettings.DefaultMaximumCacheBytes;
@@ -87,7 +94,9 @@ public sealed class MediaStorageInventoryService(LibraryStore store)
         {
             var roots = await ExistingManagedRootsAsync(cancellationToken);
             var preview = await store.GetMediaCacheCleanupPreviewAsync(kind, roots, cancellationToken);
-            return new MediaCleanupPreview(kind, preview.AssetCount, preview.OriginalBytes, preview.ProtectedAssetCount);
+            var clips = kind == GameMediaKind.Trailer ? GetYouTubeClips([]) : [];
+            return new MediaCleanupPreview(kind, preview.AssetCount + clips.Count,
+                preview.OriginalBytes + clips.Sum(clip => clip.Length), preview.ProtectedAssetCount);
         }, cancellationToken);
 
     public Task<MediaCleanupResult> ClearCachedContentAsync(GameMediaKind kind, CancellationToken cancellationToken = default) =>
@@ -135,12 +144,47 @@ public sealed class MediaStorageInventoryService(LibraryStore store)
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { failures++; }
                 }
             }
-            return new MediaCleanupResult(kind, plan.AssetCount, deleted, freed, preview.ProtectedAssetCount, failures);
+            var assetsCleared = plan.AssetCount;
+            if (kind == GameMediaKind.Trailer)
+            {
+                var youtubeGate = MediaFileStore.GetGateForRoot(YouTubeCacheRoot);
+                var acquireYoutubeGate = !gates.Contains(youtubeGate);
+                if (acquireYoutubeGate) await youtubeGate.WaitAsync(ct);
+                try
+                {
+                    foreach (var clip in GetYouTubeClips([]))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        try
+                        {
+                            File.Delete(clip.Path);
+                            freed = checked(freed + clip.Length);
+                            deleted++;
+                            assetsCleared++;
+                        }
+                        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { failures++; }
+                    }
+                }
+                finally { if (acquireYoutubeGate) youtubeGate.Release(); }
+            }
+            return new MediaCleanupResult(kind, assetsCleared, deleted, freed, preview.ProtectedAssetCount, failures);
         }
         finally
         {
             for (var index = gates.Length - 1; index >= 0; index--) gates[index].Release();
         }
+    }
+
+    private string YouTubeCacheRoot => YouTubeTrailerPreviewService.CacheRootFor(store.DatabasePath);
+
+    private List<(string Path, long Length)> GetYouTubeClips(ICollection<string> inaccessible)
+    {
+        var root = YouTubeCacheRoot;
+        var clips = new List<(string Path, long Length)>();
+        foreach (var path in TryEnumerateFiles(root, root, inaccessible))
+            if (YouTubeTrailerPreviewService.IsCompletedClip(path) && IsSafeOwnedOriginal(path)
+                && TryGetLength(path, root, inaccessible, out var length)) clips.Add((path, length));
+        return clips;
     }
 
     private async Task<string[]> ExistingManagedRootsAsync(CancellationToken ct)

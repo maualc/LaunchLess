@@ -459,22 +459,27 @@
                   </Border>
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12" Loaded="YouTubeKeyPanel_Loaded">
                     <StackPanel>
-                      <TextBlock Text="{loc:Loc Key=YouTubeKeyTitle}" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock Text="{loc:Loc Key=YouTubeTrailerTitle}" FontSize="17" FontWeight="SemiBold" />
                       <Button Click="YouTubeBrand_Click" HorizontalAlignment="Left" Padding="0" Margin="0,6,0,2" AutomationProperties.Name="YouTube">
                         <Border Background="Black" Padding="8"><Image Source="Assets/Brand/youtube-logo-white.png" Width="120" Height="42" Stretch="Uniform" /></Border>
                       </Button>
-                      <TextBlock Text="{loc:Loc Key=YouTubeKeyDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,8" />
-                      <TextBlock x:Name="YouTubeConsentStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                      <WrapPanel Margin="0,0,0,8">
-                        <Button Content="{loc:Loc Key=YouTubeConsentReview}" Click="YouTubeReviewConsent_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" />
-                        <Button Content="{loc:Loc Key=YouTubeConsentRevoke}" Click="YouTubeRevokeConsent_Click" Style="{StaticResource SecondaryButton}" />
-                      </WrapPanel>
-                      <PasswordBox x:Name="YouTubeApiKeyInput" MaxLength="256" MinHeight="36" AutomationProperties.Name="{loc:Loc Key=YouTubeKeyTitle}" />
-                      <WrapPanel Margin="0,8,0,0">
-                        <Button Content="{loc:Loc Key=CommonSave}" Click="YouTubeSaveKey_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
-                        <Button Content="{loc:Loc Key=YouTubeRemoveKey}" Click="YouTubeRemoveKey_Click" Style="{StaticResource SecondaryButton}" />
-                      </WrapPanel>
-                      <TextBlock x:Name="YouTubeKeyStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                      <TextBlock Text="{loc:Loc Key=YouTubeAutomaticDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,8" />
+                      <Expander Header="{loc:Loc Key=YouTubeKeyTitle}" Foreground="{DynamicResource TextBrush}">
+                        <StackPanel Margin="0,8,0,0">
+                          <TextBlock Text="{loc:Loc Key=YouTubeKeyDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                          <TextBlock x:Name="YouTubeConsentStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                          <WrapPanel Margin="0,0,0,8">
+                            <Button Content="{loc:Loc Key=YouTubeConsentReview}" Click="YouTubeReviewConsent_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" />
+                            <Button Content="{loc:Loc Key=YouTubeConsentRevoke}" Click="YouTubeRevokeConsent_Click" Style="{StaticResource SecondaryButton}" />
+                          </WrapPanel>
+                          <PasswordBox x:Name="YouTubeApiKeyInput" MaxLength="256" MinHeight="36" AutomationProperties.Name="{loc:Loc Key=YouTubeKeyTitle}" />
+                          <WrapPanel Margin="0,8,0,0">
+                            <Button Content="{loc:Loc Key=CommonSave}" Click="YouTubeSaveKey_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
+                            <Button Content="{loc:Loc Key=YouTubeRemoveKey}" Click="YouTubeRemoveKey_Click" Style="{StaticResource SecondaryButton}" />
+                          </WrapPanel>
+                          <TextBlock x:Name="YouTubeKeyStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                      </Expander>
                     </StackPanel>
                   </Border>
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18">

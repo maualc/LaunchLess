@@ -387,6 +387,7 @@ public sealed partial class VideoPlayerWindow : Window
         _core.AddWebResourceRequestedFilter($"{MediaOrigin}/media/*", CoreWebView2WebResourceContext.All);
         _core.AddWebResourceRequestedFilter($"{MediaOrigin}/offline/*", CoreWebView2WebResourceContext.All);
         _core.AddWebResourceRequestedFilter("https://video.akamai.steamstatic.com/*", CoreWebView2WebResourceContext.All);
+        _core.AddWebResourceRequestedFilter($"https://{XboxStoreMediaProvider.TrailerHost}/*", CoreWebView2WebResourceContext.All);
         _core.NavigationStarting += Core_NavigationStarting;
         _core.NavigationCompleted += Core_NavigationCompleted;
         _core.NewWindowRequested += Core_NewWindowRequested;
@@ -440,6 +441,14 @@ public sealed partial class VideoPlayerWindow : Window
                     && _current.Asset.Kind == GameMediaKind.Trailer
                     && SteamStoreTrailerProvider.IsApprovedManifestUri(manifest, appId)
                     && (uri == manifest || SteamStoreTrailerProvider.IsApprovedSegmentUri(uri, manifest, appId))) return;
+                e.Response = CreateResponse(null, 404, "Not Found", "Cache-Control: no-store\r\nContent-Length: 0\r\n");
+                return;
+            }
+            if (string.Equals(uri.Host, XboxStoreMediaProvider.TrailerHost, StringComparison.OrdinalIgnoreCase))
+            {
+                if (_current is { Asset.Kind: GameMediaKind.Trailer, StreamUri: { } manifest }
+                    && XboxStoreMediaProvider.IsApprovedTrailerManifest(manifest)
+                    && (uri == manifest || XboxStoreMediaProvider.IsApprovedTrailerSegment(uri))) return;
                 e.Response = CreateResponse(null, 404, "Not Found", "Cache-Control: no-store\r\nContent-Length: 0\r\n");
                 return;
             }
