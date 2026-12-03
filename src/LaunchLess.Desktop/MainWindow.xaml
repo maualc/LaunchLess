@@ -773,9 +773,9 @@
         <Grid>
           <Grid>
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-            <Grid x:Name="LibraryHeader" Margin="28,25,28,24"
+            <Grid x:Name="LibraryHeader" Margin="28,25,28,14"
                   Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}" SizeChanged="LibraryHeader_SizeChanged">
-              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
               <TextBlock x:Name="LibraryHomeTitle" Grid.Column="0" Text="{loc:Loc Key=T_0e59792926415d8aba0e}" FontSize="28" FontWeight="Light" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,18,0" SizeChanged="LibraryHeader_SizeChanged" />
               <Grid Grid.Column="1" x:Name="LibrarySearchToolbar" VerticalAlignment="Center">
@@ -792,6 +792,36 @@
                 <ComboBox Grid.Column="2" Height="36" ItemsSource="{Binding CollectionFilters}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedCollectionOption, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_759f9c3d8d29b9cbe4eb}" />
                 <Button Grid.Column="3" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" ToolTip="{loc:Loc Key=T_3e8387151d0e4cb11ed8}" AutomationProperties.Name="{loc:Loc Key=T_da735c2eb6c96354c9aa}" Width="38" Height="38" Padding="8" Margin="8,0,0,0"><Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="20" Height="20" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Stretch="Uniform" layout:LoadingRotation.IsActive="{Binding IsLoading}" /></Button>
               </Grid>
+              <DockPanel x:Name="DesktopQuickFilterBar" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,12,0,0" LastChildFill="True">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                  <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=QuickFilterSaveViewButton}" Click="QuickFilterSaveCurrent_Click" Padding="10,4" Height="29" Margin="0,0,6,0" FontSize="11.5" />
+                  <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=QuickFilterManageButton}" Click="QuickFilterManage_Click" Padding="10,4" Height="29" FontSize="11.5" />
+                </StackPanel>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="RecentGamesScroll_PreviewMouseWheel">
+                  <ItemsControl ItemsSource="{Binding QuickFilterChips}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Button Content="{Binding DisplayText}" Click="QuickFilterChip_Click" Tag="{Binding}" Padding="11,4" Height="29" Margin="0,0,6,0" FontSize="11.5">
+                          <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                  <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+                                  <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                  <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </Button.Style>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </DockPanel>
             </Grid>
             <ListBox x:Name="LibraryHomeItems" Grid.Row="1"
                      Visibility="{Binding IsLibraryHomeGalleryOrList, Converter={StaticResource BooleanToVisibility}}"

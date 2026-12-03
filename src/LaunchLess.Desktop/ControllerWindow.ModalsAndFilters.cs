@@ -87,16 +87,16 @@ public sealed partial class ControllerWindow
             }; panel.Children.Add(sort);
             LaunchLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(sort, UsesModernConsolePresentation);
             ControllerFilter Read() => current with { Provider = providers.SelectedValue as string ?? current.Provider, CollectionId = category.SelectedItem is SidebarCollection c && c.Id != 0 ? c.Id : null, Favorites = fav.IsChecked == true, Installed = installed.IsChecked == true, Hidden = hidden.IsChecked == true, Sort = sort.SelectedValue as string ?? current.Sort };
-            panel.Children.Add(Button("Aplicar", () => { _filter = Read(); Dismiss(); GoWithFilter("Biblioteca"); }));
-            panel.Children.Add(Button("Guardar como…", () => { var preset = Read(); Dismiss(); Keyboard("Nombre del filtro", preset.Name, name => _ = Safe(async () => { if (name.Length is < 1 or > 80) throw new InvalidOperationException("El nombre debe tener entre 1 y 80 caracteres."); var saved = preset with { Id = Guid.NewGuid().ToString("N"), Name = name }; presets.Add(saved); await _library.SavePresetsAsync(presets); _filter = saved; await _store.SetPreferenceAsync("controller.lastPreset", saved.Id); GoWithFilter("Biblioteca"); })); }));
+            panel.Children.Add(Button("Aplicar", () => { _activeConsolePreset = null; _filter = Read(); Dismiss(); GoWithFilter("Biblioteca"); }));
+            panel.Children.Add(Button("Guardar como…", () => { var preset = Read(); Dismiss(); Keyboard("Nombre del filtro", preset.Name, name => _ = Safe(async () => { if (name.Length is < 1 or > 80) throw new InvalidOperationException("El nombre debe tener entre 1 y 80 caracteres."); var saved = preset with { Id = Guid.NewGuid().ToString("N"), Name = name }; presets.Add(saved); await _library.SavePresetsAsync(presets); InvalidateConsolePresetsCache(); _filter = saved; await _store.SetPreferenceAsync("controller.lastPreset", saved.Id); GoWithFilter("Biblioteca"); })); }));
             foreach (var preset in presets)
             {
                 var row = new WrapPanel(); row.Children.Add(RawAsyncButton(preset.Name, async () => { _filter = preset; await _store.SetPreferenceAsync("controller.lastPreset", preset.Id); Dismiss(); GoWithFilter("Biblioteca"); }));
-                row.Children.Add(AsyncButton("Actualizar", async () => { var index = presets.FindIndex(p => p.Id == preset.Id); presets[index] = Read() with { Id = preset.Id, Name = preset.Name }; await _library.SavePresetsAsync(presets); Dismiss(); Filters(); }));
-                row.Children.Add(Button("Renombrar", () => { Dismiss(); Keyboard("Nombre del filtro", preset.Name, name => _ = Safe(async () => { if (name.Length is < 1 or > 80) return; var index = presets.FindIndex(p => p.Id == preset.Id); presets[index] = preset with { Name = name }; await _library.SavePresetsAsync(presets); Filters(); })); }));
-                row.Children.Add(AsyncButton("Eliminar", async () => { presets.Remove(preset); await _library.SavePresetsAsync(presets); Dismiss(); Filters(); })); panel.Children.Add(row);
+                row.Children.Add(AsyncButton("Actualizar", async () => { var index = presets.FindIndex(p => p.Id == preset.Id); presets[index] = Read() with { Id = preset.Id, Name = preset.Name }; await _library.SavePresetsAsync(presets); InvalidateConsolePresetsCache(); Dismiss(); Filters(); }));
+                row.Children.Add(Button("Renombrar", () => { Dismiss(); Keyboard("Nombre del filtro", preset.Name, name => _ = Safe(async () => { if (name.Length is < 1 or > 80) return; var index = presets.FindIndex(p => p.Id == preset.Id); presets[index] = preset with { Name = name }; await _library.SavePresetsAsync(presets); InvalidateConsolePresetsCache(); Filters(); })); }));
+                row.Children.Add(AsyncButton("Eliminar", async () => { presets.Remove(preset); await _library.SavePresetsAsync(presets); InvalidateConsolePresetsCache(); Dismiss(); Filters(); })); panel.Children.Add(row);
             }
-            panel.Children.Add(Button("Limpiar filtros", () => { _filter = new("current", "Biblioteca"); Dismiss(); GoWithFilter("Biblioteca"); })); ShowModal(panel);
+            panel.Children.Add(Button("Limpiar filtros", () => { _activeConsolePreset = null; _filter = new("current", "Biblioteca"); Dismiss(); GoWithFilter("Biblioteca"); })); ShowModal(panel);
         });
     }
 
@@ -123,6 +123,12 @@ public sealed partial class ControllerWindow
 
         AddOption("all", "Todos los juegos", compatibleOnly: false);
         AddOption("compatible", "Compatible con mando", compatibleOnly: true);
+        var savedFiltersOption = Button(LocalizationService.TranslateKey("ConsoleOpenSavedFiltersButton"), () => { Dismiss(); Filters(); }, translate: false);
+        LaunchLess.Desktop.Presentation.ConsoleComponents.StyleActionRow(savedFiltersOption, UsesModernConsolePresentation);
+        savedFiltersOption.MinHeight = 64;
+        savedFiltersOption.Margin = new Thickness(0, 4, 0, 0);
+        savedFiltersOption.Tag = "library-saved-filters-modal";
+        panel.Children.Add(savedFiltersOption);
         ShowSelectorPopup(panel, System.Windows.Input.Keyboard.FocusedElement as FrameworkElement, selectedOption);
     }
 

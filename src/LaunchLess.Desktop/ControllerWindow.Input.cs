@@ -301,13 +301,22 @@ public sealed partial class ControllerWindow
         }
         if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
         {
-        if (_achievementPage || IsHomeTileScreen(_screen)) return;
-        var screens = _navigationOrder.ToArray();
-        var index = Array.IndexOf(screens, _screen);
-        var transitionDirection = action == ControllerAction.Next ? 1 : -1;
-        PlayConsoleSound(Services.Media.UiSound.Section);
-        GoInDirection(screens[(index + (transitionDirection > 0 ? 1 : screens.Length - 1)) % screens.Length], transitionDirection);
-        return;
+            if (_achievementPage || IsHomeTileScreen(_screen)) return;
+            var screens = _navigationOrder.ToArray();
+            var index = Array.IndexOf(screens, _screen);
+            var transitionDirection = action == ControllerAction.Next ? 1 : -1;
+            var nextIndex = index < 0
+                ? (transitionDirection > 0 ? 0 : screens.Length - 1)
+                : (index + (transitionDirection > 0 ? 1 : screens.Length - 1)) % screens.Length;
+            PlayConsoleSound(Services.Media.UiSound.Section);
+            GoInDirection(screens[nextIndex], transitionDirection);
+            return;
+        }
+        if (action is ControllerAction.LeftTrigger or ControllerAction.RightTrigger
+            && _modal is null && _detail is null && _screen == "Biblioteca" && !_searchOpen && !_achievementPage)
+        {
+            if (CycleConsoleLibraryPreset(action == ControllerAction.RightTrigger ? 1 : -1))
+                return;
         }
         var currentFocus = System.Windows.Input.Keyboard.FocusedElement ?? FocusManager.GetFocusedElement(this);
         if (ShowingHome && _modal is null

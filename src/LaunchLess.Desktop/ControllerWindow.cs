@@ -815,8 +815,7 @@ public sealed partial class ControllerWindow : Window
                 }
             }
             _games = _screen == "Biblioteca"
-                ? result.OrderByDescending(game => game.PlaytimeSeconds)
-                    .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToList()
+                ? OrderConsoleLibraryGames(result)
                 : result.ToList();
             RestorePendingViewPosition();
             var signature = _libraryCompatibleOnly + "|" + string.Join("|", result.Select(g =>

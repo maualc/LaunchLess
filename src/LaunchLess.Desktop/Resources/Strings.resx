@@ -6167,4 +6167,32 @@ Do you want to open the official {1} download page?</value></data>
   <data name="BulkOpUnsetHidden" xml:space="preserve"><value>Show games</value></data>
   <data name="BulkPreviewNoChanges" xml:space="preserve"><value>Choose at least one field to update across {0} games.</value></data>
   <data name="BulkPreviewSummary" xml:space="preserve"><value>{0} games will be updated: {1}</value></data>
+  <data name="QuickFilterInstalled" xml:space="preserve"><value>Installed</value></data>
+  <data name="QuickFilterPlanToPlay" xml:space="preserve"><value>Plan to play</value></data>
+  <data name="QuickFilterInstalledControllerBacklog" xml:space="preserve"><value>Installed · Controller · Plan to play</value></data>
+  <data name="QuickFilterShortHltb" xml:space="preserve"><value>Short game (≤ 5 h)</value></data>
+  <data name="QuickFilterFavorites" xml:space="preserve"><value>Favorites</value></data>
+  <data name="QuickFilterSaveViewButton" xml:space="preserve"><value>+ Save view</value></data>
+  <data name="QuickFilterManageButton" xml:space="preserve"><value>Manage</value></data>
+  <data name="QuickFilterSavePromptTitle" xml:space="preserve"><value>Save current library view</value></data>
+  <data name="QuickFilterSavePromptMessage" xml:space="preserve"><value>Name for this pinned quick filter:</value></data>
+  <data name="SavedFilterMatchCount" xml:space="preserve"><value>Matches {0} games</value></data>
+  <data name="SavedFilterPinnedBadge" xml:space="preserve"><value>Pinned</value></data>
+  <data name="SavedFilterMoveUp" xml:space="preserve"><value>Move up</value></data>
+  <data name="SavedFilterMoveDown" xml:space="preserve"><value>Move down</value></data>
+  <data name="SavedFilterCompletionLabel" xml:space="preserve"><value>Completion status</value></data>
+  <data name="SavedFilterAnyValue" xml:space="preserve"><value>Any</value></data>
+  <data name="SavedFilterTagsLabel" xml:space="preserve"><value>Tags (comma-separated)</value></data>
+  <data name="SavedFilterTagsMatchAll" xml:space="preserve"><value>Require all listed tags</value></data>
+  <data name="SavedFilterControllerModeLabel" xml:space="preserve"><value>Controller support</value></data>
+  <data name="SavedFilterControllerAny" xml:space="preserve"><value>Any (do not filter by controller)</value></data>
+  <data name="SavedFilterControllerCompatible" xml:space="preserve"><value>Controller compatible (full or partial)</value></data>
+  <data name="SavedFilterControllerVerified" xml:space="preserve"><value>Full controller support only</value></data>
+  <data name="SavedFilterPlaytimeModeLabel" xml:space="preserve"><value>Playtime</value></data>
+  <data name="SavedFilterPlaytimeNever" xml:space="preserve"><value>Never played</value></data>
+  <data name="SavedFilterPlaytimePlayed" xml:space="preserve"><value>Played at least once</value></data>
+  <data name="SavedFilterMaxHltbLabel" xml:space="preserve"><value>Maximum HLTB duration (hours, optional)</value></data>
+  <data name="SavedFilterPinToBar" xml:space="preserve"><value>Pin to quick filter bar (Desktop &amp; Console)</value></data>
+  <data name="SavedFilterLivePreview" xml:space="preserve"><value>Preview: {0} matching games in your library</value></data>
+  <data name="ConsoleOpenSavedFiltersButton" xml:space="preserve"><value>Saved filters &amp; rules…</value></data>
 </root>

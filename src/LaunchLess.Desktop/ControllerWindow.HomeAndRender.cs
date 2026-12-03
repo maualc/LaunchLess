@@ -97,8 +97,7 @@ public sealed partial class ControllerWindow
         if (_screen == NewsScreen) { RenderNewsPage(); return; }
         if (_screen == FriendsScreen) { RenderFriendsPage(); return; }
         var games = home ? GetVisibleGames("Inicio") : _screen == "Biblioteca"
-            ? _games.OrderByDescending(game => game.PlaytimeSeconds)
-                .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToList()
+            ? GetConsoleLibraryGames()
             : _games;
         if (home)
         {
@@ -141,7 +140,11 @@ public sealed partial class ControllerWindow
             var title = Text(_screen, 36);
             Grid.SetRow(title, 0);
             libraryLayout.Children.Add(title);
-            if (_filter.Id != "current")
+            libraryLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var presetStrip = RenderConsolePresetChipBar();
+            Grid.SetRow(presetStrip, libraryLayout.RowDefinitions.Count - 1);
+            libraryLayout.Children.Add(presetStrip);
+            if (_filter.Id != "current" && _activeConsolePreset is null)
             {
                 libraryLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 var filterTitle = Text(_filter.Name, 20);

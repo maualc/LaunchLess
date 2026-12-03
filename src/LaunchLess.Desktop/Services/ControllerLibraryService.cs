@@ -97,13 +97,8 @@ public sealed class ControllerLibraryService(LibraryStore store)
     }
     public async Task<List<ControllerFilter>> PresetsAsync()
     {
-        try
-        {
-            var presets = (JsonSerializer.Deserialize<List<ControllerFilter>>(await store.GetPreferenceAsync("library.controllerPresets") ?? "[]") ?? [])
-                .Where(p => p.Version == 1 && p.Id.Length <= 64 && p.Name.Length is > 0 and <= 80).Take(100).ToList();
-            return presets;
-        }
-        catch (JsonException) { throw new InvalidOperationException("Los filtros guardados no se pueden leer. Restáuralos desde una copia de seguridad."); }
+        var presets = await LibraryFilterPresetStore.LoadCustomAsync(store);
+        return presets.Select(p => p.ToV1()).ToList();
     }
     public Task SavePresetsAsync(List<ControllerFilter> presets) => store.SetPreferenceAsync("library.controllerPresets", JsonSerializer.Serialize(presets.Take(100)));
 }

@@ -987,6 +987,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 return;
             }
+            await ReloadQuickFilterPresetsAsync(cancellationToken);
 
             if (!deferSecondary && HasNewsFeeds) _ = RefreshNewsAsync();
 
@@ -1089,8 +1090,20 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 .Where(game => game.LastPlayedAtUtc is not null)
                 .OrderByDescending(game => game.LastPlayedAtUtc)
                 .Take(5));
-            if (_controllerPreset is not null)
-                _controllerPresetGames = await new ControllerLibraryService(_store).LoadAsync(await _store.GetPreferenceAsync("controller.partial") != "false", _controllerPreset);
+            if (_activeQuickPreset is not null)
+            {
+                _controllerPresetGames = LibraryFilterEngine.EvaluateAll(
+                    snapshot.Games,
+                    [],
+                    activePreset: _activeQuickPreset,
+                    collectionMembershipsById: snapshot.Groups.ToDictionary(g => g.Id, g => g.GameIds is HashSet<long> hs ? hs : new HashSet<long>(g.GameIds)),
+                    controllerPreferences: _cachedControllerPreferences,
+                    includePartialControllerSupport: _cachedIncludePartialController,
+                    isConsole: false,
+                    consoleCompatibleOnly: false).FilteredGames;
+            }
+            else if (_controllerPreset is not null)
+                _controllerPresetGames = await new ControllerLibraryService(_store).LoadAsync(await _store.GetPreferenceAsync("controller.partial") != "false", _controllerPreset, compatibleOnly: false);
             _collectionMemberships = snapshot.Memberships;
             _sidebarCollections = snapshot.Groups;
             LoadCollapsedGroups(snapshot.Collapsed);
@@ -1195,6 +1208,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         finally { _applyingLibrary = false; }
         LibrarySelection.PruneToVisible(filtered);
+        RefreshQuickFilterChips();
         if (filtered.Length == 0) IsLibraryHome = true;
         OnPropertyChanged(nameof(HasGames));
         OnPropertyChanged(nameof(HasSelection));

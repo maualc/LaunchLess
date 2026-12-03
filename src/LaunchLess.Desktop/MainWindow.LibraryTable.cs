@@ -660,6 +660,42 @@ public partial class MainWindow
         menu.IsOpen = true;
     }
 
+    private async void QuickFilterChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: QuickFilterChipItem chip }) return;
+        try
+        {
+            await _viewModel.ApplyQuickFilterPresetAsync(chip.IsAll ? null : chip.Preset, _exitCancellation.Token);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception ex) { _viewModel.SetStatusMessage(LocalizationService.Translate(ex.Message)); }
+    }
+
+    private async void QuickFilterSaveCurrent_Click(object sender, RoutedEventArgs e)
+    {
+        var defaultName = !string.IsNullOrWhiteSpace(_viewModel.SearchText)
+            ? _viewModel.SearchText.Trim()
+            : _viewModel.SelectedFilterLabel;
+        var name = DialogService.PromptText(
+            this,
+            LocalizationService.TranslateKey("QuickFilterSavePromptMessage"),
+            LocalizationService.TranslateKey("QuickFilterSavePromptTitle"),
+            defaultName,
+            maxLength: 80);
+        if (string.IsNullOrWhiteSpace(name)) return;
+        try
+        {
+            await _viewModel.SaveCurrentViewAsQuickPresetAsync(name, pin: true, _exitCancellation.Token);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception ex) { _viewModel.SetStatusMessage(LocalizationService.Translate(ex.Message)); }
+    }
+
+    private void QuickFilterManage_Click(object sender, RoutedEventArgs e)
+    {
+        new SavedFiltersWindow(_store, _viewModel) { Owner = this }.ShowDialog();
+    }
+
     private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
     {
         while (current is not null)

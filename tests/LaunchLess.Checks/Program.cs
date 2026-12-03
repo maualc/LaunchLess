@@ -146,6 +146,7 @@ internal static partial class Program
         if (args.Contains("--launch-return")) return RunLaunchReturnChecks();
         if (args.Contains("--library-import")) return RunIsolatedCheckGroup("library import", RunLibraryImportChecksAsync);
         if (args.Contains("--bulk-edit-table")) return RunIsolatedCheckGroup("bulk edit & table", RunBulkEditTableChecksAsync);
+        if (args.Contains("--saved-filters")) return RunIsolatedCheckGroup("saved filters", RunSavedFiltersChecksAsync);
         if (args.Contains("--local-profiles")) return RunIsolatedCheckGroup("local profiles", RunLocalProfileChecksAsync);
         if (args.Contains("--profile-separation")) return RunIsolatedCheckGroup("profile separation", RunProfileSeparationChecksAsync);
         if (args.Contains("--surprise-wheel"))
@@ -364,6 +365,7 @@ internal static partial class Program
         await RunGroup("launch return", RunLaunchReturnCoreChecksAsync);
         await RunGroup("library import", RunLibraryImportChecksAsync);
         await RunGroup("bulk edit & table", RunBulkEditTableChecksAsync);
+        await RunGroup("saved filters", RunSavedFiltersChecksAsync);
         Console.WriteLine($"Resumen: {totalGroups - failures.Count}/{totalGroups} grupos correctos; {_checks} comprobaciones completadas.");
         if (failures.Count > 0)
             throw new InvalidOperationException("Grupos con error: " + string.Join(", ", failures) + ". Consulta el diagnóstico de cada grupo.");

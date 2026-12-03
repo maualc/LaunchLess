@@ -6167,4 +6167,32 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="BulkOpUnsetHidden" xml:space="preserve"><value>Mostrar juegos</value></data>
   <data name="BulkPreviewNoChanges" xml:space="preserve"><value>Elige al menos un campo para actualizar en {0} juegos.</value></data>
   <data name="BulkPreviewSummary" xml:space="preserve"><value>Se actualizarán {0} juegos: {1}</value></data>
+  <data name="QuickFilterInstalled" xml:space="preserve"><value>Instalados</value></data>
+  <data name="QuickFilterPlanToPlay" xml:space="preserve"><value>Por jugar</value></data>
+  <data name="QuickFilterInstalledControllerBacklog" xml:space="preserve"><value>Instalado · Con mando · Por jugar</value></data>
+  <data name="QuickFilterShortHltb" xml:space="preserve"><value>Partida corta (≤ 5 h)</value></data>
+  <data name="QuickFilterFavorites" xml:space="preserve"><value>Favoritos</value></data>
+  <data name="QuickFilterSaveViewButton" xml:space="preserve"><value>+ Guardar vista</value></data>
+  <data name="QuickFilterManageButton" xml:space="preserve"><value>Gestionar</value></data>
+  <data name="QuickFilterSavePromptTitle" xml:space="preserve"><value>Guardar vista actual</value></data>
+  <data name="QuickFilterSavePromptMessage" xml:space="preserve"><value>Nombre para este filtro rápido fijado:</value></data>
+  <data name="SavedFilterMatchCount" xml:space="preserve"><value>Coincide con {0} juegos</value></data>
+  <data name="SavedFilterPinnedBadge" xml:space="preserve"><value>Fijado</value></data>
+  <data name="SavedFilterMoveUp" xml:space="preserve"><value>Subir</value></data>
+  <data name="SavedFilterMoveDown" xml:space="preserve"><value>Bajar</value></data>
+  <data name="SavedFilterCompletionLabel" xml:space="preserve"><value>Estado completado</value></data>
+  <data name="SavedFilterAnyValue" xml:space="preserve"><value>Cualquiera</value></data>
+  <data name="SavedFilterTagsLabel" xml:space="preserve"><value>Etiquetas (separadas por coma)</value></data>
+  <data name="SavedFilterTagsMatchAll" xml:space="preserve"><value>Exigir todas las etiquetas indicadas</value></data>
+  <data name="SavedFilterControllerModeLabel" xml:space="preserve"><value>Soporte de mando</value></data>
+  <data name="SavedFilterControllerAny" xml:space="preserve"><value>Cualquiera (no filtrar por mando)</value></data>
+  <data name="SavedFilterControllerCompatible" xml:space="preserve"><value>Compatible con mando (completo o parcial)</value></data>
+  <data name="SavedFilterControllerVerified" xml:space="preserve"><value>Solo soporte completo de mando</value></data>
+  <data name="SavedFilterPlaytimeModeLabel" xml:space="preserve"><value>Tiempo jugado</value></data>
+  <data name="SavedFilterPlaytimeNever" xml:space="preserve"><value>Nunca jugados</value></data>
+  <data name="SavedFilterPlaytimePlayed" xml:space="preserve"><value>Jugados al menos una vez</value></data>
+  <data name="SavedFilterMaxHltbLabel" xml:space="preserve"><value>Duración máxima HLTB (horas, opcional)</value></data>
+  <data name="SavedFilterPinToBar" xml:space="preserve"><value>Fijar en la barra rápida (Escritorio y Console)</value></data>
+  <data name="SavedFilterLivePreview" xml:space="preserve"><value>Vista previa: {0} juegos coincidentes en tu biblioteca</value></data>
+  <data name="ConsoleOpenSavedFiltersButton" xml:space="preserve"><value>Filtros guardados y reglas…</value></data>
 </root>
