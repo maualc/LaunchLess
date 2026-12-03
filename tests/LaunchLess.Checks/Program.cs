@@ -153,6 +153,7 @@ internal static partial class Program
         if (args.Contains("--download-dlc")) return RunIsolatedCheckGroup("download DLC & space", RunDownloadDlcChecksAsync);
         if (args.Contains("--launch-tools")) return RunIsolatedCheckGroup("launch companion tools", RunLaunchToolsChecksAsync);
         if (args.Contains("--cloud-saves")) return RunIsolatedCheckGroup("cloud & folder saves", RunCloudSaveChecksAsync);
+        if (args.Contains("--emulation-guided")) return RunIsolatedCheckGroup("emulation guided & incremental", RunEmulationGuidedChecksAsync);
         if (args.Contains("--local-profiles")) return RunIsolatedCheckGroup("local profiles", RunLocalProfileChecksAsync);
         if (args.Contains("--profile-separation")) return RunIsolatedCheckGroup("profile separation", RunProfileSeparationChecksAsync);
         if (args.Contains("--surprise-wheel"))
@@ -373,15 +374,16 @@ internal static partial class Program
         await RunGroup("bulk edit & table", RunBulkEditTableChecksAsync);
         await RunGroup("saved filters", RunSavedFiltersChecksAsync);
         await RunGroup("HLTB & surprise wheel", RunHltbSurpriseChecksAsync);
-        await RunGroup("plugin recovery", RunPluginRecoveryChecksAsync);
-        await RunGroup("download DLC & space", RunDownloadDlcChecksAsync);
-        await RunGroup("launch companion tools", RunLaunchToolsChecksAsync);
-        await RunGroup("cloud & folder saves", RunCloudSaveChecksAsync);
         await RunGroup("idle screen launch", () =>
         {
             if (RunIdleScreenLaunchChecks() != 0) throw new InvalidOperationException("Fallaron las comprobaciones de idle screen launch.");
             return Task.CompletedTask;
         });
+        await RunGroup("plugin recovery", RunPluginRecoveryChecksAsync);
+        await RunGroup("download DLC & space", RunDownloadDlcChecksAsync);
+        await RunGroup("launch companion tools", RunLaunchToolsChecksAsync);
+        await RunGroup("cloud & folder saves", RunCloudSaveChecksAsync);
+        await RunGroup("emulation guided & incremental", RunEmulationGuidedChecksAsync);
         Console.WriteLine($"Resumen: {totalGroups - failures.Count}/{totalGroups} grupos correctos; {_checks} comprobaciones completadas.");
         if (failures.Count > 0)
             throw new InvalidOperationException("Grupos con error: " + string.Join(", ", failures) + ". Consulta el diagnóstico de cada grupo.");

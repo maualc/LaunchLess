@@ -53,20 +53,44 @@ public sealed partial class RomScannerService(
             }
         }
 
-        var existingMeta = (await store.GetAllRomCopyMetadataAsync(ct))
-            .ToDictionary(item => item.RomPathNormalized, StringComparer.OrdinalIgnoreCase);
+        var allExistingMeta = await store.GetAllRomCopyMetadataAsync(ct);
+        var existingMeta = new Dictionary<string, RomCopyMetadata>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in allExistingMeta)
+        {
+            if (!string.IsNullOrWhiteSpace(item.RomPathNormalized))
+                existingMeta[item.RomPathNormalized] = item;
+        }
+        var existingByHash = allExistingMeta
+            .Where(item => item.RaConsoleId == consoleId && !string.IsNullOrWhiteSpace(item.RomHash))
+            .GroupBy(item => item.RomHash!.ToLowerInvariant(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
         var retiredPaths = await store.GetRetiredEmulatorRomPathsAsync(ct);
 
         var romFiles = new List<string>();
+        var skippedFiles = new List<RomSkippedFile>();
         var skippedTrackFiles = 0;
         foreach (var file in allFiles)
         {
             var ext = Path.GetExtension(file);
-            if (!allowedExtensions.Contains(ext)) continue;
+            if (!allowedExtensions.Contains(ext))
+            {
+                skippedFiles.Add(new RomSkippedFile(file, "UnsupportedExtension",
+                    LocalizationService.FormatKey("EmulationSkippedUnsupportedExt", string.IsNullOrEmpty(ext) ? "(none)" : ext, platformName)));
+                continue;
+            }
             var normalized = LibraryStore.NormalizeRomPath(file);
             if (suppressedPaths.Contains(normalized))
             {
                 skippedTrackFiles++;
+                skippedFiles.Add(new RomSkippedFile(file, "SuppressedByDescriptor",
+                    LocalizationService.TranslateKey("EmulationSkippedSuppressedTrack")));
+                continue;
+            }
+            var info = new FileInfo(file);
+            if (info.Exists && info.Length == 0)
+            {
+                skippedFiles.Add(new RomSkippedFile(file, "EmptyFile",
+                    LocalizationService.TranslateKey("EmulationSkippedEmptyFile")));
                 continue;
             }
             romFiles.Add(file);
@@ -74,6 +98,7 @@ public sealed partial class RomScannerService(
 
         var candidates = new List<RomScanCandidate>(romFiles.Count);
         var seenInFolder = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenHashesInScan = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         for (var i = 0; i < romFiles.Count; i++)
         {
@@ -91,12 +116,18 @@ public sealed partial class RomScannerService(
 
             progress?.Report($"Analizando {i + 1}/{romFiles.Count}: {cleanTitle}");
 
-            RomHashResult hashResult;
-            if (hasExisting
+            var isUnchangedMeta = hasExisting
                 && cachedMeta is not null
+                && cachedMeta.ScanFolderId == folder.Id
+                && string.Equals(cachedMeta.SystemKey, folder.SystemKey, StringComparison.OrdinalIgnoreCase)
                 && cachedMeta.RaConsoleId == consoleId
                 && cachedMeta.FileSizeBytes == fileSize
                 && cachedMeta.FileModifiedUtc == fileModified
+                && (emulator is null || cachedMeta.EmulatorProfileId == emulator.Id || emulator.Id <= 0);
+
+            RomHashResult hashResult;
+            if (isUnchangedMeta
+                && cachedMeta is not null
                 && cachedMeta.RomHashState == RomHashStates.Hashed
                 && !string.IsNullOrWhiteSpace(cachedMeta.RomHash))
             {
@@ -133,6 +164,43 @@ public sealed partial class RomScannerService(
                 }
             }
 
+            RomScanChangeKind changeKind;
+            if (isRetired)
+            {
+                changeKind = RomScanChangeKind.Retired;
+            }
+            else if (hasExisting)
+            {
+                var raUnchanged = cachedMeta?.RaMatchState == RomRaMatchStates.UserConfirmed
+                    || (string.Equals(cachedMeta?.RaGameId, raGameId, StringComparison.Ordinal)
+                        && string.Equals(cachedMeta?.RaMatchState, raMatchState, StringComparison.Ordinal));
+                changeKind = isUnchangedMeta && raUnchanged
+                    ? RomScanChangeKind.Unchanged
+                    : RomScanChangeKind.Updated;
+            }
+            else if (!string.IsNullOrWhiteSpace(hashResult.Hash))
+            {
+                var normalizedHash = hashResult.Hash.ToLowerInvariant();
+                if (!seenHashesInScan.Add(normalizedHash))
+                {
+                    changeKind = RomScanChangeKind.Duplicate;
+                }
+                else if (existingByHash.TryGetValue(normalizedHash, out var matchedExisting))
+                {
+                    changeKind = matchedExisting.Any(m => !File.Exists(m.RomPathNormalized))
+                        ? RomScanChangeKind.Moved
+                        : RomScanChangeKind.Duplicate;
+                }
+                else
+                {
+                    changeKind = RomScanChangeKind.New;
+                }
+            }
+            else
+            {
+                changeKind = RomScanChangeKind.New;
+            }
+
             candidates.Add(new RomScanCandidate(
                 romPath,
                 normalized,
@@ -156,14 +224,35 @@ public sealed partial class RomScannerService(
                 raAchievements,
                 IsAlreadyInLibrary: hasExisting,
                 IsRetired: isRetired,
-                Diagnostic: hashResult.Diagnostic));
+                Diagnostic: hashResult.Diagnostic,
+                ChangeKind: changeKind));
         }
 
         var missingExisting = folder.Id > 0
             ? existingMeta.Values.Count(meta => meta.ScanFolderId == folder.Id && !seenInFolder.Contains(meta.RomPathNormalized))
             : 0;
 
-        return new RomScanPreview(folder, emulator, candidates, skippedTrackFiles, missingExisting, raSync.UsedCache, raSync.Notice);
+        return new RomScanPreview(folder, emulator, candidates, skippedTrackFiles, missingExisting, raSync.UsedCache, raSync.Notice, skippedFiles);
+    }
+
+    public async Task<RomImportReport> ScanAndImportFolderAsync(
+        RomScanFolder folder,
+        EmulatorProfile? emulator = null,
+        bool refreshRaIndex = false,
+        IProgress<string>? progress = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        if (!Directory.Exists(folder.FolderPath))
+            throw new DirectoryNotFoundException($"No existe la carpeta de ROMs: {folder.FolderPath}");
+        if (emulator is null)
+        {
+            var emulators = await store.GetEmulatorProfilesAsync(ct);
+            emulator = EmulatorDetectorService.FindBestEmulatorForSystem(emulators, folder.SystemKey, folder.EmulatorProfileId)
+                ?? throw new InvalidOperationException("No hay un emulador configurado para este sistema.");
+        }
+        var preview = await ScanFolderAsync(folder, emulator, refreshRaIndex, progress, ct);
+        return await store.ImportScannedRomsAsync(folder, emulator, preview.Candidates, markMissingInFolder: true, ct);
     }
 
     public async Task<RomImportReport> ScanAndImportAllEnabledFoldersAsync(
@@ -173,7 +262,7 @@ public sealed partial class RomScannerService(
     {
         var folders = (await store.GetRomScanFoldersAsync(ct)).Where(item => item.IsEnabled).ToArray();
         var emulators = await store.GetEmulatorProfilesAsync(ct);
-        var added = 0; var updated = 0; var relocated = 0; var missing = 0; var retired = 0; var raLinked = 0; var total = 0;
+        var added = 0; var updated = 0; var relocated = 0; var missing = 0; var retired = 0; var raLinked = 0; var total = 0; var unchanged = 0;
 
         foreach (var folder in folders)
         {
@@ -191,9 +280,10 @@ public sealed partial class RomScannerService(
             retired += report.SkippedRetired;
             raLinked += report.RaLinked;
             total += report.TotalProcessed;
+            unchanged += report.Unchanged;
         }
 
-        return new RomImportReport(added, updated, relocated, missing, retired, raLinked, total);
+        return new RomImportReport(added, updated, relocated, missing, retired, raLinked, total, unchanged);
     }
 
     private static List<string> EnumerateFilesSafely(string rootFolder, bool includeSubfolders, CancellationToken ct)

@@ -430,6 +430,7 @@ public sealed partial class LibraryStore
         var now = UtcNow();
         var added = 0;
         var updated = 0;
+        var unchanged = 0;
         var relocated = 0;
         var markedMissing = 0;
         var skippedRetired = 0;
@@ -455,8 +456,8 @@ public sealed partial class LibraryStore
             }
         }
 
-        // Load existing non-retired emulator copies for path & hash relocation matching
-        var existingByPath = new Dictionary<string, (long CopyId, long GameId, string ExternalId, string? ExistingRaMatch, string? ExistingRaGameId)>(StringComparer.OrdinalIgnoreCase);
+        // Load existing non-retired emulator copies for path & hash relocation matching (plus unchanged incremental detection)
+        var existingByPath = new Dictionary<string, (long CopyId, long GameId, string ExternalId, long? ScanFolderId, long? EmulatorProfileId, string SystemKey, int ConsoleId, string? ExistingRaMatch, string? ExistingRaGameId, string InstallState, string LaunchTarget, string Arguments, string WorkingDirectory, long FileSizeBytes, DateTimeOffset? FileModifiedUtc, string? RomHash)>(StringComparer.OrdinalIgnoreCase);
         var existingByHash = new Dictionary<(int ConsoleId, string Hash), List<(long CopyId, long GameId, string ExternalId, string? ExistingRaMatch, string? ExistingRaGameId)>>();
         var folderCopyIds = new Dictionary<long, string>();
 
@@ -464,7 +465,10 @@ public sealed partial class LibraryStore
         {
             readExisting.Transaction = transaction;
             readExisting.CommandText = """
-                SELECT c.Id, c.GameId, c.ExternalId, m.ScanFolderId, m.RaConsoleId, m.RomHash, m.RaMatchState, m.RaGameId
+                SELECT c.Id, c.GameId, c.ExternalId, m.ScanFolderId, m.EmulatorProfileId, COALESCE(m.SystemKey, ''),
+                       m.RaConsoleId, m.RomHash, m.RaMatchState, m.RaGameId,
+                       c.InstallState, c.LaunchTarget, c.Arguments, COALESCE(c.WorkingDirectory, ''),
+                       COALESCE(m.FileSizeBytes, -1), m.FileModifiedUtc
                 FROM GameCopies c
                 LEFT JOIN RomCopyMetadata m ON m.GameCopyId=c.Id
                 WHERE c.Store='Emulador' AND c.IsRetired=0;
@@ -477,13 +481,20 @@ public sealed partial class LibraryStore
                 var extId = reader.GetString(2);
                 var normPath = NormalizeRomPath(extId);
                 var scanFolderId = reader.IsDBNull(3) ? (long?)null : reader.GetInt64(3);
-                var consoleId = reader.IsDBNull(4) ? 0 : reader.GetInt32(4);
-                var hash = reader.IsDBNull(5) ? null : reader.GetString(5);
-                var raMatch = reader.IsDBNull(6) ? null : reader.GetString(6);
-                var raGameId = reader.IsDBNull(7) ? null : reader.GetString(7);
-                var entry = (copyId, gameId, extId, raMatch, raGameId);
+                var emulatorProfileId = reader.IsDBNull(4) ? (long?)null : reader.GetInt64(4);
+                var systemKey = reader.GetString(5);
+                var consoleId = reader.IsDBNull(6) ? 0 : reader.GetInt32(6);
+                var hash = reader.IsDBNull(7) ? null : reader.GetString(7);
+                var raMatch = reader.IsDBNull(8) ? null : reader.GetString(8);
+                var raGameId = reader.IsDBNull(9) ? null : reader.GetString(9);
+                var installState = reader.GetString(10);
+                var launchTarget = reader.GetString(11);
+                var launchArgs = reader.GetString(12);
+                var workingDir = reader.GetString(13);
+                var fileSize = reader.GetInt64(14);
+                var fileModified = reader.IsDBNull(15) ? null : ParseDate(reader.GetString(15));
 
-                existingByPath[normPath] = entry;
+                existingByPath[normPath] = (copyId, gameId, extId, scanFolderId, emulatorProfileId, systemKey, consoleId, raMatch, raGameId, installState, launchTarget, launchArgs, workingDir, fileSize, fileModified, hash);
                 if (scanFolderId == folder.Id) folderCopyIds[copyId] = normPath;
                 if (consoleId > 0 && !string.IsNullOrWhiteSpace(hash))
                 {
@@ -493,7 +504,7 @@ public sealed partial class LibraryStore
                         list = [];
                         existingByHash[key] = list;
                     }
-                    list.Add(entry);
+                    list.Add((copyId, gameId, extId, raMatch, raGameId));
                 }
             }
         }
@@ -524,6 +535,31 @@ public sealed partial class LibraryStore
                 existingRaMatch = exact.ExistingRaMatch;
                 existingRaGameId = exact.ExistingRaGameId;
                 seenCopyIds.Add(copyId);
+
+                var preserveUser = string.Equals(existingRaMatch, RomRaMatchStates.UserConfirmed, StringComparison.Ordinal);
+                var raUnchanged = preserveUser
+                    || (string.Equals(existingRaGameId, candidate.RaGameId, StringComparison.Ordinal)
+                        && string.Equals(existingRaMatch, candidate.RaMatchState, StringComparison.Ordinal));
+                var expectedFolderId = folder.Id > 0 ? folder.Id : (long?)null;
+                var expectedEmulatorId = emulator.Id > 0 ? emulator.Id : (long?)null;
+                var isCompletelyUnchanged = string.Equals(exact.InstallState, "Installed", StringComparison.Ordinal)
+                    && exact.ScanFolderId == expectedFolderId
+                    && exact.EmulatorProfileId == expectedEmulatorId
+                    && string.Equals(exact.SystemKey, candidate.SystemKey, StringComparison.OrdinalIgnoreCase)
+                    && exact.ConsoleId == candidate.RaConsoleId
+                    && string.Equals(exact.LaunchTarget, emulator.ExecutablePath, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(exact.Arguments, emulator.ArgumentsTemplate, StringComparison.Ordinal)
+                    && string.Equals(exact.WorkingDirectory, execDir, StringComparison.OrdinalIgnoreCase)
+                    && exact.FileSizeBytes == candidate.FileSizeBytes
+                    && exact.FileModifiedUtc == candidate.FileModifiedUtc
+                    && string.Equals(exact.RomHash, candidate.RomHash, StringComparison.OrdinalIgnoreCase)
+                    && raUnchanged;
+
+                if (isCompletelyUnchanged)
+                {
+                    unchanged++;
+                    continue;
+                }
 
                 await UpdateEmulatorCopyAfterScanAsync(connection, transaction, copyId, emulator, execDir, candidate, now, ct);
                 updated++;
@@ -664,7 +700,7 @@ public sealed partial class LibraryStore
 
         await transaction.CommitAsync(ct);
         MarkLibraryChanged();
-        return new RomImportReport(added, updated, relocated, markedMissing, skippedRetired, raLinked, candidates.Count);
+        return new RomImportReport(added, updated, relocated, markedMissing, skippedRetired, raLinked, candidates.Count, unchanged);
     }
 
     public async Task BindRomToRetroAchievementsAsync(

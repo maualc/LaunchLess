@@ -16,6 +16,7 @@ public partial class MainWindow
 {
     private DesktopEmulationView _desktopEmulationView = null!;
     private TabItem? _desktopEmulationTab;
+    private RomFolderWatchService? _romFolderWatcher;
     private int _emulationRefreshGeneration;
     private bool _romScanInProgress;
 
@@ -26,6 +27,16 @@ public partial class MainWindow
         _desktopEmulationTab = new TabItem();
         MainPages.Items.Add(_desktopEmulationTab);
         _viewModel.PropertyChanged += DesktopEmulationLibraryChanged;
+        _romFolderWatcher = new RomFolderWatchService(() => _viewModel.GameLauncher.HasActiveGameSession);
+        _romFolderWatcher.DirtyFoldersChanged += () =>
+        {
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_exitCancellation.IsCancellationRequested && _desktopEmulationTab?.IsSelected == true && !_romScanInProgress)
+                    _ = RefreshDesktopEmulationOverviewAsync();
+            }));
+        };
+        Closed += (_, _) => _romFolderWatcher?.Dispose();
     }
 
     private void DesktopEmulationLibraryChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -54,7 +65,8 @@ public partial class MainWindow
                 return (profiles, folders, metadata);
             }, ct);
             if (ct.IsCancellationRequested || generation != _emulationRefreshGeneration) return;
-            _desktopEmulationView.UpdateOverview(_viewModel.AllLibraryGames, snapshot.profiles, snapshot.folders, snapshot.metadata);
+            _romFolderWatcher?.UpdateWatchedFolders(snapshot.folders);
+            _desktopEmulationView.UpdateOverview(_viewModel.AllLibraryGames, snapshot.profiles, snapshot.folders, snapshot.metadata, _romFolderWatcher?.DirtyFolderIds);
             await RefreshDesktopEmulationPluginCatalogsAsync(generation, ct);
             if (!_romScanInProgress) _desktopEmulationView.SetStatus(null);
         }, "EmulationOverview", message =>
@@ -80,6 +92,33 @@ public partial class MainWindow
         _desktopEmulationView.UpdatePluginCatalogs(emulators, roms);
     }
 
+    internal Task OpenDesktopEmulationWizardAsync() =>
+        AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            if (_romScanInProgress) return;
+            var wizard = new EmulationSetupWizardWindow(this, _store, _viewModel.EmulatorDetector, _viewModel.RomScanner);
+            if (wizard.ShowDialog() == true)
+            {
+                foreach (var scannedId in wizard.ScannedFolderIds)
+                    _romFolderWatcher?.ClearDirty(scannedId);
+                if (wizard.LibraryChanged)
+                {
+                    await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
+                    await _viewModel.ReloadSelectedAchievementCacheAsync();
+                }
+                await RefreshDesktopEmulationOverviewAsync();
+                if (wizard.FinalReport is { } rep)
+                {
+                    SetDesktopEmulationStatus(LocalizationService.FormatKey("EmulationWizardFinishedSummary",
+                        rep.Added, rep.Updated, rep.Relocated, rep.Unchanged));
+                }
+            }
+            else
+            {
+                await RefreshDesktopEmulationOverviewAsync();
+            }
+        }, "EmulationWizard", SetDesktopEmulationStatus, _exitCancellation.Token);
+
     internal Task OpenDesktopEmulationManagerAsync(bool showEmulators = false, long? profileId = null, long? folderId = null) =>
         AppDiagnosticsLog.RunSafelyAsync(async () =>
         {
@@ -97,6 +136,8 @@ public partial class MainWindow
         dialog.ShowDialog();
         if (dialog.LibraryChanged)
         {
+            if (folderId is { } scannedFolderId) _romFolderWatcher?.ClearDirty(scannedFolderId);
+            else _romFolderWatcher?.ClearAllDirty();
             await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
             await _viewModel.ReloadSelectedAchievementCacheAsync();
         }
@@ -132,13 +173,16 @@ public partial class MainWindow
                 var progress = new Progress<string>(SetDesktopEmulationStatus);
                 var report = await Task.Run(() => _viewModel.RomScanner.ScanAndImportAllEnabledFoldersAsync(
                     refreshRaIndex: false, progress, ct), ct);
+                _romFolderWatcher?.ClearAllDirty();
                 if (_viewModel.IsRetroAchievementsConnected && report.RaLinked > 0)
                     await _viewModel.SyncAchievementsInBackgroundAsync("RetroAchievements", full: false, ct);
                 await _viewModel.RefreshAsync(ct, preserveGallery: true);
                 await _viewModel.ReloadSelectedAchievementCacheAsync();
                 await RefreshDesktopEmulationOverviewAsync();
                 SetDesktopEmulationStatus(report.Added == 0 && report.Updated == 0 && report.Relocated == 0
-                    ? LocalizationService.TranslateKey("DesktopEmulationScanFoundNothing")
+                    ? (report.Unchanged > 0
+                        ? LocalizationService.FormatKey("EmulationIncrementalUpToDate", report.Unchanged)
+                        : LocalizationService.TranslateKey("DesktopEmulationScanFoundNothing"))
                     : LocalizationService.Format(
                         "Escaneo de ROMs completado: {0} añadidas · {1} actualizadas · {2} reubicadas · {3} enlazadas con RetroAchievements.",
                         report.Added, report.Updated, report.Relocated, report.RaLinked));
@@ -244,6 +288,7 @@ public partial class MainWindow
             var progress = new Progress<string>(SetDesktopEmulationStatus);
             var preview = await Task.Run(() => _viewModel.RomScanner.ScanFolderAsync(scanFolder, emulator, refreshRaIndex: false, progress, ct), ct);
             var report = await Task.Run(() => _store.ImportScannedRomsAsync(scanFolder, emulator, preview.Candidates, markMissingInFolder: true, ct), ct);
+            _romFolderWatcher?.ClearDirty(scanFolder.Id);
             if (_viewModel.IsRetroAchievementsConnected && report.RaLinked > 0)
                 await _viewModel.SyncAchievementsInBackgroundAsync("RetroAchievements", full: false, ct);
             await _viewModel.RefreshAsync(ct, preserveGallery: true);

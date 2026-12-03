@@ -6264,10 +6264,6 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="PluginsHostRecoveredInFlightBody" xml:space="preserve"><value>El proceso de plugins falló durante la ejecución de «{0}» y se reinició automáticamente.</value></data>
   <data name="PluginsHostSafeModeNotifTitle" xml:space="preserve"><value>Modo seguro de plugins activado</value></data>
   <data name="PluginsHostSafeModeNotifBody" xml:space="preserve"><value>El proceso de plugins falló repetidamente y se pausaron los plugins de código en Ajustes → Plugins.</value></data>
-  <data name="DesktopPluginEmulatorGuideHeader" xml:space="preserve"><value>Guía de configuración: {0}</value></data>
-  <data name="DesktopPluginEmulatorDocs" xml:space="preserve"><value>Guía / Docs</value></data>
-  <data name="DesktopPluginEmulatorCompatibility" xml:space="preserve"><value>Compatibilidad</value></data>
-  <data name="DesktopPluginRomSourceFilter" xml:space="preserve"><value>Fuente de ROMs</value></data>
   <data name="DownloadDlcSectionTitle" xml:space="preserve"><value>Contenido descargable (DLC)</value></data>
   <data name="DownloadDlcSelectAll" xml:space="preserve"><value>Seleccionar todos</value></data>
   <data name="DownloadDlcBaseOnly" xml:space="preserve"><value>Solo juego base</value></data>
@@ -6386,4 +6382,47 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="CloudSaveConflictKeepLocal" xml:space="preserve"><value>Conservar local y subir</value></data>
   <data name="CloudSaveConflictUseRemote" xml:space="preserve"><value>Usar nube / carpeta (copia local antes)</value></data>
   <data name="CloudSaveConflictSkip" xml:space="preserve"><value>Omitir por ahora</value></data>
+  <data name="EmulationWizardButton" xml:space="preserve"><value>Asistente guiado</value></data>
+  <data name="EmulationWizardTitle" xml:space="preserve"><value>Configuración guiada de emulación</value></data>
+  <data name="EmulationWizardBack" xml:space="preserve"><value>Atrás</value></data>
+  <data name="EmulationWizardNext" xml:space="preserve"><value>Siguiente</value></data>
+  <data name="EmulationWizardScanAndReview" xml:space="preserve"><value>Analizar y previsualizar</value></data>
+  <data name="EmulationWizardImportNow" xml:space="preserve"><value>Importar ROMs</value></data>
+  <data name="EmulationWizardLoading" xml:space="preserve"><value>Cargando emuladores y carpetas configuradas…</value></data>
+  <data name="EmulationWizardStep1Title" xml:space="preserve"><value>Paso 1 de 3 · Emuladores y verificación</value></data>
+  <data name="EmulationWizardStep1Subtitle" xml:space="preserve"><value>Detecta emuladores locales instalados o añade un ejecutable manualmente. LaunchLess valida ejecutables, cores de RetroArch y argumentos sin abrir ningún proceso.</value></data>
+  <data name="EmulationWizardStep2Title" xml:space="preserve"><value>Paso 2 de 3 · Carpetas de ROMs</value></data>
+  <data name="EmulationWizardStep2Subtitle" xml:space="preserve"><value>Selecciona las carpetas locales de tus ROMs por sistema. Tus archivos permanecen en su sitio y nunca se mueven ni duplican.</value></data>
+  <data name="EmulationWizardStep3Title" xml:space="preserve"><value>Paso 3 de 3 · Vista previa e importación</value></data>
+  <data name="EmulationWizardStep3Subtitle" xml:space="preserve"><value>Revisa archivos nuevos, movidos, duplicados, sin cambios y omitidos antes de actualizar la biblioteca. Se conservan las vinculaciones manuales de RetroAchievements.</value></data>
+  <data name="EmulationWizardAutoDetect" xml:space="preserve"><value>Detectar emuladores locales</value></data>
+  <data name="EmulationWizardAddEmulatorExe" xml:space="preserve"><value>Añadir ejecutable de emulador…</value></data>
+  <data name="EmulationWizardNoEmulatorsYet" xml:space="preserve"><value>Todavía no hay emuladores locales configurados. Usa la detección automática o selecciona un ejecutable.</value></data>
+  <data name="EmulationWizardDryRunLabel" xml:space="preserve"><value>Vista previa de lanzamiento: {0}</value></data>
+  <data name="EmulationWizardAddRomFolder" xml:space="preserve"><value>Añadir carpeta de ROMs…</value></data>
+  <data name="EmulationWizardPickFolderFor" xml:space="preserve"><value>Elegir carpeta de ROMs para {0}</value></data>
+  <data name="EmulationWizardNoFoldersYet" xml:space="preserve"><value>Aún no hay carpetas de ROMs configuradas. Elige una consola arriba y selecciona su carpeta local.</value></data>
+  <data name="EmulationWizardMissingEmulator" xml:space="preserve"><value>Sin emulador asignado</value></data>
+  <data name="EmulationWizardNothingToImport" xml:space="preserve"><value>No hay carpetas analizables con un emulador asignado.</value></data>
+  <data name="EmulationWizardPreviewCounts" xml:space="preserve"><value>Nuevas: {0} · Movidas: {1} · Duplicadas: {2} · Sin cambios: {3} · Omitidas: {4}</value></data>
+  <data name="EmulationWizardSkippedHeader" xml:space="preserve"><value>Archivos omitidos ({0}) — pulsa para ver los motivos</value></data>
+  <data name="EmulationWizardDetecting" xml:space="preserve"><value>Detectando emuladores instalados…</value></data>
+  <data name="EmulationWizardDetectedCount" xml:space="preserve"><value>Se detectaron {0} perfil(es) de emulador local.</value></data>
+  <data name="EmulationWizardImporting" xml:space="preserve"><value>Importando ROMs de forma incremental…</value></data>
+  <data name="EmulationWizardFinishedSummary" xml:space="preserve"><value>Importación guiada completada: {0} añadidas · {1} actualizadas · {2} reubicadas · {3} sin cambios.</value></data>
+  <data name="EmulationValidationReady" xml:space="preserve"><value>Verificado</value></data>
+  <data name="EmulationValidationNeedsFix" xml:space="preserve"><value>Requiere revisión</value></data>
+  <data name="EmulationValidationMissingExe" xml:space="preserve"><value>No se encuentra el ejecutable del emulador: {0}</value></data>
+  <data name="EmulationValidationMissingCore" xml:space="preserve"><value>No se encuentra el core de RetroArch: {0}</value></data>
+  <data name="EmulationValidationNoCore" xml:space="preserve"><value>RetroArch todavía no tiene un core asignado (-L core.dll).</value></data>
+  <data name="EmulationValidationMissingRomPlaceholder" xml:space="preserve"><value>Los argumentos no contienen {rom}; la ruta de la ROM se añadirá al final.</value></data>
+  <data name="EmulationSkippedUnsupportedExt" xml:space="preserve"><value>La extensión {0} no está habilitada para {1}.</value></data>
+  <data name="EmulationSkippedSuppressedTrack" xml:space="preserve"><value>Referenciado por un descriptor .cue/.gdi/.ccd/.m3u (evita pistas duplicadas).</value></data>
+  <data name="EmulationSkippedEmptyFile" xml:space="preserve"><value>Archivo vacío (0 bytes).</value></data>
+  <data name="EmulationFolderChangesDetected" xml:space="preserve"><value>Cambios detectados · Reescanea para actualizar</value></data>
+  <data name="EmulationIncrementalUpToDate" xml:space="preserve"><value>Las {0} ROM(s) ya están al día (sin escrituras redundantes).</value></data>
+  <data name="DesktopPluginEmulatorGuideHeader" xml:space="preserve"><value>Guía de configuración: {0}</value></data>
+  <data name="DesktopPluginEmulatorDocs" xml:space="preserve"><value>Guía / Docs</value></data>
+  <data name="DesktopPluginEmulatorCompatibility" xml:space="preserve"><value>Compatibilidad</value></data>
+  <data name="DesktopPluginRomSourceFilter" xml:space="preserve"><value>Fuente de ROMs</value></data>
 </root>

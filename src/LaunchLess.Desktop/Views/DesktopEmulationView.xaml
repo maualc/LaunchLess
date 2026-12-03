@@ -157,6 +157,8 @@
             <WrapPanel Margin="0,6,0,0">
               <Button x:Name="ScanButton" Content="{loc:Loc Key=EmulationScanRomsButton}" Click="Scan_Click"
                       Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" />
+              <Button x:Name="GuidedSetupButton" Content="{loc:Loc Key=EmulationWizardButton}" Click="GuidedSetup_Click"
+                      Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" />
               <Button x:Name="AddRomFileButton" Content="{loc:Loc Key=DesktopEmulationAddRomButton}" Click="AddRomFile_Click"
                       Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" />
               <Button x:Name="QuickAddEmulatorButton" Content="{loc:Loc Key=DesktopEmulationQuickAddEmulatorButton}" Click="QuickAddEmulator_Click"

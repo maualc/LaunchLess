@@ -27,7 +27,8 @@ public partial class DesktopEmulationView : UserControl
         IReadOnlyList<Game> games,
         IReadOnlyList<EmulatorProfile> profiles,
         IReadOnlyList<RomScanFolder> folders,
-        IReadOnlyList<RomCopyMetadata> romMetadata)
+        IReadOnlyList<RomCopyMetadata> romMetadata,
+        IReadOnlyCollection<long>? dirtyFolderIds = null)
     {
         var metadataByCopy = romMetadata.ToDictionary(rom => rom.GameCopyId);
         _games = games.Where(game => !game.IsHidden)
@@ -42,6 +43,7 @@ public partial class DesktopEmulationView : UserControl
             .OrderBy(tile => tile.Game.Title, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
 
+        var dirtySet = dirtyFolderIds is { Count: > 0 } ? dirtyFolderIds.ToHashSet() : new HashSet<long>();
         var profileNames = profiles.ToDictionary(profile => profile.Id, profile => profile.Name);
         var folderTiles = folders.Select(folder =>
         {
@@ -49,7 +51,8 @@ public partial class DesktopEmulationView : UserControl
                 : !Directory.Exists(folder.FolderPath) ? LocalizationService.TranslateKey("DesktopEmulationRomFolderMissing")
                 : folder.EmulatorProfileId is { } id && profileNames.TryGetValue(id, out var name)
                     ? name : LocalizationService.TranslateKey("DesktopEmulationAutomaticProfile");
-            return new FolderTile(folder, ResolveSystem(folder.SystemKey, folder.RaConsoleId), status);
+            var isDirty = dirtySet.Contains(folder.Id);
+            return new FolderTile(folder, ResolveSystem(folder.SystemKey, folder.RaConsoleId), status, isDirty);
         }).ToArray();
         FoldersList.ItemsSource = folderTiles;
         _pluginRomFolders = folders;
@@ -94,6 +97,7 @@ public partial class DesktopEmulationView : UserControl
     internal void SetScanning(bool scanning)
     {
         ScanButton.IsEnabled = !scanning;
+        GuidedSetupButton.IsEnabled = !scanning;
         AddRomFileButton.IsEnabled = !scanning;
         QuickAddEmulatorButton.IsEnabled = !scanning;
         EmptyAddRomButton.IsEnabled = !scanning;
@@ -146,6 +150,11 @@ public partial class DesktopEmulationView : UserControl
     private async void Scan_Click(object sender, RoutedEventArgs e)
     {
         if (HostWindow is { } window) await window.ScanDesktopRomFoldersAsync();
+    }
+
+    private async void GuidedSetup_Click(object sender, RoutedEventArgs e)
+    {
+        if (HostWindow is { } window) await window.OpenDesktopEmulationWizardAsync();
     }
 
     private void AddRomFile_Click(object sender, RoutedEventArgs e)
@@ -208,5 +217,9 @@ public partial class DesktopEmulationView : UserControl
     }
 
     private sealed record ProfileTile(EmulatorProfile Profile, SystemDisplay System, string Status);
-    private sealed record FolderTile(RomScanFolder Folder, SystemDisplay System, string Status);
+    private sealed record FolderTile(RomScanFolder Folder, SystemDisplay System, string Status, bool IsDirty = false)
+    {
+        public string DirtyBadgeText => IsDirty ? LocalizationService.TranslateKey("EmulationFolderChangesDetected") : "";
+        public Visibility DirtyBadgeVisibility => IsDirty ? Visibility.Visible : Visibility.Collapsed;
+    }
 }

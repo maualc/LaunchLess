@@ -99,6 +99,21 @@ public sealed record RomHashResult(
     string? ArchiveEntryName = null,
     string? Diagnostic = null);
 
+public enum RomScanChangeKind
+{
+    New = 0,
+    Moved = 1,
+    Duplicate = 2,
+    Updated = 3,
+    Unchanged = 4,
+    Retired = 5
+}
+
+public sealed record RomSkippedFile(
+    string FilePath,
+    string ReasonCode,
+    string ReasonText);
+
 public sealed record RomScanCandidate(
     string RomPath,
     string RomPathNormalized,
@@ -122,7 +137,8 @@ public sealed record RomScanCandidate(
     int RaAchievementCount,
     bool IsAlreadyInLibrary,
     bool IsRetired,
-    string? Diagnostic = null)
+    string? Diagnostic = null,
+    RomScanChangeKind ChangeKind = RomScanChangeKind.New)
 {
     public string DisplayTitle => !string.IsNullOrWhiteSpace(RaMatchedTitle) ? RaMatchedTitle : CleanTitle;
 }
@@ -134,13 +150,19 @@ public sealed record RomScanPreview(
     int SkippedTrackFiles,
     int MissingExistingCopies,
     bool UsedCachedRaIndex,
-    string? RaIndexNotice = null)
+    string? RaIndexNotice = null,
+    IReadOnlyList<RomSkippedFile>? SkippedFiles = null)
 {
+    public IReadOnlyList<RomSkippedFile> SkippedFileDetails => SkippedFiles ?? Array.Empty<RomSkippedFile>();
     public int ReadyCount => Candidates.Count(item => !item.IsRetired);
     public int RaMatchedCount => Candidates.Count(item => item.RaMatchState == RomRaMatchStates.AutoMatched);
     public int NoSetCount => Candidates.Count(item => item.RaMatchState == RomRaMatchStates.NoSet);
     public int UnmatchedCount => Candidates.Count(item => item.RaMatchState is RomRaMatchStates.Unmatched or RomRaMatchStates.Ambiguous);
-    public int NewCount => Candidates.Count(item => !item.IsAlreadyInLibrary && !item.IsRetired);
+    public int NewCount => Candidates.Count(item => !item.IsAlreadyInLibrary && !item.IsRetired && item.ChangeKind == RomScanChangeKind.New);
+    public int MovedCount => Candidates.Count(item => item.ChangeKind == RomScanChangeKind.Moved);
+    public int DuplicateCount => Candidates.Count(item => item.ChangeKind == RomScanChangeKind.Duplicate);
+    public int UpdatedCount => Candidates.Count(item => item.ChangeKind == RomScanChangeKind.Updated);
+    public int UnchangedCount => Candidates.Count(item => item.ChangeKind == RomScanChangeKind.Unchanged);
 }
 
 public sealed record RomImportReport(
@@ -150,4 +172,5 @@ public sealed record RomImportReport(
     int MarkedMissing,
     int SkippedRetired,
     int RaLinked,
-    int TotalProcessed);
+    int TotalProcessed,
+    int Unchanged = 0);
