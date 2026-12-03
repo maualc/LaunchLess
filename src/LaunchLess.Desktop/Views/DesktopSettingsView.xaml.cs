@@ -51,6 +51,8 @@ public partial class DesktopSettingsView : UserControl
     private void DiscordPresenceToggle_Changed(object sender, RoutedEventArgs e) => HostWindow?.DiscordPresenceToggle_Changed(sender, e);
     private void DesktopSidebarContentMode_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => HostWindow?.DesktopSidebarContentMode_SelectionChanged(sender, e);
     private void ExportBackup_Click(object sender, RoutedEventArgs e) => HostWindow?.ExportBackup_Click(sender, e);
+    private void ExportExchangeJson_Click(object sender, RoutedEventArgs e) => HostWindow?.ExportExchangeJson_Click(sender, e);
+    private void OpenExternalLibraryImport_Click(object sender, RoutedEventArgs e) => HostWindow?.OpenExternalLibraryImport_Click(sender, e);
     private void ExportDiagnostics_Click(object sender, RoutedEventArgs e) => HostWindow?.ExportDiagnostics_Click(sender, e);
     private void FriendsForget_Click(object sender, RoutedEventArgs e) => HostWindow?.FriendsForget_Click(sender, e);
     private void FriendsNotifications_Changed(object sender, RoutedEventArgs e) => HostWindow?.FriendsNotifications_Changed(sender, e);

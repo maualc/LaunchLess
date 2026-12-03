@@ -6,7 +6,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 39;
+    public const int CurrentVersion = 40;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1298,6 +1298,25 @@ public static class DatabaseMigrations
                     PRAGMA user_version=39;
                     """;
                 await provenance.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 40)
+            {
+                await using var importLinks = Command(connection, transaction);
+                importLinks.CommandText = """
+                    CREATE TABLE IF NOT EXISTS ExternalImportLinks (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        SourceKind TEXT NOT NULL,
+                        SourceRecordId TEXT NOT NULL,
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        GameCopyId INTEGER REFERENCES GameCopies(Id) ON DELETE SET NULL,
+                        ImportedAtUtc TEXT NOT NULL,
+                        LastUpdatedAtUtc TEXT NOT NULL,
+                        UNIQUE(SourceKind, SourceRecordId)
+                    );
+                    CREATE INDEX IF NOT EXISTS IX_ExternalImportLinks_Game ON ExternalImportLinks(GameId);
+                    PRAGMA user_version=40;
+                    """;
+                await importLinks.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

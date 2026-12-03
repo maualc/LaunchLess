@@ -6043,4 +6043,61 @@ Do you want to open the official {1} download page?</value></data>
   <data name="ConnectionHealthOfflinePreserved" xml:space="preserve"><value>Offline (your {0} games remain available)</value></data>
   <data name="ConnectionLastValidSync" xml:space="preserve"><value>Last valid sync: {0}</value></data>
   <data name="ConnectionLastValidSyncWithNote" xml:space="preserve"><value>Last valid sync: {0} · {1}</value></data>
+  <data name="ImportPlayniteUnmappedPluginsWarning" xml:space="preserve"><value>{0} game(s) from unmapped Playnite plugins will be preserved as local entries.</value></data>
+  <data name="ImportPlayniteSkippedFieldsWarning" xml:space="preserve"><value>{0} Playnite script or third-party plugin field(s) were skipped safely.</value></data>
+  <data name="ImportPlayniteMissingAuxFile" xml:space="preserve"><value>Auxiliary file not found: {0}</value></data>
+  <data name="ImportItemMatchedDetail" xml:space="preserve"><value>Matched existing game</value></data>
+  <data name="ImportItemUnmappedDetail" xml:space="preserve"><value>Unmapped plugin (kept locally)</value></data>
+  <data name="ImportItemMergeableDetail" xml:space="preserve"><value>Mergeable duplicate</value></data>
+  <data name="ImportItemBrokenPathDetail" xml:space="preserve"><value>Broken local path</value></data>
+  <data name="ImportItemNewDetail" xml:space="preserve"><value>New game</value></data>
+  <data name="ImportLibraryWindowTitle" xml:space="preserve"><value>Import or export library</value></data>
+  <data name="ImportLibraryWindowSubtitle" xml:space="preserve"><value>Passively import your Playnite library or exchange organization data in LaunchLess JSON format with automatic backup rollback.</value></data>
+  <data name="ImportStep1Heading" xml:space="preserve"><value>1. Choose a source</value></data>
+  <data name="ImportPlayniteSafetyNote" xml:space="preserve"><value>LaunchLess reads Playnite databases strictly read-only and never runs Playnite scripts, plugins, or binaries.</value></data>
+  <data name="ImportDetectPlayniteButton" xml:space="preserve"><value>Auto-detect Playnite folder</value></data>
+  <data name="ImportPlayniteNotDetected" xml:space="preserve"><value>No Playnite library folder was found in %AppData%\Playnite\library.</value></data>
+  <data name="ImportPickPlayniteFolderButton" xml:space="preserve"><value>Choose Playnite folder…</value></data>
+  <data name="ImportPickPlayniteZipButton" xml:space="preserve"><value>Choose Playnite backup (.zip)…</value></data>
+  <data name="ImportPickExchangeJsonButton" xml:space="preserve"><value>Import JSON exchange…</value></data>
+  <data name="ExportExchangeJsonButton" xml:space="preserve"><value>Export JSON exchange…</value></data>
+  <data name="ExportExchangeJsonSuccess" xml:space="preserve"><value>Exported {0} game(s) to LaunchLess JSON exchange format.</value></data>
+  <data name="ImportExternalLibraryButton" xml:space="preserve"><value>Import Playnite / JSON…</value></data>
+  <data name="ImportFilterAll" xml:space="preserve"><value>All</value></data>
+  <data name="ImportFilterNew" xml:space="preserve"><value>New</value></data>
+  <data name="ImportFilterMatched" xml:space="preserve"><value>Matched</value></data>
+  <data name="ImportFilterBroken" xml:space="preserve"><value>Broken paths</value></data>
+  <data name="ImportFilterUnmapped" xml:space="preserve"><value>Unmapped / skipped</value></data>
+  <data name="ImportColumnTitle" xml:space="preserve"><value>Title</value></data>
+  <data name="ImportColumnStore" xml:space="preserve"><value>Origin</value></data>
+  <data name="ImportColumnStatus" xml:space="preserve"><value>Action</value></data>
+  <data name="ImportColumnDetails" xml:space="preserve"><value>Details</value></data>
+  <data name="ImportFieldStatuses" xml:space="preserve"><value>Completion statuses</value></data>
+  <data name="ImportFieldTags" xml:space="preserve"><value>Tags</value></data>
+  <data name="ImportFieldCollections" xml:space="preserve"><value>Collections</value></data>
+  <data name="ImportFieldFavoritesHidden" xml:space="preserve"><value>Favorites / Hidden</value></data>
+  <data name="ImportFieldNotes" xml:space="preserve"><value>Notes</value></data>
+  <data name="ImportFieldCovers" xml:space="preserve"><value>Local covers</value></data>
+  <data name="ImportPlaytimePolicyLabel" xml:space="preserve"><value>Playtime policy (prevents double counting)</value></data>
+  <data name="ImportPlaytimeOrganizationOnly" xml:space="preserve"><value>Organization only (recommended if stores are connected)</value></data>
+  <data name="ImportPlaytimeLocalOrEmpty" xml:space="preserve"><value>Import playtime only for local/emulated or 0 h games</value></data>
+  <data name="ImportPlaytimeOverwriteLocal" xml:space="preserve"><value>Overwrite local playtime (never overwrites synced store hours)</value></data>
+  <data name="ImportCollisionPolicyLabel" xml:space="preserve"><value>Personal fields collision policy</value></data>
+  <data name="ImportCollisionFillEmpty" xml:space="preserve"><value>Fill empty fields only (default)</value></data>
+  <data name="ImportCollisionMergeKeepLocal" xml:space="preserve"><value>Merge tags/collections and keep LaunchLess values</value></data>
+  <data name="ImportCollisionPreferImported" xml:space="preserve"><value>Prefer imported values</value></data>
+  <data name="ImportBackButton" xml:space="preserve"><value>Back</value></data>
+  <data name="ImportConfirmButton" xml:space="preserve"><value>Create safety backup and import</value></data>
+  <data name="ImportStep3Heading" xml:space="preserve"><value>3. Import result</value></data>
+  <data name="ImportCancelButton" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ImportUndoButton" xml:space="preserve"><value>Undo import (restore previous backup)</value></data>
+  <data name="ImportCloseButton" xml:space="preserve"><value>Close</value></data>
+  <data name="ImportAnalyzingStatus" xml:space="preserve"><value>Analyzing source library…</value></data>
+  <data name="ImportPreviewKpiSummary" xml:space="preserve"><value>New: {0} · Matched: {1} · Mergeable duplicates: {2} · Broken paths: {3} · Skipped plugin fields: {4}</value></data>
+  <data name="ImportPreviewReadyNote" xml:space="preserve"><value>Detected format: {0}</value></data>
+  <data name="ImportCancelledStatus" xml:space="preserve"><value>Import cancelled.</value></data>
+  <data name="ImportCommittingStatus" xml:space="preserve"><value>Creating safety backup and applying import in one transaction…</value></data>
+  <data name="ImportCommitSummary" xml:space="preserve"><value>Import finished in {3} ms: {0} added · {1} updated · {2} playtime entries updated.</value></data>
+  <data name="ImportUndoingStatus" xml:space="preserve"><value>Restoring pre-import safety backup…</value></data>
+  <data name="ImportUndoSuccess" xml:space="preserve"><value>Import undone. Your library has been restored to its exact state before import.</value></data>
 </root>

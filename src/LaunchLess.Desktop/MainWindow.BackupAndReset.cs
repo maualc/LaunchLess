@@ -175,6 +175,36 @@ public partial class MainWindow
         catch (Exception error) { DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo exportar la copia"), AppDialogButtons.OK, AppDialogKind.Warning); }
     }
 
+    internal void OpenExternalLibraryImport_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new LibraryImportWindow(_store, async () =>
+        {
+            await _viewModel.RefreshAsync(_exitCancellation.Token);
+            ScheduleLibraryCoverPreload();
+        })
+        { Owner = this };
+        window.ShowDialog();
+    }
+
+    internal async void ExportExchangeJson_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Filter = "LaunchLess exchange (*.json)|*.json",
+            DefaultExt = ".json",
+            AddExtension = true,
+            FileName = $"launchless-exchange-{DateTime.Now:yyyy-MM-dd}.json"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            var count = await Services.Import.LibraryExchangeService.ExportAsync(_store, dialog.FileName, relativePaths: false, cancellationToken: _exitCancellation.Token);
+            _viewModel.SetStatusMessage(LocalizationService.FormatKey("ExportExchangeJsonSuccess", count));
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error) { DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.TranslateKey("ExportExchangeJsonButton"), AppDialogButtons.OK, AppDialogKind.Warning); }
+    }
+
     internal async void ImportBackup_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = "LaunchLess backup (*.llbackup)|*.llbackup", CheckFileExists = true, Multiselect = false };

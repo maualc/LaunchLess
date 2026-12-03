@@ -874,6 +874,16 @@
                       </Style>
                     </Button.Style>
                   </Button>
+                  <Button Content="{loc:Loc Key=ImportExternalLibraryButton}" Click="OpenExternalLibraryImport_Click" HorizontalAlignment="Center" Margin="0,8,0,0">
+                    <Button.Style>
+                      <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Profile.GamesTotal}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Button.Style>
+                  </Button>
                   <Button Content="{loc:Loc Key=T_c11af7eae35df9a56feb}" Command="{Binding AddGameCommand}" HorizontalAlignment="Center">
                     <Button.Style>
                       <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
