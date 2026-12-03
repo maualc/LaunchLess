@@ -59,6 +59,11 @@ public sealed partial class ControllerWindow
             Dismiss();
             _ = Safe(() => OpenGameSaveManagerAsync(game));
         }));
+        panel.Children.Add(CreateConsoleActionButton("game-option-launch-tools", LocalizationService.TranslateKey("LaunchToolsConsoleMenuLabel"), "Ajustes", () =>
+        {
+            Dismiss();
+            _ = Safe(() => ShowGameLaunchToolsModalAsync(game));
+        }));
         var installed = game.Copies.Where(copy => copy.IsInstalled).ToArray();
         if (installed.Length > 0)
             panel.Children.Add(CreateConsoleActionButton("game-option-uninstall", "Uninstall", "Limpiar", () =>
@@ -169,5 +174,93 @@ public sealed partial class ControllerWindow
                 }));
         }
         ShowSelectorPopup(panel, anchor);
+    }
+
+    private async Task ShowGameLaunchToolsModalAsync(Game game)
+    {
+        var tools = (await _store.GetGameLaunchToolsAsync(game.Id, _discoveryCancellation.Token)).ToList();
+        if (_closed) return;
+        var panel = new StackPanel();
+        panel.Children.Add(Text(LocalizationService.TranslateKey("LaunchToolsConsoleMenuLabel"), 30));
+        var subtitle = RawText(game.Title, 18);
+        subtitle.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        subtitle.Margin = new Thickness(0, 4, 0, 12);
+        panel.Children.Add(subtitle);
+
+        var rowsHost = new StackPanel();
+        string FormatToolRowLabel(GameLaunchTool tool)
+        {
+            var phaseText = tool.Phase switch
+            {
+                GameLaunchToolPhase.PreLaunch => LocalizationService.TranslateKey("LaunchToolsPhasePreLaunch"),
+                GameLaunchToolPhase.PostExit => LocalizationService.TranslateKey("LaunchToolsPhasePostExit"),
+                _ => LocalizationService.TranslateKey("LaunchToolsPhaseCompanion")
+            };
+            return (tool.IsEnabled ? "☑ " : "☐ ") + $"{tool.Name} · {phaseText}";
+        }
+
+        if (tools.Count == 0)
+        {
+            var empty = RawText(LocalizationService.TranslateKey("LaunchToolsConsoleEmpty"), 19);
+            empty.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            empty.TextWrapping = TextWrapping.Wrap;
+            empty.Margin = new Thickness(0, 8, 0, 12);
+            rowsHost.Children.Add(empty);
+        }
+        else
+        {
+            for (var i = 0; i < tools.Count; i++)
+            {
+                var index = i;
+                var label = FormatToolRowLabel(tools[index]);
+                Button btn = null!;
+                var toggling = false;
+                btn = RawButton(label, () => _ = Safe(async () =>
+                {
+                    if (toggling || _closed) return;
+                    toggling = true;
+                    btn.IsEnabled = false;
+                    try
+                    {
+                        var next = !tools[index].IsEnabled;
+                        await _store.SetGameLaunchToolEnabledAsync(tools[index].Id, next, _discoveryCancellation.Token);
+                        if (_closed) return;
+                        tools[index] = tools[index] with { IsEnabled = next };
+                        var updatedLabel = FormatToolRowLabel(tools[index]);
+                        btn.Content = updatedLabel;
+                        System.Windows.Automation.AutomationProperties.SetName(btn, updatedLabel);
+                        ScheduleAccessibilityAppearance();
+                    }
+                    finally
+                    {
+                        toggling = false;
+                        if (!_closed) btn.IsEnabled = true;
+                    }
+                }));
+                btn.HorizontalContentAlignment = HorizontalAlignment.Left;
+                btn.Margin = new Thickness(0, 0, 0, 8);
+                rowsHost.Children.Add(btn);
+            }
+        }
+
+        var latest = GameLaunchSessionLogStore.Shared.GetLatestLogForGame(game.Id);
+        if (latest is { Events.Count: > 0 })
+        {
+            var logHeader = RawText(LocalizationService.TranslateKey("LaunchToolsLogHeading"), 19);
+            logHeader.FontWeight = FontWeights.SemiBold;
+            logHeader.Margin = new Thickness(0, 12, 0, 6);
+            rowsHost.Children.Add(logHeader);
+            foreach (var evt in latest.Events.TakeLast(4))
+            {
+                var entry = RawText($"[{evt.TimestampUtc.ToLocalTime():HH:mm}] {evt.ToolName}: {evt.Message}", 16);
+                entry.TextWrapping = TextWrapping.Wrap;
+                entry.SetResourceReference(TextBlock.ForegroundProperty, evt.Succeeded ? "MutedBrush" : "ErrorBrush");
+                entry.Margin = new Thickness(0, 2, 0, 2);
+                rowsHost.Children.Add(entry);
+            }
+        }
+
+        panel.Children.Add(rowsHost);
+        ShowModal(panel, width: 880);
     }
 }

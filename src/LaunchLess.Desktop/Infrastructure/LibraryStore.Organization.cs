@@ -523,6 +523,9 @@ public sealed partial class LibraryStore
                 UPDATE AchievementTitleBindings SET GameId=$keep WHERE GameId=$merge;
                 UPDATE MediaAssets SET SuggestedGameId=$keep WHERE SuggestedGameId=$merge;
                 UPDATE GameSaveTargets SET GameId=$keep WHERE GameId=$merge;
+                UPDATE GameLaunchTools SET GameId=$keep WHERE GameId=$merge;
+                INSERT OR IGNORE INTO GameLaunchOverrides(GameId,ExtraArguments,EnvironmentJson,UpdatedAtUtc)
+                    SELECT $keep,ExtraArguments,EnvironmentJson,UpdatedAtUtc FROM GameLaunchOverrides WHERE GameId=$merge;
                 DELETE FROM Games WHERE Id=$merge;
                 """;
             move.Parameters.AddWithValue("$keep", keepGameId); move.Parameters.AddWithValue("$merge", mergeGameId);
@@ -603,15 +606,20 @@ public sealed partial class LibraryStore
                 INSERT OR IGNORE INTO ProfileGameCollections(ProfileId,GameId,CollectionId) SELECT ProfileId,$new,CollectionId FROM ProfileGameCollections WHERE GameId=$old;
                 INSERT OR IGNORE INTO GameHowLongToBeat(GameId,HltbGameId,MatchedTitle,MainStoryMinutes,MainExtraMinutes,CompletionistMinutes,ObservedAtUtc)
                 SELECT $new,HltbGameId,MatchedTitle,MainStoryMinutes,MainExtraMinutes,CompletionistMinutes,ObservedAtUtc FROM GameHowLongToBeat WHERE GameId=$old;
+                INSERT OR IGNORE INTO GameLaunchOverrides(GameId,ExtraArguments,EnvironmentJson,UpdatedAtUtc)
+                SELECT $new,ExtraArguments,EnvironmentJson,UpdatedAtUtc FROM GameLaunchOverrides WHERE GameId=$old;
+                INSERT INTO GameLaunchTools(Id,GameId,GameCopyId,Name,ExecutablePath,Arguments,WorkingDirectory,Phase,WaitForExit,TimeoutSeconds,FailurePolicy,AutoCloseOnGameExit,IsEnabled,SortOrder)
+                SELECT lower(hex(randomblob(16))),$new,NULL,Name,ExecutablePath,Arguments,WorkingDirectory,Phase,WaitForExit,TimeoutSeconds,FailurePolicy,AutoCloseOnGameExit,IsEnabled,SortOrder
+                FROM GameLaunchTools WHERE GameId=$old AND GameCopyId IS NULL;
                 """;
             collections.Parameters.AddWithValue("$new", newGameId); collections.Parameters.AddWithValue("$old", gameId); await collections.ExecuteNonQueryAsync(ct);
         }
         await using (var move = connection.CreateCommand())
         {
             move.Transaction = (SqliteTransaction)transaction;
-            move.CommandText = $"UPDATE GameCopies SET GameId=$new WHERE GameId=$old AND Id IN ({string.Join(',', selected.Select((_, i) => "$copy" + i))}); UPDATE GameMediaLinks SET GameId=$new WHERE GameId=$old AND GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$media" + i))}); INSERT INTO MediaSourceBindings(GameId,Provider,ExternalProductId,Revision,ConfirmedAtUtc) SELECT $new,Provider,ExternalProductId,Revision,ConfirmedAtUtc FROM MediaSourceBindings WHERE GameId=$old; UPDATE PlaySessions SET GameId=$new WHERE GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$session" + i))}); UPDATE DownloadJobs SET GameId=$new WHERE GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$job" + i))});";
+            move.CommandText = $"UPDATE GameCopies SET GameId=$new WHERE GameId=$old AND Id IN ({string.Join(',', selected.Select((_, i) => "$copy" + i))}); UPDATE GameMediaLinks SET GameId=$new WHERE GameId=$old AND GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$media" + i))}); INSERT INTO MediaSourceBindings(GameId,Provider,ExternalProductId,Revision,ConfirmedAtUtc) SELECT $new,Provider,ExternalProductId,Revision,ConfirmedAtUtc FROM MediaSourceBindings WHERE GameId=$old; UPDATE PlaySessions SET GameId=$new WHERE GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$session" + i))}); UPDATE DownloadJobs SET GameId=$new WHERE GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$job" + i))}); UPDATE GameLaunchTools SET GameId=$new WHERE GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$tool" + i))});";
             move.Parameters.AddWithValue("$new", newGameId); move.Parameters.AddWithValue("$old", gameId);
-            for (var i = 0; i < selected.Length; i++) { move.Parameters.AddWithValue("$copy" + i, selected[i]); move.Parameters.AddWithValue("$media" + i, selected[i]); move.Parameters.AddWithValue("$session" + i, selected[i]); move.Parameters.AddWithValue("$job" + i, selected[i]); }
+            for (var i = 0; i < selected.Length; i++) { move.Parameters.AddWithValue("$copy" + i, selected[i]); move.Parameters.AddWithValue("$media" + i, selected[i]); move.Parameters.AddWithValue("$session" + i, selected[i]); move.Parameters.AddWithValue("$job" + i, selected[i]); move.Parameters.AddWithValue("$tool" + i, selected[i]); }
             await move.ExecuteNonQueryAsync(ct);
         }
         await EnsureAutoMergeExclusionsTableAsync(connection, (SqliteTransaction)transaction, ct);

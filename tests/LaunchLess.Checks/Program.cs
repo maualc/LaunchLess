@@ -151,6 +151,7 @@ internal static partial class Program
         if (args.Contains("--idle-screen-launch")) return RunIdleScreenLaunchChecks();
         if (args.Contains("--plugin-recovery")) return RunIsolatedCheckGroup("plugin recovery", RunPluginRecoveryChecksAsync);
         if (args.Contains("--download-dlc")) return RunIsolatedCheckGroup("download DLC & space", RunDownloadDlcChecksAsync);
+        if (args.Contains("--launch-tools")) return RunIsolatedCheckGroup("launch companion tools", RunLaunchToolsChecksAsync);
         if (args.Contains("--local-profiles")) return RunIsolatedCheckGroup("local profiles", RunLocalProfileChecksAsync);
         if (args.Contains("--profile-separation")) return RunIsolatedCheckGroup("profile separation", RunProfileSeparationChecksAsync);
         if (args.Contains("--surprise-wheel"))
@@ -373,6 +374,7 @@ internal static partial class Program
         await RunGroup("HLTB & surprise wheel", RunHltbSurpriseChecksAsync);
         await RunGroup("plugin recovery", RunPluginRecoveryChecksAsync);
         await RunGroup("download DLC & space", RunDownloadDlcChecksAsync);
+        await RunGroup("launch companion tools", RunLaunchToolsChecksAsync);
         await RunGroup("idle screen launch", () =>
         {
             if (RunIdleScreenLaunchChecks() != 0) throw new InvalidOperationException("Fallaron las comprobaciones de idle screen launch.");

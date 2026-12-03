@@ -15,6 +15,11 @@ internal interface IDownloadEngineProcessRunner
     Task<int> RunAsync(string engine, IReadOnlyList<string> arguments, string profileDirectory,
         Func<EngineProgress, Task>? progress = null, CancellationToken ct = default, StringBuilder? standardOutput = null,
         Action<Process>? processStarted = null, StringBuilder? standardError = null, bool useDownloadProxy = false);
+    Task<int> RunAsync(string engine, IReadOnlyList<string> arguments, string profileDirectory,
+        Func<EngineProgress, Task>? progress, CancellationToken ct, StringBuilder? standardOutput,
+        Action<Process>? processStarted, StringBuilder? standardError, bool useDownloadProxy,
+        IReadOnlyDictionary<string, string>? extraEnvironment) =>
+        RunAsync(engine, arguments, profileDirectory, progress, ct, standardOutput, processStarted, standardError, useDownloadProxy);
 }
 
 internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProcessRunner
@@ -33,9 +38,15 @@ internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProce
         lock (_proxyGate) _activeProxy?.UpdateRate(bytesPerSecond);
     }
 
-    public async Task<int> RunAsync(string engine, IReadOnlyList<string> arguments, string profileDirectory,
+    public Task<int> RunAsync(string engine, IReadOnlyList<string> arguments, string profileDirectory,
         Func<EngineProgress, Task>? progress = null, CancellationToken ct = default, StringBuilder? standardOutput = null,
-        Action<Process>? processStarted = null, StringBuilder? standardError = null, bool useDownloadProxy = false)
+        Action<Process>? processStarted = null, StringBuilder? standardError = null, bool useDownloadProxy = false) =>
+        RunAsync(engine, arguments, profileDirectory, progress, ct, standardOutput, processStarted, standardError, useDownloadProxy, extraEnvironment: null);
+
+    public async Task<int> RunAsync(string engine, IReadOnlyList<string> arguments, string profileDirectory,
+        Func<EngineProgress, Task>? progress, CancellationToken ct, StringBuilder? standardOutput,
+        Action<Process>? processStarted, StringBuilder? standardError, bool useDownloadProxy,
+        IReadOnlyDictionary<string, string>? extraEnvironment)
     {
         var executableName = engine switch
         {
@@ -88,6 +99,20 @@ internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProce
             start.Environment["no_proxy"] = "";
             start.Environment.Remove("ALL_PROXY");
             start.Environment.Remove("all_proxy");
+        }
+        if (extraEnvironment is { Count: > 0 })
+        {
+            foreach (var (key, value) in extraEnvironment)
+            {
+                if (GameLaunchToolRunner.IsEnvironmentVariableAllowed(key, out _)
+                    && !key.Equals("LEGENDARY_CONFIG_PATH", StringComparison.OrdinalIgnoreCase)
+                    && !key.Equals("GOGDL_CONFIG_PATH", StringComparison.OrdinalIgnoreCase)
+                    && !key.Equals("NILE_CONFIG_PATH", StringComparison.OrdinalIgnoreCase)
+                    && (value is null || !value.Contains('\0')))
+                {
+                    start.Environment[key.Trim()] = value ?? "";
+                }
+            }
         }
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         ct.ThrowIfCancellationRequested();

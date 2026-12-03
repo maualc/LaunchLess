@@ -19,6 +19,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
     internal TimeSpan SteamSignInTimeout { get; set; } = TimeSpan.FromMinutes(10);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<long, string> _launcherSessions = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<long, Task> _tracking = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task> _toolCleanupTasks = new(StringComparer.Ordinal);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, LaunchReservation> _launchReservations = new(StringComparer.Ordinal);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, GameLaunchSnapshot> _launches = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _shutdown = new();
@@ -29,6 +30,8 @@ public sealed partial class GameLaunchService(LibraryStore store)
     public event Action<GameLaunchSnapshot>? LaunchChanged;
     public event Action<string, GameCopy>? LaunchRequested;
     public event Action<GameSessionSummary>? SessionCompleted;
+    public event Action<string, IReadOnlyList<string>>? ToolWarningsRaised;
+    public GameLaunchToolRunner ToolRunner { get; } = new(store);
     public const string AudioReadinessPreference = "launch.audioReadiness";
     private static readonly Func<int, bool> DefaultAudibleProcess = GameAudioActivity.IsAudible;
     internal Func<int, bool> AudibleProcess { get; set; } = DefaultAudibleProcess;
@@ -114,8 +117,34 @@ public sealed partial class GameLaunchService(LibraryStore store)
         launch.State is GameLaunchState.WindowAvailable or GameLaunchState.Running
         && launch.Process is { WindowHandle: not 0 };
 
-    public Task WhenIdleAsync() => Task.WhenAll(_tracking.Values.ToArray());
-    public async Task StopTrackingAsync() { ReleaseAndStopPauses(); _shutdown.Cancel(); await WhenIdleAsync(); }
+    public Task WhenIdleAsync() => Task.WhenAll(_tracking.Values.Concat(_toolCleanupTasks.Values).ToArray());
+    public async Task StopTrackingAsync()
+    {
+        ReleaseAndStopPauses();
+        _shutdown.Cancel();
+        await WhenIdleAsync();
+        await ToolRunner.CompleteAllActiveSessionsAsync(runPostExit: false);
+    }
+
+    private void QueueToolSessionCleanup(string launchId, bool runPostExit)
+    {
+        var task = Task.Run(() => ToolRunner.CompleteSessionAsync(launchId, runPostExit: runPostExit));
+        _toolCleanupTasks[launchId] = task;
+        _ = task.ContinueWith(_ => _toolCleanupTasks.TryRemove(launchId, out var _), TaskScheduler.Default);
+    }
+
+    private async Task RunPreLaunchToolsWithWarningsAsync(string launchId, Game game, GameCopy copy, CancellationToken ct)
+    {
+        var warnings = await ToolRunner.RunPreLaunchAndCompanionsAsync(launchId, game, copy, ct);
+        if (warnings.Count > 0 && ToolWarningsRaised is { } handlers)
+        {
+            foreach (Action<string, IReadOnlyList<string>> handler in handlers.GetInvocationList())
+            {
+                try { handler(game.Title, warnings); }
+                catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("GameLaunchService", "GameLaunchService suppressed warning handler exception", diagnosticError); }
+            }
+        }
+    }
 
     // Called after the terminal state is published, so a failed total lookup never holds the launch cover. Handlers run on the
     // tracking task; the UI marshals what it shows.
@@ -157,6 +186,8 @@ public sealed partial class GameLaunchService(LibraryStore store)
                 _launches.TryRemove(old.LaunchId, out _);
                 lock (_quickResumeGate) _quickResume.Remove(old.LaunchId);
             }
+        if (snapshot.IsTerminal && state != GameLaunchState.TimedOut)
+            QueueToolSessionCleanup(snapshot.LaunchId, runPostExit: state == GameLaunchState.Ended);
         if (LaunchChanged is { } handlers)
             foreach (Action<GameLaunchSnapshot> handler in handlers.GetInvocationList())
                 try { handler(snapshot); }
@@ -364,6 +395,9 @@ public sealed partial class GameLaunchService(LibraryStore store)
         Publish(reservation, GameLaunchState.Requested, LocalizationService.TranslateKey("GameLaunchRequested"));
         try
         {
+            if (!copy.IsInstalled)
+                throw new InvalidOperationException("LaunchLess no gestiona esta instalación.");
+            await RunPreLaunchToolsWithWarningsAsync(reservation.Id, game, copy, _shutdown.Token);
             Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
             await launch(reservation.Id);
             if (!reservation.HasTracking)
@@ -419,6 +453,8 @@ public sealed partial class GameLaunchService(LibraryStore store)
             if (!Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var uri) || uri.Scheme != scheme)
                 throw new InvalidOperationException("La dirección de la tienda no es válida. Vuelve a sincronizar la cuenta.");
             if (!IsProtocolAvailable(scheme)) throw new InvalidOperationException($"Instala o abre el cliente oficial de {copy.DisplayLabel} para iniciar o instalar el juego.");
+            if (copy.IsInstalled)
+                await RunPreLaunchToolsWithWarningsAsync(reservation.Id, game, copy, cancellationToken);
             Process.Start(new ProcessStartInfo(copy.LaunchTarget) { UseShellExecute = true })?.Dispose();
             reservation.SetDeadline(DateTimeOffset.UtcNow + ProtocolHandoffTimeout);
             Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
@@ -429,6 +465,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         {
             if (AccountLibraries.XboxInstalledGameScanner.TryExtractAumid(copy.LaunchTarget, out var aumid))
             {
+                await RunPreLaunchToolsWithWarningsAsync(reservation.Id, game, copy, cancellationToken);
                 Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
                 StartProtocolProcess(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{aumid}") { UseShellExecute = true })?.Dispose();
                 reservation.SetDeadline(DateTimeOffset.UtcNow + ProtocolHandoffTimeout);
@@ -467,6 +504,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             if (!_launcherSessions.TryAdd(copy.Id, reservation.Id)) throw new InvalidOperationException("Ya se está registrando una sesión de este juego.");
             try
             {
+                await RunPreLaunchToolsWithWarningsAsync(reservation.Id, game, copy, cancellationToken);
                 Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
                 StartProtocolProcess(new ProcessStartInfo(copy.LaunchTarget, copy.Arguments)
                 {
@@ -514,6 +552,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             if (!_launcherSessions.TryAdd(copy.Id, reservation.Id)) throw new InvalidOperationException("Ya se está registrando una sesión de este juego.");
             try
             {
+                await RunPreLaunchToolsWithWarningsAsync(reservation.Id, game, copy, cancellationToken);
                 var start = new ProcessStartInfo(launcher) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(launcher)! };
                 start.ArgumentList.Add("-launchTitleInFolder"); start.ArgumentList.Add(copy.WorkingDirectory);
                 using var launched = Process.Start(start) ?? throw new InvalidOperationException("Windows no pudo abrir Rockstar Games Launcher.");
@@ -544,6 +583,8 @@ public sealed partial class GameLaunchService(LibraryStore store)
                 if (!IsProtocolAvailable("com.epicgames.launcher")) throw new InvalidOperationException("Instala o abre el cliente oficial de Epic Games para iniciar o instalar este juego.");
                 if (copy.IsInstalled && (!Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var uri) || uri.Scheme != "com.epicgames.launcher")) throw new InvalidOperationException("La dirección de inicio de Epic no es válida. Vuelve a sincronizar el juego.");
             }
+            if (copy.IsInstalled)
+                await RunPreLaunchToolsWithWarningsAsync(reservation.Id, game, copy, cancellationToken);
             Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
             var launcherProcess = StartProtocolProcess(copy.Store == "Steam"
                 ? SteamClientProbe.CreateLaunch(copy.LaunchTarget, steamExecutable)
@@ -596,7 +637,9 @@ public sealed partial class GameLaunchService(LibraryStore store)
         long sessionId = 0;
         try
         {
-            process = Process.Start(new ProcessStartInfo
+            await RunPreLaunchToolsWithWarningsAsync(reservation.Id, game, copy, cancellationToken);
+            var overrides = await store.GetGameLaunchOverridesAsync(game.Id, cancellationToken);
+            var startInfo = new ProcessStartInfo
             {
                 FileName = copy.LaunchTarget,
                 Arguments = arguments,
@@ -605,7 +648,9 @@ public sealed partial class GameLaunchService(LibraryStore store)
                     : Path.GetDirectoryName(copy.LaunchTarget) ?? Environment.CurrentDirectory,
                 UseShellExecute = false,
                 CreateNoWindow = false
-            });
+            };
+            GameLaunchToolRunner.ApplyOverridesToStartInfo(startInfo, overrides);
+            process = Process.Start(startInfo);
 
             if (process is null)
             {

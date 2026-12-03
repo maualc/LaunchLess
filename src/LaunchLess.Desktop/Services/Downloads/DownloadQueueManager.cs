@@ -939,13 +939,33 @@ public sealed partial class DownloadQueueManager : IAsyncDisposable
                     throw new DownloadJobValidationException("NeedsReview", "La instalación o la cuenta de Amazon ya no coincide. Vuelve a sincronizar.");
                 arguments = ["launch", copy.ExternalId];
             }
+            var overrides = await _store.GetGameLaunchOverridesAsync(game.Id, ct);
+            var extraArgs = GameLaunchToolRunner.TokenizeArguments(overrides?.ExtraArguments);
+            if (extraArgs.Count > 0)
+            {
+                var combined = new List<string>(arguments.Count + extraArgs.Count);
+                combined.AddRange(arguments);
+                combined.AddRange(extraArgs);
+                arguments = combined;
+            }
+            Dictionary<string, string>? extraEnv = null;
+            if (overrides?.EnvironmentVariables is { Count: > 0 } envList)
+            {
+                extraEnv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var entry in envList)
+                {
+                    if (GameLaunchToolRunner.IsEnvironmentVariableAllowed(entry.Key, out _))
+                        extraEnv[entry.Key.Trim()] = entry.Value ?? "";
+                }
+            }
             var exit = 0;
             try
             {
-                exit = await _runner.RunAsync(engine, arguments, directory, ct: ct,
+                exit = await _runner.RunAsync(engine, arguments, directory, progress: null, ct: ct, standardOutput: null,
                     processStarted: _launcher is null ? null : process =>
                         _launcher.ObserveManagedLaunch(game, copy, process, receipt.AccountExternalId, receipt.LibraryIdentity,
-                            launchReservationId ?? string.Empty));
+                            launchReservationId ?? string.Empty),
+                    standardError: null, useDownloadProxy: false, extraEnvironment: extraEnv);
             }
             finally { if (engine == "Legendary") await SyncLegendarySessionAsync(directory, CancellationToken.None); }
             if (exit != 0) throw new InvalidOperationException("El motor no pudo iniciar el juego.");

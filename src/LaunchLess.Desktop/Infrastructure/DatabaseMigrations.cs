@@ -6,7 +6,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 42;
+    public const int CurrentVersion = 43;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1341,6 +1341,37 @@ public static class DatabaseMigrations
                 await using var bump42 = Command(connection, transaction);
                 bump42.CommandText = "PRAGMA user_version=42;";
                 await bump42.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 43)
+            {
+                await using var launchTools = Command(connection, transaction);
+                launchTools.CommandText = """
+                    CREATE TABLE IF NOT EXISTS GameLaunchTools (
+                        Id TEXT PRIMARY KEY,
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        GameCopyId INTEGER REFERENCES GameCopies(Id) ON DELETE SET NULL,
+                        Name TEXT NOT NULL,
+                        ExecutablePath TEXT NOT NULL,
+                        Arguments TEXT NOT NULL DEFAULT '',
+                        WorkingDirectory TEXT NOT NULL DEFAULT '',
+                        Phase TEXT NOT NULL CHECK(Phase IN ('PreLaunch','Companion','PostExit')),
+                        WaitForExit INTEGER NOT NULL DEFAULT 1 CHECK(WaitForExit IN (0,1)),
+                        TimeoutSeconds INTEGER NOT NULL DEFAULT 30 CHECK(TimeoutSeconds BETWEEN 1 AND 120),
+                        FailurePolicy TEXT NOT NULL DEFAULT 'WarnAndContinue' CHECK(FailurePolicy IN ('WarnAndContinue','AbortLaunch')),
+                        AutoCloseOnGameExit INTEGER NOT NULL DEFAULT 1 CHECK(AutoCloseOnGameExit IN (0,1)),
+                        IsEnabled INTEGER NOT NULL DEFAULT 1 CHECK(IsEnabled IN (0,1)),
+                        SortOrder INTEGER NOT NULL DEFAULT 0
+                    );
+                    CREATE INDEX IF NOT EXISTS IX_GameLaunchTools_Game ON GameLaunchTools(GameId, SortOrder);
+                    CREATE TABLE IF NOT EXISTS GameLaunchOverrides (
+                        GameId INTEGER PRIMARY KEY REFERENCES Games(Id) ON DELETE CASCADE,
+                        ExtraArguments TEXT NOT NULL DEFAULT '',
+                        EnvironmentJson TEXT NOT NULL DEFAULT '[]',
+                        UpdatedAtUtc TEXT NOT NULL
+                    );
+                    PRAGMA user_version=43;
+                    """;
+                await launchTools.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

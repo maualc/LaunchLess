@@ -6278,4 +6278,50 @@ Do you want to open the official {1} download page?</value></data>
   <data name="DownloadDlcAllOwned" xml:space="preserve"><value>Includes all DLCs</value></data>
   <data name="DownloadDlcSelectedCount" xml:space="preserve"><value>Includes {0} selected DLC(s)</value></data>
   <data name="DownloadSpaceReservedByQueue" xml:space="preserve"><value>Reserved by other queued downloads on {0}: {1}</value></data>
+  <data name="LaunchToolsTabTitle" xml:space="preserve"><value>Launch &amp; tools</value></data>
+  <data name="LaunchToolsOverridesHeading" xml:space="preserve"><value>Extra arguments &amp; isolated environment variables</value></data>
+  <data name="LaunchToolsProtocolNotice" xml:space="preserve"><value>Extra arguments and environment variables apply to direct, emulated, and managed launches. Store protocol launches (Steam/Epic/EA/Ubisoft) still run companion tools, while store clients control their own process environment.</value></data>
+  <data name="LaunchToolsExtraArgsLabel" xml:space="preserve"><value>Extra launch arguments</value></data>
+  <data name="LaunchToolsEnvVarsLabel" xml:space="preserve"><value>Environment variables (one KEY=VALUE per line)</value></data>
+  <data name="LaunchToolsListHeading" xml:space="preserve"><value>Companion tools &amp; pre/post launch hooks</value></data>
+  <data name="LaunchToolsAddButton" xml:space="preserve"><value>Add tool…</value></data>
+  <data name="LaunchToolsEmptyList" xml:space="preserve"><value>No companion tools configured for this game yet.</value></data>
+  <data name="LaunchToolsTestButton" xml:space="preserve"><value>Test</value></data>
+  <data name="LaunchToolsSavedStatus" xml:space="preserve"><value>Companion tool saved.</value></data>
+  <data name="LaunchToolsRemovedStatus" xml:space="preserve"><value>Companion tool removed.</value></data>
+  <data name="LaunchToolsLogHeading" xml:space="preserve"><value>Last session tool log</value></data>
+  <data name="LaunchToolsLogEmpty" xml:space="preserve"><value>No companion tool runs recorded for this game in the current session.</value></data>
+  <data name="LaunchToolsDialogAddTitle" xml:space="preserve"><value>Add companion tool</value></data>
+  <data name="LaunchToolsDialogEditTitle" xml:space="preserve"><value>Edit companion tool</value></data>
+  <data name="LaunchToolsNameLabel" xml:space="preserve"><value>Display name</value></data>
+  <data name="LaunchToolsExeLabel" xml:space="preserve"><value>Local executable</value></data>
+  <data name="LaunchToolsArgsLabel" xml:space="preserve"><value>Arguments (placeholders: {gameDir}, {exePath}, {gameTitle})</value></data>
+  <data name="LaunchToolsWorkDirLabel" xml:space="preserve"><value>Working directory (optional)</value></data>
+  <data name="LaunchToolsPhaseLabel" xml:space="preserve"><value>Execution phase</value></data>
+  <data name="LaunchToolsPhasePreLaunch" xml:space="preserve"><value>Pre-launch</value></data>
+  <data name="LaunchToolsPhaseCompanion" xml:space="preserve"><value>Companion (while playing)</value></data>
+  <data name="LaunchToolsPhasePostExit" xml:space="preserve"><value>Post-exit</value></data>
+  <data name="LaunchToolsFailurePolicyLabel" xml:space="preserve"><value>On failure or timeout</value></data>
+  <data name="LaunchToolsPolicyWarn" xml:space="preserve"><value>Warn and continue</value></data>
+  <data name="LaunchToolsPolicyAbort" xml:space="preserve"><value>Abort game launch</value></data>
+  <data name="LaunchToolsTimeoutLabel" xml:space="preserve"><value>Timeout in seconds (1–120)</value></data>
+  <data name="LaunchToolsWaitForExit" xml:space="preserve"><value>Wait for exit before continuing (Pre-launch / Post-exit)</value></data>
+  <data name="LaunchToolsAutoClose" xml:space="preserve"><value>Automatically close companion when the game exits</value></data>
+  <data name="LaunchToolsValidationName" xml:space="preserve"><value>Enter a name for the tool.</value></data>
+  <data name="LaunchToolsValidationExe" xml:space="preserve"><value>Select a valid local executable path.</value></data>
+  <data name="LaunchToolsValidationTimeout" xml:space="preserve"><value>Timeout must be a whole number between 1 and 120 seconds.</value></data>
+  <data name="LaunchToolsInvalidEnvName" xml:space="preserve"><value>Environment variable names cannot be empty or contain '='.</value></data>
+  <data name="LaunchToolsBlockedEnvName" xml:space="preserve"><value>Environment variable "{0}" is blocked for safety.</value></data>
+  <data name="LaunchToolsInvalidEnvLine" xml:space="preserve"><value>Invalid environment variable line (expected KEY=VALUE): {0}</value></data>
+  <data name="LaunchToolsPreLaunchAborted" xml:space="preserve"><value>Launch canceled by pre-launch tool "{0}": {1}</value></data>
+  <data name="LaunchToolsMissingExecutable" xml:space="preserve"><value>Executable not found on disk.</value></data>
+  <data name="LaunchToolsStartFailed" xml:space="preserve"><value>Windows could not start the tool process.</value></data>
+  <data name="LaunchToolsCompanionStarted" xml:space="preserve"><value>Started (PID {0}).</value></data>
+  <data name="LaunchToolsCompanionClosed" xml:space="preserve"><value>Closed automatically when the game exited.</value></data>
+  <data name="LaunchToolsStartedDetached" xml:space="preserve"><value>Started without waiting.</value></data>
+  <data name="LaunchToolsExitedOk" xml:space="preserve"><value>Completed (exit code 0).</value></data>
+  <data name="LaunchToolsExitedNonZero" xml:space="preserve"><value>Exited with code {0}.</value></data>
+  <data name="LaunchToolsTimedOut" xml:space="preserve"><value>Timed out after {0} s and was stopped.</value></data>
+  <data name="LaunchToolsConsoleMenuLabel" xml:space="preserve"><value>Companion tools</value></data>
+  <data name="LaunchToolsConsoleEmpty" xml:space="preserve"><value>No companion tools configured. Add them from Edit on desktop → Launch &amp; tools.</value></data>
 </root>

@@ -632,7 +632,7 @@ public sealed partial class ControllerWindow
         }
         var returnFocus = System.Windows.Input.Keyboard.FocusedElement;
         var window = new GameSaveManagerWindow(this, _store, _vm.GameSaveSnapshots, _vm.LudusaviTools, game,
-            () => _vm.GameLauncher.IsGameSessionActive(game.Id));
+            () => _vm.GameLauncher.IsGameSessionActive(game.Id), _vm.CloudSaveSync);
         _gameSaveWindow = window;
         window.Closed += (_, _) =>
         {
@@ -646,7 +646,7 @@ public sealed partial class ControllerWindow
     private void HandleGameSaveWindowInput(ControllerAction action)
     {
         var active = Application.Current?.Windows.OfType<Window>().FirstOrDefault(window => window.IsActive
-            && (window is GameSaveManagerWindow or GameSaveRestoreReviewWindow));
+            && (window is GameSaveManagerWindow or GameSaveRestoreReviewWindow or GameSaveConflictWindow));
         if (active is null) return;
         if (action == ControllerAction.Back) { active.Close(); return; }
         if (action == ControllerAction.Confirm && System.Windows.Input.Keyboard.FocusedElement is Button button && button.IsEnabled)
@@ -671,6 +671,62 @@ public sealed partial class ControllerWindow
             };
             (System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)?.MoveFocus(new System.Windows.Input.TraversalRequest(direction));
         }
+    }
+
+    private Task<CloudSaveResolution> ShowConsoleCloudSaveConflictAsync(Game game, CloudSaveComparison comparison)
+    {
+        var tcs = new TaskCompletionSource<CloudSaveResolution>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var panel = new StackPanel();
+        panel.Children.Add(Text(LocalizationService.FormatKey("CloudSaveConflictTitle", game.Title), 28));
+        var intro = RawText(LocalizationService.TranslateKey("CloudSaveConflictIntro"), 18);
+        intro.TextWrapping = TextWrapping.Wrap;
+        intro.Margin = new Thickness(0, 8, 0, 12);
+        intro.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        panel.Children.Add(intro);
+
+        var localSummary = RawText(
+            LocalizationService.TranslateKey("CloudSaveConflictLocalCard") + ": "
+            + LocalizationService.FormatKey("CloudSaveSideStats", comparison.Local.FileCount, DownloadSetupWindow.FormatBytes(comparison.Local.TotalBytes)), 18);
+        localSummary.Margin = new Thickness(0, 0, 0, 4);
+        panel.Children.Add(localSummary);
+
+        var remoteSummary = RawText(
+            LocalizationService.TranslateKey("CloudSaveConflictRemoteCard") + ": "
+            + LocalizationService.FormatKey("CloudSaveSideStats", comparison.Remote.FileCount, DownloadSetupWindow.FormatBytes(comparison.Remote.TotalBytes)), 18);
+        remoteSummary.Margin = new Thickness(0, 0, 0, 14);
+        panel.Children.Add(remoteSummary);
+
+        var keepLocal = Button(LocalizationService.TranslateKey("CloudSaveConflictKeepLocal"), () =>
+        {
+            tcs.TrySetResult(CloudSaveResolution.KeepLocalUpload);
+            Dismiss();
+        });
+        keepLocal.Margin = new Thickness(0, 0, 0, 8);
+        keepLocal.SetResourceReference(StyleProperty, "PrimaryButton");
+        keepLocal.SetResourceReference(ForegroundProperty, "AccentTextBrush");
+
+        var useRemote = Button(LocalizationService.TranslateKey("CloudSaveConflictUseRemote"), () =>
+        {
+            tcs.TrySetResult(CloudSaveResolution.UseRemoteDownload);
+            Dismiss();
+        });
+        useRemote.Margin = new Thickness(0, 0, 0, 8);
+
+        var skip = Button(LocalizationService.TranslateKey("CloudSaveConflictSkip"), () =>
+        {
+            tcs.TrySetResult(CloudSaveResolution.Skip);
+            Dismiss();
+        });
+
+        panel.Children.Add(keepLocal);
+        panel.Children.Add(useRemote);
+        panel.Children.Add(skip);
+        ShowModal(panel, width: 920);
+        if (_modal is { } modal)
+            modal.Unloaded += (_, _) => tcs.TrySetResult(CloudSaveResolution.Skip);
+        else
+            tcs.TrySetResult(CloudSaveResolution.Skip);
+        return tcs.Task;
     }
 
     private async Task RefreshDetailActionAsync(Game game, GameCopy copy, int generation)

@@ -6278,4 +6278,50 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="DownloadDlcAllOwned" xml:space="preserve"><value>Incluye todos los DLCs</value></data>
   <data name="DownloadDlcSelectedCount" xml:space="preserve"><value>Incluye {0} DLC(s) seleccionados</value></data>
   <data name="DownloadSpaceReservedByQueue" xml:space="preserve"><value>Reservado por otras descargas en cola en {0}: {1}</value></data>
+  <data name="LaunchToolsTabTitle" xml:space="preserve"><value>Lanzamiento y herramientas</value></data>
+  <data name="LaunchToolsOverridesHeading" xml:space="preserve"><value>Argumentos extra y variables de entorno aisladas</value></data>
+  <data name="LaunchToolsProtocolNotice" xml:space="preserve"><value>Los argumentos extra y variables de entorno se aplican a lanzamientos directos, emulados y gestionados. Las copias por protocolo de tienda (Steam/Epic/EA/Ubisoft) siguen ejecutando las herramientas acompañantes, pero su cliente controla el entorno del juego.</value></data>
+  <data name="LaunchToolsExtraArgsLabel" xml:space="preserve"><value>Argumentos de inicio adicionales</value></data>
+  <data name="LaunchToolsEnvVarsLabel" xml:space="preserve"><value>Variables de entorno (una línea CLAVE=VALOR por variable)</value></data>
+  <data name="LaunchToolsListHeading" xml:space="preserve"><value>Herramientas acompañantes y hooks pre/post lanzamiento</value></data>
+  <data name="LaunchToolsAddButton" xml:space="preserve"><value>Añadir herramienta…</value></data>
+  <data name="LaunchToolsEmptyList" xml:space="preserve"><value>Todavía no hay herramientas acompañantes configuradas para este juego.</value></data>
+  <data name="LaunchToolsTestButton" xml:space="preserve"><value>Probar</value></data>
+  <data name="LaunchToolsSavedStatus" xml:space="preserve"><value>Herramienta acompañante guardada.</value></data>
+  <data name="LaunchToolsRemovedStatus" xml:space="preserve"><value>Herramienta acompañante eliminada.</value></data>
+  <data name="LaunchToolsLogHeading" xml:space="preserve"><value>Registro de la última sesión</value></data>
+  <data name="LaunchToolsLogEmpty" xml:space="preserve"><value>No hay ejecuciones de herramientas registradas para este juego en la sesión actual.</value></data>
+  <data name="LaunchToolsDialogAddTitle" xml:space="preserve"><value>Añadir herramienta acompañante</value></data>
+  <data name="LaunchToolsDialogEditTitle" xml:space="preserve"><value>Editar herramienta acompañante</value></data>
+  <data name="LaunchToolsNameLabel" xml:space="preserve"><value>Nombre visible</value></data>
+  <data name="LaunchToolsExeLabel" xml:space="preserve"><value>Ejecutable local</value></data>
+  <data name="LaunchToolsArgsLabel" xml:space="preserve"><value>Argumentos (variables: {gameDir}, {exePath}, {gameTitle})</value></data>
+  <data name="LaunchToolsWorkDirLabel" xml:space="preserve"><value>Carpeta de trabajo (opcional)</value></data>
+  <data name="LaunchToolsPhaseLabel" xml:space="preserve"><value>Momento de ejecución</value></data>
+  <data name="LaunchToolsPhasePreLaunch" xml:space="preserve"><value>Antes de abrir el juego</value></data>
+  <data name="LaunchToolsPhaseCompanion" xml:space="preserve"><value>Acompañante (mientras juegas)</value></data>
+  <data name="LaunchToolsPhasePostExit" xml:space="preserve"><value>Al cerrar el juego</value></data>
+  <data name="LaunchToolsFailurePolicyLabel" xml:space="preserve"><value>Si falla o vence el tiempo</value></data>
+  <data name="LaunchToolsPolicyWarn" xml:space="preserve"><value>Avisar y continuar</value></data>
+  <data name="LaunchToolsPolicyAbort" xml:space="preserve"><value>Cancelar el inicio del juego</value></data>
+  <data name="LaunchToolsTimeoutLabel" xml:space="preserve"><value>Tiempo máximo en segundos (1–120)</value></data>
+  <data name="LaunchToolsWaitForExit" xml:space="preserve"><value>Esperar a que termine antes de seguir (Pre / Post)</value></data>
+  <data name="LaunchToolsAutoClose" xml:space="preserve"><value>Cerrar automáticamente al salir del juego</value></data>
+  <data name="LaunchToolsValidationName" xml:space="preserve"><value>Introduce un nombre para la herramienta.</value></data>
+  <data name="LaunchToolsValidationExe" xml:space="preserve"><value>Selecciona una ruta válida de ejecutable local.</value></data>
+  <data name="LaunchToolsValidationTimeout" xml:space="preserve"><value>El tiempo máximo debe estar entre 1 y 120 segundos.</value></data>
+  <data name="LaunchToolsInvalidEnvName" xml:space="preserve"><value>El nombre de la variable de entorno no puede estar vacío ni contener '='.</value></data>
+  <data name="LaunchToolsBlockedEnvName" xml:space="preserve"><value>La variable de entorno «{0}» está bloqueada por seguridad.</value></data>
+  <data name="LaunchToolsInvalidEnvLine" xml:space="preserve"><value>Línea de variable no válida (se esperaba CLAVE=VALOR): {0}</value></data>
+  <data name="LaunchToolsPreLaunchAborted" xml:space="preserve"><value>Inicio cancelado por la herramienta previa «{0}»: {1}</value></data>
+  <data name="LaunchToolsMissingExecutable" xml:space="preserve"><value>No se encuentra el ejecutable en disco.</value></data>
+  <data name="LaunchToolsStartFailed" xml:space="preserve"><value>Windows no pudo iniciar el proceso de la herramienta.</value></data>
+  <data name="LaunchToolsCompanionStarted" xml:space="preserve"><value>Iniciada (PID {0}).</value></data>
+  <data name="LaunchToolsCompanionClosed" xml:space="preserve"><value>Cerrada automáticamente al salir del juego.</value></data>
+  <data name="LaunchToolsStartedDetached" xml:space="preserve"><value>Iniciada en segundo plano.</value></data>
+  <data name="LaunchToolsExitedOk" xml:space="preserve"><value>Completada (código 0).</value></data>
+  <data name="LaunchToolsExitedNonZero" xml:space="preserve"><value>Terminó con código {0}.</value></data>
+  <data name="LaunchToolsTimedOut" xml:space="preserve"><value>Superó el límite de {0} s y se detuvo.</value></data>
+  <data name="LaunchToolsConsoleMenuLabel" xml:space="preserve"><value>Herramientas acompañantes</value></data>
+  <data name="LaunchToolsConsoleEmpty" xml:space="preserve"><value>No hay herramientas configuradas. Añádelas desde Editar en escritorio → Lanzamiento y herramientas.</value></data>
 </root>

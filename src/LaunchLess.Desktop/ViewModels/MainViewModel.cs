@@ -139,6 +139,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _sessionNotifications = new GameSessionNotifications(store, _launcher, Notifications);
         _sessionNotifications.Attach();
         _launcher.TrackingFailed += LauncherTrackingFailed;
+        _launcher.ToolWarningsRaised += (gameTitle, warnings) =>
+        {
+            var summary = string.Join(" · ", warnings);
+            StatusMessage = $"{gameTitle}: {summary}";
+            Notifications.Enqueue(new InAppNotification(
+                $"launch-tools-warning:{gameTitle}",
+                InAppNotificationKind.Warning,
+                gameTitle,
+                summary), DateTimeOffset.UtcNow);
+        };
         _steam = steam;
         _steamCredentials = steamCredentials;
         _steamWebSessions = new SteamWebSessionStore(store);

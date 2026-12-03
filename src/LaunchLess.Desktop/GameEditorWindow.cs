@@ -11,7 +11,7 @@ using System.Windows.Media.Imaging;
 
 namespace LaunchLess.Desktop;
 
-public sealed class GameEditorWindow : Window
+public sealed partial class GameEditorWindow : Window
 {
     private readonly LibraryStore _store;
     private readonly Game _game;
@@ -27,7 +27,7 @@ public sealed class GameEditorWindow : Window
     private readonly Dictionary<GameMetadataField, TextBox> _fields = [];
     private readonly Dictionary<GameMetadataField, string> _originalFields = [];
     private readonly Dictionary<MetadataImageRole, MetadataImageEdit> _images = [];
-    private readonly StackPanel _metadataPanel = new(), _organization = new();
+    private readonly StackPanel _metadataPanel = new(), _organization = new(), _launchToolsPanel = new();
     private Image? _backgroundPreviewImage;
     private Border? _backgroundPreviewScrim;
     private Slider? _backgroundFocusX;
@@ -75,7 +75,7 @@ public sealed class GameEditorWindow : Window
             _routes.Add((copy, path, args, directory, rom));
         }
         if (_routes.Count == 0) general.Children.Add(Label("Las rutas y las identidades de tienda se gestionan desde su cliente."));
-        tabs.Items.Add(Tab("Información y rutas", general)); tabs.Items.Add(Tab("Metadatos e imágenes", _metadataPanel)); tabs.Items.Add(Tab("Organización y copias", _organization));
+        tabs.Items.Add(Tab("Información y rutas", general)); tabs.Items.Add(Tab("Metadatos e imágenes", _metadataPanel)); tabs.Items.Add(Tab("Organización y copias", _organization)); tabs.Items.Add(Tab(LocalizationService.TranslateKey("LaunchToolsTabTitle"), _launchToolsPanel));
         _favorite.IsChecked = game.IsFavorite; _hidden.IsChecked = game.IsHidden;
         _completionStatus.ItemsSource = GameCompletionStatus.AllIds
             .Select(id => new LocalizedOption(id, GameCompletionStatus.TranslateLabel(id))).ToArray();
@@ -98,6 +98,7 @@ public sealed class GameEditorWindow : Window
                 foreach (var copy in game.Copies) _organization.Children.Add(Label(copy.DisplayLabel + " · " + copy.LaunchDescription));
                 _organization.Children.Add(ActionButton("Guardar y organizar copias…", () => SaveAsync(true)));
                 await LoadMetadataAsync();
+                await LoadLaunchToolsAsync();
                 foreach (var emuCopy in game.Copies.Where(c => c.Store == "Emulador"))
                 {
                     var romMeta = await _store.GetRomCopyMetadataAsync(emuCopy.Id, _windowCancellation.Token);
@@ -357,6 +358,7 @@ public sealed class GameEditorWindow : Window
         _saving = true; _save.IsEnabled = false; IsEnabled = false;
         try
         {
+            var pendingOverrides = ValidateAndBuildLaunchOverrides();
             var fields = _fields.Where(pair => pair.Value.Text != _originalFields[pair.Key]).ToDictionary(pair => pair.Key,
                 pair => new MetadataFieldEdit(string.IsNullOrWhiteSpace(pair.Value.Text) ? MetadataChangeAction.Clear : MetadataChangeAction.Set, pair.Value.Text));
             var preview = await _metadata.CreateManualPreviewAsync([_game.Id], fields, _images);
@@ -367,7 +369,12 @@ public sealed class GameEditorWindow : Window
             var completionStatus = _completionStatus.SelectedValue as string ?? GameCompletionStatus.None;
             var update = new GameDetailsUpdate(_game.Id, _title.Text, platform, _tags.Text, _favorite.IsChecked == true, _hidden.IsChecked == true,
                 _collections.Where(row => row.Toggle.IsChecked == true).Select(row => row.Collection.Id).ToArray(), string.IsNullOrWhiteSpace(_newCollection.Text) ? [] : [_newCollection.Text], routes, completionStatus);
-            await using (await _gate.EnterAsync()) await _store.SaveGameDetailsAsync(update);
+            await using (await _gate.EnterAsync())
+            {
+                await _store.SaveGameDetailsAsync(update);
+                if (pendingOverrides is not null)
+                    await _store.SaveGameLaunchOverridesAsync(pendingOverrides, _windowCancellation.Token);
+            }
             var savedGame = (await _store.GetGamesAsync("", _hidden.IsChecked == true ? "hidden" : "all", LibraryStore.AllCollectionsId)).First(game => game.Id == _game.Id);
             foreach (var (copy, selector) in _controllerSupport)
             {
