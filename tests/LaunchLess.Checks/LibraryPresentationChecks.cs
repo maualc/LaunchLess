@@ -10,7 +10,7 @@ internal static partial class Program
 {
     private static async Task RunLibraryPresentationChecksAsync()
     {
-        CheckLibraryCoverRows();
+        RunOnStaThread(CheckLibraryCoverRows);
         var now = new DateTimeOffset(2026, 10, 29, 12, 0, 0, TimeSpan.Zero);
         var empty = ActivityTimeline.Build([], ActivityPeriod.Year, now, TimeZoneInfo.Utc);
         Check(empty.Count == 52 && empty.All(bar => bar.DurationSeconds == 0 && bar.TopGames.Count == 0), "Actividad vacía conserva los 52 intervalos");
@@ -196,6 +196,31 @@ internal static partial class Program
             panel.Arrange(new Rect(0, 0, width, panel.DesiredSize.Height));
             return panel;
         }
+    }
+
+    private static void RunOnStaThread(Action action)
+    {
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+        {
+            action();
+            return;
+        }
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try { action(); }
+            catch (Exception error) { failure = error; }
+            finally
+            {
+                try { System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+                catch { }
+            }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (failure is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
     }
 
     private sealed class UninstallFixtureEnvironment(string root, string executable) : IUninstallEnvironment

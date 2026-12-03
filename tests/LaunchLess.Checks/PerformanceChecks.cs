@@ -40,6 +40,11 @@ internal static partial class Program
             totals.Sort(); submissions.Sort();
             Console.WriteLine($"{name}: median total={totals[2]:F2} ms; caller occupied before await={submissions[2]:F2} ms");
         }
+        await Measure("LibraryStore.GetGamesAsync (1000 games / 20000 sessions)", async () =>
+        {
+            var games = await library.Store.GetGamesAsync("", "all", LaunchLess.Desktop.Infrastructure.LibraryStore.AllCollectionsId);
+            Check(games.Count == 1000 && games.Sum(game => game.PlaytimeSeconds) == 72000000, "Performance fixture preserves games and playtime via CTE query");
+        });
         await Measure("Controller library (1000 games / 20000 sessions)", async () =>
         {
             var games = await controller.LoadAsync(true, new("current", "Library"));

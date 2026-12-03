@@ -145,10 +145,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _offersService.FeedUpdated += ForwardOffersFeedUpdate;
             _offersService.RefreshProgressChanged += ForwardOffersRefreshProgress;
         }
-        SidebarGames = CollectionViewSource.GetDefaultView(Games);
-        SidebarGames.SortDescriptions.Add(new SortDescription(nameof(Game.IsFavorite), ListSortDirection.Descending));
-        SidebarGames.SortDescriptions.Add(new SortDescription(nameof(Game.Title), ListSortDirection.Ascending));
-        SidebarGames.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Game.SidebarGroup)));
         _achievementIcons = new AchievementIconCache(Path.Combine(Path.GetDirectoryName(databasePath)!, "Media", "Achievements"));
         DatabaseLocation = databasePath;
         InitializeEpic();
@@ -268,7 +264,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<Game> DesktopSidebarGames { get; } = new ResettableObservableCollection<Game>();
     public ObservableCollection<object> DesktopSidebarEntries { get; } = new ResettableObservableCollection<object>();
     public ObservableCollection<Game> DesktopQuickLaunchGames { get; } = new ResettableObservableCollection<Game>();
-    public ICollectionView SidebarGames { get; }
     public const string SteamSourceFilter = "__source_steam";
     public const string EpicSourceFilter = "__source_epic";
     public const string GogSourceFilter = "__source_gog";
@@ -1158,7 +1153,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         try
         {
             Replace(Games, filtered);
-            RebuildSidebarGroups(filtered);
             SelectedGame = filtered.FirstOrDefault(game => game.Id == selectedId) ?? filtered.FirstOrDefault();
             UpdateGalleryRows();
         }
@@ -1306,7 +1300,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedAchievementStatus)); OnPropertyChanged(nameof(AchievementQueueStatus));
         OnPropertyChanged(nameof(RetroAchievementsStatus)); OnPropertyChanged(nameof(SelectedAchievementTitleStatus));
         foreach (var card in ConnectionCards) card.RefreshLocalization();
-        (SidebarGames as ICollectionView)?.Refresh();
         RebuildDesktopSidebarGroups(DesktopSidebarGames.ToArray());
     }
 
@@ -1501,17 +1494,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return false;
         }
 
-        var preserveHomeSelection = IsLibraryHome && SelectedGame?.Id == game.Id;
-        ApplyCommittedGameUpdate(game with { IsFavorite = isFavorite }, updateSelectedGame: !preserveHomeSelection);
-        try
-        {
-            if (!await RefreshAsync())
-                StatusMessage = LocalizationService.Translate("The favorite was saved, but the library view could not refresh. Refresh the library to see the latest data.");
-        }
-        catch (Exception)
-        {
-            StatusMessage = LocalizationService.Translate("The favorite was saved, but the library view could not refresh. Refresh the library to see the latest data.");
-        }
+        var mayAffectActiveFilter = _selectedFilter == FavoritesFilterId || _controllerPreset?.Favorites == true;
+        PatchGamesInMemory(
+            new Dictionary<long, Func<Game, Game>> { [game.Id] = item => item with { IsFavorite = isFavorite } },
+            mayAffectActiveFilter,
+            refreshProfileCounts: true);
         return true;
     }
 
@@ -1527,24 +1514,137 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return;
         }
 
-        ApplyCommittedGameUpdate(selected with { IsHidden = isHidden });
-        try
-        {
-            if (!await RefreshAsync())
-                StatusMessage = LocalizationService.Translate("The hidden status was saved, but the library view could not refresh. Refresh the library to see the latest data.");
-            IsLibraryHome = true;
-        }
-        catch (Exception)
-        {
-            StatusMessage = LocalizationService.Translate("The hidden status was saved, but the library view could not refresh. Refresh the library to see the latest data.");
-        }
+        PatchGamesInMemory(
+            new Dictionary<long, Func<Game, Game>> { [selected.Id] = item => item with { IsHidden = isHidden } },
+            mayAffectActiveFilter: true,
+            refreshProfileCounts: true);
+        IsLibraryHome = true;
     }
 
-    private void ApplyCommittedGameUpdate(Game updated, bool updateSelectedGame = true)
+    internal void PatchGamesInMemory(
+        IReadOnlyDictionary<long, Func<Game, Game>> transforms,
+        bool mayAffectActiveFilter,
+        bool refreshProfileCounts = false,
+        IReadOnlyDictionary<string, HashSet<long>>? updatedCollectionMemberships = null,
+        IReadOnlyList<SidebarCollection>? updatedSidebarCollections = null)
     {
-        var index = Games.ToList().FindIndex(game => game.Id == updated.Id);
-        if (index >= 0) Games[index] = updated;
-        if (updateSelectedGame && SelectedGame?.Id == updated.Id) SelectedGame = updated;
+        if (_disposed || transforms.Count == 0 && updatedCollectionMemberships is null && updatedSidebarCollections is null) return;
+
+        var sidebarRelevantChange = updatedCollectionMemberships is not null || updatedSidebarCollections is not null;
+        var hiddenChanged = false;
+        var updatedById = new Dictionary<long, Game>(transforms.Count);
+
+        if (_libraryGames.Count > 0 && transforms.Count > 0)
+        {
+            var nextLibrary = _libraryGames.ToArray();
+            for (var index = 0; index < nextLibrary.Length; index++)
+            {
+                var current = nextLibrary[index];
+                if (!transforms.TryGetValue(current.Id, out var transform)) continue;
+                var next = transform(current).WithCachedArtworkState();
+                nextLibrary[index] = next;
+                updatedById[next.Id] = next;
+                if (current.IsHidden != next.IsHidden) hiddenChanged = true;
+                if (current.IsHidden != next.IsHidden
+                    || current.IsFavorite != next.IsFavorite
+                    || !string.Equals(current.Title, next.Title, StringComparison.Ordinal)
+                    || !string.Equals(current.Collections, next.Collections, StringComparison.Ordinal))
+                    sidebarRelevantChange = true;
+            }
+            _libraryGames = nextLibrary;
+        }
+
+        if (_controllerPresetGames is { Count: > 0 } && updatedById.Count > 0)
+        {
+            var nextPreset = _controllerPresetGames.ToArray();
+            for (var index = 0; index < nextPreset.Length; index++)
+            {
+                if (updatedById.TryGetValue(nextPreset[index].Id, out var patched))
+                    nextPreset[index] = patched;
+            }
+            _controllerPresetGames = nextPreset;
+        }
+
+        if (updatedCollectionMemberships is not null)
+        {
+            _collectionMemberships = updatedCollectionMemberships;
+            var collections = new (string Id, string Label)[]
+            {
+                (LibraryStore.AllCollectionsId, LocalizationService.Translate("Todas las colecciones")),
+                (SteamSourceFilter, LocalizationService.Translate("Steam")),
+                (EpicSourceFilter, LocalizationService.Translate("Epic Games")),
+                (GogSourceFilter, LocalizationService.Translate("GOG")),
+                (EaSourceFilter, LocalizationService.Translate("EA")),
+                (UbisoftSourceFilter, LocalizationService.Translate("Ubisoft Connect")),
+                (RockstarSourceFilter, LocalizationService.Translate("Rockstar")),
+                (AmazonSourceFilter, LocalizationService.Translate("Amazon Games")),
+                (BattleNetSourceFilter, LocalizationService.Translate("Battle.net")),
+                (XboxSourceFilter, LocalizationService.Translate("Xbox")),
+                (ItchSourceFilter, LocalizationService.Translate("itch.io"))
+            }.Concat((updatedSidebarCollections ?? _sidebarCollections).Select(item => (item.Name, item.Name))).ToArray();
+            _applyingLibrary = true;
+            try { SyncCollectionFilters(collections); }
+            finally { _applyingLibrary = false; }
+        }
+        if (updatedSidebarCollections is not null) _sidebarCollections = updatedSidebarCollections;
+
+        if (updatedById.Count > 0)
+        {
+            if (hiddenChanged)
+            {
+                var visibleLibraryGames = _libraryGames.Where(item => !item.IsHidden).ToArray();
+                Replace(DesktopSidebarGames, visibleLibraryGames.OrderBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase));
+                Replace(DesktopQuickLaunchGames, visibleLibraryGames.Where(item => item.LastPlayedAtUtc is not null).OrderByDescending(item => item.LastPlayedAtUtc).Take(5));
+                Replace(LibraryRecentlyPlayed, visibleLibraryGames.Where(item => item.LastPlayedAtUtc is not null).OrderByDescending(item => item.LastPlayedAtUtc).Take(6));
+            }
+            else
+            {
+                PatchCollectionInPlace(DesktopSidebarGames, updatedById);
+                PatchCollectionInPlace(DesktopQuickLaunchGames, updatedById);
+                PatchCollectionInPlace(LibraryRecentlyPlayed, updatedById);
+            }
+        }
+
+        if (sidebarRelevantChange)
+            RebuildDesktopSidebarGroups(DesktopSidebarGames.ToArray());
+
+        if (refreshProfileCounts)
+        {
+            var visible = _libraryGames.Where(item => !item.IsHidden).ToArray();
+            Profile = Profile with
+            {
+                FavoriteGamesCount = visible.Count(item => item.IsFavorite),
+                CollectionsCount = _sidebarCollections.Count
+            };
+        }
+
+        if (mayAffectActiveFilter)
+        {
+            ApplyLibraryFilters();
+        }
+        else if (updatedById.Count > 0)
+        {
+            _applyingLibrary = true;
+            try
+            {
+                PatchCollectionInPlace(Games, updatedById);
+                if (SelectedGame is { } currentSelected && updatedById.TryGetValue(currentSelected.Id, out var updatedSelected))
+                    SelectedGame = updatedSelected;
+                UpdateGalleryRows();
+            }
+            finally { _applyingLibrary = false; }
+        }
+
+        OnPropertyChanged(nameof(AllLibraryGames));
+    }
+
+    private static void PatchCollectionInPlace(ObservableCollection<Game> target, IReadOnlyDictionary<long, Game> updatedById)
+    {
+        for (var index = 0; index < target.Count; index++)
+        {
+            if (updatedById.TryGetValue(target[index].Id, out var patched))
+                target[index] = patched;
+        }
     }
 
     private void ReportAsyncCommandFailure(Exception error) =>

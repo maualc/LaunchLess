@@ -38,6 +38,7 @@ public sealed partial class LibraryStore
             progress?.Report(count * 99 / ids.Count);
         }
         await transaction.CommitAsync(ct);
+        MarkLibraryChanged();
         progress?.Report(100);
         return count;
     }
@@ -48,6 +49,7 @@ public sealed partial class LibraryStore
         using var transaction = connection.BeginTransaction();
         var count = await RestoreRemovedImportsCoreAsync(connection, transaction, provider, accountId, ct);
         await transaction.CommitAsync(ct);
+        MarkLibraryChanged();
         return count;
     }
 
@@ -256,6 +258,7 @@ public sealed partial class LibraryStore
         }
         await AutoMergeCrossStoreDuplicatesWithinTransactionAsync(connection, transaction, ct);
         await transaction.CommitAsync(ct);
+        MarkLibraryChanged();
         return new(added, linked, updated, snapshot.Games.Count);
     }
 

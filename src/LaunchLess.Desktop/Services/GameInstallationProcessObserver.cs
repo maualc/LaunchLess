@@ -7,15 +7,17 @@ namespace LaunchLess.Desktop.Services;
 // the selected installation, never to an arbitrary new foreground application.
 internal sealed class GameInstallationProcessObserver(string directory, long requestedAtUtcTicks)
 {
+    private const long FullScanThrottleMilliseconds = 3000;
     private readonly string _directory = Path.GetFullPath(directory);
     private readonly Dictionary<int, (long CreatedTicks, string Path, bool IsElevated)> _known = [];
+    private long _lastFullScanMs = long.MinValue;
 
     public IReadOnlyList<GameProcessEvidence> Scan()
     {
+        var cached = new List<GameProcessEvidence>(_known.Count);
+        var hasReadyWindow = false;
         if (_known.Count > 0)
         {
-            var cached = new List<GameProcessEvidence>(_known.Count);
-            var hasReadyWindow = false;
             foreach (var (pid, info) in _known.ToArray())
             {
                 try
@@ -37,18 +39,19 @@ internal sealed class GameInstallationProcessObserver(string directory, long req
                     _known.Remove(pid);
                 }
             }
-            if (cached.Count > 0 && hasReadyWindow) return cached;
+            if (cached.Count > 0 && (hasReadyWindow || Environment.TickCount64 - _lastFullScanMs < FullScanThrottleMilliseconds))
+                return cached;
         }
 
-        _known.Clear();
-        var result = new List<GameProcessEvidence>();
+        _lastFullScanMs = Environment.TickCount64;
+        var result = new List<GameProcessEvidence>(cached);
         foreach (var process in Process.GetProcesses())
         {
             using (process)
             {
                 try
                 {
-                    if (process.Id == Environment.ProcessId || process.HasExited) continue;
+                    if (process.Id == Environment.ProcessId || _known.ContainsKey(process.Id) || process.HasExited) continue;
                     var created = process.StartTime.ToUniversalTime().Ticks;
                     if (created < requestedAtUtcTicks) continue;
                     var path = LocalProcessTree.ReadExecutablePath(checked((uint)process.Id));

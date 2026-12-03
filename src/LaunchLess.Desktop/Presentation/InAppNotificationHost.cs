@@ -49,8 +49,40 @@ internal sealed class InAppNotificationHost : Grid
         AutomationProperties.SetLiveSetting(_slot, AutomationLiveSetting.Polite);
         Children.Add(_slot);
         _timer.Tick += (_, _) => Refresh();
-        Loaded += (_, _) => _timer.Start();
-        Unloaded += (_, _) => _timer.Stop();
+        Loaded += (_, _) =>
+        {
+            _center.Changed += CenterChanged;
+            Refresh();
+            SyncTimer();
+        };
+        Unloaded += (_, _) =>
+        {
+            _center.Changed -= CenterChanged;
+            _timer.Stop();
+        };
+    }
+
+    private void CenterChanged()
+    {
+        if (Dispatcher.HasShutdownStarted) return;
+        if (Dispatcher.CheckAccess())
+        {
+            Refresh();
+            SyncTimer();
+            return;
+        }
+        _ = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            Refresh();
+            SyncTimer();
+        }));
+    }
+
+    private void SyncTimer()
+    {
+        var active = IsLoaded && (_shown is not null || _center.Current is not null || _center.Pending > 0);
+        if (active && !_timer.IsEnabled) _timer.Start();
+        else if (!active && _timer.IsEnabled) _timer.Stop();
     }
 
     // Draws what the center holds while this window is the one that can show it, and clears it otherwise. The center itself moves
@@ -61,9 +93,11 @@ internal sealed class InAppNotificationHost : Grid
         if (current is not null && _canShow())
         {
             if (!ReferenceEquals(current, _shown)) Show(current);
+            SyncTimer();
             return;
         }
         if (_shown is not null) Hide();
+        SyncTimer();
     }
 
     private void Show(InAppNotification notification)

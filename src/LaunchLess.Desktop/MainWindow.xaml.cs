@@ -104,6 +104,7 @@ public partial class MainWindow : Window
     private readonly OffersCatalogService _offersService;
     private readonly LibraryOperationGate _libraryOperationGate = new();
     private readonly StoreAuthenticationCoordinator _storeAuthenticationCoordinator = new();
+    private CancellationTokenSource? _coverPreloadCancellation;
 
     public System.Collections.ObjectModel.ObservableCollection<StorageDriveSummary> StorageDrives { get; } = [];
 
@@ -272,6 +273,9 @@ public partial class MainWindow : Window
                 if (Application.Current is { } app) app.SessionEnding -= sessionEndingHandler;
                 SystemParameters.StaticPropertyChanged -= SystemParameters_StaticPropertyChanged;
                 _exitCancellation.Cancel();
+                _coverPreloadCancellation?.Cancel();
+                _coverPreloadCancellation?.Dispose();
+                _coverPreloadCancellation = null;
                 _controllerWindow?.Close();
                 _storefrontView.Dispose();
                 DesktopSpeedTestView.Dispose();
@@ -1278,6 +1282,7 @@ public partial class MainWindow : Window
     {
         _libraryGameRows.Collection = !_viewModel.ShowShelf ? null
             : _viewModel.IsLibraryListView ? _viewModel.Games : _viewModel.GalleryRows;
+        ScheduleLibraryCoverPreload();
     }
 
     private void LibraryHeader_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -1298,7 +1303,42 @@ public partial class MainWindow : Window
 
     private void LibraryHomeScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (ReferenceEquals(sender, e.OriginalSource) && e.ViewportWidthChange != 0) UpdateLibraryGridColumns(e.ViewportWidth);
+        if (!ReferenceEquals(sender, e.OriginalSource)) return;
+        if (e.ViewportWidthChange != 0) UpdateLibraryGridColumns(e.ViewportWidth);
+        if (e.VerticalChange != 0 || e.ViewportHeightChange != 0 || e.ExtentHeightChange != 0)
+            ScheduleLibraryCoverPreload(e.OriginalSource as ScrollViewer);
+    }
+
+    private void ScheduleLibraryCoverPreload(ScrollViewer? scroll = null)
+    {
+        if (!_viewModel.IsLibraryHome || _viewModel.Games.Count == 0 || _exitCancellation.IsCancellationRequested) return;
+        _coverPreloadCancellation?.Cancel();
+        _coverPreloadCancellation?.Dispose();
+        var cts = _coverPreloadCancellation = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
+
+        var games = _viewModel.Games;
+        var decodeWidth = _viewModel.IsLibraryListView ? 160 : 480;
+        var startIndex = 0;
+        if (scroll is { ScrollableHeight: > 0 } && games.Count > 24)
+        {
+            var ratio = Math.Clamp(scroll.VerticalOffset / Math.Max(1d, scroll.ScrollableHeight), 0d, 1d);
+            startIndex = Math.Max(0, (int)Math.Floor(ratio * Math.Max(0, games.Count - 24)));
+        }
+
+        var items = new List<(string? Path, int Width)>(24);
+        var limit = Math.Min(games.Count, startIndex + 24);
+        for (var i = startIndex; i < limit; i++)
+        {
+            var artwork = games[i].ArtworkSource;
+            if (!string.IsNullOrWhiteSpace(artwork)) items.Add((artwork, decodeWidth));
+        }
+        if (items.Count == 0) return;
+
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (!cts.IsCancellationRequested)
+                _ = PreparedImageCache.PreloadBatchAsync(items, cts.Token);
+        }));
     }
 
     private void UpdateLibraryGridColumns(double width = 0)

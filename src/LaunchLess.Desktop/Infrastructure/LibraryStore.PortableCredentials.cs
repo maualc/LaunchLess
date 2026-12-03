@@ -33,6 +33,11 @@ public sealed partial class LibraryStore
         try
         {
             await connection.OpenAsync(ct);
+            await using (var pragmas = connection.CreateCommand())
+            {
+                pragmas.CommandText = "PRAGMA busy_timeout=5000; PRAGMA temp_store=MEMORY;";
+                await pragmas.ExecuteNonQueryAsync(ct);
+            }
             await using var attach = connection.CreateCommand();
             attach.CommandText = "ATTACH DATABASE $file AS device_auth;";
             attach.Parameters.AddWithValue("$file", path);

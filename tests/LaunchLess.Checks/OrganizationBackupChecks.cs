@@ -43,6 +43,7 @@ internal static partial class Program
             """);
         var profileId = await library.Store.GetActiveLocalProfileIdAsync();
         await library.SqlAsync($"INSERT INTO ProfileCollections(ProfileId,Name) VALUES('{profileId}','A'),('{profileId}','B'); INSERT INTO ProfileGameCollections(ProfileId,GameId,CollectionId) SELECT '{profileId}',1,Id FROM ProfileCollections WHERE ProfileId='{profileId}' AND Name='A'; INSERT INTO ProfileGameCollections(ProfileId,GameId,CollectionId) SELECT '{profileId}',2,Id FROM ProfileCollections WHERE ProfileId='{profileId}' AND Name='B';");
+        await library.SqlAsync($"UPDATE ProfileGameState SET CompletionStatus='None', Notes='Nota A', NotesUpdatedAtUtc='2026-01-01T00:00:00Z' WHERE ProfileId='{profileId}' AND GameId=1; UPDATE ProfileGameState SET CompletionStatus='Beaten', Notes='Nota B', NotesUpdatedAtUtc='2026-01-02T00:00:00Z' WHERE ProfileId='{profileId}' AND GameId=2; INSERT INTO GameHowLongToBeat(GameId,HltbGameId,MatchedTitle,MainStoryMinutes,ObservedAtUtc) VALUES(2,'420','Portal 2',480,'2026-01-01T00:00:00Z');");
         try { await library.Store.MergeGamesAsync(1, 2); throw new Exception("La fusión permitió una sesión activa"); }
         catch (InvalidOperationException) { Check(true, "Fusión bloqueada durante sesión activa"); }
         await library.SqlAsync("UPDATE PlaySessions SET State='Finished',EndedAtUtc='2026-01-04T00:10:00Z',DurationSeconds=600 WHERE State='Running';");
@@ -59,6 +60,9 @@ internal static partial class Program
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE GameId=1;") == 4, "Fusión mueve sesiones ligadas y conserva legado");
         Check(await library.ScalarAsync($"SELECT COUNT(*) FROM ProfileGameCollections gc JOIN ProfileCollections c ON c.Id=gc.CollectionId AND c.ProfileId=gc.ProfileId WHERE gc.ProfileId='{profileId}' AND gc.GameId=1 AND c.Name IN('A','B');") == 2, "Fusión une colecciones");
         Check(await library.ScalarAsync($"SELECT IsFavorite*10+IsHidden FROM ProfileGameState WHERE ProfileId='{profileId}' AND GameId=1;") == 10, "Fusión conserva favoritos y aclara oculto");
+        Check(await library.ScalarAsync($"SELECT COUNT(*) FROM ProfileGameState WHERE ProfileId='{profileId}' AND GameId=1 AND CompletionStatus='Beaten' AND Notes LIKE '%Nota A%' AND Notes LIKE '%Nota B%' AND NotesUpdatedAtUtc='2026-01-02T00:00:00Z';") == 1
+            && await library.ScalarAsync("SELECT COUNT(*) FROM GameHowLongToBeat WHERE GameId=1 AND HltbGameId='420';") == 1,
+            "Fusión conserva estado de backlog, notas y tiempos HLTB");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameAchievements WHERE GameCopyId=2 AND ExternalId='epic-award';") == 1, "Premios continúan en su copia de origen tras la fusión");
         await library.SqlAsync("INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,State) VALUES(1,1,'2026-01-05T00:00:00Z','Running');");
         try { await library.Store.SplitGameCopiesAsync(1, [1], "Steam copy"); throw new Exception("La separación permitió una sesión activa"); }
@@ -73,6 +77,9 @@ internal static partial class Program
         Check(await library.ScalarAsync($"SELECT COUNT(*) FROM PlaySessions WHERE GameId={newId} AND GameCopyId=1;") == 2, "Separación mueve sesiones con la copia");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE GameId=1 AND GameCopyId IS NULL;") == 1, "Sesión anterior sin copia sigue en el grupo original");
         Check(await library.ScalarAsync("SELECT COUNT(DISTINCT StableId) FROM Games;") == 2, "Juegos conservan identidades estables distintas");
+        Check(await library.ScalarAsync($"SELECT COUNT(*) FROM ProfileGameState WHERE ProfileId='{profileId}' AND GameId={newId} AND CompletionStatus='Beaten' AND Notes LIKE '%Nota A%';") == 1
+            && await library.ScalarAsync($"SELECT COUNT(*) FROM GameHowLongToBeat WHERE GameId={newId} AND HltbGameId='420';") == 1,
+            "Separación copia estado de backlog, notas y tiempos HLTB");
 
         using var suggestionsLibrary = new TemporaryLibrary(); await suggestionsLibrary.Store.InitializeAsync();
         await suggestionsLibrary.SqlAsync("""
@@ -156,7 +163,9 @@ internal static partial class Program
 
         using var independentSource = new TemporaryLibrary(); await independentSource.Store.InitializeAsync();
         using var independentTarget = new TemporaryLibrary(); await independentTarget.Store.InitializeAsync();
-        await independentSource.SqlAsync("INSERT INTO Games(Title,Platform,ExecutablePath,AddedAtUtc) VALUES('Steam Portal 2','Steam','','2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,SourceTitle) VALUES(1,'Steam','620','steam://rungameid/620','Steam Portal 2'); INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,DurationSeconds,State) VALUES(1,1,'2026-01-02T00:00:00Z',60,'Finished');");
+        await independentSource.SqlAsync("INSERT INTO Games(Title,Platform,ExecutablePath,AddedAtUtc) VALUES('Steam Portal 2','Steam','','2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,SourceTitle) VALUES(1,'Steam','620','steam://rungameid/620','Steam Portal 2'); INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,DurationSeconds,State) VALUES(1,1,'2026-01-02T00:00:00Z',60,'Finished'); INSERT INTO GameHowLongToBeat(GameId,HltbGameId,MatchedTitle,MainStoryMinutes,ObservedAtUtc) VALUES(1,'620','Portal 2',510,'2026-01-02T00:00:00Z');");
+        var independentSourceProfile = await independentSource.Store.GetActiveLocalProfileIdAsync();
+        await independentSource.SqlAsync($"UPDATE ProfileGameState SET CompletionStatus='Completed', Notes='Origen', NotesUpdatedAtUtc='2026-01-03T00:00:00Z' WHERE ProfileId='{independentSourceProfile}' AND GameId=1;");
         await independentSource.SqlAsync("INSERT INTO MediaAssets(Id,Kind,StorageKind,CreatedAtUtc,Availability) VALUES('independent-shot','PromotionalScreenshot','Managed','2026-01-01T00:00:00Z','RemoteOnly'); INSERT INTO GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,ProviderMediaId,SortOrder,IsPinned,AssociationRevision) VALUES(1,1,'independent-shot','Steam','620','screenshot-1',0,1,1);");
         await independentSource.SqlAsync("INSERT INTO MediaAssets(Id,Kind,StorageKind,CreatedAtUtc,Availability) VALUES('shared-backup','PersonalScreenshot','ExternalReference','2026-01-01T00:00:00Z','Missing'); INSERT INTO GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,ProviderMediaId,SortOrder,IsPinned,AssociationRevision) VALUES(1,1,'shared-backup','Manual','',NULL,1,1,1);");
         await independentTarget.SqlAsync("INSERT INTO Games(Title,Platform,ExecutablePath,Tags,IsFavorite,AddedAtUtc) VALUES('Portal 2','Steam','','co-op',1,'2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,SourceTitle) VALUES(1,'Steam','620','steam://rungameid/620','Portal 2'); INSERT INTO Collections(Name) VALUES('Pendientes');");
@@ -178,6 +187,9 @@ internal static partial class Program
         Check(await independentTarget.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE AssetId='shared-backup' AND GameCopyId=1 AND IsPinned=1 AND SortOrder=1;") == 1,
             "La combinación deduplica activos compartidos sin identificador de proveedor");
         Check(await independentTarget.ScalarAsync($"SELECT COUNT(*) FROM Games g JOIN ProfileGameState s ON s.GameId=g.Id WHERE g.Title='Portal 2' AND s.ProfileId='{independentTargetProfile}' AND s.Tags='co-op' AND s.IsFavorite=1;") == 1, "La combinación conserva el título local, etiquetas y favoritos");
+        Check(await independentTarget.ScalarAsync($"SELECT COUNT(*) FROM ProfileGameState WHERE ProfileId='{independentSourceProfile}' AND GameId=1 AND CompletionStatus='Completed' AND Notes LIKE '%Origen%';") == 1
+            && await independentTarget.ScalarAsync("SELECT COUNT(*) FROM GameHowLongToBeat WHERE GameId=1 AND HltbGameId='620';") == 1,
+            "La combinación de respaldo conserva estado de backlog, notas y tiempos HLTB");
 
         var corrupt = Path.Combine(source.Root, "corrupt.llbackup"); await File.WriteAllBytesAsync(corrupt, [1, 2, 3, 4]);
         try { await targetBackup.InspectAsync(corrupt); throw new Exception("Se aceptó una copia corrupta"); }

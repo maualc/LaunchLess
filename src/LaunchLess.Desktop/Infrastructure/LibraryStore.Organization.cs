@@ -342,6 +342,7 @@ public sealed partial class LibraryStore
         await ClearAutoMergeExclusionsBetweenGamesAsync(connection, (SqliteTransaction)transaction, keepGameId, mergeGameId, ct);
         await MergeGamesWithinTransactionAsync(connection, (SqliteTransaction)transaction, keepGameId, mergeGameId, ct);
         await transaction.CommitAsync(ct);
+        MarkLibraryChanged();
     }
 
     private static async Task ClearAutoMergeExclusionsBetweenGamesAsync(SqliteConnection connection, SqliteTransaction transaction, long keepGameId, long mergeGameId, CancellationToken ct)
@@ -361,31 +362,113 @@ public sealed partial class LibraryStore
         await clear.ExecuteNonQueryAsync(ct);
     }
 
+    internal static string MergeCompletionStatuses(string? keepStatus, string? mergeStatus)
+    {
+        var keep = GameCompletionStatus.Normalize(keepStatus);
+        return keep != GameCompletionStatus.None ? keep : GameCompletionStatus.Normalize(mergeStatus);
+    }
+
+    internal static (string Notes, string? NotesUpdatedAtUtc) MergeNotesContent(
+        string? keepNotes,
+        string? keepUpdatedAtUtc,
+        string? mergeNotes,
+        string? mergeUpdatedAtUtc)
+    {
+        var keep = keepNotes ?? string.Empty;
+        var merge = mergeNotes ?? string.Empty;
+        var keepHas = !string.IsNullOrWhiteSpace(keep);
+        var mergeHas = !string.IsNullOrWhiteSpace(merge);
+        if (!keepHas && !mergeHas) return (string.Empty, null);
+        if (!keepHas) return (merge, mergeUpdatedAtUtc);
+        if (!mergeHas) return (keep, keepUpdatedAtUtc);
+
+        DateTimeOffset? keepAt = DateTimeOffset.TryParse(keepUpdatedAtUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var kParsed) ? kParsed : null;
+        DateTimeOffset? mergeAt = DateTimeOffset.TryParse(mergeUpdatedAtUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var mParsed) ? mParsed : null;
+        var newestTimestamp = (keepAt, mergeAt) switch
+        {
+            (not null, not null) => keepAt >= mergeAt ? keepUpdatedAtUtc : mergeUpdatedAtUtc,
+            (not null, null) => keepUpdatedAtUtc,
+            (null, not null) => mergeUpdatedAtUtc,
+            _ => DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)
+        };
+
+        if (string.Equals(keep.Trim(), merge.Trim(), StringComparison.Ordinal))
+            return (keep, newestTimestamp);
+
+        var mergeIsNewer = mergeAt is not null && (keepAt is null || mergeAt > keepAt);
+        var combined = mergeIsNewer ? $"{merge}\n\n---\n\n{keep}" : $"{keep}\n\n---\n\n{merge}";
+        if (combined.Length > GameNote.MaximumLength)
+            combined = combined[..GameNote.MaximumLength];
+        return (combined, newestTimestamp);
+    }
+
+    private sealed record MergedProfileGameState(string Tags, bool Favorite, bool Hidden, string CompletionStatus, string Notes, string? NotesUpdatedAtUtc);
+
     private static async Task MergeGamesWithinTransactionAsync(SqliteConnection connection, SqliteTransaction transaction, long keepGameId, long mergeGameId, CancellationToken ct)
     {
-        var profileStates = new Dictionary<(string ProfileId, long GameId), (string Tags, bool Favorite, bool Hidden)>();
+        var profileStates = new Dictionary<(string ProfileId, long GameId), MergedProfileGameState>();
         await using (var readStates = connection.CreateCommand())
         {
             readStates.Transaction = transaction;
-            readStates.CommandText = "SELECT ProfileId,GameId,Tags,IsFavorite,IsHidden FROM ProfileGameState WHERE GameId IN ($keep,$merge);";
+            readStates.CommandText = "SELECT ProfileId,GameId,Tags,IsFavorite,IsHidden,COALESCE(CompletionStatus,'None'),COALESCE(Notes,''),NotesUpdatedAtUtc FROM ProfileGameState WHERE GameId IN ($keep,$merge);";
             readStates.Parameters.AddWithValue("$keep", keepGameId); readStates.Parameters.AddWithValue("$merge", mergeGameId);
             await using var reader = await readStates.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
-                profileStates[(reader.GetString(0), reader.GetInt64(1))] =
-                    (reader.GetString(2), reader.GetInt64(3) != 0, reader.GetInt64(4) != 0);
+                profileStates[(reader.GetString(0), reader.GetInt64(1))] = new(
+                    reader.GetString(2),
+                    reader.GetInt64(3) != 0,
+                    reader.GetInt64(4) != 0,
+                    reader.GetString(5),
+                    reader.GetString(6),
+                    reader.IsDBNull(7) ? null : reader.GetString(7));
         }
         foreach (var profileId in profileStates.Keys.Select(state => state.ProfileId).Distinct(StringComparer.Ordinal))
         {
             profileStates.TryGetValue((profileId, keepGameId), out var keep);
             profileStates.TryGetValue((profileId, mergeGameId), out var merge);
-            var tags = string.Join(", ", ParseTags(keep.Tags ?? string.Empty).Concat(ParseTags(merge.Tags ?? string.Empty)).Distinct(StringComparer.OrdinalIgnoreCase));
+            var tags = string.Join(", ", ParseTags(keep?.Tags ?? string.Empty).Concat(ParseTags(merge?.Tags ?? string.Empty)).Distinct(StringComparer.OrdinalIgnoreCase));
+            var completionStatus = MergeCompletionStatuses(keep?.CompletionStatus, merge?.CompletionStatus);
+            var (notes, notesUpdatedAt) = MergeNotesContent(keep?.Notes, keep?.NotesUpdatedAtUtc, merge?.Notes, merge?.NotesUpdatedAtUtc);
             await using var upsertState = connection.CreateCommand();
             upsertState.Transaction = transaction;
-            upsertState.CommandText = "INSERT INTO ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden) VALUES($profile,$game,$tags,$favorite,$hidden) ON CONFLICT(ProfileId,GameId) DO UPDATE SET Tags=excluded.Tags,IsFavorite=excluded.IsFavorite,IsHidden=excluded.IsHidden;";
+            upsertState.CommandText = """
+                INSERT INTO ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden,CompletionStatus,Notes,NotesUpdatedAtUtc)
+                VALUES($profile,$game,$tags,$favorite,$hidden,$completion,$notes,$notesUpdated)
+                ON CONFLICT(ProfileId,GameId) DO UPDATE SET
+                    Tags=excluded.Tags,
+                    IsFavorite=excluded.IsFavorite,
+                    IsHidden=excluded.IsHidden,
+                    CompletionStatus=excluded.CompletionStatus,
+                    Notes=excluded.Notes,
+                    NotesUpdatedAtUtc=excluded.NotesUpdatedAtUtc;
+                """;
             upsertState.Parameters.AddWithValue("$profile", profileId); upsertState.Parameters.AddWithValue("$game", keepGameId);
-            upsertState.Parameters.AddWithValue("$tags", tags); upsertState.Parameters.AddWithValue("$favorite", keep.Favorite || merge.Favorite ? 1 : 0);
-            upsertState.Parameters.AddWithValue("$hidden", keep.Hidden && merge.Hidden ? 1 : 0);
+            upsertState.Parameters.AddWithValue("$tags", tags); upsertState.Parameters.AddWithValue("$favorite", (keep?.Favorite == true || merge?.Favorite == true) ? 1 : 0);
+            upsertState.Parameters.AddWithValue("$hidden", (keep?.Hidden == true && merge?.Hidden == true) ? 1 : 0);
+            upsertState.Parameters.AddWithValue("$completion", completionStatus);
+            upsertState.Parameters.AddWithValue("$notes", notes);
+            upsertState.Parameters.AddWithValue("$notesUpdated", (object?)notesUpdatedAt ?? DBNull.Value);
             await upsertState.ExecuteNonQueryAsync(ct);
+        }
+        await using (var hltb = connection.CreateCommand())
+        {
+            hltb.Transaction = transaction;
+            hltb.CommandText = """
+                INSERT INTO GameHowLongToBeat(GameId,HltbGameId,MatchedTitle,MainStoryMinutes,MainExtraMinutes,CompletionistMinutes,ObservedAtUtc)
+                SELECT $keep,HltbGameId,MatchedTitle,MainStoryMinutes,MainExtraMinutes,CompletionistMinutes,ObservedAtUtc
+                FROM GameHowLongToBeat WHERE GameId=$merge
+                ON CONFLICT(GameId) DO UPDATE SET
+                    HltbGameId=excluded.HltbGameId,
+                    MatchedTitle=excluded.MatchedTitle,
+                    MainStoryMinutes=excluded.MainStoryMinutes,
+                    MainExtraMinutes=excluded.MainExtraMinutes,
+                    CompletionistMinutes=excluded.CompletionistMinutes,
+                    ObservedAtUtc=excluded.ObservedAtUtc
+                WHERE excluded.ObservedAtUtc > GameHowLongToBeat.ObservedAtUtc;
+                """;
+            hltb.Parameters.AddWithValue("$keep", keepGameId);
+            hltb.Parameters.AddWithValue("$merge", mergeGameId);
+            await hltb.ExecuteNonQueryAsync(ct);
         }
         await using (var collections = connection.CreateCommand())
         {
@@ -507,7 +590,20 @@ public sealed partial class LibraryStore
         await using (var collections = connection.CreateCommand())
         {
             collections.Transaction = (SqliteTransaction)transaction;
-            collections.CommandText = "INSERT INTO ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden) SELECT ProfileId,$new,Tags,IsFavorite,IsHidden FROM ProfileGameState WHERE GameId=$old ON CONFLICT(ProfileId,GameId) DO UPDATE SET Tags=excluded.Tags,IsFavorite=excluded.IsFavorite,IsHidden=excluded.IsHidden; INSERT OR IGNORE INTO ProfileGameCollections(ProfileId,GameId,CollectionId) SELECT ProfileId,$new,CollectionId FROM ProfileGameCollections WHERE GameId=$old;";
+            collections.CommandText = """
+                INSERT INTO ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden,CompletionStatus,Notes,NotesUpdatedAtUtc)
+                SELECT ProfileId,$new,Tags,IsFavorite,IsHidden,CompletionStatus,Notes,NotesUpdatedAtUtc FROM ProfileGameState WHERE GameId=$old
+                ON CONFLICT(ProfileId,GameId) DO UPDATE SET
+                    Tags=excluded.Tags,
+                    IsFavorite=excluded.IsFavorite,
+                    IsHidden=excluded.IsHidden,
+                    CompletionStatus=excluded.CompletionStatus,
+                    Notes=excluded.Notes,
+                    NotesUpdatedAtUtc=excluded.NotesUpdatedAtUtc;
+                INSERT OR IGNORE INTO ProfileGameCollections(ProfileId,GameId,CollectionId) SELECT ProfileId,$new,CollectionId FROM ProfileGameCollections WHERE GameId=$old;
+                INSERT OR IGNORE INTO GameHowLongToBeat(GameId,HltbGameId,MatchedTitle,MainStoryMinutes,MainExtraMinutes,CompletionistMinutes,ObservedAtUtc)
+                SELECT $new,HltbGameId,MatchedTitle,MainStoryMinutes,MainExtraMinutes,CompletionistMinutes,ObservedAtUtc FROM GameHowLongToBeat WHERE GameId=$old;
+                """;
             collections.Parameters.AddWithValue("$new", newGameId); collections.Parameters.AddWithValue("$old", gameId); await collections.ExecuteNonQueryAsync(ct);
         }
         await using (var move = connection.CreateCommand())
@@ -535,6 +631,7 @@ public sealed partial class LibraryStore
             await recordSplit.ExecuteNonQueryAsync(ct);
         }
         await transaction.CommitAsync(ct);
+        MarkLibraryChanged();
         return newGameId;
     }
 

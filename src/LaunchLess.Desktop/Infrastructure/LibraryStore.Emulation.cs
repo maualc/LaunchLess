@@ -663,6 +663,7 @@ public sealed partial class LibraryStore
         }
 
         await transaction.CommitAsync(ct);
+        MarkLibraryChanged();
         return new RomImportReport(added, updated, relocated, markedMissing, skippedRetired, raLinked, candidates.Count);
     }
 

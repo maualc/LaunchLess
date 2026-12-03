@@ -142,6 +142,7 @@ public sealed partial class ControllerWindow : Window
     private bool ShowingHome => _screen == "Inicio" && _detail is null;
     internal Func<bool> IsInGameOverlayOpen { get; set; } = () => false;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
+    private long _lastLoadedStoreChangeRevision = -1;
     private readonly CancellationTokenSource _discoveryCancellation = new();
     public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null, VideoPlaybackService? videoPlayback = null, SteamTrailerPlaybackService? steamTrailerPlayback = null, YouTubeTrailerEmbedService? youtubeTrailerEmbed = null, long entryRequestedAt = 0, HttpMessageHandler? offersMediaHandler = null)
     {
@@ -363,7 +364,13 @@ public sealed partial class ControllerWindow : Window
         LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
         _vm.DownloadJobs.CollectionChanged += DownloadJobs_CollectionChanged;
         _vm.Downloads.JobChanged += DownloadQueue_JobChanged;
-        _refresh.Tick += async (_, _) => { _clock.Text = DateTime.Now.ToString("HH:mm"); if (IsActive && _modal is null && _detail is null && _screen is "Inicio" or "Biblioteca") await Safe(ReloadAsync); };
+        _refresh.Tick += async (_, _) =>
+        {
+            _clock.Text = DateTime.Now.ToString("HH:mm");
+            if (IsActive && _modal is null && _detail is null && _screen is "Inicio" or "Biblioteca"
+                && _store.ChangeRevision != _lastLoadedStoreChangeRevision)
+                await Safe(ReloadAsync);
+        };
         SourceInitialized += (_, _) => SetMonitor(Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
         _vm.Games.CollectionChanged += LoadingLibraryChanged;
         Closed += (_, _) => _vm.Games.CollectionChanged -= LoadingLibraryChanged;
@@ -388,7 +395,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; CancelSurpriseSpin(); _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); StopHomeStripFollow(); StopActivityFollow(); StopNewsFollow(); ClearHomeScreenshotShimmers(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.ActionWarningRequested -= VmActionWarningRequested; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; CancelSurpriseSpin(); _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; StopGameTrailerTimers(); StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); StopHomeStripFollow(); StopActivityFollow(); StopNewsFollow(); ClearHomeScreenshotShimmers(); ++_generation; _refresh.Stop(); _captureHeroTimer.Stop(); _storePreviewDelay.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.Sampled -= ControllerGamePageSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.ActionWarningRequested -= VmActionWarningRequested; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();

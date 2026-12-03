@@ -12,6 +12,10 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
     public ProfileDirectory? Profiles => profiles;
     /// <summary>The folder that holds the pictures of all profiles.</summary>
     public string AppDataRoot => profiles?.Root ?? Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
+    private long _changeRevision;
+    public long ChangeRevision => Interlocked.Read(ref _changeRevision);
+    internal void MarkLibraryChanged() => Interlocked.Increment(ref _changeRevision);
+
     private readonly string _connectionString = new SqliteConnectionStringBuilder
     {
         DataSource = databasePath,
@@ -24,9 +28,18 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
     {
         await DatabaseMigrations.ApplyAsync(databasePath, _connectionString, cancellationToken);
         await using var connection = await OpenAsync(cancellationToken);
+        await using (var journal = connection.CreateCommand())
+        {
+            journal.CommandText = "PRAGMA journal_mode=WAL;";
+            await journal.ExecuteNonQueryAsync(cancellationToken);
+        }
         await using (var ensureIndexes = connection.CreateCommand())
         {
-            ensureIndexes.CommandText = "CREATE INDEX IF NOT EXISTS IX_PlaySessions_Running ON PlaySessions(State) WHERE State='Running';";
+            ensureIndexes.CommandText = """
+                CREATE INDEX IF NOT EXISTS IX_PlaySessions_Running ON PlaySessions(State) WHERE State='Running';
+                CREATE INDEX IF NOT EXISTS IX_PlaySessions_Profile_Game_Copy ON PlaySessions(ProfileId, GameId, GameCopyId);
+                CREATE INDEX IF NOT EXISTS IX_GameCopyOwnership_Copy_Account ON GameCopyOwnership(GameCopyId, AccountId, IsPresent);
+                """;
             await ensureIndexes.ExecuteNonQueryAsync(cancellationToken);
         }
         await using (var recoverAchievementRuns = connection.CreateCommand())
@@ -82,30 +95,52 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         var profileId = await GetActiveLocalProfileIdAsync(connection, null, cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
+            WITH SessionAgg AS (
+                SELECT s.GameId,
+                       COALESCE(SUM(CASE WHEN c.Id IS NULL OR c.PlaytimeState NOT IN ('Available','Stale') THEN s.DurationSeconds ELSE 0 END), 0) AS LocalPlaytime,
+                       MAX(s.StartedAtUtc) AS SessionLastPlayed
+                FROM PlaySessions s
+                LEFT JOIN GameCopies c ON c.Id = s.GameCopyId
+                WHERE s.ProfileId = $profile
+                  AND s.State IN ('Running', 'Finished', 'Interrupted')
+                GROUP BY s.GameId
+            ),
+            CopyAgg AS (
+                SELECT GameId,
+                       COALESCE(SUM(PlaytimeSeconds), 0) AS CopyPlaytime,
+                       MAX(LastPlayedAtUtc) AS CopyLastPlayed,
+                       COUNT(*) AS TotalCopies,
+                       SUM(CASE WHEN IsRetired = 0 THEN 1 ELSE 0 END) AS ActiveCopies
+                FROM GameCopies
+                GROUP BY GameId
+            ),
+            CollectionAgg AS (
+                SELECT gc.GameId,
+                       group_concat(c.Name, ', ') AS Names
+                FROM ProfileGameCollections gc
+                JOIN ProfileCollections c ON c.ProfileId = gc.ProfileId AND c.Id = gc.CollectionId
+                WHERE gc.ProfileId = $profile
+                GROUP BY gc.GameId
+            )
             SELECT g.Id, g.Title, g.Platform, g.ExecutablePath, g.Arguments, g.WorkingDirectory,
                    g.CoverPath, COALESCE(personal.Tags,g.Tags), COALESCE(personal.IsFavorite,g.IsFavorite), COALESCE(personal.IsHidden,g.IsHidden),
-                   COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                             WHERE s.GameId = g.Id AND (s.ProfileId=$profile)
-                               AND s.State IN ('Running', 'Finished', 'Interrupted')
-                               AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.PlaytimeState IN ('Available','Stale'))), 0)
-                   + COALESCE((SELECT SUM(c.PlaytimeSeconds) FROM GameCopies c WHERE c.GameId = g.Id), 0),
-                   (SELECT MAX(recent.PlayedAt) FROM (
-                       SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
-                       WHERE s.GameId = g.Id AND (s.ProfileId=$profile)
-                         AND s.State IN ('Running', 'Finished', 'Interrupted')
-                       UNION ALL
-                       SELECT MAX(c.LastPlayedAtUtc) AS PlayedAt FROM GameCopies c WHERE c.GameId = g.Id
-                   ) AS recent),
-                   COALESCE((SELECT group_concat(c.Name, ', ')
-                             FROM ProfileCollections c JOIN ProfileGameCollections gc
-                               ON gc.ProfileId=c.ProfileId AND gc.CollectionId=c.Id
-                             WHERE gc.GameId = g.Id AND c.ProfileId=$profile), '')
-                   ,g.StableId, mediaSteam.ExternalProductId, COALESCE(personal.CompletionStatus, 'None')
+                   COALESCE(sa.LocalPlaytime, 0) + COALESCE(ca.CopyPlaytime, 0),
+                   CASE
+                       WHEN sa.SessionLastPlayed IS NULL THEN ca.CopyLastPlayed
+                       WHEN ca.CopyLastPlayed IS NULL THEN sa.SessionLastPlayed
+                       WHEN sa.SessionLastPlayed >= ca.CopyLastPlayed THEN sa.SessionLastPlayed
+                       ELSE ca.CopyLastPlayed
+                   END,
+                   COALESCE(col.Names, ''),
+                   g.StableId, mediaSteam.ExternalProductId, COALESCE(personal.CompletionStatus, 'None')
             FROM Games g
             LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
             LEFT JOIN MediaSourceBindings mediaSteam ON mediaSteam.GameId=g.Id AND mediaSteam.Provider='Steam'
+            LEFT JOIN SessionAgg sa ON sa.GameId = g.Id
+            LEFT JOIN CopyAgg ca ON ca.GameId = g.Id
+            LEFT JOIN CollectionAgg col ON col.GameId = g.Id
             WHERE ($filter = 'includingHidden' OR ($filter = 'hidden' AND COALESCE(personal.IsHidden,g.IsHidden) = 1) OR ($filter <> 'hidden' AND COALESCE(personal.IsHidden,g.IsHidden) = 0))
-              AND (NOT EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id) OR EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id AND c.IsRetired=0))
+              AND (COALESCE(ca.TotalCopies, 0) = 0 OR COALESCE(ca.ActiveCopies, 0) > 0)
               AND ($filter <> 'favorites' OR COALESCE(personal.IsFavorite,g.IsFavorite) = 1)
               AND ($collection = '' OR EXISTS (
                     SELECT 1 FROM ProfileGameCollections gc JOIN ProfileCollections c
@@ -329,6 +364,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         }
 
         await transaction.CommitAsync(cancellationToken);
+        MarkLibraryChanged();
         return gameId.Value;
     }
 
@@ -349,6 +385,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         command.Parameters.AddWithValue("$value", enabled ? 1 : 0);
         command.Parameters.AddWithValue("$id", gameId);
         await command.ExecuteNonQueryAsync(cancellationToken);
+        MarkLibraryChanged();
     }
 
     public async Task RecordEpicLaunchAsync(long gameId, long gameCopyId, CancellationToken cancellationToken = default)
@@ -363,6 +400,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             """, ("$game", gameId), ("$copy", gameCopyId), ("$started", started));
         await command.ExecuteNonQueryAsync(cancellationToken);
         transaction.Commit();
+        MarkLibraryChanged();
     }
 
     public async Task RecordManagedLaunchAsync(long gameId, long gameCopyId, string store,
@@ -414,6 +452,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             await update.ExecuteNonQueryAsync(cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
+        MarkLibraryChanged();
     }
 
     public Task<long> StartSessionAsync(long gameId, long gameCopyId, CancellationToken cancellationToken = default) =>
@@ -465,6 +504,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         insert.Parameters.AddWithValue("$profile", capturedProfileId);
         var session = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
         await transaction.CommitAsync(cancellationToken);
+        MarkLibraryChanged();
         return session;
     }
 
@@ -496,6 +536,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         command.Parameters.AddWithValue("$state", finalState);
         command.Parameters.AddWithValue("$id", sessionId);
         await command.ExecuteNonQueryAsync(cancellationToken);
+        MarkLibraryChanged();
     }
 
     // A game's total for one local profile, counted as the game list counts it: this profile's local sessions (not those the
@@ -1041,6 +1082,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
 
         await AutoMergeCrossStoreDuplicatesWithinTransactionAsync(connection, (SqliteTransaction)transaction, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        MarkLibraryChanged();
         return new SteamSyncReport(added, linked, updated, steamGames.Count);
     }
 
@@ -1175,6 +1217,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
 
         await AutoMergeCrossStoreDuplicatesWithinTransactionAsync(connection, (SqliteTransaction)transaction, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        MarkLibraryChanged();
         return new InstalledImportReport(added, linked, updated, importedGames.Count);
     }
 
@@ -1353,6 +1396,21 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         var copiesByGame = games.ToDictionary(game => game.Id, _ => new List<GameCopy>());
         var connection = command.Connection ?? throw new InvalidOperationException("La consulta de la biblioteca ya no tiene una conexión abierta.");
         var profileId = await GetActiveLocalProfileIdAsync(connection, null, cancellationToken);
+        string? libraryIdentity = null;
+        await using (var identityCommand = connection.CreateCommand())
+        {
+            identityCommand.CommandText = "SELECT Value FROM Preferences WHERE Key='metadata.libraryIdentity' LIMIT 1;";
+            libraryIdentity = await identityCommand.ExecuteScalarAsync(cancellationToken) as string;
+        }
+        var activeProviders = new HashSet<string>(StringComparer.Ordinal);
+        await using (var providersCommand = connection.CreateCommand())
+        {
+            providersCommand.CommandText = "SELECT DISTINCT Provider FROM ProviderAccounts WHERE IsActive=1;";
+            await using var providerReader = await providersCommand.ExecuteReaderAsync(cancellationToken);
+            while (await providerReader.ReadAsync(cancellationToken))
+                activeProviders.Add(providerReader.GetString(0));
+        }
+
         foreach (var batch in games.Select(game => game.Id).Chunk(400))
         {
             await using var copiesCommand = connection.CreateCommand();
@@ -1364,30 +1422,53 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 parameters.Add(parameter);
                 copiesCommand.Parameters.AddWithValue(parameter, batch[index]);
             }
+            var inList = string.Join(",", parameters);
 
             copiesCommand.CommandText = $"""
+                WITH BatchCopies AS (
+                    SELECT Id FROM GameCopies WHERE GameId IN ({inList})
+                ),
+                CopySessions AS (
+                    SELECT GameCopyId,
+                           COALESCE(SUM(DurationSeconds), 0) AS TotalDuration,
+                           MAX(StartedAtUtc) AS LastStarted
+                    FROM PlaySessions
+                    WHERE ProfileId = $profile
+                      AND State IN ('Running', 'Finished', 'Interrupted')
+                      AND GameCopyId IN (SELECT Id FROM BatchCopies)
+                    GROUP BY GameCopyId
+                ),
+                CopyOwnershipSummary AS (
+                    SELECT o.GameCopyId,
+                           MAX(CASE WHEN a.IsActive = 1 AND o.IsPresent = 1 AND o.IsFamilyShared = 1 THEN 1 ELSE 0 END) AS HasActiveShared,
+                           MAX(CASE WHEN a.IsActive = 1 AND o.IsPresent = 1 THEN 1 ELSE 0 END) AS HasActivePresent,
+                           MAX(CASE WHEN a.IsActive = 1 THEN 1 ELSE 0 END) AS HasActiveAny,
+                           COUNT(*) AS TotalOwnership
+                    FROM GameCopyOwnership o
+                    LEFT JOIN ProviderAccounts a ON a.Id = o.AccountId
+                    WHERE o.GameCopyId IN (SELECT Id FROM BatchCopies)
+                    GROUP BY o.GameCopyId
+                )
                 SELECT c.Id, c.GameId, c.Store, c.ExternalId, c.LaunchTarget, c.Arguments, c.WorkingDirectory,
-                       c.PlaytimeSeconds + COALESCE((
-                           SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                       WHERE s.GameCopyId = c.Id AND (s.ProfileId=$profile)
-                         AND s.State IN ('Running', 'Finished', 'Interrupted') AND c.PlaytimeState NOT IN ('Available','Stale')), 0),
-                       (SELECT MAX(recent.PlayedAt) FROM (
-                           SELECT c.LastPlayedAtUtc AS PlayedAt
-                           UNION ALL
-                           SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
-                           WHERE s.GameCopyId = c.Id AND (s.ProfileId=$profile)
-                             AND s.State IN ('Running', 'Finished', 'Interrupted')
-                       ) AS recent), c.IconUrl,c.ProviderNamespace,c.CatalogItemId,c.ArtifactId,c.InstallState,
+                       c.PlaytimeSeconds + CASE WHEN c.PlaytimeState NOT IN ('Available','Stale') THEN COALESCE(cs.TotalDuration, 0) ELSE 0 END,
                        CASE
-                         WHEN c.Store='Steam' AND EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1 AND o.IsFamilyShared=1) THEN 'SharedAccount'
-                         WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1) THEN 'CurrentAccount'
-                         WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1) THEN 'Missing'
-                         WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o WHERE o.GameCopyId=c.Id) THEN
-                           CASE WHEN EXISTS(SELECT 1 FROM ProviderAccounts a WHERE a.Provider=c.Store AND a.IsActive=1) THEN 'OtherAccount' ELSE 'Disconnected' END
-                         ELSE 'Local' END,c.ManagedBy,c.CoverUrl,c.BackgroundUrl,c.CoverCachePath,c.BackgroundCachePath,c.PlaytimeState,c.SourceTitle,c.LastSyncedAtUtc,g.AddedAtUtc,c.InstallBackend,
-                       c.StableId,(SELECT Value FROM Preferences WHERE Key='metadata.libraryIdentity'),c.IsRetired
-                FROM GameCopies c JOIN Games g ON g.Id=c.GameId WHERE c.GameId IN ({string.Join(",", parameters)})
-                ORDER BY CASE Store WHEN 'Equipo' THEN 0 ELSE 1 END, Store COLLATE NOCASE;
+                           WHEN cs.LastStarted IS NULL THEN c.LastPlayedAtUtc
+                           WHEN c.LastPlayedAtUtc IS NULL THEN cs.LastStarted
+                           WHEN cs.LastStarted >= c.LastPlayedAtUtc THEN cs.LastStarted
+                           ELSE c.LastPlayedAtUtc
+                       END,
+                       c.IconUrl, c.ProviderNamespace, c.CatalogItemId, c.ArtifactId, c.InstallState,
+                       COALESCE(co.HasActiveShared, 0), COALESCE(co.HasActivePresent, 0),
+                       COALESCE(co.HasActiveAny, 0), COALESCE(co.TotalOwnership, 0),
+                       c.ManagedBy, c.CoverUrl, c.BackgroundUrl, c.CoverCachePath, c.BackgroundCachePath,
+                       c.PlaytimeState, c.SourceTitle, c.LastSyncedAtUtc, g.AddedAtUtc, c.InstallBackend,
+                       c.StableId, c.IsRetired
+                FROM GameCopies c
+                JOIN Games g ON g.Id = c.GameId
+                LEFT JOIN CopySessions cs ON cs.GameCopyId = c.Id
+                LEFT JOIN CopyOwnershipSummary co ON co.GameCopyId = c.Id
+                WHERE c.GameId IN ({inList})
+                ORDER BY CASE c.Store WHEN 'Equipo' THEN 0 ELSE 1 END, c.Store COLLATE NOCASE;
                 """;
             await using var copiesReader = await copiesCommand.ExecuteReaderAsync(cancellationToken);
             while (await copiesReader.ReadAsync(cancellationToken))
@@ -1395,10 +1476,21 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 DateTimeOffset? lastPlayed = copiesReader.IsDBNull(8)
                     ? null
                     : DateTimeOffset.Parse(copiesReader.GetString(8), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+                var storeName = copiesReader.GetString(2);
+                var hasActiveShared = copiesReader.GetInt64(14) != 0;
+                var hasActivePresent = copiesReader.GetInt64(15) != 0;
+                var hasActiveAny = copiesReader.GetInt64(16) != 0;
+                var totalOwnership = copiesReader.GetInt64(17);
+                var ownershipStatus = storeName == "Steam" && hasActiveShared ? "SharedAccount"
+                    : hasActivePresent ? "CurrentAccount"
+                    : hasActiveAny ? "Missing"
+                    : totalOwnership > 0 ? (activeProviders.Contains(storeName) ? "OtherAccount" : "Disconnected")
+                    : "Local";
+
                 copiesByGame[copiesReader.GetInt64(1)].Add(new GameCopy(
                     copiesReader.GetInt64(0),
                     copiesReader.GetInt64(1),
-                    copiesReader.GetString(2),
+                    storeName,
                     copiesReader.GetString(3),
                     copiesReader.GetString(4),
                     copiesReader.GetString(5),
@@ -1409,15 +1501,19 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                     copiesReader.IsDBNull(10) ? null : copiesReader.GetString(10),
                     copiesReader.IsDBNull(11) ? null : copiesReader.GetString(11),
                     copiesReader.IsDBNull(12) ? null : copiesReader.GetString(12),
-                    copiesReader.GetString(13), copiesReader.GetString(14), copiesReader.IsDBNull(15) ? null : copiesReader.GetString(15),
-                    copiesReader.IsDBNull(16) ? null : copiesReader.GetString(16), copiesReader.IsDBNull(17) ? null : copiesReader.GetString(17),
-                    copiesReader.IsDBNull(18) ? null : copiesReader.GetString(18), copiesReader.IsDBNull(19) ? null : copiesReader.GetString(19), copiesReader.GetString(20), copiesReader.GetString(21),
-                    copiesReader.IsDBNull(22) ? null : DateTimeOffset.Parse(copiesReader.GetString(22), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-                    DateTimeOffset.Parse(copiesReader.GetString(23), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-                    copiesReader.IsDBNull(24) ? null : copiesReader.GetString(24),
-                    copiesReader.IsDBNull(25) ? null : copiesReader.GetString(25),
-                    copiesReader.IsDBNull(26) ? null : copiesReader.GetString(26),
-                    copiesReader.GetInt64(27) == 1));
+                    copiesReader.GetString(13), ownershipStatus,
+                    copiesReader.IsDBNull(18) ? null : copiesReader.GetString(18),
+                    copiesReader.IsDBNull(19) ? null : copiesReader.GetString(19),
+                    copiesReader.IsDBNull(20) ? null : copiesReader.GetString(20),
+                    copiesReader.IsDBNull(21) ? null : copiesReader.GetString(21),
+                    copiesReader.IsDBNull(22) ? null : copiesReader.GetString(22),
+                    copiesReader.GetString(23), copiesReader.GetString(24),
+                    copiesReader.IsDBNull(25) ? null : DateTimeOffset.Parse(copiesReader.GetString(25), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                    DateTimeOffset.Parse(copiesReader.GetString(26), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                    copiesReader.IsDBNull(27) ? null : copiesReader.GetString(27),
+                    copiesReader.IsDBNull(28) ? null : copiesReader.GetString(28),
+                    libraryIdentity,
+                    copiesReader.GetInt64(29) == 1));
             }
         }
         var metadataImages = games.ToDictionary(game => game.Id, _ => new Dictionary<MetadataImageRole, string>());
@@ -1451,11 +1547,15 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         return games.Select(game =>
         {
             var images = metadataImages[game.Id];
-            return game with
-            {
-                AvailableCopies = copiesByGame[game.Id].Where(copy => !copy.IsRetired).Select(copy => copy.Store == "Steam"
+            var copies = copiesByGame[game.Id]
+                .Where(copy => !copy.IsRetired)
+                .Select(copy => (copy.Store == "Steam"
                     ? copy with { InstallState = steamInstalled.ContainsKey(copy.ExternalId) ? "Installed" : "NotInstalled", WorkingDirectory = steamInstalled.GetValueOrDefault(copy.ExternalId) ?? "" }
-                    : copy).ToArray(),
+                    : copy).WithCachedInstallState())
+                .ToArray();
+            var updated = game with
+            {
+                AvailableCopies = copies,
                 MediaSteamAppId = copiesByGame[game.Id].Any(copy => !copy.IsRetired && copy.Store is not ("Steam" or "Epic"))
                     ? game.MediaSteamAppId : null,
                 MetadataCoverPath = images.GetValueOrDefault(MetadataImageRole.Cover),
@@ -1464,6 +1564,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 MetadataLogoPath = images.GetValueOrDefault(MetadataImageRole.Logo),
                 MetadataBackgroundPresentation = metadataBackgroundPresentations[game.Id]
             };
+            return updated.WithCachedArtworkState();
         }).ToArray();
     }
 
@@ -1585,6 +1686,9 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
     {
         var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
+        await using var pragmas = connection.CreateCommand();
+        pragmas.CommandText = "PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-32000;";
+        await pragmas.ExecuteNonQueryAsync(cancellationToken);
         return connection;
     }
 

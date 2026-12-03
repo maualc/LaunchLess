@@ -91,6 +91,7 @@ public sealed partial class LibraryStore
             await restore.ExecuteNonQueryAsync(ct);
         }
         await transaction.CommitAsync(ct);
+        MarkLibraryChanged();
     }
 
     public async Task SetGameCollectionMembershipAsync(long gameId, long collectionId, bool included, CancellationToken ct = default)
@@ -111,6 +112,7 @@ public sealed partial class LibraryStore
             : "DELETE FROM ProfileGameCollections WHERE ProfileId=$profile AND GameId=$game AND CollectionId=$collection;";
         await command.ExecuteNonQueryAsync(ct);
         await transaction.CommitAsync(ct);
+        MarkLibraryChanged();
     }
 
     public async Task CreateCollectionAsync(string name, CancellationToken ct = default)
@@ -126,6 +128,7 @@ public sealed partial class LibraryStore
         command.Parameters.AddWithValue("$name", normalized);
         if (await command.ExecuteNonQueryAsync(ct) != 1)
             throw new InvalidOperationException("A category with that name already exists.");
+        MarkLibraryChanged();
     }
 
     public async Task RenameCollectionAsync(long collectionId, string name, CancellationToken ct = default)
@@ -141,6 +144,7 @@ public sealed partial class LibraryStore
         command.Parameters.AddWithValue("$name", normalized); command.Parameters.AddWithValue("$id", collectionId);
         if (await command.ExecuteNonQueryAsync(ct) != 1)
             throw new InvalidOperationException("La colección no existe o ya hay otra con ese nombre.");
+        MarkLibraryChanged();
     }
 
     public async Task DeleteCollectionAsync(long collectionId, CancellationToken ct = default)
@@ -153,6 +157,7 @@ public sealed partial class LibraryStore
         delete.Parameters.AddWithValue("$id", collectionId); delete.Parameters.AddWithValue("$profile", profileId);
         if (await delete.ExecuteNonQueryAsync(ct) != 1) throw new InvalidOperationException("La colección ya no existe.");
         await transaction.CommitAsync(ct);
+        MarkLibraryChanged();
     }
 
     public async Task<IReadOnlyList<SidebarCollection>> GetSidebarCollectionsAsync(CancellationToken ct = default)
@@ -236,6 +241,7 @@ public sealed partial class LibraryStore
             link.Parameters.AddWithValue("$profile", profileId); link.Parameters.AddWithValue("$name", name); link.Parameters.AddWithValue("$game", edit.GameId); await link.ExecuteNonQueryAsync(ct);
         }
         await transaction.CommitAsync(ct);
+        MarkLibraryChanged();
     }
 
     public async Task DeleteUserAddedGameAsync(long gameId, CancellationToken ct = default)
@@ -314,5 +320,6 @@ public sealed partial class LibraryStore
         }
 
         await transaction.CommitAsync(ct);
+        MarkLibraryChanged();
     }
 }

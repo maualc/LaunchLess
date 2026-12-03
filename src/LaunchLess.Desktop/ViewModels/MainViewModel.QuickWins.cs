@@ -116,7 +116,10 @@ public sealed partial class MainViewModel
     {
         var normalized = GameCompletionStatus.Normalize(status);
         await _store.SetGameCompletionStatusAsync(gameId, normalized);
-        await RefreshAsync(preserveGallery: true);
+        var mayAffectFilter = SelectedFilter.StartsWith(CompletionStatusFilterPrefix, StringComparison.Ordinal);
+        PatchGamesInMemory(
+            new Dictionary<long, Func<Game, Game>> { [gameId] = item => item with { CompletionStatus = normalized } },
+            mayAffectFilter);
         OnPropertyChanged(nameof(SelectedGameCompletionStatus));
     }
 

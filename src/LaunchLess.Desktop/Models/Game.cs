@@ -54,10 +54,33 @@ public sealed record Game(
         .Distinct(StringComparer.Ordinal)
         .Select(path => path!);
 
-    public string? ArtworkSource => ArtworkCandidates.FirstOrDefault();
+    internal (string? CoverPath, string? MetadataCoverPath, string? MediaSteamAppId, IReadOnlyList<GameCopy>? AvailableCopies, IReadOnlyList<GameCopy>? AllCopies, string? Result, bool IsEpicArtwork)? CachedArtworkState { get; init; }
 
-    public bool IsEpicArtwork => CoverPath is null && MetadataCoverPath is null
+    public string? ArtworkSource => CachedArtworkState is { } cached
+        && string.Equals(cached.CoverPath, CoverPath, StringComparison.Ordinal)
+        && string.Equals(cached.MetadataCoverPath, MetadataCoverPath, StringComparison.Ordinal)
+        && string.Equals(cached.MediaSteamAppId, MediaSteamAppId, StringComparison.Ordinal)
+        && ReferenceEquals(cached.AvailableCopies, AvailableCopies)
+        && ReferenceEquals(cached.AllCopies, AllCopies)
+        ? cached.Result
+        : ArtworkCandidates.FirstOrDefault();
+
+    public bool IsEpicArtwork => CachedArtworkState is { } cached
+        && string.Equals(cached.CoverPath, CoverPath, StringComparison.Ordinal)
+        && string.Equals(cached.MetadataCoverPath, MetadataCoverPath, StringComparison.Ordinal)
+        && string.Equals(cached.MediaSteamAppId, MediaSteamAppId, StringComparison.Ordinal)
+        && ReferenceEquals(cached.AvailableCopies, AvailableCopies)
+        && ReferenceEquals(cached.AllCopies, AllCopies)
+        ? cached.IsEpicArtwork
+        : EvaluateIsEpicArtwork();
+
+    private bool EvaluateIsEpicArtwork() => CoverPath is null && MetadataCoverPath is null
         && SourceCopies.FirstOrDefault(copy => GameArtworkResolver.StoreCover(copy) is not null)?.Store == "Epic";
+
+    internal Game WithCachedArtworkState() => this with
+    {
+        CachedArtworkState = (CoverPath, MetadataCoverPath, MediaSteamAppId, AvailableCopies, AllCopies, ArtworkCandidates.FirstOrDefault(), EvaluateIsEpicArtwork())
+    };
 
     // An official promotional picture stored for the game (Console fills it in). It is the game's background when no dedicated
     // hero art exists: a game with a Steam identity keeps the hero Steam made for it.
@@ -97,7 +120,7 @@ public sealed record Game(
 
     public bool IsInstalled => SourceCopies.Count > 0
         ? SourceCopies.Any(copy => copy.IsInstalled)
-        : File.Exists(ExecutablePath);
+        : !string.IsNullOrWhiteSpace(ExecutablePath) && File.Exists(ExecutablePath);
 
     public bool HasSteamCopy => SourceCopies.Any(copy => copy.Store == "Steam");
 
@@ -259,7 +282,21 @@ public sealed record GameCopy(
         _ => LaunchTarget
     });
 
-    public bool IsInstalled => !IsRetired && (Store switch
+    internal (string Store, bool IsRetired, string InstallState, string WorkingDirectory, string LaunchTarget, string ExternalId, string? InstallBackend, bool Result)? CachedInstallState { get; init; }
+
+    public bool IsInstalled => !IsRetired && (
+        CachedInstallState is { } cached
+        && string.Equals(cached.Store, Store, StringComparison.Ordinal)
+        && cached.IsRetired == IsRetired
+        && string.Equals(cached.InstallState, InstallState, StringComparison.Ordinal)
+        && string.Equals(cached.WorkingDirectory, WorkingDirectory, StringComparison.Ordinal)
+        && string.Equals(cached.LaunchTarget, LaunchTarget, StringComparison.Ordinal)
+        && string.Equals(cached.ExternalId, ExternalId, StringComparison.Ordinal)
+        && string.Equals(cached.InstallBackend, InstallBackend, StringComparison.Ordinal)
+            ? cached.Result
+            : EvaluateInstalled());
+
+    public bool EvaluateInstalled() => !IsRetired && (Store switch
     {
         "Epic" => InstallState != "NotInstalled" && Directory.Exists(WorkingDirectory),
         "GOG" when InstallBackend == "Gogdl" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
@@ -277,6 +314,11 @@ public sealed record GameCopy(
         "Itch" => File.Exists(LaunchTarget) && (string.IsNullOrWhiteSpace(WorkingDirectory) || Directory.Exists(WorkingDirectory)),
         _ => File.Exists(LaunchTarget)
     });
+
+    internal GameCopy WithCachedInstallState() => this with
+    {
+        CachedInstallState = (Store, IsRetired, InstallState, WorkingDirectory, LaunchTarget, ExternalId, InstallBackend, EvaluateInstalled())
+    };
 
 }
 

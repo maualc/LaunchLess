@@ -24,6 +24,7 @@ public sealed partial class LibraryStore
         command.Parameters.AddWithValue("$status", normalized);
         await command.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        MarkLibraryChanged();
     }
 
     public async Task<IReadOnlyDictionary<string, int>> GetCompletionStatusCountsAsync(CancellationToken cancellationToken = default)
@@ -95,6 +96,7 @@ public sealed partial class LibraryStore
         command.Parameters.AddWithValue("$updated", hasContent ? now.ToString("O", CultureInfo.InvariantCulture) : DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        MarkLibraryChanged();
         return new GameNote(gameId, content, hasContent ? now : null);
     }
 
@@ -169,6 +171,7 @@ public sealed partial class LibraryStore
         command.Parameters.AddWithValue("$comp", entry.CompletionistMinutes is >= 0 ? entry.CompletionistMinutes.Value : DBNull.Value);
         command.Parameters.AddWithValue("$observed", entry.ObservedAtUtc.ToString("O", CultureInfo.InvariantCulture));
         await command.ExecuteNonQueryAsync(cancellationToken);
+        MarkLibraryChanged();
     }
 
     public async Task ClearHowLongToBeatAsync(long gameId, CancellationToken cancellationToken = default)
@@ -178,5 +181,6 @@ public sealed partial class LibraryStore
         command.CommandText = "DELETE FROM GameHowLongToBeat WHERE GameId=$game;";
         command.Parameters.AddWithValue("$game", gameId);
         await command.ExecuteNonQueryAsync(cancellationToken);
+        MarkLibraryChanged();
     }
 }

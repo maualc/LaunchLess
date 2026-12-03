@@ -352,6 +352,7 @@ public sealed partial class LibraryStore
             await revisionUpdate.ExecuteNonQueryAsync(cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
+        MarkLibraryChanged();
         return new MetadataApplyItemResult(item.GameId, title ?? item.GameTitle, MetadataApplyState.Applied);
     }
 

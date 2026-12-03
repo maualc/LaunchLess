@@ -30,7 +30,8 @@ public sealed partial class GameLaunchService(LibraryStore store)
     public event Action<string, GameCopy>? LaunchRequested;
     public event Action<GameSessionSummary>? SessionCompleted;
     public const string AudioReadinessPreference = "launch.audioReadiness";
-    internal Func<int, bool> AudibleProcess { get; set; } = GameAudioActivity.IsAudible;
+    private static readonly Func<int, bool> DefaultAudibleProcess = GameAudioActivity.IsAudible;
+    internal Func<int, bool> AudibleProcess { get; set; } = DefaultAudibleProcess;
 
     // Read once per launch. The choice belongs to this PC (not to a profile) and is on unless switched off.
     private async Task<GameWindowReadiness> CreateReadinessAsync(string gameTitle)
@@ -39,7 +40,13 @@ public sealed partial class GameLaunchService(LibraryStore store)
         try { stored = await store.GetPreferenceAsync(AudioReadinessPreference); }
         catch (Exception error) when (error is InvalidOperationException or Microsoft.Data.Sqlite.SqliteException) { }
         var useAudio = !string.Equals(stored, "false", StringComparison.OrdinalIgnoreCase);
-        return new GameWindowReadiness(gameTitle, useAudio ? AudibleProcess : null);
+        if (!useAudio) return new GameWindowReadiness(gameTitle);
+        if (ReferenceEquals(AudibleProcess, DefaultAudibleProcess))
+        {
+            var meter = new GameAudioActivity.SessionMeter();
+            return new GameWindowReadiness(gameTitle, meter.IsAudible, meter);
+        }
+        return new GameWindowReadiness(gameTitle, AudibleProcess);
     }
     public bool HasActiveGameSession => !_launcherSessions.IsEmpty;
     public bool IsGameSessionActive(long gameId) => _launches.Values.Any(launch => launch.GameId == gameId && !launch.IsTerminal);
@@ -805,7 +812,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         {
             var state = "Finished";
             GameProcessEvidence? latestEvidence = null;
-            var readiness = await CreateReadinessAsync(reservation.GameTitle);
+            using var readiness = await CreateReadinessAsync(reservation.GameTitle);
             bool? wasReady = null;
             try
             {
@@ -868,7 +875,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             var state = "Finished";
             var observedGame = false;
             GameProcessEvidence? latestEvidence = null;
-            var readiness = await CreateReadinessAsync(reservation.GameTitle);
+            using var readiness = await CreateReadinessAsync(reservation.GameTitle);
             bool? wasReady = null;
             try
             {

@@ -10,6 +10,7 @@ internal sealed class GameLaunchReadinessPolicy
     private (nint Window, int Process, bool Fullscreen)? _candidate;
     private TimeSpan _since;
     private bool _heard;
+    public bool HasHeard => _heard;
 
     public bool Observe(nint window, int process, bool usable, bool fullscreen, TimeSpan now, bool audible = false)
     {

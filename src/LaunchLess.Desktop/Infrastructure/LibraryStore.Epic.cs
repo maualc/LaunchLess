@@ -235,6 +235,7 @@ public sealed partial class LibraryStore
         await AutoMergeCrossStoreDuplicatesWithinTransactionAsync(connection, transaction, ct);
         ct.ThrowIfCancellationRequested();
         transaction.Commit();
+        MarkLibraryChanged();
         return new EpicSyncReport(snapshot.AllItems.Count, added, updated, linked, snapshot.Games.Count(g => installedByApp.ContainsKey(g.Item.AppName)), excluded, snapshot.Pending, snapshot.Installed.IsComplete);
     }
 
@@ -258,5 +259,6 @@ public sealed partial class LibraryStore
             await update.ExecuteNonQueryAsync(ct);
         }
         ct.ThrowIfCancellationRequested(); transaction.Commit();
+        MarkLibraryChanged();
     }
 }
