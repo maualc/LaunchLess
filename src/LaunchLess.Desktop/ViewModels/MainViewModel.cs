@@ -161,6 +161,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _achievementIcons = new AchievementIconCache(Path.Combine(Path.GetDirectoryName(databasePath)!, "Media", "Achievements"));
         DatabaseLocation = databasePath;
         InitializeEpic();
+        CloudSaveSync = new Services.SaveGames.Cloud.CloudSaveSyncCoordinator(_store, GameSaveSnapshots, _epicSessions, _launcher.IsGameSessionActive);
         InitializeDownloadCommands();
         var achievementProviders = AchievementProviderCompositionRoot.Create(_store, _steam, _steamCredentials,
             _steamWebSessions, () => SteamProfileId, EpicApi, _epicSessions, _achievementIcons,
@@ -231,6 +232,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     internal void RefreshQuickResumeAvailability() => OnPropertyChanged(nameof(CanResumeSelectedGame));
     public GameSaveSnapshotService GameSaveSnapshots { get; }
     public LudusaviToolService LudusaviTools { get; }
+    public Services.SaveGames.Cloud.CloudSaveSyncCoordinator CloudSaveSync { get; }
+    public Func<Game, CloudSaveComparison, Task<CloudSaveResolution>>? ResolveCloudSaveConflictAsync { get; set; }
 
     private void GameSaveLaunchChanged(GameLaunchSnapshot snapshot)
     {
@@ -247,11 +250,46 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (snapshot.IsTerminal) _saveBackupConfirmedLaunches.TryRemove(snapshot.LaunchId, out _);
     }
 
+    private async Task RunPreLaunchCloudSaveSyncIfEnabledAsync(Game game, GameCopy copy)
+    {
+        var resolver = ResolveCloudSaveConflictAsync ?? ResolveCloudSaveConflictOnDesktopAsync;
+        var result = await CloudSaveSync.RunAutomaticBeforeLaunchAsync(game, copy, resolver, _saveBackupShutdown.Token);
+        if (result is not null && !string.IsNullOrWhiteSpace(result.Summary))
+            StatusMessage = result.Summary;
+    }
+
+    private static Task<CloudSaveResolution> ResolveCloudSaveConflictOnDesktopAsync(Game game, CloudSaveComparison comparison)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null)
+            return Task.FromResult(CloudSaveResolution.Skip);
+        return dispatcher.InvokeAsync(() =>
+        {
+            var windows = Application.Current?.Windows.OfType<Window>().Where(w => w.IsVisible).ToArray() ?? [];
+            var owner = windows.FirstOrDefault(w => w.IsActive)
+                ?? (Application.Current?.MainWindow is { IsVisible: true } main ? main : null)
+                ?? windows.FirstOrDefault();
+            if (owner is null) return CloudSaveResolution.Skip;
+            var dialog = new GameSaveConflictWindow(owner, game.Title, comparison);
+            dialog.ShowDialog();
+            return dialog.Resolution;
+        }).Task;
+    }
+
     private async Task BackupGameSavesAfterSessionAsync(long gameId)
     {
         try { await GameSaveSnapshots.CreateAfterSessionEndAsync(gameId, _saveBackupShutdown.Token); }
-        catch (OperationCanceledException) when (_saveBackupShutdown.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (_saveBackupShutdown.IsCancellationRequested) { return; }
         catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainViewModel", "MainViewModel suppressed exception", diagnosticError); }
+
+        try
+        {
+            var game = FindLibraryGame(gameId);
+            if (game is not null)
+                await CloudSaveSync.RunAutomaticAfterSessionAsync(game, _saveBackupShutdown.Token);
+        }
+        catch (OperationCanceledException) when (_saveBackupShutdown.IsCancellationRequested) { }
+        catch (Exception diagnosticError) { AppDiagnosticsLog.Warning("MainViewModel", "Cloud save post-session sync failed", diagnosticError); }
     }
     public AudioPlaybackCoordinator Audio { get; }
 
@@ -1501,6 +1539,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     StatusMessage = LocalizationService.Translate("Se ha abierto la tienda para revisar esta copia.");
                     return;
                 case "launch.managed":
+                    await RunPreLaunchCloudSaveSyncIfEnabledAsync(game, copy);
                     GameLaunchStarting?.Invoke(this, EventArgs.Empty);
                     await LaunchManagedCopyAsync(game, copy);
                     StatusMessage = LocalizationService.Format("Se ha solicitado el inicio de {0}. La sesión se registrará al detectar el juego.", game.Title);
@@ -1508,6 +1547,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 case "launch.local":
                 case "launch.client":
                 case "open.client":
+                    await RunPreLaunchCloudSaveSyncIfEnabledAsync(game, copy);
                     GameLaunchStarting?.Invoke(this, EventArgs.Empty);
                     await _launcher.LaunchAsync(game, copy);
                     StatusMessage = copy.Store switch

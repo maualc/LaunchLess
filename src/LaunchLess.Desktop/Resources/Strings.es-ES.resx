@@ -6324,4 +6324,66 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="LaunchToolsTimedOut" xml:space="preserve"><value>Superó el límite de {0} s y se detuvo.</value></data>
   <data name="LaunchToolsConsoleMenuLabel" xml:space="preserve"><value>Herramientas acompañantes</value></data>
   <data name="LaunchToolsConsoleEmpty" xml:space="preserve"><value>No hay herramientas configuradas. Añádelas desde Editar en escritorio → Lanzamiento y herramientas.</value></data>
+  <data name="CloudSaveSectionHeading" xml:space="preserve"><value>Sincronización en nube y carpeta local (opcional)</value></data>
+  <data name="CloudSaveSectionExplanation" xml:space="preserve"><value>Sincroniza partidas directamente con la nube de tu propia cuenta de Epic o GOG (mediante legendary/gogdl) o con una carpeta local / USB. LaunchLess no usa servidor propio y siempre crea una copia local de recuperación antes de sobrescribir.</value></data>
+  <data name="CloudSaveProviderLabel" xml:space="preserve"><value>Proveedor de sincronización</value></data>
+  <data name="CloudSaveProviderNone" xml:space="preserve"><value>Desactivada (solo copias locales)</value></data>
+  <data name="CloudSaveProviderLocalFolder" xml:space="preserve"><value>Carpeta local / USB / NAS</value></data>
+  <data name="CloudSaveProviderEpic" xml:space="preserve"><value>Nube de Epic Games (legendary)</value></data>
+  <data name="CloudSaveProviderGog" xml:space="preserve"><value>Nube de GOG (gogdl)</value></data>
+  <data name="CloudSaveTargetFolderLabel" xml:space="preserve"><value>Carpeta destino de sincronización (local / USB / NAS)</value></data>
+  <data name="CloudSaveBrowseFolder" xml:space="preserve"><value>Examinar…</value></data>
+  <data name="CloudSaveRemoteSlotLabel" xml:space="preserve"><value>Nombre del slot remoto (opcional, GOG)</value></data>
+  <data name="CloudSaveAutoBeforeLaunch" xml:space="preserve"><value>Comprobar y sincronizar partidas antes de abrir el juego</value></data>
+  <data name="CloudSaveAutoAfterExit" xml:space="preserve"><value>Subir partidas automáticamente al cerrar el juego</value></data>
+  <data name="CloudSaveSaveConfig" xml:space="preserve"><value>Guardar ajustes</value></data>
+  <data name="CloudSaveCheckStatus" xml:space="preserve"><value>Comprobar estado</value></data>
+  <data name="CloudSaveSyncNow" xml:space="preserve"><value>Sincronizar ahora</value></data>
+  <data name="CloudSaveExportZip" xml:space="preserve"><value>Exportar .zip</value></data>
+  <data name="CloudSaveImportZip" xml:space="preserve"><value>Importar .zip</value></data>
+  <data name="CloudSaveDisabledSummary" xml:space="preserve"><value>La sincronización de partidas está desactivada para este juego.</value></data>
+  <data name="CloudSaveReadyToCheck" xml:space="preserve"><value>Listo para comprobar el estado de sincronización.</value></data>
+  <data name="CloudSaveConfigSaved" xml:space="preserve"><value>Configuración de sincronización guardada.</value></data>
+  <data name="CloudSaveServiceUnavailable" xml:space="preserve"><value>El servicio de sincronización no está disponible en esta ventana.</value></data>
+  <data name="CloudSaveNoLocalFolder" xml:space="preserve"><value>Añade arriba una carpeta local de guardados antes de sincronizar.</value></data>
+  <data name="CloudSaveLocalFolderNotConfigured" xml:space="preserve"><value>Elige primero una carpeta destino de sincronización (local o USB).</value></data>
+  <data name="CloudSaveLocalFolderUnavailable" xml:space="preserve"><value>La carpeta de sincronización no está disponible ahora (¿unidad desconectada?): {0}</value></data>
+  <data name="CloudSaveStateUpToDate" xml:space="preserve"><value>Las partidas están al día.</value></data>
+  <data name="CloudSaveStateUploadNeeded" xml:space="preserve"><value>Hay cambios locales nuevos ({0} archivo(s) distintos). Listo para subir.</value></data>
+  <data name="CloudSaveStateDownloadNeeded" xml:space="preserve"><value>Hay cambios más recientes en la nube/carpeta ({0} archivo(s) distintos). Listo para descargar.</value></data>
+  <data name="CloudSaveStateConflict" xml:space="preserve"><value>Conflicto detectado: cambiaron tanto las partidas locales como las del destino ({0} archivo(s) distintos).</value></data>
+  <data name="CloudSaveStateUnavailable" xml:space="preserve"><value>El destino de sincronización no está disponible en este momento.</value></data>
+  <data name="CloudSaveSyncSkipped" xml:space="preserve"><value>Sincronización omitida; no se modificaron archivos locales ni remotos.</value></data>
+  <data name="CloudSaveLocalMissing" xml:space="preserve"><value>La carpeta local de guardados configurada no existe.</value></data>
+  <data name="CloudSaveLocalEmpty" xml:space="preserve"><value>La carpeta local de guardados no tiene archivos para exportar.</value></data>
+  <data name="CloudSaveRemoteEmpty" xml:space="preserve"><value>La carpeta de sincronización aún no tiene partidas para este juego.</value></data>
+  <data name="CloudSaveUploadedCount" xml:space="preserve"><value>Se subieron {0} archivo(s) de guardado a la carpeta de sincronización.</value></data>
+  <data name="CloudSaveDownloadedCount" xml:space="preserve"><value>Se descargaron {0} archivo(s) tras crear una copia local de recuperación.</value></data>
+  <data name="CloudSaveZipNotFound" xml:space="preserve"><value>No se encontró el paquete de partidas seleccionado.</value></data>
+  <data name="CloudSaveZipInvalidManifest" xml:space="preserve"><value>El archivo .zip seleccionado no es un paquete portátil válido de LaunchLess.</value></data>
+  <data name="CloudSaveZipMissingFile" xml:space="preserve"><value>Falta un archivo esperado en el paquete portátil: {0}</value></data>
+  <data name="CloudSaveZipCorruptFile" xml:space="preserve"><value>Falló la comprobación de integridad (SHA-256) para: {0}</value></data>
+  <data name="CloudSaveZipExportedSummary" xml:space="preserve"><value>Paquete portátil de partidas exportado: {0}</value></data>
+  <data name="CloudSaveZipImportedSummary" xml:space="preserve"><value>Se importaron {0} archivo(s) desde {1} (copia de recuperación creada antes).</value></data>
+  <data name="CloudSaveNoEpicCopy" xml:space="preserve"><value>Este juego no tiene una copia activa de Epic Games vinculada.</value></data>
+  <data name="CloudSaveEpicNotConnected" xml:space="preserve"><value>Vuelve a conectar tu cuenta de Epic Games para sincronizar su nube.</value></data>
+  <data name="CloudSaveNoGogCopy" xml:space="preserve"><value>Este juego no tiene una copia activa de GOG vinculada.</value></data>
+  <data name="CloudSaveGogNotConnected" xml:space="preserve"><value>Conecta primero el acceso de descargas de GOG para sincronizar su nube.</value></data>
+  <data name="CloudSaveOfflineError" xml:space="preserve"><value>No se pudo comprobar la nube (sin conexión o motor no disponible): {0}</value></data>
+  <data name="CloudSaveRemoteUploadNeeded" xml:space="preserve"><value>Las partidas locales tienen cambios listos para subir a la nube.</value></data>
+  <data name="CloudSaveRemoteDownloadNeeded" xml:space="preserve"><value>Hay partidas más recientes en la nube listas para descargar.</value></data>
+  <data name="CloudSaveRemoteConflict" xml:space="preserve"><value>Conflicto detectado entre las partidas locales y la nube de la tienda.</value></data>
+  <data name="CloudSaveGogChooseDirection" xml:space="preserve"><value>Primera sincronización con GOG Cloud: elige si subir las partidas locales o descargar desde la nube.</value></data>
+  <data name="CloudSaveEngineFailed" xml:space="preserve"><value>Falló la sincronización con {0} (código {1}): {2}</value></data>
+  <data name="CloudSaveEngineSyncOk" xml:space="preserve"><value>Sincronización con {0} completada ({1}).</value></data>
+  <data name="CloudSaveConflictTitle" xml:space="preserve"><value>Conflicto de guardados · {0}</value></data>
+  <data name="CloudSaveConflictIntro" xml:space="preserve"><value>Tanto las partidas locales como el destino de sincronización tienen cambios. Elige qué copia conservar. Al usar la copia remota siempre se crea antes una copia local de recuperación.</value></data>
+  <data name="CloudSaveConflictLocalCard" xml:space="preserve"><value>Este PC (Local)</value></data>
+  <data name="CloudSaveConflictRemoteCard" xml:space="preserve"><value>Nube / Carpeta de sincronización</value></data>
+  <data name="CloudSaveConflictChangedFiles" xml:space="preserve"><value>Archivos diferentes:</value></data>
+  <data name="CloudSaveSideModified" xml:space="preserve"><value>Última modificación: {0}</value></data>
+  <data name="CloudSaveSideStats" xml:space="preserve"><value>{0} archivo(s) · {1}</value></data>
+  <data name="CloudSaveConflictKeepLocal" xml:space="preserve"><value>Conservar local y subir</value></data>
+  <data name="CloudSaveConflictUseRemote" xml:space="preserve"><value>Usar nube / carpeta (copia local antes)</value></data>
+  <data name="CloudSaveConflictSkip" xml:space="preserve"><value>Omitir por ahora</value></data>
 </root>

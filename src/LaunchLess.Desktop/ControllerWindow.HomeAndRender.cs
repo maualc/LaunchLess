@@ -575,8 +575,10 @@ public sealed partial class ControllerWindow
         if (_detail is null) SaveCurrentViewPosition();
         CaptureLaunchReturnContext(current, target);
         _vm.SelectedGame = current; _vm.SelectedGameCopy = target; _launching = true;
+        var previousConflictResolver = _vm.ResolveCloudSaveConflictAsync;
+        _vm.ResolveCloudSaveConflictAsync = ShowConsoleCloudSaveConflictAsync;
         try { await _vm.LaunchGameCommand.ExecuteAsync(); _notice.Text = _vm.StatusMessage; }
-        finally { _launching = false; }
+        finally { _vm.ResolveCloudSaveConflictAsync = previousConflictResolver; _launching = false; }
     }
     private void Details(Game game) { CancelSteamTrailerPreview(stopAnyTrailer: true); RenderGameDetails(game); }
     private void OpenGameDetails(Game game)

@@ -6,7 +6,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 43;
+    public const int CurrentVersion = 44;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1372,6 +1372,40 @@ public static class DatabaseMigrations
                     PRAGMA user_version=43;
                     """;
                 await launchTools.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 44)
+            {
+                await using var cloudSaves = Command(connection, transaction);
+                cloudSaves.CommandText = """
+                    CREATE TABLE IF NOT EXISTS GameCloudSaveConfigs (
+                        GameId INTEGER PRIMARY KEY REFERENCES Games(Id) ON DELETE CASCADE,
+                        Provider TEXT NOT NULL DEFAULT 'None' CHECK(Provider IN ('None','EpicLegendary','GogGogdl','LocalFolder')),
+                        RemoteSlotName TEXT NOT NULL DEFAULT '',
+                        LocalPathOverride TEXT NOT NULL DEFAULT '',
+                        TargetFolderRoot TEXT NOT NULL DEFAULT '',
+                        AutoSyncBeforeLaunch INTEGER NOT NULL DEFAULT 0 CHECK(AutoSyncBeforeLaunch IN (0,1)),
+                        AutoSyncAfterExit INTEGER NOT NULL DEFAULT 0 CHECK(AutoSyncAfterExit IN (0,1)),
+                        LastSyncedAtUtc TEXT,
+                        LastRemoteTimestampUnix INTEGER,
+                        LastBaseManifestHash TEXT,
+                        LastSyncState TEXT NOT NULL DEFAULT 'Idle',
+                        LastSyncSummary TEXT NOT NULL DEFAULT ''
+                    );
+                    CREATE TABLE IF NOT EXISTS GameCloudSaveHistory (
+                        Id TEXT PRIMARY KEY,
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        TimestampUtc TEXT NOT NULL,
+                        Provider TEXT NOT NULL,
+                        Action TEXT NOT NULL,
+                        Direction TEXT NOT NULL,
+                        ResultState TEXT NOT NULL,
+                        LocalSnapshotId TEXT,
+                        Summary TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS IX_GameCloudSaveHistory_Game ON GameCloudSaveHistory(GameId, TimestampUtc DESC);
+                    PRAGMA user_version=44;
+                    """;
+                await cloudSaves.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

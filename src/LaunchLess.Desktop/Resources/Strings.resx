@@ -6324,4 +6324,66 @@ Do you want to open the official {1} download page?</value></data>
   <data name="LaunchToolsTimedOut" xml:space="preserve"><value>Timed out after {0} s and was stopped.</value></data>
   <data name="LaunchToolsConsoleMenuLabel" xml:space="preserve"><value>Companion tools</value></data>
   <data name="LaunchToolsConsoleEmpty" xml:space="preserve"><value>No companion tools configured. Add them from Edit on desktop → Launch &amp; tools.</value></data>
+  <data name="CloudSaveSectionHeading" xml:space="preserve"><value>Cloud &amp; folder save sync (opt-in)</value></data>
+  <data name="CloudSaveSectionExplanation" xml:space="preserve"><value>Sync saves directly with your own Epic or GOG store cloud (via legendary/gogdl) or a local folder / USB drive. LaunchLess uses no server of its own and always creates a local recovery snapshot before overwriting saves.</value></data>
+  <data name="CloudSaveProviderLabel" xml:space="preserve"><value>Sync provider</value></data>
+  <data name="CloudSaveProviderNone" xml:space="preserve"><value>Disabled (local backups only)</value></data>
+  <data name="CloudSaveProviderLocalFolder" xml:space="preserve"><value>Local folder / USB / NAS</value></data>
+  <data name="CloudSaveProviderEpic" xml:space="preserve"><value>Epic Games Cloud (legendary)</value></data>
+  <data name="CloudSaveProviderGog" xml:space="preserve"><value>GOG Cloud (gogdl)</value></data>
+  <data name="CloudSaveTargetFolderLabel" xml:space="preserve"><value>Destination sync folder (local / USB / NAS)</value></data>
+  <data name="CloudSaveBrowseFolder" xml:space="preserve"><value>Browse…</value></data>
+  <data name="CloudSaveRemoteSlotLabel" xml:space="preserve"><value>Remote slot name (optional, GOG)</value></data>
+  <data name="CloudSaveAutoBeforeLaunch" xml:space="preserve"><value>Check &amp; sync saves before launching this game</value></data>
+  <data name="CloudSaveAutoAfterExit" xml:space="preserve"><value>Automatically upload saves after closing this game</value></data>
+  <data name="CloudSaveSaveConfig" xml:space="preserve"><value>Save sync settings</value></data>
+  <data name="CloudSaveCheckStatus" xml:space="preserve"><value>Check status</value></data>
+  <data name="CloudSaveSyncNow" xml:space="preserve"><value>Sync now</value></data>
+  <data name="CloudSaveExportZip" xml:space="preserve"><value>Export .zip</value></data>
+  <data name="CloudSaveImportZip" xml:space="preserve"><value>Import .zip</value></data>
+  <data name="CloudSaveDisabledSummary" xml:space="preserve"><value>Save sync is disabled for this game.</value></data>
+  <data name="CloudSaveReadyToCheck" xml:space="preserve"><value>Ready to check sync status.</value></data>
+  <data name="CloudSaveConfigSaved" xml:space="preserve"><value>Save sync configuration saved.</value></data>
+  <data name="CloudSaveServiceUnavailable" xml:space="preserve"><value>Save sync service is not available in this window.</value></data>
+  <data name="CloudSaveNoLocalFolder" xml:space="preserve"><value>Add a local save folder above before syncing.</value></data>
+  <data name="CloudSaveLocalFolderNotConfigured" xml:space="preserve"><value>Choose a destination sync folder (local or USB) first.</value></data>
+  <data name="CloudSaveLocalFolderUnavailable" xml:space="preserve"><value>Sync folder is currently unavailable (disconnected drive?): {0}</value></data>
+  <data name="CloudSaveStateUpToDate" xml:space="preserve"><value>Saves are up to date.</value></data>
+  <data name="CloudSaveStateUploadNeeded" xml:space="preserve"><value>Local saves have newer changes ({0} file(s) differ). Ready to upload.</value></data>
+  <data name="CloudSaveStateDownloadNeeded" xml:space="preserve"><value>Remote/folder saves have newer changes ({0} file(s) differ). Ready to download.</value></data>
+  <data name="CloudSaveStateConflict" xml:space="preserve"><value>Conflict detected: both local and sync folder changed ({0} file(s) differ).</value></data>
+  <data name="CloudSaveStateUnavailable" xml:space="preserve"><value>Sync destination is currently unavailable.</value></data>
+  <data name="CloudSaveSyncSkipped" xml:space="preserve"><value>Sync skipped; local and remote files were left untouched.</value></data>
+  <data name="CloudSaveLocalMissing" xml:space="preserve"><value>The configured local save folder does not exist.</value></data>
+  <data name="CloudSaveLocalEmpty" xml:space="preserve"><value>The local save folder has no files to export.</value></data>
+  <data name="CloudSaveRemoteEmpty" xml:space="preserve"><value>The sync folder does not contain saves for this game yet.</value></data>
+  <data name="CloudSaveUploadedCount" xml:space="preserve"><value>Uploaded {0} save file(s) to sync folder.</value></data>
+  <data name="CloudSaveDownloadedCount" xml:space="preserve"><value>Downloaded {0} save file(s) after creating a local recovery backup.</value></data>
+  <data name="CloudSaveZipNotFound" xml:space="preserve"><value>The selected save archive could not be found.</value></data>
+  <data name="CloudSaveZipInvalidManifest" xml:space="preserve"><value>The selected .zip archive is not a valid LaunchLess portable save package.</value></data>
+  <data name="CloudSaveZipMissingFile" xml:space="preserve"><value>Portable save archive is missing file: {0}</value></data>
+  <data name="CloudSaveZipCorruptFile" xml:space="preserve"><value>Integrity check (SHA-256) failed for file: {0}</value></data>
+  <data name="CloudSaveZipExportedSummary" xml:space="preserve"><value>Exported portable save archive: {0}</value></data>
+  <data name="CloudSaveZipImportedSummary" xml:space="preserve"><value>Imported {0} save file(s) from {1} (local recovery backup created first).</value></data>
+  <data name="CloudSaveNoEpicCopy" xml:space="preserve"><value>This game has no active Epic Games copy linked.</value></data>
+  <data name="CloudSaveEpicNotConnected" xml:space="preserve"><value>Reconnect your Epic Games account to sync Epic Cloud saves.</value></data>
+  <data name="CloudSaveNoGogCopy" xml:space="preserve"><value>This game has no active GOG copy linked.</value></data>
+  <data name="CloudSaveGogNotConnected" xml:space="preserve"><value>Connect GOG download access first to sync GOG Cloud saves.</value></data>
+  <data name="CloudSaveOfflineError" xml:space="preserve"><value>Cloud check failed (offline or engine unavailable): {0}</value></data>
+  <data name="CloudSaveRemoteUploadNeeded" xml:space="preserve"><value>Local saves have changes ready to upload to cloud.</value></data>
+  <data name="CloudSaveRemoteDownloadNeeded" xml:space="preserve"><value>Newer cloud saves are available to download.</value></data>
+  <data name="CloudSaveRemoteConflict" xml:space="preserve"><value>Conflict detected between local saves and store cloud saves.</value></data>
+  <data name="CloudSaveGogChooseDirection" xml:space="preserve"><value>First GOG Cloud sync: choose whether to upload local saves or download from GOG Cloud.</value></data>
+  <data name="CloudSaveEngineFailed" xml:space="preserve"><value>{0} sync failed (exit code {1}): {2}</value></data>
+  <data name="CloudSaveEngineSyncOk" xml:space="preserve"><value>{0} save sync completed ({1}).</value></data>
+  <data name="CloudSaveConflictTitle" xml:space="preserve"><value>Save conflict · {0}</value></data>
+  <data name="CloudSaveConflictIntro" xml:space="preserve"><value>Both your local saves and the sync destination have changes. Choose which copy to keep. Choosing the remote copy always creates a local recovery snapshot first.</value></data>
+  <data name="CloudSaveConflictLocalCard" xml:space="preserve"><value>This PC (Local)</value></data>
+  <data name="CloudSaveConflictRemoteCard" xml:space="preserve"><value>Cloud / Sync folder</value></data>
+  <data name="CloudSaveConflictChangedFiles" xml:space="preserve"><value>Differing files:</value></data>
+  <data name="CloudSaveSideModified" xml:space="preserve"><value>Last modified: {0}</value></data>
+  <data name="CloudSaveSideStats" xml:space="preserve"><value>{0} file(s) · {1}</value></data>
+  <data name="CloudSaveConflictKeepLocal" xml:space="preserve"><value>Keep local &amp; upload</value></data>
+  <data name="CloudSaveConflictUseRemote" xml:space="preserve"><value>Use cloud / folder (backup local first)</value></data>
+  <data name="CloudSaveConflictSkip" xml:space="preserve"><value>Skip for now</value></data>
 </root>

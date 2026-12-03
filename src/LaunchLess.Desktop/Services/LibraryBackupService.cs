@@ -249,7 +249,11 @@ public sealed class LibraryBackupService(LibraryStore store)
                 UPDATE PlaySessions SET State='Interrupted',EndedAtUtc=COALESCE(EndedAtUtc,$now) WHERE State='Running';
                 UPDATE ProviderAccounts SET IsActive=0;
                 DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs;
-                DELETE FROM GameSaveTargets; DELETE FROM GameSaveSettings;
+                DELETE FROM GameSaveTargets; DELETE FROM GameSaveSettings; DELETE FROM GameCloudSaveConfigs; DELETE FROM GameCloudSaveHistory;
+                UPDATE PluginStates SET IsEnabled=0,HealthState='Disabled',GrantedPermissionsJson='{}',ConsecutiveFailures=0,LastError=NULL;
+                DELETE FROM PluginSettings WHERE lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE '%password%';
+                UPDATE GameLaunchTools SET IsEnabled=0;
+                DELETE FROM GameLaunchOverrides;
                 DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language');
                 UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END;
                 DELETE FROM GameMetadataMedia WHERE IsManual=0;
@@ -670,7 +674,7 @@ public sealed class LibraryBackupService(LibraryStore store)
     {
         await using var connection = await OpenDatabaseAsync(database, ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs; DELETE FROM GameSaveTargets; DELETE FROM GameSaveSettings; UPDATE ProviderAccounts SET IsActive=0,ConnectionRevision=ConnectionRevision+1; UPDATE PluginStates SET IsEnabled=0,HealthState='Disabled',GrantedPermissionsJson='{}',ConsecutiveFailures=0,LastError=NULL; DELETE FROM PluginSettings WHERE lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE '%password%'; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
+        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs; DELETE FROM GameSaveTargets; DELETE FROM GameSaveSettings; DELETE FROM GameCloudSaveConfigs; DELETE FROM GameCloudSaveHistory; UPDATE ProviderAccounts SET IsActive=0,ConnectionRevision=ConnectionRevision+1; UPDATE PluginStates SET IsEnabled=0,HealthState='Disabled',GrantedPermissionsJson='{}',ConsecutiveFailures=0,LastError=NULL; DELETE FROM PluginSettings WHERE lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE '%password%'; UPDATE GameLaunchTools SET IsEnabled=0; DELETE FROM GameLaunchOverrides; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
         await command.ExecuteNonQueryAsync(ct);
     }
 
@@ -679,6 +683,7 @@ public sealed class LibraryBackupService(LibraryStore store)
         if (!File.Exists(source)) return;
         var roots = new List<(string Id, string StableGameId, string Path, string Created)>();
         var settings = new List<(string StableGameId, long Automatic, long Retention)>();
+        var cloudConfigs = new List<(string StableGameId, string Provider, string Slot, string LocalOverride, string TargetRoot, long Before, long After, string? LastSynced, long? LastRemoteTs, string? LastBaseHash, string LastSyncState, string LastSyncSummary)>();
         await using (var current = await OpenDatabaseAsync(source, ct))
         {
             await using (var read = current.CreateCommand())
@@ -687,10 +692,33 @@ public sealed class LibraryBackupService(LibraryStore store)
                 await using var reader = await read.ExecuteReaderAsync(ct);
                 while (await reader.ReadAsync(ct)) roots.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3)));
             }
-            await using var readSettings = current.CreateCommand();
-            readSettings.CommandText = "SELECT g.StableId,s.AutoBackup,s.RetentionCount FROM GameSaveSettings s JOIN Games g ON g.Id=s.GameId WHERE g.StableId IS NOT NULL;";
-            await using var settingsReader = await readSettings.ExecuteReaderAsync(ct);
-            while (await settingsReader.ReadAsync(ct)) settings.Add((settingsReader.GetString(0), settingsReader.GetInt64(1), settingsReader.GetInt64(2)));
+            await using (var readSettings = current.CreateCommand())
+            {
+                readSettings.CommandText = "SELECT g.StableId,s.AutoBackup,s.RetentionCount FROM GameSaveSettings s JOIN Games g ON g.Id=s.GameId WHERE g.StableId IS NOT NULL;";
+                await using var settingsReader = await readSettings.ExecuteReaderAsync(ct);
+                while (await settingsReader.ReadAsync(ct)) settings.Add((settingsReader.GetString(0), settingsReader.GetInt64(1), settingsReader.GetInt64(2)));
+            }
+            await using var readCloud = current.CreateCommand();
+            readCloud.CommandText = "SELECT g.StableId,c.Provider,c.RemoteSlotName,c.LocalPathOverride,c.TargetFolderRoot,c.AutoSyncBeforeLaunch,c.AutoSyncAfterExit,c.LastSyncedAtUtc,c.LastRemoteTimestampUnix,c.LastBaseManifestHash,c.LastSyncState,c.LastSyncSummary FROM GameCloudSaveConfigs c JOIN Games g ON g.Id=c.GameId WHERE g.StableId IS NOT NULL;";
+            try
+            {
+                await using var cloudReader = await readCloud.ExecuteReaderAsync(ct);
+                while (await cloudReader.ReadAsync(ct))
+                    cloudConfigs.Add((
+                        cloudReader.GetString(0),
+                        cloudReader.GetString(1),
+                        cloudReader.GetString(2),
+                        cloudReader.GetString(3),
+                        cloudReader.GetString(4),
+                        cloudReader.GetInt64(5),
+                        cloudReader.GetInt64(6),
+                        cloudReader.IsDBNull(7) ? null : cloudReader.GetString(7),
+                        cloudReader.IsDBNull(8) ? null : cloudReader.GetInt64(8),
+                        cloudReader.IsDBNull(9) ? null : cloudReader.GetString(9),
+                        cloudReader.IsDBNull(10) ? "Idle" : cloudReader.GetString(10),
+                        cloudReader.IsDBNull(11) ? "" : cloudReader.GetString(11)));
+            }
+            catch (SqliteException) { }
         }
         await using var restored = await OpenDatabaseAsync(target, ct);
         await using var transaction = (SqliteTransaction)await restored.BeginTransactionAsync(ct);
@@ -717,6 +745,28 @@ public sealed class LibraryBackupService(LibraryStore store)
             insert.Parameters.AddWithValue("$auto", setting.Automatic);
             insert.Parameters.AddWithValue("$retention", setting.Retention);
             insert.Parameters.AddWithValue("$stable", setting.StableGameId);
+            await insert.ExecuteNonQueryAsync(ct);
+        }
+        foreach (var cloud in cloudConfigs)
+        {
+            await using var insert = restored.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = """
+                INSERT OR IGNORE INTO GameCloudSaveConfigs(GameId,Provider,RemoteSlotName,LocalPathOverride,TargetFolderRoot,AutoSyncBeforeLaunch,AutoSyncAfterExit,LastSyncedAtUtc,LastRemoteTimestampUnix,LastBaseManifestHash,LastSyncState,LastSyncSummary)
+                SELECT g.Id,$provider,$slot,$local,$target,$before,$after,$lastSynced,$lastRemoteTs,$lastBaseHash,$lastSyncState,$lastSyncSummary FROM Games g WHERE g.StableId=$stable;
+                """;
+            insert.Parameters.AddWithValue("$provider", cloud.Provider);
+            insert.Parameters.AddWithValue("$slot", cloud.Slot);
+            insert.Parameters.AddWithValue("$local", cloud.LocalOverride);
+            insert.Parameters.AddWithValue("$target", cloud.TargetRoot);
+            insert.Parameters.AddWithValue("$before", cloud.Before);
+            insert.Parameters.AddWithValue("$after", cloud.After);
+            insert.Parameters.AddWithValue("$lastSynced", (object?)cloud.LastSynced ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$lastRemoteTs", (object?)cloud.LastRemoteTs ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$lastBaseHash", (object?)cloud.LastBaseHash ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$lastSyncState", cloud.LastSyncState);
+            insert.Parameters.AddWithValue("$lastSyncSummary", cloud.LastSyncSummary);
+            insert.Parameters.AddWithValue("$stable", cloud.StableGameId);
             await insert.ExecuteNonQueryAsync(ct);
         }
         await transaction.CommitAsync(ct);

@@ -526,6 +526,9 @@ public sealed partial class LibraryStore
                 UPDATE GameLaunchTools SET GameId=$keep WHERE GameId=$merge;
                 INSERT OR IGNORE INTO GameLaunchOverrides(GameId,ExtraArguments,EnvironmentJson,UpdatedAtUtc)
                     SELECT $keep,ExtraArguments,EnvironmentJson,UpdatedAtUtc FROM GameLaunchOverrides WHERE GameId=$merge;
+                INSERT OR IGNORE INTO GameCloudSaveConfigs(GameId,Provider,RemoteSlotName,LocalPathOverride,TargetFolderRoot,AutoSyncBeforeLaunch,AutoSyncAfterExit,LastSyncedAtUtc,LastRemoteTimestampUnix,LastBaseManifestHash,LastSyncState,LastSyncSummary)
+                    SELECT $keep,Provider,RemoteSlotName,LocalPathOverride,TargetFolderRoot,AutoSyncBeforeLaunch,AutoSyncAfterExit,LastSyncedAtUtc,LastRemoteTimestampUnix,LastBaseManifestHash,LastSyncState,LastSyncSummary FROM GameCloudSaveConfigs WHERE GameId=$merge;
+                UPDATE GameCloudSaveHistory SET GameId=$keep WHERE GameId=$merge;
                 DELETE FROM Games WHERE Id=$merge;
                 """;
             move.Parameters.AddWithValue("$keep", keepGameId); move.Parameters.AddWithValue("$merge", mergeGameId);
