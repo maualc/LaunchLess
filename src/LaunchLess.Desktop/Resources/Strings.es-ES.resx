@@ -6241,4 +6241,31 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="QuickFilterToggleShowTooltip" xml:space="preserve"><value>Mostrar filtros rápidos</value></data>
   <data name="QuickFilterToggleHideTooltip" xml:space="preserve"><value>Ocultar filtros rápidos</value></data>
   <data name="ConsoleQuickViewsSectionTitle" xml:space="preserve"><value>Vistas rápidas</value></data>
+  <data name="PluginsTrustTierDotNet" xml:space="preserve"><value>Plugin local de código .NET (confianza de usuario)</value></data>
+  <data name="PluginsTrustExplainDotNet" xml:space="preserve"><value>Se ejecuta en el proceso anfitrión aislado de LaunchLess con los permisos de tu usuario de Windows. Activa solo plugins de autores de confianza.</value></data>
+  <data name="PluginsTrustTierDeclarative" xml:space="preserve"><value>Paquete declarativo (sin código ejecutable)</value></data>
+  <data name="PluginsTrustExplainDeclarative" xml:space="preserve"><value>Aporta definiciones validadas de temas, fuentes o sistemas sin ejecutar ensamblados .NET.</value></data>
+  <data name="PluginsTrustIntegrityLine" xml:space="preserve"><value>SHA-256 del paquete: {0} · {1} archivos ({2} KB)</value></data>
+  <data name="PluginsCopyHashButton" xml:space="preserve"><value>Copiar hash</value></data>
+  <data name="PluginsPermissionsAddedHeader" xml:space="preserve"><value>PERMISOS NUEVOS O AMPLIADOS</value></data>
+  <data name="PluginsPermissionsExistingHeader" xml:space="preserve"><value>PERMISOS YA CONCEDIDOS</value></data>
+  <data name="PluginsActionRetry" xml:space="preserve"><value>Reintentar</value></data>
+  <data name="PluginsStatusRetried" xml:space="preserve"><value>Reintentando el plugin «{0}»…</value></data>
+  <data name="PluginsSafeModeSuspectsLine" xml:space="preserve"><value>Plugins de código activos durante el último cierre inesperado: {0}</value></data>
+  <data name="PluginsSafeModeDisableAndResume" xml:space="preserve"><value>Desactivar sospechosos y reanudar</value></data>
+  <data name="PluginsSafeModeResumeAll" xml:space="preserve"><value>Reanudar todos</value></data>
+  <data name="PluginsStatusSafeModeExitedDisabled" xml:space="preserve"><value>Modo seguro desactivado. Se desactivaron los plugins sospechosos.</value></data>
+  <data name="PluginsStatusSafeModeExitedAll" xml:space="preserve"><value>Modo seguro desactivado. Se reanudaron los plugins activos.</value></data>
+  <data name="PluginsHostStatusRunning" xml:space="preserve"><value>Proceso auxiliar activo · PID {0}</value></data>
+  <data name="PluginsHostStatusIdle" xml:space="preserve"><value>Proceso auxiliar detenido (se inicia bajo demanda al activar plugins .NET)</value></data>
+  <data name="PluginsHostStatusSafeMode" xml:space="preserve"><value>Proceso auxiliar pausado (modo seguro activo)</value></data>
+  <data name="PluginsHostRecoveredNotifTitle" xml:space="preserve"><value>Proceso de plugins recuperado</value></data>
+  <data name="PluginsHostRecoveredGenericBody" xml:space="preserve"><value>El proceso aislado de plugins se cerró de forma inesperada y se reinició automáticamente.</value></data>
+  <data name="PluginsHostRecoveredInFlightBody" xml:space="preserve"><value>El proceso de plugins falló durante la ejecución de «{0}» y se reinició automáticamente.</value></data>
+  <data name="PluginsHostSafeModeNotifTitle" xml:space="preserve"><value>Modo seguro de plugins activado</value></data>
+  <data name="PluginsHostSafeModeNotifBody" xml:space="preserve"><value>El proceso de plugins falló repetidamente y se pausaron los plugins de código en Ajustes → Plugins.</value></data>
+  <data name="DesktopPluginEmulatorGuideHeader" xml:space="preserve"><value>Guía de configuración: {0}</value></data>
+  <data name="DesktopPluginEmulatorDocs" xml:space="preserve"><value>Guía / Docs</value></data>
+  <data name="DesktopPluginEmulatorCompatibility" xml:space="preserve"><value>Compatibilidad</value></data>
+  <data name="DesktopPluginRomSourceFilter" xml:space="preserve"><value>Fuente de ROMs</value></data>
 </root>

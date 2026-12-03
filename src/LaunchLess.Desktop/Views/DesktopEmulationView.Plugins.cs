@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -15,8 +16,10 @@ public partial class DesktopEmulationView
 {
     private IReadOnlyList<RomScanFolder> _pluginRomFolders = [];
     private IReadOnlyList<ResolvedPluginEmulatorEntry> _pluginEmulatorEntries = [];
+    private IReadOnlyDictionary<string, ResolvedPluginEmulatorSystem> _pluginEmulatorSystems =
+        new Dictionary<string, ResolvedPluginEmulatorSystem>(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<ResolvedPluginRomProvider> _pluginRomProviders = [];
-    private (string PluginId, string Title, string? System, int Page) _pluginRomQuery = ("", "", null, 1);
+    private (string PluginId, string Title, string? System, string? Source, int Page) _pluginRomQuery = ("", "", null, null, 1);
     private (string FilePath, string SystemKey)? _lastDownloadedPluginRom;
     private CancellationTokenSource? _pluginRomOperation;
 
@@ -36,6 +39,7 @@ public partial class DesktopEmulationView
         if (entries.Length == 0)
         {
             PluginEmulatorCatalogPanel.Visibility = Visibility.Collapsed;
+            PluginConsoleGuideCard.Visibility = Visibility.Collapsed;
             PluginEmulatorItems.ItemsSource = null;
             return;
         }
@@ -53,6 +57,7 @@ public partial class DesktopEmulationView
             .DistinctBy(s => s.Key, StringComparer.OrdinalIgnoreCase)
             .OrderBy(s => s.DisplayName, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
+        _pluginEmulatorSystems = systems.ToDictionary(s => s.Key, StringComparer.OrdinalIgnoreCase);
 
         PluginEmulatorSystemFilter.Items.Clear();
         PluginEmulatorSystemFilter.Items.Add(new ComboBoxItem
@@ -83,14 +88,18 @@ public partial class DesktopEmulationView
     private void ApplyPluginEmulatorFilter()
     {
         var systemKey = (PluginEmulatorSystemFilter.SelectedItem as ComboBoxItem)?.Tag as string;
+        UpdateConsoleGuideCard(systemKey);
+
         var term = PluginEmulatorSearchInput.Text.Trim();
         var filtered = _pluginEmulatorEntries.Where(option =>
         {
             var matchingSystems = option.Systems.Where(s => systemKey is null || string.Equals(s.Key, systemKey, StringComparison.OrdinalIgnoreCase));
             return matchingSystems.Any() && (term.Length == 0
                 || option.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (option.Instructions?.Contains(term, StringComparison.OrdinalIgnoreCase) == true)
                 || matchingSystems.Any(s => s.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase)
-                    || s.ShortName.Contains(term, StringComparison.OrdinalIgnoreCase)));
+                    || s.ShortName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || (s.Family?.Contains(term, StringComparison.OrdinalIgnoreCase) == true)));
         }).ToArray();
 
         PluginEmulatorItems.ItemsSource = filtered;
@@ -98,22 +107,88 @@ public partial class DesktopEmulationView
         PluginEmulatorError.Visibility = Visibility.Collapsed;
     }
 
+    private void UpdateConsoleGuideCard(string? systemKey)
+    {
+        if (string.IsNullOrWhiteSpace(systemKey)
+            || !_pluginEmulatorSystems.TryGetValue(systemKey, out var system)
+            || (string.IsNullOrWhiteSpace(system.GuideMarkdown) && string.IsNullOrWhiteSpace(system.Requirement)))
+        {
+            PluginConsoleGuideCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        PluginConsoleGuideCard.Visibility = Visibility.Visible;
+        PluginConsoleGuideHeader.Text = LocalizationService.FormatKey("DesktopPluginEmulatorGuideHeader", system.DisplayName);
+        if (!string.IsNullOrWhiteSpace(system.Requirement))
+        {
+            PluginConsoleGuideRequirement.Text = system.Requirement;
+            PluginConsoleGuideRequirement.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            PluginConsoleGuideRequirement.Visibility = Visibility.Collapsed;
+        }
+
+        PluginConsoleGuideBody.Text = FormatGuideMarkdown(system.GuideMarkdown ?? system.Requirement ?? "");
+    }
+
+    private static string FormatGuideMarkdown(string markdown)
+    {
+        var lines = markdown.Replace("\r\n", "\n").Split('\n');
+        var formatted = new List<string>(lines.Length);
+        foreach (var raw in lines)
+        {
+            var line = raw.TrimEnd();
+            if (line.StartsWith("# "))
+                continue; // Title is already shown in the expander header.
+            if (line.StartsWith("## "))
+                line = "▸ " + line[3..].Trim();
+            else if (line.StartsWith("- "))
+                line = "• " + line[2..];
+            line = Regex.Replace(line, @"\*\*(.+?)\*\*", "$1");
+            line = Regex.Replace(line, @"`([^`]+)`", "$1");
+            formatted.Add(line);
+        }
+        return string.Join(Environment.NewLine, formatted).Trim();
+    }
+
     private void OpenPluginEmulatorDownload_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: ResolvedPluginEmulatorEntry option }) return;
+        OpenHttpsUrlOrShowEmulatorError(option.DownloadPage);
+    }
+
+    private void OpenPluginEmulatorDocs_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not Button { DataContext: ResolvedPluginEmulatorEntry { DocumentationPage: { } uri } }) return;
+        OpenHttpsUrlOrShowEmulatorError(uri);
+    }
+
+    private void OpenPluginEmulatorCompatibility_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not Button { DataContext: ResolvedPluginEmulatorEntry { CompatibilityPage: { } uri } }) return;
+        OpenHttpsUrlOrShowEmulatorError(uri);
+    }
+
+    private void OpenHttpsUrlOrShowEmulatorError(Uri uri)
+    {
         PluginEmulatorError.Visibility = Visibility.Collapsed;
         try
         {
-            if (option.DownloadPage.Scheme != Uri.UriSchemeHttps) return;
-            Process.Start(new ProcessStartInfo(option.DownloadPage.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+            if (uri.Scheme != Uri.UriSchemeHttps) return;
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose();
         }
         catch (Exception error)
         {
-            AppDiagnosticsLog.Error("Plugins", "Could not open plugin emulator download page", error);
+            AppDiagnosticsLog.Error("Plugins", "Could not open plugin emulator link", error);
             PluginEmulatorError.Visibility = Visibility.Visible;
             PluginEmulatorError.BringIntoView();
         }
     }
+
+    private bool _synchronizingRomProvider;
 
     private void UpdatePluginRomCatalog(IReadOnlyList<ResolvedPluginRomProvider> providers)
     {
@@ -131,19 +206,32 @@ public partial class DesktopEmulationView
         }
 
         PluginRomCatalogPanel.Visibility = Visibility.Visible;
-        PluginRomProviderSelector.Items.Clear();
-        foreach (var provider in providers)
+        _synchronizingRomProvider = true;
+        try
         {
-            var item = new ComboBoxItem { Tag = provider, Content = provider.Title };
-            if (string.Equals(provider.PluginId, previousPluginId, StringComparison.OrdinalIgnoreCase))
-                item.IsSelected = true;
-            PluginRomProviderSelector.Items.Add(item);
+            PluginRomProviderSelector.Items.Clear();
+            foreach (var provider in providers)
+            {
+                var item = new ComboBoxItem { Tag = provider, Content = provider.Title };
+                if (string.Equals(provider.PluginId, previousPluginId, StringComparison.OrdinalIgnoreCase))
+                    item.IsSelected = true;
+                PluginRomProviderSelector.Items.Add(item);
+            }
+            if (PluginRomProviderSelector.SelectedIndex < 0)
+                PluginRomProviderSelector.SelectedIndex = 0;
         }
-        if (PluginRomProviderSelector.SelectedIndex < 0)
-            PluginRomProviderSelector.SelectedIndex = 0;
+        finally { _synchronizingRomProvider = false; }
 
         PluginRomProviderRow.Visibility = providers.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         ApplySelectedRomProviderUi();
+
+        var currentPluginId = SelectedPluginRomProvider?.PluginId;
+        if (!string.Equals(previousPluginId, currentPluginId, StringComparison.OrdinalIgnoreCase))
+        {
+            PluginRomResults.ItemsSource = null;
+            PluginRomPagination.Visibility = Visibility.Collapsed;
+            SetPluginRomStatus(null);
+        }
     }
 
     private ResolvedPluginRomProvider? SelectedPluginRomProvider =>
@@ -152,7 +240,8 @@ public partial class DesktopEmulationView
 
     private void PluginRomProvider_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (PluginRomCatalogPanel is null || _pluginRomProviders.Count == 0) return;
+        if (_synchronizingRomProvider || PluginRomCatalogPanel is null || _pluginRomProviders.Count == 0) return;
+        _pluginRomOperation?.Cancel();
         ApplySelectedRomProviderUi();
         PluginRomResults.ItemsSource = null;
         PluginRomPagination.Visibility = Visibility.Collapsed;
@@ -190,6 +279,54 @@ public partial class DesktopEmulationView
         }
         if (PluginRomSystemFilter.SelectedIndex < 0)
             PluginRomSystemFilter.SelectedIndex = 0;
+
+        var previousSource = (PluginRomSourceFilter.SelectedItem as ComboBoxItem)?.Tag as string;
+        PluginRomSourceFilter.Items.Clear();
+        if (provider.Sources.Count > 1)
+        {
+            PluginRomSourceFilter.Visibility = Visibility.Visible;
+            foreach (var source in provider.Sources)
+            {
+                var item = new ComboBoxItem { Tag = source.Key, Content = source.Label };
+                if (string.Equals(previousSource, source.Key, StringComparison.OrdinalIgnoreCase))
+                    item.IsSelected = true;
+                PluginRomSourceFilter.Items.Add(item);
+            }
+            if (PluginRomSourceFilter.SelectedIndex < 0)
+                PluginRomSourceFilter.SelectedIndex = 0;
+        }
+        else
+        {
+            PluginRomSourceFilter.Visibility = Visibility.Collapsed;
+        }
+
+        PluginRomQuickSuggestions.Children.Clear();
+        if (provider.QuickSuggestions.Count > 0)
+        {
+            PluginRomQuickSuggestions.Visibility = Visibility.Visible;
+            foreach (var suggestion in provider.QuickSuggestions)
+            {
+                var chip = new Button
+                {
+                    Content = suggestion,
+                    Padding = new Thickness(9, 3, 9, 3),
+                    FontSize = 11.5,
+                    MinHeight = 26,
+                    Margin = new Thickness(0, 0, 6, 4)
+                };
+                chip.SetResourceReference(StyleProperty, "SecondaryButton");
+                chip.Click += (_, _) =>
+                {
+                    PluginRomTitleInput.Text = suggestion;
+                    _ = AppDiagnosticsLog.RunSafelyAsync(SearchPluginRomsFromInputsAsync, "PluginRoms", SetPluginRomStatus);
+                };
+                PluginRomQuickSuggestions.Children.Add(chip);
+            }
+        }
+        else
+        {
+            PluginRomQuickSuggestions.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void PluginRomSearch_Click(object sender, RoutedEventArgs e) =>
@@ -207,7 +344,8 @@ public partial class DesktopEmulationView
         var provider = SelectedPluginRomProvider;
         if (provider is null) return Task.CompletedTask;
         var systemKey = (PluginRomSystemFilter.SelectedItem as ComboBoxItem)?.Tag as string;
-        return SearchPluginRomsAsync(provider, PluginRomTitleInput.Text, systemKey, 1);
+        var sourceKey = (PluginRomSourceFilter.SelectedItem as ComboBoxItem)?.Tag as string;
+        return SearchPluginRomsAsync(provider, PluginRomTitleInput.Text, systemKey, sourceKey, 1);
     }
 
     private void PluginRomPreviousPage_Click(object sender, RoutedEventArgs e)
@@ -215,7 +353,7 @@ public partial class DesktopEmulationView
         var provider = _pluginRomProviders.FirstOrDefault(p => p.PluginId == _pluginRomQuery.PluginId) ?? SelectedPluginRomProvider;
         if (provider is null) return;
         _ = AppDiagnosticsLog.RunSafelyAsync(
-            () => SearchPluginRomsAsync(provider, _pluginRomQuery.Title, _pluginRomQuery.System, _pluginRomQuery.Page - 1),
+            () => SearchPluginRomsAsync(provider, _pluginRomQuery.Title, _pluginRomQuery.System, _pluginRomQuery.Source, _pluginRomQuery.Page - 1),
             "PluginRoms", SetPluginRomStatus);
     }
 
@@ -224,25 +362,30 @@ public partial class DesktopEmulationView
         var provider = _pluginRomProviders.FirstOrDefault(p => p.PluginId == _pluginRomQuery.PluginId) ?? SelectedPluginRomProvider;
         if (provider is null) return;
         _ = AppDiagnosticsLog.RunSafelyAsync(
-            () => SearchPluginRomsAsync(provider, _pluginRomQuery.Title, _pluginRomQuery.System, _pluginRomQuery.Page + 1),
+            () => SearchPluginRomsAsync(provider, _pluginRomQuery.Title, _pluginRomQuery.System, _pluginRomQuery.Source, _pluginRomQuery.Page + 1),
             "PluginRoms", SetPluginRomStatus);
     }
 
-    private Task SearchPluginRomsAsync(ResolvedPluginRomProvider provider, string title, string? system, int page) =>
+    private Task SearchPluginRomsAsync(ResolvedPluginRomProvider provider, string title, string? system, string? source, int page) =>
         RunPluginRomOperationAsync("DesktopPluginRomSearching", "DesktopPluginRomSearchFailed", async ct =>
         {
             if (HostWindow?.PluginsCoordinator is not { } coordinator) return;
-            var result = await coordinator.SearchPluginRomsAsync(provider.PluginId, title, system, page, ct);
+            var result = await coordinator.SearchPluginRomsAsync(provider.PluginId, title, system, page, source, ct);
             if (!result.Succeeded)
             {
                 SetPluginRomStatus(result.ErrorMessage ?? LocalizationService.TranslateKey("DesktopPluginRomSearchFailed"));
                 return;
             }
 
-            _pluginRomQuery = (provider.PluginId, title, system, result.CurrentPage);
-            var sourceLabel = provider.SourceLabel ?? LocalizationService.TranslateKey("DesktopPluginRomOpenSource");
+            _pluginRomQuery = (provider.PluginId, title, system, source, result.CurrentPage);
+            var defaultSourceLabel = provider.SourceLabel ?? LocalizationService.TranslateKey("DesktopPluginRomOpenSource");
+            var downloadLabel = LocalizationService.TranslateKey("DesktopPluginRomDownload");
+            var openSourceLabel = LocalizationService.TranslateKey("DesktopPluginRomOpenSource");
             PluginRomResults.ItemsSource = result.Items
-                .Select(item => new PluginRomDisplayItem(item, sourceLabel))
+                .Select(item => new PluginRomDisplayItem(
+                    item,
+                    defaultSourceLabel,
+                    item.CanDownload ? downloadLabel : openSourceLabel))
                 .ToArray();
             PluginRomPagination.Visibility = result.TotalPages > 1 ? Visibility.Visible : Visibility.Collapsed;
             PluginRomPreviousPage.IsEnabled = result.CurrentPage > 1;
@@ -259,18 +402,44 @@ public partial class DesktopEmulationView
             return;
 
         var game = display.Entry;
-        var extension = Path.GetExtension(game.FileName);
-        var compatibleFolders = _pluginRomFolders.Where(folder => SupportsPluginRom(folder, game, extension)).ToArray();
-        var dialog = new SaveFileDialog
+        if (!game.CanDownload)
         {
-            Title = LocalizationService.TranslateKey("DesktopPluginRomSave"),
-            FileName = game.FileName,
-            DefaultExt = extension,
-            Filter = $"{game.SystemName} (*{extension})|*{extension}",
-            InitialDirectory = compatibleFolders.FirstOrDefault(folder => Directory.Exists(folder.FolderPath))?.FolderPath ?? "",
-            OverwritePrompt = true
-        };
-        if (dialog.ShowDialog(window) != true) return;
+            if (game.SourceUri is { Scheme: "https" } sourceUri)
+            {
+                try { Process.Start(new ProcessStartInfo(sourceUri.AbsoluteUri) { UseShellExecute = true })?.Dispose(); }
+                catch (Exception error)
+                {
+                    AppDiagnosticsLog.Error("PluginRoms", "Could not open plugin ROM source page", error);
+                    SetPluginRomStatus(LocalizationService.TranslateKey("DesktopPluginRomSourceFailed"));
+                }
+            }
+            return;
+        }
+
+        var extension = Path.GetExtension(game.FileName);
+        var safeSystemName = (game.SystemName ?? "ROM").Replace('|', '-').Trim();
+        if (string.IsNullOrWhiteSpace(safeSystemName)) safeSystemName = "ROM";
+        var compatibleFolders = _pluginRomFolders.Where(folder => SupportsPluginRom(folder, game, extension)).ToArray();
+        SaveFileDialog dialog;
+        try
+        {
+            dialog = new SaveFileDialog
+            {
+                Title = LocalizationService.TranslateKey("DesktopPluginRomSave"),
+                FileName = game.FileName,
+                DefaultExt = extension,
+                Filter = $"{safeSystemName} (*{extension})|*{extension}",
+                InitialDirectory = compatibleFolders.FirstOrDefault(folder => Directory.Exists(folder.FolderPath))?.FolderPath ?? "",
+                OverwritePrompt = true
+            };
+            if (dialog.ShowDialog(window) != true) return;
+        }
+        catch (Exception error)
+        {
+            AppDiagnosticsLog.Error("PluginRoms", "Could not open save dialog for plugin ROM", error);
+            SetPluginRomStatus(LocalizationService.TranslateKey("DesktopPluginRomDownloadFailed"));
+            return;
+        }
 
         _ = AppDiagnosticsLog.RunSafelyAsync(
             () => SavePluginRomAsync(game, dialog.FileName, overwrite: File.Exists(dialog.FileName)),
@@ -348,6 +517,8 @@ public partial class DesktopEmulationView
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(window.EmulationCancellationToken);
         _pluginRomOperation = operation;
         PluginRomSearchForm.IsEnabled = PluginRomResults.IsEnabled = PluginRomPagination.IsEnabled = false;
+        PluginRomProviderSelector.IsEnabled = false;
+        PluginRomQuickSuggestions.IsEnabled = false;
         PluginRomScanButton.Visibility = Visibility.Collapsed;
         PluginRomAddFolderAndImportButton.Visibility = Visibility.Collapsed;
         PluginRomCancelButton.Visibility = Visibility.Visible;
@@ -371,6 +542,8 @@ public partial class DesktopEmulationView
         {
             _pluginRomOperation = null;
             PluginRomSearchForm.IsEnabled = PluginRomResults.IsEnabled = PluginRomPagination.IsEnabled = true;
+            PluginRomProviderSelector.IsEnabled = true;
+            PluginRomQuickSuggestions.IsEnabled = true;
             PluginRomCancelButton.Visibility = Visibility.Collapsed;
         }
     }
@@ -381,11 +554,14 @@ public partial class DesktopEmulationView
         PluginRomStatus.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private sealed record PluginRomDisplayItem(ResolvedPluginRomEntry Entry, string SourceLabel)
+    private sealed record PluginRomDisplayItem(ResolvedPluginRomEntry Entry, string SourceLabel, string ActionLabel)
     {
         public string Title => Entry.Title;
         public string Details => Entry.Details;
+        public string? Description => Entry.Description;
         public string? ScreenshotUrl => Entry.ScreenshotUrl;
         public Uri? SourceUri => Entry.SourceUri;
+        public string? FormatBadge => Entry.Format;
+        public string? SourceBadge => Entry.SourceName;
     }
 }

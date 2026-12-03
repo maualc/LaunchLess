@@ -107,7 +107,42 @@ public partial class MainWindow
 
         var safeBanner = DesktopSettingsViewHost.PluginsSafeModeBanner;
         if (safeBanner is not null)
-            safeBanner.Visibility = _plugins?.Manager.IsSafeModeActive == true ? Visibility.Visible : Visibility.Collapsed;
+        {
+            var isSafeMode = _plugins?.Manager.IsSafeModeActive == true;
+            safeBanner.Visibility = isSafeMode ? Visibility.Visible : Visibility.Collapsed;
+            if (isSafeMode && DesktopSettingsViewHost.PluginsSafeModeSuspectsText is { } suspectsText)
+            {
+                var suspects = _plugins?.Manager.SafeModeSuspectPluginIds ?? [];
+                if (suspects.Count > 0)
+                {
+                    suspectsText.Text = LocalizationService.FormatKey("PluginsSafeModeSuspectsLine", string.Join(", ", suspects));
+                    suspectsText.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    suspectsText.Visibility = Visibility.Collapsed;
+                }
+                if (DesktopSettingsViewHost.PluginsSafeModeDisableAndResumeButton is { } disableBtn)
+                    disableBtn.Visibility = suspects.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        if (DesktopSettingsViewHost.PluginsHostStatusText is { } hostStatus)
+        {
+            if (_plugins is null)
+            {
+                hostStatus.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                hostStatus.Visibility = Visibility.Visible;
+                hostStatus.Text = _plugins.Manager.IsSafeModeActive
+                    ? LocalizationService.TranslateKey("PluginsHostStatusSafeMode")
+                    : _plugins.IsHostRunning && _plugins.HostProcessId is { } pid
+                        ? LocalizationService.FormatKey("PluginsHostStatusRunning", pid)
+                        : LocalizationService.TranslateKey("PluginsHostStatusIdle");
+            }
+        }
 
         var plugins = _plugins?.Manager.Plugins ?? [];
         if (DesktopSettingsViewHost.PluginsEmptyState is not null)
@@ -157,9 +192,12 @@ public partial class MainWindow
             Margin = new Thickness(12, 0, 0, 0)
         };
         badge.SetResourceReference(Border.BackgroundProperty, plugin.IsEnabled ? "SelectedBrush" : "RaisedBrush");
+        var failureSuffix = plugin.State is { ConsecutiveFailures: > 0 } st
+            ? $" ({st.ConsecutiveFailures}/{PluginManagerService.QuarantineFailureThreshold})"
+            : string.Empty;
         var badgeText = new TextBlock
         {
-            Text = $"{kindText} · {statusText}",
+            Text = $"{kindText} · {statusText}{failureSuffix}",
             FontSize = 11,
             FontWeight = FontWeights.SemiBold
         };
@@ -213,6 +251,13 @@ public partial class MainWindow
         layout.Children.Add(detailStack);
 
         var actions = new WrapPanel();
+        if (plugin.EffectiveHealth == PluginHealthState.Faulted && plugin.IsCompatible)
+        {
+            var retryBtn = CreatePluginActionButton(LocalizationService.TranslateKey("PluginsActionRetry"), primary: true);
+            retryBtn.Click += (_, _) => _ = AppDiagnosticsLog.RunSafelyAsync(
+                () => RetryFaultedPluginAsync(plugin), "Plugins", SetPluginsStatus);
+            actions.Children.Add(retryBtn);
+        }
         if (plugin.IsEnabled)
         {
             var disableBtn = CreatePluginActionButton(LocalizationService.TranslateKey("PluginsActionDisable"), primary: false);
@@ -249,7 +294,7 @@ public partial class MainWindow
         }
 
         var permsBtn = CreatePluginActionButton(LocalizationService.TranslateKey("PluginsActionPermissions"), primary: false);
-        permsBtn.Click += (_, _) => new PluginPermissionDialog(this, plugin.Manifest, inspectionOnly: true).ShowDialog();
+        permsBtn.Click += (_, _) => new PluginPermissionDialog(this, plugin.Manifest, inspectionOnly: true, installedRecord: plugin).ShowDialog();
         actions.Children.Add(permsBtn);
 
         var removeBtn = CreatePluginActionButton(LocalizationService.TranslateKey("PluginsActionUninstall"), primary: false);
@@ -290,7 +335,7 @@ public partial class MainWindow
         if (_plugins is null) return;
         if (enable)
         {
-            var dialog = new PluginPermissionDialog(this, plugin.Manifest, inspectionOnly: false);
+            var dialog = new PluginPermissionDialog(this, plugin.Manifest, inspectionOnly: false, installedRecord: plugin);
             if (dialog.ShowDialog() != true) return;
             await _plugins.Manager.ApproveAndEnableAsync(plugin.Id);
             await _plugins.SyncRuntimeAsync();
@@ -348,8 +393,7 @@ public partial class MainWindow
             AppDialogKind.Warning);
         if (!confirmed) return;
 
-        await _plugins.Manager.UninstallAsync(plugin.Id);
-        await _plugins.SyncRuntimeAsync();
+        await _plugins.UninstallPluginAsync(plugin.Id);
         SetPluginsStatus(LocalizationService.FormatKey("PluginsStatusUninstalled", plugin.Manifest.Name));
     }
 
@@ -391,6 +435,36 @@ public partial class MainWindow
             Directory.CreateDirectory(root);
             Process.Start(new ProcessStartInfo(root) { UseShellExecute = true });
             return Task.CompletedTask;
+        }, "Plugins", SetPluginsStatus);
+    }
+
+    private async Task RetryFaultedPluginAsync(InstalledPluginRecord plugin)
+    {
+        if (_plugins is null) return;
+        await _plugins.RetryFaultedPluginAsync(plugin.Id);
+        SetPluginsStatus(LocalizationService.FormatKey("PluginsStatusRetried", plugin.Manifest.Name));
+        RenderDesktopPluginsPanel();
+    }
+
+    internal void PluginsExitSafeModeDisableSuspects_Click(object sender, RoutedEventArgs e)
+    {
+        _ = AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            if (_plugins is null) return;
+            await _plugins.ExitSafeModeAsync(disableSuspectsFirst: true);
+            SetPluginsStatus(LocalizationService.TranslateKey("PluginsStatusSafeModeExitedDisabled"));
+            RenderDesktopPluginsPanel();
+        }, "Plugins", SetPluginsStatus);
+    }
+
+    internal void PluginsExitSafeModeResumeAll_Click(object sender, RoutedEventArgs e)
+    {
+        _ = AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            if (_plugins is null) return;
+            await _plugins.ExitSafeModeAsync(disableSuspectsFirst: false);
+            SetPluginsStatus(LocalizationService.TranslateKey("PluginsStatusSafeModeExitedAll"));
+            RenderDesktopPluginsPanel();
         }, "Plugins", SetPluginsStatus);
     }
 

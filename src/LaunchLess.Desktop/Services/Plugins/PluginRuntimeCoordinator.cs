@@ -49,22 +49,26 @@ public sealed partial class PluginRuntimeCoordinator : IAsyncDisposable
         _launcher = launcher;
         _notifications = notifications;
         _manager.PluginsChanged += OnPluginsChanged;
+        _host.HostCrashed += OnHostCrashed;
     }
 
     public PluginManagerService Manager => _manager;
     internal PluginHostClient Host => _host;
+    public bool IsHostRunning => _host.IsRunning;
+    public int? HostProcessId => _host.HostProcessId;
     public bool HasCodeActionPlugins => _host.LoadedPlugins.Any(p => p.Interfaces.Contains("actions"));
 
     public event Action? ProvidersChanged;
+    public event Action<PluginHostCrashInfo>? HostCrashed;
 
     public async Task InitializeAsync(bool forceNoPlugins = false, CancellationToken ct = default)
     {
         await _manager.InitializeAsync(forceNoPlugins, ct).ConfigureAwait(false);
         AttachLauncherEvents();
 
-        if (_manager.IsSafeModeActive && _notifications is not null)
+        if (_manager.IsSafeModeActive)
         {
-            _notifications.Enqueue(new InAppNotification(
+            _notifications?.Enqueue(new InAppNotification(
                 "plugins:safe-mode",
                 InAppNotificationKind.Warning,
                 "Modo seguro de plugins activo",
@@ -91,6 +95,56 @@ public sealed partial class PluginRuntimeCoordinator : IAsyncDisposable
     public async Task ReloadPluginAsync(string pluginId, CancellationToken ct = default)
     {
         await _host.ReloadPluginAsync(pluginId, ct).ConfigureAwait(false);
+        ProvidersChanged?.Invoke();
+    }
+
+    public async Task RetryFaultedPluginAsync(string pluginId, CancellationToken ct = default)
+    {
+        await _manager.RetryFaultedPluginAsync(pluginId, ct).ConfigureAwait(false);
+        await SyncRuntimeAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task UninstallPluginAsync(string pluginId, CancellationToken ct = default)
+    {
+        var wasDotNet = _manager.FindPlugin(pluginId)?.Manifest.Kind == PluginKind.DotNet;
+        await _manager.DisableAsync(pluginId, ct).ConfigureAwait(false);
+        if (wasDotNet)
+            await _host.ForceReleasePluginAssembliesAsync(ct).ConfigureAwait(false);
+        else
+            await _host.SyncEnabledCodePluginsAsync(ct).ConfigureAwait(false);
+
+        await _manager.CompleteUninstallFilesAndDataAsync(pluginId, ct).ConfigureAwait(false);
+        await SyncRuntimeAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task ExitSafeModeAsync(bool disableSuspectsFirst, CancellationToken ct = default)
+    {
+        _host.ResetCrashCounter();
+        await _manager.ExitSafeModeAsync(disableSuspectsFirst, ct).ConfigureAwait(false);
+        await SyncRuntimeAsync(ct).ConfigureAwait(false);
+    }
+
+    private void OnHostCrashed(PluginHostCrashInfo info)
+    {
+        if (_notifications is not null)
+        {
+            var title = LocalizationService.TranslateKey(info.CircuitBreakerTripped
+                ? "PluginsHostSafeModeNotifTitle"
+                : "PluginsHostRecoveredNotifTitle");
+            var body = info.CircuitBreakerTripped
+                ? LocalizationService.TranslateKey("PluginsHostSafeModeNotifBody")
+                : !string.IsNullOrWhiteSpace(info.InFlightPluginId)
+                    ? LocalizationService.FormatKey("PluginsHostRecoveredInFlightBody", info.InFlightPluginId)
+                    : LocalizationService.TranslateKey("PluginsHostRecoveredGenericBody");
+            _notifications.Enqueue(new InAppNotification(
+                $"plugins:host-crash:{DateTimeOffset.UtcNow.Ticks}",
+                InAppNotificationKind.Warning,
+                title,
+                body), DateTimeOffset.UtcNow);
+        }
+
+        HostCrashed?.Invoke(info);
+        ConnectionProviderRegistry.SetPluginProviders(GetLibraryProviderDefinitions());
         ProvidersChanged?.Invoke();
     }
 
@@ -292,6 +346,7 @@ public sealed partial class PluginRuntimeCoordinator : IAsyncDisposable
         if (_disposed) return;
         _disposed = true;
         _manager.PluginsChanged -= OnPluginsChanged;
+        _host.HostCrashed -= OnHostCrashed;
         if (_launcher is not null && _attachedToLauncher)
         {
             _launcher.LaunchChanged -= OnLaunchChanged;

@@ -63,7 +63,7 @@ internal static partial class PluginHostEntryPoint
         public HttpClient CreateHttpClient() => new(new PluginNetworkPolicyHandler(request.AllowedNetworkHosts))
         {
             Timeout = TimeSpan.FromSeconds(45),
-            MaxResponseContentBufferSize = 8 * 1024 * 1024
+            MaxResponseContentBufferSize = 16 * 1024 * 1024
         };
 
         public void LogInfo(string message) => FireLog("INFO", message);
@@ -98,7 +98,8 @@ internal static partial class PluginHostEntryPoint
 
         try
         {
-            await using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             using var closePipeOnCancel = lifetime.Token.Register(() =>
             {
                 try { pipe.Dispose(); }
@@ -111,11 +112,12 @@ internal static partial class PluginHostEntryPoint
                 var id = Guid.NewGuid().ToString("N");
                 var tcs = new TaskCompletionSource<PluginRpcEnvelope>(TaskCreationOptions.RunContinuationsAsynchronously);
                 pendingCallbacks[id] = tcs;
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, lifetime.Token);
                 try
                 {
                     var req = new PluginRpcEnvelope(PluginSdkConstants.ProtocolVersion, "request", id, method, pluginId, payload);
-                    await PluginRpcFraming.WriteEnvelopeAsync(pipe, writeGate, req, ct).ConfigureAwait(false);
-                    using var reg = ct.Register(() => tcs.TrySetCanceled(ct));
+                    await PluginRpcFraming.WriteEnvelopeAsync(pipe, writeGate, req, linked.Token).ConfigureAwait(false);
+                    using var reg = linked.Token.Register(() => tcs.TrySetCanceled(linked.Token));
                     var resp = await tcs.Task.ConfigureAwait(false);
                     if (!resp.Ok) throw new InvalidOperationException(resp.Error ?? "Host callback failed.");
                     return resp.Payload;
@@ -173,6 +175,11 @@ internal static partial class PluginHostEntryPoint
         catch (IOException ioError) { Trace.WriteLine($"PluginHost pipe closed: {ioError.Message}"); }
         finally
         {
+            foreach (var kv in pendingCallbacks.ToArray())
+            {
+                if (pendingCallbacks.TryRemove(kv.Key, out var tcs))
+                    tcs.TrySetException(new IOException("La conexión con LaunchLess se cerró."));
+            }
             await ShutdownAllAsync(loaded).ConfigureAwait(false);
             shutdownWindow.NotifyExiting();
         }
@@ -200,18 +207,28 @@ internal static partial class PluginHostEntryPoint
                 Directory.CreateDirectory(req.DataDirectory);
 
                 var context = new PluginLoadContext(req.PluginId, assemblyPath);
-                var assembly = context.LoadFromAssemblyPath(assemblyPath);
-                var type = assembly.GetType(req.EntryType, throwOnError: true, ignoreCase: false)
-                    ?? throw new InvalidOperationException($"No se encontró el tipo '{req.EntryType}' en '{req.EntryAssembly}'.");
-                if (Activator.CreateInstance(type) is not ILaunchLessPlugin plugin)
-                    throw new InvalidOperationException($"El tipo '{req.EntryType}' no implementa ILaunchLessPlugin.");
+                ILaunchLessPlugin plugin;
+                try
+                {
+                    var assembly = context.LoadFromAssemblyPath(assemblyPath);
+                    var type = assembly.GetType(req.EntryType, throwOnError: true, ignoreCase: false)
+                        ?? throw new InvalidOperationException($"No se encontró el tipo '{req.EntryType}' en '{req.EntryAssembly}'.");
+                    if (Activator.CreateInstance(type) is not ILaunchLessPlugin created)
+                        throw new InvalidOperationException($"El tipo '{req.EntryType}' no implementa ILaunchLessPlugin.");
+                    plugin = created;
 
-                var hostContext = new RemotePluginHostContext(req, callHost);
-                await plugin.InitializeAsync(hostContext, ct).ConfigureAwait(false);
-                var instance = new LoadedPluginInstance(req.PluginId, context, plugin, hostContext);
-                if (loaded.TryRemove(req.PluginId, out var old))
-                    await UnloadOneAsync(old).ConfigureAwait(false);
-                loaded[req.PluginId] = instance;
+                    var hostContext = new RemotePluginHostContext(req, callHost);
+                    await plugin.InitializeAsync(hostContext, ct).ConfigureAwait(false);
+                    var instance = new LoadedPluginInstance(req.PluginId, context, plugin, hostContext);
+                    if (loaded.TryRemove(req.PluginId, out var old))
+                        await UnloadOneAsync(old).ConfigureAwait(false);
+                    loaded[req.PluginId] = instance;
+                }
+                catch
+                {
+                    context.Unload();
+                    throw;
+                }
 
                 var interfaces = new List<string>();
                 if (plugin is IGameLifecyclePlugin) interfaces.Add("lifecycle");

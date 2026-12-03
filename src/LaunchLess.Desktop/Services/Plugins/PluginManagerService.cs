@@ -33,6 +33,7 @@ public sealed class PluginManagerService
 
     public string PluginsRoot => _installer.PluginsRoot;
     public bool IsSafeModeActive => _sentinel.SafeModeTriggered;
+    public IReadOnlyList<string> SafeModeSuspectPluginIds => _sentinel.PreviousActivePluginIds;
     public IReadOnlyList<InstalledPluginRecord> Plugins => _plugins;
     public PluginSecretStore Secrets => _secrets;
     internal DeclarativePluginContributionsSnapshot DeclarativeContributions => _declarative;
@@ -41,7 +42,7 @@ public sealed class PluginManagerService
 
     public async Task InitializeAsync(bool forceNoPlugins = false, CancellationToken ct = default)
     {
-        await ReloadCatalogAsync(ct).ConfigureAwait(false);
+        await ReloadCatalogCoreAsync(raiseChanged: false, ct).ConfigureAwait(false);
         var activeCodeIds = _plugins
             .Where(p => p.IsEnabled && p.Manifest.Kind == PluginKind.DotNet)
             .Select(p => p.Id)
@@ -53,80 +54,88 @@ public sealed class PluginManagerService
 
     public void MarkStartupCompleted() => _sentinel.Clear();
 
-    public async Task<IReadOnlyList<InstalledPluginRecord>> ReloadCatalogAsync(CancellationToken ct = default)
+    public Task<IReadOnlyList<InstalledPluginRecord>> ReloadCatalogAsync(CancellationToken ct = default) =>
+        ReloadCatalogCoreAsync(raiseChanged: true, ct);
+
+    private async Task<IReadOnlyList<InstalledPluginRecord>> ReloadCatalogCoreAsync(bool raiseChanged, CancellationToken ct)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var storedStates = (await _store.GetPluginStatesAsync(ct).ConfigureAwait(false))
-                .ToDictionary(s => s.PluginId, StringComparer.OrdinalIgnoreCase);
-
-            var discovered = new List<InstalledPluginRecord>();
-            if (Directory.Exists(_installer.PluginsRoot))
-            {
-                foreach (var dir in Directory.EnumerateDirectories(_installer.PluginsRoot))
-                {
-                    var name = Path.GetFileName(dir);
-                    if (name.StartsWith('.')) continue;
-                    var manifestPath = Path.Combine(dir, PluginManifestValidator.ManifestFileName);
-                    if (!File.Exists(manifestPath)) continue;
-
-                    try
-                    {
-                        var json = await File.ReadAllTextAsync(manifestPath, Encoding.UTF8, ct).ConfigureAwait(false);
-                        var validation = PluginManifestValidator.ParseAndValidate(json, dir);
-                        if (!validation.IsValid || validation.Manifest is null)
-                        {
-                            AppDiagnosticsLog.Warning("Plugins", $"Ignored invalid plugin in '{name}': {validation.ErrorMessage}");
-                            continue;
-                        }
-
-                        var manifest = validation.Manifest;
-                        storedStates.TryGetValue(manifest.Id, out var state);
-
-                        // Detect permission escalation on upgrade: pause and require re-approval.
-                        if (state is not null && state.IsEnabled)
-                        {
-                            var currentFingerprint = PluginManifestValidator.SerializePermissionsFingerprint(manifest.EffectivePermissions, manifest.Kind);
-                            if (!string.Equals(state.GrantedPermissionsJson, currentFingerprint, StringComparison.Ordinal))
-                            {
-                                state = state with
-                                {
-                                    IsEnabled = false,
-                                    InstalledVersion = manifest.Version,
-                                    HealthState = PluginHealthState.NeedsApproval,
-                                    LastError = "La nueva versión solicita permisos diferentes y requiere tu aprobación.",
-                                    UpdatedAtUtc = DateTimeOffset.UtcNow
-                                };
-                                await _store.SavePluginStateAsync(state, ct).ConfigureAwait(false);
-                            }
-                        }
-
-                        var hash = PluginPackageInstaller.ComputeDirectoryManifestHash(dir);
-                        discovered.Add(new InstalledPluginRecord(
-                            manifest,
-                            dir,
-                            hash,
-                            state,
-                            validation.IsApiCompatible,
-                            validation.ErrorMessage));
-                    }
-                    catch (Exception error)
-                    {
-                        AppDiagnosticsLog.Warning("Plugins", $"Failed reading plugin directory '{name}'", error);
-                    }
-                }
-            }
-
-            _plugins = discovered
-                .OrderBy(p => p.Manifest.Name, StringComparer.CurrentCultureIgnoreCase)
-                .ToArray();
-            ApplyDeclarativeContributions();
+            await ReloadCatalogUnsafeAsync(ct).ConfigureAwait(false);
         }
         finally { _gate.Release(); }
 
-        PluginsChanged?.Invoke();
+        if (raiseChanged) PluginsChanged?.Invoke();
         return _plugins;
+    }
+
+    private async Task ReloadCatalogUnsafeAsync(CancellationToken ct)
+    {
+        var storedStates = (await _store.GetPluginStatesAsync(ct).ConfigureAwait(false))
+            .ToDictionary(s => s.PluginId, StringComparer.OrdinalIgnoreCase);
+
+        var discovered = new List<InstalledPluginRecord>();
+        if (Directory.Exists(_installer.PluginsRoot))
+        {
+            foreach (var dir in Directory.EnumerateDirectories(_installer.PluginsRoot))
+            {
+                var name = Path.GetFileName(dir);
+                if (name.StartsWith('.')) continue;
+                var manifestPath = Path.Combine(dir, PluginManifestValidator.ManifestFileName);
+                if (!File.Exists(manifestPath)) continue;
+
+                try
+                {
+                    var json = await File.ReadAllTextAsync(manifestPath, Encoding.UTF8, ct).ConfigureAwait(false);
+                    var validation = PluginManifestValidator.ParseAndValidate(json, dir);
+                    if (!validation.IsValid || validation.Manifest is null)
+                    {
+                        AppDiagnosticsLog.Warning("Plugins", $"Ignored invalid plugin in '{name}': {validation.ErrorMessage}");
+                        continue;
+                    }
+
+                    var manifest = validation.Manifest;
+                    storedStates.TryGetValue(manifest.Id, out var state);
+
+                    // Detect permission escalation on upgrade: pause and require re-approval.
+                    if (state is not null && state.IsEnabled)
+                    {
+                        var currentFingerprint = PluginManifestValidator.SerializePermissionsFingerprint(manifest.EffectivePermissions, manifest.Kind);
+                        if (!string.Equals(state.GrantedPermissionsJson, currentFingerprint, StringComparison.Ordinal))
+                        {
+                            state = state with
+                            {
+                                IsEnabled = false,
+                                InstalledVersion = manifest.Version,
+                                HealthState = PluginHealthState.NeedsApproval,
+                                LastError = "La nueva versión solicita permisos diferentes y requiere tu aprobación.",
+                                UpdatedAtUtc = DateTimeOffset.UtcNow
+                            };
+                            await _store.SavePluginStateAsync(state, ct).ConfigureAwait(false);
+                        }
+                    }
+
+                    var hash = PluginPackageInstaller.ComputeDirectoryManifestHash(dir);
+                    discovered.Add(new InstalledPluginRecord(
+                        manifest,
+                        dir,
+                        hash,
+                        state,
+                        validation.IsApiCompatible,
+                        validation.ErrorMessage));
+                }
+                catch (Exception error)
+                {
+                    AppDiagnosticsLog.Warning("Plugins", $"Failed reading plugin directory '{name}'", error);
+                }
+            }
+        }
+
+        _plugins = discovered
+            .OrderBy(p => p.Manifest.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
+        ApplyDeclarativeContributions();
     }
 
     public async Task<InstalledPluginRecord> InstallPackageAsync(string packagePath, CancellationToken ct = default)
@@ -143,37 +152,121 @@ public sealed class PluginManagerService
 
     public async Task ApproveAndEnableAsync(string pluginId, CancellationToken ct = default)
     {
-        var plugin = FindPlugin(pluginId) ?? throw new InvalidOperationException("El plugin ya no está instalado.");
-        if (!plugin.IsCompatible)
-            throw new InvalidOperationException(plugin.CompatibilityError ?? "Este plugin no es compatible con esta versión de LaunchLess.");
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var plugin = FindPlugin(pluginId) ?? throw new InvalidOperationException("El plugin ya no está instalado.");
+            if (!plugin.IsCompatible)
+                throw new InvalidOperationException(plugin.CompatibilityError ?? "Este plugin no es compatible con esta versión de LaunchLess.");
 
-        var fingerprint = PluginManifestValidator.SerializePermissionsFingerprint(plugin.Manifest.EffectivePermissions, plugin.Manifest.Kind);
-        var next = new StoredPluginState(
-            plugin.Id,
-            IsEnabled: true,
-            InstalledVersion: plugin.Manifest.Version,
-            GrantedPermissionsJson: fingerprint,
-            HealthState: PluginHealthState.Ready,
-            ConsecutiveFailures: 0,
-            LastError: null,
-            UpdatedAtUtc: DateTimeOffset.UtcNow);
-        await _store.SavePluginStateAsync(next, ct).ConfigureAwait(false);
-        await ReloadCatalogAsync(ct).ConfigureAwait(false);
+            var fingerprint = PluginManifestValidator.SerializePermissionsFingerprint(plugin.Manifest.EffectivePermissions, plugin.Manifest.Kind);
+            var next = new StoredPluginState(
+                plugin.Id,
+                IsEnabled: true,
+                InstalledVersion: plugin.Manifest.Version,
+                GrantedPermissionsJson: fingerprint,
+                HealthState: PluginHealthState.Ready,
+                ConsecutiveFailures: 0,
+                LastError: null,
+                UpdatedAtUtc: DateTimeOffset.UtcNow);
+            await _store.SavePluginStateAsync(next, ct).ConfigureAwait(false);
+            await ReloadCatalogUnsafeAsync(ct).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
+        PluginsChanged?.Invoke();
     }
 
     public async Task DisableAsync(string pluginId, CancellationToken ct = default)
     {
-        var existing = await _store.GetPluginStateAsync(pluginId, ct).ConfigureAwait(false);
-        var next = existing is null
-            ? new StoredPluginState(pluginId, false, "", "{}", PluginHealthState.Disabled, 0, null, DateTimeOffset.UtcNow)
-            : existing with { IsEnabled = false, HealthState = PluginHealthState.Disabled, UpdatedAtUtc = DateTimeOffset.UtcNow };
-        await _store.SavePluginStateAsync(next, ct).ConfigureAwait(false);
-        await ReloadCatalogAsync(ct).ConfigureAwait(false);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var existing = await _store.GetPluginStateAsync(pluginId, ct).ConfigureAwait(false);
+            var next = existing is null
+                ? new StoredPluginState(pluginId, false, "", "{}", PluginHealthState.Disabled, 0, null, DateTimeOffset.UtcNow)
+                : existing with { IsEnabled = false, HealthState = PluginHealthState.Disabled, UpdatedAtUtc = DateTimeOffset.UtcNow };
+            await _store.SavePluginStateAsync(next, ct).ConfigureAwait(false);
+            await ReloadCatalogUnsafeAsync(ct).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
+        PluginsChanged?.Invoke();
+    }
+
+    public async Task RetryFaultedPluginAsync(string pluginId, CancellationToken ct = default)
+    {
+        var changed = false;
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var plugin = FindPlugin(pluginId) ?? throw new InvalidOperationException("El plugin ya no está instalado.");
+            if (!plugin.IsCompatible)
+                throw new InvalidOperationException(plugin.CompatibilityError ?? "Este plugin no es compatible con esta versión de LaunchLess.");
+
+            var existing = await _store.GetPluginStateAsync(pluginId, ct).ConfigureAwait(false);
+            if (existing is null || existing.HealthState != PluginHealthState.Faulted) return;
+
+            // Clear the Faulted gate so the host attempts loading again, while keeping ConsecutiveFailures
+            // intact until an actual runtime call succeeds (preventing infinite fault resets).
+            var next = existing with
+            {
+                IsEnabled = true,
+                HealthState = PluginHealthState.Ready,
+                LastError = null,
+                UpdatedAtUtc = DateTimeOffset.UtcNow
+            };
+            await _store.SavePluginStateAsync(next, ct).ConfigureAwait(false);
+            await ReloadCatalogUnsafeAsync(ct).ConfigureAwait(false);
+            changed = true;
+        }
+        finally { _gate.Release(); }
+        if (changed) PluginsChanged?.Invoke();
+    }
+
+    public void TriggerInSessionSafeMode(IReadOnlyList<string> suspectPluginIds)
+    {
+        _sentinel.EnterInSessionSafeMode(suspectPluginIds);
+        ApplyDeclarativeContributions();
+        PluginsChanged?.Invoke();
+    }
+
+    public async Task ExitSafeModeAsync(bool disableSuspectsFirst = false, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (disableSuspectsFirst && _sentinel.PreviousActivePluginIds.Count > 0)
+            {
+                foreach (var suspectId in _sentinel.PreviousActivePluginIds.ToArray())
+                {
+                    var existing = await _store.GetPluginStateAsync(suspectId, ct).ConfigureAwait(false);
+                    if (existing is { IsEnabled: true })
+                    {
+                        var disabled = existing with
+                        {
+                            IsEnabled = false,
+                            HealthState = PluginHealthState.Disabled,
+                            UpdatedAtUtc = DateTimeOffset.UtcNow
+                        };
+                        await _store.SavePluginStateAsync(disabled, ct).ConfigureAwait(false);
+                    }
+                }
+            }
+
+            _sentinel.ResetSafeMode();
+            await ReloadCatalogUnsafeAsync(ct).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
+        PluginsChanged?.Invoke();
     }
 
     public async Task UninstallAsync(string pluginId, CancellationToken ct = default)
     {
         await DisableAsync(pluginId, ct).ConfigureAwait(false);
+        await CompleteUninstallFilesAndDataAsync(pluginId, ct).ConfigureAwait(false);
+    }
+
+    internal async Task CompleteUninstallFilesAndDataAsync(string pluginId, CancellationToken ct = default)
+    {
         await _secrets.RemoveAllForPluginAsync(pluginId, ct).ConfigureAwait(false);
         await _store.DeletePluginDataAsync(pluginId, ct).ConfigureAwait(false);
         _installer.Uninstall(pluginId);
@@ -191,37 +284,52 @@ public sealed class PluginManagerService
 
     public async Task RecordRuntimeSuccessAsync(string pluginId, CancellationToken ct = default)
     {
-        var current = FindPlugin(pluginId)?.State;
-        if (current is null || (current.ConsecutiveFailures == 0 && current.HealthState == PluginHealthState.Ready))
-            return;
-        var next = current with
+        var changed = false;
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            HealthState = PluginHealthState.Ready,
-            ConsecutiveFailures = 0,
-            LastError = null,
-            UpdatedAtUtc = DateTimeOffset.UtcNow
-        };
-        await _store.SavePluginStateAsync(next, ct).ConfigureAwait(false);
-        await ReloadCatalogAsync(ct).ConfigureAwait(false);
+            var current = await _store.GetPluginStateAsync(pluginId, ct).ConfigureAwait(false);
+            if (current is null || !current.IsEnabled
+                || (current.ConsecutiveFailures == 0 && current.HealthState == PluginHealthState.Ready))
+                return;
+            var next = current with
+            {
+                HealthState = PluginHealthState.Ready,
+                ConsecutiveFailures = 0,
+                LastError = null,
+                UpdatedAtUtc = DateTimeOffset.UtcNow
+            };
+            await _store.SavePluginStateAsync(next, ct).ConfigureAwait(false);
+            await ReloadCatalogUnsafeAsync(ct).ConfigureAwait(false);
+            changed = true;
+        }
+        finally { _gate.Release(); }
+        if (changed) PluginsChanged?.Invoke();
     }
 
     public async Task RecordRuntimeFailureAsync(string pluginId, string errorMessage, bool fatal = false, CancellationToken ct = default)
     {
-        var existing = await _store.GetPluginStateAsync(pluginId, ct).ConfigureAwait(false);
-        var failures = (existing?.ConsecutiveFailures ?? 0) + (fatal ? QuarantineFailureThreshold : 1);
-        var quarantined = failures >= QuarantineFailureThreshold;
-        var next = new StoredPluginState(
-            pluginId,
-            IsEnabled: !quarantined && (existing?.IsEnabled ?? false),
-            InstalledVersion: existing?.InstalledVersion ?? "",
-            GrantedPermissionsJson: existing?.GrantedPermissionsJson ?? "{}",
-            HealthState: quarantined ? PluginHealthState.Quarantined : PluginHealthState.Faulted,
-            ConsecutiveFailures: failures,
-            LastError: AppDiagnosticsLog.Sanitize(errorMessage),
-            UpdatedAtUtc: DateTimeOffset.UtcNow);
-        await _store.SavePluginStateAsync(next, ct).ConfigureAwait(false);
-        AppDiagnosticsLog.Error("Plugins", $"Plugin '{pluginId}' failure ({failures}/{QuarantineFailureThreshold}): {errorMessage}");
-        await ReloadCatalogAsync(ct).ConfigureAwait(false);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var existing = await _store.GetPluginStateAsync(pluginId, ct).ConfigureAwait(false);
+            var failures = (existing?.ConsecutiveFailures ?? 0) + (fatal ? QuarantineFailureThreshold : 1);
+            var quarantined = failures >= QuarantineFailureThreshold;
+            var next = new StoredPluginState(
+                pluginId,
+                IsEnabled: !quarantined && (existing?.IsEnabled ?? false),
+                InstalledVersion: existing?.InstalledVersion ?? "",
+                GrantedPermissionsJson: existing?.GrantedPermissionsJson ?? "{}",
+                HealthState: quarantined ? PluginHealthState.Quarantined : PluginHealthState.Faulted,
+                ConsecutiveFailures: failures,
+                LastError: AppDiagnosticsLog.Sanitize(errorMessage),
+                UpdatedAtUtc: DateTimeOffset.UtcNow);
+            await _store.SavePluginStateAsync(next, ct).ConfigureAwait(false);
+            AppDiagnosticsLog.Error("Plugins", $"Plugin '{pluginId}' failure ({failures}/{QuarantineFailureThreshold}): {errorMessage}");
+            await ReloadCatalogUnsafeAsync(ct).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
+        PluginsChanged?.Invoke();
     }
 
     public Task<IReadOnlyDictionary<string, string>> GetSettingsAsync(string pluginId, CancellationToken ct = default) =>
@@ -243,11 +351,15 @@ public sealed class PluginManagerService
         var keepEnabled = outcome.WasUpgrade && existing?.IsEnabled == true
             && string.Equals(existing.GrantedPermissionsJson, fingerprint, StringComparison.Ordinal);
 
+        var preservedGranted = keepEnabled || (outcome.WasUpgrade && existing is not null)
+            ? existing!.GrantedPermissionsJson
+            : "{}";
+
         var nextState = new StoredPluginState(
             outcome.Manifest.Id,
             IsEnabled: keepEnabled,
             InstalledVersion: outcome.Manifest.Version,
-            GrantedPermissionsJson: keepEnabled ? existing!.GrantedPermissionsJson : "{}",
+            GrantedPermissionsJson: preservedGranted,
             HealthState: keepEnabled ? PluginHealthState.Ready : (outcome.WasUpgrade && existing?.IsEnabled == true ? PluginHealthState.NeedsApproval : PluginHealthState.Disabled),
             ConsecutiveFailures: 0,
             LastError: null,

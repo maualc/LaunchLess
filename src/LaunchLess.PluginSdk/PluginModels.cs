@@ -168,7 +168,15 @@ public sealed record PluginLibrarySnapshot(
 public sealed record PluginEmulatorSystem(
     string Key,
     string DisplayName,
-    string ShortName);
+    string ShortName,
+    string? Family = null,
+    string? Requirement = null,
+    string? GuideMarkdown = null)
+{
+    // Backward-compatible v1.0 constructor signature.
+    public PluginEmulatorSystem(string key, string displayName, string shortName)
+        : this(key, displayName, shortName, null, null, null) { }
+}
 
 public sealed record PluginEmulatorEntry(
     string Name,
@@ -177,23 +185,61 @@ public sealed record PluginEmulatorEntry(
     string Kind = "Standalone",
     string? AccentColorHex = null,
     string? LogoUrl = null,
-    string? ConsoleLogoRelativePath = null);
+    string? ConsoleLogoRelativePath = null,
+    string? Instructions = null,
+    string? Requirement = null,
+    string? DocumentationUrl = null,
+    string? CompatibilityUrl = null,
+    IReadOnlyList<string>? Formats = null)
+{
+    // Backward-compatible v1.0 constructor signature.
+    public PluginEmulatorEntry(
+        string name,
+        string downloadUrl,
+        IReadOnlyList<string> systemKeys,
+        string kind,
+        string? accentColorHex,
+        string? logoUrl,
+        string? consoleLogoRelativePath)
+        : this(name, downloadUrl, systemKeys, kind, accentColorHex, logoUrl, consoleLogoRelativePath, null, null, null, null, null) { }
+}
 
 public sealed record PluginEmulatorCatalog(
     string? SectionTitle,
     IReadOnlyList<PluginEmulatorSystem> Systems,
     IReadOnlyList<PluginEmulatorEntry> Emulators);
 
+public sealed record PluginRomSourceOption(
+    string Key,
+    string Label);
+
 public sealed record PluginRomCatalogInfo(
     string Title,
     string? Description,
     IReadOnlyList<PluginEmulatorSystem> Systems,
-    string? SourceLabel = null);
+    string? SourceLabel = null,
+    IReadOnlyList<PluginRomSourceOption>? Sources = null,
+    IReadOnlyList<string>? QuickSuggestions = null)
+{
+    // Backward-compatible v1.0 constructor signature.
+    public PluginRomCatalogInfo(
+        string title,
+        string? description,
+        IReadOnlyList<PluginEmulatorSystem> systems,
+        string? sourceLabel)
+        : this(title, description, systems, sourceLabel, null, null) { }
+}
 
 public sealed record PluginRomSearchQuery(
     string Query,
     string? SystemKey = null,
-    int Page = 1);
+    int Page = 1,
+    string? SourceKey = null)
+{
+    // Backward-compatible v1.0 constructor signature.
+    public PluginRomSearchQuery(string query, string? systemKey, int page)
+        : this(query, systemKey, page, null) { }
+}
 
 public sealed record PluginRomEntry(
     string Id,
@@ -206,7 +252,29 @@ public sealed record PluginRomEntry(
     string? Details = null,
     string? ScreenshotUrl = null,
     string? SourceUrl = null,
-    string? DownloadToken = null);
+    string? DownloadToken = null,
+    string? SourceName = null,
+    string? Format = null,
+    string? Region = null,
+    string? SizeLabel = null,
+    string? Description = null,
+    bool CanDownload = true)
+{
+    // Backward-compatible v1.0 constructor signature.
+    public PluginRomEntry(
+        string id,
+        string title,
+        string systemKey,
+        string systemName,
+        string fileName,
+        string? developer,
+        string? license,
+        string? details,
+        string? screenshotUrl,
+        string? sourceUrl,
+        string? downloadToken)
+        : this(id, title, systemKey, systemName, fileName, developer, license, details, screenshotUrl, sourceUrl, downloadToken, null, null, null, null, null, true) { }
+}
 
 public sealed record PluginRomSearchPage(
     bool Succeeded,

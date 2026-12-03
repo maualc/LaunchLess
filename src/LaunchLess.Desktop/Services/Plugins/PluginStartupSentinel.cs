@@ -67,4 +67,21 @@ public sealed class PluginStartupSentinel(string runtimeRoot)
             AppDiagnosticsLog.Warning("Plugins", "Failed clearing plugin startup sentinel", error);
         }
     }
+
+    public void EnterInSessionSafeMode(IReadOnlyList<string> suspectPluginIds)
+    {
+        SafeModeTriggered = true;
+        PreviousActivePluginIds = suspectPluginIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        Clear();
+    }
+
+    public void ResetSafeMode()
+    {
+        SafeModeTriggered = false;
+        PreviousActivePluginIds = [];
+        Clear();
+    }
 }

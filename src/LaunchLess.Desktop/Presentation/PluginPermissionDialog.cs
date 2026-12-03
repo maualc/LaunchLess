@@ -9,7 +9,7 @@ namespace LaunchLess.Desktop.Presentation;
 
 internal sealed class PluginPermissionDialog : Window
 {
-    public PluginPermissionDialog(Window? owner, PluginManifest manifest, bool inspectionOnly = false)
+    public PluginPermissionDialog(Window? owner, PluginManifest manifest, bool inspectionOnly = false, InstalledPluginRecord? installedRecord = null)
     {
         Title = inspectionOnly
             ? LocalizationService.FormatKey("PluginsPermissionsInspectTitle", manifest.Name)
@@ -22,10 +22,10 @@ internal sealed class PluginPermissionDialog : Window
         WindowStyle = WindowStyle.None;
 
         var area = SystemParameters.WorkArea;
-        Width = Math.Min(560, area.Width);
-        Height = Math.Min(520, area.Height);
+        Width = Math.Min(600, area.Width);
+        Height = Math.Min(600, area.Height);
         MinWidth = Math.Min(420, Width);
-        MinHeight = Math.Min(340, Height);
+        MinHeight = Math.Min(360, Height);
         MaxWidth = area.Width;
         MaxHeight = area.Height;
 
@@ -86,9 +86,119 @@ internal sealed class PluginPermissionDialog : Window
             body.Children.Add(warningBorder);
         }
 
+        var trustSnapshot = installedRecord is not null ? PluginTrustInspector.Inspect(installedRecord) : null;
+        if (trustSnapshot is not null)
+        {
+            var trustBorder = new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(12, 10, 12, 10),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+            trustBorder.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+            trustBorder.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+
+            var trustStack = new StackPanel();
+            var trustTitle = new TextBlock
+            {
+                Text = LocalizationService.TranslateKey(trustSnapshot.TrustTierKey),
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap
+            };
+            trustStack.Children.Add(trustTitle);
+
+            var trustExplain = new TextBlock
+            {
+                Text = LocalizationService.TranslateKey(trustSnapshot.TrustExplanationKey),
+                FontSize = 11.5,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 3, 0, 6)
+            };
+            trustExplain.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            trustStack.Children.Add(trustExplain);
+
+            var shortHash = trustSnapshot.PackageHashSha256.Length > 16
+                ? trustSnapshot.PackageHashSha256[..16] + "…"
+                : trustSnapshot.PackageHashSha256;
+            var sizeKb = Math.Max(1, (trustSnapshot.TotalPackageBytes + 1023) / 1024);
+            var hashRow = new DockPanel { LastChildFill = true };
+            var copyHashBtn = new Button
+            {
+                Content = LocalizationService.TranslateKey("PluginsCopyHashButton"),
+                Padding = new Thickness(8, 3, 8, 3),
+                FontSize = 11,
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            copyHashBtn.SetResourceReference(StyleProperty, "SecondaryButton");
+            copyHashBtn.Click += (_, _) =>
+            {
+                try { Clipboard.SetText(trustSnapshot.PackageHashSha256); }
+                catch { /* clipboard busy */ }
+            };
+            DockPanel.SetDock(copyHashBtn, Dock.Right);
+            hashRow.Children.Add(copyHashBtn);
+
+            var hashInfo = new TextBlock
+            {
+                Text = LocalizationService.FormatKey("PluginsTrustIntegrityLine", shortHash, trustSnapshot.FileCount, sizeKb),
+                FontSize = 11,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = trustSnapshot.PackageHashSha256
+            };
+            hashInfo.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            hashRow.Children.Add(hashInfo);
+            trustStack.Children.Add(hashRow);
+
+            trustBorder.Child = trustStack;
+            body.Children.Add(trustBorder);
+        }
+
+        if (trustSnapshot?.PermissionDiff is { HasPreviousGrant: true, Added.Count: > 0 } diff)
+        {
+            var addedTitle = new TextBlock
+            {
+                Text = LocalizationService.TranslateKey("PluginsPermissionsAddedHeader"),
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+            addedTitle.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+            body.Children.Add(addedTitle);
+
+            var addedPanel = new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(14, 10, 14, 10),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+            addedPanel.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+            addedPanel.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+            var addedList = new StackPanel();
+            foreach (var line in diff.Added)
+            {
+                addedList.Children.Add(new TextBlock
+                {
+                    Text = "+ " + line,
+                    FontSize = 13,
+                    FontWeight = FontWeights.SemiBold,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 3, 0, 3)
+                });
+            }
+            addedPanel.Child = addedList;
+            body.Children.Add(addedPanel);
+        }
+
+        var isEscalationWithNoRetained = trustSnapshot?.PermissionDiff is { HasPreviousGrant: true, Added.Count: > 0, Retained.Count: 0 };
         var permTitle = new TextBlock
         {
-            Text = LocalizationService.TranslateKey("PluginsPermissionsHeader"),
+            Text = LocalizationService.TranslateKey(trustSnapshot?.PermissionDiff is { HasPreviousGrant: true, Added.Count: > 0 }
+                ? "PluginsPermissionsExistingHeader"
+                : "PluginsPermissionsHeader"),
             FontSize = 11,
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 0, 0, 8)
@@ -105,7 +215,12 @@ internal sealed class PluginPermissionDialog : Window
         permPanel.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
         permPanel.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         var permList = new StackPanel();
-        foreach (var line in PluginManifestValidator.DescribePermissions(manifest))
+        IReadOnlyList<string> permLines = isEscalationWithNoRetained
+            ? [LocalizationService.TranslateKey("PluginsPermNone")]
+            : trustSnapshot?.PermissionDiff is { HasPreviousGrant: true, Added.Count: > 0 } d && d.Retained.Count > 0
+                ? d.Retained
+                : PluginManifestValidator.DescribePermissions(manifest);
+        foreach (var line in permLines)
         {
             permList.Children.Add(new TextBlock
             {

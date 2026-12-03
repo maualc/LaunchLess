@@ -3,7 +3,13 @@ using LaunchLess.PluginSdk;
 
 namespace LaunchLess.Desktop.Services.Plugins;
 
-public sealed record ResolvedPluginEmulatorSystem(string Key, string DisplayName, string ShortName);
+public sealed record ResolvedPluginEmulatorSystem(
+    string Key,
+    string DisplayName,
+    string ShortName,
+    string? Family = null,
+    string? Requirement = null,
+    string? GuideMarkdown = null);
 
 public sealed record ResolvedPluginEmulatorEntry(
     string PluginId,
@@ -14,9 +20,18 @@ public sealed record ResolvedPluginEmulatorEntry(
     string Kind,
     string? AccentColorHex,
     string? LogoUrl,
-    string? ConsoleLogoPath)
+    string? ConsoleLogoPath,
+    string? Instructions = null,
+    string? Requirement = null,
+    Uri? DocumentationPage = null,
+    Uri? CompatibilityPage = null,
+    IReadOnlyList<string>? Formats = null)
 {
     public string SystemsLabel => string.Join(" · ", Systems.Select(system => system.ShortName));
+    public string FormatsLabel => Formats is { Count: > 0 } ? string.Join(" ", Formats) : "";
+    public string? SummaryHint => !string.IsNullOrWhiteSpace(Requirement)
+        ? Requirement
+        : !string.IsNullOrWhiteSpace(Instructions) ? Instructions : null;
 }
 
 public sealed record ResolvedPluginEmulatorCatalog(
@@ -26,13 +41,17 @@ public sealed record ResolvedPluginEmulatorCatalog(
     IReadOnlyList<ResolvedPluginEmulatorSystem> Systems,
     IReadOnlyList<ResolvedPluginEmulatorEntry> Emulators);
 
+public sealed record ResolvedPluginRomSource(string Key, string Label);
+
 public sealed record ResolvedPluginRomProvider(
     string PluginId,
     string PluginName,
     string Title,
     string? Description,
     IReadOnlyList<ResolvedPluginEmulatorSystem> Systems,
-    string? SourceLabel);
+    string? SourceLabel,
+    IReadOnlyList<ResolvedPluginRomSource> Sources,
+    IReadOnlyList<string> QuickSuggestions);
 
 public sealed record ResolvedPluginRomEntry(
     string PluginId,
@@ -44,7 +63,13 @@ public sealed record ResolvedPluginRomEntry(
     string Details,
     string? ScreenshotUrl,
     Uri? SourceUri,
-    string? DownloadToken);
+    string? DownloadToken,
+    string? SourceName = null,
+    string? Format = null,
+    string? Region = null,
+    string? SizeLabel = null,
+    string? Description = null,
+    bool CanDownload = true);
 
 public sealed record ResolvedPluginRomSearchPage(
     bool Succeeded,
@@ -76,36 +101,34 @@ public sealed partial class PluginRuntimeCoordinator
             if (raw is null || raw.Emulators is null || raw.Emulators.Count == 0) continue;
 
             var systems = (raw.Systems ?? [])
-                .Where(s => !string.IsNullOrWhiteSpace(s.Key) && !string.IsNullOrWhiteSpace(s.DisplayName))
+                .Where(s => s is not null && !string.IsNullOrWhiteSpace(s.Key) && !string.IsNullOrWhiteSpace(s.DisplayName))
                 .DistinctBy(s => s.Key.Trim(), StringComparer.OrdinalIgnoreCase)
                 .Select(s => new ResolvedPluginEmulatorSystem(
                     s.Key.Trim().ToLowerInvariant(),
                     s.DisplayName.Trim(),
-                    string.IsNullOrWhiteSpace(s.ShortName) ? s.DisplayName.Trim() : s.ShortName.Trim()))
+                    string.IsNullOrWhiteSpace(s.ShortName) ? s.DisplayName.Trim() : s.ShortName.Trim(),
+                    string.IsNullOrWhiteSpace(s.Family) ? null : s.Family.Trim(),
+                    string.IsNullOrWhiteSpace(s.Requirement) ? null : s.Requirement.Trim(),
+                    string.IsNullOrWhiteSpace(s.GuideMarkdown) ? null : s.GuideMarkdown.Trim()))
                 .ToArray();
             var systemsByKey = systems.ToDictionary(s => s.Key, StringComparer.OrdinalIgnoreCase);
 
             var entries = new List<ResolvedPluginEmulatorEntry>();
             foreach (var emu in raw.Emulators)
             {
-                if (string.IsNullOrWhiteSpace(emu.Name)) continue;
-                if (!Uri.TryCreate(emu.DownloadUrl, UriKind.Absolute, out var downloadUri)
-                    || downloadUri.Scheme != Uri.UriSchemeHttps)
-                    continue;
+                if (emu is null || string.IsNullOrWhiteSpace(emu.Name)) continue;
+                if (!TryParseHttpsUri(emu.DownloadUrl, out var downloadUri)) continue;
 
                 var mappedSystems = (emu.SystemKeys ?? [])
+                    .Where(k => !string.IsNullOrWhiteSpace(k))
                     .Select(k => systemsByKey.GetValueOrDefault(k.Trim()))
                     .OfType<ResolvedPluginEmulatorSystem>()
                     .ToArray();
                 if (mappedSystems.Length == 0) continue;
 
-                string? logoUrl = null;
-                if (!string.IsNullOrWhiteSpace(emu.LogoUrl)
-                    && Uri.TryCreate(emu.LogoUrl, UriKind.Absolute, out var logoUri)
-                    && logoUri.Scheme == Uri.UriSchemeHttps)
-                {
-                    logoUrl = logoUri.AbsoluteUri;
-                }
+                var logoUrl = TryParseHttpsUri(emu.LogoUrl, out var logoUri) ? logoUri.AbsoluteUri : null;
+                var docUri = TryParseHttpsUri(emu.DocumentationUrl, out var parsedDoc) ? parsedDoc : null;
+                var compatUri = TryParseHttpsUri(emu.CompatibilityUrl, out var parsedCompat) ? parsedCompat : null;
 
                 string? consoleLogoPath = null;
                 if (!string.IsNullOrWhiteSpace(emu.ConsoleLogoRelativePath))
@@ -119,6 +142,12 @@ public sealed partial class PluginRuntimeCoordinator
                 var kind = emu.Kind is "CoreFrontend" or "Experimental" or "ExperimentalCompatibilityLayer"
                     ? emu.Kind : "Standalone";
 
+                var formats = (emu.Formats ?? [])
+                    .Where(f => !string.IsNullOrWhiteSpace(f))
+                    .Select(f => f.Trim().ToLowerInvariant())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+
                 entries.Add(new ResolvedPluginEmulatorEntry(
                     loaded.PluginId,
                     loaded.EmulatorCatalogProviderName ?? loaded.PluginName,
@@ -128,7 +157,12 @@ public sealed partial class PluginRuntimeCoordinator
                     kind,
                     emu.AccentColorHex,
                     logoUrl,
-                    consoleLogoPath));
+                    consoleLogoPath,
+                    string.IsNullOrWhiteSpace(emu.Instructions) ? null : emu.Instructions.Trim(),
+                    string.IsNullOrWhiteSpace(emu.Requirement) ? null : emu.Requirement.Trim(),
+                    docUri,
+                    compatUri,
+                    formats.Length == 0 ? null : formats));
             }
 
             if (entries.Count > 0)
@@ -158,12 +192,25 @@ public sealed partial class PluginRuntimeCoordinator
             if (info is null) continue;
 
             var systems = (info.Systems ?? [])
-                .Where(s => !string.IsNullOrWhiteSpace(s.Key) && !string.IsNullOrWhiteSpace(s.DisplayName))
+                .Where(s => s is not null && !string.IsNullOrWhiteSpace(s.Key) && !string.IsNullOrWhiteSpace(s.DisplayName))
                 .DistinctBy(s => s.Key.Trim(), StringComparer.OrdinalIgnoreCase)
                 .Select(s => new ResolvedPluginEmulatorSystem(
                     s.Key.Trim().ToLowerInvariant(),
                     s.DisplayName.Trim(),
                     string.IsNullOrWhiteSpace(s.ShortName) ? s.DisplayName.Trim() : s.ShortName.Trim()))
+                .ToArray();
+
+            var sources = (info.Sources ?? [])
+                .Where(s => s is not null && !string.IsNullOrWhiteSpace(s.Key) && !string.IsNullOrWhiteSpace(s.Label))
+                .DistinctBy(s => s.Key.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Select(s => new ResolvedPluginRomSource(s.Key.Trim(), s.Label.Trim()))
+                .ToArray();
+
+            var suggestions = (info.QuickSuggestions ?? [])
+                .Where(q => !string.IsNullOrWhiteSpace(q))
+                .Select(q => q.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(10)
                 .ToArray();
 
             results.Add(new ResolvedPluginRomProvider(
@@ -172,7 +219,9 @@ public sealed partial class PluginRuntimeCoordinator
                 string.IsNullOrWhiteSpace(info.Title) ? (loaded.RomCatalogProviderName ?? loaded.PluginName) : info.Title.Trim(),
                 string.IsNullOrWhiteSpace(info.Description) ? null : info.Description.Trim(),
                 systems,
-                string.IsNullOrWhiteSpace(info.SourceLabel) ? null : info.SourceLabel.Trim()));
+                string.IsNullOrWhiteSpace(info.SourceLabel) ? null : info.SourceLabel.Trim(),
+                sources,
+                suggestions));
         }
 
         return results;
@@ -183,12 +232,17 @@ public sealed partial class PluginRuntimeCoordinator
         string query,
         string? systemKey,
         int page,
+        string? sourceKey = null,
         CancellationToken ct = default)
     {
         var raw = await _host.InvokePluginAsync<PluginRomSearchPage>(
             pluginId,
             "roms.search",
-            new PluginRomSearchQuery(query ?? "", string.IsNullOrWhiteSpace(systemKey) ? null : systemKey.Trim(), Math.Max(1, page)),
+            new PluginRomSearchQuery(
+                query ?? "",
+                string.IsNullOrWhiteSpace(systemKey) ? null : systemKey.Trim(),
+                Math.Max(1, page),
+                string.IsNullOrWhiteSpace(sourceKey) ? null : sourceKey.Trim()),
             isProviderCall: true,
             ct).ConfigureAwait(false);
 
@@ -202,34 +256,27 @@ public sealed partial class PluginRuntimeCoordinator
         var items = new List<ResolvedPluginRomEntry>();
         foreach (var entry in raw.Items ?? [])
         {
-            if (string.IsNullOrWhiteSpace(entry.Id) || string.IsNullOrWhiteSpace(entry.Title)
-                || string.IsNullOrWhiteSpace(entry.FileName) || string.IsNullOrWhiteSpace(entry.SystemKey))
+            if (entry is null || string.IsNullOrWhiteSpace(entry.Id) || string.IsNullOrWhiteSpace(entry.Title)
+                || string.IsNullOrWhiteSpace(entry.SystemKey))
                 continue;
 
-            var safeFileName = Path.GetFileName(entry.FileName.Trim());
-            if (string.IsNullOrWhiteSpace(safeFileName) || safeFileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
-                || string.IsNullOrWhiteSpace(Path.GetExtension(safeFileName)))
+            var canDownload = entry.CanDownload;
+            var safeFileName = string.IsNullOrWhiteSpace(entry.FileName) ? "" : Path.GetFileName(entry.FileName.Trim());
+            if (canDownload)
+            {
+                if (string.IsNullOrWhiteSpace(safeFileName) || safeFileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                    || string.IsNullOrWhiteSpace(Path.GetExtension(safeFileName)))
+                    continue;
+            }
+
+            var screenshotUrl = TryParseHttpsUri(entry.ScreenshotUrl, out var shotUri) ? shotUri.AbsoluteUri : null;
+            var sourceUri = TryParseHttpsUri(entry.SourceUrl, out var srcUri) ? srcUri : null;
+            if (!canDownload && sourceUri is null)
                 continue;
-
-            string? screenshotUrl = null;
-            if (!string.IsNullOrWhiteSpace(entry.ScreenshotUrl)
-                && Uri.TryCreate(entry.ScreenshotUrl, UriKind.Absolute, out var shotUri)
-                && shotUri.Scheme == Uri.UriSchemeHttps)
-            {
-                screenshotUrl = shotUri.AbsoluteUri;
-            }
-
-            Uri? sourceUri = null;
-            if (!string.IsNullOrWhiteSpace(entry.SourceUrl)
-                && Uri.TryCreate(entry.SourceUrl, UriKind.Absolute, out var srcUri)
-                && srcUri.Scheme == Uri.UriSchemeHttps)
-            {
-                sourceUri = srcUri;
-            }
 
             var details = !string.IsNullOrWhiteSpace(entry.Details)
                 ? entry.Details.Trim()
-                : string.Join(" · ", new[] { entry.SystemName, entry.Developer, entry.License }
+                : string.Join(" · ", new[] { entry.SystemName, entry.SourceName, entry.Format, entry.Region, entry.SizeLabel, entry.Developer, entry.License }
                     .Where(value => !string.IsNullOrWhiteSpace(value)));
 
             items.Add(new ResolvedPluginRomEntry(
@@ -242,7 +289,13 @@ public sealed partial class PluginRuntimeCoordinator
                 details,
                 screenshotUrl,
                 sourceUri,
-                entry.DownloadToken));
+                entry.DownloadToken,
+                string.IsNullOrWhiteSpace(entry.SourceName) ? null : entry.SourceName.Trim(),
+                string.IsNullOrWhiteSpace(entry.Format) ? null : entry.Format.Trim(),
+                string.IsNullOrWhiteSpace(entry.Region) ? null : entry.Region.Trim(),
+                string.IsNullOrWhiteSpace(entry.SizeLabel) ? null : entry.SizeLabel.Trim(),
+                string.IsNullOrWhiteSpace(entry.Description) ? null : entry.Description.Trim(),
+                canDownload));
         }
 
         return new ResolvedPluginRomSearchPage(
@@ -298,5 +351,18 @@ public sealed partial class PluginRuntimeCoordinator
             try { if (File.Exists(stagedPath)) File.Delete(stagedPath); }
             catch (Exception cleanupError) { AppDiagnosticsLog.Warning("Plugins", "Failed cleaning staged plugin ROM", cleanupError); }
         }
+    }
+
+    private static bool TryParseHttpsUri(string? value, out Uri uri)
+    {
+        if (!string.IsNullOrWhiteSpace(value)
+            && Uri.TryCreate(value.Trim(), UriKind.Absolute, out var parsed)
+            && parsed.Scheme == Uri.UriSchemeHttps)
+        {
+            uri = parsed;
+            return true;
+        }
+        uri = null!;
+        return false;
     }
 }

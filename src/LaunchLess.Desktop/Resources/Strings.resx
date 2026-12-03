@@ -6241,4 +6241,31 @@ Do you want to open the official {1} download page?</value></data>
   <data name="QuickFilterToggleShowTooltip" xml:space="preserve"><value>Show quick filters</value></data>
   <data name="QuickFilterToggleHideTooltip" xml:space="preserve"><value>Hide quick filters</value></data>
   <data name="ConsoleQuickViewsSectionTitle" xml:space="preserve"><value>Quick views</value></data>
+  <data name="PluginsTrustTierDotNet" xml:space="preserve"><value>Local .NET code plugin (full user trust)</value></data>
+  <data name="PluginsTrustExplainDotNet" xml:space="preserve"><value>Runs in LaunchLess's isolated plugin host process with your Windows user privileges. Only enable plugins from authors you trust.</value></data>
+  <data name="PluginsTrustTierDeclarative" xml:space="preserve"><value>Declarative package (no executable code)</value></data>
+  <data name="PluginsTrustExplainDeclarative" xml:space="preserve"><value>Provides validated JSON/theme/feed definitions without running native .NET assemblies.</value></data>
+  <data name="PluginsTrustIntegrityLine" xml:space="preserve"><value>Package SHA-256: {0} · {1} files ({2} KB)</value></data>
+  <data name="PluginsCopyHashButton" xml:space="preserve"><value>Copy hash</value></data>
+  <data name="PluginsPermissionsAddedHeader" xml:space="preserve"><value>NEW OR EXPANDED PERMISSIONS</value></data>
+  <data name="PluginsPermissionsExistingHeader" xml:space="preserve"><value>PREVIOUSLY GRANTED PERMISSIONS</value></data>
+  <data name="PluginsActionRetry" xml:space="preserve"><value>Retry</value></data>
+  <data name="PluginsStatusRetried" xml:space="preserve"><value>Retrying plugin "{0}"…</value></data>
+  <data name="PluginsSafeModeSuspectsLine" xml:space="preserve"><value>Active code plugins during the last crash: {0}</value></data>
+  <data name="PluginsSafeModeDisableAndResume" xml:space="preserve"><value>Disable suspects &amp; resume</value></data>
+  <data name="PluginsSafeModeResumeAll" xml:space="preserve"><value>Resume all plugins</value></data>
+  <data name="PluginsStatusSafeModeExitedDisabled" xml:space="preserve"><value>Safe mode cleared. Suspect plugins were disabled.</value></data>
+  <data name="PluginsStatusSafeModeExitedAll" xml:space="preserve"><value>Safe mode cleared. Enabled plugins were resumed.</value></data>
+  <data name="PluginsHostStatusRunning" xml:space="preserve"><value>Plugin host active · PID {0}</value></data>
+  <data name="PluginsHostStatusIdle" xml:space="preserve"><value>Plugin host idle (starts on demand when a .NET plugin is enabled)</value></data>
+  <data name="PluginsHostStatusSafeMode" xml:space="preserve"><value>Plugin host paused (safe mode active)</value></data>
+  <data name="PluginsHostRecoveredNotifTitle" xml:space="preserve"><value>Plugin host recovered</value></data>
+  <data name="PluginsHostRecoveredGenericBody" xml:space="preserve"><value>The isolated plugin host exited unexpectedly and was restarted automatically.</value></data>
+  <data name="PluginsHostRecoveredInFlightBody" xml:space="preserve"><value>The plugin host crashed while running "{0}" and was restarted automatically.</value></data>
+  <data name="PluginsHostSafeModeNotifTitle" xml:space="preserve"><value>Plugin safe mode enabled</value></data>
+  <data name="PluginsHostSafeModeNotifBody" xml:space="preserve"><value>The plugin host crashed repeatedly. Code plugins were paused in Settings → Plugins.</value></data>
+  <data name="DesktopPluginEmulatorGuideHeader" xml:space="preserve"><value>Setup guide: {0}</value></data>
+  <data name="DesktopPluginEmulatorDocs" xml:space="preserve"><value>Docs</value></data>
+  <data name="DesktopPluginEmulatorCompatibility" xml:space="preserve"><value>Compatibility</value></data>
+  <data name="DesktopPluginRomSourceFilter" xml:space="preserve"><value>ROM source</value></data>
 </root>

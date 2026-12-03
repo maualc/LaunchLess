@@ -18,6 +18,8 @@ public partial class DesktopSettingsView : UserControl
     private void InstallPluginFolder_Click(object sender, RoutedEventArgs e) => HostWindow?.InstallPluginFolder_Click(sender, e);
     private void OpenPluginsFolder_Click(object sender, RoutedEventArgs e) => HostWindow?.OpenPluginsFolder_Click(sender, e);
     private void ReloadPlugins_Click(object sender, RoutedEventArgs e) => HostWindow?.ReloadPlugins_Click(sender, e);
+    private void PluginsExitSafeModeDisableSuspects_Click(object sender, RoutedEventArgs e) => HostWindow?.PluginsExitSafeModeDisableSuspects_Click(sender, e);
+    private void PluginsExitSafeModeResumeAll_Click(object sender, RoutedEventArgs e) => HostWindow?.PluginsExitSafeModeResumeAll_Click(sender, e);
 
     public DesktopSettingsView()
     {

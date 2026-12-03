@@ -9,6 +9,13 @@ using System.Text.Json;
 
 namespace LaunchLess.Desktop.Services.Plugins.Host;
 
+public sealed record PluginHostCrashInfo(
+    int? ExitCode,
+    IReadOnlyList<string> ActivePluginIds,
+    string? InFlightPluginId,
+    bool CircuitBreakerTripped,
+    int RecentCrashCount);
+
 internal sealed record LoadedPluginCapabilities(
     string PluginId,
     string PluginName,
@@ -25,6 +32,8 @@ internal sealed class PluginHostClient : IAsyncDisposable
 {
     private static readonly TimeSpan DefaultRpcTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ProviderRpcTimeout = TimeSpan.FromSeconds(30);
+    internal const int MaxAutoRestartsInWindow = 2;
+    private static readonly TimeSpan CrashWindow = TimeSpan.FromMinutes(3);
 
     private readonly PluginManagerService _manager;
     private readonly LibraryStore _store;
@@ -35,15 +44,26 @@ internal sealed class PluginHostClient : IAsyncDisposable
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly ConcurrentDictionary<string, TaskCompletionSource<PluginRpcEnvelope>> _pending = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, string> _inFlightPluginCalls = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, LoadedPluginCapabilities> _loaded = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, Queue<DateTimeOffset>> _notificationRate = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _crashGate = new();
+    private readonly Queue<DateTimeOffset> _recentCrashes = new();
 
     private Process? _process;
     private IntPtr _jobHandle;
     private NamedPipeServerStream? _pipe;
     private CancellationTokenSource? _sessionCts;
     private Task? _readerTask;
+    private volatile bool _stoppingIntentionally;
     private bool _disposed;
+
+    public event Action<PluginHostCrashInfo>? HostCrashed;
+
+    public void ResetCrashCounter()
+    {
+        lock (_crashGate) _recentCrashes.Clear();
+    }
 
     public PluginHostClient(
         PluginManagerService manager,
@@ -79,7 +99,7 @@ internal sealed class PluginHostClient : IAsyncDisposable
             }
 
             var desired = _manager.Plugins
-                .Where(p => p.IsEnabled && p.Manifest.Kind == PluginKind.DotNet)
+                .Where(p => p.IsEnabled && p.EffectiveHealth == PluginHealthState.Ready && p.Manifest.Kind == PluginKind.DotNet)
                 .ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
 
             if (desired.Count == 0)
@@ -90,7 +110,7 @@ internal sealed class PluginHostClient : IAsyncDisposable
 
             await EnsureStartedUnsafeAsync(ct).ConfigureAwait(false);
 
-            // Unload removed/disabled plugins first.
+            // Unload removed/disabled/faulted plugins first.
             foreach (var loadedId in _loaded.Keys.ToArray())
             {
                 if (!desired.ContainsKey(loadedId))
@@ -101,11 +121,11 @@ internal sealed class PluginHostClient : IAsyncDisposable
                 }
             }
 
-            // Load or reload enabled plugins.
+            // Load or reload enabled ready plugins.
             foreach (var plugin in desired.Values)
             {
+                if (!IsRunning) break;
                 if (_loaded.ContainsKey(plugin.Id)) continue;
-                if (plugin.EffectiveHealth == PluginHealthState.Faulted) continue;
                 await LoadSinglePluginUnsafeAsync(plugin, ct).ConfigureAwait(false);
             }
         }
@@ -113,6 +133,17 @@ internal sealed class PluginHostClient : IAsyncDisposable
         {
             _lifecycleGate.Release();
         }
+    }
+
+    public async Task ForceReleasePluginAssembliesAsync(CancellationToken ct = default)
+    {
+        if (_disposed) return;
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await StopHostUnsafeAsync().ConfigureAwait(false);
+        }
+        finally { _lifecycleGate.Release(); }
     }
 
     public async Task ReloadPluginAsync(string pluginId, CancellationToken ct = default)
@@ -166,6 +197,11 @@ internal sealed class PluginHostClient : IAsyncDisposable
         {
             throw;
         }
+        catch (PluginHostDisconnectedException)
+        {
+            // Failure attribution is handled once by HandleUnexpectedHostCrashAsync.
+            return default;
+        }
         catch (TimeoutException error)
         {
             await _manager.RecordRuntimeFailureAsync(pluginId, $"Tiempo de espera agotado en {method}: {error.Message}", fatal: false, CancellationToken.None).ConfigureAwait(false);
@@ -193,6 +229,10 @@ internal sealed class PluginHostClient : IAsyncDisposable
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
+        }
+        catch (PluginHostDisconnectedException)
+        {
+            // Failure attribution is handled once by HandleUnexpectedHostCrashAsync.
         }
         catch (Exception error)
         {
@@ -241,6 +281,10 @@ internal sealed class PluginHostClient : IAsyncDisposable
                 loadedInfo?.EmulatorCatalogProviderName,
                 loadedInfo?.RomCatalogProviderName);
         }
+        catch (PluginHostDisconnectedException)
+        {
+            // Failure attribution is handled once by HandleUnexpectedHostCrashAsync.
+        }
         catch (Exception error)
         {
             await _manager.RecordRuntimeFailureAsync(plugin.Id, $"Error al cargar el plugin: {error.Message}", fatal: false, CancellationToken.None).ConfigureAwait(false);
@@ -256,7 +300,8 @@ internal sealed class PluginHostClient : IAsyncDisposable
             throw new FileNotFoundException("No se encontró el ejecutable auxiliar de plugins.", _hostExecutablePath);
 
         var pipeName = $"LaunchLess.PluginHost.{Environment.ProcessId}.{Guid.NewGuid():N}";
-        var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var startInfo = new ProcessStartInfo(_hostExecutablePath)
         {
             UseShellExecute = false,
@@ -269,8 +314,17 @@ internal sealed class PluginHostClient : IAsyncDisposable
         startInfo.ArgumentList.Add("--parent-pid");
         startInfo.ArgumentList.Add(Environment.ProcessId.ToString());
 
-        var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("No se pudo iniciar el proceso auxiliar de plugins.");
+        Process process;
+        try
+        {
+            process = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("No se pudo iniciar el proceso auxiliar de plugins.");
+        }
+        catch
+        {
+            await server.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
         var jobHandle = AttachKillOnCloseJob(process);
 
         using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -328,14 +382,102 @@ internal sealed class PluginHostClient : IAsyncDisposable
         }
         finally
         {
+            var activeIds = _loaded.Keys.ToArray();
+            var distinctInFlight = _inFlightPluginCalls.Values.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var singleInFlight = distinctInFlight.Length == 1 ? distinctInFlight[0] : null;
             _loaded.Clear();
+            _inFlightPluginCalls.Clear();
             foreach (var kv in _pending.ToArray())
             {
                 if (_pending.TryRemove(kv.Key, out var tcs))
-                    tcs.TrySetException(new IOException("El proceso auxiliar de plugins se desconectó."));
+                    tcs.TrySetException(new PluginHostDisconnectedException("El proceso auxiliar de plugins se desconectó."));
+            }
+
+            if (!_disposed && !_stoppingIntentionally && !ct.IsCancellationRequested && !_manager.IsSafeModeActive)
+            {
+                int? exitCode = null;
+                try
+                {
+                    if (_process is { HasExited: true } exitedProc) exitCode = exitedProc.ExitCode;
+                }
+                catch { /* process already disposed */ }
+                _ = Task.Run(() => HandleUnexpectedHostCrashAsync(exitCode, activeIds, singleInFlight));
             }
         }
     }
+
+    private async Task HandleUnexpectedHostCrashAsync(int? exitCode, IReadOnlyList<string> activePluginIds, string? inFlightPluginId)
+    {
+        if (_disposed || _stoppingIntentionally || _manager.IsSafeModeActive) return;
+
+        int recentCount;
+        var now = DateTimeOffset.UtcNow;
+        lock (_crashGate)
+        {
+            while (_recentCrashes.Count > 0 && now - _recentCrashes.Peek() > CrashWindow)
+                _recentCrashes.Dequeue();
+            _recentCrashes.Enqueue(now);
+            recentCount = _recentCrashes.Count;
+        }
+
+        var circuitBreakerTripped = recentCount > MaxAutoRestartsInWindow;
+        var suspects = !string.IsNullOrWhiteSpace(inFlightPluginId)
+            ? new[] { inFlightPluginId }
+            : activePluginIds;
+
+        AppDiagnosticsLog.Error("Plugins",
+            $"Plugin host exited unexpectedly (exitCode={exitCode?.ToString() ?? "?"}, crashes={recentCount}/{MaxAutoRestartsInWindow}, circuitBreaker={circuitBreakerTripped}, inFlight={inFlightPluginId ?? "none"}).");
+
+        if (circuitBreakerTripped)
+        {
+            _manager.TriggerInSessionSafeMode(suspects);
+            try
+            {
+                await _lifecycleGate.WaitAsync().ConfigureAwait(false);
+                try { await StopHostUnsafeAsync().ConfigureAwait(false); }
+                finally { _lifecycleGate.Release(); }
+            }
+            catch (ObjectDisposedException) { return; }
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(inFlightPluginId))
+            {
+                try
+                {
+                    await _manager.RecordRuntimeFailureAsync(
+                        inFlightPluginId,
+                        "El proceso auxiliar de plugins se cerró inesperadamente durante la ejecución.",
+                        fatal: false,
+                        CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception error)
+                {
+                    AppDiagnosticsLog.Warning("Plugins", "Failed recording host crash failure for in-flight plugin", error);
+                }
+            }
+
+            try
+            {
+                await SyncEnabledCodePluginsAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException) { return; }
+            catch (Exception error)
+            {
+                AppDiagnosticsLog.Error("Plugins", "Failed restarting plugin host after unexpected crash", error);
+            }
+        }
+
+        if (_disposed) return;
+        HostCrashed?.Invoke(new PluginHostCrashInfo(
+            exitCode,
+            activePluginIds,
+            inFlightPluginId,
+            circuitBreakerTripped,
+            recentCount));
+    }
+
+    private sealed class PluginHostDisconnectedException(string message) : IOException(message);
 
     private async Task HandleWorkerCallbackAsync(NamedPipeServerStream pipe, PluginRpcEnvelope request, CancellationToken ct)
     {
@@ -444,6 +586,8 @@ internal sealed class PluginHostClient : IAsyncDisposable
         var id = Guid.NewGuid().ToString("N");
         var tcs = new TaskCompletionSource<PluginRpcEnvelope>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[id] = tcs;
+        if (!string.IsNullOrWhiteSpace(pluginId))
+            _inFlightPluginCalls[id] = pluginId;
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(timeout);
@@ -462,48 +606,58 @@ internal sealed class PluginHostClient : IAsyncDisposable
         finally
         {
             _pending.TryRemove(id, out _);
+            _inFlightPluginCalls.TryRemove(id, out _);
         }
     }
 
     private async Task StopHostUnsafeAsync()
     {
-        _loaded.Clear();
-        if (_pipe is { IsConnected: true })
+        _stoppingIntentionally = true;
+        try
         {
-            try { await SendRpcCoreAsync("shutdown", null, null, TimeSpan.FromSeconds(1.5), CancellationToken.None).ConfigureAwait(false); }
-            catch (Exception error) { AppDiagnosticsLog.Warning("Plugins", "Graceful plugin host shutdown did not complete", error); }
-        }
-
-        try { _sessionCts?.Cancel(); }
-        catch (ObjectDisposedException) { Trace.WriteLine("PluginHostClient session CTS already disposed."); }
-        if (_pipe is not null)
-        {
-            await _pipe.DisposeAsync().ConfigureAwait(false);
-            _pipe = null;
-        }
-        if (_readerTask is not null)
-        {
-            try { await Task.WhenAny(_readerTask, Task.Delay(500)).ConfigureAwait(false); }
-            catch (Exception error) { AppDiagnosticsLog.Warning("Plugins", "Plugin host reader shutdown error", error); }
-            _readerTask = null;
-        }
-        if (_process is not null)
-        {
-            try
+            _loaded.Clear();
+            _inFlightPluginCalls.Clear();
+            if (_pipe is { IsConnected: true })
             {
-                if (!_process.HasExited)
-                {
-                    if (!_process.WaitForExit(1000))
-                        _process.Kill(entireProcessTree: true);
-                }
+                try { await SendRpcCoreAsync("shutdown", null, null, TimeSpan.FromSeconds(1.5), CancellationToken.None).ConfigureAwait(false); }
+                catch (Exception error) { AppDiagnosticsLog.Warning("Plugins", "Graceful plugin host shutdown did not complete", error); }
             }
-            catch (Exception error) { AppDiagnosticsLog.Warning("Plugins", "Failed terminating plugin host process", error); }
-            _process.Dispose();
-            _process = null;
+
+            try { _sessionCts?.Cancel(); }
+            catch (ObjectDisposedException) { Trace.WriteLine("PluginHostClient session CTS already disposed."); }
+            if (_pipe is not null)
+            {
+                await _pipe.DisposeAsync().ConfigureAwait(false);
+                _pipe = null;
+            }
+            if (_readerTask is not null)
+            {
+                try { await Task.WhenAny(_readerTask, Task.Delay(500)).ConfigureAwait(false); }
+                catch (Exception error) { AppDiagnosticsLog.Warning("Plugins", "Plugin host reader shutdown error", error); }
+                _readerTask = null;
+            }
+            if (_process is not null)
+            {
+                try
+                {
+                    if (!_process.HasExited)
+                    {
+                        if (!_process.WaitForExit(1000))
+                            _process.Kill(entireProcessTree: true);
+                    }
+                }
+                catch (Exception error) { AppDiagnosticsLog.Warning("Plugins", "Failed terminating plugin host process", error); }
+                _process.Dispose();
+                _process = null;
+            }
+            CloseJobHandle(ref _jobHandle);
+            _sessionCts?.Dispose();
+            _sessionCts = null;
         }
-        CloseJobHandle(ref _jobHandle);
-        _sessionCts?.Dispose();
-        _sessionCts = null;
+        finally
+        {
+            _stoppingIntentionally = false;
+        }
     }
 
     public async ValueTask DisposeAsync()
