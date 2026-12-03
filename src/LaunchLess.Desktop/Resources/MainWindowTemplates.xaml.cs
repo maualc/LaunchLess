@@ -49,6 +49,7 @@ public partial class MainWindowTemplates : ResourceDictionary
     private void GameCover_MouseEnter(object sender, MouseEventArgs e) => FindMainWindow(sender)?.GameCover_MouseEnter(sender, e);
     private void GameCover_MouseLeave(object sender, MouseEventArgs e) => FindMainWindow(sender)?.GameCover_MouseLeave(sender, e);
     private void GameCoverImage_Failed(object sender, ExceptionRoutedEventArgs e) => FindMainWindow(sender)?.GameCoverImage_Failed(sender, e);
+    private void LibraryCard_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) => FindMainWindow(sender)?.LibraryCard_PreviewMouseLeftButtonDown(sender, e);
     private void LibraryCoverDownload_Click(object sender, RoutedEventArgs e) => FindMainWindow(sender)?.LibraryCoverDownload_Click(sender, e);
     private void LibraryCoverDownload_ToolTipOpening(object sender, ToolTipEventArgs e) => FindMainWindow(sender)?.LibraryCoverDownload_ToolTipOpening(sender, e);
     private void LibraryListGameMenu_Click(object sender, RoutedEventArgs e) => FindMainWindow(sender)?.LibraryListGameMenu_Click(sender, e);

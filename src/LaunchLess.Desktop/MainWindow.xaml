@@ -794,7 +794,7 @@
               </Grid>
             </Grid>
             <ListBox x:Name="LibraryHomeItems" Grid.Row="1"
-                     Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}"
+                     Visibility="{Binding IsLibraryHomeGalleryOrList, Converter={StaticResource BooleanToVisibility}}"
                      Background="Transparent" BorderThickness="0"
                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
                      AutomationProperties.Name="{loc:Loc Key=T_4c08a5d5feb22ce293c0}">
@@ -836,8 +836,14 @@
                     <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsLibraryGridView, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_d61168b9008f0872d70a}" Margin="0,0,2,0">
                       <Path Data="M1,1 H7 V7 H1 Z M9,1 H15 V7 H9 Z M1,9 H7 V15 H1 Z M9,9 H15 V15 H9 Z" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.3" />
                     </ToggleButton>
-                    <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsLibraryListView, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_2eaa9ea4b35b2c87bb01}" Margin="0,0,8,0">
+                    <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsLibraryListView, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_2eaa9ea4b35b2c87bb01}" Margin="0,0,2,0">
                       <Path Data="M1,3 H15 M1,8 H15 M1,13 H15" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.5" />
+                    </ToggleButton>
+                    <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsLibraryTableView, Mode=TwoWay}" ToolTip="{loc:Loc Key=LibraryTableViewLabel}" AutomationProperties.Name="{loc:Loc Key=LibraryTableViewLabel}" Margin="0,0,8,0">
+                      <Path Data="M1,2 H15 V14 H1 Z M1,6 H15 M1,10 H15 M6,6 V14 M11,6 V14" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.3" />
+                    </ToggleButton>
+                    <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding LibrarySelection.IsSelectionModeActive, Mode=TwoWay}" ToolTip="{loc:Loc Key=BulkSelectToggleTooltip}" AutomationProperties.Name="{loc:Loc Key=BulkSelectToggleLabel}" Padding="8,0" Width="Auto" Margin="0,0,8,0">
+                      <TextBlock Text="{loc:Loc Key=BulkSelectToggleLabel}" FontSize="12" VerticalAlignment="Center" />
                     </ToggleButton>
                     <ComboBox Width="210" ItemsSource="{Binding SortOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedSort}" AutomationProperties.Name="{loc:Loc Key=T_7885d3d33fb9755c586d}" />
                   </StackPanel>
@@ -897,6 +903,91 @@
                 </Grid>
               </ListBoxItem>
             </ListBox>
+            <Grid x:Name="LibraryTableHost" Grid.Row="1" Margin="28,0,20,0"
+                  Visibility="{Binding IsLibraryHomeTable, Converter={StaticResource BooleanToVisibility}}">
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+              <DockPanel Grid.Row="0" Margin="0,4,0,12">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                  <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsLibraryGridView, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_d61168b9008f0872d70a}" Margin="0,0,2,0">
+                    <Path Data="M1,1 H7 V7 H1 Z M9,1 H15 V7 H9 Z M1,9 H7 V15 H1 Z M9,9 H15 V15 H9 Z" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.3" />
+                  </ToggleButton>
+                  <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsLibraryListView, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_2eaa9ea4b35b2c87bb01}" Margin="0,0,2,0">
+                    <Path Data="M1,3 H15 M1,8 H15 M1,13 H15" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.5" />
+                  </ToggleButton>
+                  <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsLibraryTableView, Mode=TwoWay}" ToolTip="{loc:Loc Key=LibraryTableViewLabel}" AutomationProperties.Name="{loc:Loc Key=LibraryTableViewLabel}" Margin="0,0,8,0">
+                    <Path Data="M1,2 H15 V14 H1 Z M1,6 H15 M1,10 H15 M6,6 V14 M11,6 V14" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.3" />
+                  </ToggleButton>
+                  <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=LibraryTableColumnsButton}" Click="LibraryTableColumnsButton_Click" Padding="10,5" Height="30" Margin="0,0,8,0" />
+                  <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding LibrarySelection.IsSelectionModeActive, Mode=TwoWay}" ToolTip="{loc:Loc Key=BulkSelectToggleTooltip}" AutomationProperties.Name="{loc:Loc Key=BulkSelectToggleLabel}" Padding="8,0" Width="Auto" Margin="0,0,8,0">
+                    <TextBlock Text="{loc:Loc Key=BulkSelectToggleLabel}" FontSize="12" VerticalAlignment="Center" />
+                  </ToggleButton>
+                  <ComboBox Width="210" ItemsSource="{Binding SortOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedSort}" AutomationProperties.Name="{loc:Loc Key=T_7885d3d33fb9755c586d}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding SelectedFilterLabel}" FontSize="19" />
+                  <TextBlock Text="{Binding Games.Count, StringFormat=' ({0})'}" Foreground="{DynamicResource MutedBrush}" FontSize="19" />
+                </StackPanel>
+              </DockPanel>
+              <ListView x:Name="LibraryTableListView" Grid.Row="1"
+                        ItemsSource="{Binding Games}"
+                        SelectionMode="Extended"
+                        Background="Transparent" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                        VirtualizingPanel.IsVirtualizing="True"
+                        VirtualizingPanel.VirtualizationMode="Recycling"
+                        VirtualizingPanel.ScrollUnit="Pixel"
+                        ScrollViewer.CanContentScroll="True"
+                        ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                        ScrollViewer.VerticalScrollBarVisibility="Auto"
+                        ItemContainerStyle="{StaticResource LibraryTableListViewItem}"
+                        GridViewColumnHeader.Click="LibraryTableColumnHeader_Click"
+                        SelectionChanged="LibraryTableListView_SelectionChanged"
+                        MouseDoubleClick="LibraryTableListView_MouseDoubleClick"
+                        KeyDown="LibraryTableListView_KeyDown"
+                        ContextMenuOpening="LibraryTableListView_ContextMenuOpening"
+                        Visibility="{Binding HasGames, Converter={StaticResource BooleanToVisibility}}"
+                        AutomationProperties.Name="{loc:Loc Key=LibraryTableViewLabel}">
+                <ListView.View>
+                  <GridView x:Name="LibraryTableGridView" AllowsColumnReorder="True"
+                            ColumnHeaderContainerStyle="{StaticResource LibraryTableColumnHeader}" />
+                </ListView.View>
+              </ListView>
+              <StackPanel Grid.Row="1" Margin="30,60,30,60" HorizontalAlignment="Center" MaxWidth="380"
+                          Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}">
+                <TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" />
+                <TextBlock Text="{Binding EmptyStateDescription}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,22" />
+              </StackPanel>
+            </Grid>
+            <Border x:Name="DesktopBulkActionBar" Grid.Row="1" Panel.ZIndex="8"
+                    HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="24,0,24,18"
+                    Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="14,9">
+              <Border.Style>
+                <Style TargetType="Border">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <MultiDataTrigger>
+                      <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsLibraryHome}" Value="True" />
+                        <Condition Binding="{Binding LibrarySelection.ShowBulkBar}" Value="True" />
+                      </MultiDataTrigger.Conditions>
+                      <Setter Property="Visibility" Value="Visible" />
+                    </MultiDataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Border.Style>
+              <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="{Binding LibrarySelection.SelectionSummaryLabel}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=BulkSelectAllVisible}" Click="BulkSelectAllVisible_Click" Padding="9,4" Margin="0,0,6,0" />
+                <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=BulkQuickStatus}" Click="BulkQuickStatus_Click" IsEnabled="{Binding LibrarySelection.HasSelection}" Padding="9,4" Margin="0,0,6,0" />
+                <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=BulkQuickTags}" Click="BulkQuickTags_Click" IsEnabled="{Binding LibrarySelection.HasSelection}" Padding="9,4" Margin="0,0,6,0" />
+                <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=BulkQuickCollections}" Click="BulkQuickCollections_Click" IsEnabled="{Binding LibrarySelection.HasSelection}" Padding="9,4" Margin="0,0,6,0" />
+                <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=BulkQuickFavorite}" Click="BulkQuickFavorite_Click" IsEnabled="{Binding LibrarySelection.HasSelection}" Padding="9,4" Margin="0,0,6,0" />
+                <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=BulkQuickVisibility}" Click="BulkQuickHidden_Click" IsEnabled="{Binding LibrarySelection.HasSelection}" Padding="9,4" Margin="0,0,6,0" />
+                <Button Style="{StaticResource PrimaryButton}" Content="{loc:Loc Key=BulkOpenEditorButton}" Click="BulkOpenEditor_Click" IsEnabled="{Binding LibrarySelection.HasSelection}" Padding="11,4" Margin="0,0,6,0" />
+                <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=BulkUndoButton}" Click="BulkUndo_Click" IsEnabled="{Binding CanUndoBulkEdit}" ToolTip="{Binding BulkUndoSummary}" Padding="9,4" Margin="0,0,6,0" />
+                <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=BulkClearSelection}" Click="BulkClearSelection_Click" Padding="9,4" />
+              </WrapPanel>
+            </Border>
             <ScrollViewer x:Name="SelectedGameScroll" Grid.RowSpan="2" PreviewMouseWheel="SelectedGameScroll_PreviewMouseWheel" ScrollChanged="SelectedGameScroll_ScrollChanged" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource InverseBooleanToVisibility}}">
               <StackPanel>
               <ContentControl x:Name="SelectedGameContent" Content="{Binding SelectedGame}" HorizontalContentAlignment="Stretch">

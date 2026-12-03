@@ -104,6 +104,7 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <Grid Grid.Row="0" Background="Transparent" MouseEnter="GameCover_MouseEnter" MouseLeave="GameCover_MouseLeave">
           <Button Style="{StaticResource NavigationButton}" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
+                  PreviewMouseLeftButtonDown="LibraryCard_PreviewMouseLeftButtonDown"
                   Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
             <layout:CoverAspectBorder HeightToWidthRatio="1.5" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="2">
               <Grid>
@@ -114,6 +115,18 @@
                 <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" Background="{DynamicResource AccentBrush}" Padding="5,3" ToolTip="{loc:Loc Key=T_6684678516785d046c67}">
                   <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsInstalled}" Value="True" /><Condition Binding="{Binding DataContext.ShowInstalledBadge, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></Border.Style>
                   <TextBlock Text="{loc:Loc Key=T_6684678516785d046c67}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" />
+                </Border>
+                <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="2" IsHitTestVisible="False">
+                  <Border.Visibility>
+                    <MultiBinding Converter="{StaticResource GameMultiSelected}">
+                      <Binding Path="Id" />
+                      <Binding Path="DataContext.LibrarySelection" RelativeSource="{RelativeSource AncestorType=Window}" />
+                      <Binding Path="DataContext.LibrarySelection.Version" RelativeSource="{RelativeSource AncestorType=Window}" />
+                    </MultiBinding>
+                  </Border.Visibility>
+                  <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AccentBrush}">
+                    <TextBlock Text="✓" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
                 </Border>
               </Grid>
             </layout:CoverAspectBorder>
@@ -137,6 +150,7 @@
     <DataTemplate x:Key="LibraryListRow" DataType="{x:Type models:Game}">
       <Grid Margin="0,0,16,8">
         <Button Style="{StaticResource SecondaryButton}" Padding="10" MinHeight="82" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                PreviewMouseLeftButtonDown="LibraryCard_PreviewMouseLeftButtonDown"
                 Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
                 ContextMenuOpening="SidebarGame_ContextMenuOpening" AutomationProperties.Name="{Binding Title}">
           <Grid>
@@ -156,6 +170,15 @@
             <TextBlock Grid.Column="3" Text="{Binding PlaytimeLabel}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,14,0" />
           </Grid>
         </Button>
+        <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="4" IsHitTestVisible="False">
+          <Border.Visibility>
+            <MultiBinding Converter="{StaticResource GameMultiSelected}">
+              <Binding Path="Id" />
+              <Binding Path="DataContext.LibrarySelection" RelativeSource="{RelativeSource AncestorType=Window}" />
+              <Binding Path="DataContext.LibrarySelection.Version" RelativeSource="{RelativeSource AncestorType=Window}" />
+            </MultiBinding>
+          </Border.Visibility>
+        </Border>
         <Button HorizontalAlignment="Right" VerticalAlignment="Center" Width="34" Height="34" Padding="8" Margin="0,0,10,0" Style="{StaticResource NavigationButton}" Click="LibraryListGameMenu_Click" AutomationProperties.Name="{loc:Loc Key=T_fb89a30ba7f64d186e0d}">
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
             <Ellipse Width="3" Height="3" Fill="{DynamicResource MutedBrush}" Margin="1" />

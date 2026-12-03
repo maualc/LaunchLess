@@ -81,8 +81,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private int _selectedPageIndex;
     private bool _isLoading;
     private bool _isLibraryHome = true;
-    private bool _isLibraryListView;
+    private string _libraryViewMode = "grid";
     private string _selectedSort = "alphabetical";
+    private bool _sortDescending;
     private string _selectedAchievementStatus = "Selecciona una copia para ver sus logros.";
     private string _selectedAchievementAccountLabel = "";
     private bool _selectedAchievementCatalogComplete;
@@ -111,6 +112,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         _store = store;
         _launcher = launcher;
+        BulkEditor = new LibraryBulkEditService(store);
+        BulkEditor.HistoryChanged += (_, _) => NotifyBulkHistoryChanged();
         GameSaveSnapshots = new GameSaveSnapshotService(store, _launcher.IsGameSessionActive);
         LudusaviTools = new LudusaviToolService(Path.GetDirectoryName(Path.GetFullPath(databasePath))!, _launcher.IsGameSessionActive);
         _ludusaviTools = LudusaviTools;
@@ -790,8 +793,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public bool IsLibraryHome
     {
         get => _isLibraryHome;
-        set { _isLibraryHome = value; OnPropertyChanged(); }
+        set
+        {
+            if (_isLibraryHome == value) return;
+            _isLibraryHome = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsLibraryHomeGalleryOrList));
+            OnPropertyChanged(nameof(IsLibraryHomeTable));
+        }
     }
+
+    public bool IsLibraryHomeGalleryOrList => _isLibraryHome && !IsLibraryTableView;
+    public bool IsLibraryHomeTable => _isLibraryHome && IsLibraryTableView;
 
     public string SelectedSort
     {
@@ -800,9 +813,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             if (string.IsNullOrWhiteSpace(value)) return;
             var id = ResolveOption(value, SortOptions, "alphabetical");
-            if (_selectedSort == id) return;
+            var naturalDesc = id is "recent" or "playtime";
+            if (_selectedSort == id && _sortDescending == naturalDesc) return;
             _selectedSort = id;
+            _sortDescending = naturalDesc;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(ActiveSortKey));
+            OnPropertyChanged(nameof(SortDescending));
             _ = SaveSettingAsync("library.defaultSort", id);
             ScheduleSearch();
         }
@@ -810,25 +827,47 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public bool IsLibraryListView
     {
-        get => _isLibraryListView;
+        get => string.Equals(_libraryViewMode, "list", StringComparison.Ordinal);
         set
         {
-            if (_isLibraryListView == value) return;
-            _isLibraryListView = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(IsLibraryGridView));
-            _ = SaveSettingAsync("library.viewMode", value ? "list" : "grid");
+            if (value) SetLibraryViewMode("list");
+            else if (IsLibraryListView) SetLibraryViewMode("grid");
+            else OnPropertyChanged();
         }
     }
 
     public bool IsLibraryGridView
     {
-        get => !IsLibraryListView;
+        get => string.Equals(_libraryViewMode, "grid", StringComparison.Ordinal);
         set
         {
-            if (value) IsLibraryListView = false;
+            if (value) SetLibraryViewMode("grid");
             else OnPropertyChanged();
         }
+    }
+
+    public bool IsLibraryTableView
+    {
+        get => string.Equals(_libraryViewMode, "table", StringComparison.Ordinal);
+        set
+        {
+            if (value) SetLibraryViewMode("table");
+            else if (IsLibraryTableView) SetLibraryViewMode("grid");
+            else OnPropertyChanged();
+        }
+    }
+
+    private void SetLibraryViewMode(string mode)
+    {
+        var normalized = mode is "list" or "table" ? mode : "grid";
+        if (string.Equals(_libraryViewMode, normalized, StringComparison.Ordinal)) return;
+        _libraryViewMode = normalized;
+        OnPropertyChanged(nameof(IsLibraryGridView));
+        OnPropertyChanged(nameof(IsLibraryListView));
+        OnPropertyChanged(nameof(IsLibraryTableView));
+        OnPropertyChanged(nameof(IsLibraryHomeGalleryOrList));
+        OnPropertyChanged(nameof(IsLibraryHomeTable));
+        _ = SaveSettingAsync("library.viewMode", normalized);
     }
 
     public RelayCommand AddGameCommand { get; }
@@ -914,7 +953,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _coverSizePreference = ResolveOption(Pref("library.coverSize") ?? _coverSizePreference, CoverSizeOptions, "medium");
             _densityPreference = ResolveOption(Pref("library.density") ?? _densityPreference, DensityOptions, "comfortable");
             _selectedSort = ResolveOption(Pref("library.defaultSort") ?? _selectedSort, SortOptions, "alphabetical");
-            _isLibraryListView = string.Equals(Pref("library.viewMode"), "list", StringComparison.OrdinalIgnoreCase);
+            _sortDescending = _selectedSort is "recent" or "playtime";
+            var storedViewMode = Pref("library.viewMode");
+            _libraryViewMode = string.Equals(storedViewMode, "list", StringComparison.OrdinalIgnoreCase) ? "list"
+                : string.Equals(storedViewMode, "table", StringComparison.OrdinalIgnoreCase) ? "table"
+                : "grid";
             _showRecent = !string.Equals(Pref("library.showRecent"), "false", StringComparison.OrdinalIgnoreCase);
             _showShelf = !string.Equals(Pref("library.showShelf"), "false", StringComparison.OrdinalIgnoreCase);
             _showStats = !string.Equals(Pref("library.showStats"), "false", StringComparison.OrdinalIgnoreCase);
@@ -930,7 +973,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _heroDimming = Pref("gameDetails.heroDimming") switch { "soft" => "soft", "intense" => "intense", _ => "standard" };
             LoadActivityPeriod(Pref("profile.activityPeriod"));
             OnPropertyChanged(nameof(CoverSizePreference));
-            OnPropertyChanged(nameof(DensityPreference)); OnPropertyChanged(nameof(SelectedSort)); OnPropertyChanged(nameof(IsLibraryListView)); OnPropertyChanged(nameof(IsLibraryGridView)); OnPropertyChanged(nameof(ShowRecent));
+            OnPropertyChanged(nameof(DensityPreference)); OnPropertyChanged(nameof(SelectedSort)); OnPropertyChanged(nameof(ActiveSortKey)); OnPropertyChanged(nameof(SortDescending)); OnPropertyChanged(nameof(IsLibraryListView)); OnPropertyChanged(nameof(IsLibraryGridView)); OnPropertyChanged(nameof(IsLibraryTableView)); OnPropertyChanged(nameof(IsLibraryHomeGalleryOrList)); OnPropertyChanged(nameof(IsLibraryHomeTable)); OnPropertyChanged(nameof(ShowRecent));
             OnPropertyChanged(nameof(ShowShelf)); OnPropertyChanged(nameof(ShowStats));
             OnPropertyChanged(nameof(ShowCardTitles)); OnPropertyChanged(nameof(ShowCardStores)); OnPropertyChanged(nameof(ShowCardPlaytime));
             OnPropertyChanged(nameof(ShowInstalledBadge)); OnPropertyChanged(nameof(ShowFavoriteBadge));
@@ -1141,13 +1184,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 || game.Platform.Contains(query, StringComparison.CurrentCultureIgnoreCase)
                 || game.Tags.Contains(query, StringComparison.CurrentCultureIgnoreCase)
                 || game.Collections.Contains(query, StringComparison.CurrentCultureIgnoreCase));
-        games = SelectedFilter == RecentFilterId ? games.OrderByDescending(game => game.LastPlayedAtUtc)
-            : SelectedSort switch
-        {
-            "recent" => games.OrderByDescending(game => game.LastPlayedAtUtc).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
-            "playtime" => games.OrderByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
-            _ => games.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase)
-        };
+        games = ApplyLibrarySort(games);
         var filtered = games.ToArray();
         _applyingLibrary = true;
         try
@@ -1157,6 +1194,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             UpdateGalleryRows();
         }
         finally { _applyingLibrary = false; }
+        LibrarySelection.PruneToVisible(filtered);
         if (filtered.Length == 0) IsLibraryHome = true;
         OnPropertyChanged(nameof(HasGames));
         OnPropertyChanged(nameof(HasSelection));
@@ -1180,7 +1218,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             CoverSizePreference = "medium";
             DensityPreference = "comfortable";
             SelectedSort = "alphabetical";
-            IsLibraryListView = false;
+            IsLibraryGridView = true;
             ShowRecent = ShowShelf = ShowStats = true;
             ShowCardTitles = ShowCardStores = ShowInstalledBadge = ShowFavoriteBadge = true;
             ShowCardPlaytime = false;

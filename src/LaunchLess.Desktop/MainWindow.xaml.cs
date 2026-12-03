@@ -250,8 +250,13 @@ public partial class MainWindow : Window
         InitializeGameHoverPreview();
         InitializeOfferPagePreloading();
         InitializeFeaturedPreviewTransitions();
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; } };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; return; }
+            if (HandleLibraryKeyboardShortcut(e)) e.Handled = true;
+        };
         InitializeLibraryPresentation();
+        InitializeLibraryTable();
         Loaded += Window_Loaded;
         Activated += Window_Activated;
         Deactivated += Window_Deactivated;
@@ -302,6 +307,7 @@ public partial class MainWindow : Window
                 _viewModel.PropertyChanged -= DesktopEmulationLibraryChanged;
                 _viewModel.PropertyChanged -= NewsFeedConfigurationChanged;
                 DisposeGameHoverPreview();
+                DisposeLibraryTable();
                 DisposeDesktopNews();
                 DisposeMediaGallery();
                 _viewModel.MediaPolicy.Changed -= MediaPolicy_Changed;

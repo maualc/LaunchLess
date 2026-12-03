@@ -130,6 +130,29 @@ public sealed record Game(
         ? "Instalado en este equipo"
         : HasSteamCopy ? "Disponible en la biblioteca de Steam" : SourceCopies.Any(copy => copy.Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" || IsPluginStore(copy.Store)) ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable");
 
+    public string PrimaryStoreLabel => !string.IsNullOrWhiteSpace(SourcesLabel) ? SourcesLabel : Platform;
+
+    public string InstalledStateLabel => LocalizationService.TranslateKey(IsInstalled ? "LibraryTableInstalled" : "LibraryTableInAccount");
+
+    public string PrimaryProvenanceLabel
+    {
+        get
+        {
+            var copy = SourceCopies.FirstOrDefault(c => c.IsInstalled) ?? SourceCopies.FirstOrDefault();
+            return copy?.ProvenanceBadgeText ?? "";
+        }
+    }
+
+    public string FavoriteDisplayLabel => IsFavorite ? "★" : "";
+
+    public string HltbCompactSummary { get; init; } = "—";
+
+    public int? HltbMainMinutes { get; init; }
+
+    public string LastPlayedShortLabel => LastPlayedAtUtc is null
+        ? "—"
+        : LastPlayedAtUtc.Value.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+
     public static string FormatDuration(long totalSeconds)
     {
         if (totalSeconds < 60)

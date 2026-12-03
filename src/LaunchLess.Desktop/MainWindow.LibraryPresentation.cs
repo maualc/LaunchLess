@@ -265,6 +265,17 @@ public partial class MainWindow
     private async Task<ContextMenu> BuildGameContextMenuAsync(Game game)
     {
         var menu = new ContextMenu { Padding = new Thickness(1) };
+        if (_viewModel.LibrarySelection.Count >= 2 && _viewModel.LibrarySelection.Contains(game.Id))
+        {
+            var bulkItem = new MenuItem
+            {
+                Header = LocalizationService.FormatKey("BulkContextMenuEditSelected", _viewModel.LibrarySelection.Count),
+                Icon = CreateLibraryContextMenuIcon("Editar")
+            };
+            bulkItem.Click += async (_, _) => await OpenBulkEditorDialogAsync();
+            menu.Items.Add(bulkItem);
+            menu.Items.Add(new Separator());
+        }
         void Action(string title, string iconName, Func<Game, Task> action, bool selectGame = true)
         {
             var item = new MenuItem { Header = LocalizationService.Translate(title), Icon = CreateLibraryContextMenuIcon(iconName) };

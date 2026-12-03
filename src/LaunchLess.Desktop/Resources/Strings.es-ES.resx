@@ -6100,4 +6100,71 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ImportCommitSummary" xml:space="preserve"><value>Importación completada en {3} ms: {0} añadidos · {1} actualizados · {2} registros de horas actualizados.</value></data>
   <data name="ImportUndoingStatus" xml:space="preserve"><value>Restaurando la copia previa a la importación…</value></data>
   <data name="ImportUndoSuccess" xml:space="preserve"><value>Importación deshecha. Tu biblioteca volvió al estado exacto previo.</value></data>
+  <data name="LibraryTableViewLabel" xml:space="preserve"><value>Vista de tabla</value></data>
+  <data name="LibraryTableColumnsButton" xml:space="preserve"><value>Columnas</value></data>
+  <data name="LibraryTableResetColumns" xml:space="preserve"><value>Restablecer columnas</value></data>
+  <data name="LibraryTableInstalled" xml:space="preserve"><value>Instalado</value></data>
+  <data name="LibraryTableInAccount" xml:space="preserve"><value>En cuenta</value></data>
+  <data name="LibraryTableColSelect" xml:space="preserve"><value>✓</value></data>
+  <data name="LibraryTableColCover" xml:space="preserve"><value>Portada</value></data>
+  <data name="LibraryTableColTitle" xml:space="preserve"><value>Título</value></data>
+  <data name="LibraryTableColStores" xml:space="preserve"><value>Origen / Tiendas</value></data>
+  <data name="LibraryTableColInstalled" xml:space="preserve"><value>Instalación</value></data>
+  <data name="LibraryTableColStatus" xml:space="preserve"><value>Estado</value></data>
+  <data name="LibraryTableColPlaytime" xml:space="preserve"><value>Tiempo jugado</value></data>
+  <data name="LibraryTableColLastPlayed" xml:space="preserve"><value>Última partida</value></data>
+  <data name="LibraryTableColHltb" xml:space="preserve"><value>HLTB</value></data>
+  <data name="LibraryTableColTags" xml:space="preserve"><value>Etiquetas</value></data>
+  <data name="LibraryTableColCollections" xml:space="preserve"><value>Colecciones</value></data>
+  <data name="LibraryTableColFavorite" xml:space="preserve"><value>Favorito</value></data>
+  <data name="LibraryTableColPlatform" xml:space="preserve"><value>Plataforma</value></data>
+  <data name="LibraryTableColProvenance" xml:space="preserve"><value>Evidencia de copia</value></data>
+  <data name="BulkSelectToggleLabel" xml:space="preserve"><value>Seleccionar</value></data>
+  <data name="BulkSelectToggleTooltip" xml:space="preserve"><value>Seleccionar varios juegos para edición masiva (Ctrl+Clic, Shift+Clic, Ctrl+A)</value></data>
+  <data name="BulkSelectionOneCount" xml:space="preserve"><value>{0} juego seleccionado</value></data>
+  <data name="BulkSelectionCount" xml:space="preserve"><value>{0} juegos seleccionados</value></data>
+  <data name="BulkSelectAllVisible" xml:space="preserve"><value>Seleccionar todos</value></data>
+  <data name="BulkClearSelection" xml:space="preserve"><value>Limpiar (Esc)</value></data>
+  <data name="BulkQuickStatus" xml:space="preserve"><value>Estado</value></data>
+  <data name="BulkQuickTags" xml:space="preserve"><value>Etiquetas</value></data>
+  <data name="BulkQuickCollections" xml:space="preserve"><value>Colecciones</value></data>
+  <data name="BulkQuickFavorite" xml:space="preserve"><value>Favorito</value></data>
+  <data name="BulkQuickVisibility" xml:space="preserve"><value>Visibilidad</value></data>
+  <data name="BulkQuickAddToCollection" xml:space="preserve"><value>Añadir a colección</value></data>
+  <data name="BulkQuickRemoveFromCollection" xml:space="preserve"><value>Quitar de colección</value></data>
+  <data name="BulkOpenFullEditor" xml:space="preserve"><value>Abrir editor en lote…</value></data>
+  <data name="BulkOpenEditorButton" xml:space="preserve"><value>Editar en lote…</value></data>
+  <data name="BulkUndoButton" xml:space="preserve"><value>Deshacer (Ctrl+Z)</value></data>
+  <data name="BulkUndoActionHint" xml:space="preserve"><value>Pulsa para deshacer (Ctrl+Z)</value></data>
+  <data name="BulkToastTitle" xml:space="preserve"><value>{0} juegos actualizados</value></data>
+  <data name="BulkUndoneTitle" xml:space="preserve"><value>Edición en lote deshecha</value></data>
+  <data name="BulkUndoneStatus" xml:space="preserve"><value>Se restauró el estado anterior de {0} juegos.</value></data>
+  <data name="BulkRedoneTitle" xml:space="preserve"><value>Edición en lote reaplicada</value></data>
+  <data name="BulkRedoneStatus" xml:space="preserve"><value>Se reaplicaron los cambios en {0} juegos.</value></data>
+  <data name="BulkContextMenuEditSelected" xml:space="preserve"><value>Editar {0} juegos seleccionados…</value></data>
+  <data name="BulkEditorTitle" xml:space="preserve"><value>Edición masiva de juegos</value></data>
+  <data name="BulkEditorSubtitle" xml:space="preserve"><value>Editando {0} juegos seleccionados</value></data>
+  <data name="BulkEditorHint" xml:space="preserve"><value>Solo se modificarán los campos rellenados. Todos los cambios se guardan en una sola transacción y se pueden deshacer con Ctrl+Z.</value></data>
+  <data name="BulkEditorApplyButton" xml:space="preserve"><value>Aplicar cambios</value></data>
+  <data name="BulkKeepUnchanged" xml:space="preserve"><value>Sin cambios</value></data>
+  <data name="BulkFieldStatus" xml:space="preserve"><value>Estado completado</value></data>
+  <data name="BulkFieldAddTags" xml:space="preserve"><value>Añadir etiquetas (separadas por coma)</value></data>
+  <data name="BulkFieldRemoveTags" xml:space="preserve"><value>Quitar etiquetas (separadas por coma)</value></data>
+  <data name="BulkReplaceTagsCheckbox" xml:space="preserve"><value>Reemplazar las etiquetas actuales por las anteriores</value></data>
+  <data name="BulkFieldAddCollections" xml:space="preserve"><value>Añadir a colecciones (separadas por coma)</value></data>
+  <data name="BulkFieldRemoveCollections" xml:space="preserve"><value>Quitar de colecciones (separadas por coma)</value></data>
+  <data name="BulkFieldFavorite" xml:space="preserve"><value>Favorito</value></data>
+  <data name="BulkFieldVisibility" xml:space="preserve"><value>Visibilidad</value></data>
+  <data name="BulkOpStatus" xml:space="preserve"><value>Estado → {0}</value></data>
+  <data name="BulkOpReplaceTags" xml:space="preserve"><value>reemplazar etiquetas «{0}»</value></data>
+  <data name="BulkOpAddTags" xml:space="preserve"><value>+etiqueta «{0}»</value></data>
+  <data name="BulkOpRemoveTags" xml:space="preserve"><value>-etiqueta «{0}»</value></data>
+  <data name="BulkOpAddCollections" xml:space="preserve"><value>+colección «{0}»</value></data>
+  <data name="BulkOpRemoveCollections" xml:space="preserve"><value>-colección «{0}»</value></data>
+  <data name="BulkOpSetFavorite" xml:space="preserve"><value>Marcar como favorito</value></data>
+  <data name="BulkOpUnsetFavorite" xml:space="preserve"><value>Quitar de favoritos</value></data>
+  <data name="BulkOpSetHidden" xml:space="preserve"><value>Ocultar juegos</value></data>
+  <data name="BulkOpUnsetHidden" xml:space="preserve"><value>Mostrar juegos</value></data>
+  <data name="BulkPreviewNoChanges" xml:space="preserve"><value>Elige al menos un campo para actualizar en {0} juegos.</value></data>
+  <data name="BulkPreviewSummary" xml:space="preserve"><value>Se actualizarán {0} juegos: {1}</value></data>
 </root>
