@@ -12,11 +12,74 @@ public readonly record struct ControllerSample(HashSet<ControllerAction> Actions
         || LeftTrigger > 16_000 || RightTrigger > 16_000;
     public bool HasInput => Actions.Count > 0 || AnalogInUse;
 }
+public enum GamepadPowerState
+{
+    Unknown = 0,
+    OnBattery = 1,
+    NoBattery = 2,
+    Charging = 3,
+    Charged = 4
+}
+
+public readonly record struct GamepadPowerInfo(GamepadPowerState State, int Percent)
+{
+    public static GamepadPowerInfo Unknown => new(GamepadPowerState.Unknown, -1);
+
+    public bool HasBattery => State is GamepadPowerState.OnBattery or GamepadPowerState.Charging or GamepadPowerState.Charged;
+
+    public bool HasPercentage => HasBattery && Percent is >= 0 and <= 100;
+
+    public bool IsCharging => State == GamepadPowerState.Charging;
+
+    public bool IsPluggedIn => State is GamepadPowerState.Charging or GamepadPowerState.Charged or GamepadPowerState.NoBattery;
+
+    public bool IsLow => State == GamepadPowerState.OnBattery && Percent is >= 0 and <= 20;
+
+    public string ShortLabel => State switch
+    {
+        GamepadPowerState.Charging when Percent is >= 0 and <= 100 => $"⚡ {Percent}%",
+        GamepadPowerState.Charging => "⚡",
+        GamepadPowerState.Charged => Percent is >= 0 and <= 100 ? $"⚡ {Percent}%" : "⚡ 100%",
+        GamepadPowerState.OnBattery when Percent is >= 0 and <= 100 => $"{Percent}%",
+        _ => ""
+    };
+
+    public string OverlayLabel => State switch
+    {
+        GamepadPowerState.NoBattery => "⚡",
+        _ => ShortLabel
+    };
+
+    public string AccessibleLabel => State switch
+    {
+        GamepadPowerState.Charging when Percent is >= 0 and <= 100 => LocalizationService.FormatKey("ControllerBatteryChargingPercent", Percent),
+        GamepadPowerState.Charging => LocalizationService.TranslateKey("ControllerBatteryCharging"),
+        GamepadPowerState.Charged => LocalizationService.TranslateKey("ControllerBatteryCharged"),
+        GamepadPowerState.OnBattery when Percent is >= 0 and <= 100 => LocalizationService.FormatKey("ControllerBatteryPercent", Percent),
+        _ => ""
+    };
+
+    public static GamepadPowerInfo FromSdl(int sdlPowerState, int percent)
+    {
+        var state = sdlPowerState switch
+        {
+            1 => GamepadPowerState.OnBattery,
+            2 => GamepadPowerState.NoBattery,
+            3 => GamepadPowerState.Charging,
+            4 => GamepadPowerState.Charged,
+            _ => GamepadPowerState.Unknown
+        };
+        var clamped = percent is >= 0 and <= 100 ? percent : (state == GamepadPowerState.Charged ? 100 : -1);
+        return new GamepadPowerInfo(state, clamped);
+    }
+}
+
 public interface IGamepadBackend : IDisposable
 {
     string Name { get; }
     bool PlayStation { get; }
     bool HasGamepad => false;
+    GamepadPowerInfo PowerInfo => GamepadPowerInfo.Unknown;
     HashSet<ControllerAction> Read();
     ControllerSample ReadSample() => new(Read(), 0, 0, 0, 0, 0, 0);
 }
@@ -48,9 +111,12 @@ public sealed class SdlGamepadBackend : IGamepadBackend
     private ControllerSample _lastSample = ControllerSample.Empty;
     private ulong _cachedActionsMask;
     private HashSet<ControllerAction> _cachedActionsSet = EmptyActions;
+    private GamepadPowerInfo _powerInfo = GamepadPowerInfo.Unknown;
+    private long _nextPowerPollTick;
     public string Name { get; private set; } = "Sin mando · teclado disponible";
     public bool PlayStation { get; private set; }
     public bool HasGamepad => _pad != 0;
+    public GamepadPowerInfo PowerInfo => _pad == 0 ? GamepadPowerInfo.Unknown : _powerInfo;
 
     internal static int SharedRefCountForTesting
     {
@@ -92,6 +158,7 @@ public sealed class SdlGamepadBackend : IGamepadBackend
             // and already runs a Windows message loop, so keep device notifications on the UI thread.
             _ = SDL_SetHint("SDL_JOYSTICK_THREAD", "0");
             _ = SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
+            _ = SDL_SetHint("SDL_JOYSTICK_ENHANCED_REPORTS", "1");
             _initialized = SDL_InitSubSystem(0x00002000);
             if (!_initialized) Name = "No se pudo iniciar el mando · teclado disponible";
         }
@@ -124,7 +191,7 @@ public sealed class SdlGamepadBackend : IGamepadBackend
             var id = _disconnectedIds[i];
             if (_devices.Remove(id, out var device))
             {
-                if (_pad == device) { _pad = 0; Name = "Mando desconectado · pulsa un botón para conectar"; }
+                if (_pad == device) { _pad = 0; _powerInfo = GamepadPowerInfo.Unknown; _nextPowerPollTick = 0; Name = "Mando desconectado · pulsa un botón para conectar"; }
                 SDL_CloseGamepad(device);
             }
         }
@@ -141,6 +208,8 @@ public sealed class SdlGamepadBackend : IGamepadBackend
             var device = _deviceScratch[i];
             if (device != _pad && FaceOrDirectionPressed(device)) { Select(device); break; }
         }
+        if (now >= _nextPowerPollTick)
+            PollPowerInfo(now);
         if (_pad == 0)
         {
             _lastSampleTick = now;
@@ -192,6 +261,83 @@ public sealed class SdlGamepadBackend : IGamepadBackend
         _lastSample = sample;
         return sample;
     }
+
+    private void PollPowerInfo(long now)
+    {
+        _nextPowerPollTick = now + 5_000;
+        var resolved = GamepadPowerInfo.Unknown;
+        try
+        {
+            if (_pad != 0)
+            {
+                var rawState = SDL_GetGamepadPowerInfo(_pad, out var percent);
+                resolved = GamepadPowerInfo.FromSdl(rawState, percent);
+            }
+            if (!resolved.HasBattery)
+            {
+                foreach (var device in _devices.Values)
+                {
+                    if (device == 0 || device == _pad) continue;
+                    var rawState = SDL_GetGamepadPowerInfo(device, out var percent);
+                    var candidate = GamepadPowerInfo.FromSdl(rawState, percent);
+                    if (candidate.HasBattery)
+                    {
+                        resolved = candidate;
+                        break;
+                    }
+                    if (resolved.State == GamepadPowerState.Unknown && candidate.State != GamepadPowerState.Unknown)
+                        resolved = candidate;
+                }
+            }
+        }
+        catch (EntryPointNotFoundException)
+        {
+            resolved = GamepadPowerInfo.Unknown;
+        }
+
+        if (!resolved.HasBattery && TryReadXInputBattery() is { HasBattery: true } xinputPower)
+            resolved = xinputPower;
+
+        _powerInfo = resolved;
+    }
+
+    private static GamepadPowerInfo TryReadXInputBattery()
+    {
+        try
+        {
+            for (uint userIndex = 0; userIndex < 4; userIndex++)
+            {
+                if (XInputGetBatteryInformation(userIndex, 0, out var info) != 0) continue;
+                // 0 = Disconnected, 1 = Wired, 2 = Alkaline, 3 = NiMH, 0xFF = Unknown
+                if (info.BatteryType is 2 or 3)
+                {
+                    var percent = info.BatteryLevel switch
+                    {
+                        0 => 5,   // BATTERY_LEVEL_EMPTY
+                        1 => 25,  // BATTERY_LEVEL_LOW
+                        2 => 60,  // BATTERY_LEVEL_MEDIUM
+                        3 => 100, // BATTERY_LEVEL_FULL
+                        _ => -1
+                    };
+                    if (percent >= 0)
+                        return new GamepadPowerInfo(GamepadPowerState.OnBattery, percent);
+                }
+            }
+        }
+        catch (DllNotFoundException) { }
+        catch (EntryPointNotFoundException) { }
+        return GamepadPowerInfo.Unknown;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XInputBatteryInformation
+    {
+        public byte BatteryType;
+        public byte BatteryLevel;
+    }
+
+    [DllImport("xinput1_4.dll", ExactSpelling = true)]
+    private static extern uint XInputGetBatteryInformation(uint dwUserIndex, byte devType, out XInputBatteryInformation pBatteryInformation);
     private void OpenAvailableGamepads()
     {
         var list = SDL_GetGamepads(out var count);
@@ -219,9 +365,10 @@ public sealed class SdlGamepadBackend : IGamepadBackend
         _pad = device; _stick = null;
         Name = Marshal.PtrToStringUTF8(SDL_GetGamepadName(_pad)) ?? "Mando";
         var type = SDL_GetGamepadType(_pad); PlayStation = type is 4 or 5 or 6;
+        PollPowerInfo(Environment.TickCount64);
     }
-    public void ReleaseDevice() { _pad = 0; _lastSampleTick = long.MinValue; _lastSample = ControllerSample.Empty; Name = "Pulsa un botón en el mando que quieras utilizar"; }
-    public void Dispose() { foreach (var pad in _devices.Values) SDL_CloseGamepad(pad); _devices.Clear(); _pad = 0; _lastSampleTick = long.MinValue; _lastSample = ControllerSample.Empty; if (_initialized) SDL_QuitSubSystem(0x00002000); _initialized = false; }
+    public void ReleaseDevice() { _pad = 0; _powerInfo = GamepadPowerInfo.Unknown; _nextPowerPollTick = 0; _lastSampleTick = long.MinValue; _lastSample = ControllerSample.Empty; Name = "Pulsa un botón en el mando que quieras utilizar"; }
+    public void Dispose() { foreach (var pad in _devices.Values) SDL_CloseGamepad(pad); _devices.Clear(); _pad = 0; _powerInfo = GamepadPowerInfo.Unknown; _lastSampleTick = long.MinValue; _lastSample = ControllerSample.Empty; if (_initialized) SDL_QuitSubSystem(0x00002000); _initialized = false; }
 
     internal sealed class SharedSdlGamepadLease(SdlGamepadBackend inner) : IGamepadBackend
     {
@@ -229,6 +376,7 @@ public sealed class SdlGamepadBackend : IGamepadBackend
         public string Name => _disposed ? "Sin mando · teclado disponible" : inner.Name;
         public bool PlayStation => !_disposed && inner.PlayStation;
         public bool HasGamepad => !_disposed && inner.HasGamepad;
+        public GamepadPowerInfo PowerInfo => _disposed ? GamepadPowerInfo.Unknown : inner.PowerInfo;
         public HashSet<ControllerAction> Read() => _disposed ? [] : inner.Read();
         public ControllerSample ReadSample() => _disposed ? ControllerSample.Empty : inner.ReadSample();
         public void ReleaseDevice() { if (!_disposed) inner.ReleaseDevice(); }
@@ -255,6 +403,7 @@ public sealed class SdlGamepadBackend : IGamepadBackend
     [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] private static extern int SDL_GetGamepadType(nint pad);
     [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] private static extern bool SDL_GetGamepadButton(nint pad, int button);
     [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] private static extern short SDL_GetGamepadAxis(nint pad, int axis);
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] private static extern int SDL_GetGamepadPowerInfo(nint pad, out int percent);
 }
 
 public sealed class ControllerInputService : IDisposable
@@ -289,6 +438,7 @@ public sealed class ControllerInputService : IDisposable
     public string Name => _backend.Name;
     public bool PlayStation => _backend.PlayStation;
     public bool HasGamepad => _backend.HasGamepad;
+    public GamepadPowerInfo PowerInfo => _backend.PowerInfo;
     public void ReleaseDevice()
     {
         if (_backend is SdlGamepadBackend sdl) sdl.ReleaseDevice();
