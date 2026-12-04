@@ -20,6 +20,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
 
               <!-- Row 0: Profile Identity Hero Card -->
@@ -910,6 +911,206 @@
                     <TextBlock Text="{loc:Loc Key=ActivityNoPendingGames}" Foreground="{DynamicResource MutedBrush}" FontSize="12.5"
                                TextWrapping="Wrap" Margin="0,4,0,0"
                                Visibility="{Binding Profile.PendingLocalGames.Count, Converter={StaticResource InverseBooleanToVisibility}}" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- Row 7: Streaks, 52-Week Daily Heatmap & Year in Review -->
+              <StackPanel Grid.Row="7" Margin="0,16,0,0" Visibility="{Binding ShowStats, Converter={StaticResource BooleanToVisibility}}">
+                <StackPanel.Resources>
+                  <converters:HeatmapLevelOpacityConverter x:Key="HeatmapOpacity" />
+                </StackPanel.Resources>
+
+                <!-- Streaks & 52-Week Heatmap Card -->
+                <Border Style="{StaticResource ProfileCardBorder}">
+                  <StackPanel>
+                    <DockPanel LastChildFill="True">
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding ProfileHeatmap.SummaryLabel}" FontSize="12"
+                                 Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                      <TextBlock Text="{loc:Loc Key=ProfileStreaksHeatmapTitle}" FontSize="17" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    </DockPanel>
+
+                    <Grid Margin="0,12,0,14">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" /><ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" /><ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" /><ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+
+                      <Border Grid.Column="0" Background="{DynamicResource RaisedBrush}" CornerRadius="8" Padding="12,10">
+                        <StackPanel>
+                          <TextBlock Text="{loc:Loc Key=ProfileStreakCurrentLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                          <TextBlock Text="{Binding ProfileStreaks.CurrentStreakLabel}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,3,0,0" />
+                        </StackPanel>
+                      </Border>
+                      <Border Grid.Column="2" Background="{DynamicResource RaisedBrush}" CornerRadius="8" Padding="12,10">
+                        <StackPanel>
+                          <TextBlock Text="{loc:Loc Key=ProfileStreakLongestLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                          <TextBlock Text="{Binding ProfileStreaks.LongestStreakLabel}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
+                        </StackPanel>
+                      </Border>
+                      <Border Grid.Column="4" Background="{DynamicResource RaisedBrush}" CornerRadius="8" Padding="12,10">
+                        <StackPanel>
+                          <TextBlock Text="{loc:Loc Key=ProfileStreakAvgDayLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                          <TextBlock Text="{Binding ProfileStreaks.AverageActiveDayLabel}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
+                        </StackPanel>
+                      </Border>
+                      <Border Grid.Column="6" Background="{DynamicResource RaisedBrush}" CornerRadius="8" Padding="12,10">
+                        <StackPanel>
+                          <TextBlock Text="{loc:Loc Key=ProfileStreakBestWeekdayLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                          <TextBlock Text="{Binding ProfileStreaks.BusiestWeekdayLabel}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" Margin="0,5,0,0" />
+                        </StackPanel>
+                      </Border>
+                    </Grid>
+
+                    <!-- 52-week heatmap grid (no nested ScrollViewer so outer page mouse-wheel scroll always works) -->
+                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,0,0,2">
+                      <ItemsControl ItemsSource="{Binding ProfileHeatmap.Weeks}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="{x:Type services:HeatmapWeekColumn}">
+                            <StackPanel Margin="0,0,3,0">
+                              <TextBlock Text="{Binding MonthHeader}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
+                                         Height="14" Margin="0,0,0,3" />
+                              <ItemsControl ItemsSource="{Binding Days}">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate DataType="{x:Type services:HeatmapDayCell}">
+                                    <Border Width="13" Height="13" CornerRadius="2" Margin="0,0,0,3"
+                                            Background="{DynamicResource RaisedBrush}"
+                                            BorderThickness="1"
+                                            ToolTip="{Binding TooltipText}"
+                                            ToolTipService.InitialShowDelay="80"
+                                            ToolTipService.BetweenShowDelay="2000"
+                                            ToolTipService.ShowDuration="15000">
+                                      <Border.Style>
+                                        <Style TargetType="Border">
+                                          <Setter Property="BorderBrush" Value="Transparent" />
+                                          <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                              <Setter Property="BorderBrush" Value="{DynamicResource TextBrush}" />
+                                            </Trigger>
+                                            <DataTrigger Binding="{Binding IsFuture}" Value="True">
+                                              <Setter Property="Opacity" Value="0" />
+                                              <Setter Property="IsHitTestVisible" Value="False" />
+                                            </DataTrigger>
+                                          </Style.Triggers>
+                                        </Style>
+                                      </Border.Style>
+                                      <Border CornerRadius="1.5" Background="{DynamicResource AccentBrush}" IsHitTestVisible="False"
+                                              Opacity="{Binding Level, Converter={StaticResource HeatmapOpacity}}" />
+                                    </Border>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </Viewbox>
+                  </StackPanel>
+                </Border>
+
+                <!-- Year in Review Card -->
+                <Border Style="{StaticResource ProfileCardBorder}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <DockPanel LastChildFill="True">
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ComboBox Width="92" ItemsSource="{Binding YearInReview.AvailableYears}"
+                                  SelectedItem="{Binding SelectedYearInReviewYear, Mode=TwoWay}"
+                                  AutomationProperties.Name="{loc:Loc Key=YearInReviewSelectYear}" Margin="0,0,8,0" />
+                        <Button Content="{loc:Loc Key=YearInReviewCopyButton}" Command="{Binding CopyYearInReviewCommand}"
+                                Style="{StaticResource SecondaryButton}" Padding="12,6" MinHeight="34" FontSize="12" />
+                      </StackPanel>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{loc:Loc Key=YearInReviewTitle}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock Text="{Binding YearInReviewCopyStatus}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,0" />
+                      </StackPanel>
+                    </DockPanel>
+
+                    <StackPanel Visibility="{Binding YearInReview.HasData, Converter={StaticResource BooleanToVisibility}}" Margin="0,12,0,0">
+                      <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" /><ColumnDefinition Width="10" />
+                          <ColumnDefinition Width="*" /><ColumnDefinition Width="10" />
+                          <ColumnDefinition Width="*" /><ColumnDefinition Width="10" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="{DynamicResource RaisedBrush}" CornerRadius="8" Padding="12,10">
+                          <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=YearInReviewTotalTime}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                            <TextBlock Text="{Binding YearInReview.TotalTimeLabel}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,3,0,0" />
+                          </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Background="{DynamicResource RaisedBrush}" CornerRadius="8" Padding="12,10">
+                          <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=YearInReviewDistinctGames}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                            <TextBlock Text="{Binding YearInReview.DistinctGamesCount, StringFormat='{}{0:N0}'}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
+                          </StackPanel>
+                        </Border>
+                        <Border Grid.Column="4" Background="{DynamicResource RaisedBrush}" CornerRadius="8" Padding="12,10">
+                          <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=YearInReviewActiveDays}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                            <TextBlock Text="{Binding YearInReview.ActiveDaysCount, StringFormat='{}{0:N0}'}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" />
+                          </StackPanel>
+                        </Border>
+                        <Border Grid.Column="6" Background="{DynamicResource RaisedBrush}" CornerRadius="8" Padding="12,10">
+                          <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=YearInReviewPeakMonth}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                            <TextBlock Text="{Binding YearInReview.PeakMonthSummary}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" Margin="0,6,0,0" />
+                          </StackPanel>
+                        </Border>
+                      </Grid>
+
+                      <WrapPanel Margin="0,0,0,12">
+                        <Border Style="{StaticResource ProfileChipBorder}" Margin="0,0,8,6">
+                          <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{loc:Loc Key=YearInReviewFavoriteStore}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="0,0,6,0" />
+                            <TextBlock Text="{Binding YearInReview.FavoriteStoreLabel}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                          </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource ProfileChipBorder}" Margin="0,0,8,6">
+                          <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{loc:Loc Key=YearInReviewFavoriteTag}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="0,0,6,0" />
+                            <TextBlock Text="{Binding YearInReview.FavoriteTagLabel}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                          </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource ProfileChipBorder}" Margin="0,0,8,6">
+                          <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{loc:Loc Key=YearInReviewLongestSession}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="0,0,6,0" />
+                            <TextBlock Text="{Binding YearInReview.LongestSessionLabel}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                          </StackPanel>
+                        </Border>
+                      </WrapPanel>
+
+                      <TextBlock Text="{loc:Loc Key=YearInReviewTopGamesTitle}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8" />
+                      <ItemsControl ItemsSource="{Binding YearInReview.TopGames}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="{x:Type services:YearInReviewTopGame}">
+                            <Grid Margin="0,0,0,8">
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="30" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                              </Grid.ColumnDefinitions>
+                              <TextBlock Grid.Column="0" Text="{Binding RankLabel}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                              <StackPanel Grid.Column="1" Margin="4,0,12,0">
+                                <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                                <ProgressBar Style="{StaticResource ProfileMeterBar}" Value="{Binding BarRatio, Mode=OneWay}" Margin="0,4,0,0" />
+                              </StackPanel>
+                              <TextBlock Grid.Column="2" Text="{Binding DetailLabel}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+
+                    <TextBlock Text="{loc:Loc Key=YearInReviewEmpty}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}"
+                               TextWrapping="Wrap" Margin="0,10,0,0"
+                               Visibility="{Binding YearInReview.HasData, Converter={StaticResource InverseBooleanToVisibility}}" />
                   </StackPanel>
                 </Border>
               </StackPanel>

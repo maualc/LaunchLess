@@ -368,7 +368,7 @@ public sealed partial class ControllerWindow
     private async Task LoadConsoleProfileSummaryAsync(int generation, string scope, StackPanel content, bool sideBySide)
     {
         var request = ++_profileSummaryGeneration;
-        var data = await Task.Run(async () =>
+        var (data, allSessions) = await Task.Run(async () =>
         {
             IReadOnlyCollection<long>? gameIds = null;
             if (scope == "controller")
@@ -376,12 +376,20 @@ public sealed partial class ControllerWindow
                 var compatible = await _library.LoadAsync(_partial, new ControllerFilter("profile-compatible", "Juegos compatibles con mando"));
                 gameIds = compatible.Select(game => game.Id).Distinct().ToArray();
             }
-            return await _store.GetProfileForGamesAsync(gameIds, resumeAfterDays: _vm.ActivityResumeAfterDays);
+            var profile = await _store.GetProfileForGamesAsync(gameIds, resumeAfterDays: _vm.ActivityResumeAfterDays);
+            var sessions = await _store.GetAllProfileSessionsAsync();
+            if (gameIds is not null)
+            {
+                var allowed = gameIds.ToHashSet();
+                sessions = sessions.Where(s => allowed.Contains(s.GameId)).ToArray();
+            }
+            return (profile, sessions);
         });
         if (!IsCurrentProfile(generation) || request != _profileSummaryGeneration) return;
         while (content.Children.Count > 1) content.Children.RemoveAt(1);
         AddProfileMetrics(content, data);
         AddProfileActivity(content, data);
+        AddProfileAnalytics(content, allSessions, sideBySide);
         var mostPlayedItems = data.MostPlayedOverall.Count > 0
             ? data.MostPlayedOverall.Select(entry => (entry.Game, string.IsNullOrWhiteSpace(entry.SubtitleLabel)
                 ? entry.PlaytimeLabel : entry.PlaytimeLabel + " · " + entry.SubtitleLabel))
@@ -473,6 +481,255 @@ public sealed partial class ControllerWindow
             metricIndex++;
         }
         AddSectionCard(panel, metrics, LocalizationService.Translate("Resumen del jugador"));
+    }
+
+    private void AddProfileAnalytics(Panel panel, IReadOnlyList<ProfileSessionRecord> sessions, bool sideBySide)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var streaks = ProfileAnalyticsService.ComputeStreaks(sessions, today);
+        var heatmap = ProfileAnalyticsService.BuildHeatmap(sessions, today);
+        var review = ProfileAnalyticsService.BuildYearInReview(sessions, _vm.SelectedYearInReviewYear);
+
+        // Card 1: Play streaks & 52-week heatmap
+        var streakPanel = new StackPanel();
+        var streakTitle = RawText(LocalizationService.TranslateKey("ProfileStreaksHeatmapTitle"), 20);
+        streakTitle.FontWeight = FontWeights.SemiBold;
+        streakTitle.Margin = new Thickness(0, 0, 0, 2);
+        streakPanel.Children.Add(streakTitle);
+
+        var streakSub = RawText(heatmap.SummaryLabel, 14);
+        streakSub.Opacity = 0.76;
+        streakSub.Margin = new Thickness(0, 0, 0, 10);
+        streakPanel.Children.Add(streakSub);
+
+        var kpiGrid = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+        for (var i = 0; i < 4; i++) kpiGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        AddKpi(kpiGrid, 0, streaks.CurrentStreakLabel, LocalizationService.TranslateKey("ProfileStreakCurrentLabel"));
+        AddKpi(kpiGrid, 1, streaks.LongestStreakLabel, LocalizationService.TranslateKey("ProfileStreakLongestLabel"));
+        AddKpi(kpiGrid, 2, streaks.AverageActiveDayLabel, LocalizationService.TranslateKey("ProfileStreakAvgDayLabel"));
+        AddKpi(kpiGrid, 3, streaks.BusiestWeekdayLabel, LocalizationService.TranslateKey("ProfileStreakBestWeekdayLabel"));
+        streakPanel.Children.Add(kpiGrid);
+
+        // Compact 52-week visual calendar grid (Viewbox avoids swallowing scroll wheel events)
+        var heatmapBox = new Viewbox
+        {
+            Stretch = Stretch.Uniform,
+            StretchDirection = StretchDirection.DownOnly,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        var weeksRow = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var week in heatmap.Weeks)
+        {
+            var col = new StackPanel { Margin = new Thickness(0, 0, 2, 0) };
+            var month = new TextBlock
+            {
+                Text = week.MonthHeader,
+                FontSize = 10,
+                Height = 14,
+                Opacity = 0.72
+            };
+            month.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            col.Children.Add(month);
+            foreach (var day in week.Days)
+            {
+                var cell = new Border
+                {
+                    Width = 10,
+                    Height = 10,
+                    CornerRadius = new CornerRadius(2),
+                    Margin = new Thickness(0, 0, 0, 2),
+                    ToolTip = day.TooltipText
+                };
+                ToolTipService.SetInitialShowDelay(cell, 80);
+                ToolTipService.SetBetweenShowDelay(cell, 2000);
+                ToolTipService.SetShowDuration(cell, 15000);
+                if (day.IsFuture)
+                {
+                    cell.Background = Brushes.Transparent;
+                    cell.IsHitTestVisible = false;
+                }
+                else if (day.Level == 0)
+                {
+                    cell.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+                    cell.Opacity = 0.55;
+                }
+                else
+                {
+                    cell.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+                    cell.Opacity = day.Level switch { 1 => 0.35, 2 => 0.58, 3 => 0.80, _ => 1.0 };
+                }
+                col.Children.Add(cell);
+            }
+            weeksRow.Children.Add(col);
+        }
+        heatmapBox.Child = weeksRow;
+        streakPanel.Children.Add(heatmapBox);
+
+        // Card 2: Year in Review
+        var reviewContainer = new StackPanel();
+        void PopulateYearReview(YearInReviewSummary currentReview)
+        {
+            reviewContainer.Children.Clear();
+            var headerRow = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+            if (currentReview.AvailableYears.Count > 1)
+            {
+                var yearButtons = new StackPanel { Orientation = Orientation.Horizontal };
+                DockPanel.SetDock(yearButtons, Dock.Right);
+                foreach (var y in currentReview.AvailableYears.Take(4))
+                {
+                    var capturedYear = y;
+                    var yBtn = RawButton(y.ToString(System.Globalization.CultureInfo.InvariantCulture), () =>
+                    {
+                        _vm.SelectedYearInReviewYear = capturedYear;
+                        PopulateYearReview(ProfileAnalyticsService.BuildYearInReview(sessions, capturedYear));
+                    });
+                    yBtn.MinHeight = 32;
+                    yBtn.MinWidth = 64;
+                    yBtn.FontSize = 14;
+                    yBtn.Padding = new Thickness(10, 4, 10, 4);
+                    yBtn.Margin = new Thickness(6, 0, 0, 0);
+                    if (y == currentReview.Year)
+                        yBtn.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+                    yearButtons.Children.Add(yBtn);
+                }
+                headerRow.Children.Add(yearButtons);
+            }
+            var reviewTitle = RawText($"{LocalizationService.TranslateKey("YearInReviewTitle")} · {currentReview.Year}", 20);
+            reviewTitle.FontWeight = FontWeights.SemiBold;
+            reviewTitle.Margin = new Thickness(0);
+            reviewTitle.VerticalAlignment = VerticalAlignment.Center;
+            headerRow.Children.Add(reviewTitle);
+            reviewContainer.Children.Add(headerRow);
+
+            if (!currentReview.HasData)
+            {
+                var empty = RawText(LocalizationService.TranslateKey("YearInReviewEmpty"), 15);
+                empty.Opacity = 0.72;
+                reviewContainer.Children.Add(empty);
+                return;
+            }
+
+            var reviewKpis = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            for (var i = 0; i < 4; i++) reviewKpis.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            AddKpi(reviewKpis, 0, currentReview.TotalTimeLabel, LocalizationService.TranslateKey("YearInReviewTotalTime"));
+            AddKpi(reviewKpis, 1, currentReview.DistinctGamesCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture), LocalizationService.TranslateKey("YearInReviewDistinctGames"));
+            AddKpi(reviewKpis, 2, currentReview.ActiveDaysCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture), LocalizationService.TranslateKey("YearInReviewActiveDays"));
+            AddKpi(reviewKpis, 3, currentReview.PeakMonthSummary, LocalizationService.TranslateKey("YearInReviewPeakMonth"));
+            reviewContainer.Children.Add(reviewKpis);
+
+            var highlights = new List<string>(3);
+            if (!string.IsNullOrWhiteSpace(currentReview.FavoriteStoreLabel) && currentReview.FavoriteStoreLabel != "—")
+                highlights.Add($"{LocalizationService.TranslateKey("YearInReviewFavoriteStore")} {currentReview.FavoriteStoreLabel}");
+            if (!string.IsNullOrWhiteSpace(currentReview.FavoriteTagLabel) && currentReview.FavoriteTagLabel != "—")
+                highlights.Add($"{LocalizationService.TranslateKey("YearInReviewFavoriteTag")} {currentReview.FavoriteTagLabel}");
+            if (currentReview.LongestSessionSeconds > 0)
+                highlights.Add($"{LocalizationService.TranslateKey("YearInReviewLongestSession")} {currentReview.LongestSessionLabel}");
+            if (highlights.Count > 0)
+            {
+                var hlText = RawText(string.Join("  ·  ", highlights), 14);
+                hlText.Opacity = 0.84;
+                hlText.Margin = new Thickness(0, 0, 0, 10);
+                reviewContainer.Children.Add(hlText);
+            }
+
+            if (currentReview.TopGames.Count > 0)
+            {
+                var topTitle = RawText(LocalizationService.TranslateKey("YearInReviewTopGamesTitle"), 15);
+                topTitle.FontWeight = FontWeights.SemiBold;
+                topTitle.Margin = new Thickness(0, 0, 0, 6);
+                reviewContainer.Children.Add(topTitle);
+
+                foreach (var game in currentReview.TopGames)
+                {
+                    var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                    var rank = RawText(game.RankLabel, 14);
+                    rank.FontWeight = FontWeights.Bold;
+                    rank.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+                    rank.Margin = new Thickness(0);
+                    Grid.SetColumn(rank, 0);
+                    row.Children.Add(rank);
+
+                    var name = RawText(game.Title, 15);
+                    name.FontWeight = FontWeights.SemiBold;
+                    name.TextTrimming = TextTrimming.CharacterEllipsis;
+                    name.Margin = new Thickness(0, 0, 10, 0);
+                    Grid.SetColumn(name, 1);
+                    row.Children.Add(name);
+
+                    var detail = RawText($"{game.DurationLabel} ({game.ShareLabel})", 14);
+                    detail.Opacity = 0.78;
+                    detail.Margin = new Thickness(0);
+                    Grid.SetColumn(detail, 2);
+                    row.Children.Add(detail);
+                    reviewContainer.Children.Add(row);
+                }
+            }
+        }
+        PopulateYearReview(review);
+
+        if (sideBySide)
+        {
+            var analyticsGrid = new Grid { Margin = new Thickness(0, 0, 0, 5) };
+            analyticsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            analyticsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var leftCard = CreateSectionCard(streakPanel, LocalizationService.TranslateKey("ProfileStreaksHeatmapTitle"));
+            var rightCard = CreateSectionCard(reviewContainer, LocalizationService.TranslateKey("YearInReviewTitle"));
+            Grid.SetColumn(leftCard, 0);
+            Grid.SetColumn(rightCard, 1);
+            leftCard.Margin = new Thickness(0, 0, 6, 8);
+            rightCard.Margin = new Thickness(6, 0, 0, 8);
+            analyticsGrid.Children.Add(leftCard);
+            analyticsGrid.Children.Add(rightCard);
+            panel.Children.Add(analyticsGrid);
+        }
+        else
+        {
+            AddSectionCard(panel, streakPanel, LocalizationService.TranslateKey("ProfileStreaksHeatmapTitle"));
+            AddSectionCard(panel, reviewContainer, LocalizationService.TranslateKey("YearInReviewTitle"));
+        }
+
+        void AddKpi(Grid target, int col, string val, string cap)
+        {
+            var box = new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(col == 0 ? 0 : 4, 0, col == 3 ? 0 : 4, 0)
+            };
+            box.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+            var sp = new StackPanel();
+            var v = RawText(val, 17);
+            v.FontWeight = FontWeights.SemiBold;
+            v.Margin = new Thickness(0, 0, 0, 2);
+            var c = RawText(cap, 12);
+            c.Opacity = 0.74;
+            c.Margin = new Thickness(0);
+            sp.Children.Add(v);
+            sp.Children.Add(c);
+            box.Child = sp;
+            Grid.SetColumn(box, col);
+            target.Children.Add(box);
+        }
+    }
+
+    private Border CreateSectionCard(UIElement body, string automationName)
+    {
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(16, 13, 16, 13),
+            Margin = new Thickness(0, 0, 0, 8),
+            Child = body
+        };
+        card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+        card.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        AutomationProperties.SetName(card, automationName);
+        return card;
     }
 
     private void AddProfileActivity(Panel panel, ProfileData data)

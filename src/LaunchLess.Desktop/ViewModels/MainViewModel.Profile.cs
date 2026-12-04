@@ -12,6 +12,79 @@ public sealed partial class MainViewModel
     private string _mostPlayedMode = "overall";
     private string _recentlyPlayedMode = "overall";
     private string _achievementGamesMode = "most";
+    private IReadOnlyList<ProfileSessionRecord> _cachedAnalyticsSessions = [];
+    private ProfileStreakSummary _profileStreaks = ProfileStreakSummary.Empty;
+    private ProfileHeatmapData _profileHeatmap = ProfileHeatmapData.Empty;
+    private YearInReviewSummary _yearInReview = ProfileAnalyticsService.BuildYearInReview([]);
+    private int _selectedYearInReviewYear = DateTime.Now.Year;
+    private string _yearInReviewCopyStatus = "";
+    private int _analyticsGeneration;
+
+    public ProfileStreakSummary ProfileStreaks => _profileStreaks;
+    public ProfileHeatmapData ProfileHeatmap => _profileHeatmap;
+    public YearInReviewSummary YearInReview => _yearInReview;
+
+    public int SelectedYearInReviewYear
+    {
+        get => _selectedYearInReviewYear;
+        set
+        {
+            if (_selectedYearInReviewYear == value) return;
+            _selectedYearInReviewYear = value;
+            _yearInReview = ProfileAnalyticsService.BuildYearInReview(_cachedAnalyticsSessions, value, TimeZoneInfo.Local);
+            _yearInReviewCopyStatus = "";
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(YearInReview));
+            OnPropertyChanged(nameof(YearInReviewCopyStatus));
+        }
+    }
+
+    public string YearInReviewCopyStatus => _yearInReviewCopyStatus;
+
+    public ICommand CopyYearInReviewCommand => _copyYearInReviewCommand ??= new RelayCommand(() =>
+    {
+        try
+        {
+            var text = _yearInReview.FormatShareableSummary(ActiveProfileName);
+            System.Windows.Clipboard.SetText(text);
+            _yearInReviewCopyStatus = LocalizationService.TranslateKey("YearInReviewCopied");
+            OnPropertyChanged(nameof(YearInReviewCopyStatus));
+        }
+        catch (Exception error)
+        {
+            AppDiagnosticsLog.Warning("MainViewModel.Profile", "Failed to copy Year in Review summary.", error);
+        }
+    });
+    private ICommand? _copyYearInReviewCommand;
+
+    public async Task RefreshProfileAnalyticsAsync(CancellationToken cancellationToken = default)
+    {
+        var generation = Interlocked.Increment(ref _analyticsGeneration);
+        try
+        {
+            var sessions = await Task.Run(() => _store.GetAllProfileSessionsAsync(cancellationToken), cancellationToken);
+            if (_disposed || generation != _analyticsGeneration) return;
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var streaks = ProfileAnalyticsService.ComputeStreaks(sessions, today, TimeZoneInfo.Local);
+            var heatmap = ProfileAnalyticsService.BuildHeatmap(sessions, today, TimeZoneInfo.Local, weekCount: 52);
+            var yearSummary = ProfileAnalyticsService.BuildYearInReview(sessions, _selectedYearInReviewYear, TimeZoneInfo.Local);
+
+            _cachedAnalyticsSessions = sessions;
+            _profileStreaks = streaks;
+            _profileHeatmap = heatmap;
+            _yearInReview = yearSummary;
+            _selectedYearInReviewYear = yearSummary.Year;
+            OnPropertyChanged(nameof(ProfileStreaks));
+            OnPropertyChanged(nameof(ProfileHeatmap));
+            OnPropertyChanged(nameof(YearInReview));
+            OnPropertyChanged(nameof(SelectedYearInReviewYear));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            AppDiagnosticsLog.Warning("MainViewModel.Profile", "Failed to refresh profile analytics.", error);
+        }
+    }
 
     public ICommand SetMostPlayedModeCommand => _setMostPlayedModeCommand ??= new RelayCommand<string>(mode =>
     {
@@ -204,5 +277,6 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ProfileGenresHeading));
         OnPropertyChanged(nameof(ProfileAchievementSummaryStrip));
         OnPropertyChanged(nameof(ProfileActivityPeriodSummary));
+        _ = RefreshProfileAnalyticsAsync();
     }
 }
