@@ -6425,4 +6425,121 @@ Do you want to open the official {1} download page?</value></data>
   <data name="DesktopPluginEmulatorDocs" xml:space="preserve"><value>Docs</value></data>
   <data name="DesktopPluginEmulatorCompatibility" xml:space="preserve"><value>Compatibility</value></data>
   <data name="DesktopPluginRomSourceFilter" xml:space="preserve"><value>ROM source</value></data>
+  <data name="ControllerBatteryChargingPercent" xml:space="preserve"><value>Controller charging ({0}%)</value></data>
+  <data name="ControllerBatteryCharging" xml:space="preserve"><value>Controller charging</value></data>
+  <data name="ControllerBatteryCharged" xml:space="preserve"><value>Controller fully charged</value></data>
+  <data name="ControllerBatteryPercent" xml:space="preserve"><value>Controller battery: {0}%</value></data>
+  <data name="SystemBatteryAccessible" xml:space="preserve"><value>Device battery: {0}%</value></data>
+  <data name="CommandPaletteTitle" xml:space="preserve"><value>Quick launcher</value></data>
+  <data name="CommandPalettePlaceholder" xml:space="preserve"><value>Search games or actions… (Enter to launch, Shift+Enter for details)</value></data>
+  <data name="CommandPaletteNoResults" xml:space="preserve"><value>No matching games or actions.</value></data>
+  <data name="CommandPaletteFooterHint" xml:space="preserve"><value>↑↓ Navigate · Enter Launch / Run · Shift+Enter Open game page · Esc Close</value></data>
+  <data name="CommandPaletteBadgePlay" xml:space="preserve"><value>Play</value></data>
+  <data name="CommandPaletteBadgeOpen" xml:space="preserve"><value>Open</value></data>
+  <data name="CommandPaletteCategoryNav" xml:space="preserve"><value>Go to</value></data>
+  <data name="CommandPaletteCategoryAction" xml:space="preserve"><value>Action</value></data>
+  <data name="CommandPaletteActionConsole" xml:space="preserve"><value>Open Console mode</value></data>
+  <data name="CommandPaletteActionConsoleSub" xml:space="preserve"><value>Switch to the fullscreen controller interface (F11)</value></data>
+  <data name="CommandPaletteActionLibrary" xml:space="preserve"><value>Library</value></data>
+  <data name="CommandPaletteActionLibrarySub" xml:space="preserve"><value>Return to your game collection</value></data>
+  <data name="CommandPaletteActionOffers" xml:space="preserve"><value>Offers &amp; Wishlist</value></data>
+  <data name="CommandPaletteActionOffersSub" xml:space="preserve"><value>Browse deals, free games, and price alerts</value></data>
+  <data name="CommandPaletteActionConnections" xml:space="preserve"><value>Connections</value></data>
+  <data name="CommandPaletteActionConnectionsSub" xml:space="preserve"><value>Manage linked storefronts and sync accounts</value></data>
+  <data name="CommandPaletteActionDownloads" xml:space="preserve"><value>Downloads</value></data>
+  <data name="CommandPaletteActionDownloadsSub" xml:space="preserve"><value>View active installs, queue, and history</value></data>
+  <data name="CommandPaletteActionProfile" xml:space="preserve"><value>Profile &amp; Activity</value></data>
+  <data name="CommandPaletteActionProfileSub" xml:space="preserve"><value>View streaks, heatmap, Year in Review, and stats</value></data>
+  <data name="CommandPaletteActionSettings" xml:space="preserve"><value>Settings</value></data>
+  <data name="CommandPaletteActionSettingsSub" xml:space="preserve"><value>Configure appearance, console, overlay, and storage</value></data>
+  <data name="CommandPaletteActionSync" xml:space="preserve"><value>Sync connected libraries now</value></data>
+  <data name="CommandPaletteActionSyncSub" xml:space="preserve"><value>Refresh games and playtime across linked accounts</value></data>
+  <data name="CommandPaletteActionSurprise" xml:space="preserve"><value>Surprise Me</value></data>
+  <data name="CommandPaletteActionSurpriseSub" xml:space="preserve"><value>Spin the wheel to pick an installed game</value></data>
+  <data name="CommandPaletteActionToggleHud" xml:space="preserve"><value>Toggle performance HUD</value></data>
+  <data name="CommandPaletteActionHudOn" xml:space="preserve"><value>Currently enabled — select to hide during games</value></data>
+  <data name="CommandPaletteActionHudOff" xml:space="preserve"><value>Currently disabled — select to show FPS, CPU, RAM and battery in-game</value></data>
+  <data name="LaunchWindowBehaviorLabel" xml:space="preserve"><value>When launching a game:</value></data>
+  <data name="LaunchWindowBehaviorMinimize" xml:space="preserve"><value>Minimize LaunchLess and restore on exit</value></data>
+  <data name="LaunchWindowBehaviorTray" xml:space="preserve"><value>Hide to system tray and restore on exit</value></data>
+  <data name="LaunchWindowBehaviorNone" xml:space="preserve"><value>Keep LaunchLess open</value></data>
+  <data name="AutoHdrModeLabel" xml:space="preserve"><value>Automatic Windows HDR:</value></data>
+  <data name="AutoHdrModeOff" xml:space="preserve"><value>Off</value></data>
+  <data name="AutoHdrModeConsole" xml:space="preserve"><value>Enable in Console mode</value></data>
+  <data name="AutoHdrModeGames" xml:space="preserve"><value>Enable while playing games</value></data>
+  <data name="AutoHdrModeBoth" xml:space="preserve"><value>Enable in Console mode and games</value></data>
+  <data name="AutoHdrConsoleDescription" xml:space="preserve"><value>Automatically enables HDR on supported displays and restores the previous state when exiting.</value></data>
+  <data name="ConsoleDisplayMonitorLabel" xml:space="preserve"><value>Preferred display for Console mode</value></data>
+  <data name="ConsoleDisplayMonitorDescription" xml:space="preserve"><value>Choose which monitor or TV Console mode opens on by default.</value></data>
+  <data name="ConsoleDisplayMonitorAuto" xml:space="preserve"><value>Automatic (current display)</value></data>
+  <data name="DisplayMonitorPrimary" xml:space="preserve"><value>Primary</value></data>
+  <data name="DisplayMonitorNumber" xml:space="preserve"><value>Display {0}</value></data>
+  <data name="QuickConnections" xml:space="preserve"><value>Connections</value></data>
+  <data name="QuickDevice" xml:space="preserve"><value>Device</value></data>
+  <data name="QuickDevicePcBattery" xml:space="preserve"><value>Device</value></data>
+  <data name="QuickDevicePadBattery" xml:space="preserve"><value>Controller</value></data>
+  <data name="QuickDeviceBrightness" xml:space="preserve"><value>Brightness</value></data>
+  <data name="QuickDevicePowerPlan" xml:space="preserve"><value>Power plan</value></data>
+  <data name="PowerPlanSaver" xml:space="preserve"><value>Power saver</value></data>
+  <data name="PowerPlanBalanced" xml:space="preserve"><value>Balanced</value></data>
+  <data name="PowerPlanHighPerformance" xml:space="preserve"><value>High performance</value></data>
+  <data name="PowerPlanCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="QuickToggleOn" xml:space="preserve"><value>On</value></data>
+  <data name="QuickToggleOff" xml:space="preserve"><value>Off</value></data>
+  <data name="ConsoleConnectionsTitle" xml:space="preserve"><value>Connections</value></data>
+  <data name="ConsoleConnectionsSubtitle" xml:space="preserve"><value>Manage your linked storefronts and RetroAchievements directly with your controller.</value></data>
+  <data name="ConsoleConnectionsSyncAll" xml:space="preserve"><value>Sync all</value></data>
+  <data name="ConsoleConnectionsPlatformsHeading" xml:space="preserve"><value>Platforms &amp; storefronts</value></data>
+  <data name="ConsoleConnectionsEmulationHeading" xml:space="preserve"><value>Emulation achievements</value></data>
+  <data name="ConsoleConnectionsOptionsFor" xml:space="preserve"><value>More options for {0}</value></data>
+  <data name="ConsoleConnectionsRemoveImported" xml:space="preserve"><value>Remove imported games</value></data>
+  <data name="ConsoleConnectionsConfirmRemove" xml:space="preserve"><value>Remove imported</value></data>
+  <data name="ConsoleConnectionsRaDisconnected" xml:space="preserve"><value>Not connected. Link your RetroAchievements username and Web API key.</value></data>
+  <data name="ConsoleConnectionsRaPrompt" xml:space="preserve"><value>Enter your RetroAchievements username and Web API key. Credentials are stored locally with DPAPI.</value></data>
+  <data name="ConsoleConnectionsRaUserLabel" xml:space="preserve"><value>Username</value></data>
+  <data name="ConsoleConnectionsRaKeyLabel" xml:space="preserve"><value>Web API key</value></data>
+  <data name="PerformanceHudSectionTitle" xml:space="preserve"><value>Performance HUD</value></data>
+  <data name="PerformanceHudEnable" xml:space="preserve"><value>Show lightweight performance HUD during games</value></data>
+  <data name="PerformanceHudDescription" xml:space="preserve"><value>Displays a non-intrusive, click-through overlay with composition FPS, CPU, RAM, battery, and local time.</value></data>
+  <data name="PerformanceHudPositionLabel" xml:space="preserve"><value>Corner position</value></data>
+  <data name="PerformanceHudPosTopLeft" xml:space="preserve"><value>Top left</value></data>
+  <data name="PerformanceHudPosTopRight" xml:space="preserve"><value>Top right</value></data>
+  <data name="PerformanceHudPosBottomLeft" xml:space="preserve"><value>Bottom left</value></data>
+  <data name="PerformanceHudPosBottomRight" xml:space="preserve"><value>Bottom right</value></data>
+  <data name="PerformanceHudDetailLabel" xml:space="preserve"><value>Detail level</value></data>
+  <data name="PerformanceHudDetailCompact" xml:space="preserve"><value>Compact (single line)</value></data>
+  <data name="PerformanceHudDetailFull" xml:space="preserve"><value>Full (+ frame time, RAM %, session)</value></data>
+  <data name="ProfileStreaksHeatmapTitle" xml:space="preserve"><value>Play streaks &amp; 52-week activity calendar</value></data>
+  <data name="ProfileStreakCurrentLabel" xml:space="preserve"><value>Current streak</value></data>
+  <data name="ProfileStreakLongestLabel" xml:space="preserve"><value>Longest streak</value></data>
+  <data name="ProfileStreakAvgDayLabel" xml:space="preserve"><value>Avg. per active day</value></data>
+  <data name="ProfileStreakBestWeekdayLabel" xml:space="preserve"><value>Most active day</value></data>
+  <data name="ProfileStreakOneDay" xml:space="preserve"><value>{0} day</value></data>
+  <data name="ProfileStreakDaysLong" xml:space="preserve"><value>{0} days</value></data>
+  <data name="ProfileHeatmapDayEmpty" xml:space="preserve"><value>{0}: No recorded sessions</value></data>
+  <data name="ProfileHeatmapDayPlayed" xml:space="preserve"><value>{0}: {1} ({2} session(s))</value></data>
+  <data name="ProfileHeatmapDayPlayedTop" xml:space="preserve"><value>{0}: {1} ({2} session(s)) · Top: {3}</value></data>
+  <data name="ProfileHeatmapEmptySummary" xml:space="preserve"><value>Play games through LaunchLess to build your daily calendar</value></data>
+  <data name="ProfileHeatmapSummary" xml:space="preserve"><value>{0} active days · {1} tracked in the last 52 weeks</value></data>
+  <data name="YearInReviewTitle" xml:space="preserve"><value>Your Year in LaunchLess</value></data>
+  <data name="YearInReviewSelectYear" xml:space="preserve"><value>Select Year in Review</value></data>
+  <data name="YearInReviewCopyButton" xml:space="preserve"><value>Copy summary</value></data>
+  <data name="YearInReviewCopied" xml:space="preserve"><value>Annual summary copied to clipboard.</value></data>
+  <data name="YearInReviewTotalTime" xml:space="preserve"><value>Tracked playtime</value></data>
+  <data name="YearInReviewDistinctGames" xml:space="preserve"><value>Games played</value></data>
+  <data name="YearInReviewActiveDays" xml:space="preserve"><value>Active days</value></data>
+  <data name="YearInReviewPeakMonth" xml:space="preserve"><value>Peak month</value></data>
+  <data name="YearInReviewFavoriteStore" xml:space="preserve"><value>Top storefront:</value></data>
+  <data name="YearInReviewFavoriteTag" xml:space="preserve"><value>Top tag:</value></data>
+  <data name="YearInReviewLongestSession" xml:space="preserve"><value>Longest session:</value></data>
+  <data name="YearInReviewTopGamesTitle" xml:space="preserve"><value>Top games of the year</value></data>
+  <data name="YearInReviewEmpty" xml:space="preserve"><value>No local play sessions have been recorded for the selected year yet.</value></data>
+  <data name="YearInReviewShareHeader" xml:space="preserve"><value>LaunchLess Year in Review {1} — {0}</value></data>
+  <data name="YearInReviewSessionsUnit" xml:space="preserve"><value>sessions</value></data>
+  <data name="ConsoleAuthBrowserHint" xml:space="preserve"><value>Left stick: Cursor · Right stick: Scroll · A: Click · X: Keyboard · B: Close</value></data>
+  <data name="ConsoleAuthBrowserKeyboard" xml:space="preserve"><value>Keyboard</value></data>
+  <data name="GameOverlayHintResizeWidth" xml:space="preserve"><value>Width (LB/RB)</value></data>
+  <data name="GameOverlayHintResizeHeight" xml:space="preserve"><value>Height (LT/RT)</value></data>
+  <data name="ProfileHeatmapNoSessionsShort" xml:space="preserve"><value>No recorded sessions</value></data>
+  <data name="ProfileHeatmapDayPlayedShort" xml:space="preserve"><value>Total: {0} ({1} session(s))</value></data>
 </root>

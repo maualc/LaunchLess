@@ -36,6 +36,15 @@ public partial class MainWindow
 
     private bool _connectingAccount;
 
+    internal Window PrepareAuthDialog(Window dialog, string providerLabel)
+    {
+        if (_controllerWindow is { IsVisible: true } console)
+            Presentation.ConsoleAuthBrowserHost.Attach(dialog, console, providerLabel);
+        else
+            dialog.Owner = this;
+        return dialog;
+    }
+
     private async Task<bool> ConnectProviderAsync(string provider, bool manualCode = false, bool changeAccount = false, Action<string>? progress = null)
     {
         if (_connectingAccount) return false;
@@ -45,20 +54,23 @@ public partial class MainWindow
             StorefrontValidation? validation = null;
             if (provider == "Steam")
             {
-                var dialog = new SteamAuthenticationWindow(_steamApi, _exitCancellation.Token) { Owner = this };
+                var dialog = new SteamAuthenticationWindow(_steamApi, _exitCancellation.Token);
+                PrepareAuthDialog(dialog, "Steam");
                 if (dialog.ShowDialog() == true && dialog.VerifiedSession is { } steam)
                     validation = new() { Provider = provider, AccountId = steam.Candidate.AccountId, DisplayName = steam.Candidate.DisplayName, Steam = steam };
             }
             else if (provider == "Epic")
             {
-                var dialog = new EpicAuthenticationWindow(_viewModel.EpicApi, _exitCancellation.Token, manualCode: manualCode, changeAccount: changeAccount) { Owner = this };
+                var dialog = new EpicAuthenticationWindow(_viewModel.EpicApi, _exitCancellation.Token, manualCode: manualCode, changeAccount: changeAccount);
+                PrepareAuthDialog(dialog, "Epic Games");
                 if (dialog.ShowDialog() == true && dialog.AuthenticationResult is { } epic)
                     validation = new() { Provider = provider, AccountId = epic.Session.AccountId, DisplayName = epic.Session.DisplayName, Epic = epic };
             }
             else if (Services.AccountLibraries.StoreAccountLibraryReader.Supports(provider))
             {
                 if (changeAccount) await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, _exitCancellation.Token);
-                var dialog = new StoreAccountWindow(provider, autoImport: true, forceSignIn: changeAccount) { Owner = this };
+                var dialog = new StoreAccountWindow(provider, autoImport: true, forceSignIn: changeAccount);
+                PrepareAuthDialog(dialog, Services.Storefronts.ConnectionProviderRegistry.Find(provider)?.Name ?? provider);
                 dialog.ProgressChanged += message => progress?.Invoke(message);
                 if (dialog.ShowDialog() == true && dialog.Result is { } library)
                     validation = provider == "GOG"
@@ -81,7 +93,8 @@ public partial class MainWindow
             else if (provider == "Xbox")
             {
                 if (changeAccount) await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, _exitCancellation.Token);
-                var dialog = new XboxAuthenticationWindow(changeAccount: changeAccount) { Owner = this };
+                var dialog = new XboxAuthenticationWindow(changeAccount: changeAccount);
+                PrepareAuthDialog(dialog, "Xbox");
                 if (dialog.ShowDialog() == true && dialog.Snapshot is { } xboxLibrary && dialog.StoredSession is { } xboxSession)
                 {
                     if (dialog.ActiveSession is { } activeXbox) CacheXboxSession(activeXbox);
@@ -99,7 +112,8 @@ public partial class MainWindow
             {
                 if (changeAccount) await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, _exitCancellation.Token);
                 var existingItch = await new Services.AccountLibraries.ItchSessionStore(_store).GetAsync(_exitCancellation.Token);
-                var dialog = new ItchAuthenticationWindow(defaultWindowsOnly: existingItch?.WindowsOnly ?? true) { Owner = this };
+                var dialog = new ItchAuthenticationWindow(defaultWindowsOnly: existingItch?.WindowsOnly ?? true);
+                PrepareAuthDialog(dialog, "itch.io");
                 if (dialog.ShowDialog() == true && dialog.Snapshot is { } itchLibrary && dialog.StoredSession is { } itchSession)
                 {
                     validation = new()
@@ -117,7 +131,8 @@ public partial class MainWindow
                 var previousProfile = await _store.GetDownloadEngineProfileAsync("Nile", _exitCancellation.Token);
                 try
                 {
-                    var dialog = new AmazonAuthenticationWindow(_store) { Owner = this };
+                    var dialog = new AmazonAuthenticationWindow(_store);
+                    PrepareAuthDialog(dialog, "Amazon Games");
                     if (dialog.ShowDialog() != true || dialog.Snapshot is not { } snapshot || dialog.ProtectedProfile is not { } profile)
                         return false;
                     try

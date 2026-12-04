@@ -283,7 +283,8 @@ public partial class MainWindow
             _ => (null, null)
         };
         if (loginUri is null || isCallback is null) return;
-        var window = new FriendsSignInWindow(provider, loginUri, isCallback) { Owner = this };
+        var window = new FriendsSignInWindow(provider, loginUri, isCallback);
+        PrepareAuthDialog(window, provider);
         if (window.ShowDialog() != true) return;
         try
         {
