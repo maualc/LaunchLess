@@ -173,6 +173,7 @@ internal static partial class Program
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
         if (args.Contains("--settings-reset")) return RunIsolatedCheckGroup("settings reset", RunSettingsResetChecksAsync);
+        if (args.Contains("--ux-console-analytics")) return RunIsolatedCheckGroup("UX, Console, Overlay & Analytics", RunUxConsoleOverlayAnalyticsChecksAsync);
         if (args.Contains("--storefront-service")) return RunIsolatedCheckGroup("storefront service", RunStorefrontChecksAsync);
         if (args.Contains("--organization")) return RunIsolatedCheckGroup("organization", RunOrganizationChecksAsync);
         if (args.Contains("--backup")) return RunIsolatedCheckGroup("backup", RunBackupChecksAsync);
@@ -384,6 +385,7 @@ internal static partial class Program
         await RunGroup("launch companion tools", RunLaunchToolsChecksAsync);
         await RunGroup("cloud & folder saves", RunCloudSaveChecksAsync);
         await RunGroup("emulation guided & incremental", RunEmulationGuidedChecksAsync);
+        await RunGroup("UX, Console, Overlay & Analytics", RunUxConsoleOverlayAnalyticsChecksAsync);
         Console.WriteLine($"Resumen: {totalGroups - failures.Count}/{totalGroups} grupos correctos; {_checks} comprobaciones completadas.");
         if (failures.Count > 0)
             throw new InvalidOperationException("Grupos con error: " + string.Join(", ", failures) + ". Consulta el diagnóstico de cada grupo.");
