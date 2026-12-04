@@ -65,6 +65,12 @@ public partial class MainWindow
     internal CheckBox DesktopHighContrastToggle => DesktopSettingsViewHost.DesktopHighContrastToggle;
     internal ComboBox NavigationRepeatCombo => DesktopSettingsViewHost.NavigationRepeatCombo;
     internal ComboBox ControllerLabelsCombo => DesktopSettingsViewHost.ControllerLabelsCombo;
+    internal ComboBox ConsoleDisplayMonitorCombo => DesktopSettingsViewHost.ConsoleDisplayMonitorCombo;
+    internal ComboBox LaunchWindowBehaviorCombo => DesktopSettingsViewHost.LaunchWindowBehaviorCombo;
+    internal ComboBox AutoHdrModeCombo => DesktopSettingsViewHost.AutoHdrModeCombo;
+    internal CheckBox PerformanceHudEnabledToggle => DesktopSettingsViewHost.PerformanceHudEnabledToggle;
+    internal ComboBox PerformanceHudPositionCombo => DesktopSettingsViewHost.PerformanceHudPositionCombo;
+    internal ComboBox PerformanceHudDetailCombo => DesktopSettingsViewHost.PerformanceHudDetailCombo;
     internal CheckBox ConsoleStartupToggle => DesktopSettingsViewHost.ConsoleStartupToggle;
     internal TextBox InstallFolderInput => DesktopSettingsViewHost.InstallFolderInput;
     internal System.Windows.Shapes.Path StorageRefreshIcon => DesktopSettingsViewHost.StorageRefreshIcon;

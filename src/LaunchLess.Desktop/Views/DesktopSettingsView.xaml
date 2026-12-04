@@ -118,6 +118,29 @@
                       <CheckBox x:Name="QuickResumeToggle" Content="{loc:Loc Key=QuickResumeEnable}"
                                 Checked="QuickResumeToggle_Changed" Unchecked="QuickResumeToggle_Changed" />
                       <TextBlock x:Name="QuickResumeSettingsHelp" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                      <Separator Margin="0,14,0,10" />
+                      <TextBlock Text="{loc:Loc Key=PerformanceHudSectionTitle}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
+                      <CheckBox x:Name="PerformanceHudEnabledToggle" Content="{loc:Loc Key=PerformanceHudEnable}"
+                                Checked="PerformanceHudSetting_Changed" Unchecked="PerformanceHudSetting_Changed" />
+                      <TextBlock Text="{loc:Loc Key=PerformanceHudDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="24,4,0,10" />
+                      <WrapPanel>
+                        <StackPanel Margin="0,0,16,6">
+                          <TextBlock Text="{loc:Loc Key=PerformanceHudPositionLabel}" FontWeight="SemiBold" Margin="0,0,0,4" />
+                          <ComboBox x:Name="PerformanceHudPositionCombo" Width="190" SelectionChanged="PerformanceHudSetting_Changed">
+                            <ComboBoxItem Content="{loc:Loc Key=PerformanceHudPosTopLeft}" Tag="topLeft" />
+                            <ComboBoxItem Content="{loc:Loc Key=PerformanceHudPosTopRight}" Tag="topRight" />
+                            <ComboBoxItem Content="{loc:Loc Key=PerformanceHudPosBottomLeft}" Tag="bottomLeft" />
+                            <ComboBoxItem Content="{loc:Loc Key=PerformanceHudPosBottomRight}" Tag="bottomRight" />
+                          </ComboBox>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,0,6">
+                          <TextBlock Text="{loc:Loc Key=PerformanceHudDetailLabel}" FontWeight="SemiBold" Margin="0,0,0,4" />
+                          <ComboBox x:Name="PerformanceHudDetailCombo" Width="210" SelectionChanged="PerformanceHudSetting_Changed">
+                            <ComboBoxItem Content="{loc:Loc Key=PerformanceHudDetailCompact}" Tag="compact" />
+                            <ComboBoxItem Content="{loc:Loc Key=PerformanceHudDetailFull}" Tag="full" />
+                          </ComboBox>
+                        </StackPanel>
+                      </WrapPanel>
                     </StackPanel>
                   </Border>
                 </StackPanel>
@@ -153,6 +176,23 @@
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
                     <StackPanel>
                       <TextBlock Text="{loc:Loc Key=LaunchSettingsTitle}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,7" />
+                      <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
+                        <TextBlock Text="{loc:Loc Key=LaunchWindowBehaviorLabel}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <ComboBox x:Name="LaunchWindowBehaviorCombo" Width="280" SelectionChanged="LaunchWindowBehavior_SelectionChanged">
+                          <ComboBoxItem Content="{loc:Loc Key=LaunchWindowBehaviorMinimize}" Tag="minimize" />
+                          <ComboBoxItem Content="{loc:Loc Key=LaunchWindowBehaviorTray}" Tag="tray" />
+                          <ComboBoxItem Content="{loc:Loc Key=LaunchWindowBehaviorNone}" Tag="none" />
+                        </ComboBox>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Margin="0,2,0,10">
+                        <TextBlock Text="{loc:Loc Key=AutoHdrModeLabel}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <ComboBox x:Name="AutoHdrModeCombo" Width="280" SelectionChanged="AutoHdrMode_SelectionChanged">
+                          <ComboBoxItem Content="{loc:Loc Key=AutoHdrModeOff}" Tag="off" />
+                          <ComboBoxItem Content="{loc:Loc Key=AutoHdrModeConsole}" Tag="console" />
+                          <ComboBoxItem Content="{loc:Loc Key=AutoHdrModeGames}" Tag="games" />
+                          <ComboBoxItem Content="{loc:Loc Key=AutoHdrModeBoth}" Tag="both" />
+                        </ComboBox>
+                      </StackPanel>
                       <CheckBox x:Name="LaunchAudioReadinessToggle" Content="{loc:Loc Key=LaunchAudioReadinessTitle}" Margin="0,5,0,0"
                                 Checked="LaunchAudioReadinessToggle_Changed" Unchecked="LaunchAudioReadinessToggle_Changed" />
                       <TextBlock Text="{loc:Loc Key=LaunchAudioReadinessDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="24,4,0,0" />
@@ -849,6 +889,9 @@
                         <ComboBoxItem Content="{loc:Loc Key=T_ddf86762d24951aa96ee}" Tag="none" /><ComboBoxItem Content="{loc:Loc Key=T_4b2bebbf33aeb7aea11c}" Tag="slow" /><ComboBoxItem Content="{loc:Loc Key=T_a7248eeb45eb1ce247f8}" Tag="normal" /><ComboBoxItem Content="{loc:Loc Key=T_6c582b62e0e5aa056473}" Tag="fast" />
                       </ComboBox>
                       <TextBlock Text="{loc:Loc Key=T_e46734ee38ec304dbba8}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,8,0,0" />
+                      <TextBlock Text="{loc:Loc Key=ConsoleDisplayMonitorLabel}" FontWeight="SemiBold" Margin="0,14,0,5" />
+                      <ComboBox x:Name="ConsoleDisplayMonitorCombo" Width="340" HorizontalAlignment="Left" SelectionChanged="ConsoleDisplayMonitor_SelectionChanged" />
+                      <TextBlock Text="{loc:Loc Key=ConsoleDisplayMonitorDescription}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
                     </StackPanel>
                   </Border>
                 </StackPanel>

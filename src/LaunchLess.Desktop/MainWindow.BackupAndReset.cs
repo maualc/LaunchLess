@@ -99,6 +99,13 @@ public partial class MainWindow
                 ConsoleAnimateBackgroundToggle.IsChecked = true;
                 ConsoleEntryAnimationToggle.IsChecked = true;
                 LaunchAudioReadinessToggle.IsChecked = true;
+                _launchWindowBehavior = LaunchWindowBehavior.Minimize;
+                SelectComboItemByTag(LaunchWindowBehaviorCombo, LaunchWindowBehaviorPolicy.DefaultPreferenceValue);
+                _autoHdrMode = AutoHdrMode.Off;
+                SelectComboItemByTag(AutoHdrModeCombo, DisplayProfileService.DefaultAutoHdrValue);
+                _consoleDisplayMonitor = DisplayProfileService.AutoMonitorValue;
+                PopulateConsoleDisplayMonitors(_consoleDisplayMonitor);
+                ApplyPerformanceHudSettingsToUiAndOverlay(PerformanceHudSettings.Default);
                 await LoadQuickWinSettingsAsync();
                 SetGameOverlaySettings(true, GameOverlayShortcut.Default);
                 NotifySessionSummaryToggle.IsChecked = true;

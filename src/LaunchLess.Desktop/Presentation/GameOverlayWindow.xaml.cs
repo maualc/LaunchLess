@@ -44,6 +44,7 @@ internal sealed class GameOverlayLayout
     internal HashSet<string> OpenPanels { get; } = [nameof(GameOverlayWindow.OverviewPanel)];
     internal HashSet<string> MinimizedPanels { get; } = [];
     internal Dictionary<string, Point> PanelPositions { get; } = [];
+    internal Dictionary<string, Size> PanelSizes { get; } = [];
     internal GameOverlayTimerState Timer { get; } = new();
 }
 
@@ -79,6 +80,9 @@ internal partial class GameOverlayWindow : Window
     private readonly Func<long, string, CancellationToken, Task<GameNote>>? _saveNote;
     private readonly Func<bool, Task<QuickResumeAttempt>>? _quickResumeAction;
     private readonly Func<DateTimeOffset, TimeSpan>? _sessionElapsed;
+    private readonly Func<GamepadPowerInfo>? _readGamepadPower;
+    private readonly Func<bool>? _readHudEnabled;
+    private readonly Action? _toggleHud;
     private bool _confirmQuickPause, _quickPauseInProgress;
     private readonly DispatcherTimer _notesSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(750) };
     private bool _notesLoaded;
@@ -119,7 +123,10 @@ internal partial class GameOverlayWindow : Window
         Func<long, CancellationToken, Task<GameNote>>? loadNote = null,
         Func<long, string, CancellationToken, Task<GameNote>>? saveNote = null,
         Func<bool, Task<QuickResumeAttempt>>? quickResumeAction = null,
-        Func<DateTimeOffset, TimeSpan>? sessionElapsed = null, bool isPaused = false)
+        Func<DateTimeOffset, TimeSpan>? sessionElapsed = null, bool isPaused = false,
+        Func<GamepadPowerInfo>? readGamepadPower = null,
+        Func<bool>? readHudEnabled = null,
+        Action? toggleHud = null)
     {
         _launch = launch;
         _layout = layout;
@@ -137,7 +144,11 @@ internal partial class GameOverlayWindow : Window
         _saveNote = saveNote;
         _quickResumeAction = quickResumeAction;
         _sessionElapsed = sessionElapsed;
+        _readGamepadPower = readGamepadPower;
+        _readHudEnabled = readHudEnabled;
+        _toggleHud = toggleHud;
         InitializeComponent();
+        RefreshPerformanceHudButton();
         if (quickResumeAction is not null)
         {
             QuickResumeOverlayButton.Visibility = Visibility.Visible;
@@ -515,10 +526,12 @@ internal partial class GameOverlayWindow : Window
         UpdateMinimizeButtonState();
     }
 
-    private void PanelArea_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void PanelArea_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        LayoutPanels(e.NewSize.Width, e.NewSize.Height);
+
+    private void LayoutPanels(double width, double height)
     {
-        var width = e.NewSize.Width;
-        var height = e.NewSize.Height;
+        if (width <= 0 || height <= 0) return;
         const double panelGap = 12;
         var widthLimit = Math.Max(0, (width - panelGap) / 2);
         var rowGap = Math.Min(panelGap, height / 3);
@@ -622,6 +635,11 @@ internal partial class GameOverlayWindow : Window
                     ? leftColumn + panelGap + (laneWidth - panel.Width) / 2
                     : (width - panel.Width) / 2;
             }
+            if (_layout.PanelSizes.TryGetValue(panel.Name, out var customSize))
+            {
+                panel.Width = Math.Clamp(customSize.Width, MinPanelWidth, Math.Max(MinPanelWidth, width));
+                panel.Height = Math.Clamp(customSize.Height, MinPanelHeight, Math.Max(MinPanelHeight, height));
+            }
             var maxX = Math.Max(0, width - panel.Width);
             var maxY = Math.Max(0, height - panel.Height);
             if (_layout.PanelPositions.TryGetValue(panel.Name, out var position))
@@ -649,6 +667,9 @@ internal partial class GameOverlayWindow : Window
         Panel.SetZIndex(panel, ++_panelZIndex);
     }
 
+    private const double MinPanelWidth = 240;
+    private const double MinPanelHeight = 160;
+
     private void Panel_DragDelta(object sender, DragDeltaEventArgs e)
     {
         if (((FrameworkElement)sender).TemplatedParent is not HeaderedContentControl panel) return;
@@ -659,6 +680,90 @@ internal partial class GameOverlayWindow : Window
         Canvas.SetLeft(panel, x);
         Canvas.SetTop(panel, y);
         _layout.PanelPositions[panel.Name] = new Point(maxX == 0 ? 0 : x / maxX, maxY == 0 ? 0 : y / maxY);
+    }
+
+    private void Panel_ResizeDelta(object sender, DragDeltaEventArgs e)
+    {
+        if (sender is not FrameworkElement { TemplatedParent: HeaderedContentControl panel, Tag: string edge }) return;
+        BringPanelForward(panel);
+        var areaW = PanelArea.ActualWidth;
+        var areaH = PanelArea.ActualHeight;
+        if (areaW <= 0 || areaH <= 0) return;
+
+        var left = Canvas.GetLeft(panel);
+        if (double.IsNaN(left)) left = 0;
+        var top = Canvas.GetTop(panel);
+        if (double.IsNaN(top)) top = 0;
+        var curW = double.IsNaN(panel.Width) || panel.Width <= 0 ? panel.ActualWidth : panel.Width;
+        var curH = double.IsNaN(panel.Height) || panel.Height <= 0 ? panel.ActualHeight : panel.Height;
+
+        var newLeft = left;
+        var newW = curW;
+        var newH = curH;
+
+        if (edge.Contains('E'))
+        {
+            var maxW = Math.Max(MinPanelWidth, areaW - left);
+            newW = Math.Clamp(curW + e.HorizontalChange, MinPanelWidth, maxW);
+        }
+        else if (edge.Contains('W'))
+        {
+            var right = left + curW;
+            var candidateLeft = Math.Clamp(left + e.HorizontalChange, 0, Math.Max(0, right - MinPanelWidth));
+            newLeft = candidateLeft;
+            newW = Math.Clamp(right - candidateLeft, MinPanelWidth, areaW);
+        }
+
+        if (edge.Contains('S'))
+        {
+            var maxH = Math.Max(MinPanelHeight, areaH - top);
+            newH = Math.Clamp(curH + e.VerticalChange, MinPanelHeight, maxH);
+        }
+
+        panel.Width = newW;
+        panel.Height = newH;
+        Canvas.SetLeft(panel, newLeft);
+        Canvas.SetTop(panel, top);
+
+        _layout.PanelSizes[panel.Name] = new Size(newW, newH);
+        var maxX = Math.Max(0, areaW - newW);
+        var maxY = Math.Max(0, areaH - newH);
+        _layout.PanelPositions[panel.Name] = new Point(maxX == 0 ? 0 : newLeft / maxX, maxY == 0 ? 0 : top / maxY);
+    }
+
+    internal void ResizePanelBy(HeaderedContentControl panel, double deltaWidth, double deltaHeight)
+    {
+        var areaW = PanelArea.ActualWidth;
+        var areaH = PanelArea.ActualHeight;
+        if (areaW <= 0 || areaH <= 0) return;
+
+        var left = Canvas.GetLeft(panel);
+        if (double.IsNaN(left)) left = 0;
+        var top = Canvas.GetTop(panel);
+        if (double.IsNaN(top)) top = 0;
+        var curW = double.IsNaN(panel.Width) || panel.Width <= 0 ? panel.ActualWidth : panel.Width;
+        var curH = double.IsNaN(panel.Height) || panel.Height <= 0 ? panel.ActualHeight : panel.Height;
+
+        var newW = Math.Clamp(curW + deltaWidth, MinPanelWidth, Math.Max(MinPanelWidth, areaW));
+        var newH = Math.Clamp(curH + deltaHeight, MinPanelHeight, Math.Max(MinPanelHeight, areaH));
+        var newLeft = Math.Clamp(left, 0, Math.Max(0, areaW - newW));
+        var newTop = Math.Clamp(top, 0, Math.Max(0, areaH - newH));
+
+        panel.Width = newW;
+        panel.Height = newH;
+        Canvas.SetLeft(panel, newLeft);
+        Canvas.SetTop(panel, newTop);
+
+        _layout.PanelSizes[panel.Name] = new Size(newW, newH);
+        var maxX = Math.Max(0, areaW - newW);
+        var maxY = Math.Max(0, areaH - newH);
+        _layout.PanelPositions[panel.Name] = new Point(maxX == 0 ? 0 : newLeft / maxX, maxY == 0 ? 0 : newTop / maxY);
+    }
+
+    internal void ResetPanelSize(HeaderedContentControl panel)
+    {
+        if (_layout.PanelSizes.Remove(panel.Name))
+            LayoutPanels(PanelArea.ActualWidth, PanelArea.ActualHeight);
     }
 
     private void Category_MouseEnter(object sender, MouseEventArgs e)
@@ -718,6 +823,7 @@ internal partial class GameOverlayWindow : Window
             ControllerSessionText.Text = session;
         }
         var utcNow = now.ToUniversalTime();
+        RefreshOverlayBatteryLine();
         if (_layout.Timer.Advance(utcNow)) _onTimerCompleted?.Invoke();
         UpdateTimerDisplay(utcNow);
         if (AudioPanel.IsVisible && ++_audioRefreshTick >= 4)
@@ -725,6 +831,46 @@ internal partial class GameOverlayWindow : Window
             _audioRefreshTick = 0;
             RefreshAudioMixer();
         }
+    }
+
+    private void RefreshOverlayBatteryLine()
+    {
+        var parts = new List<string>(2);
+        var pad = _readGamepadPower?.Invoke() ?? GamepadPowerInfo.Unknown;
+        if (!string.IsNullOrWhiteSpace(pad.OverlayLabel))
+            parts.Add($"🎮 {pad.OverlayLabel}");
+        var pc = WindowsDeviceQuickControls.ReadBattery();
+        if (pc.HasBattery && !string.IsNullOrWhiteSpace(pc.ShortLabel))
+            parts.Add($"🔋 {pc.ShortLabel}");
+        if (parts.Count == 0)
+        {
+            OverlayBatteryText.Visibility = Visibility.Collapsed;
+            ControllerOverlayBatteryText.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var label = string.Join("  ·  ", parts);
+        OverlayBatteryText.Text = label;
+        OverlayBatteryText.Visibility = Visibility.Visible;
+        ControllerOverlayBatteryText.Text = label;
+        ControllerOverlayBatteryText.Visibility = Visibility.Visible;
+    }
+
+    private void RefreshPerformanceHudButton()
+    {
+        if (_toggleHud is null || _readHudEnabled is null)
+        {
+            PerformanceHudOverlayButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var enabled = _readHudEnabled();
+        PerformanceHudOverlayButton.Content = $"{LocalizationService.TranslateKey("PerformanceHudSectionTitle")}: {LocalizationService.TranslateKey(enabled ? "QuickToggleOn" : "QuickToggleOff")}";
+        PerformanceHudOverlayButton.Visibility = Visibility.Visible;
+    }
+
+    private void PerformanceHudOverlay_Click(object sender, RoutedEventArgs e)
+    {
+        _toggleHud?.Invoke();
+        RefreshPerformanceHudButton();
     }
 
     internal void RefreshTimerUi() => UpdateTimerDisplay(DateTimeOffset.UtcNow);

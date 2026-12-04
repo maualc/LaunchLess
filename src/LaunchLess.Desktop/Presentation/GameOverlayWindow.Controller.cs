@@ -356,6 +356,8 @@ internal partial class GameOverlayWindow
                 break;
             case OverlayFocusScope.PanelSelect:
                 AddHint(ConsoleControl.Confirm, "GameOverlayHintEnter");
+                AddHint(ConsoleControl.Previous, "GameOverlayHintResizeWidth");
+                AddHint(ConsoleControl.LeftTrigger, "GameOverlayHintResizeHeight");
                 AddHint(ConsoleControl.Context, "GameOverlayHintClosePanel");
                 AddHint(ConsoleControl.Back, "GameOverlayHintCloseOverlay");
                 break;
@@ -545,6 +547,21 @@ internal partial class GameOverlayWindow
                 break;
             case ControllerAction.Confirm:
                 EnterSelectedPanelContent();
+                break;
+            case ControllerAction.Previous:
+                ResizePanelBy(_selectedPanel, -60, 0);
+                break;
+            case ControllerAction.Next:
+                ResizePanelBy(_selectedPanel, 60, 0);
+                break;
+            case ControllerAction.LeftTrigger:
+                ResizePanelBy(_selectedPanel, 0, -50);
+                break;
+            case ControllerAction.RightTrigger:
+                ResizePanelBy(_selectedPanel, 0, 50);
+                break;
+            case ControllerAction.RightStickClick:
+                ResetPanelSize(_selectedPanel);
                 break;
             case ControllerAction.Context:
                 var closing = _selectedPanel;

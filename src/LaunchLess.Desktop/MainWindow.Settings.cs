@@ -142,6 +142,7 @@ public partial class MainWindow
             ConsoleReducedMotionToggle.IsChecked = string.Equals(await ReadPrefAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
 
             LaunchAudioReadinessToggle.IsChecked = await ReadBoolPrefAsync(GameLaunchService.AudioReadinessPreference, true);
+            await LoadDisplayAndHudSettingsAsync(ReadPrefAsync);
             await LoadQuickWinSettingsAsync();
             SetGameOverlaySettings(await ReadBoolPrefAsync(GameOverlayShortcut.EnabledPreference, true),
                 GameOverlayShortcut.Parse(await ReadPrefAsync(GameOverlayShortcut.ShortcutPreference)));

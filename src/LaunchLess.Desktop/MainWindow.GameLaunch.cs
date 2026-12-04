@@ -25,7 +25,13 @@ public partial class MainWindow
     private string? _currentLaunchId;
     private string? _finishedLaunchId;
     private string? _handedOffLaunchId;
+    private string? _windowBehaviorAppliedLaunchId;
     private bool _minimizedForGameLaunch;
+    private bool _hiddenToTrayForGameLaunch;
+    private WindowState _windowStateBeforeGameLaunch = WindowState.Normal;
+    private LaunchWindowBehavior _launchWindowBehavior = LaunchWindowBehavior.Minimize;
+    private AutoHdrMode _autoHdrMode = AutoHdrMode.Off;
+    private IDisposable? _activeGameHdrScope;
 
     private void InitializeGameLaunchPresentation()
     {
@@ -38,6 +44,7 @@ public partial class MainWindow
             _viewModel.GameLauncher.LaunchChanged -= MainGameLaunchChanged;
             _viewModel.ActionWarningRequested -= ViewModel_ActionWarningRequested;
             _launchLifetime?.Dispose();
+            ReleaseActiveGameHdrScope();
             CloseGameLaunchStatusWindow();
             if (_gameReturnHotKeyRegistered && _gameReturnHotKeySource is { } source)
                 UnregisterHotKey(source.Handle, GameReturnHotKeyId);
@@ -107,13 +114,21 @@ public partial class MainWindow
             CloseGameLaunchStatusWindow();
             _launchLifetime?.Dispose();
             _currentLaunchId = snapshot.LaunchId;
-            _finishedLaunchId = _handedOffLaunchId = null;
+            _finishedLaunchId = _handedOffLaunchId = _windowBehaviorAppliedLaunchId = null;
             _launchLifetime = new GameLaunchLifetimeWatch(ReturnHomeAfterGameLaunch);
         }
         if (_finishedLaunchId == snapshot.LaunchId) return;
         _launchLifetime?.Observe(snapshot);
         if (snapshot.IsTerminal)
         {
+            if (snapshot.State == GameLaunchState.TimedOut && _handedOffLaunchId != snapshot.LaunchId)
+            {
+                // External/protocol launch was never observed as a tracked game window;
+                // it may still be running, so clean up without stealing focus mid-game.
+                _finishedLaunchId = snapshot.LaunchId;
+                CancelDesktopGameLaunchWatch();
+                return;
+            }
             ReturnHomeAfterGameLaunch();
             if (snapshot.State == GameLaunchState.Failed
                 && !string.IsNullOrWhiteSpace(snapshot.Detail)
@@ -123,6 +138,15 @@ public partial class MainWindow
             }
             return;
         }
+        if (_windowBehaviorAppliedLaunchId != snapshot.LaunchId
+            && snapshot.State is GameLaunchState.WaitingForClient or GameLaunchState.WaitingForGame
+                or GameLaunchState.WaitingForAccount or GameLaunchState.GameObserved
+                or GameLaunchState.WindowAvailable or GameLaunchState.Running)
+        {
+            _windowBehaviorAppliedLaunchId = snapshot.LaunchId;
+            TryActivateGameAutoHdr();
+            ApplyLaunchWindowBehavior();
+        }
         if (_handedOffLaunchId == snapshot.LaunchId) return;
         if ((snapshot.State is GameLaunchState.WindowAvailable or GameLaunchState.Running)
             && snapshot.Process is { WindowHandle: not 0 })
@@ -130,31 +154,72 @@ public partial class MainWindow
             // Keep the launcher alive behind the game even if Windows denies foreground handoff.
             _handedOffLaunchId = snapshot.LaunchId;
             CloseGameLaunchStatusWindow();
-            _minimizedForGameLaunch = true;
-            WindowState = WindowState.Minimized;
+            TryActivateGameAutoHdr();
             _ = _viewModel.GameLauncher.HandOverToGameAsync(snapshot.LaunchId, new WindowInteropHelper(this).Handle);
             return;
         }
         // Fullscreen game launch cover scenes are exclusive to Console mode; Desktop launches silently in the background.
     }
 
+    private void ApplyLaunchWindowBehavior()
+    {
+        if (_launchWindowBehavior == LaunchWindowBehavior.KeepOpen) return;
+        if (WindowState != WindowState.Minimized)
+            _windowStateBeforeGameLaunch = WindowState;
+        if (_launchWindowBehavior == LaunchWindowBehavior.HideToTray)
+        {
+            _hiddenToTrayForGameLaunch = true;
+            CloseGameHoverPreview();
+            StopDesktopMediaStageTrailer();
+            ClearDesktopDescription();
+            Hide();
+            UpdateOfferCarouselTimer();
+            RefreshTrayMemory();
+        }
+        else if (_launchWindowBehavior == LaunchWindowBehavior.Minimize)
+        {
+            _minimizedForGameLaunch = true;
+            WindowState = WindowState.Minimized;
+        }
+    }
+
     private void CancelDesktopGameLaunchWatch()
     {
         _launchLifetime?.Dispose();
         _launchLifetime = null;
+        _windowBehaviorAppliedLaunchId = null;
         _minimizedForGameLaunch = false;
+        _hiddenToTrayForGameLaunch = false;
+        ReleaseActiveGameHdrScope();
         CloseGameLaunchStatusWindow();
+    }
+
+    private void TryActivateGameAutoHdr()
+    {
+        if (!DisplayProfileService.ShouldEnableForGames(_autoHdrMode) || _activeGameHdrScope is not null) return;
+        var screen = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle);
+        _activeGameHdrScope = DisplayProfileService.TryActivateTemporaryHdr(screen.DeviceName);
+    }
+
+    private void ReleaseActiveGameHdrScope()
+    {
+        var scope = _activeGameHdrScope;
+        _activeGameHdrScope = null;
+        scope?.Dispose();
     }
 
     private void ReturnHomeAfterGameLaunch()
     {
         _finishedLaunchId = _currentLaunchId;
         var restoreFromMinimize = _minimizedForGameLaunch;
+        var restoreFromTray = _hiddenToTrayForGameLaunch;
+        var targetState = _windowStateBeforeGameLaunch == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
         CancelDesktopGameLaunchWatch();
         if (_controllerWindow is not null) return;
+        if (_launchWindowBehavior == LaunchWindowBehavior.KeepOpen && !restoreFromMinimize && !restoreFromTray) return;
         _viewModel.ShowLibraryHomeCommand.Execute(null);
         Show();
-        if (restoreFromMinimize || WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        if (restoreFromMinimize || restoreFromTray || WindowState == WindowState.Minimized) WindowState = targetState;
         Activate();
     }
 

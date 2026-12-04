@@ -24,6 +24,8 @@ internal sealed class GameOverlayController : IDisposable
     private readonly GameOverlayVisibility _visibility = new();
     private readonly SteamOverlaySuppressor _steamSuppressor = new();
     private GameOverlayShortcut _shortcut = GameOverlayShortcut.Default;
+    private PerformanceHudSettings _hudSettings = PerformanceHudSettings.Default;
+    private PerformanceHudWindow? _hud;
     private GameOverlayWindow? _overlay;
     private nint _foreground;
     private nint _lastGameForeground;
@@ -96,6 +98,50 @@ internal sealed class GameOverlayController : IDisposable
         UpdateTimer();
     }
 
+    internal void ConfigureHud(PerformanceHudSettings settings)
+    {
+        if (_disposed) return;
+        _hudSettings = settings;
+        if (!settings.Enabled)
+        {
+            _hud?.Detach();
+            return;
+        }
+        _hud?.ApplySettings(settings);
+        UpdateTimer();
+    }
+
+    private void ToggleHudFromOverlay()
+    {
+        var updated = _hudSettings with { Enabled = !_hudSettings.Enabled };
+        if (_launcherWindow is MainWindow main)
+            _ = AppDiagnosticsLog.RunSafelyAsync(() => main.SetPerformanceHudSettingsAsync(updated), "OverlayHudToggle");
+        else
+            ConfigureHud(updated);
+    }
+
+    private void SyncPerformanceHud(nint targetGameHwnd, GameLaunchSnapshot? launch)
+    {
+        if (_disposed || !_hudSettings.Enabled || SkipNativeFocusForTesting || targetGameHwnd == 0)
+        {
+            _hud?.Detach();
+            return;
+        }
+        _hud ??= new PerformanceHudWindow(
+            _hudSettings,
+            () => _gamepad?.PowerInfo ?? GamepadPowerInfo.Unknown,
+            () =>
+            {
+                var active = launch ?? _launcher.ActiveGameLaunch;
+                if (active is null) return TimeSpan.Zero;
+                var start = active.ObservedAtUtc ?? active.UpdatedAtUtc;
+                var elapsed = DateTimeOffset.UtcNow - start;
+                return elapsed > TimeSpan.Zero ? elapsed : TimeSpan.Zero;
+            });
+        _hud.ApplySettings(_hudSettings);
+        _hud.AttachToGame(targetGameHwnd);
+    }
+
     internal void PollNowForTesting() => Poll(null, EventArgs.Empty);
 
     private void LaunchChanged(GameLaunchSnapshot launch)
@@ -114,7 +160,7 @@ internal sealed class GameOverlayController : IDisposable
 
     private void UpdateTimer()
     {
-        if (!_disposed && _enabled)
+        if (!_disposed && (_enabled || _hudSettings.Enabled))
         {
             var now = ReadTickCount();
             var hasActiveTarget = _overlay is not null
@@ -126,9 +172,13 @@ internal sealed class GameOverlayController : IDisposable
             if (_timer.Interval != desiredInterval) _timer.Interval = desiredInterval;
             _timer.Start();
             if (!hasActiveTarget)
+            {
+                _hud?.Detach();
                 ReleaseOwnedGamepad();
+            }
             return;
         }
+        _hud?.Detach();
         _timer.Stop();
         _foreground = 0;
         _lastGameForeground = 0;
@@ -221,17 +271,20 @@ internal sealed class GameOverlayController : IDisposable
 
         if (_overlay is { } overlay)
         {
+            SyncPerformanceHud(overlay.GameHandle, _launcher.ActiveGameLaunch);
             if (!steamIntercepted && !KeepOverlayOpen(overlay, foreground, foregroundChanged, now)) return;
         }
         else if (IsOverlayTargetWindow(foreground, now, foregroundChanged))
         {
             _lastGameForeground = foreground;
             _lastGameForegroundAt = now;
+            SyncPerformanceHud(foreground, FindAnyOverlayTarget(foreground, now));
             if (_timer.Interval != TimeSpan.FromMilliseconds(16))
                 _timer.Interval = TimeSpan.FromMilliseconds(16);
         }
         else
         {
+            _hud?.Detach();
             var recentGame = _lastGameForeground != 0
                 && now - _lastGameForegroundAt <= 1000
                 && IsOverlayTargetWindow(_lastGameForeground, now, forceRefresh: false);
@@ -451,7 +504,10 @@ internal sealed class GameOverlayController : IDisposable
             launch.GameId > 0 ? _viewModel.SaveGameNoteDirectAsync : null,
             canPause ? confirmed => ChangeQuickResumeAsync(launch, confirmed) : null,
             isExternal ? null : now => _launcher.SeenGameElapsed(launch, now),
-            !isExternal && _launcher.IsQuickResumePaused(launch.LaunchId));
+            !isExternal && _launcher.IsQuickResumePaused(launch.LaunchId),
+            () => _gamepad?.PowerInfo ?? GamepadPowerInfo.Unknown,
+            () => _hudSettings.Enabled,
+            ToggleHudFromOverlay);
         _overlay = overlay;
         _visibility.Reset();
         _chord.Reset();
@@ -560,6 +616,8 @@ internal sealed class GameOverlayController : IDisposable
         _timer.Stop();
         _timer.Tick -= Poll;
         CloseOverlay(returnToGame: false);
+        _hud?.Close();
+        _hud = null;
         if (_ownsGamepad) _gamepad?.Dispose();
         _gamepad = null;
     }

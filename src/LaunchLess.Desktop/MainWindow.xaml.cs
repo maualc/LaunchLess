@@ -257,6 +257,7 @@ public partial class MainWindow : Window
             else if (e.Key is Key.System or Key.LWin or Key.RWin && !_desktopKeyboardNavigationActive)
                 ClearNonTextDesktopFocus();
             if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; return; }
+            if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control) { OpenCommandPalette(); e.Handled = true; return; }
             if (HandleLibraryKeyboardShortcut(e)) e.Handled = true;
         };
         AddHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler((_, _) => _desktopKeyboardNavigationActive = false), handledEventsToo: true);
@@ -376,6 +377,10 @@ public partial class MainWindow : Window
         SetGameOverlaySettings(
             !string.Equals(startupPreferences.GetValueOrDefault(GameOverlayShortcut.EnabledPreference), "false", StringComparison.OrdinalIgnoreCase),
             GameOverlayShortcut.Parse(startupPreferences.GetValueOrDefault(GameOverlayShortcut.ShortcutPreference)));
+        _launchWindowBehavior = LaunchWindowBehaviorPolicy.Parse(startupPreferences.GetValueOrDefault(LaunchWindowBehaviorPolicy.PreferenceKey));
+        _autoHdrMode = DisplayProfileService.ParseAutoHdrMode(startupPreferences.GetValueOrDefault(DisplayProfileService.AutoHdrPreferenceKey));
+        _consoleDisplayMonitor = startupPreferences.GetValueOrDefault(DisplayProfileService.ConsoleMonitorPreferenceKey) ?? DisplayProfileService.AutoMonitorValue;
+        ApplyPerformanceHudSettingsToUiAndOverlay(PerformanceHudSettings.FromPreferences(startupPreferences));
         // Chosen from the profile picker or direct loading screen, the desktop stays cloaked until its visible first frame is ready.
         var loadBeforePresenting = DeferStartupPresentation && !StartInConsole;
 
@@ -539,7 +544,8 @@ public partial class MainWindow : Window
 
     private async Task<bool> ConnectGogDownloadsInteractivelyAsync()
     {
-        var window = new GogAuthenticationWindow { Owner = this };
+        var window = new GogAuthenticationWindow();
+        PrepareAuthDialog(window, "GOG");
         if (window.ShowDialog() != true || string.IsNullOrWhiteSpace(window.AuthorizationCode)) return false;
         try
         {

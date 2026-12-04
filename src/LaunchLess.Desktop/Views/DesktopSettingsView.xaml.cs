@@ -12,6 +12,10 @@ public partial class DesktopSettingsView : UserControl
     private MainWindow? HostWindow => OwnerWindow ?? Window.GetWindow(this) as MainWindow;
 
     private void QuickResumeToggle_Changed(object sender, RoutedEventArgs e) => HostWindow?.QuickResumeToggle_Changed(sender, e);
+    private void LaunchWindowBehavior_SelectionChanged(object sender, SelectionChangedEventArgs e) => HostWindow?.LaunchWindowBehavior_SelectionChanged(sender, e);
+    private void AutoHdrMode_SelectionChanged(object sender, SelectionChangedEventArgs e) => HostWindow?.AutoHdrMode_SelectionChanged(sender, e);
+    private void ConsoleDisplayMonitor_SelectionChanged(object sender, SelectionChangedEventArgs e) => HostWindow?.ConsoleDisplayMonitor_SelectionChanged(sender, e);
+    private void PerformanceHudSetting_Changed(object sender, RoutedEventArgs e) => HostWindow?.PerformanceHudSetting_Changed(sender, e);
     private void PortableCopy_Click(object sender, RoutedEventArgs e) => HostWindow?.PortableCopy_Click(sender, e);
     private void PortableCopyCancel_Click(object sender, RoutedEventArgs e) => HostWindow?.PortableCopyCancel_Click(sender, e);
     private void InstallPluginPackage_Click(object sender, RoutedEventArgs e) => HostWindow?.InstallPluginPackage_Click(sender, e);
