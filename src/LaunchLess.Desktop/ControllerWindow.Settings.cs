@@ -60,6 +60,9 @@ public sealed partial class ControllerWindow
     private void BuildSettingsRoot(Panel page)
     {
         AddCategory(page, "accessibility", "Accesibilidad", "Accesibilidad", "Texto, contraste, foco y movimiento.");
+        var connectionsCategory = CreateConsoleActionButton("category-connections", LocalizationService.TranslateKey("ConsoleConnectionsTitle"), "Conexiones", () => Go(ConnectionsScreen));
+        connectionsCategory.Margin = new Thickness(0, 0, 0, 10);
+        page.Children.Add(connectionsCategory);
         AddCategory(page, "display", "Pantalla", "Pantalla", "Elige en qué monitor se muestra Console.");
         AddCategory(page, "personalization", "Personalización de Console", "Palette", "Paleta, fondo, encuadre y orden de navegación.");
         AddCategory(page, "home", "HomeTilesSettingsTitle", "Panels", "HomeTilesSettingsDescription");
@@ -411,6 +414,39 @@ public sealed partial class ControllerWindow
                 else return false;
                 return true;
             }, selectedId: currentScreen.DeviceName);
+
+        var currentHdrPref = DisplayProfileService.DefaultAutoHdrValue;
+        try { currentHdrPref = _store.GetPreferenceAsync(DisplayProfileService.AutoHdrPreferenceKey).GetAwaiter().GetResult() ?? DisplayProfileService.DefaultAutoHdrValue; }
+        catch { }
+        var currentHdr = DisplayProfileService.ParseAutoHdrMode(currentHdrPref);
+        var hdrOptions = new (string Id, string Label)[]
+        {
+            ("off", LocalizationService.TranslateKey("AutoHdrModeOff")),
+            ("console", LocalizationService.TranslateKey("AutoHdrModeConsole")),
+            ("games", LocalizationService.TranslateKey("AutoHdrModeGames")),
+            ("both", LocalizationService.TranslateKey("AutoHdrModeBoth"))
+        };
+        var currentHdrValue = DisplayProfileService.ToPreferenceValue(currentHdr);
+        var currentHdrLabel = hdrOptions.FirstOrDefault(o => o.Id == currentHdrValue).Label;
+        AddSettingsChoice(page, "autohdr", LocalizationService.TranslateKey("AutoHdrModeLabel"),
+            LocalizationService.TranslateKey("AutoHdrConsoleDescription"), currentHdrLabel, "Pantalla",
+            hdrOptions, async value =>
+            {
+                var mode = DisplayProfileService.ParseAutoHdrMode(value);
+                var saved = await SaveControllerPreferenceAsync(DisplayProfileService.AutoHdrPreferenceKey, DisplayProfileService.ToPreferenceValue(mode), settings => settings);
+                if (saved)
+                {
+                    EnableAutoHdrOnConsole = DisplayProfileService.ShouldEnableForConsole(mode);
+                    if (EnableAutoHdrOnConsole && _consoleHdrScope is null)
+                        _consoleHdrScope = DisplayProfileService.TryActivateTemporaryHdr(currentScreen.DeviceName);
+                    else if (!EnableAutoHdrOnConsole && _consoleHdrScope is not null)
+                    {
+                        _consoleHdrScope.Dispose();
+                        _consoleHdrScope = null;
+                    }
+                }
+                return saved;
+            }, selectedId: currentHdrValue);
     }
 
     private void BuildPersonalizationSettings(Panel page)

@@ -156,6 +156,9 @@ public partial class MainWindow
         _controllerWindow.SkipProfileSelector = SkipConsoleProfileSelector;
         SkipConsoleProfileSelector = false;
         _controllerWindow.IsInGameOverlayOpen = () => _gameOverlay?.IsOverlayOpen == true;
+        _controllerWindow.ConnectionCallbacks = CreateConsoleConnectionCallbacks();
+        _controllerWindow.PreferredMonitorDeviceName = _consoleDisplayMonitor;
+        _controllerWindow.EnableAutoHdrOnConsole = DisplayProfileService.ShouldEnableForConsole(_autoHdrMode);
         if (_store.Profiles is not null) _controllerWindow.SwitchProfileSessionAsync = SwitchProfileFromConsoleAsync;
         _controllerWindow.IsVisibleChanged += (_, _) => { UpdateFriendsActivity(); RefreshTrayMemory(); };
         _controllerWindow.StateChanged += (_, _) => UpdateFriendsActivity();

@@ -82,7 +82,10 @@ public sealed partial class ControllerWindow : Window
     private readonly Canvas _ambientBackground = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
     private readonly Border _scrim = new() { IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(190, 0, 0, 0), 0), new(Color.FromArgb(100, 0, 0, 0), .5), new(Color.FromArgb(15, 0, 0, 0), 1) }, new Point(0, 1), new Point(1, 0)) };
     private readonly Border _artworkScrim = new() { IsHitTestVisible = false, Background = Brushes.Black };
-    private readonly TextBlock _clock = new() { Foreground = Brushes.White, FontSize = 21, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 24, 12) };
+    private readonly TextBlock _clock = new() { Foreground = Brushes.White, FontSize = 21, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 24, 12) };
+    internal string? PreferredMonitorDeviceName { get; set; }
+    internal bool EnableAutoHdrOnConsole { get; set; }
+    private IDisposable? _consoleHdrScope;
     private readonly FileImageConverter _images = new();
     private readonly List<Button> _pageCovers = [];
     private readonly List<Button> _homeCovers = [];
@@ -340,7 +343,7 @@ public sealed partial class ControllerWindow : Window
         _input.Sampled += StorefrontSampled;
         InitializeIdleScreen();
         PreviewKeyDown += KeyInput;
-        SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes" or "Logros" or ActivityScreen or SurpriseScreen or NewsScreen or FriendsScreen))) Render(); };
+        SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes" or "Logros" or ConnectionsScreen or ActivityScreen or SurpriseScreen or NewsScreen or FriendsScreen))) Render(); };
         Activated += async (_, _) =>
         {
             if (_loadingScreen is not null || _consoleProfileEntryRequired || ShouldSuppressActivatedReload()) return;
@@ -372,13 +375,23 @@ public sealed partial class ControllerWindow : Window
                 && _store.ChangeRevision != _lastLoadedStoreChangeRevision)
                 await Safe(ReloadAsync);
         };
-        SourceInitialized += (_, _) => SetMonitor(Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
+        SourceInitialized += (_, _) =>
+        {
+            var fallbackScreen = Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+            var targetScreen = DisplayProfileService.ResolveTargetScreen(PreferredMonitorDeviceName, fallbackScreen);
+            SetMonitor(targetScreen);
+            if (EnableAutoHdrOnConsole && _consoleHdrScope is null)
+                _consoleHdrScope = DisplayProfileService.TryActivateTemporaryHdr(targetScreen.DeviceName);
+        };
         _vm.Games.CollectionChanged += LoadingLibraryChanged;
         Closed += (_, _) => _vm.Games.CollectionChanged -= LoadingLibraryChanged;
         InitializeLoadingScreen();
         Loaded += async (_, _) => await RunConsoleEntryAsync(playEntryAnimation);
         Closed += (_, _) =>
         {
+            var hdrScope = _consoleHdrScope;
+            _consoleHdrScope = null;
+            hdrScope?.Dispose();
             _loadingCancellation?.Cancel();
             _firstHomeReady.TrySetResult();
             _loadingPresented.TrySetCanceled();
@@ -769,7 +782,7 @@ public sealed partial class ControllerWindow : Window
         if (screen == "Navegador") { ApplyInputCursor(); RenderWithDirection(transitionDirection); ActivateControllerBrowser(); return; }
         RenderWithDirection(transitionDirection);
         if (screen == "Capturas") { await Safe(() => LoadPersonalCapturesAsync(scan: true)); return; }
-        if (screen is "Ajustes" or "Perfil" or "Logros" or "Descargas" or ActivityScreen or SurpriseScreen or NewsScreen or FriendsScreen) return;
+        if (screen is "Ajustes" or "Perfil" or "Logros" or "Descargas" or ConnectionsScreen or ActivityScreen or SurpriseScreen or NewsScreen or FriendsScreen) return;
         await Safe(ReloadAsync);
     }
     private async Task ReloadAsync()
@@ -780,7 +793,7 @@ public sealed partial class ControllerWindow : Window
         // the first visit finds the catalog already read while Console loaded, and has nothing to read again
         if (_screen == "Ofertas") { if (!TakePreparedControllerStore()) await LoadControllerStoreAsync(); return; }
         if (_refreshing) return;
-        if (_screen is "Ajustes" or "Perfil" or ActivityScreen or SurpriseScreen or NewsScreen or FriendsScreen) return;
+        if (_screen is "Ajustes" or "Perfil" or ConnectionsScreen or ActivityScreen or SurpriseScreen or NewsScreen or FriendsScreen) return;
         if (_screen == "Logros") { Render(); return; }
         _refreshing = true; var generation = ++_generation;
         try

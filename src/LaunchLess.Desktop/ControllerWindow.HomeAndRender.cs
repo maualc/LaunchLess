@@ -87,6 +87,7 @@ public sealed partial class ControllerWindow
         }
         _background.Opacity = home ? 1 : .12; _scrim.Opacity = home ? 1 : 0; UpdateAmbientBackground();
         if (_screen == "Ajustes") { Settings(); return; }
+        if (_screen == ConnectionsScreen) { RenderConnectionsPage(); return; }
         if (_screen == "Perfil") { Profile(); return; }
         if (_screen == "Logros") { TrophyLibrary(); return; }
         if (_screen == "Ofertas") { RenderControllerStore(); return; }

@@ -19,7 +19,7 @@ namespace LaunchLess.Desktop;
 
 public sealed partial class ControllerWindow
 {
-    private enum QuickMenuPanel { Power, Sound, Music }
+    private enum QuickMenuPanel { Power, Sound, Music, Device }
 
     private readonly WindowsAudioEndpointService _systemAudio = new();
     private readonly List<Button> _quickMenuRailButtons = [];
@@ -27,6 +27,7 @@ public sealed partial class ControllerWindow
     private Button? _quickMenuPowerButton;
     private Button? _quickMenuSoundButton;
     private Button? _quickMenuMusicButton;
+    private Button? _quickMenuDeviceButton;
     private Button? _quickProfileAddButton;
     private Button? _quickProfileCreateButton;
     private Grid? _quickMenuOverlay;
@@ -91,7 +92,7 @@ public sealed partial class ControllerWindow
         var railRight = Math.Max(18, _root.ActualWidth - menuButtonBounds.Left - menuButtonBounds.Width / 2 - railWidth / 2);
         var gameRunning = _vm.GameLauncher.ActiveGameLaunch is { Process.WindowHandle: not 0 };
         var railHeight = Math.Max(1, _root.ActualHeight - railTop - railBottom);
-        var itemHeight = railHeight / (gameRunning ? 10 : 8);
+        var itemHeight = railHeight / (gameRunning ? 12 : 10);
         var rail = new StackPanel
         {
             Orientation = Orientation.Vertical,
@@ -113,7 +114,9 @@ public sealed partial class ControllerWindow
         AddRailButton("QuickProfile", "Perfil", () => NavigateFromQuickMenu("Perfil"));
         AddRailButton("ConsoleEditProfile", "Editar", () => _ = Safe(EditActiveProfileFromQuickMenuAsync));
         AddRailButton("QuickSwitchProfile", "Switch Profile", () => _ = Safe(() => OpenQuickProfileSelectorAsync()));
+        AddRailButton("QuickConnections", "Conexiones", () => NavigateFromQuickMenu(ConnectionsScreen));
         AddRailButton("QuickSettings", "Ajustes", () => NavigateFromQuickMenu("Ajustes"));
+        _quickMenuDeviceButton = AddRailButton("QuickDevice", "Speedtest", () => ToggleQuickMenuPanel(QuickMenuPanel.Device));
         _quickMenuSoundButton = AddRailButton("QuickSound", "Sound", () => ToggleQuickMenuPanel(QuickMenuPanel.Sound));
         _quickMenuMusicButton = AddRailButton("QuickMusic", "Music", () => ToggleQuickMenuPanel(QuickMenuPanel.Music));
         AddRailButton("QuickDesktop", "Desktop", () => { Dismiss(); Close(); });
@@ -303,7 +306,8 @@ public sealed partial class ControllerWindow
     private bool IsQuickMenuPanelOpenFor(Button button) =>
         _quickMenuPanel == QuickMenuPanel.Power && ReferenceEquals(button, _quickMenuPowerButton)
         || _quickMenuPanel == QuickMenuPanel.Sound && ReferenceEquals(button, _quickMenuSoundButton)
-        || _quickMenuPanel == QuickMenuPanel.Music && ReferenceEquals(button, _quickMenuMusicButton);
+        || _quickMenuPanel == QuickMenuPanel.Music && ReferenceEquals(button, _quickMenuMusicButton)
+        || _quickMenuPanel == QuickMenuPanel.Device && ReferenceEquals(button, _quickMenuDeviceButton);
 
     private void NavigateFromQuickMenu(string screen)
     {
@@ -325,12 +329,14 @@ public sealed partial class ControllerWindow
         {
             QuickMenuPanel.Power => BuildQuickPowerPanel(),
             QuickMenuPanel.Sound => BuildQuickSoundPanel(),
+            QuickMenuPanel.Device => BuildQuickDevicePanel(),
             _ => BuildQuickMusicPanel()
         };
         var anchor = (panel switch
         {
             QuickMenuPanel.Power => _quickMenuPowerButton,
             QuickMenuPanel.Sound => _quickMenuSoundButton,
+            QuickMenuPanel.Device => _quickMenuDeviceButton,
             _ => _quickMenuMusicButton
         }) ?? _quickMenuRailButtons.LastOrDefault();
         if (anchor is null) return;
@@ -389,6 +395,85 @@ public sealed partial class ControllerWindow
         if (_quickMenuPopup is not null) _quickMenuOverlay?.Children.Remove(_quickMenuPopup);
         _quickMenuPopup = null;
         _quickMenuPanel = null;
+    }
+
+    private Panel BuildQuickDevicePanel()
+    {
+        var content = new StackPanel();
+        content.Children.Add(QuickMenuHeading("QuickDevice"));
+
+        // Brightness controls (laptops / Windows handhelds)
+        var brightness = WindowsDeviceQuickControls.ReadBrightness();
+        if (brightness.IsSupported)
+        {
+            var currentBrightness = brightness.Percent;
+            var brightLabel = QuickMenuText($"{LocalizationService.TranslateKey("QuickDeviceBrightness")}: {currentBrightness}%", 17);
+            brightLabel.Margin = new Thickness(0, 4, 0, 6);
+            content.Children.Add(brightLabel);
+
+            var brightRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
+            var downBtn = RawButton("− 10%", () =>
+            {
+                currentBrightness = Math.Clamp(currentBrightness - 10, 5, 100);
+                if (WindowsDeviceQuickControls.TrySetBrightness(currentBrightness))
+                    brightLabel.Text = $"{LocalizationService.TranslateKey("QuickDeviceBrightness")}: {currentBrightness}%";
+            });
+            downBtn.MinHeight = 46; downBtn.MinWidth = 110; downBtn.Margin = new Thickness(0, 0, 10, 0);
+            var upBtn = RawButton("+ 10%", () =>
+            {
+                currentBrightness = Math.Clamp(currentBrightness + 10, 5, 100);
+                if (WindowsDeviceQuickControls.TrySetBrightness(currentBrightness))
+                    brightLabel.Text = $"{LocalizationService.TranslateKey("QuickDeviceBrightness")}: {currentBrightness}%";
+            });
+            upBtn.MinHeight = 46; upBtn.MinWidth = 110; upBtn.Margin = new Thickness(0);
+            brightRow.Children.Add(downBtn);
+            brightRow.Children.Add(upBtn);
+            content.Children.Add(brightRow);
+        }
+
+        // Windows Power Plan selector
+        var activePlan = WindowsDeviceQuickControls.GetActivePowerPlan();
+        var planStatus = QuickMenuText($"{LocalizationService.TranslateKey("QuickDevicePowerPlan")}: {WindowsDeviceQuickControls.PowerPlanLabel(activePlan)}", 17);
+        planStatus.Margin = new Thickness(0, 4, 0, 8);
+        content.Children.Add(planStatus);
+
+        void AddPlanBtn(string key, WindowsPowerPlanKind plan)
+        {
+            var btn = RawButton(LocalizationService.TranslateKey(key), () =>
+            {
+                if (WindowsDeviceQuickControls.TrySetPowerPlan(plan))
+                    planStatus.Text = $"{LocalizationService.TranslateKey("QuickDevicePowerPlan")}: {WindowsDeviceQuickControls.PowerPlanLabel(plan)}";
+            });
+            btn.MinHeight = 46;
+            btn.Margin = new Thickness(0, 0, 0, 8);
+            btn.HorizontalAlignment = HorizontalAlignment.Stretch;
+            content.Children.Add(btn);
+        }
+        AddPlanBtn("PowerPlanSaver", WindowsPowerPlanKind.PowerSaver);
+        AddPlanBtn("PowerPlanBalanced", WindowsPowerPlanKind.Balanced);
+        AddPlanBtn("PowerPlanHighPerformance", WindowsPowerPlanKind.HighPerformance);
+
+        // Toggle Performance HUD right from Console Quick Menu
+        if (ConnectionCallbacks is { } cb)
+        {
+            var hud = cb.GetHudSettings();
+            Button? hudBtn = null;
+            hudBtn = RawAsyncButton(FormatHudToggleLabel(hud.Enabled), async () =>
+            {
+                var updated = cb.GetHudSettings() with { Enabled = !cb.GetHudSettings().Enabled };
+                await cb.SaveHudSettingsAsync(updated);
+                if (hudBtn is not null) hudBtn.Content = FormatHudToggleLabel(updated.Enabled);
+            });
+            hudBtn.MinHeight = 48;
+            hudBtn.Margin = new Thickness(0, 8, 0, 0);
+            hudBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
+            content.Children.Add(hudBtn);
+        }
+
+        return content;
+
+        static string FormatHudToggleLabel(bool enabled) =>
+            $"{LocalizationService.TranslateKey("PerformanceHudSectionTitle")}: {LocalizationService.TranslateKey(enabled ? "QuickToggleOn" : "QuickToggleOff")}";
     }
 
     private Panel BuildQuickPowerPanel()
@@ -1075,6 +1160,7 @@ public sealed partial class ControllerWindow
                     QuickMenuPanel.Power => _quickMenuPowerButton,
                     QuickMenuPanel.Sound => _quickMenuSoundButton,
                     QuickMenuPanel.Music => _quickMenuMusicButton,
+                    QuickMenuPanel.Device => _quickMenuDeviceButton,
                     _ => null
                 };
                 CloseQuickMenuPanel();
@@ -1141,6 +1227,8 @@ public sealed partial class ControllerWindow
                 ToggleQuickMenuPanel(QuickMenuPanel.Sound);
             else if (action == ControllerAction.Left && ReferenceEquals(focused, _quickMenuMusicButton))
                 ToggleQuickMenuPanel(QuickMenuPanel.Music);
+            else if (action == ControllerAction.Left && ReferenceEquals(focused, _quickMenuDeviceButton))
+                ToggleQuickMenuPanel(QuickMenuPanel.Device);
             return true;
         }
         if (action is ControllerAction.Up or ControllerAction.Down)

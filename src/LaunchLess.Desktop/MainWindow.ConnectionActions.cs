@@ -162,7 +162,8 @@ public partial class MainWindow
                 await using var attempt = _storeAuthenticationCoordinator.TryBegin(provider, _exitCancellation.Token)
                     ?? throw new InvalidOperationException("Ya hay una conexión de esta tienda en curso.");
                 await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(attempt.Token);
-                var dialog = new StoreAccountWindow(provider, autoImport: true) { Owner = this };
+                var dialog = new StoreAccountWindow(provider, autoImport: true);
+                PrepareAuthDialog(dialog, card.Name);
                 dialog.ProgressChanged += message => UpdateConnectionProgress(card, message);
                 if (dialog.ShowDialog() == true && dialog.Result is { } snapshot)
                 {
@@ -358,4 +359,24 @@ public partial class MainWindow
     }
 
     internal void CancelAchievementQueue_Click(object sender, RoutedEventArgs e) => _viewModel.CancelAchievementQueue();
+
+    internal ConsoleConnectionCallbacks CreateConsoleConnectionCallbacks() => new(
+        RunPrimaryAction: provider => ConnectionPrimaryAction_Click(new FrameworkElement { Tag = provider }, new RoutedEventArgs()),
+        ChangeAccount: provider => ChangeConnectionAccount_Click(new FrameworkElement { Tag = provider }, new RoutedEventArgs()),
+        Disconnect: provider => ConnectionDisconnect_Click(new FrameworkElement { Tag = provider }, new RoutedEventArgs()),
+        RemoveImported: provider => ConfirmRemoveImportedGames_Click(new FrameworkElement { Tag = provider }, new RoutedEventArgs()),
+        SyncAllConnectedAsync: () => _syncCoordinator.SyncNowAsync(_exitCancellation.Token),
+        SyncRetroAchievementsAsync: async () =>
+        {
+            if (_viewModel.IsRetroAchievementsConnected)
+                await _viewModel.SyncAchievementsInBackgroundAsync("RetroAchievements", full: true, _exitCancellation.Token);
+        },
+        DisconnectRetroAchievementsAsync: async () =>
+        {
+            if (_viewModel.DisconnectRetroAchievementsCommand.CanExecute(null))
+                _viewModel.DisconnectRetroAchievementsCommand.Execute(null);
+            await Task.CompletedTask;
+        },
+        GetHudSettings: () => _performanceHudSettings,
+        SaveHudSettingsAsync: SetPerformanceHudSettingsAsync);
 }
