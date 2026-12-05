@@ -20,6 +20,7 @@ The Linux packages workflow builds the same engine versions for Linux x64 and in
 - **SDL3** (`src/LaunchLess.Desktop/native/SDL3.dll`, 3.2.30 ABI) — zlib License, Copyright (C) 1997-2025 Sam Lantinga. Full license in [`src/LaunchLess.Desktop/native/SDL3-LICENSE.txt`](src/LaunchLess.Desktop/native/SDL3-LICENSE.txt). https://libsdl.org/
 - **System.Security.Cryptography.ProtectedData** (`10.0.14`) — MIT License, Copyright .NET Foundation and Contributors. https://github.com/dotnet/runtime
 - **Tmds.DBus.Protocol** (`0.94.1`) — MIT License. https://github.com/tmds/Tmds.DBus
+- **Flatpak video libraries** — [libmpv 0.41.0](https://github.com/mpv-player/mpv/tree/v0.41.0) (LGPL-2.1-or-later build), [libplacebo 7.349.0](https://github.com/haasn/libplacebo/tree/v7.349.0) (LGPL-2.1-or-later), and [libass 0.17.5](https://github.com/libass/libass/tree/0.17.5) (ISC). Their source revisions are pinned in the Flatpak manifest and the licenses ship in the bundle.
 - **HtmlAgilityPack** (`1.13.1`) — MIT License, Copyright ZZZ Projects Inc. Full license in [`src/LaunchLess.Desktop/native/HtmlAgilityPack-LICENSE.txt`](src/LaunchLess.Desktop/native/HtmlAgilityPack-LICENSE.txt). https://html-agility-pack.net/
 - **Microsoft.Data.Sqlite** (`10.0.14`) — MIT License, Copyright (c) .NET Foundation and Contributors. https://github.com/dotnet/efcore
 - **Microsoft.Web.WebView2** (`1.0.4314.35`) — Microsoft WebView2 SDK License, Copyright (c) Microsoft Corporation. https://developer.microsoft.com/microsoft-edge/webview2/
@@ -28,7 +29,7 @@ The Linux packages workflow builds the same engine versions for Linux x64 and in
 ## Optional external tools (not bundled)
 
 - **umu-launcher** — GPL-3.0, used on Linux to launch local Windows games through Proton. https://github.com/Open-Wine-Components/umu-launcher
-- **libmpv** — GPL-2.0-or-later or LGPL-2.1-or-later depending on the library build. Used on Linux for embedded video. https://mpv.io/
+- **System libmpv** — GPL-2.0-or-later or LGPL-2.1-or-later depending on the library build. Used by non-Flatpak Linux installations for embedded video. https://mpv.io/
 - **Gamescope**, **GameMode**, and **MangoHud** — optional Linux session, launch, and monitoring tools. https://github.com/ValveSoftware/gamescope · https://github.com/FeralInteractive/gamemode · https://github.com/flightlessmango/MangoHud
 - **Ludusavi** — MIT License, Copyright (c) 2020 Matthew T. Kennerly. https://github.com/mtkennerly/ludusavi — downloaded on demand from a verified release for save-game discovery and local backups.
 - **Inno Setup 6** — used only at build time (`build-installer.ps1`) to package the Windows installer. https://jrsoftware.org/isinfo.php

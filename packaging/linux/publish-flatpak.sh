@@ -13,7 +13,7 @@ install_package_metadata "$staging/payload/share"
 manifest="$staging/$app_id.yml"
 cp -- "$repo_root/packaging/linux/$app_id.yml" "$manifest"
 
-flatpak-builder --disable-download --disable-rofiles-fuse --arch=x86_64 --state-dir="$staging/flatpak-builder" --repo="$staging/repo" \
+flatpak-builder --disable-rofiles-fuse --arch=x86_64 --state-dir="$staging/flatpak-builder" --repo="$staging/repo" \
     "$staging/build" "$manifest"
 flatpak build-bundle --arch=x86_64 --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
     "$staging/repo" "$staging/$filename" "$app_id" stable
