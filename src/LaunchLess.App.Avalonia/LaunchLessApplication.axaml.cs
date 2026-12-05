@@ -12,7 +12,11 @@ public sealed partial class LaunchLessApplication : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (OperatingSystem.IsLinux() && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new LibraryWindow(LinuxActivationRequest.FromArguments(desktop.Args ?? []));
+        {
+            var args = desktop.Args ?? [];
+            desktop.MainWindow = new LibraryWindow(LinuxActivationRequest.FromArguments(args),
+                args.Contains("--no-plugins", StringComparer.Ordinal));
+        }
 
         base.OnFrameworkInitializationCompleted();
     }

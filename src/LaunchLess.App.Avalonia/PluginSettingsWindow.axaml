@@ -1,0 +1,19 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:LaunchLess.App.Avalonia"
+        x:Class="LaunchLess.App.Avalonia.PluginSettingsWindow"
+        Title="Plugin settings" Width="640" Height="550" MinWidth="500" MinHeight="460"
+        Background="#14161A" Foreground="#F2F4F7" WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12">
+    <TextBlock x:Name="Header" FontSize="26" FontWeight="SemiBold" />
+    <ScrollViewer Grid.Row="1">
+      <StackPanel x:Name="Fields" Spacing="12" />
+    </ScrollViewer>
+    <TextBlock Grid.Row="2" x:Name="StatusText" Foreground="#F4B1AB" TextWrapping="Wrap" />
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="SaveButton" Content="Save settings" Click="SaveClicked" />
+      <Button x:Name="CancelButton" Content="Cancel" Click="CancelClicked" IsCancel="True" />
+    </StackPanel>
+    <app:ConsoleSearchPanel Grid.RowSpan="4" x:Name="InputKeyboard" IsVisible="False" />
+  </Grid>
+</Window>

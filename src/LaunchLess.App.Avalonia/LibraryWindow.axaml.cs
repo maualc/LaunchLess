@@ -58,9 +58,10 @@ public sealed partial class LibraryWindow : Window
 
     public LibraryWindow() : this(new LinuxActivationRequest()) { }
 
-    public LibraryWindow(LinuxActivationRequest startupRequest)
+    public LibraryWindow(LinuxActivationRequest startupRequest, bool skipCodePlugins = false)
     {
         _startupRequest = startupRequest;
+        _skipCodePlugins = skipCodePlugins;
         AvaloniaXamlLoader.Load(this);
         _gamesView = Control<ListBox>("GamesList");
         _play = Control<Button>("PlayButton");
@@ -100,6 +101,7 @@ public sealed partial class LibraryWindow : Window
             _emulators = new LinuxEmulatorDiscovery(paths, _launcher);
             _secrets = new LinuxSecretProtector(paths);
             await OpenDownloadsAsync(session.Store);
+            await OpenPluginsAsync();
             await LoadConsoleMusicAsync();
             if (_startupRequest.Game is { } game && string.IsNullOrEmpty(Control<TextBox>("SearchBox").Text))
                 Control<TextBox>("SearchBox").Text = game;
@@ -120,13 +122,14 @@ public sealed partial class LibraryWindow : Window
     protected override async void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
-        if (e.Cancel || (_gameSession is null && _downloads is null)) return;
+        if (e.Cancel || (_gameSession is null && _downloads is null && _pluginHost is null)) return;
         e.Cancel = true;
         if (_finishingBeforeClose) return;
         _finishingBeforeClose = true;
         if (_gameSession is { } playing) await StopTrackingAsync(playing);
         _gameSession = null;
         await CloseDownloadsAsync();
+        await ClosePluginsAsync();
         Close();
     }
 
@@ -289,7 +292,8 @@ public sealed partial class LibraryWindow : Window
             || _videoDialog?.IsActive == true || _saveBackupDialog?.IsActive == true || _profileDialog?.IsActive == true
             || _updateDialog?.IsActive == true || _installDialog?.IsActive == true || _downloadsDialog?.IsInteractionActive == true
             || _storeDialog?.IsActive == true || _cloudSaveDialog?.IsActive == true || _filterDialog?.IsActive == true || _gameEditor?.IsActive == true
-            || _insightsDialog?.IsActive == true || _capturesDialog?.IsInteractionActive == true || _offersDialog?.IsActive == true;
+            || _insightsDialog?.IsActive == true || _capturesDialog?.IsInteractionActive == true
+            || _offersDialog?.IsActive == true || _pluginsDialog?.IsInteractionActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -299,6 +303,7 @@ public sealed partial class LibraryWindow : Window
 
     internal void HandleGamepad(GamepadNavigationAction action)
     {
+        if (_pluginsDialog is { } plugins) { plugins.HandleGamepad(action); return; }
         if (_offersDialog is { } offers) { offers.HandleGamepad(action); return; }
         if (_capturesDialog is { } captures) { captures.HandleGamepad(action); return; }
         if (_insightsDialog is { } insights) { insights.HandleGamepad(action); return; }
@@ -351,7 +356,7 @@ public sealed partial class LibraryWindow : Window
         else if (Classes.Contains("console"))
         {
             var toolbar = new[] { Control<Button>("ProfilesButton"), Control<Button>("FiltersButton"), Control<Button>("DownloadsButton"), Control<Button>("GogButton"), Control<Button>("AmazonButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
-                Control<Button>("ActivityButton"), Control<Button>("NewsButton"), Control<Button>("OffersButton"),
+                Control<Button>("ActivityButton"), Control<Button>("NewsButton"), Control<Button>("OffersButton"), Control<Button>("PluginsButton"),
                 Control<Button>("CapturesButton"), Control<Button>("ModeButton") }
                 .Where(button => button.IsEnabled).ToArray();
             var toolbarFocus = Array.FindIndex(toolbar, button => button.IsFocused);
@@ -441,6 +446,7 @@ public sealed partial class LibraryWindow : Window
         Control<Button>("ActivityButton").IsEnabled = !_busy && _session is not null;
         Control<Button>("NewsButton").IsEnabled = !_busy && _session is not null;
         Control<Button>("OffersButton").IsEnabled = !_busy && _session is not null;
+        Control<Button>("PluginsButton").IsEnabled = !_busy && _pluginManager is not null && _gameSession is null;
         Control<Button>("CapturesButton").IsEnabled = !_busy && _session is not null;
         var gameCaptures = Control<Button>("GameCapturesButton");
         gameCaptures.IsVisible = entry?.GameId is > 0;
@@ -839,12 +845,14 @@ public sealed partial class LibraryWindow : Window
             _musicSettings = null;
             UpdateConsoleMusic();
             await CloseDownloadsAsync();
+            await ClosePluginsAsync();
             try { await session.SwitchProfileAsync(next, ct); }
             finally
             {
                 if (!_closed && !_finishingBeforeClose)
                 {
                     await OpenDownloadsAsync(session.Store);
+                    await OpenPluginsAsync();
                     await LoadConsoleMusicAsync();
                 }
             }

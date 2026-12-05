@@ -49,7 +49,7 @@ internal static partial class Program
                 }
                 """);
 
-            var manager = new PluginManagerService(store, pluginsRoot, profileRoot);
+            var manager = new PluginManagerService(store, pluginsRoot, profileRoot, new DpapiPluginSecretProtector());
             await manager.InitializeAsync();
             var installed = await manager.InstallFolderAsync(srcA);
             await manager.ApproveAndEnableAsync(installed.Id);

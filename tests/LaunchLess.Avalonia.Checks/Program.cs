@@ -95,6 +95,16 @@ static async Task CheckConsoleAsync()
                 Check(offerList.ItemCount == 0, $"Removing a wishlist entry refreshes the list. {offers.FindControl<TextBlock>("OfferStatus")?.Text}");
                 window.HandleGamepad(GamepadNavigationAction.Back);
                 while (!offersButton.IsEnabled && !timeout.IsCancellationRequested) await Task.Delay(20);
+                var pluginsButton = window.FindControl<Button>("PluginsButton")!;
+                Check(pluginsButton.IsEnabled, "The Linux library opened the plugin catalog for this profile.");
+                pluginsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var plugins = window.OwnedWindows.OfType<PluginsWindow>().Single();
+                Check(plugins.FindControl<TextBlock>("PluginTitle")!.Text == "No plugins installed",
+                    "The plugin manager exposes an empty catalog for a fresh profile.");
+                window.HandleGamepad(GamepadNavigationAction.Right);
+                Check(plugins.FindControl<Button>("InstallButton")!.IsFocused, "The controller can reach package installation.");
+                window.HandleGamepad(GamepadNavigationAction.Back);
+                while (!pluginsButton.IsEnabled && !timeout.IsCancellationRequested) await Task.Delay(20);
                 window.HandleGamepad(GamepadNavigationAction.QuickMenu);
                 var menu = window.OwnedWindows.OfType<QuickMenuWindow>().Single();
                 var apply = menu.FindControl<Button>("SaveMusicButton")!;

@@ -12,9 +12,13 @@ namespace LaunchLess.App.Avalonia;
 public sealed partial class ConsoleSearchPanel : UserControl
 {
     private readonly List<Button[]> _rows = [];
+    private readonly List<Grid> _symbolRows = [];
+    private readonly List<(Button Button, char Character)> _letters = [];
     private readonly TextBox _query;
     private int _row;
     private int _column;
+    private int _rowCount;
+    private bool _upper = true;
 
     public ConsoleSearchPanel()
     {
@@ -22,21 +26,27 @@ public sealed partial class ConsoleSearchPanel : UserControl
         _query = this.FindControl<TextBox>("QueryBox")!;
         _query.KeyDown += QueryKeyDown;
         AddRow("1234567890".Select(key => (key.ToString(), (Action)(() => Append(key)))));
-        AddRow("QWERTYUIOP".Select(key => (key.ToString(), (Action)(() => Append(key)))));
-        AddRow("ASDFGHJKL".Select(key => (key.ToString(), (Action)(() => Append(key)))));
-        AddRow("ZXCVBNM".Select(key => (key.ToString(), (Action)(() => Append(key)))));
+        AddLetters("QWERTYUIOP");
+        AddLetters("ASDFGHJKL");
+        AddLetters("ZXCVBNM");
         AddRow([("Space", () => Append(' ')), ("Backspace", DeleteLastCharacter), ("Clear", () => _query.Text = ""),
-            ("Cancel", () => Closed?.Invoke(null)), ("Apply", () => Closed?.Invoke(_query.Text ?? ""))]);
+            ("Cancel", () => Submit(null)), ("Apply", () => Submit(_query.Text ?? "")), ("Shift", ToggleCase)]);
+        foreach (var symbols in new[] { "!@#$%^&*()-_", "=+[]{}|\\;:'", "\",.<>/?~" })
+            _symbolRows.Add(AddRow(symbols.Select(key => (key.ToString(), (Action)(() => Append(key))))));
     }
 
     internal event Action<string?>? Closed;
 
-    internal void Open(string text, string prompt = "Search library", int maxLength = 256)
+    internal void Open(string text, string prompt = "Search library", int maxLength = 256, bool password = false, bool extended = false)
     {
         this.FindControl<TextBlock>("PromptText")!.Text = prompt;
         AutomationProperties.SetName(_query, prompt);
         _query.MaxLength = maxLength;
+        _query.PasswordChar = password ? '●' : '\0';
         _query.Text = text;
+        _rowCount = extended ? _rows.Count : _rows.Count - _symbolRows.Count;
+        foreach (var row in _symbolRows) row.IsVisible = extended;
+        if (_upper == extended) ToggleCase();
         IsVisible = true;
         _row = 1;
         _column = 0;
@@ -48,7 +58,7 @@ public sealed partial class ConsoleSearchPanel : UserControl
         switch (action)
         {
             case GamepadNavigationAction.Up: _row = Math.Max(0, _row - 1); break;
-            case GamepadNavigationAction.Down: _row = Math.Min(_rows.Count - 1, _row + 1); break;
+            case GamepadNavigationAction.Down: _row = Math.Min(_rowCount - 1, _row + 1); break;
             case GamepadNavigationAction.Left: _column = Math.Max(0, _column - 1); break;
             case GamepadNavigationAction.Right: _column = Math.Min(_rows[_row].Length - 1, _column + 1); break;
             case GamepadNavigationAction.Play:
@@ -56,14 +66,30 @@ public sealed partial class ConsoleSearchPanel : UserControl
                 return;
             case GamepadNavigationAction.Back:
             case GamepadNavigationAction.Search:
-                Closed?.Invoke(null);
+                Submit(null);
+                return;
+            case GamepadNavigationAction.ToggleConsole:
+                ToggleCase();
                 return;
         }
         _column = Math.Min(_column, _rows[_row].Length - 1);
         _rows[_row][_column].Focus();
     }
 
-    private void AddRow(IEnumerable<(string Label, Action Press)> keys)
+    private void AddLetters(string letters)
+    {
+        AddRow(letters.Select(key => (key.ToString(), (Action)(() => Append(_upper ? key : char.ToLowerInvariant(key))))));
+        _letters.AddRange(_rows[^1].Zip(letters));
+    }
+
+    private void ToggleCase()
+    {
+        _upper = !_upper;
+        foreach (var (button, character) in _letters)
+            button.Content = (_upper ? character : char.ToLowerInvariant(character)).ToString();
+    }
+
+    private Grid AddRow(IEnumerable<(string Label, Action Press)> keys)
     {
         var row = _rows.Count;
         var keyboard = this.FindControl<StackPanel>("KeyboardRows")!;
@@ -83,6 +109,7 @@ public sealed partial class ConsoleSearchPanel : UserControl
         }
         keyboard.Children.Add(grid);
         _rows.Add(buttons);
+        return grid;
     }
 
     private void Append(char character)
@@ -101,6 +128,12 @@ public sealed partial class ConsoleSearchPanel : UserControl
     {
         if (e.Key != Key.Enter) return;
         e.Handled = true;
-        Closed?.Invoke(_query.Text ?? "");
+        Submit(_query.Text ?? "");
+    }
+
+    private void Submit(string? value)
+    {
+        if (_query.PasswordChar != '\0') _query.Clear();
+        Closed?.Invoke(value);
     }
 }

@@ -44,7 +44,7 @@ public sealed partial class PluginRuntimeCoordinator : IAsyncDisposable
     {
         _store = store;
         _profileDataRoot = Path.GetFullPath(profileDataRoot);
-        _manager = new PluginManagerService(store, pluginsRoot, profileDataRoot);
+        _manager = new PluginManagerService(store, pluginsRoot, profileDataRoot, new DpapiPluginSecretProtector());
         _host = new PluginHostClient(_manager, store, profileDataRoot, appVersion, notifications, hostExecutablePath);
         _launcher = launcher;
         _notifications = notifications;
@@ -259,19 +259,7 @@ public sealed partial class PluginRuntimeCoordinator : IAsyncDisposable
         return result ?? new PluginActionResult(false, "El plugin no devolvió respuesta.");
     }
 
-    internal static PluginGameInfo ToPluginGameInfo(Game game) => new(
-        game.Id,
-        game.Title,
-        game.Platform,
-        game.ExecutablePath,
-        game.WorkingDirectory,
-        game.Tags,
-        game.IsFavorite,
-        game.IsInstalled,
-        game.PlaytimeSeconds,
-        game.LastPlayedAtUtc,
-        game.SourceCopies.Select(c => new PluginGameCopyInfo(
-            c.Id, c.Store, c.ExternalId, c.LaunchTarget, c.WorkingDirectory, c.IsInstalled, c.PlaytimeSeconds)).ToArray());
+    internal static PluginGameInfo ToPluginGameInfo(Game game) => PluginHostClient.ToPluginGameInfo(game);
 
     private void AttachLauncherEvents()
     {

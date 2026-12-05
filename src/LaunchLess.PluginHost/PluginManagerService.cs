@@ -2,6 +2,7 @@ using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Plugins;
 using LaunchLess.Desktop.Services.Emulation;
+using LaunchLess.Core.Platform;
 using System.Text;
 
 namespace LaunchLess.Desktop.Services.Plugins;
@@ -22,12 +23,13 @@ public sealed class PluginManagerService
     public PluginManagerService(
         LibraryStore store,
         string pluginsRoot,
-        string profileDataRoot)
+        string profileDataRoot,
+        ISecretProtector protector)
     {
         _store = store;
         _profileDataRoot = Path.GetFullPath(profileDataRoot);
         _installer = new PluginPackageInstaller(pluginsRoot);
-        _secrets = new PluginSecretStore(AppDataPaths.PluginSecretsRootFor(_profileDataRoot));
+        _secrets = new PluginSecretStore(AppDataPaths.PluginSecretsRootFor(_profileDataRoot), protector);
         _sentinel = new PluginStartupSentinel(AppDataPaths.MachineRuntimeFor(_profileDataRoot));
     }
 

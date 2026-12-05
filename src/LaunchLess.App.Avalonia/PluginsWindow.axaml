@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:plugins="using:LaunchLess.Desktop.Models.Plugins"
+        x:Class="LaunchLess.App.Avalonia.PluginsWindow"
+        Title="Plugins" Width="860" Height="620" MinWidth="580" MinHeight="460"
+        Background="#14161A" Foreground="#F2F4F7" WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="14">
+    <TextBlock Text="Plugins" FontSize="26" FontWeight="SemiBold" />
+    <Grid Grid.Row="1" ColumnDefinitions="2*,3*" ColumnSpacing="16">
+      <ListBox x:Name="PluginList" SelectionChanged="SelectionChanged" Background="#1E2127">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="plugins:InstalledPluginRecord">
+            <StackPanel Margin="6" Spacing="4">
+              <TextBlock Text="{Binding Manifest.Name}" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding EffectiveHealth}" Foreground="#B4BED0" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <ScrollViewer Grid.Column="1">
+        <StackPanel Spacing="12">
+          <TextBlock x:Name="PluginTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock x:Name="PluginDescription" TextWrapping="Wrap" />
+          <TextBlock x:Name="PluginPermissions" Foreground="#B4BED0" TextWrapping="Wrap" />
+          <TextBlock x:Name="PluginError" Foreground="#F4B1AB" TextWrapping="Wrap" />
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+    <TextBlock Grid.Row="2" x:Name="StatusText" Foreground="#B4BED0" TextWrapping="Wrap" />
+    <WrapPanel Grid.Row="3" ItemSpacing="8" LineSpacing="8">
+      <Button x:Name="ToggleButton" Content="Enable" Click="ToggleClicked" />
+      <Button x:Name="SettingsButton" Content="Settings" Click="SettingsClicked" />
+      <Button x:Name="InstallButton" Content="Install package" Click="InstallClicked" />
+      <Button x:Name="RemoveButton" Content="Remove" Click="RemoveClicked" />
+      <Button x:Name="SafeModeButton" Content="Leave safe mode" Click="SafeModeClicked" IsVisible="False" />
+      <Button x:Name="CloseButton" Content="Close" Click="CloseClicked" IsCancel="True" />
+    </WrapPanel>
+  </Grid>
+</Window>

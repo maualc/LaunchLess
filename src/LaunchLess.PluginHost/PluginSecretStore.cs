@@ -1,11 +1,10 @@
-using LaunchLess.Desktop.Infrastructure;
+using LaunchLess.Core.Platform;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 
 namespace LaunchLess.Desktop.Services.Plugins;
 
-public sealed class PluginSecretStore(string secretsRoot)
+public sealed class PluginSecretStore(string secretsRoot, ISecretProtector protector)
 {
     private readonly string _secretsRoot = Path.GetFullPath(secretsRoot);
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -40,11 +39,19 @@ public sealed class PluginSecretStore(string secretsRoot)
             }
 
             Directory.CreateDirectory(_secretsRoot);
-            var plain = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(dict));
-            var encrypted = DataProtectionHelper.Protect(plain, $"plugin:{pluginId}");
-            var temp = path + ".tmp";
-            await File.WriteAllBytesAsync(temp, encrypted, ct).ConfigureAwait(false);
-            File.Move(temp, path, overwrite: true);
+            var plain = JsonSerializer.SerializeToUtf8Bytes(dict);
+            var temp = $"{path}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                var encrypted = await protector.ProtectAsync(plain, $"plugin:{pluginId}", ct).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(temp, encrypted, ct).ConfigureAwait(false);
+                File.Move(temp, path, overwrite: true);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(plain);
+                File.Delete(temp);
+            }
         }
         finally { _gate.Release(); }
     }
@@ -71,9 +78,13 @@ public sealed class PluginSecretStore(string secretsRoot)
         try
         {
             var encrypted = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
-            var plain = DataProtectionHelper.Unprotect(encrypted, $"plugin:{pluginId}");
-            return JsonSerializer.Deserialize<Dictionary<string, string>>(plain)
-                ?? new Dictionary<string, string>(StringComparer.Ordinal);
+            var plain = await protector.UnprotectAsync(encrypted, $"plugin:{pluginId}", ct).ConfigureAwait(false);
+            try
+            {
+                return JsonSerializer.Deserialize<Dictionary<string, string>>(plain)
+                    ?? new Dictionary<string, string>(StringComparer.Ordinal);
+            }
+            finally { CryptographicOperations.ZeroMemory(plain); }
         }
         catch (Exception error) when (error is CryptographicException or JsonException or IOException)
         {

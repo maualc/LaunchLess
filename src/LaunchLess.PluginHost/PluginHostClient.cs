@@ -1,9 +1,11 @@
 using LaunchLess.Desktop.Infrastructure;
+using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Plugins;
 using LaunchLess.PluginSdk;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
@@ -99,7 +101,8 @@ internal sealed class PluginHostClient : IAsyncDisposable
             }
 
             var desired = _manager.Plugins
-                .Where(p => p.IsEnabled && p.EffectiveHealth == PluginHealthState.Ready && p.Manifest.Kind == PluginKind.DotNet)
+                .Where(p => p.IsEnabled && p.Manifest.Kind == PluginKind.DotNet
+                    && (p.EffectiveHealth == PluginHealthState.Ready || (IsRunning && _loaded.ContainsKey(p.Id))))
                 .ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
 
             if (desired.Count == 0)
@@ -110,7 +113,7 @@ internal sealed class PluginHostClient : IAsyncDisposable
 
             await EnsureStartedUnsafeAsync(ct).ConfigureAwait(false);
 
-            // Unload removed/disabled/faulted plugins first.
+            // Unload removed/disabled/quarantined plugins first.
             foreach (var loadedId in _loaded.Keys.ToArray())
             {
                 if (!desired.ContainsKey(loadedId))
@@ -125,7 +128,7 @@ internal sealed class PluginHostClient : IAsyncDisposable
             foreach (var plugin in desired.Values)
             {
                 if (!IsRunning) break;
-                if (_loaded.ContainsKey(plugin.Id)) continue;
+                if (_loaded.ContainsKey(plugin.Id) || plugin.EffectiveHealth != PluginHealthState.Ready) continue;
                 await LoadSinglePluginUnsafeAsync(plugin, ct).ConfigureAwait(false);
             }
         }
@@ -308,6 +311,9 @@ internal sealed class PluginHostClient : IAsyncDisposable
             CreateNoWindow = true,
             WindowStyle = ProcessWindowStyle.Hidden
         };
+        if (OperatingSystem.IsLinux() && string.Equals(Path.GetFileName(_hostExecutablePath), "dotnet", StringComparison.Ordinal))
+            startInfo.ArgumentList.Add(Assembly.GetEntryAssembly()?.Location
+                ?? throw new InvalidOperationException("The LaunchLess managed entry point is unavailable."));
         startInfo.ArgumentList.Add("--plugin-host");
         startInfo.ArgumentList.Add("--pipe");
         startInfo.ArgumentList.Add(pipeName);
@@ -325,7 +331,7 @@ internal sealed class PluginHostClient : IAsyncDisposable
             await server.DisposeAsync().ConfigureAwait(false);
             throw;
         }
-        var jobHandle = AttachKillOnCloseJob(process);
+        var jobHandle = OperatingSystem.IsWindows() ? AttachKillOnCloseJob(process) : IntPtr.Zero;
 
         using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         connectTimeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -531,7 +537,7 @@ internal sealed class PluginHostClient : IAsyncDisposable
             {
                 if (!perms.AllowsLibraryRead) throw new UnauthorizedAccessException("Permiso de lectura de biblioteca denegado.");
                 var games = await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, ct).ConfigureAwait(false);
-                var mapped = games.Select(PluginRuntimeCoordinator.ToPluginGameInfo).ToArray();
+                var mapped = games.Select(ToPluginGameInfo).ToArray();
                 return PluginRpcFraming.ToElement(mapped);
             }
             case "host.notify":
@@ -560,6 +566,12 @@ internal sealed class PluginHostClient : IAsyncDisposable
                 throw new NotSupportedException($"Callback de host no soportado: '{request.Method}'.");
         }
     }
+
+    internal static PluginGameInfo ToPluginGameInfo(Game game) => new(
+        game.Id, game.Title, game.Platform, game.ExecutablePath, game.WorkingDirectory, game.Tags, game.IsFavorite,
+        game.IsInstalled, game.PlaytimeSeconds, game.LastPlayedAtUtc,
+        game.SourceCopies.Select(copy => new PluginGameCopyInfo(copy.Id, copy.Store, copy.ExternalId, copy.LaunchTarget,
+            copy.WorkingDirectory, copy.IsInstalled, copy.PlaytimeSeconds)).ToArray());
 
     private bool AllowNotificationRate(string pluginId)
     {

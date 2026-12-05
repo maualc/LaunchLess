@@ -1,10 +1,10 @@
-using System.Windows.Media;
+using System.Globalization;
 
 namespace LaunchLess.Desktop.Services;
 
 /// <summary>
 /// A named colour theme: the nine surface and text colours the interface paints with (in the order used by
-/// <see cref="AppearancePaletteService"/>: canvas, sidebar, surface, raised, line, text, muted, hover, selected) and its accent.
+/// the appearance palette: canvas, sidebar, surface, raised, line, text, muted, hover, selected) and its accent.
 /// Choosing a theme stores <c>theme:&lt;id&gt;</c> as the surface and accent palette, so it reuses the existing preferences.
 /// <paramref name="Backdrop"/> is the Omarchy wallpaper style the theme proposes (<c>wallpaper-&lt;id&gt;</c>).
 /// </summary>
@@ -71,8 +71,8 @@ internal static class AppearanceThemeCatalog
 
     private static double Luminance(string value)
     {
-        var color = (Color)ColorConverter.ConvertFromString(value);
-        return .2126 * Linear(color.R / 255d) + .7152 * Linear(color.G / 255d) + .0722 * Linear(color.B / 255d);
+        var rgb = int.Parse(value.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return .2126 * Linear((rgb >> 16 & 255) / 255d) + .7152 * Linear((rgb >> 8 & 255) / 255d) + .0722 * Linear((rgb & 255) / 255d);
     }
 
     private static double Linear(double value) => value <= .04045 ? value / 12.92 : Math.Pow((value + .055) / 1.055, 2.4);

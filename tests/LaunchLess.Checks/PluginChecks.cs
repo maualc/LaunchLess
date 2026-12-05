@@ -207,7 +207,7 @@ internal static partial class Program
         await storeB.InitializeAsync();
         Check(DatabaseMigrations.CurrentVersion >= 38, "Esquema SQLite migrado con soporte de plugins (>= 38)");
 
-        var managerA = new PluginManagerService(storeA, pluginsRoot, profileARoot);
+        var managerA = new PluginManagerService(storeA, pluginsRoot, profileARoot, new DpapiPluginSecretProtector());
         await managerA.InitializeAsync();
         var installed = await managerA.InstallFolderAsync(sourceFolder);
         Check(!installed.IsEnabled, "Plugin recién instalado comienza desactivado");
@@ -237,7 +237,7 @@ internal static partial class Program
         Check(actions.Count == 1 && actions[0].TargetUri.AbsoluteUri == "https://example.com/wiki/Hades%20II?s=Steam",
             "Acción declarativa de juego expande placeholders de forma segura");
 
-        var managerB = new PluginManagerService(storeB, pluginsRoot, profileBRoot);
+        var managerB = new PluginManagerService(storeB, pluginsRoot, profileBRoot, new DpapiPluginSecretProtector());
         await managerB.InitializeAsync();
         Check(managerB.FindPlugin(installed.Id) is { IsEnabled: false }, "Perfil B ve el plugin compartido pero desactivado por defecto");
 
@@ -264,7 +264,7 @@ internal static partial class Program
 
     private static async Task CheckPluginSecretsSafeModeAndQuarantineAsync(string tempRoot)
     {
-        var secrets = new PluginSecretStore(Path.Combine(tempRoot, "secrets"));
+        var secrets = new PluginSecretStore(Path.Combine(tempRoot, "secrets"), new DpapiPluginSecretProtector());
         await secrets.SetSecretAsync("com.example.sec", "apiKey", "super-secret-value-123");
         Check(await secrets.GetSecretAsync("com.example.sec", "apiKey") == "super-secret-value-123", "Secreto de plugin cifrado y leído con DPAPI");
         await secrets.RemoveAllForPluginAsync("com.example.sec");
@@ -295,7 +295,7 @@ internal static partial class Program
               "description": "Plugin para probar cuarentena."
             }
             """);
-        var manager = new PluginManagerService(store, pluginsRoot, profileRoot);
+        var manager = new PluginManagerService(store, pluginsRoot, profileRoot, new DpapiPluginSecretProtector());
         await manager.InitializeAsync();
         await manager.ApproveAndEnableAsync("com.example.flaky");
         await manager.RecordRuntimeFailureAsync("com.example.flaky", "Timeout 1");

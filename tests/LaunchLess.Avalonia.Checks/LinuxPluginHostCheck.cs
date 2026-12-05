@@ -1,11 +1,16 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.IO.Pipes;
+using System.Runtime.Versioning;
 using System.Text.Json;
+using LaunchLess.Desktop.Services.Plugins;
 using LaunchLess.Desktop.Services.Plugins.Host;
+using LaunchLess.Platform.Linux;
 using LaunchLess.PluginSdk;
 
 internal static class LinuxPluginHostCheck
 {
+    [SupportedOSPlatform("linux")]
     public static async Task<int> RunAsync(string application, string pluginAssembly)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -41,6 +46,7 @@ internal static class LinuxPluginHostCheck
             await process.WaitForExitAsync(ct);
             if (process.ExitCode != 0) throw new InvalidOperationException("The Linux plugin host did not shut down cleanly.");
             Console.WriteLine("PASS: Linux plugin process, named-pipe RPC, plugin load, callbacks and shutdown.");
+            await CheckManagedPluginAsync(Path.GetFullPath(application), assembly, directory.FullName, ct);
             return 0;
         }
         finally
@@ -77,5 +83,53 @@ internal static class LinuxPluginHostCheck
             }
             throw new EndOfStreamException("The Linux plugin host disconnected.");
         }
+    }
+
+    [SupportedOSPlatform("linux")]
+    private static async Task CheckManagedPluginAsync(string application, string assembly, string root, CancellationToken ct)
+    {
+        Environment.SetEnvironmentVariable("XDG_DATA_HOME", Path.Combine(root, "data"));
+        Environment.SetEnvironmentVariable("XDG_STATE_HOME", Path.Combine(root, "state"));
+        Environment.SetEnvironmentVariable("XDG_RUNTIME_DIR", Path.Combine(root, "runtime"));
+        Environment.SetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS", null);
+        var paths = XdgPlatformPaths.Resolve();
+        using var session = await LinuxLibrarySession.OpenAsync(paths, ct);
+        var protector = new LinuxSecretProtector(paths);
+        var manager = new PluginManagerService(session.Store, session.PluginsRoot, session.ProfileDataRoot, protector);
+        await manager.InitializeAsync(ct: ct);
+        await using var host = new PluginHostClient(manager, session.Store, session.ProfileDataRoot, "0.17.0",
+            hostExecutablePath: application);
+        var bundle = Path.Combine(root, "plugin-fixture.zip");
+        using (var zip = ZipFile.Open(bundle, ZipArchiveMode.Create))
+        {
+            zip.CreateEntryFromFile(assembly, Path.GetFileName(assembly));
+            await using var manifest = zip.CreateEntry("plugin.json").Open();
+            await JsonSerializer.SerializeAsync(manifest, new
+            {
+                schemaVersion = 1, id = "sample.linux", name = "Fixture", author = "LaunchLess",
+                description = "Linux plugin fixture", kind = "dotNet", apiVersion = PluginSdkConstants.ApiVersion,
+                version = "1.0.0", entryAssembly = Path.GetFileName(assembly),
+                entryType = "LaunchLess.SamplePlugin.SamplePluginEntry",
+                permissions = new { library = "read", secrets = true, notifications = true }
+            }, cancellationToken: ct);
+        }
+        var plugin = await manager.InstallPackageAsync(bundle, ct);
+        await host.SyncEnabledCodePluginsAsync(ct);
+        if (plugin.IsEnabled || host.IsRunning) throw new InvalidOperationException("The installed plugin ran before approval.");
+
+        await manager.ApproveAndEnableAsync(plugin.Id, ct);
+        await host.SyncEnabledCodePluginsAsync(ct);
+        if (!await host.PingAsync(ct) || !host.LoadedPlugins.Any(item => item.PluginId == plugin.Id)
+            || await manager.Secrets.GetSecretAsync(plugin.Id, "handshakeToken", ct) != "ok-from-worker")
+            throw new InvalidOperationException("The approved Linux plugin did not start or use its encrypted secret store.");
+
+        await manager.DisableAsync(plugin.Id, ct);
+        await host.SyncEnabledCodePluginsAsync(ct);
+        if (host.IsRunning) throw new InvalidOperationException("The last disabled plugin left a worker running.");
+        await manager.UninstallAsync(plugin.Id, ct);
+        if (manager.Plugins.Count != 0 || await manager.Secrets.GetSecretAsync(plugin.Id, "handshakeToken", ct) is not null)
+            throw new InvalidOperationException("Removing a Linux plugin left its catalog entry or secrets.");
+        manager.MarkStartupCompleted();
+        Console.WriteLine("PASS: Linux plugin install, permission approval, encrypted settings, disable and removal.");
     }
 }
