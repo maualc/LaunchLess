@@ -8,6 +8,7 @@ internal sealed class LibMpvPlayer : IDisposable
     private const int NoEvent = 0;
     private const int EndFileEvent = 7;
     private const int FileError = 4;
+    private const int OptionNotFound = -5;
     private const int DoubleFormat = 5;
     private const int ApiType = 1;
     private const int OpenGlInit = 2;
@@ -28,7 +29,7 @@ internal sealed class LibMpvPlayer : IDisposable
         {
             SetOption("config", "no");
             SetOption("load-scripts", "no");
-            SetOption("ytdl", "no");
+            SetOption("ytdl", "no", optional: true);
             SetOption("autoload-files", "no");
             SetOption("hwdec", "auto-safe");
             SetOption("vo", "libmpv");
@@ -77,9 +78,10 @@ internal sealed class LibMpvPlayer : IDisposable
         }
     }
 
-    private void SetOption(string option, string value)
+    private void SetOption(string option, string value, bool optional = false)
     {
         var result = mpv_set_option_string(_handle, option, value);
+        if (optional && result == OptionNotFound) return;
         if (result < 0) throw new InvalidOperationException($"libmpv option {option}: {ReadError(result)}");
     }
 

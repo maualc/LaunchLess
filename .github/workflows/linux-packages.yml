@@ -19,7 +19,7 @@ jobs:
       - name: Install packaging and display tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y appstream curl dbus-x11 desktop-file-utils file flatpak flatpak-builder git librsvg2-bin weston xvfb xauth
+          sudo apt-get install -y appstream curl dbus-x11 desktop-file-utils ffmpeg file flatpak flatpak-builder git librsvg2-bin weston xvfb xauth
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --noninteractive --user -y flathub org.freedesktop.Sdk//25.08 org.freedesktop.Platform//25.08
       - name: Build and verify Linux package checksums
@@ -84,6 +84,16 @@ jobs:
             "artifacts/installer/LaunchLess-$version-x86_64.AppImage" --console --wayland || result=$?
           test "$result" -eq 124
           test -f "$XDG_DATA_HOME/launchless/profiles.db"
+      - name: Play a video inside the Flatpak sandbox
+        run: |
+          video_check="$RUNNER_TEMP/launchless-video-check"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/launchless-video-runtime"
+          install -d -m700 "$XDG_RUNTIME_DIR"
+          dotnet publish tests/LaunchLess.Avalonia.Checks -c Release -r linux-x64 --self-contained true -o "$video_check"
+          ffmpeg -v error -f lavfi -i 'testsrc2=size=480x270:rate=30' -c:v libx264 -pix_fmt yuv420p -t 3 "$video_check/fixture.mp4"
+          xvfb-run -a timeout -k 2 25s dbus-run-session -- flatpak run --user \
+            --env=LIBGL_ALWAYS_SOFTWARE=1 --filesystem="$video_check:ro" --command="$video_check/LaunchLess.Avalonia.Checks" \
+            io.github.maualc.LaunchLess --video-preview "$video_check/fixture.mp4"
       - uses: actions/upload-artifact@v4
         with:
           name: launchless-linux-x64
