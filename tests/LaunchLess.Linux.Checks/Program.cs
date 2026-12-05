@@ -83,7 +83,8 @@ static async Task RunAsync()
         await CheckPortableAsync(root.FullName, paths);
         await CheckActivationAsync(root.FullName, package);
         await CheckDiscordPresenceAsync(root.FullName);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, captures, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume, Discord IPC and instance activation checks.");
+        await CheckExternalImportAndDiagnosticsAsync(root.FullName, paths);
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, captures, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume, Discord IPC, Heroic/Lutris import and diagnostics checks.");
     }
     finally
     {
@@ -889,6 +890,104 @@ static async Task CheckDiscordPresenceAsync(string root)
     Check(await cleared.Task.WaitAsync(ct), "Linux Discord presence clears activity when the game exits.");
     await presence.DisposeAsync();
     await serverTask.WaitAsync(ct);
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckExternalImportAndDiagnosticsAsync(string root, XdgPlatformPaths paths)
+{
+    var fakeHome = Directory.CreateDirectory(Path.Combine(root, "ext-home")).FullName;
+    var gamesDir = Directory.CreateDirectory(Path.Combine(root, "ext-games")).FullName;
+
+    // 1. Native Heroic Epic fixture with Wine prefix
+    var epicDir = Directory.CreateDirectory(Path.Combine(gamesDir, "HeroicEpic")).FullName;
+    var epicExe = Path.Combine(epicDir, "Binaries", "Game.exe");
+    Directory.CreateDirectory(Path.GetDirectoryName(epicExe)!);
+    await File.WriteAllTextAsync(epicExe, "MZ");
+    var epicPrefix = Directory.CreateDirectory(Path.Combine(gamesDir, "Prefixes", "EpicApp")).FullName;
+    var heroicNative = Directory.CreateDirectory(Path.Combine(fakeHome, ".config", "heroic")).FullName;
+    Directory.CreateDirectory(Path.Combine(heroicNative, "legendaryConfig", "legendary"));
+    Directory.CreateDirectory(Path.Combine(heroicNative, "GamesConfig"));
+    await File.WriteAllTextAsync(Path.Combine(heroicNative, "legendaryConfig", "legendary", "installed.json"),
+        JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["EpicApp"] = new { app_name = "EpicApp", title = "Heroic Epic Fixture", install_path = epicDir, executable = "Binaries/Game.exe", is_dlc = false }
+        }));
+    await File.WriteAllTextAsync(Path.Combine(heroicNative, "GamesConfig", "EpicApp.json"),
+        JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["EpicApp"] = new { winePrefix = epicPrefix }
+        }));
+
+    // 2. Flatpak Heroic GOG native Linux fixture
+    var gogDir = Directory.CreateDirectory(Path.Combine(gamesDir, "HeroicGog")).FullName;
+    var gogStart = Path.Combine(gogDir, "start.sh");
+    await WriteExecutableAsync(gogStart, "#!/bin/sh\nexit 0\n");
+    var heroicFlatpak = Directory.CreateDirectory(Path.Combine(fakeHome, ".var", "app", "com.heroicgameslauncher.hgl", "config", "heroic", "gog_store")).FullName;
+    await File.WriteAllTextAsync(Path.Combine(heroicFlatpak, "library.json"),
+        JsonSerializer.Serialize(new { games = new[] { new { app_name = "98765", title = "Heroic GOG Native" } } }));
+    await File.WriteAllTextAsync(Path.Combine(heroicFlatpak, "installed.json"),
+        JsonSerializer.Serialize(new { installed = new[] { new { appName = "98765", install_path = gogDir, platform = "linux", is_dlc = false } } }));
+
+    // 3. Lutris SQLite fixture
+    var lutrisDir = Directory.CreateDirectory(Path.Combine(gamesDir, "LutrisGame")).FullName;
+    var lutrisExe = Path.Combine(lutrisDir, "run.sh");
+    await WriteExecutableAsync(lutrisExe, "#!/bin/sh\nexit 0\n");
+    var lutrisData = Directory.CreateDirectory(Path.Combine(fakeHome, ".local", "share", "lutris")).FullName;
+    var lutrisDb = Path.Combine(lutrisData, "pga.db");
+    await using (var conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = lutrisDb }.ToString()))
+    {
+        await conn.OpenAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            CREATE TABLE games (id INTEGER PRIMARY KEY, name TEXT, slug TEXT, runner TEXT, directory TEXT, executable TEXT, installed INTEGER);
+            INSERT INTO games (name, slug, runner, directory, executable, installed) VALUES ('Lutris Fixture', 'lutris-fixture', 'linux', $dir, 'run.sh', 1);
+            INSERT INTO games (name, slug, runner, directory, executable, installed) VALUES ('Uninstalled Skip', 'skip', 'linux', $dir, 'run.sh', 0);
+            """;
+        cmd.Parameters.AddWithValue("$dir", lutrisDir);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    var discovered = LinuxExternalLauncherDiscovery.Discover(fakeHome, _ => null);
+    Check(discovered.Count == 3, $"External discovery expected 3 games, found {discovered.Count}.");
+    var discoveredEpic = discovered.Single(g => g.Title == "Heroic Epic Fixture");
+    Check(discoveredEpic.WinePrefixPath == epicPrefix && discoveredEpic.IsWindowsExecutable, "Heroic Epic discovery preserves Wine prefix.");
+    Check(discovered.Any(g => g.Title == "Heroic GOG Native" && !g.IsWindowsExecutable), "Flatpak Heroic GOG native Linux build is discovered.");
+    Check(discovered.Any(g => g.Title == "Lutris Fixture" && g.Launcher == "Lutris"), "Installed Lutris game is discovered while uninstalled entries are skipped.");
+
+    var importStore = new LibraryStore(Path.Combine(root, "external-import.db"));
+    await importStore.InitializeAsync();
+    var firstImport = await LinuxExternalLauncherDiscovery.ImportAsync(importStore, discovered);
+    Check(firstImport.Imported == 3 && firstImport.Skipped == 0, "First external import adds all 3 discovered games.");
+    var importedGames = await importStore.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
+    var savedEpic = importedGames.Single(g => g.Title == "Heroic Epic Fixture");
+    var savedRuntime = await importStore.GetLinuxRuntimeAsync(savedEpic.SourceCopies.Single().StableId!);
+    Check(savedRuntime is { Kind: LinuxRuntimeKind.Proton, WinePrefixPath: var p } && p == epicPrefix,
+        "Imported Heroic game persists its Proton Wine prefix.");
+    var secondImport = await LinuxExternalLauncherDiscovery.ImportAsync(importStore, discovered);
+    Check(secondImport.Imported == 0 && secondImport.Skipped == 3, "Second external import is idempotent with zero duplicates.");
+
+    var osRelease = Path.Combine(root, "os-release");
+    await File.WriteAllTextAsync(osRelease, "NAME=\"CachyOS\"\nPRETTY_NAME=\"CachyOS Linux\"\n");
+    var fakeBin = Directory.CreateDirectory(Path.Combine(root, "diag-bin")).FullName;
+    await WriteExecutableAsync(Path.Combine(fakeBin, "umu-run"), "#!/bin/sh\n");
+    await WriteExecutableAsync(Path.Combine(fakeBin, "mangohud"), "#!/bin/sh\n");
+    AppDiagnosticsLog.Warning("DiagCheck", "Authorization: Bearer super-secret-token-value");
+    var report = LinuxDiagnosticsExporter.BuildReport("0.17.0", paths, libraryGameCount: 3,
+        getEnvironment: key => key switch
+        {
+            "PATH" => fakeBin,
+            "WAYLAND_DISPLAY" => "wayland-0",
+            "GAMESCOPE_WAYLAND_DISPLAY" => "gamescope-0",
+            _ => null
+        },
+        osReleasePath: osRelease,
+        devDirectory: Path.Combine(root, "empty-dev"));
+    Check(report.Contains("Distribution: CachyOS Linux", StringComparison.Ordinal)
+        && report.Contains("DisplaySession: Gamescope + Wayland", StringComparison.Ordinal)
+        && report.Contains("umu-run", StringComparison.Ordinal)
+        && report.Contains("mangohud", StringComparison.Ordinal)
+        && !report.Contains("super-secret-token-value", StringComparison.Ordinal),
+        "Linux diagnostics export includes distro, session, tools and redacts secrets.");
 }
 
 static void Check(bool condition, string description)

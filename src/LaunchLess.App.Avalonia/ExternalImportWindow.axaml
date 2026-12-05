@@ -1,0 +1,28 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:linux="using:LaunchLess.Platform.Linux"
+        x:Class="LaunchLess.App.Avalonia.ExternalImportWindow"
+        Title="Import &amp; Diagnostics" Width="760" Height="560" MinWidth="540" MinHeight="420"
+        Background="#14161A" Foreground="#F2F4F7" WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
+    <TextBlock Text="Import from Heroic &amp; Lutris" FontSize="26" FontWeight="SemiBold" />
+    <TextBlock x:Name="SummaryText" Foreground="#B4BED0" TextWrapping="Wrap" />
+    <ListBox Grid.Row="2" x:Name="GamesList" Background="#1E2127" SelectionChanged="SelectionChanged">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="linux:LinuxDiscoveredExternalGame">
+          <StackPanel Margin="6" Spacing="3">
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Subtitle}" Foreground="#B4BED0" FontSize="13" />
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock Grid.Row="3" x:Name="StatusText" Foreground="#B4BED0" TextWrapping="Wrap" />
+    <WrapPanel Grid.Row="4" ItemSpacing="8" LineSpacing="8">
+      <Button x:Name="ImportAllButton" Content="Import all" Classes="accent" Click="ImportAllClicked" />
+      <Button x:Name="ImportSelectedButton" Content="Import selected" Click="ImportSelectedClicked" />
+      <Button x:Name="ExportDiagnosticsButton" Content="Export diagnostics" Click="ExportDiagnosticsClicked" />
+      <Button x:Name="CloseButton" Content="Close" IsCancel="True" Click="CloseClicked" />
+    </WrapPanel>
+  </Grid>
+</Window>

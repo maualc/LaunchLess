@@ -23,6 +23,7 @@ public sealed partial class LibraryWindow
             ButtonCommand("NewsButton", "Gaming news", "Read the latest gaming headlines", "discovery, RSS, feeds"),
             ButtonCommand("OffersButton", "Offers and wishlist", "Browse store deals and track games", "discounts, free, stores"),
             ButtonCommand("PluginsButton", "Plugins", "Manage plugin packages and permissions", "extensions, .NET, safe mode"),
+            ButtonCommand("ExternalImportButton", "Import Heroic / Lutris & Diagnostics", "Import installed games from Heroic or Lutris, or export sanitized diagnostics", "heroic, lutris, import, diagnostics, logs"),
             ButtonCommand("CapturesButton", "Personal captures", "Browse screenshots and play recorded clips", "screenshots, media, video"),
             ButtonCommand("EpicButton", "Epic Games", "Connect or sync an Epic account", "connections, library, accounts"),
             ButtonCommand("GogButton", "GOG", "Connect or sync a GOG account", "connections, library, accounts"),

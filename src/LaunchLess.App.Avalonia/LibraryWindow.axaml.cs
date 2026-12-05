@@ -296,7 +296,7 @@ public sealed partial class LibraryWindow : Window
             || _storeDialog?.IsActive == true || _cloudSaveDialog?.IsActive == true || _filterDialog?.IsActive == true || _gameEditor?.IsActive == true
             || _insightsDialog?.IsActive == true || _capturesDialog?.IsInteractionActive == true
             || _offersDialog?.IsActive == true || _pluginsDialog?.IsInteractionActive == true
-            || _surpriseDialog?.IsActive == true;
+            || _surpriseDialog?.IsActive == true || _externalImportDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -306,6 +306,7 @@ public sealed partial class LibraryWindow : Window
 
     internal void HandleGamepad(GamepadNavigationAction action)
     {
+        if (_externalImportDialog is { } externalImport) { externalImport.HandleGamepad(action); return; }
         if (_surpriseDialog is { } surprise) { surprise.HandleGamepad(action); return; }
         if (_pluginsDialog is { } plugins) { plugins.HandleGamepad(action); return; }
         if (_offersDialog is { } offers) { offers.HandleGamepad(action); return; }
@@ -451,6 +452,7 @@ public sealed partial class LibraryWindow : Window
         Control<Button>("NewsButton").IsEnabled = !_busy && _session is not null;
         Control<Button>("OffersButton").IsEnabled = !_busy && _session is not null;
         Control<Button>("SurpriseButton").IsEnabled = !_busy && _session is not null && _entries.Length > 0;
+        Control<Button>("ExternalImportButton").IsEnabled = !_busy && _session is not null && _gameSession is null;
         Control<Button>("PluginsButton").IsEnabled = !_busy && _pluginManager is not null && _gameSession is null;
         Control<Button>("CapturesButton").IsEnabled = !_busy && _session is not null;
         var gameCaptures = Control<Button>("GameCapturesButton");
