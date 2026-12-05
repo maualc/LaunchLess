@@ -484,6 +484,85 @@
                      TextChanged="OverlayNotesInput_TextChanged" LostFocus="OverlayNotesInput_LostFocus" />
           </DockPanel>
         </HeaderedContentControl>
+        <HeaderedContentControl x:Name="EmulationPanel" Style="{StaticResource OverlayPanel}"
+                                Header="Emulación · Pause Screen" Visibility="Collapsed">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="10,8,10,10">
+            <StackPanel>
+              <TextBlock x:Name="EmulationSystemBadgeText" FontSize="12" FontWeight="SemiBold"
+                         Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+              <Border x:Name="OverlayRetroArchControlsGroup" Background="{DynamicResource RaisedBrush}"
+                      BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
+                <StackPanel>
+                  <TextBlock Text="Acciones rápidas RetroArch (UDP localhost)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
+                  <WrapPanel>
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Pausar / Reanudar" Tag="PauseToggle" Click="OverlayRetroArchCommand_Click" />
+                    <Button x:Name="OverlayRaSaveStateBtn" Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Guardar estado" Tag="SaveState" Click="OverlayRetroArchCommand_Click" />
+                    <Button x:Name="OverlayRaLoadStateBtn" Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Cargar estado" Tag="LoadState" Click="OverlayRetroArchCommand_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Slot −" Tag="StateSlotMinus" Click="OverlayRetroArchCommand_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Slot +" Tag="StateSlotPlus" Click="OverlayRetroArchCommand_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Expulsar disco" Tag="DiskEjectToggle" Click="OverlayRetroArchCommand_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Siguiente disco" Tag="DiskNext" Click="OverlayRetroArchCommand_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Captura" Tag="Screenshot" Click="OverlayRetroArchCommand_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,0,6" Content="Reiniciar" Tag="Reset" Click="OverlayRetroArchCommand_Click" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
+              <Border x:Name="OverlayShadersGroup" Background="{DynamicResource RaisedBrush}"
+                      BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10" Visibility="Collapsed">
+                <StackPanel>
+                  <TextBlock Text="Shaders CRT instalados en RetroArch" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Padding="10,5" Margin="8,0,0,0"
+                            Content="Aplicar" Click="OverlayApplyShader_Click" />
+                    <ComboBox x:Name="OverlayShaderCombo" DisplayMemberPath="DisplayName" Height="30" />
+                  </DockPanel>
+                </StackPanel>
+              </Border>
+
+              <Border x:Name="OverlayManualGroup" Background="{DynamicResource RaisedBrush}"
+                      BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10" Visibility="Collapsed">
+                <StackPanel>
+                  <DockPanel Margin="0,0,0,6">
+                    <TextBlock Text="Manual PDF local" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                      <Button x:Name="OverlayManualPrevBtn" Style="{StaticResource SecondaryButton}" Padding="8,3" Content="←" Click="OverlayManualPrev_Click" />
+                      <TextBlock x:Name="OverlayManualPageText" FontSize="11" VerticalAlignment="Center" Margin="8,0" Foreground="{DynamicResource MutedBrush}" />
+                      <Button x:Name="OverlayManualNextBtn" Style="{StaticResource SecondaryButton}" Padding="8,3" Content="→" Click="OverlayManualNext_Click" />
+                    </StackPanel>
+                  </DockPanel>
+                  <Image x:Name="OverlayManualPreviewImage" MaxHeight="260" Stretch="Uniform" />
+                </StackPanel>
+              </Border>
+
+              <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="1" CornerRadius="6" Padding="10">
+                <StackPanel>
+                  <TextBlock Text="Mapa de controles clásico → mando activo" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
+                  <ItemsControl x:Name="OverlayControllerMapList">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Grid Margin="0,2">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="0.9*" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Text="{Binding Classic}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="1" Text="{Binding Target}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="2" Text="{Binding Keyboard}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <TextBlock x:Name="OverlayEmulationStatusText" Style="{StaticResource OverlayMutedText}" FontSize="11.5" Margin="0,8,0,0" />
+            </StackPanel>
+          </ScrollViewer>
+        </HeaderedContentControl>
       </Canvas>
 
       <StackPanel x:Name="CategoryDock" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center">
@@ -495,6 +574,7 @@
         <ToggleButton x:Name="BrowserCategory" Style="{StaticResource OverlayCategory}" TabIndex="6" AutomationProperties.Name="{ui:Loc Key=DesktopBrowserTitle}" />
         <ToggleButton x:Name="AudioCategory" Style="{StaticResource OverlayCategory}" TabIndex="7" AutomationProperties.Name="{ui:Loc Key=GameOverlayAudio}" />
         <ToggleButton x:Name="NotesCategory" Style="{StaticResource OverlayCategory}" TabIndex="8" AutomationProperties.Name="{ui:Loc Key=GameOverlayNotes}" />
+        <ToggleButton x:Name="EmulationCategory" Style="{StaticResource OverlayCategory}" TabIndex="9" Visibility="Collapsed" AutomationProperties.Name="Emulación" />
         <Border Width="1" Height="24" Margin="6,0" Background="{DynamicResource LineBrush}" VerticalAlignment="Center" IsHitTestVisible="False" />
         <ToggleButton x:Name="MinimizeCategory" Style="{StaticResource OverlayDockToggle}" TabIndex="9" Click="MinimizeCategory_Click"
                       AutomationProperties.Name="{ui:Loc Key=GameOverlayMinimizeWindows}" />

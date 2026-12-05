@@ -16,10 +16,13 @@ public sealed class GameMetadataService(
 {
     private readonly CancellationToken _shutdownToken = shutdownToken;
     private volatile IReadOnlyList<IGameMetadataProvider> _pluginProviders = [];
+    private volatile IReadOnlyList<IGameMetadataProvider> _extraBuiltInProviders = [];
     public string ProviderName => provider.Name;
-    public IReadOnlyList<IGameMetadataProvider> AvailableProviders => _pluginProviders.Count == 0
-        ? [provider]
-        : [provider, .. _pluginProviders];
+    public IReadOnlyList<IGameMetadataProvider> AvailableProviders =>
+        [provider, .. _extraBuiltInProviders, .. _pluginProviders];
+
+    public void SetExtraBuiltInProviders(IReadOnlyList<IGameMetadataProvider> builtInProviders) =>
+        _extraBuiltInProviders = builtInProviders.ToArray();
 
     public void SetPluginProviders(IReadOnlyList<IGameMetadataProvider> pluginProviders) =>
         _pluginProviders = pluginProviders.ToArray();
@@ -111,8 +114,9 @@ public sealed class GameMetadataService(
         CancellationToken cancellationToken = default)
     {
         var isPlugin = candidate.Provider.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase);
+        var isRegisteredBuiltIn = AvailableProviders.Any(p => string.Equals(p.Name, candidate.Provider, StringComparison.OrdinalIgnoreCase));
         var fieldSource = isPlugin ? MetadataFieldSource.Plugin : MetadataFieldSource.Igdb;
-        if (!isPlugin && !string.Equals(candidate.Provider, provider.Name, StringComparison.Ordinal))
+        if (!isPlugin && !isRegisteredBuiltIn)
             throw new InvalidOperationException("La coincidencia procede de un proveedor no seleccionado.");
         var fields = new Dictionary<GameMetadataField, MetadataFieldEdit>();
         foreach (var field in selectedFields.Distinct())

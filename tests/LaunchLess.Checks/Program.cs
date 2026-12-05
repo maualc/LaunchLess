@@ -102,6 +102,11 @@ internal static partial class Program
             try { RunRomEmulationChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} ROM emulation and RetroAchievements checks."); return 0; }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
+        if (args.Contains("--emulation-plan"))
+        {
+            try { RunEmulationPlanChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} emulation plan E0-E8 checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
         if (args.Contains("--message-boxes")) return RunMessageBoxChecks();
         if (args.Contains("--startup-diagnostics"))
         {
@@ -385,6 +390,7 @@ internal static partial class Program
         await RunGroup("launch companion tools", RunLaunchToolsChecksAsync);
         await RunGroup("cloud & folder saves", RunCloudSaveChecksAsync);
         await RunGroup("emulation guided & incremental", RunEmulationGuidedChecksAsync);
+        await RunGroup("emulation plan E0-E8", RunEmulationPlanChecksAsync);
         await RunGroup("UX, Console, Overlay & Analytics", RunUxConsoleOverlayAnalyticsChecksAsync);
         Console.WriteLine($"Resumen: {totalGroups - failures.Count}/{totalGroups} grupos correctos; {_checks} comprobaciones completadas.");
         if (failures.Count > 0)

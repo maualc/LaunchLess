@@ -126,7 +126,8 @@ internal partial class GameOverlayWindow : Window
         Func<DateTimeOffset, TimeSpan>? sessionElapsed = null, bool isPaused = false,
         Func<GamepadPowerInfo>? readGamepadPower = null,
         Func<bool>? readHudEnabled = null,
-        Action? toggleHud = null)
+        Action? toggleHud = null,
+        GameOverlayEmulationContext? emulationContext = null)
     {
         _launch = launch;
         _layout = layout;
@@ -155,8 +156,8 @@ internal partial class GameOverlayWindow : Window
             QuickResumeOverlayButton.Content = LocalizationService.TranslateKey(isPaused ? "QuickResumeAction" : "QuickResumePauseAction");
         }
 
-        _panels =
-        [
+        var panels = new List<PanelControls>
+        {
             new(OverviewPanel, OverviewCategory, 300, OverviewHeight),
             new(AchievementsPanel, AchievementsCategory, AchievementsWidth, AchievementsHeight),
             new(TimerPanel, TimerCategory, 300, TimerHeight),
@@ -165,10 +166,15 @@ internal partial class GameOverlayWindow : Window
             new(BrowserPanel, BrowserCategory, BrowserWidth, BrowserHeight),
             new(AudioPanel, AudioCategory, AudioWidth, AudioHeight),
             new(NotesPanel, NotesCategory, NotesWidth, NotesHeight)
-        ];
+        };
+        if (emulationContext is not null)
+            panels.Add(new(EmulationPanel, EmulationCategory, EmulationWidth, EmulationHeight));
+        _panels = panels.ToArray();
         OverviewCategory.Content = CreateIcon("Actividad", 20);
         AchievementsCategory.Content = CreateIcon("Logros", 20);
         NotesCategory.Content = CreateIcon("Checklist", 20);
+        EmulationCategory.Content = CreateIcon("Mando", 20);
+        InitializeEmulationOverlayPanel(emulationContext);
         TimerCategory.Content = CreateIcon("Temporizador", 20);
         FriendsCategory.Content = CreateIcon("Amigos", 20);
         SteamChatCategory.Content = CreateIcon("SteamChat", 20);

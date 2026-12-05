@@ -6,6 +6,9 @@
     <Geometry x:Key="CartridgeIcon">M5,3 H19 L22,6 V21 H2 V6 Z M6,6 H18 V15 H6 Z M6,18 H18</Geometry>
     <Geometry x:Key="HandheldIcon">M6,2 H18 A2,2 0 0 1 20,4 V19 L17,22 H6 A2,2 0 0 1 4,20 V4 A2,2 0 0 1 6,2 Z M7,5 H17 V12 H7 Z M9,15 V19 M7,17 H11 M15,17 H16 M17,15 H18</Geometry>
     <Geometry x:Key="DiscIcon">M12,2 A10,10 0 1 1 12,22 A10,10 0 1 1 12,2 Z M12,9 A3,3 0 1 1 12,15 A3,3 0 1 1 12,9 Z M5,12 A7,7 0 0 1 12,5 M19,12 A7,7 0 0 1 12,19</Geometry>
+    <Geometry x:Key="ArcadeIcon">M4,20 H20 V14 H4 Z M8,14 V9 M8,6 A2.5,2.5 0 1 1 8,11 A2.5,2.5 0 1 1 8,6 Z M14,17 H15 M17,16 H18</Geometry>
+    <Geometry x:Key="ComputerIcon">M3,4 H21 V15 H3 Z M8,19 H16 M12,15 V19 M6,7 H18 V12 H6 Z</Geometry>
+    <Geometry x:Key="FantasyIcon">M12,2 L21,7 V17 L12,22 L3,17 V7 Z M12,7 L17,10 V14 L12,17 L7,14 V10 Z</Geometry>
     <Geometry x:Key="FolderIcon">M2,6 H9 L11,8 H22 V20 H2 Z</Geometry>
     <loc:PluginEmulatorCardArtworkConverter x:Key="PluginEmulatorCardArtwork" />
     <DataTemplate x:Key="PluginEmulatorBackdrop">
@@ -162,6 +165,8 @@
               <Button x:Name="AddRomFileButton" Content="{loc:Loc Key=DesktopEmulationAddRomButton}" Click="AddRomFile_Click"
                       Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" />
               <Button x:Name="QuickAddEmulatorButton" Content="{loc:Loc Key=DesktopEmulationQuickAddEmulatorButton}" Click="QuickAddEmulator_Click"
+                      Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" />
+              <Button x:Name="EmulationToolsButton" Content="BIOS, Config y Herramientas" Click="OpenEmulationTools_Click"
                       Style="{StaticResource SecondaryButton}" Margin="0,0,0,6" />
             </WrapPanel>
           </StackPanel>

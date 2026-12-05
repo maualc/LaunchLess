@@ -7,7 +7,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 47;
+    public const int CurrentVersion = 48;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(FileSystemPaths.Comparer);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1471,6 +1471,85 @@ public static class DatabaseMigrations
                     PRAGMA user_version=47;
                     """;
                 await captures.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 48)
+            {
+                await using var emulationV48 = Command(connection, transaction);
+                emulationV48.CommandText = """
+                    CREATE TABLE IF NOT EXISTS RomDiscEntries (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        GameCopyId INTEGER NOT NULL REFERENCES GameCopies(Id) ON DELETE CASCADE,
+                        DiscNumber INTEGER NOT NULL DEFAULT 1,
+                        DiscPath TEXT NOT NULL,
+                        DiscPathNormalized TEXT NOT NULL,
+                        Label TEXT NOT NULL DEFAULT '',
+                        M3uPath TEXT NOT NULL DEFAULT '',
+                        UNIQUE(GameCopyId, DiscPathNormalized)
+                    );
+
+                    CREATE TABLE IF NOT EXISTS RomFolderExclusions (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ScanFolderId INTEGER NOT NULL REFERENCES RomScanFolders(Id) ON DELETE CASCADE,
+                        Pattern TEXT NOT NULL,
+                        IsRegex INTEGER NOT NULL DEFAULT 0 CHECK(IsRegex IN (0,1)),
+                        IsEnabled INTEGER NOT NULL DEFAULT 1 CHECK(IsEnabled IN (0,1)),
+                        UNIQUE(ScanFolderId, Pattern COLLATE NOCASE)
+                    );
+
+                    CREATE TABLE IF NOT EXISTS RomGameExtras (
+                        GameCopyId INTEGER PRIMARY KEY REFERENCES GameCopies(Id) ON DELETE CASCADE,
+                        OverrideEmulatorProfileId INTEGER REFERENCES EmulatorProfiles(Id) ON DELETE SET NULL,
+                        OverrideArguments TEXT NOT NULL DEFAULT '',
+                        ManualPdfPath TEXT NOT NULL DEFAULT '',
+                        VideoSnapPath TEXT NOT NULL DEFAULT '',
+                        BezelPath TEXT NOT NULL DEFAULT '',
+                        ShaderPresetPath TEXT NOT NULL DEFAULT '',
+                        PreferredDiscNumber INTEGER,
+                        UpdatedAtUtc TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS BiosVerificationCache (
+                        SystemKey TEXT NOT NULL,
+                        FileName TEXT NOT NULL,
+                        ExpectedMd5 TEXT NOT NULL,
+                        FoundPath TEXT NOT NULL DEFAULT '',
+                        ActualMd5 TEXT NOT NULL DEFAULT '',
+                        Status TEXT NOT NULL DEFAULT 'Missing',
+                        CheckedAtUtc TEXT NOT NULL,
+                        PRIMARY KEY (SystemKey, FileName COLLATE NOCASE)
+                    );
+
+                    CREATE TABLE IF NOT EXISTS UserDatSources (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        SystemKey TEXT NOT NULL,
+                        FilePath TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                        Format TEXT NOT NULL DEFAULT 'LogiqxXml',
+                        EntryCount INTEGER NOT NULL DEFAULT 0,
+                        ImportedAtUtc TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS UserDatEntries (
+                        DatSourceId INTEGER NOT NULL REFERENCES UserDatSources(Id) ON DELETE CASCADE,
+                        SystemKey TEXT NOT NULL,
+                        RomName TEXT NOT NULL,
+                        Title TEXT NOT NULL,
+                        Crc32 TEXT NOT NULL DEFAULT '',
+                        Md5 TEXT NOT NULL DEFAULT '',
+                        Sha1 TEXT NOT NULL DEFAULT '',
+                        IsBios INTEGER NOT NULL DEFAULT 0 CHECK(IsBios IN (0,1)),
+                        IsClone INTEGER NOT NULL DEFAULT 0 CHECK(IsClone IN (0,1)),
+                        IsWorking INTEGER NOT NULL DEFAULT 1 CHECK(IsWorking IN (0,1)),
+                        ParentName TEXT NOT NULL DEFAULT ''
+                    );
+
+                    CREATE INDEX IF NOT EXISTS IX_RomDiscEntries_Copy ON RomDiscEntries(GameCopyId, DiscNumber);
+                    CREATE INDEX IF NOT EXISTS IX_RomFolderExclusions_Folder ON RomFolderExclusions(ScanFolderId);
+                    CREATE INDEX IF NOT EXISTS IX_UserDatEntries_Crc ON UserDatEntries(SystemKey, Crc32);
+                    CREATE INDEX IF NOT EXISTS IX_UserDatEntries_Md5 ON UserDatEntries(SystemKey, Md5);
+                    CREATE INDEX IF NOT EXISTS IX_UserDatEntries_RomName ON UserDatEntries(SystemKey, RomName COLLATE NOCASE);
+                    PRAGMA user_version=48;
+                    """;
+                await emulationV48.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

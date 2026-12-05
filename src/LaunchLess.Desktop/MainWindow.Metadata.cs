@@ -1,4 +1,5 @@
 using LaunchLess.Desktop.Services.Metadata;
+using System.Net.Http;
 using System.Windows;
 
 namespace LaunchLess.Desktop;
@@ -17,9 +18,14 @@ public partial class MainWindow
         }
 
         var credentials = new IgdbCredentialStore(_store);
+        var retroCredentials = new RetroScraperCredentialStore(_store, new Services.Plugins.DpapiPluginSecretProtector());
+        using var retroHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(18) };
+        var screenScraper = new ScreenScraperMetadataProvider(retroHttp, retroCredentials);
+        var theGamesDb = new TheGamesDbMetadataProvider(retroHttp, retroCredentials);
         using var provider = new IgdbMetadataProvider(credentials);
         using var images = new MetadataImageStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
         var metadata = new GameMetadataService(_store, provider, images, _libraryOperationGate, credentials, _exitCancellation.Token);
+        metadata.SetExtraBuiltInProviders([screenScraper, theGamesDb]);
         if (_plugins is not null) metadata.SetPluginProviders(_plugins.GetMetadataProviders());
         using var enrichment = new IgdbEnrichmentService(_store, provider, images, credentials, _libraryOperationGate, _viewModel.MediaPolicy);
         var window = new MetadataManagerWindow(_store, metadata, igdbEnrichment: enrichment) { Owner = this };

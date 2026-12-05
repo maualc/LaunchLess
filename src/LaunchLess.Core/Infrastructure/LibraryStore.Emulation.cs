@@ -441,6 +441,7 @@ public sealed partial class LibraryStore
         var markedMissing = 0;
         var skippedRetired = 0;
         var raLinked = 0;
+        var multiDiscGrouped = 0;
 
         await using var connection = await OpenAsync(ct);
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
@@ -520,14 +521,17 @@ public sealed partial class LibraryStore
             ? (Path.GetDirectoryName(emulator.ExecutablePath) ?? "")
             : emulator.WorkingDirectory;
 
-        foreach (var candidate in candidates)
+        var discGroups = LaunchLess.Desktop.Services.Emulation.RomMultiDiscService.GroupMultiDiscCandidates(candidates);
+        foreach (var group in discGroups)
         {
+            var candidate = group.PrimaryCandidate;
             ct.ThrowIfCancellationRequested();
             if (retiredPaths.Contains(candidate.RomPathNormalized) || candidate.IsRetired)
             {
                 skippedRetired++;
                 continue;
             }
+            if (group.AllDiscs.Count > 1) multiDiscGrouped++;
 
             long copyId;
             long gameId;
@@ -563,6 +567,11 @@ public sealed partial class LibraryStore
 
                 if (isCompletelyUnchanged)
                 {
+                    if (group.AllDiscs.Count > 1)
+                    {
+                        var discEntries = LaunchLess.Desktop.Services.Emulation.RomMultiDiscService.ToDiscEntries(copyId, group.AllDiscs);
+                        await SaveRomDiscEntriesWithinTransactionAsync(connection, transaction, copyId, discEntries, ct);
+                    }
                     unchanged++;
                     continue;
                 }
@@ -657,6 +666,12 @@ public sealed partial class LibraryStore
                 effectiveRaTitle,
                 ParseDate(now)), preserveUserMatch, ct);
 
+            if (group.AllDiscs.Count > 1)
+            {
+                var discEntries = LaunchLess.Desktop.Services.Emulation.RomMultiDiscService.ToDiscEntries(copyId, group.AllDiscs);
+                await SaveRomDiscEntriesWithinTransactionAsync(connection, transaction, copyId, discEntries, ct);
+            }
+
             if (!preserveUserMatch
                 && candidate.RaMatchState == RomRaMatchStates.AutoMatched
                 && !string.IsNullOrWhiteSpace(candidate.RaGameId))
@@ -707,7 +722,7 @@ public sealed partial class LibraryStore
 
         await transaction.CommitAsync(ct);
         MarkLibraryChanged();
-        return new RomImportReport(added, updated, relocated, markedMissing, skippedRetired, raLinked, candidates.Count, unchanged);
+        return new RomImportReport(added, updated, relocated, markedMissing, skippedRetired, raLinked, candidates.Count, unchanged, multiDiscGrouped);
     }
 
     public async Task BindRomToRetroAchievementsAsync(

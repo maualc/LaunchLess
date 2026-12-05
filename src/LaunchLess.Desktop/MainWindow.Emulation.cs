@@ -125,6 +125,17 @@ public partial class MainWindow
             if (!_romScanInProgress) await ShowEmulationManagerAsync(showEmulators, profileId, folderId);
         }, "Emulation", SetDesktopEmulationStatus, _exitCancellation.Token);
 
+    internal Task OpenDesktopEmulationToolsAsync() =>
+        AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            if (_romScanInProgress) return;
+            var tools = new EmulationToolsWindow(this, _store, _viewModel.EmulatorDetector, _viewModel.RetroAchievementsUserName);
+            tools.ShowDialog();
+            if (tools.LibraryChanged)
+                await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
+            await RefreshDesktopEmulationOverviewAsync();
+        }, "EmulationTools", SetDesktopEmulationStatus, _exitCancellation.Token);
+
     private async Task ShowEmulationManagerAsync(bool showEmulators = false, long? profileId = null, long? folderId = null)
     {
         var dialog = new EmulationManagerWindow(_store, _viewModel.EmulatorDetector, _viewModel.RomScanner,

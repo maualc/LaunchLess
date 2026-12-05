@@ -212,6 +212,8 @@ internal partial class GameOverlayWindow
         AddEntry(nameof(BrowserPanel), "Navegador", LocalizationService.TranslateKey("DesktopBrowserTitle"), _panels[5]);
         AddEntry(nameof(AudioPanel), "Sound", LocalizationService.TranslateKey("GameOverlayAudio"), _panels[6]);
         AddEntry(nameof(NotesPanel), "Checklist", LocalizationService.TranslateKey("GameOverlayNotes"), _panels[7]);
+        if (_emulationContext is not null && _panels.Length > 8)
+            AddEntry(nameof(EmulationPanel), "Mando", "Emulación", _panels[8]);
         if (_quickResumeAction is not null)
             AddEntry("QuickResume", "Jugar", QuickResumeOverlayButton.Content?.ToString() ?? "");
         AddEntry("Minimize", "MinimizarVentanas", LocalizationService.TranslateKey("GameOverlayMinimizeWindows"));

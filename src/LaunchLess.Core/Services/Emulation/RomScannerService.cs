@@ -73,6 +73,9 @@ public sealed partial class RomScannerService(
             .GroupBy(item => item.RomHash!.ToLowerInvariant(), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
         var retiredPaths = await store.GetRetiredEmulatorRomPathsAsync(ct);
+        var exclusions = folder.Id > 0
+            ? await store.GetRomFolderExclusionsAsync(folder.Id, ct)
+            : [];
 
         var romFiles = new List<string>();
         var skippedFiles = new List<RomSkippedFile>();
@@ -84,6 +87,12 @@ public sealed partial class RomScannerService(
             {
                 skippedFiles.Add(new RomSkippedFile(file, "UnsupportedExtension",
                     LocalizationService.FormatKey("EmulationSkippedUnsupportedExt", string.IsNullOrEmpty(ext) ? "(none)" : ext, platformName)));
+                continue;
+            }
+            if (RomDatCatalogService.MatchesAnyExclusion(file, exclusions))
+            {
+                skippedFiles.Add(new RomSkippedFile(file, "ExcludedByRule",
+                    LocalizationService.Translate("Excluido por regla de carpeta")));
                 continue;
             }
             var normalized = LibraryStore.NormalizeRomPath(file);
@@ -145,6 +154,20 @@ public sealed partial class RomScannerService(
             else
             {
                 hashResult = await hashCalculator.ComputeHashAsync(romPath, consoleId, ct);
+            }
+
+            // Offline DAT / MAME -listxml title enrichment when user imported a local DAT
+            var datMatch = await store.FindUserDatMatchAsync(folder.SystemKey, Path.GetFileName(romPath), md5: hashResult.Hash, ct: ct);
+            if (datMatch is not null)
+            {
+                if (datMatch.IsBios)
+                {
+                    skippedFiles.Add(new RomSkippedFile(romPath, "DatBiosEntry",
+                        LocalizationService.Translate("Omitido: archivo de BIOS/sistema según DAT local")));
+                    continue;
+                }
+                if (!string.IsNullOrWhiteSpace(datMatch.Title))
+                    cleanTitle = datMatch.Title;
             }
 
             var raMatchState = RomRaMatchStates.Unmatched;

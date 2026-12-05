@@ -619,19 +619,57 @@ public sealed partial class GameLaunchService(LibraryStore store)
             return;
         }
 
-        if (copy.Store == "Emulador" && !File.Exists(copy.ExternalId))
+        var effectiveLaunchTarget = copy.LaunchTarget;
+        var effectiveArgumentsTemplate = copy.Arguments;
+        var effectiveWorkingDir = copy.WorkingDirectory;
+        var effectiveRomPath = copy.ExternalId;
+
+        if (copy.Store == "Emulador")
         {
-            throw new FileNotFoundException("No encuentro la ROM. Edita el juego para seleccionar su ubicación actual.", copy.ExternalId);
+            var extras = await store.GetRomGameExtrasAsync(copy.Id, cancellationToken);
+            var discs = await store.GetRomDiscEntriesAsync(copy.Id, cancellationToken);
+            if (discs.Count > 0)
+                effectiveRomPath = Services.Emulation.RomMultiDiscService.ResolveDiscLaunchPath(effectiveRomPath, discs, extras?.PreferredDiscNumber);
+
+            string? activePresetKey = null;
+            string? activeSystemKey = null;
+            if (extras?.OverrideEmulatorProfileId is { } overrideProfileId)
+            {
+                var profiles = await store.GetEmulatorProfilesAsync(cancellationToken);
+                var overrideProfile = profiles.FirstOrDefault(p => p.Id == overrideProfileId);
+                if (overrideProfile is not null)
+                {
+                    effectiveLaunchTarget = overrideProfile.ExecutablePath;
+                    effectiveArgumentsTemplate = overrideProfile.ArgumentsTemplate;
+                    effectiveWorkingDir = overrideProfile.WorkingDirectory;
+                    activePresetKey = overrideProfile.PresetKey;
+                    activeSystemKey = overrideProfile.SystemKey;
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(extras?.OverrideArguments))
+                effectiveArgumentsTemplate = extras.OverrideArguments;
+
+            if (!File.Exists(effectiveRomPath))
+                throw new FileNotFoundException("No encuentro la ROM. Edita el juego para seleccionar su ubicación actual.", effectiveRomPath);
+
+            activePresetKey ??= Services.Emulation.EmulatorPresetCatalog.MatchPresetByExecutable(effectiveLaunchTarget)?.PresetKey;
+            if (Services.Emulation.RomArchiveExtractorService.ShouldExtractBeforeLaunch(effectiveRomPath, activePresetKey))
+            {
+                var romMeta = await store.GetRomCopyMetadataAsync(copy.Id, cancellationToken);
+                var extractor = new Services.Emulation.RomArchiveExtractorService();
+                var extracted = await extractor.ExtractPrimaryRomAsync(effectiveRomPath, activeSystemKey ?? romMeta?.SystemKey, cancellationToken);
+                effectiveRomPath = extracted.ExtractedFilePath;
+            }
         }
 
-        if (!File.Exists(copy.LaunchTarget))
+        if (!File.Exists(effectiveLaunchTarget))
         {
-            throw new FileNotFoundException("No encuentro el ejecutable o emulador. Edita el juego para actualizar su ruta.", copy.LaunchTarget);
+            throw new FileNotFoundException("No encuentro el ejecutable o emulador. Edita el juego para actualizar su ruta.", effectiveLaunchTarget);
         }
 
         var arguments = copy.Store == "Emulador"
-            ? ApplyRomArgument(copy.Arguments, copy.ExternalId)
-            : copy.Arguments;
+            ? ApplyRomArgument(effectiveArgumentsTemplate, effectiveRomPath)
+            : effectiveArgumentsTemplate;
         if (!_launcherSessions.TryAdd(copy.Id, reservation.Id)) throw new InvalidOperationException("Ya se está registrando una sesión de este juego.");
         Process? process = null;
         long sessionId = 0;
@@ -641,11 +679,11 @@ public sealed partial class GameLaunchService(LibraryStore store)
             var overrides = await store.GetGameLaunchOverridesAsync(game.Id, cancellationToken);
             var startInfo = new ProcessStartInfo
             {
-                FileName = copy.LaunchTarget,
+                FileName = effectiveLaunchTarget,
                 Arguments = arguments,
-                WorkingDirectory = Directory.Exists(copy.WorkingDirectory)
-                    ? copy.WorkingDirectory
-                    : Path.GetDirectoryName(copy.LaunchTarget) ?? Environment.CurrentDirectory,
+                WorkingDirectory = Directory.Exists(effectiveWorkingDir)
+                    ? effectiveWorkingDir
+                    : Path.GetDirectoryName(effectiveLaunchTarget) ?? Environment.CurrentDirectory,
                 UseShellExecute = false,
                 CreateNoWindow = false
             };

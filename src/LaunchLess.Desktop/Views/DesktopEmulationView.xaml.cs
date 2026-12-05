@@ -118,8 +118,15 @@ public partial class DesktopEmulationView : UserControl
             ?? EmulationSystemCatalog.All.FirstOrDefault(definition =>
                 string.Equals(definition.DisplayName, name, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(definition.ShortName, name, StringComparison.OrdinalIgnoreCase));
-        var icon = system?.Key is "gb" or "gbc" or "gba" or "nds" or "n3ds" or "psp" or "gamegear"
-            ? "HandheldIcon" : system?.SupportsOpticalDiscs == true ? "DiscIcon" : "CartridgeIcon";
+        var icon = system?.Family switch
+        {
+            EmulationSystemFamily.Handheld => "HandheldIcon",
+            EmulationSystemFamily.OpticalConsole => "DiscIcon",
+            EmulationSystemFamily.Arcade => "ArcadeIcon",
+            EmulationSystemFamily.HomeComputer => "ComputerIcon",
+            EmulationSystemFamily.FantasyConsole => "FantasyIcon",
+            _ => system?.SupportsOpticalDiscs == true ? "DiscIcon" : "CartridgeIcon"
+        };
         return new SystemDisplay(system?.Key ?? name.ToLowerInvariant(), system?.DisplayName ?? name, (Geometry)Resources[icon]);
     }
 
@@ -165,6 +172,11 @@ public partial class DesktopEmulationView : UserControl
     private void QuickAddEmulator_Click(object sender, RoutedEventArgs e)
     {
         if (HostWindow is { } window) _ = window.QuickAddDesktopEmulatorAsync();
+    }
+
+    private void OpenEmulationTools_Click(object sender, RoutedEventArgs e)
+    {
+        if (HostWindow is { } window) _ = window.OpenDesktopEmulationToolsAsync();
     }
 
     private async void ConfigureEmulators_Click(object sender, RoutedEventArgs e)

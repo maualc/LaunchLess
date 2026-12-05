@@ -30,7 +30,18 @@ public sealed class LinuxEmulatorDiscovery(XdgPlatformPaths paths, LinuxGameLaun
         new("rmg", "RMG", ["RMG", "rmg"], "com.github.Rosalie241.RMG", ["n64"]),
         new("flycast", "Flycast", ["flycast"], "org.flycast.Flycast", ["dreamcast"]),
         new("azahar", "Azahar", ["azahar"], "org.azahar_emu.Azahar", ["n3ds"]),
-        new("ares", "ares", ["ares"], "dev.ares.ares", ["nes", "snes", "n64", "gb", "gbc", "gba", "megadrive", "mastersystem", "gamegear", "pcengine", "segacd"])
+        new("ares", "ares", ["ares"], "dev.ares.ares", ["nes", "snes", "n64", "gb", "gbc", "gba", "megadrive", "mastersystem", "gamegear", "pcengine", "segacd", "sega32x", "ngpc", "wonderswan", "colecovision", "msx"]),
+        new("retroarch", "RetroArch", ["retroarch"], "org.libretro.RetroArch", ["nes", "snes", "n64", "gb", "gbc", "gba", "nds", "megadrive", "mastersystem", "gamegear", "pcengine", "atari2600", "ps1", "psp", "arcade", "neogeo"], "{rom}"),
+        new("rpcs3", "RPCS3", ["rpcs3"], "net.rpcs3.RPCS3", ["ps3"], "--no-gui {rom}"),
+        new("cemu", "Cemu", ["Cemu", "cemu"], "info.cemu.Cemu", ["wiiu"], "-f -g {rom}"),
+        new("xemu", "Xemu", ["xemu"], "app.xemu.xemu", ["xbox"], "-full-screen -dvd_path {rom}"),
+        new("mame", "MAME", ["mame"], "org.mamedev.MAME", ["arcade", "neogeo"]),
+        new("scummvm", "ScummVM", ["scummvm"], "org.scummvm.ScummVM", ["scummvm"], "--fullscreen {rom}"),
+        new("dosbox-x", "DOSBox-X", ["dosbox-x"], "com.dosbox_x.DOSBox-X", ["dos"], "-fullscreen {rom}"),
+        new("dosbox-staging", "DOSBox Staging", ["dosbox"], "io.github.dosbox-staging", ["dos"], "--fullscreen {rom}"),
+        new("vice", "VICE", ["x64sc", "x64"], "net.sf.VICE", ["c64"], "-fullscreen {rom}"),
+        new("fsuae", "FS-UAE", ["fs-uae"], "net.fsuae.FS-UAE", ["amiga"], "--fullscreen {rom}"),
+        new("tic80", "TIC-80", ["tic80"], "com.tic80.TIC_80", ["tic80"])
     ];
 
     public async Task<IReadOnlyList<LinuxEmulatorOption>> FindAsync(CancellationToken ct = default)

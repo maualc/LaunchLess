@@ -477,6 +477,39 @@ internal sealed class GameOverlayController : IDisposable
         return true;
     }
 
+    private GameOverlayEmulationContext? BuildEmulationOverlayContext(GameLaunchSnapshot launch, Models.Game? game)
+    {
+        if (game is null) return null;
+        var copy = game.Copies.FirstOrDefault(c => c.Id == launch.GameCopyId && c.Store == "Emulador")
+            ?? game.Copies.FirstOrDefault(c => c.Store == "Emulador");
+        if (copy is null) return null;
+
+        var romPath = copy.ExternalId ?? "";
+        var emuPath = copy.LaunchTarget ?? "";
+        var sys = Services.Emulation.EmulationSystemCatalog.GuessSystemForFile(romPath)
+            ?? Services.Emulation.EmulationSystemCatalog.FindByKey(game.Platform)
+            ?? Services.Emulation.EmulationSystemCatalog.All.FirstOrDefault(s =>
+                string.Equals(s.DisplayName, game.Platform, StringComparison.OrdinalIgnoreCase));
+        var systemKey = sys?.Key ?? game.Platform;
+        var systemDisplay = sys?.DisplayName ?? game.Platform;
+        var isRetroArch = Path.GetFileNameWithoutExtension(emuPath).Equals("retroarch", StringComparison.OrdinalIgnoreCase);
+        var isHardcore = _viewModel.RetroAchievementsMode == Models.Achievements.AchievementMode.Hardcore;
+        var manualPdf = Services.Emulation.RomManualService.FindLocalManualPdf(romPath, game.Title);
+        var shaders = isRetroArch
+            ? Services.Emulation.RetroArchShaderCatalogService.DiscoverInstalledShaders(emuPath, maxResults: 80)
+            : [];
+
+        return new GameOverlayEmulationContext(
+            systemKey,
+            systemDisplay,
+            romPath,
+            emuPath,
+            isRetroArch,
+            isHardcore,
+            manualPdf,
+            shaders);
+    }
+
     private void OpenOverlay(GameLaunchSnapshot launch, GameOverlayPresentationMode mode, bool playStation)
     {
         PruneEndedExternalLayouts(launch.LaunchId);
@@ -507,7 +540,8 @@ internal sealed class GameOverlayController : IDisposable
             !isExternal && _launcher.IsQuickResumePaused(launch.LaunchId),
             () => _gamepad?.PowerInfo ?? GamepadPowerInfo.Unknown,
             () => _hudSettings.Enabled,
-            ToggleHudFromOverlay);
+            ToggleHudFromOverlay,
+            BuildEmulationOverlayContext(launch, game));
         _overlay = overlay;
         _visibility.Reset();
         _chord.Reset();

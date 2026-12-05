@@ -74,12 +74,18 @@ public sealed partial class ControllerWindow
             page.Children.Add(rowControl);
         }
 
-        // Emulation achievements section: RetroAchievements
+        // Emulation achievements section: RetroAchievements + Console Emulation hub
         var raHeader = Text(LocalizationService.TranslateKey("ConsoleConnectionsEmulationHeading"), 22);
         raHeader.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         raHeader.Margin = new Thickness(0, 22, 0, 10);
         page.Children.Add(raHeader);
         page.Children.Add(BuildConsoleRetroAchievementsCard());
+        var openEmulationHubBtn = RawButton("Abrir Consolas y Emulación", () => Go(EmulationScreen));
+        openEmulationHubBtn.MinHeight = 48;
+        openEmulationHubBtn.Padding = new Thickness(18, 8, 18, 8);
+        openEmulationHubBtn.Margin = new Thickness(0, 10, 0, 0);
+        openEmulationHubBtn.HorizontalAlignment = HorizontalAlignment.Left;
+        page.Children.Add(openEmulationHubBtn);
 
         _body.Children.Add(new Border
         {

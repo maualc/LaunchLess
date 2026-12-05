@@ -1,5 +1,15 @@
 namespace LaunchLess.Desktop.Models.Emulation;
 
+public enum EmulationSystemFamily
+{
+    CartridgeConsole = 0,
+    Handheld = 1,
+    OpticalConsole = 2,
+    Arcade = 3,
+    HomeComputer = 4,
+    FantasyConsole = 5
+}
+
 public sealed record EmulationSystemDefinition(
     string Key,
     string DisplayName,
@@ -9,7 +19,8 @@ public sealed record EmulationSystemDefinition(
     IReadOnlyList<string> RetroArchCorePrefixes,
     bool SupportsOpticalDiscs = false,
     bool SupportsPureCSharpHash = true,
-    string HashNotes = "");
+    string HashNotes = "",
+    EmulationSystemFamily Family = EmulationSystemFamily.CartridgeConsole);
 
 public sealed record EmulatorProfile(
     long Id,
@@ -173,4 +184,111 @@ public sealed record RomImportReport(
     int SkippedRetired,
     int RaLinked,
     int TotalProcessed,
-    int Unchanged = 0);
+    int Unchanged = 0,
+    int MultiDiscGrouped = 0);
+
+public sealed record RomDiscEntry(
+    long Id,
+    long GameCopyId,
+    int DiscNumber,
+    string DiscPath,
+    string DiscPathNormalized,
+    string Label,
+    string M3uPath = "");
+
+public sealed record RomFolderExclusion(
+    long Id,
+    long ScanFolderId,
+    string Pattern,
+    bool IsRegex = false,
+    bool IsEnabled = true);
+
+public sealed record RomGameExtras(
+    long GameCopyId,
+    long? OverrideEmulatorProfileId,
+    string OverrideArguments,
+    string ManualPdfPath,
+    string VideoSnapPath,
+    string BezelPath,
+    string ShaderPresetPath,
+    int? PreferredDiscNumber,
+    DateTimeOffset UpdatedAtUtc);
+
+public enum BiosVerificationStatus
+{
+    Missing = 0,
+    Verified = 1,
+    HashMismatch = 2
+}
+
+public sealed record BiosFileRequirement(
+    string SystemKey,
+    string SystemDisplayName,
+    string FileName,
+    string ExpectedMd5,
+    string Description,
+    bool IsOptional = false,
+    IReadOnlyList<string>? RelativeSubfolders = null);
+
+public sealed record BiosVerificationResult(
+    BiosFileRequirement Requirement,
+    BiosVerificationStatus Status,
+    string? FoundPath,
+    string? ActualMd5,
+    DateTimeOffset CheckedAtUtc);
+
+public sealed record UserDatSource(
+    long Id,
+    string SystemKey,
+    string FilePath,
+    string Format,
+    int EntryCount,
+    DateTimeOffset ImportedAtUtc);
+
+public sealed record UserDatEntry(
+    long DatSourceId,
+    string SystemKey,
+    string RomName,
+    string Title,
+    string Crc32,
+    string Md5,
+    string Sha1,
+    bool IsBios,
+    bool IsClone,
+    bool IsWorking,
+    string ParentName);
+
+public sealed record EmulatorSaveStateEntry(
+    string EmulatorKey,
+    string FilePath,
+    string FileName,
+    int? SlotNumber,
+    string? ThumbnailPath,
+    long SizeBytes,
+    DateTimeOffset ModifiedAtUtc);
+
+public sealed record EmulatorConfigDiffItem(
+    string FilePath,
+    string Section,
+    string Key,
+    string? PreviousValue,
+    string NewValue,
+    bool IsSecret = false);
+
+public sealed record EmulatorConfigDiffPreview(
+    string EmulatorName,
+    string TargetFilePath,
+    string BackupFilePath,
+    IReadOnlyList<EmulatorConfigDiffItem> Changes,
+    bool FileExists);
+
+public sealed record ConsoleSystemSummary(
+    string SystemKey,
+    string DisplayName,
+    string ShortName,
+    EmulationSystemFamily Family,
+    int GameCount,
+    int RaLinkedCount,
+    int MultiDiscCount,
+    DateTimeOffset? LastPlayedUtc,
+    string? SampleCoverPath);

@@ -97,6 +97,7 @@ public sealed partial class ControllerWindow
         if (_screen == SurpriseScreen) { RenderSurprisePage(); return; }
         if (_screen == NewsScreen) { RenderNewsPage(); return; }
         if (_screen == FriendsScreen) { RenderFriendsPage(); return; }
+        if (_screen == EmulationScreen) { RenderEmulationPage(); return; }
         var games = home ? GetVisibleGames("Inicio") : _screen == "Biblioteca"
             ? GetConsoleLibraryGames()
             : _games;

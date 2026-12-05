@@ -1,0 +1,332 @@
+using LaunchLess.Desktop.Models.Emulation;
+using System.Text;
+
+namespace LaunchLess.Desktop.Services.Emulation;
+
+public sealed record EmulatorConfigSyncOptions(
+    string? RetroAchievementsUsername = null,
+    string? RetroAchievementsToken = null,
+    bool? RetroAchievementsHardcore = null,
+    bool? EnableFullscreen = null,
+    string? AspectRatioMode = null, // "4:3", "16:9", "core"
+    string? UnifiedSavesDirectory = null,
+    bool? EnableRetroArchLocalhostUdp = null,
+    int RetroArchUdpPort = 55355);
+
+/// <summary>
+/// Non-destructive, opt-in configuration synchronizer for RetroArch, DuckStation, PCSX2, Dolphin, and PPSSPP.
+/// Always produces a diff preview before writing and creates an atomic .bak backup that can be restored in one click.
+/// </summary>
+public sealed class EmulatorConfigSyncService
+{
+    public static string? ResolveConfigFilePath(EmulatorProfile profile)
+    {
+        var exeDir = Path.GetDirectoryName(profile.ExecutablePath) ?? "";
+        var key = (profile.PresetKey ?? "").ToLowerInvariant();
+        var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+        if (key == "retroarch" || Path.GetFileNameWithoutExtension(profile.ExecutablePath).Equals("retroarch", StringComparison.OrdinalIgnoreCase))
+        {
+            var portable = Path.Combine(exeDir, "retroarch.cfg");
+            if (File.Exists(portable)) return portable;
+            if (!string.IsNullOrWhiteSpace(appData))
+            {
+                var roaming = Path.Combine(appData, "RetroArch", "retroarch.cfg");
+                if (File.Exists(roaming)) return roaming;
+            }
+            return string.IsNullOrWhiteSpace(exeDir) ? null : portable;
+        }
+
+        if (key == "duckstation")
+        {
+            var portable = Path.Combine(exeDir, "settings.ini");
+            if (File.Exists(portable)) return portable;
+            return string.IsNullOrWhiteSpace(docs) ? portable : Path.Combine(docs, "DuckStation", "settings.ini");
+        }
+
+        if (key == "pcsx2")
+        {
+            var portable = Path.Combine(exeDir, "inis", "PCSX2.ini");
+            if (File.Exists(portable)) return portable;
+            return string.IsNullOrWhiteSpace(docs) ? portable : Path.Combine(docs, "PCSX2", "inis", "PCSX2.ini");
+        }
+
+        if (key == "dolphin")
+        {
+            var portable = Path.Combine(exeDir, "User", "Config", "RetroAchievements.ini");
+            if (File.Exists(portable)) return portable;
+            return string.IsNullOrWhiteSpace(docs) ? portable : Path.Combine(docs, "Dolphin Emulator", "Config", "RetroAchievements.ini");
+        }
+
+        if (key == "ppsspp")
+        {
+            var portable = Path.Combine(exeDir, "memstick", "PSP", "SYSTEM", "ppsspp.ini");
+            if (File.Exists(portable)) return portable;
+            return string.IsNullOrWhiteSpace(docs) ? portable : Path.Combine(docs, "PPSSPP", "PSP", "SYSTEM", "ppsspp.ini");
+        }
+
+        return null;
+    }
+
+    public static EmulatorConfigDiffPreview? BuildPreview(EmulatorProfile profile, EmulatorConfigSyncOptions options)
+    {
+        var configPath = ResolveConfigFilePath(profile);
+        if (string.IsNullOrWhiteSpace(configPath)) return null;
+
+        var key = (profile.PresetKey ?? "").ToLowerInvariant();
+        var isRetroArch = key == "retroarch"
+            || Path.GetFileNameWithoutExtension(profile.ExecutablePath).Equals("retroarch", StringComparison.OrdinalIgnoreCase);
+
+        var desired = isRetroArch
+            ? BuildRetroArchDesiredSettings(options)
+            : BuildIniDesiredSettings(key, options);
+
+        if (desired.Count == 0) return null;
+
+        var exists = File.Exists(configPath);
+        var existingLines = exists ? File.ReadAllLines(configPath) : [];
+        var changes = new List<EmulatorConfigDiffItem>();
+
+        foreach (var (section, k, v, isSecret) in desired)
+        {
+            var current = isRetroArch
+                ? ReadRetroArchCfgValue(existingLines, k)
+                : ReadIniValue(existingLines, section, k);
+            if (string.Equals(current, v, StringComparison.Ordinal)) continue;
+            changes.Add(new EmulatorConfigDiffItem(configPath, section, k, current, v, isSecret));
+        }
+
+        return new EmulatorConfigDiffPreview(
+            profile.Name,
+            configPath,
+            configPath + ".launchless.bak",
+            changes,
+            exists);
+    }
+
+    public static async Task<bool> ApplyPreviewAsync(EmulatorConfigDiffPreview preview, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
+        if (preview.Changes.Count == 0) return false;
+
+        var dir = Path.GetDirectoryName(preview.TargetFilePath);
+        if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+
+        if (File.Exists(preview.TargetFilePath))
+        {
+            File.Copy(preview.TargetFilePath, preview.BackupFilePath, overwrite: true);
+        }
+
+        var isRetroArch = preview.TargetFilePath.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase);
+        var lines = File.Exists(preview.TargetFilePath)
+            ? (await File.ReadAllLinesAsync(preview.TargetFilePath, ct).ConfigureAwait(false)).ToList()
+            : new List<string>();
+
+        if (isRetroArch)
+        {
+            foreach (var change in preview.Changes)
+                UpsertRetroArchCfgLine(lines, change.Key, change.NewValue);
+        }
+        else
+        {
+            foreach (var change in preview.Changes)
+                UpsertIniLine(lines, change.Section, change.Key, change.NewValue);
+        }
+
+        var tempFile = preview.TargetFilePath + ".launchless.tmp";
+        await File.WriteAllLinesAsync(tempFile, lines, new UTF8Encoding(false), ct).ConfigureAwait(false);
+        File.Move(tempFile, preview.TargetFilePath, overwrite: true);
+        return true;
+    }
+
+    public static bool RestoreBackup(string targetFilePath)
+    {
+        var backup = targetFilePath + ".launchless.bak";
+        if (!File.Exists(backup)) return false;
+        File.Copy(backup, targetFilePath, overwrite: true);
+        return true;
+    }
+
+    private static List<(string Section, string Key, string Value, bool IsSecret)> BuildRetroArchDesiredSettings(EmulatorConfigSyncOptions opt)
+    {
+        var list = new List<(string, string, string, bool)>();
+        if (!string.IsNullOrWhiteSpace(opt.RetroAchievementsUsername))
+        {
+            list.Add(("", "cheevos_enable", "true", false));
+            list.Add(("", "cheevos_username", opt.RetroAchievementsUsername.Trim(), false));
+        }
+        if (!string.IsNullOrWhiteSpace(opt.RetroAchievementsToken))
+        {
+            list.Add(("", "cheevos_token", opt.RetroAchievementsToken.Trim(), true));
+        }
+        if (opt.RetroAchievementsHardcore is { } hc)
+        {
+            list.Add(("", "cheevos_hardcore_mode_enable", hc ? "true" : "false", false));
+        }
+        if (opt.EnableFullscreen is { } fs)
+        {
+            list.Add(("", "video_fullscreen", fs ? "true" : "false", false));
+            list.Add(("", "video_windowed_fullscreen", "true", false));
+        }
+        if (!string.IsNullOrWhiteSpace(opt.AspectRatioMode))
+        {
+            var index = opt.AspectRatioMode switch
+            {
+                "4:3" => "0",
+                "16:9" => "1",
+                _ => "22" // Core provided
+            };
+            list.Add(("", "aspect_ratio_index", index, false));
+        }
+        if (!string.IsNullOrWhiteSpace(opt.UnifiedSavesDirectory))
+        {
+            list.Add(("", "savefile_directory", opt.UnifiedSavesDirectory.Trim(), false));
+        }
+        if (opt.EnableRetroArchLocalhostUdp is { } udp)
+        {
+            list.Add(("", "network_cmd_enable", udp ? "true" : "false", false));
+            list.Add(("", "network_cmd_port", Math.Clamp(opt.RetroArchUdpPort, 1024, 65535).ToString(), false));
+        }
+        return list;
+    }
+
+    private static List<(string Section, string Key, string Value, bool IsSecret)> BuildIniDesiredSettings(string presetKey, EmulatorConfigSyncOptions opt)
+    {
+        var list = new List<(string, string, string, bool)>();
+        if (presetKey is "duckstation" or "pcsx2")
+        {
+            if (!string.IsNullOrWhiteSpace(opt.RetroAchievementsUsername))
+            {
+                list.Add(("Cheevos", "Enabled", "true", false));
+                list.Add(("Cheevos", "Username", opt.RetroAchievementsUsername.Trim(), false));
+            }
+            if (!string.IsNullOrWhiteSpace(opt.RetroAchievementsToken))
+                list.Add(("Cheevos", "Token", opt.RetroAchievementsToken.Trim(), true));
+            if (opt.RetroAchievementsHardcore is { } hc)
+                list.Add(("Cheevos", "ChallengeMode", hc ? "true" : "false", false));
+            if (opt.EnableFullscreen is { } fs)
+                list.Add(("Main", "StartFullscreen", fs ? "true" : "false", false));
+        }
+        else if (presetKey == "dolphin")
+        {
+            if (!string.IsNullOrWhiteSpace(opt.RetroAchievementsUsername))
+            {
+                list.Add(("Achievements", "Enabled", "True", false));
+                list.Add(("Achievements", "Username", opt.RetroAchievementsUsername.Trim(), false));
+            }
+            if (!string.IsNullOrWhiteSpace(opt.RetroAchievementsToken))
+                list.Add(("Achievements", "ApiToken", opt.RetroAchievementsToken.Trim(), true));
+            if (opt.RetroAchievementsHardcore is { } hc)
+                list.Add(("Achievements", "HardcoreEnabled", hc ? "True" : "False", false));
+        }
+        else if (presetKey == "ppsspp")
+        {
+            if (!string.IsNullOrWhiteSpace(opt.RetroAchievementsUsername))
+            {
+                list.Add(("Achievements", "AchievementsEnable", "True", false));
+                list.Add(("Achievements", "AchievementsUserName", opt.RetroAchievementsUsername.Trim(), false));
+            }
+            if (opt.RetroAchievementsHardcore is { } hc)
+                list.Add(("Achievements", "AchievementsChallengeMode", hc ? "True" : "False", false));
+            if (opt.EnableFullscreen is { } fs)
+                list.Add(("Graphics", "FullScreen", fs ? "True" : "False", false));
+        }
+        return list;
+    }
+
+    private static string? ReadRetroArchCfgValue(string[] lines, string key)
+    {
+        foreach (var line in lines)
+        {
+            var trimmed = line.Trim();
+            if (trimmed.StartsWith('#') || !trimmed.StartsWith(key, StringComparison.OrdinalIgnoreCase)) continue;
+            var eq = trimmed.IndexOf('=');
+            if (eq < 0) continue;
+            var k = trimmed[..eq].Trim();
+            if (!k.Equals(key, StringComparison.OrdinalIgnoreCase)) continue;
+            return trimmed[(eq + 1)..].Trim().Trim('"');
+        }
+        return null;
+    }
+
+    private static void UpsertRetroArchCfgLine(List<string> lines, string key, string value)
+    {
+        var formatted = $"{key} = \"{value}\"";
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var trimmed = lines[i].Trim();
+            if (trimmed.StartsWith('#')) continue;
+            var eq = trimmed.IndexOf('=');
+            if (eq < 0) continue;
+            if (trimmed[..eq].Trim().Equals(key, StringComparison.OrdinalIgnoreCase))
+            {
+                lines[i] = formatted;
+                return;
+            }
+        }
+        lines.Add(formatted);
+    }
+
+    private static string? ReadIniValue(string[] lines, string section, string key)
+    {
+        string currentSection = "";
+        foreach (var line in lines)
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length == 0 || trimmed.StartsWith('#') || trimmed.StartsWith(';')) continue;
+            if (trimmed.StartsWith('[') && trimmed.EndsWith(']'))
+            {
+                currentSection = trimmed[1..^1].Trim();
+                continue;
+            }
+            if (!currentSection.Equals(section, StringComparison.OrdinalIgnoreCase)) continue;
+            var eq = trimmed.IndexOf('=');
+            if (eq < 0) continue;
+            if (trimmed[..eq].Trim().Equals(key, StringComparison.OrdinalIgnoreCase))
+                return trimmed[(eq + 1)..].Trim();
+        }
+        return null;
+    }
+
+    private static void UpsertIniLine(List<string> lines, string section, string key, string value)
+    {
+        var formatted = $"{key} = {value}";
+        int sectionStart = -1;
+        int sectionEnd = lines.Count;
+        string currentSection = "";
+
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var trimmed = lines[i].Trim();
+            if (trimmed.StartsWith('[') && trimmed.EndsWith(']'))
+            {
+                if (sectionStart >= 0 && sectionEnd == lines.Count) sectionEnd = i;
+                currentSection = trimmed[1..^1].Trim();
+                if (currentSection.Equals(section, StringComparison.OrdinalIgnoreCase))
+                    sectionStart = i;
+                continue;
+            }
+            if (sectionStart >= 0 && sectionEnd == lines.Count && !trimmed.StartsWith('#') && !trimmed.StartsWith(';'))
+            {
+                var eq = trimmed.IndexOf('=');
+                if (eq > 0 && trimmed[..eq].Trim().Equals(key, StringComparison.OrdinalIgnoreCase))
+                {
+                    lines[i] = formatted;
+                    return;
+                }
+            }
+        }
+
+        if (sectionStart >= 0)
+        {
+            lines.Insert(sectionEnd, formatted);
+        }
+        else
+        {
+            if (lines.Count > 0 && !string.IsNullOrWhiteSpace(lines[^1])) lines.Add("");
+            lines.Add($"[{section}]");
+            lines.Add(formatted);
+        }
+    }
+}
