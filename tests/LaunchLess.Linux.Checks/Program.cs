@@ -42,15 +42,37 @@ static async Task RunAsync()
         await CheckSteamAsync(home, mount, paths);
         await CheckLaunchAndLibraryAsync(root.FullName, paths);
         await CheckEmulationAsync(root.FullName, paths);
+        await CheckQuickControlsAsync(root.FullName);
         await CheckPortableAsync(root.FullName, paths);
         await CheckActivationAsync(root.FullName, package);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, game sessions and instance activation checks.");
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, game sessions and instance activation checks.");
     }
     finally
     {
         SqliteConnection.ClearAllPools();
         root.Delete(recursive: true);
     }
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckQuickControlsAsync(string root)
+{
+    var tools = Directory.CreateDirectory(Path.Combine(root, "audio-tools")).FullName;
+    await WriteExecutableAsync(Path.Combine(tools, "wpctl"), """
+        #!/bin/sh
+        [ "$2" = '@DEFAULT_AUDIO_SINK@' ] || exit 1
+        case "$1" in
+            get-volume) printf 'Volume: 0.63 [MUTED]\n' ;;
+            set-volume) [ "$3" = '0.50' ] ;;
+            set-mute) [ "$3" = '0' ] ;;
+            *) exit 1 ;;
+        esac
+        """);
+    var controls = new LinuxQuickControls(new LinuxGameLauncher(tools));
+    var snapshot = await controls.ReadStateAsync(CancellationToken.None);
+    Check(snapshot.Audio is { Volume: 0.63, IsMuted: true }
+        && await controls.SetVolumeAsync(0.5, CancellationToken.None)
+        && await controls.SetMuteAsync(false, CancellationToken.None), "PipeWire controls preserve mute state and use invariant volume values.");
 }
 
 [SupportedOSPlatform("linux")]

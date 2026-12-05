@@ -15,6 +15,10 @@ finish-args:
   - --filesystem=~/.var/app/com.valvesoftware.Steam:ro
   - --filesystem=~/snap/steam:ro
   - --talk-name=org.freedesktop.Flatpak
+  - --system-talk-name=org.freedesktop.NetworkManager
+  - --system-talk-name=org.freedesktop.UPower
+  - --system-talk-name=org.freedesktop.UPower.PowerProfiles
+  - --system-talk-name=net.hadess.PowerProfiles
 modules:
   - name: launchless
     buildsystem: simple

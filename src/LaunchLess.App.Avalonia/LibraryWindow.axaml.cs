@@ -33,6 +33,7 @@ public sealed partial class LibraryWindow : Window
     private LinuxEmulatorDiscovery? _emulators;
     private LinuxGameSession? _gameSession;
     private CompatibilityWindow? _compatibilityDialog;
+    private QuickMenuWindow? _quickMenu;
     private LibraryEntry[] _entries = [];
     private bool _busy;
     private bool _closed;
@@ -216,7 +217,7 @@ public sealed partial class LibraryWindow : Window
 
     private void PollGamepad(object? sender, EventArgs e)
     {
-        if (!IsActive && _compatibilityDialog?.IsActive != true) return;
+        if (!IsActive && _compatibilityDialog?.IsActive != true && _quickMenu?.IsActive != true) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
         if (action is { } input) HandleGamepad(input);
@@ -224,6 +225,11 @@ public sealed partial class LibraryWindow : Window
 
     internal void HandleGamepad(GamepadNavigationAction action)
     {
+        if (_quickMenu is { } menu)
+        {
+            menu.HandleGamepad(action);
+            return;
+        }
         if (_compatibilityDialog is { } dialog)
         {
             dialog.HandleGamepad(action);
@@ -269,6 +275,9 @@ public sealed partial class LibraryWindow : Window
                     break;
                 case GamepadNavigationAction.Search:
                     OpenConsoleSearch();
+                    break;
+                case GamepadNavigationAction.QuickMenu:
+                    ShowQuickMenu();
                     break;
             }
         }
@@ -398,6 +407,20 @@ public sealed partial class LibraryWindow : Window
         _gamesView.Focus();
     }
 
+    private async void ShowQuickMenu()
+    {
+        if (_quickMenu is not null || _closed) return;
+        var menu = new QuickMenuWindow(new LinuxQuickControls(_launcher));
+        _quickMenu = menu;
+        _gamepadBaseline = true;
+        try { await menu.ShowDialog(this); }
+        finally
+        {
+            _quickMenu = null;
+            if (!_closed) _gamesView.Focus();
+        }
+    }
+
     private async void AddGameClicked(object? sender, RoutedEventArgs e)
     {
         if (_session is not { } session) return;
@@ -495,6 +518,7 @@ public sealed partial class LibraryWindow : Window
     private void SelectionChanged(object? sender, SelectionChangedEventArgs e) { if (_gamesView is not null) UpdateSelection(); }
     private void ModeClicked(object? sender, RoutedEventArgs e) => SetConsoleMode(!Classes.Contains("console"));
     private void ConsoleSearchClicked(object? sender, RoutedEventArgs e) => OpenConsoleSearch();
+    private void QuickMenuClicked(object? sender, RoutedEventArgs e) => ShowQuickMenu();
     private void CompatibilityClicked(object? sender, RoutedEventArgs e) => ShowCompatibility();
     private void PlayClicked(object? sender, RoutedEventArgs e) => PlayGame();
     private void GameDoubleTapped(object? sender, TappedEventArgs e) => PlayGame();

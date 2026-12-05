@@ -1,0 +1,28 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LaunchLess.App.Avalonia.QuickMenuWindow"
+        Title="Quick menu" Width="500" MinWidth="430" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        Background="#14161A" Foreground="#F2F4F7">
+  <StackPanel Margin="24" Spacing="16">
+    <TextBlock Text="Quick menu" FontSize="24" FontWeight="SemiBold" />
+    <TextBlock x:Name="BatteryText" />
+    <StackPanel Spacing="8">
+      <TextBlock x:Name="VolumeText" Text="System volume" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button x:Name="VolumeDown" Content="Volume −" Click="VolumeDownClicked" />
+        <Button x:Name="VolumeUp" Content="Volume +" Click="VolumeUpClicked" />
+        <Button x:Name="MuteButton" Content="Mute" Click="MuteClicked" />
+      </StackPanel>
+    </StackPanel>
+    <StackPanel Spacing="8">
+      <TextBlock Text="Power profile" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <ComboBox x:Name="PowerProfileBox" MinWidth="180" AutomationProperties.Name="Power profile" />
+        <Button x:Name="ApplyProfileButton" Content="Apply" Click="ApplyProfileClicked" />
+      </StackPanel>
+    </StackPanel>
+    <Button x:Name="WifiButton" Content="Wi-Fi" Click="WifiClicked" />
+    <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="#B4BED0" />
+    <Button x:Name="CloseButton" HorizontalAlignment="Right" Content="Close" IsCancel="True" Click="CloseClicked" />
+  </StackPanel>
+</Window>

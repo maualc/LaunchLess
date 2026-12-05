@@ -3,7 +3,7 @@ using System.Runtime.Versioning;
 
 namespace LaunchLess.Platform.Linux;
 
-public enum GamepadNavigationAction { Up, Down, Left, Right, Play, Back, Search, ToggleConsole }
+public enum GamepadNavigationAction { Up, Down, Left, Right, Play, Back, Search, QuickMenu, ToggleConsole }
 
 [SupportedOSPlatform("linux")]
 public sealed class SdlGamepadNavigation : IDisposable
@@ -19,10 +19,10 @@ public sealed class SdlGamepadNavigation : IDisposable
     [Flags]
     private enum Buttons
     {
-        None = 0, Up = 1, Down = 2, Play = 4, Back = 8, ToggleConsole = 16, Left = 32, Right = 64, Search = 128,
+        None = 0, Up = 1, Down = 2, Play = 4, Back = 8, ToggleConsole = 16, Left = 32, Right = 64, Search = 128, QuickMenu = 256,
         Direction = Up | Down | Left | Right
     }
-    private enum SdlButton { South = 0, East = 1, West = 2, Start = 6, DPadUp = 11, DPadDown = 12, DPadLeft = 13, DPadRight = 14 }
+    private enum SdlButton { South = 0, East = 1, West = 2, North = 3, Start = 6, DPadUp = 11, DPadDown = 12, DPadLeft = 13, DPadRight = 14 }
     private const int LeftStickHorizontal = 0;
     private const int LeftStickVertical = 1;
 
@@ -68,6 +68,7 @@ public sealed class SdlGamepadNavigation : IDisposable
         if (SDL_GetGamepadButton(_pad, SdlButton.South)) current |= Buttons.Play;
         if (SDL_GetGamepadButton(_pad, SdlButton.East)) current |= Buttons.Back;
         if (SDL_GetGamepadButton(_pad, SdlButton.West)) current |= Buttons.Search;
+        if (SDL_GetGamepadButton(_pad, SdlButton.North)) current |= Buttons.QuickMenu;
         if (SDL_GetGamepadButton(_pad, SdlButton.Start)) current |= Buttons.ToggleConsole;
         var pressed = current & ~_previous;
         _previous = current;
@@ -78,6 +79,7 @@ public sealed class SdlGamepadNavigation : IDisposable
         if ((pressed & Buttons.Back) != 0) return GamepadNavigationAction.Back;
         if ((pressed & Buttons.Play) != 0) return GamepadNavigationAction.Play;
         if ((pressed & Buttons.Search) != 0) return GamepadNavigationAction.Search;
+        if ((pressed & Buttons.QuickMenu) != 0) return GamepadNavigationAction.QuickMenu;
         var direction = pressed & Buttons.Direction;
         if (direction == Buttons.None && now >= _nextRepeat)
         {

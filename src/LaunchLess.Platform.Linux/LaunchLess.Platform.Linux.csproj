@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../LaunchLess.Core/LaunchLess.Core.csproj" />
+    <PackageReference Include="Tmds.DBus.Protocol" />
     <InternalsVisibleTo Include="LaunchLess.Linux.Checks" />
   </ItemGroup>
 </Project>
