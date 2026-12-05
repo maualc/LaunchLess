@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/LaunchLess.App.Avalonia/LaunchLess.App.Avalonia.csproj" />
     <Project Path="src/LaunchLess.Core/LaunchLess.Core.csproj" />
     <Project Path="src/LaunchLess.Platform.Windows/LaunchLess.Platform.Windows.csproj" />
     <Project Path="src/LaunchLess.Platform.Linux/LaunchLess.Platform.Linux.csproj" />
