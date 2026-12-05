@@ -33,31 +33,25 @@ jobs:
           bash packaging/linux/publish-flatpak.sh
           cd artifacts/installer
           for manifest in *.sha256; do sha256sum --check "$manifest"; done
-      - name: Test Console startup from the packages
+      - name: Test Desktop and Console startup from the packages
         run: |
           version=$(dotnet msbuild src/LaunchLess.App.Avalonia/LaunchLess.App.Avalonia.csproj -getProperty:Version -nologo)
+          bash packaging/linux/check-portable-boot.sh artifacts/installer
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/launchless-runtime"
-          export XDG_DATA_HOME="$RUNNER_TEMP/launchless-appimage-data"
           install -d -m700 "$XDG_RUNTIME_DIR"
           cd artifacts/installer
           package_root=$(mktemp -d)
           tar xf "LaunchLess-$version-linux-x64.tar.gz" -C "$package_root"
           python3 -c 'import ctypes, sys; assert ctypes.CDLL(sys.argv[1]).SDL_GetVersion() == 3002030' \
             "$package_root/LaunchLess/libSDL3.so.0"
-          result=0
-          xvfb-run -a timeout 10s "$package_root/LaunchLess/LaunchLess.App.Avalonia" --console || result=$?
-          test "$result" -eq 124
-          test -f "$package_root/LaunchLess/Data/profiles.db"
-          result=0
-          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a timeout 10s "./LaunchLess-$version-x86_64.AppImage" --console || result=$?
-          test "$result" -eq 124
-          test -f "$XDG_DATA_HOME/launchless/profiles.db"
-          unset XDG_DATA_HOME
           flatpak install --user --noninteractive -y "LaunchLess-$version-x86_64.flatpak"
           dbus-run-session -- flatpak run --user --command=sh io.github.maualc.LaunchLess -ec '
             umu-run --version
             dependencies=$(ldd /app/lib/libmpv.so.2)
             case "$dependencies" in *"not found"*) exit 1 ;; esac
+            test -r /app/lib/launchless/Assets/Audio/Ambient/calm-ambient.mp3
+            cd /app/lib/launchless/engines/linux-x64
+            sha256sum --check --strict SHA256SUMS
           '
           result=0
           xvfb-run -a timeout 10s dbus-run-session -- flatpak run --user io.github.maualc.LaunchLess --console || result=$?
@@ -106,3 +100,39 @@ jobs:
             artifacts/installer/*.AppImage
             artifacts/installer/*.flatpak
             artifacts/installer/*.sha256
+
+  distro-boot:
+    needs: package
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distribution: Fedora
+            image: registry.fedoraproject.org/fedora:44
+            prerequisites: >-
+              dnf install -y libicu libstdc++ openssl-libs zlib-ng-compat krb5-libs xorg-x11-server-Xvfb
+              xorg-x11-xauth gtk3 at-spi2-core fontconfig mesa-libGL libX11 libICE libSM dbus-daemon
+          - distribution: CachyOS
+            image: docker.io/cachyos/cachyos:latest
+            prerequisites: >-
+              pacman -Syu --noconfirm --needed xorg-server-xvfb xorg-xauth gtk3 at-spi2-core
+              fontconfig mesa libglvnd libx11 libice libsm dbus icu openssl ttf-dejavu gsettings-desktop-schemas
+    name: ${{ matrix.distribution }} packaging smoke test
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: launchless-linux-x64
+          path: ${{ runner.temp }}/launchless-packages
+      - name: Boot the same portable and AppImage builds
+        env:
+          IMAGE: ${{ matrix.image }}
+          PREREQUISITES: ${{ matrix.prerequisites }}
+        run: |
+          docker run --init --rm \
+            --mount "type=bind,source=$RUNNER_TEMP/launchless-packages,target=/packages,readonly" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/packaging/linux/check-portable-boot.sh,target=/check-portable-boot.sh,readonly" \
+            "$IMAGE" bash -ec 'bash -ec "$1"; bash /check-portable-boot.sh /packages' check "$PREREQUISITES"
