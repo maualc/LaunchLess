@@ -52,7 +52,8 @@ public static class LibraryFilterEngine
         bool includePartialControllerSupport = true,
         bool isConsole = false,
         bool consoleCompatibleOnly = false,
-        IReadOnlyDictionary<long, int>? hltbMainMinutesByGame = null)
+        IReadOnlyDictionary<long, int>? hltbMainMinutesByGame = null,
+        Func<Game, GameCopy?, bool>? installedOnPlatform = null)
     {
         var compiledCounts = new CompiledFilter[presetsToCount.Count];
         var counts = new int[presetsToCount.Count];
@@ -72,7 +73,7 @@ public static class LibraryFilterEngine
         for (var gIdx = 0; gIdx < allGames.Count; gIdx++)
         {
             var game = allGames[gIdx];
-            var isInstalled = game.IsInstalled;
+            var isInstalled = installedOnPlatform?.Invoke(game, null) ?? game.IsInstalled;
             var bestSupport = anyNeedsController
                 ? ResolveBestSupport(game, controllerPreferences, isConsole)
                 : ControllerSupport.Unknown;
@@ -91,14 +92,14 @@ public static class LibraryFilterEngine
                 if (!game.IsHidden && (!isConsole || !consoleCompatibleOnly || IsControllerEligible(bestSupport, includePartialControllerSupport, verifiedOnly: false)))
                     matched.Add(game);
             }
-            else if (Matches(game, compiledActive, isInstalled, bestSupport, searchBlob, hltbMinutes, collectionMembershipsById, includePartialControllerSupport, isConsole, consoleCompatibleOnly))
+            else if (Matches(game, compiledActive, isInstalled, bestSupport, searchBlob, hltbMinutes, collectionMembershipsById, includePartialControllerSupport, isConsole, consoleCompatibleOnly, installedOnPlatform))
             {
                 matched.Add(game);
             }
 
             for (var pIdx = 0; pIdx < compiledCounts.Length; pIdx++)
             {
-                if (Matches(game, compiledCounts[pIdx], isInstalled, bestSupport, searchBlob, hltbMinutes, collectionMembershipsById, includePartialControllerSupport, isConsole, consoleCompatibleOnly))
+                if (Matches(game, compiledCounts[pIdx], isInstalled, bestSupport, searchBlob, hltbMinutes, collectionMembershipsById, includePartialControllerSupport, isConsole, consoleCompatibleOnly, installedOnPlatform))
                     counts[pIdx]++;
             }
         }
@@ -149,7 +150,8 @@ public static class LibraryFilterEngine
         IReadOnlyDictionary<long, HashSet<long>>? collectionMembershipsById,
         bool includePartialControllerSupport,
         bool isConsole,
-        bool consoleCompatibleOnly)
+        bool consoleCompatibleOnly,
+        Func<Game, GameCopy?, bool>? installedOnPlatform)
     {
         var preset = compiled.Preset;
 
@@ -183,7 +185,7 @@ public static class LibraryFilterEngine
             foreach (var copy in game.SourceCopies)
             {
                 if (copy.IsRetired) continue;
-                if (preset.Installed && !copy.IsInstalled) continue;
+                if (preset.Installed && !(installedOnPlatform?.Invoke(game, copy) ?? copy.IsInstalled)) continue;
                 if (compiled.Providers.Contains(copy.Store)) { matchedProvider = true; break; }
             }
             if (!matchedProvider) return false;

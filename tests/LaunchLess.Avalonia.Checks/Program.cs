@@ -16,7 +16,7 @@ if (!OperatingSystem.IsLinux())
 if (args is ["--video-preview", var fixture]) return VideoCheckApplication.Check(fixture);
 
 await CheckConsoleAsync();
-Console.WriteLine("PASS: Avalonia Console selection, virtual keyboard and profile navigation checks.");
+Console.WriteLine("PASS: Avalonia Console selection, virtual keyboard, saved filters and profile navigation checks.");
 return 0;
 
 [SupportedOSPlatform("linux")]
@@ -36,6 +36,8 @@ static async Task CheckConsoleAsync()
                 File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserExecute);
                 await library.Store.SaveGameAsync(new GameDraft($"LaunchLess Test {title}", "Linux", executable, "", "", null, "", ""));
             }
+            var favorite = (await library.Store.GetGamesAsync("Quartz", "all", LaunchLess.Desktop.Infrastructure.LibraryStore.AllCollectionsId)).Single();
+            await library.Store.SetFavoriteAsync(favorite.Id, true);
         }
 
         await using var session = HeadlessUnitTestSession.StartNew(typeof(CheckAppBuilder));
@@ -73,6 +75,25 @@ static async Task CheckConsoleAsync()
                 window.HandleGamepad(GamepadNavigationAction.Back);
                 Check(games.ItemCount == 1 && !keyboard.IsVisible, "Cancelling search preserves the last submitted filter.");
 
+                window.FindControl<TextBox>("SearchBox")!.Text = "";
+                games.Focus();
+                window.HandleGamepad(GamepadNavigationAction.Up);
+                window.HandleGamepad(GamepadNavigationAction.Right);
+                Check(window.FindControl<Button>("FiltersButton")!.IsFocused, "The controller can reach saved library filters.");
+                window.HandleGamepad(GamepadNavigationAction.Play);
+                Window? filters;
+                while ((filters = window.OwnedWindows.FirstOrDefault(dialog => dialog.Title == "Library filters")) is null
+                    && !timeout.IsCancellationRequested) await Task.Delay(20);
+                if (filters is null) throw new InvalidOperationException("The controller did not open the saved filters.");
+                var presets = filters.FindControl<ListBox>("PresetsList")!;
+                for (var index = 1; index < presets.ItemCount; index++) window.HandleGamepad(GamepadNavigationAction.Down);
+                window.HandleGamepad(GamepadNavigationAction.Play);
+                while ((games.ItemCount != 1 || !window.FindControl<Button>("FiltersButton")!.IsEnabled)
+                    && !timeout.IsCancellationRequested) await Task.Delay(20);
+                Check(games.ItemCount == 1 && ((LibraryEntry)games.SelectedItem!).Title == "LaunchLess Test Quartz",
+                    "The saved Favorites filter shows only the favorite game.");
+
+                games.Focus();
                 window.HandleGamepad(GamepadNavigationAction.Up);
                 Check(window.FindControl<Button>("ProfilesButton")!.IsFocused, "The controller can reach the toolbar from the first game.");
                 window.HandleGamepad(GamepadNavigationAction.Play);

@@ -37,6 +37,7 @@
         <Button Grid.Column="2" x:Name="ModeButton" Content="Console" Click="ModeClicked" VerticalAlignment="Center" />
         <WrapPanel Grid.Row="1" Grid.ColumnSpan="3" ItemSpacing="8" LineSpacing="8" VerticalAlignment="Center">
           <Button x:Name="RefreshButton" Content="Refresh" Click="RefreshClicked" />
+          <Button x:Name="FiltersButton" Content="Filters" Click="FiltersClicked" />
           <Button x:Name="AddButton" Content="Add local game" Click="AddGameClicked" />
           <Button x:Name="ImportRomsButton" Content="Import ROMs" Click="ImportRomsClicked" />
           <Button x:Name="EpicButton" Content="Epic" Click="EpicConnectionClicked" />
@@ -79,6 +80,7 @@
             <Button x:Name="VideoButton" Content="Video" IsEnabled="False" Click="VideoClicked" />
             <Button x:Name="SaveBackupButton" Content="Back up saves" IsEnabled="False" Click="SaveBackupClicked" />
             <Button x:Name="CloudSavesButton" Content="Cloud saves" IsVisible="False" Click="CloudSavesClicked" />
+            <Button x:Name="FavoriteButton" Content="Favorite" IsVisible="False" Click="FavoriteClicked" />
           </WrapPanel>
         </StackPanel>
       </Border>

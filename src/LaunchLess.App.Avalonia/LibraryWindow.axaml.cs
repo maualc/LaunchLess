@@ -175,17 +175,25 @@ public sealed partial class LibraryWindow : Window
         if (_session is not { } session) return;
         var cancellation = _closing.Token;
         var discovery = Task.Run(() => DiscoverSteamGames(session.Steam), cancellation);
-        var library = session.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, cancellation);
+        var library = session.Store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId, cancellation);
         var installed = session.Store.GetLinuxInstallationsAsync(cancellation);
-        await Task.WhenAll(library, discovery, installed);
+        var collections = session.Store.GetSidebarCollectionsAsync(cancellation);
+        var controller = session.Store.GetControllerPreferencesAsync(cancellation);
+        await Task.WhenAll(library, discovery, installed, collections, controller);
         cancellation.ThrowIfCancellationRequested();
 
         var steam = await discovery;
         var managed = await installed;
+        _installedSteamIds = steam.Keys.ToHashSet(StringComparer.Ordinal);
+        _installedCopyIds = managed.Values.Where(installation => File.Exists(installation.Executable)).Select(installation => installation.CopyId).ToHashSet();
+        _collectionsById = (await collections).ToDictionary(collection => collection.Id, collection => collection.GameIds.ToHashSet());
+        _controllerPreferences = await controller;
         var entries = new List<LibraryEntry>();
         foreach (var game in await library)
         {
-            var local = game.SourceCopies.FirstOrDefault(IsPlayableLocalCopy);
+            var localCopies = game.SourceCopies.Where(IsPlayableLocalCopy).ToArray();
+            var local = localCopies.FirstOrDefault();
+            foreach (var copy in localCopies) _installedCopyIds.Add(copy.Id);
             var supported = game.SourceCopies.Where(LinuxDownloadQueue.CanDownload).ToArray();
             var storeCopy = supported.FirstOrDefault(copy => managed.ContainsKey(copy.Id))
                 ?? supported.FirstOrDefault();
@@ -215,7 +223,7 @@ public sealed partial class LibraryWindow : Window
         _entries = entries.OrderBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
         FilterGames();
         _status.Text = _entries.Length == 0 ? "Add a local game or install a game in Steam to get started."
-            : $"{_entries.Length.ToString("N0", CultureInfo.CurrentCulture)} games";
+            : $"{_gamesView.ItemCount.ToString("N0", CultureInfo.CurrentCulture)} games";
     }
 
     private static Dictionary<string, LibraryEntry> DiscoverSteamGames(LinuxSteamInstallation scanner)
@@ -237,8 +245,7 @@ public sealed partial class LibraryWindow : Window
     {
         var search = Control<TextBox>("SearchBox").Text?.Trim();
         var previous = (_gamesView.SelectedItem as LibraryEntry)?.Key;
-        var matches = string.IsNullOrEmpty(search) ? _entries
-            : _entries.Where(item => item.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+        var matches = FilterLibraryEntries(search);
         _gamesView.ItemsSource = matches;
         _gamesView.SelectedItem = matches.FirstOrDefault(entry => entry.Key == previous) ?? matches.FirstOrDefault();
         UpdateSelection();
@@ -261,6 +268,8 @@ public sealed partial class LibraryWindow : Window
         Classes.Set("console", enabled);
         WindowState = enabled ? WindowState.FullScreen : WindowState.Normal;
         Control<Button>("ModeButton").Content = enabled ? "Desktop" : "Console";
+        Control<Button>("FiltersButton").Content = _activeFilter is { } filter && filter.AppliesTo(enabled) ? filter.Name : "Filters";
+        FilterGames();
         if (enabled) _gamesView.Focus();
     }
 
@@ -269,7 +278,7 @@ public sealed partial class LibraryWindow : Window
         var foreground = IsActive || _compatibilityDialog?.IsActive == true || _quickMenu?.IsActive == true
             || _videoDialog?.IsActive == true || _saveBackupDialog?.IsActive == true || _profileDialog?.IsActive == true
             || _updateDialog?.IsActive == true || _installDialog?.IsActive == true || _downloadsDialog?.IsActive == true
-            || _storeDialog?.IsActive == true || _cloudSaveDialog?.IsActive == true;
+            || _storeDialog?.IsActive == true || _cloudSaveDialog?.IsActive == true || _filterDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -283,6 +292,7 @@ public sealed partial class LibraryWindow : Window
         if (_downloadsDialog is { } downloads) { downloads.HandleGamepad(action); return; }
         if (_storeDialog is { } store) { store.HandleGamepad(action); return; }
         if (_cloudSaveDialog is { } cloud) { cloud.HandleGamepad(action); return; }
+        if (_filterDialog is { } filters) { filters.HandleGamepad(action); return; }
         if (_profileDialog is { } profiles)
         {
             profiles.HandleGamepad(action);
@@ -325,7 +335,7 @@ public sealed partial class LibraryWindow : Window
         }
         else if (Classes.Contains("console"))
         {
-            var toolbar = new[] { Control<Button>("ProfilesButton"), Control<Button>("DownloadsButton"), Control<Button>("GogButton"), Control<Button>("AmazonButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
+            var toolbar = new[] { Control<Button>("ProfilesButton"), Control<Button>("FiltersButton"), Control<Button>("DownloadsButton"), Control<Button>("GogButton"), Control<Button>("AmazonButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
                 Control<Button>("ModeButton") }.Where(button => button.IsEnabled).ToArray();
             var toolbarFocus = Array.FindIndex(toolbar, button => button.IsFocused);
             if (toolbarFocus >= 0)
@@ -339,7 +349,7 @@ public sealed partial class LibraryWindow : Window
                 }
             }
             var detailActions = new[] { _play, Control<Button>("InstallButton"), Control<Button>("CompatibilityButton"), Control<Button>("VideoButton"),
-                Control<Button>("SaveBackupButton"), Control<Button>("CloudSavesButton") }.Where(button => button.IsEnabled && button.IsVisible).ToArray();
+                Control<Button>("SaveBackupButton"), Control<Button>("CloudSavesButton"), Control<Button>("FavoriteButton") }.Where(button => button.IsEnabled && button.IsVisible).ToArray();
             var focused = Array.FindIndex(detailActions, button => button.IsFocused);
             switch (action)
             {
@@ -417,6 +427,10 @@ public sealed partial class LibraryWindow : Window
         cloud.IsVisible = entry is { Game: not null, LocalCopy.Store: "Epic" or "GOG",
             ManagedInstallation.TargetPlatform: DownloadTargetPlatform.LinuxProton };
         cloud.IsEnabled = cloud.IsVisible && !_busy && _gameSession is null;
+        var favorite = Control<Button>("FavoriteButton");
+        favorite.IsVisible = entry?.Game is not null;
+        favorite.IsEnabled = favorite.IsVisible && !_busy;
+        favorite.Content = entry?.Game?.IsFavorite == true ? "Remove favorite" : "Add favorite";
     }
 
     private async void PlayGame()
@@ -742,6 +756,8 @@ public sealed partial class LibraryWindow : Window
             try { await session.SwitchProfileAsync(next, ct); }
             finally { if (!_closed && !_finishingBeforeClose) await OpenDownloadsAsync(session.Store); }
             _entries = [];
+            _activeFilter = null;
+            Control<Button>("FiltersButton").Content = "Filters";
             Control<TextBox>("SearchBox").Text = "";
             FilterGames();
             await RefreshLibraryAsync();
@@ -818,6 +834,7 @@ public sealed partial class LibraryWindow : Window
         Control<Button>("GogButton").IsEnabled = false;
         Control<Button>("AmazonButton").IsEnabled = false;
         Control<Button>("RefreshButton").IsEnabled = false;
+        Control<Button>("FiltersButton").IsEnabled = false;
         UpdateSelection();
         try { await operation(); }
         catch (OperationCanceledException) when (_closed) { }
@@ -839,6 +856,7 @@ public sealed partial class LibraryWindow : Window
                 Control<Button>("GogButton").IsEnabled = _session is not null;
                 Control<Button>("AmazonButton").IsEnabled = _session is not null;
                 Control<Button>("RefreshButton").IsEnabled = _session is not null;
+                Control<Button>("FiltersButton").IsEnabled = _session is not null;
                 UpdateSelection();
             }
         }
