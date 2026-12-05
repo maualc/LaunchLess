@@ -198,6 +198,8 @@ Run `bash packaging/linux/publish-portable.sh` on Linux to build the x64 portabl
 
 Run `bash packaging/linux/publish-appimage.sh` on Ubuntu 24.04 with `curl`, `file`, `desktop-file-utils`, and `librsvg2-bin` installed to generate an AppImage and its SHA-256 manifest. Add `portable.marker` beside the AppImage to keep data beside it.
 
+In **Updates**, AppImage installations can install a newer GitHub release after SHA-256 verification. Portable archives are downloaded separately. Flatpak and system packages use their package manager for updates.
+
 Run `bash packaging/linux/publish-flatpak.sh` with `flatpak-builder`, `librsvg2-bin`, and the `org.freedesktop.Sdk//25.08` runtime installed to generate a Flatpak bundle and its SHA-256 manifest. The bundle uses the `org.freedesktop.Platform//25.08` runtime from Flathub and delegates Steam launches to the host client.
 
 Run `bash packaging/linux/build-engines-linux.sh` with Docker before publishing to include the verified Linux builds of Legendary, gogdl, and Nile. The Linux packages workflow performs this step and verifies every package checksum.

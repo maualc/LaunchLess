@@ -31,6 +31,8 @@ public sealed record AppUpdateDownloadProgress(
     long? TotalBytes,
     double Percent);
 
+public enum AppUpdateChannel { WindowsInstaller, AppImage, Flatpak, LinuxPortable, LinuxSystemPackage }
+
 /// <summary>
 /// Checks GitHub Releases for newer LaunchLess versions, downloads the Windows installer
 /// safely from verified GitHub hosts, validates the PE executable header and optional SHA-256,
@@ -46,10 +48,13 @@ public sealed class AppUpdateService : IDisposable
     private readonly bool _ownsHttp;
     private readonly string _repository;
     private readonly string _updatesRoot;
+    private readonly AppUpdateChannel _channel;
 
-    public AppUpdateService(string dataRoot, HttpClient? httpClient = null, string repository = DefaultRepository)
+    public AppUpdateService(string dataRoot, HttpClient? httpClient = null, string repository = DefaultRepository,
+        AppUpdateChannel channel = AppUpdateChannel.WindowsInstaller)
     {
         _repository = repository;
+        _channel = channel;
         _updatesRoot = Path.Combine(Path.GetFullPath(dataRoot), "Updates");
         _http = httpClient ?? new HttpClient();
         _ownsHttp = httpClient is null;
@@ -89,8 +94,11 @@ public sealed class AppUpdateService : IDisposable
         else
         {
             var json = await response.Content.ReadAsStringAsync(ct);
-            release = ParseLatestRelease(json);
+            release = ParseLatestRelease(json, _channel);
         }
+
+        if (_channel is AppUpdateChannel.AppImage or AppUpdateChannel.LinuxPortable && release is { InstallerDownloadUrl: null })
+            release = await TryFetchLatestFromReleaseListAsync(current, ct);
 
         if (release is null)
             return new AppUpdateCheckResult(current, false, null);
@@ -109,7 +117,7 @@ public sealed class AppUpdateService : IDisposable
             throw new InvalidOperationException($"GitHub Releases respondió HTTP {(int)response.StatusCode}.");
 
         var json = await response.Content.ReadAsStringAsync(ct);
-        return ParseLatestReleaseFromList(json);
+        return ParseLatestReleaseFromList(json, _channel);
     }
 
     private static HttpRequestMessage CreateGitHubApiRequest(string url, string currentVersion)
@@ -208,13 +216,13 @@ public sealed class AppUpdateService : IDisposable
         })?.Dispose();
     }
 
-    internal static AppReleaseInfo? ParseLatestRelease(string json)
+    internal static AppReleaseInfo? ParseLatestRelease(string json, AppUpdateChannel channel = AppUpdateChannel.WindowsInstaller)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
         try
         {
             using var doc = JsonDocument.Parse(json);
-            return ParseReleaseElement(doc.RootElement);
+            return ParseReleaseElement(doc.RootElement, channel);
         }
         catch (JsonException)
         {
@@ -222,7 +230,7 @@ public sealed class AppUpdateService : IDisposable
         }
     }
 
-    internal static AppReleaseInfo? ParseLatestReleaseFromList(string json)
+    internal static AppReleaseInfo? ParseLatestReleaseFromList(string json, AppUpdateChannel channel = AppUpdateChannel.WindowsInstaller)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
         try
@@ -234,8 +242,8 @@ public sealed class AppUpdateService : IDisposable
                 if (item.ValueKind != JsonValueKind.Object) continue;
                 if (item.TryGetProperty("draft", out var draftEl) && draftEl.ValueKind == JsonValueKind.True) continue;
                 if (item.TryGetProperty("prerelease", out var preEl) && preEl.ValueKind == JsonValueKind.True) continue;
-                var parsed = ParseReleaseElement(item);
-                if (parsed is not null) return parsed;
+                var parsed = ParseReleaseElement(item, channel);
+                if (parsed is not null && (channel == AppUpdateChannel.WindowsInstaller || parsed.InstallerDownloadUrl is not null)) return parsed;
             }
             return null;
         }
@@ -245,7 +253,7 @@ public sealed class AppUpdateService : IDisposable
         }
     }
 
-    private static AppReleaseInfo? ParseReleaseElement(JsonElement root)
+    private static AppReleaseInfo? ParseReleaseElement(JsonElement root, AppUpdateChannel channel)
     {
         if (root.ValueKind != JsonValueKind.Object) return null;
         var tag = root.TryGetProperty("tag_name", out var tagEl) && tagEl.ValueKind == JsonValueKind.String
@@ -254,6 +262,13 @@ public sealed class AppUpdateService : IDisposable
         if (string.IsNullOrWhiteSpace(tag)) return null;
 
         var version = tag.TrimStart('v', 'V').Trim();
+        var channelAsset = channel switch
+        {
+            AppUpdateChannel.AppImage => $"LaunchLess-{version}-x86_64.AppImage",
+            AppUpdateChannel.Flatpak => $"LaunchLess-{version}-x86_64.flatpak",
+            AppUpdateChannel.LinuxPortable => $"LaunchLess-{version}-linux-x64.tar.gz",
+            _ => null
+        };
         var title = root.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(nameEl.GetString())
             ? nameEl.GetString()!
             : tag;
@@ -279,7 +294,10 @@ public sealed class AppUpdateService : IDisposable
                 var name = asset.TryGetProperty("name", out var aName) && aName.ValueKind == JsonValueKind.String ? aName.GetString() : null;
                 var download = asset.TryGetProperty("browser_download_url", out var aUrl) && aUrl.ValueKind == JsonValueKind.String ? aUrl.GetString() : null;
                 if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(download)) continue;
-                if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                var match = channel == AppUpdateChannel.WindowsInstaller
+                    ? name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                    : string.Equals(name, channelAsset, StringComparison.Ordinal);
+                if (match)
                 {
                     if (installerName is null || name.StartsWith("LaunchLess-Setup-", StringComparison.OrdinalIgnoreCase))
                     {

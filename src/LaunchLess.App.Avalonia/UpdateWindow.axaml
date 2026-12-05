@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LaunchLess.App.Avalonia.UpdateWindow"
+        Title="LaunchLess updates" Width="490" MinWidth="400" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        Background="#14161A" Foreground="#F2F4F7">
+  <StackPanel Margin="24" Spacing="12">
+    <TextBlock Text="LaunchLess updates" FontSize="24" FontWeight="SemiBold" />
+    <TextBlock x:Name="VersionText" Foreground="#B4BED0" />
+    <TextBlock x:Name="StatusText" TextWrapping="Wrap" />
+    <ProgressBar x:Name="DownloadProgress" IsVisible="False" />
+    <WrapPanel ItemSpacing="8" LineSpacing="8">
+      <Button x:Name="CheckButton" Content="Check for updates" Click="CheckClicked" />
+      <Button x:Name="UpdateButton" Classes="accent" IsVisible="False" Click="UpdateClicked" />
+      <Button x:Name="CloseButton" Content="Close" IsCancel="True" Click="CloseClicked" />
+    </WrapPanel>
+  </StackPanel>
+</Window>

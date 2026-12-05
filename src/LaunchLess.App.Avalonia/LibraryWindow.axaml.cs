@@ -335,6 +335,7 @@ public sealed partial class LibraryWindow : Window
         };
         _play.IsEnabled = !_busy && _gameSession is null && entry?.CanPlay == true;
         Control<Button>("ProfilesButton").IsEnabled = !_busy && _session is not null && _gameSession is null;
+        Control<Button>("UpdatesButton").IsEnabled = !_busy && _session is not null && _gameSession is null;
         Control<Button>("CompatibilityButton").IsEnabled = !_busy && entry is { SteamAppId: null, LocalCopy.StableId.Length: > 0 };
         Control<Button>("VideoButton").IsEnabled = !_busy && entry is not null
             && (entry.SteamAppId is not null || entry.SteamMediaId is not null || entry.GameId.HasValue);
@@ -665,6 +666,11 @@ public sealed partial class LibraryWindow : Window
     private void QuickMenuClicked(object? sender, RoutedEventArgs e) => ShowQuickMenu();
     private void CompatibilityClicked(object? sender, RoutedEventArgs e) => ShowCompatibility();
     private void VideoClicked(object? sender, RoutedEventArgs e) => ShowVideo();
+    private async void UpdatesClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_session is { } session && _gameSession is null)
+            await RunLibraryOperationAsync(() => new UpdateWindow(session.DataRoot).ShowDialog(this));
+    }
     private void PlayClicked(object? sender, RoutedEventArgs e) => PlayGame();
     private void GameDoubleTapped(object? sender, TappedEventArgs e) => PlayGame();
 }

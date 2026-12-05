@@ -69,16 +69,51 @@ static async Task RunAsync()
         await CheckQuickControlsAsync(root.FullName);
         await CheckLocalSecretsAsync(root.FullName, paths);
         await CheckProtonInstallAsync(root.FullName);
+        await CheckAppImageUpdateAsync(root.FullName);
         await CheckProfileSwitchAsync(paths);
         await CheckPortableAsync(root.FullName, paths);
         await CheckActivationAsync(root.FullName, package);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, secrets, Proton install, profiles, game sessions, Quick Resume and instance activation checks.");
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, secrets, Proton install, AppImage updates, profiles, game sessions, Quick Resume and instance activation checks.");
     }
     finally
     {
         SqliteConnection.ClearAllPools();
         root.Delete(recursive: true);
     }
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckAppImageUpdateAsync(string root)
+{
+    var file = Path.Combine(root, "LaunchLess.AppImage");
+    var original = new byte[] { 0x7f, (byte)'E', (byte)'L', (byte)'F', 2, 1, 1, 0, (byte)'A', (byte)'I', 2, 0, 0, 0, 0, 0, 2, 0, 62, 0, 1 };
+    var updated = original.ToArray();
+    updated[^1] = 2;
+    await File.WriteAllBytesAsync(file, original);
+    File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+    using var http = new HttpClient(new AppImageFixtureHttpHandler(updated));
+    using var releaseService = new AppUpdateService(root, http, channel: AppUpdateChannel.AppImage);
+    var result = await releaseService.CheckForUpdatesAsync();
+    Check(result.UpdateAvailable && result.LatestRelease?.InstallerFileName == AppImageFixtureHttpHandler.FileName,
+        "AppImage checks skip releases that only have a Windows installer.");
+    var release = result.LatestRelease!;
+    using var updater = new LinuxAppImageUpdater(http);
+    try
+    {
+        await updater.ApplyAsync(file, release with { ExpectedSha256 = new string('0', 64) });
+        throw new InvalidOperationException("The AppImage update accepted a bad checksum.");
+    }
+    catch (InvalidDataException) { }
+    Check((await File.ReadAllBytesAsync(file)).SequenceEqual(original)
+        && !Directory.EnumerateFiles(root, ".launchless-update-*.part").Any(), "A failed update preserves the current AppImage and cleans up the staged file.");
+
+    using var previous = File.OpenRead(file);
+    await updater.ApplyAsync(file, release);
+    var stillOpen = new byte[original.Length];
+    await previous.ReadExactlyAsync(stillOpen);
+    Check(stillOpen.SequenceEqual(original) && (await File.ReadAllBytesAsync(file)).SequenceEqual(updated)
+        && File.GetUnixFileMode(file).HasFlag(UnixFileMode.UserExecute), "The verified AppImage atomically replaces the executable for future launches.");
 }
 
 [SupportedOSPlatform("linux")]
@@ -517,5 +552,33 @@ internal sealed class LudusaviFixtureHttpHandler(byte[] archive) : HttpMessageHa
         return Task.FromResult(request.RequestUri?.AbsolutePath.EndsWith("/ludusavi-v0.31.0-linux.tar.gz", StringComparison.Ordinal) == true
             ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(archive) }
             : new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
+}
+
+internal sealed class AppImageFixtureHttpHandler(byte[] image) : HttpMessageHandler
+{
+    private const string Version = "99.0.0";
+    public const string FileName = $"LaunchLess-{Version}-x86_64.AppImage";
+    private const string Download = $"https://github.com/maualc/LaunchLess/releases/download/v{Version}/{FileName}";
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var windows = new { tag_name = "v100.0.0" };
+        var appImage = new
+        {
+            tag_name = $"v{Version}",
+            assets = new[] { new { name = FileName, browser_download_url = Download, size = image.Length,
+                digest = $"sha256:{Convert.ToHexString(SHA256.HashData(image))}" } }
+        };
+        HttpContent? payload = request.RequestUri?.AbsolutePath switch
+        {
+            "/repos/maualc/LaunchLess/releases/latest" => JsonContent.Create(windows),
+            "/repos/maualc/LaunchLess/releases" => JsonContent.Create(new object[] { windows, appImage }),
+            var path when path?.EndsWith($"/{FileName}", StringComparison.Ordinal) == true => new ByteArrayContent(image),
+            _ => null
+        };
+        return Task.FromResult(payload is null ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = payload });
     }
 }
