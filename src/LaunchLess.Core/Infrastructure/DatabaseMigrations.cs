@@ -7,7 +7,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 45;
+    public const int CurrentVersion = 46;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(FileSystemPaths.Comparer);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1427,6 +1427,25 @@ public static class DatabaseMigrations
                     PRAGMA user_version=45;
                     """;
                 await runtimes.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 46)
+            {
+                await AddColumnIfMissingAsync(connection, transaction, "DownloadJobs", "TargetPlatform",
+                    "TEXT NOT NULL DEFAULT 'Windows' CHECK(TargetPlatform IN ('Windows','LinuxProton','LinuxNative'))", ct);
+                await using var linuxDownloads = Command(connection, transaction);
+                linuxDownloads.CommandText = """
+                    CREATE TABLE IF NOT EXISTS GameCopyLinuxInstallations (
+                        CopyStableId TEXT NOT NULL PRIMARY KEY REFERENCES GameCopies(StableId) ON UPDATE CASCADE ON DELETE CASCADE,
+                        AccountExternalId TEXT NOT NULL,
+                        LibraryIdentity TEXT NOT NULL,
+                        InstallRoot TEXT NOT NULL,
+                        InstallPath TEXT NOT NULL,
+                        Executable TEXT NOT NULL,
+                        TargetPlatform TEXT NOT NULL CHECK(TargetPlatform IN ('LinuxProton','LinuxNative'))
+                    );
+                    PRAGMA user_version=46;
+                    """;
+                await linuxDownloads.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

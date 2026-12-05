@@ -12,7 +12,6 @@ using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Emulation;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Emulation;
-using LaunchLess.Desktop.Services.Epic;
 using LaunchLess.Desktop.Services.Media;
 using LaunchLess.Desktop.Services.SaveGames;
 using LaunchLess.Platform.Linux;
@@ -35,6 +34,8 @@ public sealed partial class LibraryWindow : Window
     private LinuxGameCompatibility? _compatibility;
     private LinuxEmulatorDiscovery? _emulators;
     private LinuxSecretProtector? _secrets;
+    private XdgPlatformPaths? _paths;
+    private LinuxDownloadQueue? _downloads;
     private LinuxGameSession? _gameSession;
     private CompatibilityWindow? _compatibilityDialog;
     private QuickMenuWindow? _quickMenu;
@@ -42,10 +43,13 @@ public sealed partial class LibraryWindow : Window
     private SaveBackupWindow? _saveBackupDialog;
     private ProfileWindow? _profileDialog;
     private UpdateWindow? _updateDialog;
+    private InstallGameWindow? _installDialog;
+    private DownloadsWindow? _downloadsDialog;
     private LibraryEntry[] _entries = [];
     private bool _busy;
     private bool _closed;
     private bool _finishingBeforeClose;
+    private bool _pendingInstallationRefresh;
     private bool _gamepadBaseline = true;
     private (double Width, double Height, double MinWidth, double MinHeight) _desktopBounds;
 
@@ -88,9 +92,11 @@ public sealed partial class LibraryWindow : Window
             }
 
             _session = session;
+            _paths = paths;
             _compatibility = new LinuxGameCompatibility(session.DataRoot, session.Steam, _launcher);
             _emulators = new LinuxEmulatorDiscovery(paths, _launcher);
             _secrets = new LinuxSecretProtector(paths);
+            await OpenDownloadsAsync(session.Store);
             if (_startupRequest.Game is { } game && string.IsNullOrEmpty(Control<TextBox>("SearchBox").Text))
                 Control<TextBox>("SearchBox").Text = game;
             await RefreshLibraryAsync();
@@ -110,12 +116,13 @@ public sealed partial class LibraryWindow : Window
     protected override async void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
-        if (e.Cancel || _gameSession is not { } playing) return;
+        if (e.Cancel || (_gameSession is null && _downloads is null)) return;
         e.Cancel = true;
         if (_finishingBeforeClose) return;
         _finishingBeforeClose = true;
-        await StopTrackingAsync(playing);
+        if (_gameSession is { } playing) await StopTrackingAsync(playing);
         _gameSession = null;
+        await CloseDownloadsAsync();
         Close();
     }
 
@@ -167,14 +174,23 @@ public sealed partial class LibraryWindow : Window
         var cancellation = _closing.Token;
         var discovery = Task.Run(() => DiscoverSteamGames(session.Steam), cancellation);
         var library = session.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, cancellation);
-        await Task.WhenAll(library, discovery);
+        var installed = session.Store.GetLinuxInstallationsAsync(cancellation);
+        await Task.WhenAll(library, discovery, installed);
         cancellation.ThrowIfCancellationRequested();
 
         var steam = await discovery;
+        var managed = await installed;
         var entries = new List<LibraryEntry>();
         foreach (var game in await library)
         {
             var local = game.SourceCopies.FirstOrDefault(IsPlayableLocalCopy);
+            var storeCopy = game.SourceCopies.FirstOrDefault(copy => !copy.IsRetired && copy.Store == "Epic" && copy.StableId is { Length: > 0 });
+            LinuxManagedInstallation? receipt = null;
+            if (local is null && storeCopy is not null && managed.TryGetValue(storeCopy.Id, out var saved) && File.Exists(saved.Executable))
+            {
+                receipt = saved;
+                local = storeCopy with { LaunchTarget = saved.Executable, WorkingDirectory = saved.InstallPath, InstallState = "Installed" };
+            }
             var installedOnSteam = game.SourceCopies.FirstOrDefault(copy =>
                 copy is { IsRetired: false, Store: "Steam" } && steam.ContainsKey(copy.ExternalId));
             if (installedOnSteam is not null && steam.Remove(installedOnSteam.ExternalId, out var discovered))
@@ -186,7 +202,7 @@ public sealed partial class LibraryWindow : Window
                 var store = local?.Store ?? game.SourceCopies.FirstOrDefault()?.Store;
                 var steamMediaId = game.SourceCopies.FirstOrDefault(copy => copy is { IsRetired: false, Store: "Steam" })?.ExternalId;
                 entries.Add(new("library-" + game.Id, game.Title, store is null ? game.Platform : GameCopy.StoreLabel(store),
-                    local, null, null, game.Id, steamMediaId));
+                    local, null, null, game.Id, steamMediaId, receipt is null ? storeCopy : null, receipt));
             }
         }
 
@@ -247,7 +263,7 @@ public sealed partial class LibraryWindow : Window
     {
         var foreground = IsActive || _compatibilityDialog?.IsActive == true || _quickMenu?.IsActive == true
             || _videoDialog?.IsActive == true || _saveBackupDialog?.IsActive == true || _profileDialog?.IsActive == true
-            || _updateDialog?.IsActive == true;
+            || _updateDialog?.IsActive == true || _installDialog?.IsActive == true || _downloadsDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -257,6 +273,8 @@ public sealed partial class LibraryWindow : Window
 
     internal void HandleGamepad(GamepadNavigationAction action)
     {
+        if (_installDialog is { } install) { install.HandleGamepad(action); return; }
+        if (_downloadsDialog is { } downloads) { downloads.HandleGamepad(action); return; }
         if (_profileDialog is { } profiles)
         {
             profiles.HandleGamepad(action);
@@ -299,7 +317,7 @@ public sealed partial class LibraryWindow : Window
         }
         else if (Classes.Contains("console"))
         {
-            var toolbar = new[] { Control<Button>("ProfilesButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
+            var toolbar = new[] { Control<Button>("ProfilesButton"), Control<Button>("DownloadsButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
                 Control<Button>("ModeButton") }.Where(button => button.IsEnabled).ToArray();
             var toolbarFocus = Array.FindIndex(toolbar, button => button.IsFocused);
             if (toolbarFocus >= 0)
@@ -312,8 +330,8 @@ public sealed partial class LibraryWindow : Window
                     case GamepadNavigationAction.Play: toolbar[toolbarFocus].RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); return;
                 }
             }
-            var detailActions = new[] { _play, Control<Button>("CompatibilityButton"), Control<Button>("VideoButton"),
-                Control<Button>("SaveBackupButton") }.Where(button => button.IsEnabled).ToArray();
+            var detailActions = new[] { _play, Control<Button>("InstallButton"), Control<Button>("CompatibilityButton"), Control<Button>("VideoButton"),
+                Control<Button>("SaveBackupButton") }.Where(button => button.IsEnabled && button.IsVisible).ToArray();
             var focused = Array.FindIndex(detailActions, button => button.IsFocused);
             switch (action)
             {
@@ -368,11 +386,17 @@ public sealed partial class LibraryWindow : Window
             { SteamDistribution: SteamDistribution.Flatpak } => "Launch with Steam (Flatpak).",
             { SteamDistribution: SteamDistribution.Snap } => "Launch with Steam (Snap).",
             { SteamAppId: not null } => "Launch with Steam.",
+            { ManagedInstallation: not null } => "Installed on this computer.",
             { LocalCopy: not null } => "Launch on this computer using the selected compatibility settings.",
+            { DownloadCopy: not null } => "Available to download from Epic.",
             not null => "No supported local installation is available for this game.",
             _ => null
         };
         _play.IsEnabled = !_busy && _gameSession is null && entry?.CanPlay == true;
+        var install = Control<Button>("InstallButton");
+        install.IsVisible = entry?.DownloadCopy is not null;
+        install.IsEnabled = !_busy && _downloads is not null && install.IsVisible;
+        Control<Button>("DownloadsButton").IsEnabled = !_busy && _downloads is not null;
         Control<Button>("ProfilesButton").IsEnabled = !_busy && _session is not null && _gameSession is null;
         Control<Button>("UpdatesButton").IsEnabled = !_busy && _session is not null && _gameSession is null;
         Control<Button>("CompatibilityButton").IsEnabled = !_busy && entry is { SteamAppId: null, LocalCopy.StableId.Length: > 0 };
@@ -396,7 +420,9 @@ public sealed partial class LibraryWindow : Window
             else if (entry.LocalCopy is { } copy)
             {
                 var command = await PrepareLocalLaunchAsync(copy, cancellationToken);
-                var session = await LinuxGameSession.StartAsync(_session!.Store, copy, command, cancellationToken);
+                var session = entry.ManagedInstallation is not null
+                    ? await _downloads!.LaunchEpicAsync(copy, command, cancellationToken)
+                    : await LinuxGameSession.StartAsync(_session!.Store, copy, command, cancellationToken);
                 if (_closed)
                 {
                     await StopTrackingAsync(session);
@@ -630,13 +656,10 @@ public sealed partial class LibraryWindow : Window
 
     private async void EpicConnectionClicked(object? sender, RoutedEventArgs e)
     {
-        if (_session is not { } library || _secrets is not { } secrets) return;
+        if (_session is not { } library || _downloads is not { } downloads) return;
         await RunLibraryOperationAsync(async () =>
         {
-            var api = new EpicApiClient();
-            using var sessions = new EpicSessionManager(api, new ProtectedEpicSessionStore(library.Store, secrets));
-            var connection = new EpicLibraryConnection(api, sessions, library.Store);
-            await new EpicConnectionWindow(library.Store, connection).ShowDialog(this);
+            await new EpicConnectionWindow(library.Store, downloads.EpicConnection).ShowDialog(this);
             if (!_closed) await RefreshLibraryAsync();
         });
     }
@@ -664,11 +687,72 @@ public sealed partial class LibraryWindow : Window
             var next = selection.Id;
             if (selection.NewName is { } name) next = (await session.Store.CreateLocalProfileAsync(name, ct)).Id;
             if (next is null || next == current) return;
-            await session.SwitchProfileAsync(next, ct);
+            await CloseDownloadsAsync();
+            try { await session.SwitchProfileAsync(next, ct); }
+            finally { if (!_closed && !_finishingBeforeClose) await OpenDownloadsAsync(session.Store); }
             _entries = [];
             Control<TextBox>("SearchBox").Text = "";
             FilterGames();
             await RefreshLibraryAsync();
+        });
+    }
+
+    private async Task OpenDownloadsAsync(LibraryStore store)
+    {
+        var downloads = new LinuxDownloadQueue(store, _secrets!, _paths!.RuntimeDirectory);
+        downloads.InstallationChanged += DownloadInstalled;
+        try { await downloads.InitializeAsync(_closing.Token); }
+        catch { await downloads.DisposeAsync(); throw; }
+        if (_closed || _finishingBeforeClose) await downloads.DisposeAsync();
+        else _downloads = downloads;
+    }
+
+    private async Task CloseDownloadsAsync()
+    {
+        if (_downloads is not { } downloads) return;
+        _downloads = null;
+        downloads.InstallationChanged -= DownloadInstalled;
+        try { await downloads.DisposeAsync(); }
+        catch (Exception error) { AppDiagnosticsLog.Warning("Linux downloads", $"Queue shutdown error ({error.GetType().Name})."); }
+    }
+
+    private void DownloadInstalled() => Dispatcher.UIThread.Post(async () =>
+    {
+        if (_closed || _finishingBeforeClose) return;
+        if (_busy) _pendingInstallationRefresh = true;
+        else await RunLibraryOperationAsync(RefreshLibraryAsync);
+    });
+
+    private async void InstallClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_downloads is not { } downloads || _paths is not { } paths
+            || _gamesView.SelectedItem is not LibraryEntry { DownloadCopy: { } copy } entry) return;
+        await RunLibraryOperationAsync(async () =>
+        {
+            var folder = File.Exists("/.flatpak-info") ? Path.Combine(paths.DataHome, "launchless-games") : Path.Combine(paths.HomeDirectory, "Games", "LaunchLess");
+            var dialog = new InstallGameWindow(entry.Title, folder, allowNative: false);
+            _installDialog = dialog;
+            _gamepadBaseline = true;
+            try
+            {
+                if (await dialog.ShowDialog<InstallGameSelection?>(this) is not { } selected || _closed) return;
+                await downloads.EnqueueAsync(copy, entry.Title, selected.Folder, selected.Platform, ct: _closing.Token);
+                _status.Text = $"Added {entry.Title} to Downloads.";
+            }
+            finally { _installDialog = null; if (!_closed) _gamesView.Focus(); }
+        });
+    }
+
+    private async void DownloadsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_downloads is not { } downloads) return;
+        await RunLibraryOperationAsync(async () =>
+        {
+            var dialog = new DownloadsWindow(downloads);
+            _downloadsDialog = dialog;
+            _gamepadBaseline = true;
+            try { await dialog.ShowDialog(this); }
+            finally { _downloadsDialog = null; if (!_closed) _gamesView.Focus(); }
         });
     }
 
@@ -686,6 +770,12 @@ public sealed partial class LibraryWindow : Window
         catch (Exception error) { if (!_closed) RecordError("Library", error); }
         finally
         {
+            if (_pendingInstallationRefresh && !_closed && !_finishingBeforeClose)
+            {
+                _pendingInstallationRefresh = false;
+                try { await RefreshLibraryAsync(); }
+                catch (Exception error) { if (!_closed) RecordError("Library", error); }
+            }
             _busy = false;
             if (!_closed)
             {

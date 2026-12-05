@@ -11,6 +11,7 @@ using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Emulation;
 using LaunchLess.Desktop.Models.Epic;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.Downloads;
 using LaunchLess.Desktop.Services.Emulation;
 using LaunchLess.Desktop.Services.Epic;
 using LaunchLess.Desktop.Services.SaveGames;
@@ -68,18 +69,100 @@ static async Task RunAsync()
         await CheckEmulationAsync(root.FullName, paths);
         await CheckQuickControlsAsync(root.FullName);
         await CheckLocalSecretsAsync(root.FullName, paths);
+        await CheckStoreDownloadsAsync(root.FullName, paths);
         await CheckProtonInstallAsync(root.FullName);
         await CheckAppImageUpdateAsync(root.FullName);
         await CheckProfileSwitchAsync(paths);
         await CheckPortableAsync(root.FullName, paths);
         await CheckActivationAsync(root.FullName, package);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, secrets, Proton install, AppImage updates, profiles, game sessions, Quick Resume and instance activation checks.");
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume and instance activation checks.");
     }
     finally
     {
         SqliteConnection.ClearAllPools();
         root.Delete(recursive: true);
     }
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckStoreDownloadsAsync(string root, XdgPlatformPaths paths)
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+    var ct = timeout.Token;
+    using var library = await LinuxLibrarySession.OpenAsync(paths, ct);
+    var protector = new LinuxSecretProtector(Path.Combine(root, "download-key"), keyring: null);
+    var auth = new EpicSession { AccountId = "download-fixture", DisplayName = "Fixture", AccessToken = "fake-epic-access",
+        RefreshToken = "fake-epic-refresh", ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1) };
+    await new ProtectedEpicSessionStore(library.Store, protector).SaveAsync(auth, ct);
+    var item = new EpicLibraryItem("fixture-namespace", "fixture-catalog", "FixtureApp", "PUBLIC", "Fixture download");
+    await library.Store.ApplyEpicSnapshotAsync(new(auth.AccountId, [item], [new(item, "Fixture download", null)], new([], false), 0, 0), ct);
+    var game = (await library.Store.GetGamesAsync("Fixture download", "all", LibraryStore.AllCollectionsId, ct)).Single();
+    var copy = game.SourceCopies.Single(copy => copy.Store == "Epic");
+
+    var tools = Directory.CreateDirectory(Path.Combine(root, "download-tools")).FullName;
+    await WriteExecutableAsync(Path.Combine(tools, "legendary"), """
+        #!/bin/sh
+        set -eu
+        test $(stat -c '%a' "$LEGENDARY_CONFIG_PATH/user.json") = 600
+        case "$1" in
+          launch)
+            test "$2" = FixtureApp
+            test "$3" = --no-wine
+            test "$4" = --wrapper
+            test "$WINEPREFIX" != ''
+            sleep 2 &
+            exit 0
+            ;;
+          -y) shift ;;
+          *) exit 2 ;;
+        esac
+        test "$1" = install
+        test "$2" = FixtureApp
+        shift 2
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            --base-path) base=$2; shift ;;
+            --game-folder) folder=$2; shift ;;
+            --platform) test "$2" = Windows; shift ;;
+          esac
+          shift
+        done
+        destination="$base/$folder"
+        mkdir -p "$destination"
+        printf 'fixture' > "$destination/fixture.exe"
+        printf '{"FixtureApp":{"install_path":"%s","executable":"fixture.exe"}}' "$destination" > "$LEGENDARY_CONFIG_PATH/installed.json"
+        """);
+    await using var queue = new LinuxDownloadQueue(library.Store, new FixtureEpicSessionStore(auth), protector,
+        paths.RuntimeDirectory, new DownloadEngineProcessRunner(tools));
+    await queue.InitializeAsync(ct);
+    await queue.EnqueueAsync(copy, game.Title, Path.Combine(root, "installed fixtures"), DownloadTargetPlatform.LinuxProton,
+        DateTimeOffset.UtcNow.AddHours(1), ct);
+    var job = (await queue.GetJobsAsync(ct)).Single();
+    Check(job.TargetPlatform == DownloadTargetPlatform.LinuxProton && job.IsScheduled && job.State == "Queued"
+        && (await library.Store.GetDownloadJobsAsync(ct)).Count == 0, "Scheduled Linux downloads stay outside the Windows queue.");
+    await queue.ScheduleAsync(job.Id, null, ct);
+    do
+    {
+        await Task.Delay(30, ct);
+        job = (await queue.GetJobsAsync(ct)).Single();
+    } while (job.State is "Queued" or "Downloading");
+    Check(job.State == "Completed", $"The Legendary fixture completes a download. State {job.State}, code {job.FailureCode}.");
+    var installation = (await library.Store.GetLinuxInstallationsAsync(ct))[copy.Id];
+    Check(File.Exists(installation.Executable)
+        && (await library.Store.GetManagedInstallReceiptAsync(copy.Id, ct)) is null,
+        "Linux installs create an independent, account-bound receipt.");
+    Check(await library.Store.GetDownloadEngineProfileAsync("Legendary", ct) is { Length: > 32 } profile
+        && profile.AsSpan().IndexOf("fake-epic-refresh"u8) < 0 && !Directory.EnumerateDirectories(paths.RuntimeDirectory, "engine-*").Any(),
+        "The download profile is encrypted and its private workspace is removed.");
+
+    var installedCopy = copy with { LaunchTarget = installation.Executable, WorkingDirectory = installation.InstallPath };
+    await WriteExecutableAsync(Path.Combine(tools, "umu-run"), "#!/bin/sh\nexit 0\n");
+    var launcher = new LinuxGameLauncher(tools);
+    var prefix = Path.Combine(root, "fixture prefix");
+    var runtime = launcher.PrepareProtonLaunch(installation.Executable, [], new UmuRuntime(prefix));
+    await using var play = await queue.LaunchEpicAsync(installedCopy, runtime, ct);
+    var result = await play.Completion.WaitAsync(ct);
+    Check(result is { State: "Finished", DurationSeconds: >= 1 }, "Legendary launches a Proton command and tracks the detached game process.");
 }
 
 [SupportedOSPlatform("linux")]
@@ -581,4 +664,12 @@ internal sealed class AppImageFixtureHttpHandler(byte[] image) : HttpMessageHand
         return Task.FromResult(payload is null ? new HttpResponseMessage(HttpStatusCode.NotFound)
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = payload });
     }
+}
+
+internal sealed class FixtureEpicSessionStore(EpicSession initial) : IEpicSessionStore
+{
+    private EpicSession? _session = initial;
+    public Task<EpicSession?> LoadAsync(CancellationToken ct = default) => Task.FromResult(_session);
+    public Task SaveAsync(EpicSession session, CancellationToken ct = default) { _session = session; return Task.CompletedTask; }
+    public Task DisconnectAsync(CancellationToken ct = default) { _session = null; return Task.CompletedTask; }
 }

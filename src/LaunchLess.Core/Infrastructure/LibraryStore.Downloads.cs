@@ -7,7 +7,10 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public sealed partial class LibraryStore
 {
-    public async Task<IReadOnlyList<DownloadJob>> GetDownloadJobsAsync(CancellationToken ct = default)
+    public Task<IReadOnlyList<DownloadJob>> GetDownloadJobsAsync(CancellationToken ct = default) =>
+        GetDownloadJobsForPlatformAsync(linux: false, ct);
+
+    internal async Task<IReadOnlyList<DownloadJob>> GetDownloadJobsForPlatformAsync(bool linux, CancellationToken ct)
     {
         await using var connection = await OpenAsync(ct);
         await using var command = connection.CreateCommand();
@@ -17,11 +20,13 @@ public sealed partial class LibraryStore
                    AccountExternalId,CopyStableId,LibraryIdentity,ProviderNamespace,CatalogItemId,ArtifactId,
                    Priority,QueueOrder,FailureCode,FailureDiagnostic,PauseReason,EstimatedDownloadBytes,EstimatedInstalledBytes,
                    RequiredFreeBytes,EstimateSource,EstimateUpdatedAtUtc,ProgressPhase,PhaseProgressPercent,ScheduledForUtc,
-                   DlcSelectionMode,SelectedDlcIdsJson
-            FROM DownloadJobs ORDER BY CASE State WHEN 'Downloading' THEN 0 WHEN 'Queued' THEN 1 WHEN 'Paused' THEN 2 ELSE 3 END,
+                   DlcSelectionMode,SelectedDlcIdsJson,TargetPlatform
+            FROM DownloadJobs WHERE (TargetPlatform <> 'Windows')=$linux
+            ORDER BY CASE State WHEN 'Downloading' THEN 0 WHEN 'Queued' THEN 1 WHEN 'Paused' THEN 2 ELSE 3 END,
                 Priority DESC,QueueOrder,CreatedAtUtc,Id;
             """;
         var result = new List<DownloadJob>();
+        command.Parameters.AddWithValue("$linux", linux ? 1 : 0);
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {
@@ -44,7 +49,10 @@ public sealed partial class LibraryStore
                 reader.IsDBNull(33) ? null : DateTimeOffset.Parse(reader.GetString(33), CultureInfo.InvariantCulture),
                 reader.GetString(34), reader.GetDouble(35),
                 reader.IsDBNull(36) ? null : DateTimeOffset.Parse(reader.GetString(36), CultureInfo.InvariantCulture),
-                dlcMode, dlcIds));
+                dlcMode, dlcIds)
+            {
+                TargetPlatform = Enum.Parse<DownloadTargetPlatform>(reader.GetString(39))
+            });
         }
         return result;
     }
@@ -69,7 +77,12 @@ public sealed partial class LibraryStore
         job.ProviderNamespace = identity.ProviderNamespace;
         job.CatalogItemId = identity.CatalogItemId;
         job.ArtifactId = identity.ArtifactId;
-        if (job.Operation is "Update" or "Repair")
+        if (job.TargetPlatform != DownloadTargetPlatform.Windows)
+        {
+            var validation = await ValidateLinuxDownloadInstallationAsync(connection, (SqliteTransaction)transaction, job, ct);
+            if (!validation.IsReady) throw new DownloadJobValidationException(validation.Readiness.ToString(), validation.Message!);
+        }
+        else if (job.Operation is "Update" or "Repair")
         {
             if (!await HasMatchingReceiptAsync(connection, (SqliteTransaction)transaction, job, identity, ct))
                 throw new DownloadJobValidationException("NeedsReview", "The game copy or library changed. Review this job before continuing.");
@@ -109,6 +122,9 @@ public sealed partial class LibraryStore
         if (!identity.IsPresent)
             return new(DownloadJobReadiness.NeedsReview, "The game copy or library changed. Review this job before continuing.");
 
+        if (job.TargetPlatform != DownloadTargetPlatform.Windows)
+            return await ValidateLinuxDownloadInstallationAsync(connection, transaction, job, ct);
+
         if (job.Operation is "Update" or "Repair")
         {
             if (!await HasMatchingReceiptAsync(connection, transaction, job, identity, ct))
@@ -137,11 +153,11 @@ public sealed partial class LibraryStore
                 AccountExternalId,CopyStableId,LibraryIdentity,ProviderNamespace,CatalogItemId,ArtifactId,
                 Priority,QueueOrder,FailureCode,FailureDiagnostic,PauseReason,EstimatedDownloadBytes,EstimatedInstalledBytes,
                 RequiredFreeBytes,EstimateSource,EstimateUpdatedAtUtc,ProgressPhase,PhaseProgressPercent,ScheduledForUtc,
-                DlcSelectionMode,SelectedDlcIdsJson)
+                DlcSelectionMode,SelectedDlcIdsJson,TargetPlatform)
             VALUES($id,$game,$copy,$store,$external,$title,$root,$path,$language,$operation,$state,$progress,$bytes,$total,$speed,$error,$created,$updated,
                 $account,$stable,$library,$namespace,$catalog,$artifact,$priority,$queueOrder,$failureCode,$failureDiagnostic,$pauseReason,
                 $estimatedDownload,$estimatedInstalled,$requiredFree,$estimateSource,$estimateUpdated,$progressPhase,$phasePercent,$scheduledFor,
-                $dlcMode,$selectedDlcs)
+                $dlcMode,$selectedDlcs,$targetPlatform)
             ON CONFLICT(Id) DO UPDATE SET State=excluded.State,ProgressPercent=excluded.ProgressPercent,
                 BytesDownloaded=excluded.BytesDownloaded,TotalBytes=excluded.TotalBytes,SpeedBytesPerSecond=excluded.SpeedBytesPerSecond,
                 ErrorMessage=excluded.ErrorMessage,UpdatedAtUtc=excluded.UpdatedAtUtc,Priority=excluded.Priority,
@@ -151,7 +167,8 @@ public sealed partial class LibraryStore
                 EstimateSource=excluded.EstimateSource,EstimateUpdatedAtUtc=excluded.EstimateUpdatedAtUtc,
                 ProgressPhase=excluded.ProgressPhase,PhaseProgressPercent=excluded.PhaseProgressPercent,
                 ScheduledForUtc=excluded.ScheduledForUtc,DlcSelectionMode=excluded.DlcSelectionMode,
-                SelectedDlcIdsJson=excluded.SelectedDlcIdsJson;
+                SelectedDlcIdsJson=excluded.SelectedDlcIdsJson
+            WHERE DownloadJobs.TargetPlatform=excluded.TargetPlatform;
             """;
         command.Parameters.AddWithValue("$id", job.Id); command.Parameters.AddWithValue("$game", job.GameId);
         command.Parameters.AddWithValue("$copy", job.GameCopyId); command.Parameters.AddWithValue("$store", job.Store);
@@ -185,7 +202,9 @@ public sealed partial class LibraryStore
             ? scheduled : DBNull.Value);
         command.Parameters.AddWithValue("$dlcMode", job.DlcSelectionMode.ToString());
         command.Parameters.AddWithValue("$selectedDlcs", JsonSerializer.Serialize(job.SelectedDlcIds));
-        await command.ExecuteNonQueryAsync(ct);
+        command.Parameters.AddWithValue("$targetPlatform", job.TargetPlatform.ToString());
+        if (await command.ExecuteNonQueryAsync(ct) != 1)
+            throw new InvalidOperationException("The download job belongs to another platform.");
     }
 
     private static async Task<DownloadCopyIdentity?> ReadDownloadCopyIdentityAsync(SqliteConnection connection, SqliteTransaction? transaction, long copyId, CancellationToken ct)
@@ -219,7 +238,9 @@ public sealed partial class LibraryStore
         && string.Equals(identity.CatalogItemId, job.CatalogItemId, StringComparison.Ordinal)
         && string.Equals(identity.ArtifactId, job.ArtifactId, StringComparison.Ordinal)
         && !identity.IsRetired
-        && IsChildPath(job.InstallRoot, job.InstallPath);
+        && (job.TargetPlatform == DownloadTargetPlatform.Windows
+            ? IsChildPath(job.InstallRoot, job.InstallPath)
+            : IsLinuxChildPath(job.InstallRoot, job.InstallPath));
 
     private static bool IsChildPath(string rootPath, string targetPath)
     {
@@ -325,6 +346,8 @@ public sealed partial class LibraryStore
 
     public async Task SetManagedInstallationAsync(DownloadJob job, string launchTarget, CancellationToken ct = default)
     {
+        if (job.TargetPlatform != DownloadTargetPlatform.Windows)
+            throw new ArgumentException("This installation uses a Linux receipt.", nameof(job));
         await using var connection = await OpenAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
         var tx = (SqliteTransaction)transaction;

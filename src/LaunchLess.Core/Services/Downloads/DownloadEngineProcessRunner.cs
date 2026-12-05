@@ -50,44 +50,15 @@ internal sealed partial class DownloadEngineProcessRunner(string? engineDirector
         Action<Process>? processStarted, StringBuilder? standardError, bool useDownloadProxy,
         IReadOnlyDictionary<string, string>? extraEnvironment)
     {
-        var executableName = engine switch
-        {
-            "Legendary" => "legendary",
-            "Gogdl" => "gogdl",
-            "Nile" => "nile",
-            _ => throw new ArgumentException("Motor de descarga no compatible.", nameof(engine))
-        };
-        var executable = Path.Combine(_engineDirectory, OperatingSystem.IsWindows() ? executableName + ".exe" : executableName);
-        if (!File.Exists(executable)) throw new FileNotFoundException("Falta el motor de descarga incluido con LaunchLess.", executable);
+        var start = CreateCommand(engine, arguments, profileDirectory);
+        start.RedirectStandardOutput = start.RedirectStandardError = true;
+        start.StandardOutputEncoding = start.StandardErrorEncoding = Encoding.UTF8;
         await using var downloadProxy = useDownloadProxy
             ? await EngineDownloadProxy.StartAsync(MaxDownloadBytesPerSecond)
             : null;
         if (downloadProxy is not null) lock (_proxyGate) _activeProxy = downloadProxy;
         try
         {
-        var start = new ProcessStartInfo(executable)
-        {
-            WorkingDirectory = profileDirectory,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8
-        };
-        if (engine == "Legendary")
-        {
-            var configurationDirectory = DownloadEngineProfilePaths.LegendaryDirectory(profileDirectory);
-            Directory.CreateDirectory(configurationDirectory);
-            start.Environment["LEGENDARY_CONFIG_PATH"] = configurationDirectory;
-        }
-        else if (engine == "Gogdl")
-        {
-            start.Environment["GOGDL_CONFIG_PATH"] = profileDirectory;
-            start.ArgumentList.Add("--auth-config-path");
-            start.ArgumentList.Add(Path.Combine(profileDirectory, "auth.json"));
-        }
-        else start.Environment["NILE_CONFIG_PATH"] = profileDirectory;
         if (downloadProxy is not null)
         {
             // requests, used by the pinned Legendary and gogdl builds, honor these
@@ -116,7 +87,6 @@ internal sealed partial class DownloadEngineProcessRunner(string? engineDirector
                 }
             }
         }
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
         ct.ThrowIfCancellationRequested();
         using var process = new Process { StartInfo = start, EnableRaisingEvents = true };
         if (!process.Start()) throw new InvalidOperationException("LaunchLess could not start the download engine.");
@@ -159,6 +129,35 @@ internal sealed partial class DownloadEngineProcessRunner(string? engineDirector
                     if (ReferenceEquals(_activeProxy, downloadProxy)) _activeProxy = null;
             }
         }
+    }
+
+    internal ProcessStartInfo CreateCommand(string engine, IReadOnlyList<string> arguments, string profileDirectory)
+    {
+        var executableName = engine switch
+        {
+            "Legendary" => "legendary",
+            "Gogdl" => "gogdl",
+            "Nile" => "nile",
+            _ => throw new ArgumentException("Unsupported download engine.", nameof(engine))
+        };
+        var executable = Path.Combine(_engineDirectory, OperatingSystem.IsWindows() ? executableName + ".exe" : executableName);
+        if (!File.Exists(executable)) throw new FileNotFoundException("A bundled download engine is missing.", executable);
+        var start = new ProcessStartInfo(executable) { WorkingDirectory = profileDirectory, UseShellExecute = false, CreateNoWindow = true };
+        if (engine == "Legendary")
+        {
+            var configurationDirectory = DownloadEngineProfilePaths.LegendaryDirectory(profileDirectory);
+            Directory.CreateDirectory(configurationDirectory);
+            start.Environment["LEGENDARY_CONFIG_PATH"] = configurationDirectory;
+        }
+        else if (engine == "Gogdl")
+        {
+            start.Environment["GOGDL_CONFIG_PATH"] = profileDirectory;
+            start.ArgumentList.Add("--auth-config-path");
+            start.ArgumentList.Add(Path.Combine(profileDirectory, "auth.json"));
+        }
+        else start.Environment["NILE_CONFIG_PATH"] = profileDirectory;
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        return start;
     }
 
     private static async Task PumpAsync(StreamReader reader, ProgressParser parser, CancellationToken ct, StringBuilder? capture = null)

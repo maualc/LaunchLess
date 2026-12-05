@@ -74,5 +74,19 @@ public sealed class EpicSessionManager(EpicApiClient api, IEpicSessionStore stor
         try { _session = null; await store.DisconnectAsync(CancellationToken.None); }
         finally { _gate.Release(); }
     }
+
+    internal async Task SaveEngineRefreshAsync(EpicSession original, EpicSession refreshed)
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            _session ??= await store.LoadAsync().ConfigureAwait(false);
+            if (_session is null || _session.AccountId != original.AccountId || refreshed.AccountId != original.AccountId
+                || _session.RefreshToken != original.RefreshToken) return;
+            await store.SaveAsync(refreshed).ConfigureAwait(false);
+            _session = Clone(refreshed);
+        }
+        finally { _gate.Release(); }
+    }
     public void Dispose() => _gate.Dispose();
 }

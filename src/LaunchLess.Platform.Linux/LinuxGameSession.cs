@@ -26,10 +26,12 @@ public sealed class LinuxGameSession : IAsyncDisposable
     {
         _process = process;
         _isolated = isolated;
+        LauncherExited = process.WaitForExitAsync();
         Completion = ObserveAsync(store, sessionId, _tracking.Token);
     }
 
     public Task<LinuxGameSessionResult> Completion { get; }
+    internal Task LauncherExited { get; }
     public bool CanPause => _isolated && !Completion.IsCompleted;
     public bool IsPaused => Volatile.Read(ref _guard) is not null;
 

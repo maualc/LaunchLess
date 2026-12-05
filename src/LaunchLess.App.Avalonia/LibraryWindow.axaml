@@ -40,6 +40,7 @@
           <Button x:Name="AddButton" Content="Add local game" Click="AddGameClicked" />
           <Button x:Name="ImportRomsButton" Content="Import ROMs" Click="ImportRomsClicked" />
           <Button x:Name="EpicButton" Content="Epic" Click="EpicConnectionClicked" />
+          <Button x:Name="DownloadsButton" Content="Downloads" Click="DownloadsClicked" />
           <Button x:Name="ProfilesButton" Content="Profiles" Click="ProfilesClicked" />
           <Button Classes="consoleSearch" Content="Keyboard" Click="ConsoleSearchClicked" />
           <Button x:Name="QuickMenuButton" Content="Quick menu" Click="QuickMenuClicked" />
@@ -70,6 +71,7 @@
           <WrapPanel ItemSpacing="8" LineSpacing="8">
             <Button x:Name="PlayButton" Content="Play" Classes="accent" IsEnabled="False"
                     MinWidth="120" Click="PlayClicked" />
+            <Button x:Name="InstallButton" Content="Install" IsVisible="False" Click="InstallClicked" />
             <Button x:Name="CompatibilityButton" Content="Compatibility" IsEnabled="False"
                     Click="CompatibilityClicked" />
             <Button x:Name="VideoButton" Content="Video" IsEnabled="False" Click="VideoClicked" />

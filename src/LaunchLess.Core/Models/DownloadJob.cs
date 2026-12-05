@@ -6,6 +6,8 @@ using System.Runtime.CompilerServices;
 
 namespace LaunchLess.Desktop.Models;
 
+public enum DownloadTargetPlatform { Windows, LinuxProton, LinuxNative }
+
 public sealed class DownloadJob : INotifyPropertyChanged
 {
     private string _state;
@@ -64,6 +66,7 @@ public sealed class DownloadJob : INotifyPropertyChanged
     public string InstallPath { get; }
     public string Language { get; }
     public string Operation { get; }
+    public DownloadTargetPlatform TargetPlatform { get; init; }
     public DownloadDlcSelectionMode DlcSelectionMode { get; }
     public IReadOnlyList<string> SelectedDlcIds { get; }
     public string DlcSummaryLabel => DlcSelectionMode switch

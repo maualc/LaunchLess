@@ -47,6 +47,8 @@ internal static partial class Program
                 await using var command = connection.CreateCommand();
                 command.CommandText = """
                     DROP TABLE GameCopyLinuxRuntime;
+                    DROP TABLE GameCopyLinuxInstallations;
+                    ALTER TABLE DownloadJobs DROP COLUMN TargetPlatform;
                     INSERT INTO GameCopies (GameId, Store, ExternalId, LaunchTarget)
                     VALUES (1, 'Equipo', 'fixture-v44', 'C:\Games\game.exe');
                     PRAGMA user_version=44;
@@ -54,8 +56,11 @@ internal static partial class Program
                 await command.ExecuteNonQueryAsync();
             }
             await DatabaseMigrations.ApplyAsync(existing, existingConnection);
-            Check(await ReadVersionAsync(existingConnection) == 45 && Equals(await ReadAsync(existingConnection,
+            Check(await ReadVersionAsync(existingConnection) == DatabaseMigrations.CurrentVersion && Equals(await ReadAsync(existingConnection,
                 "SELECT count(*) FROM GameCopyLinuxRuntime;"), 0L), "A version 44 library gains the Linux runtime table.");
+            Check(Equals(await ReadAsync(existingConnection, "SELECT count(*) FROM GameCopyLinuxInstallations;"), 0L)
+                && Equals(await ReadAsync(existingConnection, "SELECT dflt_value FROM pragma_table_info('DownloadJobs') WHERE name='TargetPlatform';"),
+                    "'Windows'"), "Existing download jobs default to Windows and Linux has separate installation receipts.");
             Check(Equals(await ReadAsync(existingConnection, "SELECT LaunchTarget FROM GameCopies WHERE ExternalId='fixture-v44';"),
                 @"C:\Games\game.exe"), "The version 45 migration preserves the Windows copy launch path.");
         }
