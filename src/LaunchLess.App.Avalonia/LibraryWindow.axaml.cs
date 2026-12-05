@@ -285,7 +285,8 @@ public sealed partial class LibraryWindow : Window
         var foreground = IsActive || _compatibilityDialog?.IsActive == true || _quickMenu?.IsActive == true
             || _videoDialog?.IsActive == true || _saveBackupDialog?.IsActive == true || _profileDialog?.IsActive == true
             || _updateDialog?.IsActive == true || _installDialog?.IsActive == true || _downloadsDialog?.IsInteractionActive == true
-            || _storeDialog?.IsActive == true || _cloudSaveDialog?.IsActive == true || _filterDialog?.IsActive == true || _gameEditor?.IsActive == true;
+            || _storeDialog?.IsActive == true || _cloudSaveDialog?.IsActive == true || _filterDialog?.IsActive == true || _gameEditor?.IsActive == true
+            || _insightsDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -295,6 +296,7 @@ public sealed partial class LibraryWindow : Window
 
     internal void HandleGamepad(GamepadNavigationAction action)
     {
+        if (_insightsDialog is { } insights) { insights.HandleGamepad(action); return; }
         if (_installDialog is { } install) { install.HandleGamepad(action); return; }
         if (_downloadsDialog is { } downloads) { downloads.HandleGamepad(action); return; }
         if (_storeDialog is { } store) { store.HandleGamepad(action); return; }
@@ -344,7 +346,7 @@ public sealed partial class LibraryWindow : Window
         else if (Classes.Contains("console"))
         {
             var toolbar = new[] { Control<Button>("ProfilesButton"), Control<Button>("FiltersButton"), Control<Button>("DownloadsButton"), Control<Button>("GogButton"), Control<Button>("AmazonButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
-                Control<Button>("ModeButton") }.Where(button => button.IsEnabled).ToArray();
+                Control<Button>("ActivityButton"), Control<Button>("ModeButton") }.Where(button => button.IsEnabled).ToArray();
             var toolbarFocus = Array.FindIndex(toolbar, button => button.IsFocused);
             if (toolbarFocus >= 0)
             {
@@ -358,7 +360,7 @@ public sealed partial class LibraryWindow : Window
             }
             var detailActions = new[] { _play, Control<Button>("InstallButton"), Control<Button>("CompatibilityButton"), Control<Button>("VideoButton"),
                 Control<Button>("SaveBackupButton"), Control<Button>("CloudSavesButton"), Control<Button>("FavoriteButton"),
-                Control<Button>("EditGameButton") }.Where(button => button.IsEnabled && button.IsVisible).ToArray();
+                Control<Button>("EditGameButton"), Control<Button>("AchievementsButton") }.Where(button => button.IsEnabled && button.IsVisible).ToArray();
             var focused = Array.FindIndex(detailActions, button => button.IsFocused);
             switch (action)
             {
@@ -427,6 +429,10 @@ public sealed partial class LibraryWindow : Window
         install.IsEnabled = !_busy && _downloads is not null && install.IsVisible;
         Control<Button>("DownloadsButton").IsEnabled = !_busy && _downloads is not null;
         Control<Button>("ProfilesButton").IsEnabled = !_busy && _session is not null && _gameSession is null;
+        Control<Button>("ActivityButton").IsEnabled = !_busy && _session is not null;
+        var achievements = Control<Button>("AchievementsButton");
+        achievements.IsVisible = entry?.Game is not null;
+        achievements.IsEnabled = achievements.IsVisible && !_busy;
         Control<Button>("UpdatesButton").IsEnabled = !_busy && _session is not null && _gameSession is null;
         Control<Button>("CompatibilityButton").IsEnabled = !_busy && entry is { SteamAppId: null, LocalCopy.StableId.Length: > 0 };
         Control<Button>("VideoButton").IsEnabled = !_busy && entry is not null

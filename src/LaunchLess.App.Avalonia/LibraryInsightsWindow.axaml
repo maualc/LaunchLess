@@ -1,0 +1,14 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LaunchLess.App.Avalonia.LibraryInsightsWindow"
+        Width="800" Height="560" MinWidth="450" MinHeight="360"
+        Background="#14161A" Foreground="#F2F4F7" WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,*,Auto" RowSpacing="16">
+    <StackPanel Spacing="6">
+      <TextBlock x:Name="Heading" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" />
+      <TextBlock x:Name="Summary" Foreground="#B4BED0" TextWrapping="Wrap" />
+    </StackPanel>
+    <TabControl x:Name="Sections" Grid.Row="1" SelectionChanged="SectionChanged" />
+    <Button x:Name="CloseButton" Grid.Row="2" HorizontalAlignment="Right" Content="Close" Click="CloseClicked" />
+  </Grid>
+</Window>

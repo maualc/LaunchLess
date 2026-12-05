@@ -18,6 +18,7 @@ public sealed partial class LibraryWindow
             ButtonCommand("DownloadsButton", "Downloads", "Manage installs, repairs and scheduled downloads", "queue, install, repair"),
             ButtonCommand("FiltersButton", "Library filters", "Apply a saved library filter", "favorites, search"),
             ButtonCommand("ProfilesButton", "Local profiles", "Switch or create a local profile", "profile, user"),
+            ButtonCommand("ActivityButton", "Profile activity", "View playtime, streaks and your year in review", "profile, sessions, statistics"),
             ButtonCommand("EpicButton", "Epic Games", "Connect or sync an Epic account", "connections, library, accounts"),
             ButtonCommand("GogButton", "GOG", "Connect or sync a GOG account", "connections, library, accounts"),
             ButtonCommand("AmazonButton", "Amazon Games", "Connect or sync an Amazon account", "connections, library, accounts"),

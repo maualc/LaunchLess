@@ -45,6 +45,7 @@
           <Button x:Name="AmazonButton" Content="Amazon" Tag="Amazon" Click="StoreConnectionClicked" />
           <Button x:Name="DownloadsButton" Content="Downloads" Click="DownloadsClicked" />
           <Button x:Name="ProfilesButton" Content="Profiles" Click="ProfilesClicked" />
+          <Button x:Name="ActivityButton" Content="Activity" Click="ActivityClicked" />
           <Button Classes="consoleSearch" Content="Keyboard" Click="ConsoleSearchClicked" />
           <Button x:Name="QuickMenuButton" Content="Quick menu" Click="QuickMenuClicked" />
           <Button x:Name="UpdatesButton" Content="Updates" Click="UpdatesClicked" />
@@ -80,6 +81,7 @@
             <Button x:Name="VideoButton" Content="Video" IsEnabled="False" Click="VideoClicked" />
             <Button x:Name="SaveBackupButton" Content="Back up saves" IsEnabled="False" Click="SaveBackupClicked" />
             <Button x:Name="CloudSavesButton" Content="Cloud saves" IsVisible="False" Click="CloudSavesClicked" />
+            <Button x:Name="AchievementsButton" Content="Achievements" IsVisible="False" Click="AchievementsClicked" />
             <Button x:Name="FavoriteButton" Content="Favorite" IsVisible="False" Click="FavoriteClicked" />
             <Button x:Name="EditGameButton" Content="Edit game" IsVisible="False" Click="EditGameClicked" />
           </WrapPanel>

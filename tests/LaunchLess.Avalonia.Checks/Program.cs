@@ -18,7 +18,7 @@ if (!OperatingSystem.IsLinux())
 if (args is ["--video-preview", var fixture]) return VideoCheckApplication.Check(fixture);
 
 await CheckConsoleAsync();
-Console.WriteLine("PASS: Avalonia Console navigation, virtual keyboard, filters, game editor, command palette, scheduling and profiles.");
+Console.WriteLine("PASS: Avalonia Console navigation, virtual keyboard, filters, game editor, command palette, scheduling, profiles and activity.");
 return 0;
 
 [SupportedOSPlatform("linux")]
@@ -40,6 +40,8 @@ static async Task CheckConsoleAsync()
             }
             var favorite = (await library.Store.GetGamesAsync("Quartz", "all", LaunchLess.Desktop.Infrastructure.LibraryStore.AllCollectionsId)).Single();
             await library.Store.SetFavoriteAsync(favorite.Id, true);
+            var playSession = await library.Store.StartSessionAsync(favorite.Id, favorite.SourceCopies.Single().Id);
+            await library.Store.FinishSessionAsync(playSession, 1800, "Finished");
         }
 
         await using var session = HeadlessUnitTestSession.StartNew(typeof(CheckAppBuilder));
@@ -55,6 +57,19 @@ static async Task CheckConsoleAsync()
                 while (games.ItemCount < 2 && !timeout.IsCancellationRequested) await Task.Delay(20);
                 Check(games.ItemCount == 2, window.FindControl<TextBlock>("StatusText")?.Text ?? "The library did not load.");
                 Check(window.WindowState == WindowState.FullScreen && games.SelectedIndex == 0, "Console opens fullscreen with a selection.");
+                var activityButton = window.FindControl<Button>("ActivityButton")!;
+                activityButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Window? activity;
+                while ((activity = window.OwnedWindows.FirstOrDefault(dialog => dialog.Title == "Activity")) is null
+                    && !timeout.IsCancellationRequested) await Task.Delay(20);
+                if (activity is null) throw new InvalidOperationException("The profile activity dialog did not open.");
+                var sections = activity.FindControl<TabControl>("Sections")!;
+                Check(activity.FindControl<TextBlock>("Summary")!.Text!.EndsWith("1 session", StringComparison.Ordinal)
+                    && sections.ItemCount >= 4, "Activity exposes the persisted session, calendar, stores and year in review.");
+                window.HandleGamepad(GamepadNavigationAction.Right);
+                Check(sections.SelectedIndex == 1, "The controller can switch activity tabs.");
+                window.HandleGamepad(GamepadNavigationAction.Back);
+                while (!activityButton.IsEnabled && !timeout.IsCancellationRequested) await Task.Delay(20);
                 games.Focus();
                 window.HandleGamepad(GamepadNavigationAction.Down);
                 Check(games.SelectedIndex == 1, "Controller direction moves the Console selection.");
