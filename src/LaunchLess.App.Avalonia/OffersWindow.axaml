@@ -26,13 +26,23 @@
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <Grid Grid.Row="3" RowDefinitions="Auto,Auto" RowSpacing="8">
+    <Grid Grid.Row="3" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
       <TextBlock x:Name="OfferStatus" Foreground="#B4BED0" TextWrapping="Wrap" />
       <StackPanel Grid.Row="1" Spacing="8" Orientation="Horizontal" HorizontalAlignment="Right">
         <Button x:Name="WishlistButton" Content="Add to wishlist" Click="WishlistClicked" IsEnabled="False" />
         <Button x:Name="OpenButton" Content="Open store page" Click="OpenClicked" IsEnabled="False" />
         <Button Content="Close" Click="CloseClicked" />
       </StackPanel>
+      <Expander x:Name="CredentialsPanel" Grid.Row="2" Header="IsThereAnyDeal API key" IsVisible="False">
+        <StackPanel Spacing="8">
+          <TextBlock x:Name="KeyStatus" TextWrapping="Wrap" />
+          <TextBox x:Name="ApiKeyBox" PlaceholderText="Enter API key" PasswordChar="●" MaxLength="1024" />
+          <WrapPanel ItemSpacing="8" LineSpacing="8">
+            <Button Content="Save key" Click="SaveKeyClicked" />
+            <Button Content="Remove key" Click="RemoveKeyClicked" />
+          </WrapPanel>
+        </StackPanel>
+      </Expander>
     </Grid>
   </Grid>
 </Window>

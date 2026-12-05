@@ -19,6 +19,7 @@ internal sealed partial class OffersWindow : Window
         { "steam", "epic", "gog", "gmg", "humble", "xbox", "playstation" };
     private readonly LibraryStore? _store;
     private readonly OffersCatalogService? _catalog;
+    private readonly ProtectedOfferApiKey? _credentials;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ListBox _list;
     private readonly ComboBox _filter;
@@ -31,15 +32,17 @@ internal sealed partial class OffersWindow : Window
 
     public OffersWindow() : this(null, null) { }
 
-    internal OffersWindow(LibraryStore? store, OffersCatalogService? catalog)
+    internal OffersWindow(LibraryStore? store, OffersCatalogService? catalog, ProtectedOfferApiKey? credentials = null)
     {
         (_store, _catalog) = (store, catalog);
+        _credentials = credentials;
         AvaloniaXamlLoader.Load(this);
         _list = Find<ListBox>("OffersList");
         _filter = Find<ComboBox>("FilterBox");
         _status = Find<TextBlock>("OfferStatus");
         _filter.ItemsSource = new[] { "All offers", "Discounts", "Free games", "Coming soon", "Wishlist" };
         _filter.SelectedIndex = 0;
+        Find<Expander>("CredentialsPanel").IsVisible = credentials is not null;
         Opened += (_, _) => _list.Focus();
     }
 
@@ -57,6 +60,8 @@ internal sealed partial class OffersWindow : Window
             Find<TextBox>("CountryBox").Text = country;
             _saved = await _store.GetTrackedOffersAsync(ct);
             ApplyFeed(await _catalog.ReadCachedAsync(country, Stores, ct));
+            if (_credentials is not null)
+                await LoadKeyStatusAsync(ct);
         });
     }
 
@@ -160,6 +165,31 @@ internal sealed partial class OffersWindow : Window
             RebuildRows();
         });
     }
+
+    private async Task LoadKeyStatusAsync(CancellationToken ct)
+    {
+        var configured = await _credentials!.GetApiKeyAsync(ct) is not null;
+        if (!_closed)
+            Find<TextBlock>("KeyStatus").Text = configured ? "API key saved for this profile." : "No API key saved for this profile.";
+    }
+
+    private async void SaveKeyClicked(object? sender, RoutedEventArgs e) => await StartAsync(async ct =>
+    {
+        if (_credentials is null) return;
+        var input = Find<TextBox>("ApiKeyBox");
+        var key = input.Text ?? "";
+        input.Clear();
+        await _credentials.SaveAsync(key, ct);
+        await LoadKeyStatusAsync(ct);
+    });
+
+    private async void RemoveKeyClicked(object? sender, RoutedEventArgs e) => await StartAsync(async ct =>
+    {
+        if (_credentials is null) return;
+        Find<TextBox>("ApiKeyBox").Clear();
+        await _credentials.RemoveAsync(ct);
+        await LoadKeyStatusAsync(ct);
+    });
 
     private async void OpenClicked(object? sender, RoutedEventArgs e)
     {

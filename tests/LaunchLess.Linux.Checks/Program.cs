@@ -16,6 +16,7 @@ using LaunchLess.Desktop.Services.Downloads;
 using LaunchLess.Desktop.Services.Emulation;
 using LaunchLess.Desktop.Services.Epic;
 using LaunchLess.Desktop.Services.Media;
+using LaunchLess.Desktop.Services.Offers;
 using LaunchLess.Desktop.Services.SaveGames;
 using LaunchLess.Platform.Linux;
 using Microsoft.Data.Sqlite;
@@ -476,6 +477,16 @@ static async Task CheckLocalSecretsAsync(string root, XdgPlatformPaths paths)
         "Linux restores only the encrypted refresh credential from its Epic session.");
     await sessions.DisconnectAsync();
     Check(await sessions.LoadAsync() is null, "Disconnecting removes the protected Epic session.");
+
+    const string fixtureKey = "fixture-itad-key";
+    var offerKey = new ProtectedOfferApiKey(library.Store, another);
+    await offerKey.SaveAsync(fixtureKey);
+    var stored = await library.Store.GetPreferenceAsync("offers.isThereAnyDeal.protected");
+    Check(stored is not null && Convert.FromBase64String(stored).AsSpan().IndexOf("fixture-itad-key"u8) < 0
+        && await new ProtectedOfferApiKey(library.Store, protector).GetApiKeyAsync() == fixtureKey,
+        "Linux stores the IsThereAnyDeal key encrypted and reloads it on demand.");
+    await offerKey.RemoveAsync();
+    Check(await offerKey.GetApiKeyAsync() is null, "Removing the key clears the encrypted offers credential.");
 }
 
 [SupportedOSPlatform("linux")]
