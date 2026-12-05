@@ -40,6 +40,24 @@ internal static partial class Program
             var backup = Directory.GetFiles(Path.Combine(root.FullName, "Backups"), "library-v2-before-*.db").Single();
             Check(await ReadVersionAsync(CreateConnectionString(backup)) == 2,
                 "The version 2 backup remains readable after migration.");
+
+            await using (var connection = new SqliteConnection(existingConnection))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    DROP TABLE GameCopyLinuxRuntime;
+                    INSERT INTO GameCopies (GameId, Store, ExternalId, LaunchTarget)
+                    VALUES (1, 'Equipo', 'fixture-v44', 'C:\Games\game.exe');
+                    PRAGMA user_version=44;
+                    """;
+                await command.ExecuteNonQueryAsync();
+            }
+            await DatabaseMigrations.ApplyAsync(existing, existingConnection);
+            Check(await ReadVersionAsync(existingConnection) == 45 && Equals(await ReadAsync(existingConnection,
+                "SELECT count(*) FROM GameCopyLinuxRuntime;"), 0L), "A version 44 library gains the Linux runtime table.");
+            Check(Equals(await ReadAsync(existingConnection, "SELECT LaunchTarget FROM GameCopies WHERE ExternalId='fixture-v44';"),
+                @"C:\Games\game.exe"), "The version 45 migration preserves the Windows copy launch path.");
         }
         finally
         {

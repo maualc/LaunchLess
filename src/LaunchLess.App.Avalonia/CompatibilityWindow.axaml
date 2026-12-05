@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LaunchLess.App.Avalonia.CompatibilityWindow"
+        Title="Game compatibility" Width="560" Height="590" MinWidth="430" MinHeight="360"
+        WindowStartupLocation="CenterOwner" Background="#14161A" Foreground="#F2F4F7">
+  <Grid RowDefinitions="*,Auto" Margin="24" RowSpacing="16">
+    <ScrollViewer>
+      <StackPanel Spacing="12" Margin="0,0,12,0">
+        <TextBlock Text="Compatibility" FontSize="24" FontWeight="SemiBold" />
+        <StackPanel Spacing="4">
+          <TextBlock Text="Launch with" />
+          <ComboBox x:Name="RuntimeKindBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Launch with" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Text="Proton version" />
+          <ComboBox x:Name="ProtonBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Proton version" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Text="Wine prefix" />
+          <TextBox x:Name="PrefixBox" PlaceholderText="Use this game's prefix" AutomationProperties.Name="Wine prefix" />
+        </StackPanel>
+        <CheckBox x:Name="GameModeBox" Content="GameMode" />
+        <CheckBox x:Name="MangoHudBox" Content="MangoHud" />
+        <CheckBox x:Name="DedicatedGpuBox" Content="Use the dedicated GPU" />
+        <CheckBox x:Name="GamescopeBox" Content="Gamescope" />
+        <TextBox x:Name="GamescopeArgsBox" PlaceholderText="Gamescope options" AutomationProperties.Name="Gamescope options" />
+        <StackPanel Spacing="4">
+          <TextBlock Text="Environment overrides" />
+          <TextBox x:Name="EnvironmentBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64"
+                   PlaceholderText="PROTON_ENABLE_WAYLAND=1" AutomationProperties.Name="Environment overrides" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <TextBlock x:Name="ErrorText" Foreground="#FFB4AB" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Content="Cancel" IsCancel="True" Click="CancelClicked" />
+      <Button Grid.Column="2" Content="Save" Classes="accent" IsDefault="True" Click="SaveClicked" />
+    </Grid>
+  </Grid>
+</Window>

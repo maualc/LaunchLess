@@ -21,6 +21,7 @@ public sealed class LinuxLibrarySession : IDisposable
 
     public LibraryStore Store { get; }
     public LinuxSteamInstallation Steam { get; }
+    public string DataRoot => AppDataPaths.ApplicationRoot;
 
     public static async Task<LinuxLibrarySession> OpenAsync(XdgPlatformPaths paths, CancellationToken cancellationToken = default)
     {

@@ -71,24 +71,7 @@ public static partial class SteamInstallationScanner
         if (string.IsNullOrWhiteSpace(steamRoot)) return [];
 
         var installed = new Dictionary<string, SteamInstalledGame>(StringComparer.Ordinal);
-        var roots = new HashSet<string>(FileSystemPaths.Comparer);
-        try
-        {
-            roots.Add(Path.GetFullPath(steamRoot));
-            var libraries = Path.Combine(steamRoot, "steamapps", "libraryfolders.vdf");
-            if (File.Exists(libraries))
-            {
-                foreach (Match match in LibraryPathPattern().Matches(File.ReadAllText(libraries)))
-                {
-                    var path = UnescapeToken(match.Groups[1].Value);
-                    if (Path.IsPathFullyQualified(path))
-                        roots.Add(Path.GetFullPath(path));
-                }
-            }
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) { }
-
-        foreach (var root in roots)
+        foreach (var root in ReadLibraryRoots(steamRoot))
         {
             var apps = Path.Combine(root, "steamapps");
             if (!Directory.Exists(apps)) continue;
@@ -121,6 +104,27 @@ public static partial class SteamInstallationScanner
         }
 
         return installed.Values.ToArray();
+    }
+
+    internal static IReadOnlyCollection<string> ReadLibraryRoots(string steamRoot)
+    {
+        var roots = new HashSet<string>(FileSystemPaths.Comparer);
+        try
+        {
+            roots.Add(Path.GetFullPath(steamRoot));
+            var libraries = Path.Combine(steamRoot, "steamapps", "libraryfolders.vdf");
+            if (File.Exists(libraries))
+            {
+                foreach (Match match in LibraryPathPattern().Matches(File.ReadAllText(libraries)))
+                {
+                    var path = UnescapeToken(match.Groups[1].Value);
+                    if (Path.IsPathFullyQualified(path)) roots.Add(Path.GetFullPath(path));
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) { }
+
+        return roots;
     }
 
     private const string QuotedToken = """

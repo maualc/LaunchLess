@@ -1,8 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.Versioning;
-using System.Security.Cryptography;
-using System.Text;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -27,7 +25,7 @@ public sealed partial class LibraryWindow : Window
     private readonly DispatcherTimer _gamepadTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private SdlGamepadNavigation? _gamepad;
     private LinuxLibrarySession? _session;
-    private XdgPlatformPaths? _paths;
+    private LinuxGameCompatibility? _compatibility;
     private LibraryEntry[] _entries = [];
     private bool _busy;
     private bool _closed;
@@ -54,8 +52,7 @@ public sealed partial class LibraryWindow : Window
         if (_gamepad is not null) _gamepadTimer.Start();
         await RunLibraryOperationAsync(async () =>
         {
-            _paths = XdgPlatformPaths.Resolve();
-            var session = await LinuxLibrarySession.OpenAsync(_paths, _closing.Token);
+            var session = await LinuxLibrarySession.OpenAsync(XdgPlatformPaths.Resolve(), _closing.Token);
             if (_closed)
             {
                 session.Dispose();
@@ -63,6 +60,7 @@ public sealed partial class LibraryWindow : Window
             }
 
             _session = session;
+            _compatibility = new LinuxGameCompatibility(session.DataRoot, session.Steam, _launcher);
             await RefreshLibraryAsync();
         });
     }
@@ -209,45 +207,51 @@ public sealed partial class LibraryWindow : Window
             { SteamDistribution: SteamDistribution.Flatpak } => "Launch with Steam (Flatpak).",
             { SteamDistribution: SteamDistribution.Snap } => "Launch with Steam (Snap).",
             { SteamAppId: not null } => "Launch with Steam.",
-            { LocalCopy: { } copy } when IsWindowsExecutable(copy) => "Launch with Proton through umu-run.",
-            { LocalCopy: not null } => "Launch on this computer.",
+            { LocalCopy: not null } => "Launch on this computer using the selected compatibility settings.",
             not null => "No supported local installation is available for this game.",
             _ => null
         };
         _play.IsEnabled = !_busy && entry?.CanPlay == true;
+        Control<Button>("CompatibilityButton").IsEnabled = !_busy && entry is { SteamAppId: null, LocalCopy.StableId.Length: > 0 };
     }
 
-    private static bool IsWindowsExecutable(GameCopy copy) =>
-        string.Equals(Path.GetExtension(copy.LaunchTarget), ".exe", StringComparison.OrdinalIgnoreCase);
-
-    private void PlayGame()
+    private async void PlayGame()
     {
         if (_busy || _gamesView.SelectedItem is not LibraryEntry { CanPlay: true } entry) return;
-        try
+        await RunLibraryOperationAsync(async () =>
         {
             var command = entry is { SteamDistribution: { } distribution, SteamAppId: { } id }
                 ? _launcher.PrepareSteamLaunch(distribution, id)
-                : PrepareLocalLaunch(entry.LocalCopy!);
+                : await PrepareLocalLaunchAsync(entry.LocalCopy!, _closing.Token);
+            _closing.Token.ThrowIfCancellationRequested();
             using var process = Process.Start(command) ?? throw new InvalidOperationException("The game did not start.");
             _status.Text = $"Started {entry.Title}.";
-        }
-        catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException
-            or ArgumentException or System.ComponentModel.Win32Exception)
-        {
-            RecordError("Game launch", error);
-        }
+        });
     }
 
-    private ProcessStartInfo PrepareLocalLaunch(GameCopy copy)
+    private async Task<ProcessStartInfo> PrepareLocalLaunchAsync(GameCopy copy, CancellationToken cancellationToken)
     {
-        var arguments = LaunchArguments.Tokenize(copy.Arguments);
-        if (!IsWindowsExecutable(copy))
-            return _launcher.PrepareNativeLaunch(copy.LaunchTarget, arguments, copy.WorkingDirectory);
+        var store = _session!.Store;
+        var configuration = copy.StableId is { Length: > 0 } id
+            ? await store.GetLinuxRuntimeAsync(id, cancellationToken) : null;
+        var defaultProton = await store.GetPreferenceAsync(LinuxGameCompatibility.DefaultProtonPreference, cancellationToken);
+        return _compatibility!.PrepareLaunch(copy, configuration ?? new(), defaultProton);
+    }
 
-        var identity = string.IsNullOrEmpty(copy.StableId) ? $"{_session!.Store.DatabasePath}:{copy.Id}" : copy.StableId;
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..24];
-        var prefix = Path.Combine(_paths!.DataDirectory, "Prefixes", key);
-        return _launcher.PrepareProtonLaunch(copy.LaunchTarget, arguments, new UmuRuntime(prefix), copy.WorkingDirectory);
+    private async void CompatibilityClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_session is not { } session || _compatibility is not { } compatibility
+            || _gamesView.SelectedItem is not LibraryEntry { SteamAppId: null, LocalCopy: { StableId: { Length: > 0 } id } copy }) return;
+
+        await RunLibraryOperationAsync(async () =>
+        {
+            var current = await session.Store.GetLinuxRuntimeAsync(id, _closing.Token) ?? new LinuxGameRuntime();
+            var runtimes = await Task.Run(compatibility.FindProtonInstallations, _closing.Token);
+            if (_closed) return;
+            var dialog = new CompatibilityWindow(current, runtimes, prefix => compatibility.ResolvePrefix(copy, prefix));
+            if (await dialog.ShowDialog<LinuxGameRuntime?>(this) is { } updated && !_closed)
+                await session.Store.SaveLinuxRuntimeAsync(id, updated, _closing.Token);
+        });
     }
 
     private async void AddGameClicked(object? sender, RoutedEventArgs e)

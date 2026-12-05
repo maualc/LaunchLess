@@ -125,6 +125,31 @@ static async Task CheckLaunchAndLibraryAsync(string root, XdgPlatformPaths paths
     var games = await library.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
     Check(games.Single().ExecutablePath == gameFile && games.Single().SourceCopies.Single().IsInstalled,
         "The active profile can persist and reload a Linux executable.");
+
+    var copy = games.Single().SourceCopies.Single();
+    var compatibility = new LinuxGameCompatibility(library.DataRoot, library.Steam, launcher);
+    var protonDirectory = Directory.CreateDirectory(Path.Combine(library.DataRoot, "Runtimes", "Proton", "GE-Test")).FullName;
+    await WriteExecutableAsync(Path.Combine(protonDirectory, "proton"), "#!/bin/sh\nexit 0\n");
+    Check(compatibility.FindProtonInstallations().Single().Directory == protonDirectory, "The managed Proton runtime is discovered.");
+
+    await library.Store.SaveLinuxRuntimeAsync(copy.StableId!, new LinuxGameRuntime(LinuxRuntimeKind.Proton,
+        ProtonRuntimeId: "GE-Test", WinePrefixPath: "Prefixes/test", UseGamescope: true, GamescopeArgs: "-r 60",
+        EnvironmentOverrides: [new("PROTON_ENABLE_WAYLAND", "1")]));
+    var configuration = await library.Store.GetLinuxRuntimeAsync(copy.StableId!)
+        ?? throw new InvalidOperationException("The runtime configuration was not saved.");
+    var configuredCommand = compatibility.PrepareLaunch(copy, configuration);
+    Check(configuredCommand.ArgumentList.Take(4).SequenceEqual(["-f", "-r", "60", "--"])
+        && configuredCommand.Environment["PROTONPATH"] == protonDirectory
+        && configuredCommand.Environment["WINEPREFIX"] == Path.Combine(library.DataRoot, "Prefixes", "test")
+        && configuredCommand.Environment["PROTON_ENABLE_WAYLAND"] == "1", "Persisted Linux settings shape the launch command.");
+
+    try
+    {
+        await library.Store.SaveLinuxRuntimeAsync(copy.StableId!, new LinuxGameRuntime(
+            EnvironmentOverrides: [new("LD_PRELOAD", "/invalid.so")]));
+        throw new InvalidOperationException("A Linux launch accepted an unsupported environment override.");
+    }
+    catch (ArgumentException) { }
 }
 
 [SupportedOSPlatform("linux")]

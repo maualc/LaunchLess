@@ -7,7 +7,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 44;
+    public const int CurrentVersion = 45;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(FileSystemPaths.Comparer);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1407,6 +1407,26 @@ public static class DatabaseMigrations
                     PRAGMA user_version=44;
                     """;
                 await cloudSaves.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 45)
+            {
+                await using var runtimes = Command(connection, transaction);
+                runtimes.CommandText = """
+                    CREATE TABLE IF NOT EXISTS GameCopyLinuxRuntime (
+                        CopyStableId TEXT NOT NULL PRIMARY KEY REFERENCES GameCopies(StableId) ON UPDATE CASCADE ON DELETE CASCADE,
+                        RuntimeKind TEXT NOT NULL DEFAULT 'Auto' CHECK(RuntimeKind IN ('Auto','Native','Proton','Steam','Emulator','Flatpak')),
+                        ProtonRuntimeId TEXT,
+                        WinePrefixPath TEXT,
+                        UseGameMode INTEGER CHECK(UseGameMode IN (0,1)),
+                        UseMangoHud INTEGER CHECK(UseMangoHud IN (0,1)),
+                        UseGamescope INTEGER CHECK(UseGamescope IN (0,1)),
+                        GamescopeArgs TEXT NOT NULL DEFAULT '',
+                        PreferDedicatedGpu INTEGER CHECK(PreferDedicatedGpu IN (0,1)),
+                        EnvironmentOverridesJson TEXT NOT NULL DEFAULT '[]'
+                    );
+                    PRAGMA user_version=45;
+                    """;
+                await runtimes.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

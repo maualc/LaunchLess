@@ -55,8 +55,12 @@
           <TextBlock x:Name="GameSource" FontSize="16" Foreground="#B4BED0" />
           <TextBlock x:Name="GameTitle" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" />
           <TextBlock x:Name="GameDetails" Foreground="#B4BED0" TextWrapping="Wrap" />
-          <Button x:Name="PlayButton" Content="Play" Classes="accent" IsEnabled="False"
-                  MinWidth="120" Click="PlayClicked" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="PlayButton" Content="Play" Classes="accent" IsEnabled="False"
+                    MinWidth="120" Click="PlayClicked" />
+            <Button x:Name="CompatibilityButton" Content="Compatibility" IsEnabled="False"
+                    Click="CompatibilityClicked" />
+          </StackPanel>
         </StackPanel>
       </Border>
     </Grid>

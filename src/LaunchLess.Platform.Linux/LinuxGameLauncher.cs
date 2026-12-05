@@ -8,7 +8,7 @@ namespace LaunchLess.Platform.Linux;
 public enum LinuxGraphicsOffload { Default, MesaPrime, NvidiaPrime }
 
 public sealed record LinuxLaunchOptions(bool Gamescope = false, bool GameMode = false, bool MangoHud = false,
-    LinuxGraphicsOffload GraphicsOffload = LinuxGraphicsOffload.Default);
+    LinuxGraphicsOffload GraphicsOffload = LinuxGraphicsOffload.Default, IReadOnlyList<string>? GamescopeArguments = null);
 
 public sealed record UmuRuntime(string PrefixDirectory, string? ProtonDirectory = null, string? GameId = null, string? Store = null);
 
@@ -75,7 +75,13 @@ public sealed class LinuxGameLauncher
         LinuxLaunchOptions? options = null)
     {
         var command = new List<string>();
-        if (options?.Gamescope == true) command.AddRange([FindExecutable("gamescope"), "-f", "--"]);
+        if (options?.Gamescope == true)
+        {
+            var argumentsForGamescope = options.GamescopeArguments ?? [];
+            if (argumentsForGamescope.Contains("--", StringComparer.Ordinal))
+                throw new ArgumentException("Gamescope options cannot set a separate command.");
+            command.AddRange([FindExecutable("gamescope"), "-f", .. argumentsForGamescope, "--"]);
+        }
         if (options?.GameMode == true) command.Add(FindExecutable("gamemoderun"));
         if (options?.MangoHud == true) command.Add(FindExecutable("mangohud"));
         command.Add(executable);
