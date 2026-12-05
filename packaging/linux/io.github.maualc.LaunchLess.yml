@@ -17,6 +17,9 @@ finish-args:
   - --filesystem=~/.steam:ro
   - --filesystem=~/.var/app/com.valvesoftware.Steam:ro
   - --filesystem=~/snap/steam:ro
+  - --filesystem=xdg-run/discord-ipc-0
+  - --filesystem=xdg-run/app/com.discordapp.Discord:create
+  - --filesystem=xdg-run/app/dev.vencord.Vesktop:create
   - --talk-name=org.freedesktop.Flatpak
   - --talk-name=org.freedesktop.portal.Background
   - --talk-name=org.freedesktop.secrets

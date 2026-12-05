@@ -102,6 +102,7 @@ public sealed partial class LibraryWindow : Window
             _secrets = new LinuxSecretProtector(paths);
             await OpenDownloadsAsync(session.Store);
             await OpenPluginsAsync();
+            await OpenDiscordPresenceAsync();
             await LoadConsoleMusicAsync();
             if (_startupRequest.Game is { } game && string.IsNullOrEmpty(Control<TextBox>("SearchBox").Text))
                 Control<TextBox>("SearchBox").Text = game;
@@ -122,12 +123,13 @@ public sealed partial class LibraryWindow : Window
     protected override async void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
-        if (e.Cancel || (_gameSession is null && _downloads is null && _pluginHost is null)) return;
+        if (e.Cancel || (_gameSession is null && _downloads is null && _pluginHost is null && _discordPresence is null)) return;
         e.Cancel = true;
         if (_finishingBeforeClose) return;
         _finishingBeforeClose = true;
         if (_gameSession is { } playing) await StopTrackingAsync(playing);
         _gameSession = null;
+        await CloseDiscordPresenceAsync();
         await CloseDownloadsAsync();
         await ClosePluginsAsync();
         Close();
@@ -512,6 +514,7 @@ public sealed partial class LibraryWindow : Window
                 return;
             }
             _gameSession = session;
+            BeginDiscordActivity(entry);
             _status.Text = $"Started {entry.Title}.";
             _ = ShowSessionEndAsync(session, entry.Title);
         }
@@ -529,7 +532,11 @@ public sealed partial class LibraryWindow : Window
         finally
         {
             await StopTrackingAsync(session);
-            if (ReferenceEquals(_gameSession, session)) _gameSession = null;
+            if (ReferenceEquals(_gameSession, session))
+            {
+                _gameSession = null;
+                ClearDiscordActivity();
+            }
             if (!_closed)
             {
                 UpdateConsoleMusic();
@@ -698,7 +705,8 @@ public sealed partial class LibraryWindow : Window
     {
         if (_quickMenu is not null || _closed) return;
         var menu = new QuickMenuWindow(new LinuxQuickControls(_launcher), _session?.Store, _gameSession,
-            _musicSettings, SetConsoleMusic, Classes.Contains("console"), _gamepad?.BatteryPercentage());
+            _musicSettings, SetConsoleMusic, Classes.Contains("console"), _gamepad?.BatteryPercentage(),
+            _discordEnabled, SetDiscordPresenceEnabled);
         _quickMenu = menu;
         _gamepadBaseline = true;
         QuickMenuResult result;

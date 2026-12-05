@@ -66,6 +66,7 @@
         <ComboBox x:Name="HudDetailBox" AutomationProperties.Name="HUD detail" />
         <Button x:Name="SaveHudButton" Content="Save HUD" Click="SaveHudClicked" />
       </WrapPanel>
+      <CheckBox x:Name="DiscordPresenceBox" Content="Show my game on Discord" IsVisible="False" Click="DiscordPresenceClicked" />
     </StackPanel>
     <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="#B4BED0" />
     <StackPanel x:Name="PowerPanel" Spacing="8" IsVisible="False">

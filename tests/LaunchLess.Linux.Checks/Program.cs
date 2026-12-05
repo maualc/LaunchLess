@@ -3,9 +3,11 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
+using System.Text.Json;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Emulation;
@@ -80,7 +82,8 @@ static async Task RunAsync()
         await CheckProfileSwitchAsync(paths);
         await CheckPortableAsync(root.FullName, paths);
         await CheckActivationAsync(root.FullName, package);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, captures, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume and instance activation checks.");
+        await CheckDiscordPresenceAsync(root.FullName);
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, captures, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume, Discord IPC and instance activation checks.");
     }
     finally
     {
@@ -806,6 +809,86 @@ static async Task WriteExecutableAsync(string path, string script)
 {
     await File.WriteAllTextAsync(path, script.ReplaceLineEndings("\n"));
     File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckDiscordPresenceAsync(string root)
+{
+    var discovered = LinuxDiscordPresence.EnumerateSocketPaths(name => name == "XDG_RUNTIME_DIR" ? "/run/user/1000" : null);
+    Check(discovered.Contains("/run/user/1000/discord-ipc-0")
+        && discovered.Contains("/run/user/1000/app/com.discordapp.Discord/discord-ipc-0")
+        && discovered.Contains("/run/user/1000/app/dev.vencord.Vesktop/discord-ipc-0")
+        && discovered.Contains("/run/user/1000/snap.discord/discord-ipc-0")
+        && discovered.Contains("/tmp/discord-ipc-0"),
+        "Discord IPC discovery checks native, Flatpak Discord, Flatpak Vesktop, Snap Discord and /tmp sockets.");
+
+    var socketDir = Directory.CreateDirectory(Path.Combine(root, "discord-sock")).FullName;
+    var socketPath = Path.Combine(socketDir, "discord-ipc-0");
+    using var server = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+    server.Bind(new UnixDomainSocketEndPoint(socketPath));
+    server.Listen(2);
+
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    var ct = deadline.Token;
+    DiscordPresenceActivity? current = new("Hades II", 1700000000, "Steam", "via LaunchLess");
+    var published = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var cleared = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var ponged = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    var serverTask = Task.Run(async () =>
+    {
+        using var client = await server.AcceptAsync(ct);
+        await using var stream = new NetworkStream(client, ownsSocket: false);
+        var handshake = await DiscordIpcProtocol.ReadFrameAsync(stream, ct);
+        Check(handshake.Op == 0, "Discord client sends handshake frame (op 0).");
+        await DiscordIpcProtocol.WriteFrameAsync(stream, 1,
+            JsonSerializer.SerializeToUtf8Bytes(new { cmd = "DISPATCH", evt = "READY" }), ct);
+
+        var setFrame = await DiscordIpcProtocol.ReadFrameAsync(stream, ct);
+        Check(setFrame.Op == 1, "Discord client sends SET_ACTIVITY frame.");
+        using (var doc = JsonDocument.Parse(setFrame.Data))
+        {
+            var details = doc.RootElement.GetProperty("args").GetProperty("activity").GetProperty("details").GetString() ?? "";
+            published.TrySetResult(details);
+        }
+        await DiscordIpcProtocol.WriteFrameAsync(stream, 1,
+            JsonSerializer.SerializeToUtf8Bytes(new { cmd = "SET_ACTIVITY", evt = (string?)null }), ct);
+
+        await DiscordIpcProtocol.WriteFrameAsync(stream, 3, "ping"u8.ToArray(), ct);
+        while (!ct.IsCancellationRequested)
+        {
+            var frame = await DiscordIpcProtocol.ReadFrameAsync(stream, ct);
+            if (frame.Op == 4)
+            {
+                ponged.TrySetResult(true);
+                break;
+            }
+        }
+
+        while (!ct.IsCancellationRequested)
+        {
+            var frame = await DiscordIpcProtocol.ReadFrameAsync(stream, ct);
+            if (frame.Op == 1)
+            {
+                using var doc = JsonDocument.Parse(frame.Data);
+                if (doc.RootElement.GetProperty("args").GetProperty("activity").ValueKind == JsonValueKind.Null)
+                {
+                    cleared.TrySetResult(true);
+                    break;
+                }
+            }
+        }
+    }, ct);
+
+    await using var presence = new LinuxDiscordPresence(() => Volatile.Read(ref current), () => [socketPath]);
+    presence.Configure(true);
+    var detailsText = await published.Task.WaitAsync(ct);
+    Check(detailsText.Contains("Hades II", StringComparison.Ordinal), "Linux Discord presence publishes active game title.");
+    Check(await ponged.Task.WaitAsync(ct), "Linux Discord presence answers IPC PING with PONG.");
+    Volatile.Write(ref current, null);
+    Check(await cleared.Task.WaitAsync(ct), "Linux Discord presence clears activity when the game exits.");
+    await presence.DisposeAsync();
+    await serverTask.WaitAsync(ct);
 }
 
 static void Check(bool condition, string description)

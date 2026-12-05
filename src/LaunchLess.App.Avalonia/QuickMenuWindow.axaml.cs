@@ -29,6 +29,7 @@ internal sealed partial class QuickMenuWindow : Window
     private readonly LibraryStore? _store;
     private readonly LinuxGameSession? _game;
     private readonly Action<ConsoleMusicSettings>? _applyMusic;
+    private readonly Action<bool>? _applyDiscordPresence;
     private readonly LinuxPerformanceTelemetry _telemetry = new();
     private readonly DispatcherTimer _performanceTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Control[] _gamepadStops;
@@ -40,12 +41,13 @@ internal sealed partial class QuickMenuWindow : Window
 
     public QuickMenuWindow(LinuxQuickControls controls, LibraryStore? store, LinuxGameSession? game = null,
         ConsoleMusicSettings? music = null, Action<ConsoleMusicSettings>? applyMusic = null, bool consoleMode = false,
-        int? controllerBattery = null)
+        int? controllerBattery = null, bool discordPresenceEnabled = false, Action<bool>? applyDiscordPresence = null)
     {
         _controls = controls;
         _store = store;
         _game = game;
         _applyMusic = applyMusic;
+        _applyDiscordPresence = applyDiscordPresence;
         AvaloniaXamlLoader.Load(this);
         Find<Button>("DesktopButton").IsVisible = consoleMode;
         if (controllerBattery is { } battery)
@@ -69,8 +71,14 @@ internal sealed partial class QuickMenuWindow : Window
             Find<Slider>("BrightnessSlider"), Find<Button>("ApplyBrightnessButton"), Find<ComboBox>("BluetoothAdapterBox"),
             Find<Button>("BluetoothButton"),
             Find<CheckBox>("HudEnabledBox"), Find<ComboBox>("HudPositionBox"), Find<ComboBox>("HudDetailBox"),
-            Find<Button>("SaveHudButton"), Find<ComboBox>("PowerActionBox"), Find<Button>("PowerActionButton"),
+            Find<Button>("SaveHudButton"), Find<CheckBox>("DiscordPresenceBox"), Find<ComboBox>("PowerActionBox"), Find<Button>("PowerActionButton"),
             Find<Button>("DesktopButton"), Find<Button>("ExitButton"), Find<Button>("CloseButton")];
+        if (_store is not null && _applyDiscordPresence is not null)
+        {
+            var discord = Find<CheckBox>("DiscordPresenceBox");
+            discord.IsChecked = discordPresenceEnabled;
+            discord.IsVisible = true;
+        }
         Find<ComboBox>("HudPositionBox").ItemsSource = new[] { "Top left", "Top right", "Bottom left", "Bottom right" };
         Find<ComboBox>("HudDetailBox").ItemsSource = new[] { "Compact", "Full" };
         if (music is not null && _store is not null && _applyMusic is not null)
@@ -136,6 +144,7 @@ internal sealed partial class QuickMenuWindow : Window
                 break;
             case CheckBox toggle when action == GamepadNavigationAction.Play:
                 toggle.IsChecked = toggle.IsChecked != true;
+                if (toggle.Name == "DiscordPresenceBox") DiscordPresenceClicked(toggle, new RoutedEventArgs());
                 break;
             case Slider slider when action is GamepadNavigationAction.Left or GamepadNavigationAction.Right:
                 slider.Value = Math.Clamp(slider.Value + (action == GamepadNavigationAction.Left ? -5 : 5),
@@ -189,6 +198,21 @@ internal sealed partial class QuickMenuWindow : Window
         {
             await _store.SetPreferencesAsync(preferences, ct);
             if (!_closed) Find<TextBlock>("StatusText").Text = "HUD settings saved for the next local game launch.";
+        });
+    }
+
+    private async void DiscordPresenceClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_store is null || _applyDiscordPresence is null || _closed || _busy) return;
+        var enabled = Find<CheckBox>("DiscordPresenceBox").IsChecked == true;
+        await RefreshAsync(async ct =>
+        {
+            await _store.SetPreferenceAsync(DiscordIpcProtocol.EnabledPreference, enabled ? "true" : "false", ct);
+            if (_closed) return;
+            _applyDiscordPresence(enabled);
+            Find<TextBlock>("StatusText").Text = enabled
+                ? "Discord Rich Presence enabled for local Linux game sessions."
+                : "Discord Rich Presence disabled.";
         });
     }
 
