@@ -2,13 +2,15 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.Versioning;
 using LaunchLess.Core.Platform;
+using LaunchLess.Desktop.Services;
 
 namespace LaunchLess.Platform.Linux;
 
 public enum LinuxGraphicsOffload { Default, MesaPrime, NvidiaPrime }
 
 public sealed record LinuxLaunchOptions(bool Gamescope = false, bool GameMode = false, bool MangoHud = false,
-    LinuxGraphicsOffload GraphicsOffload = LinuxGraphicsOffload.Default, IReadOnlyList<string>? GamescopeArguments = null);
+    LinuxGraphicsOffload GraphicsOffload = LinuxGraphicsOffload.Default, IReadOnlyList<string>? GamescopeArguments = null,
+    PerformanceHudSettings? HudSettings = null);
 
 public sealed record UmuRuntime(string PrefixDirectory, string? ProtonDirectory = null, string? GameId = null, string? Store = null);
 
@@ -103,6 +105,8 @@ public sealed class LinuxGameLauncher
         };
         foreach (var argument in command.Skip(1))
             startInfo.ArgumentList.Add(argument);
+        if (options?.MangoHud == true)
+            startInfo.Environment["MANGOHUD_CONFIG"] = LinuxPerformanceTelemetry.MangoHudConfiguration(options.HudSettings ?? PerformanceHudSettings.Default);
 
         switch (options?.GraphicsOffload)
         {

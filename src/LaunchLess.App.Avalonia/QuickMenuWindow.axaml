@@ -1,11 +1,13 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="LaunchLess.App.Avalonia.QuickMenuWindow"
-        Title="Quick menu" Width="500" MinWidth="430" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        Title="Quick menu" Width="500" MinWidth="430" MaxHeight="630" SizeToContent="Height" WindowStartupLocation="CenterOwner"
         Background="#14161A" Foreground="#F2F4F7">
+  <ScrollViewer>
   <StackPanel Margin="24" Spacing="16">
     <TextBlock x:Name="MenuTitle" Text="Quick menu" FontSize="24" FontWeight="SemiBold" />
     <TextBlock x:Name="BatteryText" />
+    <TextBlock x:Name="PerformanceText" IsVisible="False" TextWrapping="Wrap" />
     <Button x:Name="PauseGameButton" Content="Pause game" IsVisible="False" Click="PauseGameClicked" />
     <StackPanel Spacing="8">
       <TextBlock x:Name="VolumeText" Text="System volume" />
@@ -23,7 +25,16 @@
       </StackPanel>
     </StackPanel>
     <Button x:Name="WifiButton" Content="Wi-Fi" Click="WifiClicked" />
+    <StackPanel x:Name="HudSettingsPanel" Spacing="8" IsVisible="False">
+      <CheckBox x:Name="HudEnabledBox" Content="MangoHud on local games" />
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <ComboBox x:Name="HudPositionBox" AutomationProperties.Name="HUD position" />
+        <ComboBox x:Name="HudDetailBox" AutomationProperties.Name="HUD detail" />
+        <Button x:Name="SaveHudButton" Content="Save HUD" Click="SaveHudClicked" />
+      </WrapPanel>
+    </StackPanel>
     <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="#B4BED0" />
     <Button x:Name="CloseButton" HorizontalAlignment="Right" Content="Close" IsCancel="True" Click="CloseClicked" />
   </StackPanel>
+  </ScrollViewer>
 </Window>

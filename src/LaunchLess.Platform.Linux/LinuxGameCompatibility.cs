@@ -29,7 +29,7 @@ public sealed class LinuxGameCompatibility(string dataRoot, LinuxSteamInstallati
     }
 
     public ProcessStartInfo PrepareLaunch(GameCopy copy, LinuxGameRuntime configuration,
-        string? defaultProtonId = null, LinuxGameRuntime? defaults = null)
+        string? defaultProtonId = null, LinuxGameRuntime? defaults = null, PerformanceHudSettings? hud = null)
     {
         var arguments = LaunchArguments.Tokenize(copy.Arguments);
         if (copy.Store == "Emulador")
@@ -44,10 +44,10 @@ public sealed class LinuxGameCompatibility(string dataRoot, LinuxSteamInstallati
         var useGamescope = configuration.UseGamescope ?? defaults?.UseGamescope ?? false;
         var options = new LinuxLaunchOptions(useGamescope,
             configuration.UseGameMode ?? defaults?.UseGameMode ?? false,
-            configuration.UseMangoHud ?? defaults?.UseMangoHud ?? false,
+            configuration.UseMangoHud ?? defaults?.UseMangoHud ?? hud?.Enabled ?? false,
             (configuration.PreferDedicatedGpu ?? defaults?.PreferDedicatedGpu) == true ? DedicatedGpu() : LinuxGraphicsOffload.Default,
             LaunchArguments.Tokenize(string.IsNullOrWhiteSpace(configuration.GamescopeArgs)
-                ? defaults?.GamescopeArgs : configuration.GamescopeArgs));
+                ? defaults?.GamescopeArgs : configuration.GamescopeArgs), hud);
         var command = kind switch
         {
             LinuxRuntimeKind.Native => launcher.PrepareNativeLaunch(copy.LaunchTarget, arguments, copy.WorkingDirectory, options),

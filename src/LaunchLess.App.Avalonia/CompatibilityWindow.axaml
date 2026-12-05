@@ -22,7 +22,7 @@
           <TextBox x:Name="PrefixBox" PlaceholderText="Use this game's prefix" AutomationProperties.Name="Wine prefix" />
         </StackPanel>
         <CheckBox x:Name="GameModeBox" Content="GameMode" />
-        <CheckBox x:Name="MangoHudBox" Content="MangoHud" />
+        <ComboBox x:Name="MangoHudBox" AutomationProperties.Name="MangoHud" />
         <CheckBox x:Name="DedicatedGpuBox" Content="Use the dedicated GPU" />
         <CheckBox x:Name="GamescopeBox" Content="Gamescope" />
         <TextBox x:Name="GamescopeArgsBox" PlaceholderText="Gamescope options" AutomationProperties.Name="Gamescope options" />

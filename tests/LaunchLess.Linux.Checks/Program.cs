@@ -10,6 +10,7 @@ using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Emulation;
 using LaunchLess.Desktop.Models.Epic;
+using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Emulation;
 using LaunchLess.Desktop.Services.Epic;
 using LaunchLess.Platform.Linux;
@@ -352,6 +353,16 @@ static async Task CheckLaunchAndLibraryAsync(string root, XdgPlatformPaths paths
 
     var copy = games.Single().SourceCopies.Single();
     var compatibility = new LinuxGameCompatibility(library.DataRoot, library.Steam, launcher);
+    var hud = new PerformanceHudSettings(true, PerformanceHudPosition.BottomLeft, PerformanceHudDetail.Full);
+    var withHud = compatibility.PrepareLaunch(copy, new(), hud: hud);
+    Check(withHud.FileName == Path.Combine(tools, "mangohud")
+        && withHud.Environment["MANGOHUD_CONFIG"]!.StartsWith("read_cfg,position=bottom-left,hud_compact=0", StringComparison.Ordinal),
+        "The profile HUD selection activates MangoHud with the requested position and detail.");
+    var withoutHud = compatibility.PrepareLaunch(copy, new(UseMangoHud: false), hud: hud);
+    Check(withoutHud.FileName == gameFile, "A per-game HUD override takes precedence over the profile setting.");
+    var memory = new LinuxPerformanceTelemetry().Read();
+    Check(memory.TotalMemoryGiB > 0 && memory.UsedMemoryGiB >= 0 && memory.UsedMemoryGiB <= memory.TotalMemoryGiB,
+        "Linux telemetry reads a valid memory sample from procfs.");
     var protonDirectory = Directory.CreateDirectory(Path.Combine(library.DataRoot, "Runtimes", "Proton", "GE-Test")).FullName;
     await WriteExecutableAsync(Path.Combine(protonDirectory, "proton"), "#!/bin/sh\nexit 0\n");
     Check(compatibility.FindProtonInstallations().Single().Directory == protonDirectory, "The managed Proton runtime is discovered.");

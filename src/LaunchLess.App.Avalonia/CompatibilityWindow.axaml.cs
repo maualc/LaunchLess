@@ -52,13 +52,16 @@ internal sealed partial class CompatibilityWindow : Window
 
         Control<TextBox>("PrefixBox").Text = current.WinePrefixPath;
         Control<CheckBox>("GameModeBox").IsChecked = current.UseGameMode == true;
-        Control<CheckBox>("MangoHudBox").IsChecked = current.UseMangoHud == true;
+        var mangoHud = Control<ComboBox>("MangoHudBox");
+        Choice<bool?>[] hudChoices = [new(null, "MangoHud · Use profile setting"), new(true, "MangoHud · On"), new(false, "MangoHud · Off")];
+        mangoHud.ItemsSource = hudChoices;
+        mangoHud.SelectedItem = hudChoices.First(choice => choice.Value == current.UseMangoHud);
         Control<CheckBox>("DedicatedGpuBox").IsChecked = current.PreferDedicatedGpu == true;
         Control<CheckBox>("GamescopeBox").IsChecked = current.UseGamescope == true;
         Control<TextBox>("GamescopeArgsBox").Text = current.GamescopeArgs;
         Control<TextBox>("EnvironmentBox").Text = string.Join('\n', (current.EnvironmentOverrides ?? []).Select(entry => $"{entry.Key}={entry.Value}"));
         _gamepadStops = [runtime, _versions, Control<CheckBox>("DefaultProtonBox"), Control<Button>("InstallProtonButton"),
-            Control<CheckBox>("GameModeBox"), Control<CheckBox>("MangoHudBox"),
+            Control<CheckBox>("GameModeBox"), mangoHud,
             Control<CheckBox>("DedicatedGpuBox"), Control<CheckBox>("GamescopeBox"), Control<Button>("SaveButton"), Control<Button>("CancelButton")];
         Opened += (_, _) => runtime.Focus();
     }
@@ -114,8 +117,9 @@ internal sealed partial class CompatibilityWindow : Window
             if (LaunchArguments.Tokenize(args).Contains("--", StringComparer.Ordinal))
                 throw new ArgumentException("Gamescope options cannot set a separate command.");
 
+            var mangoHud = ((Choice<bool?>)Control<ComboBox>("MangoHudBox").SelectedItem!).Value;
             var configuration = new LinuxGameRuntime(kind, proton, prefix,
-                Control<CheckBox>("GameModeBox").IsChecked, Control<CheckBox>("MangoHudBox").IsChecked,
+                Control<CheckBox>("GameModeBox").IsChecked, mangoHud,
                 Control<CheckBox>("GamescopeBox").IsChecked, args, Control<CheckBox>("DedicatedGpuBox").IsChecked,
                 ReadEnvironment(Control<TextBox>("EnvironmentBox").Text ?? ""));
             configuration.GetValidatedEnvironment();

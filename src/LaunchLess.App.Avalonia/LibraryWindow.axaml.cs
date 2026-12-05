@@ -395,7 +395,8 @@ public sealed partial class LibraryWindow : Window
         var configuration = copy.StableId is { Length: > 0 } id
             ? await store.GetLinuxRuntimeAsync(id, cancellationToken) : null;
         var defaultProton = await store.GetPreferenceAsync(LinuxGameCompatibility.DefaultProtonPreference, cancellationToken);
-        return _compatibility!.PrepareLaunch(copy, configuration ?? new(), defaultProton);
+        var hud = PerformanceHudSettings.FromPreferences(await store.GetAllPreferencesAsync(cancellationToken));
+        return _compatibility!.PrepareLaunch(copy, configuration ?? new(), defaultProton, hud: hud);
     }
 
     private async void ShowCompatibility()
@@ -484,7 +485,7 @@ public sealed partial class LibraryWindow : Window
     private async void ShowQuickMenu()
     {
         if (_quickMenu is not null || _closed) return;
-        var menu = new QuickMenuWindow(new LinuxQuickControls(_launcher), _gameSession);
+        var menu = new QuickMenuWindow(new LinuxQuickControls(_launcher), _session?.Store, _gameSession);
         _quickMenu = menu;
         _gamepadBaseline = true;
         try { await menu.ShowDialog(this); }

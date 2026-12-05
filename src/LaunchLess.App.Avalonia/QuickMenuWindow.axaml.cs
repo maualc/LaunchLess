@@ -2,6 +2,8 @@ using System.Runtime.Versioning;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
+using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Platform.Linux;
 
@@ -11,16 +13,20 @@ namespace LaunchLess.App.Avalonia;
 internal sealed partial class QuickMenuWindow : Window
 {
     private readonly LinuxQuickControls _controls;
+    private readonly LibraryStore? _store;
     private readonly LinuxGameSession? _game;
+    private readonly LinuxPerformanceTelemetry _telemetry = new();
+    private readonly DispatcherTimer _performanceTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Control[] _gamepadStops;
     private readonly CancellationTokenSource _closing = new();
     private LinuxQuickControlState? _state;
     private bool _busy;
     private bool _closed;
 
-    public QuickMenuWindow(LinuxQuickControls controls, LinuxGameSession? game = null)
+    public QuickMenuWindow(LinuxQuickControls controls, LibraryStore? store, LinuxGameSession? game = null)
     {
         _controls = controls;
+        _store = store;
         _game = game;
         AvaloniaXamlLoader.Load(this);
         if (game is not null)
@@ -28,19 +34,30 @@ internal sealed partial class QuickMenuWindow : Window
             Title = "Game overlay";
             Find<TextBlock>("MenuTitle").Text = Title;
             Topmost = true;
+            _performanceTimer.Tick += (_, _) => UpdatePerformance();
         }
         _gamepadStops = [Find<Button>("PauseGameButton"), Find<Button>("VolumeDown"), Find<Button>("VolumeUp"), Find<Button>("MuteButton"),
-            Find<ComboBox>("PowerProfileBox"), Find<Button>("ApplyProfileButton"), Find<Button>("WifiButton"), Find<Button>("CloseButton")];
+            Find<ComboBox>("PowerProfileBox"), Find<Button>("ApplyProfileButton"), Find<Button>("WifiButton"),
+            Find<CheckBox>("HudEnabledBox"), Find<ComboBox>("HudPositionBox"), Find<ComboBox>("HudDetailBox"),
+            Find<Button>("SaveHudButton"), Find<Button>("CloseButton")];
+        Find<ComboBox>("HudPositionBox").ItemsSource = new[] { "Top left", "Top right", "Bottom left", "Bottom right" };
+        Find<ComboBox>("HudDetailBox").ItemsSource = new[] { "Compact", "Full" };
         Opened += async (_, _) =>
         {
-            await RefreshAsync(null);
-            if (!_closed) _gamepadStops.First(control => control.IsEnabled && control.IsVisible).Focus();
+            if (_game is not null)
+            {
+                UpdatePerformance();
+                _performanceTimer.Start();
+            }
+            await RefreshAsync(LoadHudAsync);
+            if (!_closed) _gamepadStops.First(control => control.IsEnabled && control.IsEffectivelyVisible).Focus();
         };
     }
 
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        _performanceTimer.Stop();
         _closing.Cancel();
         _closing.Dispose();
         base.OnClosed(e);
@@ -54,7 +71,7 @@ internal sealed partial class QuickMenuWindow : Window
             return;
         }
 
-        var stops = _gamepadStops.Where(control => control.IsEnabled && control.IsVisible).ToArray();
+        var stops = _gamepadStops.Where(control => control.IsEnabled && control.IsEffectivelyVisible).ToArray();
         var index = Array.FindIndex(stops, stop => stop.IsKeyboardFocusWithin);
         if (action is GamepadNavigationAction.Up or GamepadNavigationAction.Down || index < 0)
         {
@@ -65,16 +82,61 @@ internal sealed partial class QuickMenuWindow : Window
 
         switch (stops[index])
         {
-            case ComboBox profiles when action is GamepadNavigationAction.Left or GamepadNavigationAction.Right:
-                profiles.SelectedIndex = Math.Clamp(profiles.SelectedIndex + (action == GamepadNavigationAction.Left ? -1 : 1), 0, profiles.ItemCount - 1);
+            case ComboBox choices when action is GamepadNavigationAction.Left or GamepadNavigationAction.Right:
+                choices.SelectedIndex = Math.Clamp(choices.SelectedIndex + (action == GamepadNavigationAction.Left ? -1 : 1), 0, choices.ItemCount - 1);
                 break;
-            case ComboBox when action == GamepadNavigationAction.Play:
+            case ComboBox { Name: "PowerProfileBox" } when action == GamepadNavigationAction.Play:
                 ApplyProfileClicked(null, new RoutedEventArgs());
+                break;
+            case CheckBox toggle when action == GamepadNavigationAction.Play:
+                toggle.IsChecked = toggle.IsChecked != true;
                 break;
             case Button button when action == GamepadNavigationAction.Play:
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 break;
         }
+    }
+
+    private async Task LoadHudAsync(CancellationToken ct)
+    {
+        if (_store is null) return;
+        var settings = PerformanceHudSettings.FromPreferences(await _store.GetAllPreferencesAsync(ct));
+        if (_closed) return;
+        Find<CheckBox>("HudEnabledBox").IsChecked = settings.Enabled;
+        Find<ComboBox>("HudPositionBox").SelectedIndex = (int)settings.Position;
+        Find<ComboBox>("HudDetailBox").SelectedIndex = (int)settings.Detail;
+        Find<StackPanel>("HudSettingsPanel").IsVisible = true;
+    }
+
+    private async void SaveHudClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_store is null || _closed || _busy) return;
+        var enabled = Find<CheckBox>("HudEnabledBox").IsChecked == true;
+        var position = (PerformanceHudPosition)Find<ComboBox>("HudPositionBox").SelectedIndex;
+        var detail = (PerformanceHudDetail)Find<ComboBox>("HudDetailBox").SelectedIndex;
+        var preferences = new Dictionary<string, string>
+        {
+            [PerformanceHudSettings.EnabledPreferenceKey] = enabled ? "true" : "false",
+            [PerformanceHudSettings.PositionPreferenceKey] = PerformanceHudSettings.ToPreferenceValue(position),
+            [PerformanceHudSettings.DetailPreferenceKey] = PerformanceHudSettings.ToPreferenceValue(detail)
+        };
+        await RefreshAsync(async ct =>
+        {
+            await _store.SetPreferencesAsync(preferences, ct);
+            if (!_closed) Find<TextBlock>("StatusText").Text = "HUD settings saved for the next local game launch.";
+        });
+    }
+
+    private void UpdatePerformance()
+    {
+        var sample = _telemetry.Read();
+        var metrics = new List<string>(3);
+        if (sample.CpuPercent is { } cpu) metrics.Add($"CPU {cpu:F0}%");
+        if (sample.GpuPercent is { } gpu) metrics.Add($"GPU {gpu:F0}%");
+        if (sample is { UsedMemoryGiB: { } used, TotalMemoryGiB: { } total }) metrics.Add($"RAM {used:F1}/{total:F1} GiB");
+        var text = Find<TextBlock>("PerformanceText");
+        text.Text = string.Join("  ·  ", metrics);
+        text.IsVisible = metrics.Count > 0;
     }
 
     private async Task RefreshAsync(Func<CancellationToken, Task>? apply)
