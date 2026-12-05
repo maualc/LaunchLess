@@ -1,4 +1,5 @@
 using System.Text;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -30,8 +31,11 @@ public sealed partial class ConsoleSearchPanel : UserControl
 
     internal event Action<string?>? Closed;
 
-    internal void Open(string text)
+    internal void Open(string text, string prompt = "Search library", int maxLength = 256)
     {
+        this.FindControl<TextBlock>("PromptText")!.Text = prompt;
+        AutomationProperties.SetName(_query, prompt);
+        _query.MaxLength = maxLength;
         _query.Text = text;
         IsVisible = true;
         _row = 1;

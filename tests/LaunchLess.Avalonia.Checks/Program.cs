@@ -16,7 +16,7 @@ if (!OperatingSystem.IsLinux())
 if (args is ["--video-preview", var fixture]) return VideoCheckApplication.Check(fixture);
 
 await CheckConsoleAsync();
-Console.WriteLine("PASS: Avalonia Console selection and virtual keyboard checks.");
+Console.WriteLine("PASS: Avalonia Console selection, virtual keyboard and profile navigation checks.");
 return 0;
 
 [SupportedOSPlatform("linux")]
@@ -72,6 +72,25 @@ static async Task CheckConsoleAsync()
                 window.HandleGamepad(GamepadNavigationAction.Play);
                 window.HandleGamepad(GamepadNavigationAction.Back);
                 Check(games.ItemCount == 1 && !keyboard.IsVisible, "Cancelling search preserves the last submitted filter.");
+
+                window.HandleGamepad(GamepadNavigationAction.Up);
+                Check(window.FindControl<Button>("ProfilesButton")!.IsFocused, "The controller can reach the toolbar from the first game.");
+                window.HandleGamepad(GamepadNavigationAction.Play);
+                Window? profile = null;
+                while ((profile = window.OwnedWindows.FirstOrDefault(dialog => dialog.Title == "Local profiles")) is null
+                    && !timeout.IsCancellationRequested) await Task.Delay(20);
+                if (profile is null) throw new InvalidOperationException("The controller did not open local profiles from the Console toolbar.");
+                window.HandleGamepad(GamepadNavigationAction.Search);
+                Check(profile.FindControl<ConsoleSearchPanel>("ProfileKeyboard")!.IsVisible, "The controller opens a keyboard for the profile name.");
+                window.HandleGamepad(GamepadNavigationAction.Play);
+                for (var index = 0; index < 3; index++) window.HandleGamepad(GamepadNavigationAction.Down);
+                for (var index = 0; index < 4; index++) window.HandleGamepad(GamepadNavigationAction.Right);
+                window.HandleGamepad(GamepadNavigationAction.Play);
+                Check(profile.FindControl<TextBox>("NameBox")!.Text == "Q", "The virtual keyboard submits the name to the profile dialog.");
+                window.HandleGamepad(GamepadNavigationAction.Down);
+                window.HandleGamepad(GamepadNavigationAction.Play);
+                while (games.ItemCount != 0 && !timeout.IsCancellationRequested) await Task.Delay(20);
+                Check(games.ItemCount == 0, "The new profile opens its empty library without a physical keyboard.");
             }
             finally { window.Close(); }
             return true;

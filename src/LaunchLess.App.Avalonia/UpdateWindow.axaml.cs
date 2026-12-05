@@ -52,6 +52,24 @@ internal sealed partial class UpdateWindow : Window
         base.OnClosed(e);
     }
 
+    internal void HandleGamepad(GamepadNavigationAction action)
+    {
+        if (action == GamepadNavigationAction.Back)
+        {
+            Close();
+            return;
+        }
+        var actions = new[] { _check, _update, this.FindControl<Button>("CloseButton")! }
+            .Where(button => button.IsEnabled && button.IsVisible).ToArray();
+        var focused = Array.FindIndex(actions, button => button.IsFocused);
+        if (action is GamepadNavigationAction.Left or GamepadNavigationAction.Up)
+            actions[Math.Max(0, focused - 1)].Focus();
+        else if (action is GamepadNavigationAction.Right or GamepadNavigationAction.Down)
+            actions[Math.Min(actions.Length - 1, focused + 1)].Focus();
+        else if (action == GamepadNavigationAction.Play && focused >= 0)
+            actions[focused].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
     private async void CheckClicked(object? sender, RoutedEventArgs e) => await RunAsync(async ct =>
     {
         _release = null;

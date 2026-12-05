@@ -6,7 +6,7 @@
             VerticalAlignment="Center" HorizontalAlignment="Stretch" MaxWidth="720"
             KeyboardNavigation.TabNavigation="Cycle">
       <StackPanel Spacing="12">
-        <TextBlock Text="Search library" FontSize="24" FontWeight="SemiBold" />
+        <TextBlock x:Name="PromptText" Text="Search library" FontSize="24" FontWeight="SemiBold" />
         <TextBox x:Name="QueryBox" AutomationProperties.Name="Search library" MaxLength="256" />
         <StackPanel x:Name="KeyboardRows" Spacing="5" />
       </StackPanel>

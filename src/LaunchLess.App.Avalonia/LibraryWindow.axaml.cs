@@ -40,6 +40,8 @@ public sealed partial class LibraryWindow : Window
     private QuickMenuWindow? _quickMenu;
     private VideoWindow? _videoDialog;
     private SaveBackupWindow? _saveBackupDialog;
+    private ProfileWindow? _profileDialog;
+    private UpdateWindow? _updateDialog;
     private LibraryEntry[] _entries = [];
     private bool _busy;
     private bool _closed;
@@ -232,7 +234,8 @@ public sealed partial class LibraryWindow : Window
     private void PollGamepad(object? sender, EventArgs e)
     {
         var foreground = IsActive || _compatibilityDialog?.IsActive == true || _quickMenu?.IsActive == true
-            || _videoDialog?.IsActive == true || _saveBackupDialog?.IsActive == true;
+            || _videoDialog?.IsActive == true || _saveBackupDialog?.IsActive == true || _profileDialog?.IsActive == true
+            || _updateDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -242,6 +245,16 @@ public sealed partial class LibraryWindow : Window
 
     internal void HandleGamepad(GamepadNavigationAction action)
     {
+        if (_profileDialog is { } profiles)
+        {
+            profiles.HandleGamepad(action);
+            return;
+        }
+        if (_updateDialog is { } updates)
+        {
+            updates.HandleGamepad(action);
+            return;
+        }
         if (_saveBackupDialog is { } backup)
         {
             backup.HandleGamepad(action);
@@ -274,6 +287,19 @@ public sealed partial class LibraryWindow : Window
         }
         else if (Classes.Contains("console"))
         {
+            var toolbar = new[] { Control<Button>("ProfilesButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
+                Control<Button>("ModeButton") }.Where(button => button.IsEnabled).ToArray();
+            var toolbarFocus = Array.FindIndex(toolbar, button => button.IsFocused);
+            if (toolbarFocus >= 0)
+            {
+                switch (action)
+                {
+                    case GamepadNavigationAction.Left: toolbar[Math.Max(0, toolbarFocus - 1)].Focus(); return;
+                    case GamepadNavigationAction.Right: toolbar[Math.Min(toolbar.Length - 1, toolbarFocus + 1)].Focus(); return;
+                    case GamepadNavigationAction.Down or GamepadNavigationAction.Back: _gamesView.Focus(); return;
+                    case GamepadNavigationAction.Play: toolbar[toolbarFocus].RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); return;
+                }
+            }
             var detailActions = new[] { _play, Control<Button>("CompatibilityButton"), Control<Button>("VideoButton"),
                 Control<Button>("SaveBackupButton") }.Where(button => button.IsEnabled).ToArray();
             var focused = Array.FindIndex(detailActions, button => button.IsFocused);
@@ -289,6 +315,7 @@ public sealed partial class LibraryWindow : Window
                     break;
                 case GamepadNavigationAction.Up:
                     if (focused >= 0) detailActions[Math.Max(0, focused - 1)].Focus();
+                    else if (_gamesView.SelectedIndex <= 0) toolbar.FirstOrDefault()?.Focus();
                     else MoveSelection(-1);
                     break;
                 case GamepadNavigationAction.Down:
@@ -611,7 +638,16 @@ public sealed partial class LibraryWindow : Window
             var current = await session.Store.GetActiveLocalProfileIdAsync(ct);
             var available = await session.Store.GetLocalProfilesAsync(ct);
             if (_closed) return;
-            var selection = await new ProfileWindow(available, current).ShowDialog<ProfileSelection?>(this);
+            var dialog = new ProfileWindow(available, current);
+            _profileDialog = dialog;
+            _gamepadBaseline = true;
+            ProfileSelection? selection;
+            try { selection = await dialog.ShowDialog<ProfileSelection?>(this); }
+            finally
+            {
+                _profileDialog = null;
+                if (!_closed) _gamesView.Focus();
+            }
             if (selection is null || _closed) return;
             var next = selection.Id;
             if (selection.NewName is { } name) next = (await session.Store.CreateLocalProfileAsync(name, ct)).Id;
@@ -668,8 +704,19 @@ public sealed partial class LibraryWindow : Window
     private void VideoClicked(object? sender, RoutedEventArgs e) => ShowVideo();
     private async void UpdatesClicked(object? sender, RoutedEventArgs e)
     {
-        if (_session is { } session && _gameSession is null)
-            await RunLibraryOperationAsync(() => new UpdateWindow(session.DataRoot).ShowDialog(this));
+        if (_session is not { } session || _gameSession is not null) return;
+        await RunLibraryOperationAsync(async () =>
+        {
+            var dialog = new UpdateWindow(session.DataRoot);
+            _updateDialog = dialog;
+            _gamepadBaseline = true;
+            try { await dialog.ShowDialog(this); }
+            finally
+            {
+                _updateDialog = null;
+                if (!_closed) _gamesView.Focus();
+            }
+        });
     }
     private void PlayClicked(object? sender, RoutedEventArgs e) => PlayGame();
     private void GameDoubleTapped(object? sender, TappedEventArgs e) => PlayGame();

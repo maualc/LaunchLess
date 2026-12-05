@@ -42,7 +42,7 @@
           <Button x:Name="EpicButton" Content="Epic" Click="EpicConnectionClicked" />
           <Button x:Name="ProfilesButton" Content="Profiles" Click="ProfilesClicked" />
           <Button Classes="consoleSearch" Content="Keyboard" Click="ConsoleSearchClicked" />
-          <Button Content="Quick menu" Click="QuickMenuClicked" />
+          <Button x:Name="QuickMenuButton" Content="Quick menu" Click="QuickMenuClicked" />
           <Button x:Name="UpdatesButton" Content="Updates" Click="UpdatesClicked" />
         </WrapPanel>
       </Grid>
