@@ -17,6 +17,7 @@ public sealed partial class LibraryWindow
         [
             ButtonCommand("DownloadsButton", "Downloads", "Manage installs, repairs and scheduled downloads", "queue, install, repair"),
             ButtonCommand("FiltersButton", "Library filters", "Apply a saved library filter", "favorites, search"),
+            ButtonCommand("SurpriseButton", "Surprise me", "Pick a random game using pool and HLTB duration filters", "roulette, random, wheel, hltb"),
             ButtonCommand("ProfilesButton", "Local profiles", "Switch or create a local profile", "profile, user"),
             ButtonCommand("ActivityButton", "Profile activity", "View playtime, streaks and your year in review", "profile, sessions, statistics"),
             ButtonCommand("NewsButton", "Gaming news", "Read the latest gaming headlines", "discovery, RSS, feeds"),

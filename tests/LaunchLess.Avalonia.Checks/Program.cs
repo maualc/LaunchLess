@@ -105,6 +105,25 @@ static async Task CheckConsoleAsync()
                 Check(plugins.FindControl<Button>("InstallButton")!.IsFocused, "The controller can reach package installation.");
                 window.HandleGamepad(GamepadNavigationAction.Back);
                 while (!pluginsButton.IsEnabled && !timeout.IsCancellationRequested) await Task.Delay(20);
+                var surpriseButton = window.FindControl<Button>("SurpriseButton")!;
+                Check(surpriseButton.IsEnabled, "Surprise me is available once the library has games.");
+                surpriseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SurprisePickerWindow? surprise;
+                while ((surprise = window.OwnedWindows.OfType<SurprisePickerWindow>().FirstOrDefault()) is null
+                    && !timeout.IsCancellationRequested) await Task.Delay(20);
+                if (surprise is null) throw new InvalidOperationException("The Surprise me dialog did not open.");
+                var firstPick = surprise.FindControl<TextBlock>("PickedTitle")!.Text;
+                Check(firstPick is "LaunchLess Test Amber" or "LaunchLess Test Quartz", "Surprise me picks an eligible installed game.");
+                surprise.FindControl<Button>("SpinButton")!.Focus();
+                window.HandleGamepad(GamepadNavigationAction.Play);
+                var secondPick = surprise.FindControl<TextBlock>("PickedTitle")!.Text;
+                Check(secondPick != firstPick && secondPick is "LaunchLess Test Amber" or "LaunchLess Test Quartz",
+                    "Spinning again with two candidates avoids repeating the previous pick.");
+                window.HandleGamepad(GamepadNavigationAction.Right);
+                window.HandleGamepad(GamepadNavigationAction.Play);
+                while (!surpriseButton.IsEnabled && !timeout.IsCancellationRequested) await Task.Delay(20);
+                Check((games.SelectedItem as LibraryEntry)?.Title == secondPick, "Selecting the picked game focuses it in the library.");
+                games.SelectedIndex = 0;
                 window.HandleGamepad(GamepadNavigationAction.QuickMenu);
                 var menu = window.OwnedWindows.OfType<QuickMenuWindow>().Single();
                 var apply = menu.FindControl<Button>("SaveMusicButton")!;

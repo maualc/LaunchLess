@@ -293,7 +293,8 @@ public sealed partial class LibraryWindow : Window
             || _updateDialog?.IsActive == true || _installDialog?.IsActive == true || _downloadsDialog?.IsInteractionActive == true
             || _storeDialog?.IsActive == true || _cloudSaveDialog?.IsActive == true || _filterDialog?.IsActive == true || _gameEditor?.IsActive == true
             || _insightsDialog?.IsActive == true || _capturesDialog?.IsInteractionActive == true
-            || _offersDialog?.IsActive == true || _pluginsDialog?.IsInteractionActive == true;
+            || _offersDialog?.IsActive == true || _pluginsDialog?.IsInteractionActive == true
+            || _surpriseDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -303,6 +304,7 @@ public sealed partial class LibraryWindow : Window
 
     internal void HandleGamepad(GamepadNavigationAction action)
     {
+        if (_surpriseDialog is { } surprise) { surprise.HandleGamepad(action); return; }
         if (_pluginsDialog is { } plugins) { plugins.HandleGamepad(action); return; }
         if (_offersDialog is { } offers) { offers.HandleGamepad(action); return; }
         if (_capturesDialog is { } captures) { captures.HandleGamepad(action); return; }
@@ -355,7 +357,7 @@ public sealed partial class LibraryWindow : Window
         }
         else if (Classes.Contains("console"))
         {
-            var toolbar = new[] { Control<Button>("ProfilesButton"), Control<Button>("FiltersButton"), Control<Button>("DownloadsButton"), Control<Button>("GogButton"), Control<Button>("AmazonButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
+            var toolbar = new[] { Control<Button>("ProfilesButton"), Control<Button>("FiltersButton"), Control<Button>("SurpriseButton"), Control<Button>("DownloadsButton"), Control<Button>("GogButton"), Control<Button>("AmazonButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
                 Control<Button>("ActivityButton"), Control<Button>("NewsButton"), Control<Button>("OffersButton"), Control<Button>("PluginsButton"),
                 Control<Button>("CapturesButton"), Control<Button>("ModeButton") }
                 .Where(button => button.IsEnabled).ToArray();
@@ -446,6 +448,7 @@ public sealed partial class LibraryWindow : Window
         Control<Button>("ActivityButton").IsEnabled = !_busy && _session is not null;
         Control<Button>("NewsButton").IsEnabled = !_busy && _session is not null;
         Control<Button>("OffersButton").IsEnabled = !_busy && _session is not null;
+        Control<Button>("SurpriseButton").IsEnabled = !_busy && _session is not null && _entries.Length > 0;
         Control<Button>("PluginsButton").IsEnabled = !_busy && _pluginManager is not null && _gameSession is null;
         Control<Button>("CapturesButton").IsEnabled = !_busy && _session is not null;
         var gameCaptures = Control<Button>("GameCapturesButton");
