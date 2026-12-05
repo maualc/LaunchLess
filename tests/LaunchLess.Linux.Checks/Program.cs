@@ -41,7 +41,7 @@ static async Task RunAsync()
         await CheckLaunchAndLibraryAsync(root.FullName, paths);
         await CheckPortableAsync(root.FullName, paths);
         await CheckActivationAsync(root.FullName, package);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu and instance activation checks.");
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, game sessions and instance activation checks.");
     }
     finally
     {
@@ -132,7 +132,7 @@ static async Task WriteSteamGameAsync(string root, uint id, string name, string 
 static async Task CheckLaunchAndLibraryAsync(string root, XdgPlatformPaths paths)
 {
     var tools = Directory.CreateDirectory(Path.Combine(root, "bin")).FullName;
-    foreach (var name in new[] { "umu-run", "steam", "flatpak", "snap", "gamescope", "mangohud", "gamemoderun" })
+    foreach (var name in new[] { "umu-run", "steam", "flatpak", "flatpak-spawn", "snap", "gamescope", "mangohud", "gamemoderun" })
         await WriteExecutableAsync(Path.Combine(tools, name), "#!/bin/sh\nexit 0\n");
     var launcher = new LinuxGameLauncher(tools);
     var gameFile = Path.Combine(root, "Game with spaces");
@@ -148,6 +148,10 @@ static async Task CheckLaunchAndLibraryAsync(string root, XdgPlatformPaths paths
     var steam = launcher.PrepareSteamLaunch(SteamDistribution.Flatpak, "20");
     Check(steam.ArgumentList.SequenceEqual(["run", LinuxSteamInstallation.FlatpakAppId, "-applaunch", "20"]),
         "Flatpak Steam receives the selected app ID.");
+    var sandboxed = new LinuxGameLauncher(tools, insideFlatpak: true).PrepareSteamLaunch(SteamDistribution.Flatpak, "20");
+    Check(sandboxed.FileName == Path.Combine(tools, "flatpak-spawn") && sandboxed.ArgumentList.SequenceEqual(
+        ["--host", "flatpak", "run", LinuxSteamInstallation.FlatpakAppId, "-applaunch", "20"]),
+        "The Flatpak package delegates the Steam launch to the host client.");
 
     var windowsGame = Path.Combine(root, "Windows game.exe");
     var prefix = Path.Combine(root, "wine prefix");
@@ -189,6 +193,15 @@ static async Task CheckLaunchAndLibraryAsync(string root, XdgPlatformPaths paths
         throw new InvalidOperationException("A Linux launch accepted an unsupported environment override.");
     }
     catch (ArgumentException) { }
+
+    var sessionFixture = Path.Combine(root, "forking game");
+    await WriteExecutableAsync(sessionFixture, "#!/bin/sh\nsleep 2 &\nexit 0\n");
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    await using var playing = await LinuxGameSession.StartAsync(library.Store, copy,
+        launcher.PrepareNativeLaunch(sessionFixture, []), timeout.Token);
+    var result = await playing.Completion.WaitAsync(timeout.Token);
+    Check(result is { State: "Finished", DurationSeconds: >= 1 } && !await library.Store.HasRunningPlaySessionAsync(),
+        "A native game session follows a child after the launcher exits and records its play time.");
 }
 
 [SupportedOSPlatform("linux")]
