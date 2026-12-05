@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <LaunchLessVersion>0.17.0</LaunchLessVersion>
+    <LaunchLessVersion>0.18.0</LaunchLessVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
