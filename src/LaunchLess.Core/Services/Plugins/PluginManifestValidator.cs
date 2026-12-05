@@ -229,8 +229,20 @@ public static partial class PluginManifestValidator
     {
         if (!IsSafeRelativePath(relativePath)) return null;
         var root = Path.GetFullPath(rootDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var full = Path.GetFullPath(Path.Combine(root, relativePath));
-        return full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? full : null;
+        var relative = relativePath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+        var full = Path.GetFullPath(Path.Combine(root, relative));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!full.StartsWith(root + Path.DirectorySeparatorChar, comparison)) return null;
+        if (!OperatingSystem.IsLinux()) return full;
+
+        var current = root;
+        if (new DirectoryInfo(current).LinkTarget is not null) return null;
+        foreach (var segment in Path.GetRelativePath(root, full).Split(Path.DirectorySeparatorChar))
+        {
+            current = Path.Combine(current, segment);
+            if (new FileInfo(current).LinkTarget is not null) return null;
+        }
+        return full;
     }
 
     public static bool IsValidNetworkHost(string? host)

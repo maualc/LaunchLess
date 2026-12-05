@@ -17,6 +17,8 @@ if (!OperatingSystem.IsLinux())
 }
 
 if (args is ["--video-preview", var fixture]) return VideoCheckApplication.Check(fixture);
+if (args is ["--plugin-host-check", var application, var plugin])
+    return await LinuxPluginHostCheck.RunAsync(application, plugin);
 
 await CheckConsoleAsync();
 Console.WriteLine("PASS: Avalonia Console navigation, virtual keyboard, filters, game editor, command palette, scheduling, profiles and activity.");

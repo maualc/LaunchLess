@@ -1,4 +1,5 @@
 using Avalonia;
+using LaunchLess.Desktop.Services.Plugins.Host;
 using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.App.Avalonia;
@@ -16,6 +17,8 @@ internal static class Program
 
         if (args is [LinuxSuspensionGuard.Command])
             return LinuxSuspensionGuard.Run(Console.OpenStandardInput(), Console.OpenStandardOutput());
+        if (args.FirstOrDefault() == "--plugin-host")
+            return PluginHostEntryPoint.Run(args);
 
         LinuxFontShaping.LoadBundledLibrary();
         var application = AppBuilder.Configure<LaunchLessApplication>().UsePlatformDetect();

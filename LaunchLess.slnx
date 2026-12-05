@@ -5,6 +5,7 @@
     <Project Path="src/LaunchLess.Platform.Windows/LaunchLess.Platform.Windows.csproj" />
     <Project Path="src/LaunchLess.Platform.Linux/LaunchLess.Platform.Linux.csproj" />
     <Project Path="src/LaunchLess.PluginSdk/LaunchLess.PluginSdk.csproj" />
+    <Project Path="src/LaunchLess.PluginHost/LaunchLess.PluginHost.csproj" />
     <Project Path="src/LaunchLess.Desktop/LaunchLess.Desktop.csproj" />
   </Folder>
   <Folder Name="/tests/">

@@ -42,3 +42,8 @@ jobs:
         run: dotnet run --project tests/LaunchLess.Linux.Checks --configuration Release
       - name: Run Avalonia checks
         run: dotnet run --project tests/LaunchLess.Avalonia.Checks --configuration Release
+      - name: Run the Linux plugin host and load the sample plugin
+        run: |
+          dotnet run --project tests/LaunchLess.Avalonia.Checks --configuration Release --no-build -- --plugin-host-check \
+            src/LaunchLess.App.Avalonia/bin/Release/net10.0/LaunchLess.App.Avalonia \
+            tests/LaunchLess.SamplePlugin/bin/Release/net10.0/LaunchLess.SamplePlugin.dll

@@ -8,6 +8,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="LaunchLess.Avalonia.Checks" />
     <ProjectReference Include="../LaunchLess.Platform.Linux/LaunchLess.Platform.Linux.csproj" />
+    <ProjectReference Include="../LaunchLess.PluginHost/LaunchLess.PluginHost.csproj" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Wayland" />
