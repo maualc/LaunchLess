@@ -14,6 +14,8 @@
         <StackPanel Spacing="4">
           <TextBlock Text="Proton version" />
           <ComboBox x:Name="ProtonBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Proton version" />
+          <CheckBox x:Name="DefaultProtonBox" Content="Use this Proton version for other games" />
+          <Button x:Name="InstallProtonButton" Content="Install latest GE-Proton" Click="InstallProtonClicked" />
         </StackPanel>
         <StackPanel Spacing="4">
           <TextBlock Text="Wine prefix" />

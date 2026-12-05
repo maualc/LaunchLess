@@ -1,4 +1,8 @@
 using System.Diagnostics;
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http.Json;
 using System.Reflection;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
@@ -53,14 +57,49 @@ static async Task RunAsync()
         await CheckEmulationAsync(root.FullName, paths);
         await CheckQuickControlsAsync(root.FullName);
         await CheckLocalSecretsAsync(root.FullName, paths);
+        await CheckProtonInstallAsync(root.FullName);
         await CheckPortableAsync(root.FullName, paths);
         await CheckActivationAsync(root.FullName, package);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, secrets, game sessions and instance activation checks.");
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, secrets, Proton install, game sessions and instance activation checks.");
     }
     finally
     {
         SqliteConnection.ClearAllPools();
         root.Delete(recursive: true);
+    }
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckProtonInstallAsync(string root)
+{
+    var fixtureRoot = Path.Combine(root, "managed-runtimes");
+    using var archive = new MemoryStream();
+    using (var gzip = new GZipStream(archive, CompressionLevel.Fastest, leaveOpen: true))
+    using (var tar = new TarWriter(gzip))
+    using (var executable = new MemoryStream("#!/bin/sh\nexit 0\n"u8.ToArray()))
+    {
+        tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "GE-Proton-Fixture/proton")
+        {
+            DataStream = executable, Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+        });
+    }
+    var bytes = archive.ToArray();
+    using var valid = new HttpClient(new ProtonFixtureHttpHandler(bytes, Convert.ToHexString(SHA512.HashData(bytes))));
+    var success = await new ProtonReleaseInstaller(fixtureRoot, valid).InstallLatestAsync(null, CancellationToken.None);
+    Check(File.Exists(Path.Combine(success.Directory, "proton")) && success.Id.StartsWith("GE-Proton-Fixture", StringComparison.Ordinal),
+        "A verified GE-Proton archive installs to the managed runtime directory.");
+
+    var rejectedRoot = Path.Combine(root, "rejected-runtimes");
+    using var invalid = new HttpClient(new ProtonFixtureHttpHandler(bytes, new string('0', 128)));
+    try
+    {
+        await new ProtonReleaseInstaller(rejectedRoot, invalid).InstallLatestAsync(null, CancellationToken.None);
+        throw new InvalidOperationException("A GE-Proton download with a bad checksum was installed.");
+    }
+    catch (InvalidDataException)
+    {
+        Check(!Directory.EnumerateFileSystemEntries(Path.Combine(rejectedRoot, "Runtimes", "Proton")).Any(),
+            "Checksum failure leaves the managed Proton catalog empty.");
     }
 }
 
@@ -342,4 +381,34 @@ static async Task WriteExecutableAsync(string path, string script)
 static void Check(bool condition, string description)
 {
     if (!condition) throw new InvalidOperationException(description);
+}
+
+internal sealed class ProtonFixtureHttpHandler(byte[] archive, string checksum) : HttpMessageHandler
+{
+    private const string Tag = "GE-Proton-Fixture";
+    private const string BaseUrl = $"https://github.com/GloriousEggroll/proton-ge-custom/releases/download/{Tag}/";
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        const string archiveName = Tag + "-x86_64.tar.gz";
+        const string hashName = Tag + "-x86_64.sha512sum";
+        HttpContent? payload = request.RequestUri?.AbsolutePath switch
+        {
+            "/repos/GloriousEggroll/proton-ge-custom/releases/latest" => JsonContent.Create(new
+            {
+                tag_name = Tag,
+                assets = new[]
+                {
+                    new { name = archiveName, browser_download_url = BaseUrl + archiveName },
+                    new { name = hashName, browser_download_url = BaseUrl + hashName }
+                }
+            }),
+            var path when path?.EndsWith($"/{archiveName}", StringComparison.Ordinal) == true => new ByteArrayContent(archive),
+            var path when path?.EndsWith($"/{hashName}", StringComparison.Ordinal) == true => new StringContent($"{checksum}  {archiveName}\n"),
+            _ => null
+        };
+        return Task.FromResult(payload is null ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = payload });
+    }
 }

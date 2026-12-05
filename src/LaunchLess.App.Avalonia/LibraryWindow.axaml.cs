@@ -382,13 +382,19 @@ public sealed partial class LibraryWindow : Window
             var current = await session.Store.GetLinuxRuntimeAsync(id, _closing.Token) ?? new LinuxGameRuntime();
             var runtimes = await Task.Run(compatibility.FindProtonInstallations, _closing.Token);
             if (_closed) return;
-            var dialog = new CompatibilityWindow(current, runtimes, prefix => compatibility.ResolvePrefix(copy, prefix));
+            var dialog = new CompatibilityWindow(current, runtimes, prefix => compatibility.ResolvePrefix(copy, prefix),
+                new ProtonReleaseInstaller(session.DataRoot));
             _compatibilityDialog = dialog;
             _gamepadBaseline = true;
             try
             {
-                if (await dialog.ShowDialog<LinuxGameRuntime?>(this) is { } updated && !_closed)
-                    await session.Store.SaveLinuxRuntimeAsync(id, updated, _closing.Token);
+                if (await dialog.ShowDialog<CompatibilitySelection?>(this) is { } updated && !_closed)
+                {
+                    await session.Store.SaveLinuxRuntimeAsync(id, updated.Runtime, _closing.Token);
+                    if (updated.UpdateDefaultProton)
+                        await session.Store.SetPreferenceAsync(LinuxGameCompatibility.DefaultProtonPreference,
+                            updated.Runtime.ProtonRuntimeId ?? "", _closing.Token);
+                }
             }
             finally { _compatibilityDialog = null; }
         });

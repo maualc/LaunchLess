@@ -5,9 +5,13 @@ using Avalonia.Markup.Xaml;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Platform.Linux;
+using System.Runtime.Versioning;
 
 namespace LaunchLess.App.Avalonia;
 
+internal sealed record CompatibilitySelection(LinuxGameRuntime Runtime, bool UpdateDefaultProton);
+
+[SupportedOSPlatform("linux")]
 internal sealed partial class CompatibilityWindow : Window
 {
     private sealed record Choice<T>(T Value, string Label)
@@ -16,11 +20,19 @@ internal sealed partial class CompatibilityWindow : Window
     }
 
     private readonly Func<string?, string> _resolvePrefix;
+    private readonly ProtonReleaseInstaller _installer;
+    private readonly ComboBox _versions;
+    private readonly List<Choice<string?>> _protonChoices;
     private readonly Control[] _gamepadStops;
+    private readonly CancellationTokenSource _closing = new();
+    private bool _installing;
+    private bool _closed;
 
-    public CompatibilityWindow(LinuxGameRuntime current, IReadOnlyList<ProtonInstallation> proton, Func<string?, string> resolvePrefix)
+    public CompatibilityWindow(LinuxGameRuntime current, IReadOnlyList<ProtonInstallation> proton, Func<string?, string> resolvePrefix,
+        ProtonReleaseInstaller installer)
     {
         _resolvePrefix = resolvePrefix;
+        _installer = installer;
         AvaloniaXamlLoader.Load(this);
         Choice<LinuxRuntimeKind>[] modes =
         [
@@ -31,13 +43,12 @@ internal sealed partial class CompatibilityWindow : Window
         runtime.ItemsSource = modes;
         runtime.SelectedItem = modes.FirstOrDefault(mode => mode.Value == current.Kind) ?? modes[0];
 
-        var versions = new List<Choice<string?>> { new(null, "Default Proton version") };
-        versions.AddRange(proton.Select(version => new Choice<string?>(version.Id, version.Id)));
-        if (current.ProtonRuntimeId is { } id && versions.All(version => version.Value != id))
-            versions.Add(new(id, $"{id} (unavailable)"));
-        var runtimeVersion = Control<ComboBox>("ProtonBox");
-        runtimeVersion.ItemsSource = versions;
-        runtimeVersion.SelectedItem = versions.First(version => version.Value == current.ProtonRuntimeId);
+        _protonChoices = [new(null, "Default Proton version")];
+        _protonChoices.AddRange(proton.Select(version => new Choice<string?>(version.Id, version.Id)));
+        if (current.ProtonRuntimeId is { } id && _protonChoices.All(version => version.Value != id))
+            _protonChoices.Add(new(id, $"{id} (unavailable)"));
+        _versions = Control<ComboBox>("ProtonBox");
+        SetProtonChoices(current.ProtonRuntimeId);
 
         Control<TextBox>("PrefixBox").Text = current.WinePrefixPath;
         Control<CheckBox>("GameModeBox").IsChecked = current.UseGameMode == true;
@@ -46,14 +57,24 @@ internal sealed partial class CompatibilityWindow : Window
         Control<CheckBox>("GamescopeBox").IsChecked = current.UseGamescope == true;
         Control<TextBox>("GamescopeArgsBox").Text = current.GamescopeArgs;
         Control<TextBox>("EnvironmentBox").Text = string.Join('\n', (current.EnvironmentOverrides ?? []).Select(entry => $"{entry.Key}={entry.Value}"));
-        _gamepadStops = [runtime, runtimeVersion, Control<CheckBox>("GameModeBox"), Control<CheckBox>("MangoHudBox"),
+        _gamepadStops = [runtime, _versions, Control<CheckBox>("DefaultProtonBox"), Control<Button>("InstallProtonButton"),
+            Control<CheckBox>("GameModeBox"), Control<CheckBox>("MangoHudBox"),
             Control<CheckBox>("DedicatedGpuBox"), Control<CheckBox>("GamescopeBox"), Control<Button>("SaveButton"), Control<Button>("CancelButton")];
         Opened += (_, _) => runtime.Focus();
     }
 
+    protected override void OnClosed(EventArgs e)
+    {
+        _closed = true;
+        _closing.Cancel();
+        _closing.Dispose();
+        base.OnClosed(e);
+    }
+
     internal void HandleGamepad(GamepadNavigationAction action)
     {
-        var index = Array.FindIndex(_gamepadStops, stop => stop.IsKeyboardFocusWithin);
+        var stops = _gamepadStops.Where(stop => stop.IsEnabled).ToArray();
+        var index = Array.FindIndex(stops, stop => stop.IsKeyboardFocusWithin);
         if (action == GamepadNavigationAction.Back)
         {
             Close();
@@ -62,11 +83,11 @@ internal sealed partial class CompatibilityWindow : Window
         if (action is GamepadNavigationAction.Up or GamepadNavigationAction.Down || index < 0)
         {
             var step = action == GamepadNavigationAction.Up ? -1 : 1;
-            _gamepadStops[Math.Clamp(index + step, 0, _gamepadStops.Length - 1)].Focus(NavigationMethod.Directional);
+            stops[Math.Clamp(index + step, 0, stops.Length - 1)].Focus(NavigationMethod.Directional);
             return;
         }
 
-        switch (_gamepadStops[index])
+        switch (stops[index])
         {
             case ComboBox choices when action is GamepadNavigationAction.Left or GamepadNavigationAction.Right:
                 choices.SelectedIndex = Math.Clamp(choices.SelectedIndex + (action == GamepadNavigationAction.Left ? -1 : 1), 0, choices.ItemCount - 1);
@@ -82,6 +103,7 @@ internal sealed partial class CompatibilityWindow : Window
 
     private void SaveClicked(object? sender, RoutedEventArgs e)
     {
+        if (_installing) return;
         try
         {
             var kind = ((Choice<LinuxRuntimeKind>)Control<ComboBox>("RuntimeKindBox").SelectedItem!).Value;
@@ -97,9 +119,46 @@ internal sealed partial class CompatibilityWindow : Window
                 Control<CheckBox>("GamescopeBox").IsChecked, args, Control<CheckBox>("DedicatedGpuBox").IsChecked,
                 ReadEnvironment(Control<TextBox>("EnvironmentBox").Text ?? ""));
             configuration.GetValidatedEnvironment();
-            Close(configuration);
+            Close(new CompatibilitySelection(configuration, Control<CheckBox>("DefaultProtonBox").IsChecked == true));
         }
         catch (ArgumentException error) { Control<TextBlock>("ErrorText").Text = error.Message; }
+    }
+
+    private async void InstallProtonClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_closed || _installing) return;
+        _installing = true;
+        var install = Control<Button>("InstallProtonButton");
+        var save = Control<Button>("SaveButton");
+        install.IsEnabled = save.IsEnabled = false;
+        var status = Control<TextBlock>("ErrorText");
+        var progress = new Progress<string>(message => { if (_installing && !_closed) status.Text = message; });
+        try
+        {
+            var proton = await _installer.InstallLatestAsync(progress, _closing.Token);
+            if (_closed) return;
+            _protonChoices.RemoveAll(option => option.Value == proton.Id);
+            _protonChoices.Add(new(proton.Id, proton.Id));
+            SetProtonChoices(proton.Id);
+            status.Text = $"Installed {proton.Id}.";
+        }
+        catch (OperationCanceledException) when (_closed) { }
+        catch (Exception error) when (error is IOException or HttpRequestException or UnauthorizedAccessException
+            or OperationCanceledException or InvalidOperationException or PlatformNotSupportedException or System.Text.Json.JsonException)
+        {
+            if (!_closed) status.Text = $"Could not install GE-Proton. {error.Message}";
+        }
+        finally
+        {
+            _installing = false;
+            if (!_closed) install.IsEnabled = save.IsEnabled = true;
+        }
+    }
+
+    private void SetProtonChoices(string? selected)
+    {
+        _versions.ItemsSource = _protonChoices.ToArray();
+        _versions.SelectedItem = _protonChoices.First(choice => choice.Value == selected);
     }
 
     private static List<GameLaunchEnvironmentEntry> ReadEnvironment(string environment)
