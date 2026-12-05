@@ -1,0 +1,94 @@
+using System.Runtime.Versioning;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using LaunchLess.App.Avalonia;
+using LaunchLess.Desktop.Models;
+using LaunchLess.Platform.Linux;
+using Microsoft.Data.Sqlite;
+
+if (!OperatingSystem.IsLinux())
+{
+    Console.Error.WriteLine("These checks require Linux.");
+    return 2;
+}
+
+await CheckConsoleAsync();
+Console.WriteLine("PASS: Avalonia Console selection and virtual keyboard checks.");
+return 0;
+
+[SupportedOSPlatform("linux")]
+static async Task CheckConsoleAsync()
+{
+    var root = Directory.CreateTempSubdirectory("launchless-avalonia-checks-");
+    try
+    {
+        Environment.SetEnvironmentVariable("XDG_DATA_HOME", Path.Combine(root.FullName, "data"));
+        Environment.SetEnvironmentVariable("XDG_RUNTIME_DIR", Path.Combine(root.FullName, "runtime"));
+        using (var library = await LinuxLibrarySession.OpenAsync(XdgPlatformPaths.Resolve()))
+        {
+            foreach (var title in new[] { "Amber", "Quartz" })
+            {
+                var executable = Path.Combine(root.FullName, title);
+                await File.WriteAllTextAsync(executable, "#!/bin/sh\nexit 0\n");
+                File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                await library.Store.SaveGameAsync(new GameDraft($"LaunchLess Test {title}", "Linux", executable, "", "", null, "", ""));
+            }
+        }
+
+        await using var session = HeadlessUnitTestSession.StartNew(typeof(CheckAppBuilder));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await session.Dispatch(async () =>
+        {
+            if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException();
+            var window = new LibraryWindow(new LinuxActivationRequest(true, "LaunchLess Test "));
+            try
+            {
+                window.Show();
+                var games = window.FindControl<ListBox>("GamesList")!;
+                while (games.ItemCount < 2 && !timeout.IsCancellationRequested) await Task.Delay(20);
+                Check(games.ItemCount == 2, window.FindControl<TextBlock>("StatusText")?.Text ?? "The library did not load.");
+                Check(window.WindowState == WindowState.FullScreen && games.SelectedIndex == 0, "Console opens fullscreen with a selection.");
+                games.Focus();
+                window.HandleGamepad(GamepadNavigationAction.Down);
+                Check(games.SelectedIndex == 1, "Controller direction moves the Console selection.");
+
+                var keyboard = window.FindControl<ConsoleSearchPanel>("ConsoleSearch")!;
+                var query = keyboard.FindControl<TextBox>("QueryBox")!;
+                window.HandleGamepad(GamepadNavigationAction.Search);
+                Check(keyboard.IsVisible && !games.IsEffectivelyEnabled, "Opening the keyboard keeps controller focus outside the library.");
+                window.HandleGamepad(GamepadNavigationAction.Play);
+                Check(query.Text == "LaunchLess Test Q", "Controller confirmation enters the current key.");
+                for (var index = 0; index < 3; index++) window.HandleGamepad(GamepadNavigationAction.Down);
+                for (var index = 0; index < 4; index++) window.HandleGamepad(GamepadNavigationAction.Right);
+                window.HandleGamepad(GamepadNavigationAction.Play);
+                while (games.ItemCount != 1 && !timeout.IsCancellationRequested) await Task.Delay(20);
+                Check(!keyboard.IsVisible && games.ItemCount == 1 && ((LibraryEntry)games.SelectedItem!).Title == "LaunchLess Test Quartz",
+                    "Submitting the controller search filters and refocuses the library.");
+
+                window.HandleGamepad(GamepadNavigationAction.Search);
+                window.HandleGamepad(GamepadNavigationAction.Play);
+                window.HandleGamepad(GamepadNavigationAction.Back);
+                Check(games.ItemCount == 1 && !keyboard.IsVisible, "Cancelling search preserves the last submitted filter.");
+            }
+            finally { window.Close(); }
+            return true;
+        }, CancellationToken.None);
+    }
+    finally
+    {
+        SqliteConnection.ClearAllPools();
+        root.Delete(recursive: true);
+    }
+}
+
+static void Check(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+
+public static class CheckAppBuilder
+{
+    public static AppBuilder BuildAvaloniaApp() =>
+        AppBuilder.Configure<LaunchLessApplication>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
+}

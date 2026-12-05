@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using LaunchLess.Desktop.Models;
@@ -15,6 +16,7 @@ internal sealed partial class CompatibilityWindow : Window
     }
 
     private readonly Func<string?, string> _resolvePrefix;
+    private readonly Control[] _gamepadStops;
 
     public CompatibilityWindow(LinuxGameRuntime current, IReadOnlyList<ProtonInstallation> proton, Func<string?, string> resolvePrefix)
     {
@@ -44,7 +46,38 @@ internal sealed partial class CompatibilityWindow : Window
         Control<CheckBox>("GamescopeBox").IsChecked = current.UseGamescope == true;
         Control<TextBox>("GamescopeArgsBox").Text = current.GamescopeArgs;
         Control<TextBox>("EnvironmentBox").Text = string.Join('\n', (current.EnvironmentOverrides ?? []).Select(entry => $"{entry.Key}={entry.Value}"));
+        _gamepadStops = [runtime, runtimeVersion, Control<CheckBox>("GameModeBox"), Control<CheckBox>("MangoHudBox"),
+            Control<CheckBox>("DedicatedGpuBox"), Control<CheckBox>("GamescopeBox"), Control<Button>("SaveButton"), Control<Button>("CancelButton")];
         Opened += (_, _) => runtime.Focus();
+    }
+
+    internal void HandleGamepad(GamepadNavigationAction action)
+    {
+        var index = Array.FindIndex(_gamepadStops, stop => stop.IsKeyboardFocusWithin);
+        if (action == GamepadNavigationAction.Back)
+        {
+            Close();
+            return;
+        }
+        if (action is GamepadNavigationAction.Up or GamepadNavigationAction.Down || index < 0)
+        {
+            var step = action == GamepadNavigationAction.Up ? -1 : 1;
+            _gamepadStops[Math.Clamp(index + step, 0, _gamepadStops.Length - 1)].Focus(NavigationMethod.Directional);
+            return;
+        }
+
+        switch (_gamepadStops[index])
+        {
+            case ComboBox choices when action is GamepadNavigationAction.Left or GamepadNavigationAction.Right:
+                choices.SelectedIndex = Math.Clamp(choices.SelectedIndex + (action == GamepadNavigationAction.Left ? -1 : 1), 0, choices.ItemCount - 1);
+                break;
+            case CheckBox toggle when action == GamepadNavigationAction.Play:
+                toggle.IsChecked = toggle.IsChecked != true;
+                break;
+            case Button button when action == GamepadNavigationAction.Play:
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                break;
+        }
     }
 
     private void SaveClicked(object? sender, RoutedEventArgs e)

@@ -5,6 +5,7 @@
     <Version>$(LaunchLessVersion)</Version>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="LaunchLess.Avalonia.Checks" />
     <ProjectReference Include="../LaunchLess.Platform.Linux/LaunchLess.Platform.Linux.csproj" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />

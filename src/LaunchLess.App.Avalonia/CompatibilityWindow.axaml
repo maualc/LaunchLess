@@ -33,8 +33,8 @@
     </ScrollViewer>
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
       <TextBlock x:Name="ErrorText" Foreground="#FFB4AB" TextWrapping="Wrap" VerticalAlignment="Center" />
-      <Button Grid.Column="1" Content="Cancel" IsCancel="True" Click="CancelClicked" />
-      <Button Grid.Column="2" Content="Save" Classes="accent" IsDefault="True" Click="SaveClicked" />
+      <Button x:Name="CancelButton" Grid.Column="1" Content="Cancel" IsCancel="True" Click="CancelClicked" />
+      <Button x:Name="SaveButton" Grid.Column="2" Content="Save" Classes="accent" IsDefault="True" Click="SaveClicked" />
     </Grid>
   </Grid>
 </Window>

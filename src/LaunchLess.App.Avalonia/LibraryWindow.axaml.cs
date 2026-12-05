@@ -23,13 +23,17 @@ public sealed partial class LibraryWindow : Window
     private readonly ListBox _gamesView;
     private readonly Button _play;
     private readonly TextBlock _status;
+    private readonly ConsoleSearchPanel _consoleSearch;
     private readonly DispatcherTimer _gamepadTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private SdlGamepadNavigation? _gamepad;
     private LinuxLibrarySession? _session;
     private LinuxGameCompatibility? _compatibility;
+    private LinuxGameSession? _gameSession;
+    private CompatibilityWindow? _compatibilityDialog;
     private LibraryEntry[] _entries = [];
     private bool _busy;
     private bool _closed;
+    private bool _finishingBeforeClose;
     private bool _gamepadBaseline = true;
 
     public LibraryWindow() : this(new LinuxActivationRequest()) { }
@@ -41,6 +45,8 @@ public sealed partial class LibraryWindow : Window
         _gamesView = Control<ListBox>("GamesList");
         _play = Control<Button>("PlayButton");
         _status = Control<TextBlock>("StatusText");
+        _consoleSearch = Control<ConsoleSearchPanel>("ConsoleSearch");
+        _consoleSearch.Closed += CloseConsoleSearch;
         _gamepadTimer.Tick += PollGamepad;
         Activated += (_, _) => _gamepadBaseline = true;
         SetConsoleMode(startupRequest.ConsoleMode == true);
@@ -54,7 +60,8 @@ public sealed partial class LibraryWindow : Window
         if (_gamepad is not null) _gamepadTimer.Start();
         await RunLibraryOperationAsync(async () =>
         {
-            var session = await LinuxLibrarySession.OpenOrActivateAsync(XdgPlatformPaths.Resolve(), _startupRequest,
+            var paths = XdgPlatformPaths.Resolve();
+            var session = await LinuxLibrarySession.OpenOrActivateAsync(paths, _startupRequest,
                 request => Dispatcher.UIThread.Post(() => ApplyActivation(request)), _closing.Token);
             if (session is null)
             {
@@ -72,6 +79,7 @@ public sealed partial class LibraryWindow : Window
             if (_startupRequest.Game is { } game && string.IsNullOrEmpty(Control<TextBox>("SearchBox").Text))
                 Control<TextBox>("SearchBox").Text = game;
             await RefreshLibraryAsync();
+            if (!_closed && Classes.Contains("console") && !_consoleSearch.IsVisible) _gamesView.Focus();
         });
     }
 
@@ -82,6 +90,18 @@ public sealed partial class LibraryWindow : Window
         else if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         if (request.Game is { } game) Control<TextBox>("SearchBox").Text = game;
         Activate();
+    }
+
+    protected override async void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || _gameSession is not { } playing) return;
+        e.Cancel = true;
+        if (_finishingBeforeClose) return;
+        _finishingBeforeClose = true;
+        await StopTrackingAsync(playing);
+        _gameSession = null;
+        Close();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -99,6 +119,15 @@ public sealed partial class LibraryWindow : Window
     {
         base.OnKeyDown(e);
         if (e.Handled) return;
+        if (_consoleSearch.IsVisible)
+        {
+            if (e.Key == Key.Escape)
+            {
+                CloseConsoleSearch(null);
+                e.Handled = true;
+            }
+            return;
+        }
         if (e.Key == Key.F11 || (e.Key == Key.Escape && Classes.Contains("console")))
         {
             SetConsoleMode(!Classes.Contains("console"));
@@ -173,6 +202,7 @@ public sealed partial class LibraryWindow : Window
 
     private void SetConsoleMode(bool enabled)
     {
+        if (!enabled && _consoleSearch.IsVisible) CloseConsoleSearch(null);
         Classes.Set("console", enabled);
         WindowState = enabled ? WindowState.FullScreen : WindowState.Normal;
         Control<Button>("ModeButton").Content = enabled ? "Desktop" : "Console";
@@ -181,28 +211,59 @@ public sealed partial class LibraryWindow : Window
 
     private void PollGamepad(object? sender, EventArgs e)
     {
-        if (!IsActive) return;
+        if (!IsActive && _compatibilityDialog?.IsActive != true) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
+        if (action is { } input) HandleGamepad(input);
+    }
+
+    internal void HandleGamepad(GamepadNavigationAction action)
+    {
+        if (_compatibilityDialog is { } dialog)
+        {
+            dialog.HandleGamepad(action);
+            return;
+        }
+        if (_consoleSearch.IsVisible)
+        {
+            _consoleSearch.HandleGamepad(action);
+            return;
+        }
         if (action == GamepadNavigationAction.ToggleConsole)
         {
             SetConsoleMode(!Classes.Contains("console"));
         }
         else if (Classes.Contains("console"))
         {
+            var compatibility = Control<Button>("CompatibilityButton");
+            var detailsFocused = _play.IsFocused || compatibility.IsFocused;
             switch (action)
             {
                 case GamepadNavigationAction.Back:
-                    SetConsoleMode(false);
+                    if (detailsFocused) _gamesView.Focus();
+                    else SetConsoleMode(false);
                     break;
                 case GamepadNavigationAction.Play:
-                    PlayGame();
+                    if (compatibility.IsFocused) ShowCompatibility();
+                    else PlayGame();
                     break;
                 case GamepadNavigationAction.Up:
-                    MoveSelection(-1);
+                    if (detailsFocused && _play.IsEnabled) _play.Focus();
+                    else MoveSelection(-1);
                     break;
                 case GamepadNavigationAction.Down:
-                    MoveSelection(1);
+                    if (detailsFocused && compatibility.IsEnabled) compatibility.Focus();
+                    else MoveSelection(1);
+                    break;
+                case GamepadNavigationAction.Left:
+                    _gamesView.Focus();
+                    break;
+                case GamepadNavigationAction.Right:
+                    if (_play.IsEnabled) _play.Focus();
+                    else if (compatibility.IsEnabled) compatibility.Focus();
+                    break;
+                case GamepadNavigationAction.Search:
+                    OpenConsoleSearch();
                     break;
             }
         }
@@ -230,22 +291,59 @@ public sealed partial class LibraryWindow : Window
             not null => "No supported local installation is available for this game.",
             _ => null
         };
-        _play.IsEnabled = !_busy && entry?.CanPlay == true;
+        _play.IsEnabled = !_busy && _gameSession is null && entry?.CanPlay == true;
         Control<Button>("CompatibilityButton").IsEnabled = !_busy && entry is { SteamAppId: null, LocalCopy.StableId.Length: > 0 };
     }
 
     private async void PlayGame()
     {
-        if (_busy || _gamesView.SelectedItem is not LibraryEntry { CanPlay: true } entry) return;
+        if (_busy || _gameSession is not null || _gamesView.SelectedItem is not LibraryEntry { CanPlay: true } entry) return;
         await RunLibraryOperationAsync(async () =>
         {
-            var command = entry is { SteamDistribution: { } distribution, SteamAppId: { } id }
-                ? _launcher.PrepareSteamLaunch(distribution, id)
-                : await PrepareLocalLaunchAsync(entry.LocalCopy!, _closing.Token);
-            _closing.Token.ThrowIfCancellationRequested();
-            using var process = Process.Start(command) ?? throw new InvalidOperationException("The game did not start.");
-            _status.Text = $"Started {entry.Title}.";
+            var cancellationToken = _closing.Token;
+            if (entry is { SteamDistribution: { } distribution, SteamAppId: { } id })
+            {
+                using var process = Process.Start(_launcher.PrepareSteamLaunch(distribution, id))
+                    ?? throw new InvalidOperationException("Steam did not start.");
+                _status.Text = $"Started {entry.Title}.";
+            }
+            else if (entry.LocalCopy is { } copy)
+            {
+                var command = await PrepareLocalLaunchAsync(copy, cancellationToken);
+                var session = await LinuxGameSession.StartAsync(_session!.Store, copy, command, cancellationToken);
+                if (_closed)
+                {
+                    await StopTrackingAsync(session);
+                    return;
+                }
+                _gameSession = session;
+                _status.Text = $"Started {entry.Title}.";
+                _ = ShowSessionEndAsync(session, entry.Title);
+            }
         });
+    }
+
+    private async Task ShowSessionEndAsync(LinuxGameSession session, string title)
+    {
+        try
+        {
+            var result = await session.Completion;
+            if (!_closed)
+                _status.Text = result.State == "Failed" ? $"{title} exited during startup." : $"Finished {title}.";
+        }
+        catch (Exception error) { if (!_closed) RecordError("Game session", error); }
+        finally
+        {
+            await StopTrackingAsync(session);
+            if (ReferenceEquals(_gameSession, session)) _gameSession = null;
+            if (!_closed) UpdateSelection();
+        }
+    }
+
+    private static async Task StopTrackingAsync(LinuxGameSession session)
+    {
+        try { await session.DisposeAsync(); }
+        catch (Exception error) { AppDiagnosticsLog.Warning("Game session", "Could not finalize game session", error); }
     }
 
     private async Task<ProcessStartInfo> PrepareLocalLaunchAsync(GameCopy copy, CancellationToken cancellationToken)
@@ -257,7 +355,7 @@ public sealed partial class LibraryWindow : Window
         return _compatibility!.PrepareLaunch(copy, configuration ?? new(), defaultProton);
     }
 
-    private async void CompatibilityClicked(object? sender, RoutedEventArgs e)
+    private async void ShowCompatibility()
     {
         if (_session is not { } session || _compatibility is not { } compatibility
             || _gamesView.SelectedItem is not LibraryEntry { SteamAppId: null, LocalCopy: { StableId: { Length: > 0 } id } copy }) return;
@@ -268,9 +366,31 @@ public sealed partial class LibraryWindow : Window
             var runtimes = await Task.Run(compatibility.FindProtonInstallations, _closing.Token);
             if (_closed) return;
             var dialog = new CompatibilityWindow(current, runtimes, prefix => compatibility.ResolvePrefix(copy, prefix));
-            if (await dialog.ShowDialog<LinuxGameRuntime?>(this) is { } updated && !_closed)
-                await session.Store.SaveLinuxRuntimeAsync(id, updated, _closing.Token);
+            _compatibilityDialog = dialog;
+            _gamepadBaseline = true;
+            try
+            {
+                if (await dialog.ShowDialog<LinuxGameRuntime?>(this) is { } updated && !_closed)
+                    await session.Store.SaveLinuxRuntimeAsync(id, updated, _closing.Token);
+            }
+            finally { _compatibilityDialog = null; }
         });
+    }
+
+    private void OpenConsoleSearch()
+    {
+        Control<Border>("LibraryHeader").IsEnabled = false;
+        Control<Grid>("LibraryWorkspace").IsEnabled = false;
+        _consoleSearch.Open(Control<TextBox>("SearchBox").Text ?? "");
+    }
+
+    private void CloseConsoleSearch(string? query)
+    {
+        _consoleSearch.IsVisible = false;
+        Control<Border>("LibraryHeader").IsEnabled = true;
+        Control<Grid>("LibraryWorkspace").IsEnabled = true;
+        if (query is not null) Control<TextBox>("SearchBox").Text = query;
+        _gamesView.Focus();
     }
 
     private async void AddGameClicked(object? sender, RoutedEventArgs e)
@@ -329,6 +449,8 @@ public sealed partial class LibraryWindow : Window
     private void SearchChanged(object? sender, TextChangedEventArgs e) { if (_gamesView is not null) FilterGames(); }
     private void SelectionChanged(object? sender, SelectionChangedEventArgs e) { if (_gamesView is not null) UpdateSelection(); }
     private void ModeClicked(object? sender, RoutedEventArgs e) => SetConsoleMode(!Classes.Contains("console"));
+    private void ConsoleSearchClicked(object? sender, RoutedEventArgs e) => OpenConsoleSearch();
+    private void CompatibilityClicked(object? sender, RoutedEventArgs e) => ShowCompatibility();
     private void PlayClicked(object? sender, RoutedEventArgs e) => PlayGame();
     private void GameDoubleTapped(object? sender, TappedEventArgs e) => PlayGame();
 }

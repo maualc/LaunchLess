@@ -3,7 +3,7 @@ using System.Runtime.Versioning;
 
 namespace LaunchLess.Platform.Linux;
 
-public enum GamepadNavigationAction { Up, Down, Play, Back, ToggleConsole }
+public enum GamepadNavigationAction { Up, Down, Left, Right, Play, Back, Search, ToggleConsole }
 
 [SupportedOSPlatform("linux")]
 public sealed class SdlGamepadNavigation : IDisposable
@@ -17,8 +17,13 @@ public sealed class SdlGamepadNavigation : IDisposable
     private Buttons _previous;
 
     [Flags]
-    private enum Buttons { None = 0, Up = 1, Down = 2, Play = 4, Back = 8, ToggleConsole = 16 }
-    private enum SdlButton { South = 0, East = 1, Start = 6, DPadUp = 11, DPadDown = 12 }
+    private enum Buttons
+    {
+        None = 0, Up = 1, Down = 2, Play = 4, Back = 8, ToggleConsole = 16, Left = 32, Right = 64, Search = 128,
+        Direction = Up | Down | Left | Right
+    }
+    private enum SdlButton { South = 0, East = 1, West = 2, Start = 6, DPadUp = 11, DPadDown = 12, DPadLeft = 13, DPadRight = 14 }
+    private const int LeftStickHorizontal = 0;
     private const int LeftStickVertical = 1;
 
     private SdlGamepadNavigation() { }
@@ -55,31 +60,35 @@ public sealed class SdlGamepadNavigation : IDisposable
 
         var current = Buttons.None;
         var vertical = SDL_GetGamepadAxis(_pad, LeftStickVertical);
+        var horizontal = SDL_GetGamepadAxis(_pad, LeftStickHorizontal);
         if (SDL_GetGamepadButton(_pad, SdlButton.DPadUp) || vertical <= -16_384) current |= Buttons.Up;
         if (SDL_GetGamepadButton(_pad, SdlButton.DPadDown) || vertical >= 16_384) current |= Buttons.Down;
+        if (SDL_GetGamepadButton(_pad, SdlButton.DPadLeft) || horizontal <= -16_384) current |= Buttons.Left;
+        if (SDL_GetGamepadButton(_pad, SdlButton.DPadRight) || horizontal >= 16_384) current |= Buttons.Right;
         if (SDL_GetGamepadButton(_pad, SdlButton.South)) current |= Buttons.Play;
         if (SDL_GetGamepadButton(_pad, SdlButton.East)) current |= Buttons.Back;
+        if (SDL_GetGamepadButton(_pad, SdlButton.West)) current |= Buttons.Search;
         if (SDL_GetGamepadButton(_pad, SdlButton.Start)) current |= Buttons.ToggleConsole;
         var pressed = current & ~_previous;
         _previous = current;
-        if (baselineOnly || (pressed & (Buttons.Up | Buttons.Down)) != 0) _nextRepeat = now + 320;
+        if (baselineOnly || (pressed & Buttons.Direction) != 0) _nextRepeat = now + 320;
         if (baselineOnly) return null;
 
         if ((pressed & Buttons.ToggleConsole) != 0) return GamepadNavigationAction.ToggleConsole;
         if ((pressed & Buttons.Back) != 0) return GamepadNavigationAction.Back;
         if ((pressed & Buttons.Play) != 0) return GamepadNavigationAction.Play;
-        var direction = pressed & (Buttons.Up | Buttons.Down);
+        if ((pressed & Buttons.Search) != 0) return GamepadNavigationAction.Search;
+        var direction = pressed & Buttons.Direction;
         if (direction == Buttons.None && now >= _nextRepeat)
         {
-            direction = current & (Buttons.Up | Buttons.Down);
+            direction = current & Buttons.Direction;
             _nextRepeat = now + 110;
         }
-        return direction switch
-        {
-            Buttons.Up => GamepadNavigationAction.Up,
-            Buttons.Down => GamepadNavigationAction.Down,
-            _ => null
-        };
+        if ((direction & (Buttons.Up | Buttons.Down)) is Buttons.Up or Buttons.Down)
+            return (direction & Buttons.Up) != 0 ? GamepadNavigationAction.Up : GamepadNavigationAction.Down;
+        if ((direction & (Buttons.Left | Buttons.Right)) is Buttons.Left or Buttons.Right)
+            return (direction & Buttons.Left) != 0 ? GamepadNavigationAction.Left : GamepadNavigationAction.Right;
+        return null;
     }
 
     private static nint FindGamepad()

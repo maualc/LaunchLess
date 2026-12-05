@@ -40,5 +40,5 @@ jobs:
         run: dotnet run --project tests/LaunchLess.Core.Checks --configuration Release
       - name: Run Linux checks
         run: dotnet run --project tests/LaunchLess.Linux.Checks --configuration Release
-      - name: Build Avalonia desktop
-        run: dotnet build src/LaunchLess.App.Avalonia --configuration Release
+      - name: Run Avalonia checks
+        run: dotnet run --project tests/LaunchLess.Avalonia.Checks --configuration Release
