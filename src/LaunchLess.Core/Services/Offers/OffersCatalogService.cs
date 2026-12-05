@@ -9,7 +9,7 @@ public sealed class OffersCatalogService : IDisposable
     private static readonly TimeSpan AutomaticCadence = TimeSpan.FromHours(4);
     private static readonly TimeSpan ResumeWindow = TimeSpan.FromDays(7);
     private readonly OffersCacheStore _cache;
-    private readonly IsThereAnyDealCredentialStore _credentials;
+    private readonly IOfferApiKeyReader? _credentials;
     private readonly SourceRegistration[] _builtInSources;
     private volatile SourceRegistration[] _sources;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
@@ -17,7 +17,7 @@ public sealed class OffersCatalogService : IDisposable
 
     public OffersCatalogService(
         OffersCacheStore cache,
-        IsThereAnyDealCredentialStore credentials,
+        IOfferApiKeyReader? credentials,
         IGameOffersProvider gamerPower,
         IGameOffersProvider isThereAnyDeal,
         IGameOffersProvider gog,
@@ -133,7 +133,7 @@ public sealed class OffersCatalogService : IDisposable
         await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var apiKey = await _credentials.GetApiKeyAsync(cancellationToken).ConfigureAwait(false);
+            var apiKey = _credentials is null ? null : await _credentials.GetApiKeyAsync(cancellationToken).ConfigureAwait(false);
             var partialsBeforeFetch = await _cache.GetPartialSnapshotsAsync(cancellationToken).ConfigureAwait(false);
             var snapshotsBeforeFetch = await _cache.GetSnapshotsAsync(cancellationToken).ConfigureAwait(false);
             var startedAt = DateTimeOffset.UtcNow;

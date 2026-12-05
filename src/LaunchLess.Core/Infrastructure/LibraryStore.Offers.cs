@@ -9,46 +9,52 @@ public sealed partial class LibraryStore
 {
     public async Task SetOfferTrackedAsync(GameOffer offer, bool isTracked, CancellationToken cancellationToken = default)
     {
+        if (!isTracked)
+        {
+            await RemoveTrackedOfferAsync(offer.Provider, offer.OfferId, offer.CountryCode, cancellationToken).ConfigureAwait(false);
+            return;
+        }
         ValidateOfferKey(offer.Provider, offer.OfferId, offer.CountryCode);
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        if (!isTracked)
-        {
-            await using var remove = connection.CreateCommand();
-            remove.Transaction = (SqliteTransaction)transaction;
-            remove.CommandText = "DELETE FROM OfferTrackedProducts WHERE Provider=$provider AND ProductId=$product AND CountryCode=$country;";
-            remove.Parameters.AddWithValue("$provider", offer.Provider);
-            remove.Parameters.AddWithValue("$product", offer.OfferId);
-            remove.Parameters.AddWithValue("$country", offer.CountryCode.ToUpperInvariant());
-            await remove.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            var now = UtcNow();
-            await using var add = connection.CreateCommand();
-            add.Transaction = (SqliteTransaction)transaction;
-            add.CommandText = """
-                INSERT INTO OfferTrackedProducts(Provider,ProductId,Title,Store,CountryCode,CanonicalGameId,AddedAtUtc,PresentationJson)
-                VALUES($provider,$product,$title,$store,$country,$canonical,$now,$presentation)
-                ON CONFLICT(Provider,ProductId,CountryCode) DO UPDATE SET Title=excluded.Title,Store=excluded.Store,
-                    CanonicalGameId=COALESCE(excluded.CanonicalGameId,OfferTrackedProducts.CanonicalGameId),
-                    PresentationJson=COALESCE(OfferTrackedProducts.PresentationJson,excluded.PresentationJson);
-                INSERT INTO OfferWatchRules(Provider,ProductId,CountryCode,NotificationsEnabled,IsEnabled,CreatedAtUtc,UpdatedAtUtc)
-                VALUES($provider,$product,$country,0,1,$now,$now)
-                ON CONFLICT(Provider,ProductId,CountryCode) DO NOTHING;
-                """;
-            add.Parameters.AddWithValue("$provider", offer.Provider);
-            add.Parameters.AddWithValue("$product", offer.OfferId);
-            add.Parameters.AddWithValue("$title", offer.Title);
-            add.Parameters.AddWithValue("$store", offer.Store);
-            add.Parameters.AddWithValue("$country", offer.CountryCode.ToUpperInvariant());
-            add.Parameters.AddWithValue("$canonical", (object?)offer.CanonicalGameId ?? DBNull.Value);
-            add.Parameters.AddWithValue("$now", now);
-            add.Parameters.AddWithValue("$presentation", JsonSerializer.Serialize(new OfferTrackedPresentation(
-                offer.Url, offer.ImageUrl, offer.HeroImageUrl, offer.CoverImageUrl, offer.ReleaseDate, offer.ProductKind)));
-            await add.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
+
+        var now = UtcNow();
+        await using var add = connection.CreateCommand();
+        add.Transaction = (SqliteTransaction)transaction;
+        add.CommandText = """
+            INSERT INTO OfferTrackedProducts(Provider,ProductId,Title,Store,CountryCode,CanonicalGameId,AddedAtUtc,PresentationJson)
+            VALUES($provider,$product,$title,$store,$country,$canonical,$now,$presentation)
+            ON CONFLICT(Provider,ProductId,CountryCode) DO UPDATE SET Title=excluded.Title,Store=excluded.Store,
+                CanonicalGameId=COALESCE(excluded.CanonicalGameId,OfferTrackedProducts.CanonicalGameId),
+                PresentationJson=COALESCE(OfferTrackedProducts.PresentationJson,excluded.PresentationJson);
+            INSERT INTO OfferWatchRules(Provider,ProductId,CountryCode,NotificationsEnabled,IsEnabled,CreatedAtUtc,UpdatedAtUtc)
+            VALUES($provider,$product,$country,0,1,$now,$now)
+            ON CONFLICT(Provider,ProductId,CountryCode) DO NOTHING;
+            """;
+        add.Parameters.AddWithValue("$provider", offer.Provider);
+        add.Parameters.AddWithValue("$product", offer.OfferId);
+        add.Parameters.AddWithValue("$title", offer.Title);
+        add.Parameters.AddWithValue("$store", offer.Store);
+        add.Parameters.AddWithValue("$country", offer.CountryCode.ToUpperInvariant());
+        add.Parameters.AddWithValue("$canonical", (object?)offer.CanonicalGameId ?? DBNull.Value);
+        add.Parameters.AddWithValue("$now", now);
+        add.Parameters.AddWithValue("$presentation", JsonSerializer.Serialize(new OfferTrackedPresentation(
+            offer.Url, offer.ImageUrl, offer.HeroImageUrl, offer.CoverImageUrl, offer.ReleaseDate, offer.ProductKind)));
+        await add.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task RemoveTrackedOfferAsync(string provider, string productId, string countryCode, CancellationToken cancellationToken = default)
+    {
+        ValidateOfferKey(provider, productId, countryCode);
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM OfferTrackedProducts WHERE Provider=$provider AND ProductId=$product AND CountryCode=$country;";
+        command.Parameters.AddWithValue("$provider", provider);
+        command.Parameters.AddWithValue("$product", productId);
+        command.Parameters.AddWithValue("$country", countryCode.ToUpperInvariant());
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<OfferTrackedProduct>> GetTrackedOffersAsync(CancellationToken cancellationToken = default)

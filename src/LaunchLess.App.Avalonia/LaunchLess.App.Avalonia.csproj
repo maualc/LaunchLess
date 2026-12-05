@@ -11,6 +11,7 @@
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Wayland" />
+    <Content Include="../LaunchLess.Desktop/native/HtmlAgilityPack-LICENSE.txt" Link="HtmlAgilityPack-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
     <AvaloniaResource Include="../LaunchLess.Desktop/Assets/Brand/launchless-logo.png" Link="Assets/launchless-logo.png" />
   </ItemGroup>
 </Project>

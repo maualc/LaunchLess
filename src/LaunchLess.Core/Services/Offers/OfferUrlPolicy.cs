@@ -1,6 +1,6 @@
 namespace LaunchLess.Desktop.Services.Offers;
 
-internal static class OfferUrlPolicy
+public static class OfferUrlPolicy
 {
     public static bool IsTrustedOfferUrl(Uri uri)
     {

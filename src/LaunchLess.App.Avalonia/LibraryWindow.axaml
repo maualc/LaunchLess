@@ -47,6 +47,7 @@
           <Button x:Name="ProfilesButton" Content="Profiles" Click="ProfilesClicked" />
           <Button x:Name="ActivityButton" Content="Activity" Click="ActivityClicked" />
           <Button x:Name="NewsButton" Content="News" Click="NewsClicked" />
+          <Button x:Name="OffersButton" Content="Offers" Click="OffersClicked" />
           <Button x:Name="CapturesButton" Content="Captures" Click="CapturesClicked" />
           <Button Classes="consoleSearch" Content="Keyboard" Click="ConsoleSearchClicked" />
           <Button x:Name="QuickMenuButton" Content="Quick menu" Click="QuickMenuClicked" />

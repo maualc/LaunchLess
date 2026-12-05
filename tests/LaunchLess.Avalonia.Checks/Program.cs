@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using LaunchLess.App.Avalonia;
 using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Models.Offers;
 using LaunchLess.Platform.Linux;
 using Microsoft.Data.Sqlite;
 
@@ -42,6 +43,9 @@ static async Task CheckConsoleAsync()
             await library.Store.SetFavoriteAsync(favorite.Id, true);
             var playSession = await library.Store.StartSessionAsync(favorite.Id, favorite.SourceCopies.Single().Id);
             await library.Store.FinishSessionAsync(playSession, 1800, "Finished");
+            await library.Store.SetOfferTrackedAsync(new GameOffer("SteamStore", "42", "Wishlist fixture",
+                GameOfferKind.Discount, OfferProductKind.Game, "Steam", "US", null, null, null,
+                "https://store.steampowered.com/app/42/", null, null, null, null, null, "Steam", null, DateTimeOffset.UtcNow), true);
         }
 
         await using var session = HeadlessUnitTestSession.StartNew(typeof(CheckAppBuilder));
@@ -70,6 +74,24 @@ static async Task CheckConsoleAsync()
                 Check(sections.SelectedIndex == 1, "The controller can switch activity tabs.");
                 window.HandleGamepad(GamepadNavigationAction.Back);
                 while (!activityButton.IsEnabled && !timeout.IsCancellationRequested) await Task.Delay(20);
+                var offersButton = window.FindControl<Button>("OffersButton")!;
+                offersButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Window? offers;
+                while ((offers = window.OwnedWindows.FirstOrDefault(dialog => dialog.Title == "Offers and wishlist")) is null
+                    && !timeout.IsCancellationRequested) await Task.Delay(20);
+                if (offers is null) throw new InvalidOperationException("The offers dialog did not open.");
+                await ((OffersWindow)offers).FinishPendingWorkAsync();
+                var offerFilter = offers.FindControl<ComboBox>("FilterBox")!;
+                for (var index = 0; index < 4; index++) window.HandleGamepad(GamepadNavigationAction.Right);
+                var offerList = offers.FindControl<ListBox>("OffersList")!;
+                while (offerList.ItemCount != 1 && !timeout.IsCancellationRequested) await Task.Delay(20);
+                Check(offerFilter.SelectedIndex == 4 && (offerList.SelectedItem as OfferRow)?.Title == "Wishlist fixture",
+                    "The controller can browse an existing wishlist without a network request.");
+                window.HandleGamepad(GamepadNavigationAction.QuickMenu);
+                await ((OffersWindow)offers).FinishPendingWorkAsync();
+                Check(offerList.ItemCount == 0, $"Removing a wishlist entry refreshes the list. {offers.FindControl<TextBlock>("OfferStatus")?.Text}");
+                window.HandleGamepad(GamepadNavigationAction.Back);
+                while (!offersButton.IsEnabled && !timeout.IsCancellationRequested) await Task.Delay(20);
                 games.Focus();
                 window.HandleGamepad(GamepadNavigationAction.Down);
                 Check(games.SelectedIndex == 1, "Controller direction moves the Console selection.");

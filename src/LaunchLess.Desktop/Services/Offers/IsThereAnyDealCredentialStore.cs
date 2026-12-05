@@ -4,7 +4,7 @@ using System.Text;
 
 namespace LaunchLess.Desktop.Services.Offers;
 
-public sealed class IsThereAnyDealCredentialStore(string dataDirectory)
+public sealed class IsThereAnyDealCredentialStore(string dataDirectory) : IOfferApiKeyReader
 {
     private const string EntropyScope = "IsThereAnyDealApiKey/v1";
     private readonly string _filePath = Path.Combine(Path.GetFullPath(dataDirectory), "Credentials", "isthereanydeal-api-key.bin");

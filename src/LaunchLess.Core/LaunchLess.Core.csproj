@@ -14,6 +14,7 @@
     <InternalsVisibleTo Include="LaunchLess.Platform.Linux" />
     <InternalsVisibleTo Include="LaunchLess.Linux.Checks" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="HtmlAgilityPack" />
     <ProjectReference Include="../LaunchLess.PluginSdk/LaunchLess.PluginSdk.csproj" />
   </ItemGroup>
 </Project>
