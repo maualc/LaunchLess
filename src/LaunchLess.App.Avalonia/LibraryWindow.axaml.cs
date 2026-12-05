@@ -100,6 +100,7 @@ public sealed partial class LibraryWindow : Window
             _emulators = new LinuxEmulatorDiscovery(paths, _launcher);
             _secrets = new LinuxSecretProtector(paths);
             await OpenDownloadsAsync(session.Store);
+            await LoadConsoleMusicAsync();
             if (_startupRequest.Game is { } game && string.IsNullOrEmpty(Control<TextBox>("SearchBox").Text))
                 Control<TextBox>("SearchBox").Text = game;
             await RefreshLibraryAsync();
@@ -132,6 +133,7 @@ public sealed partial class LibraryWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        _ambientMusic.Dispose();
         _gamepadTimer.Stop();
         _gamepad?.Dispose();
         _closing.Cancel();
@@ -273,6 +275,7 @@ public sealed partial class LibraryWindow : Window
             (Width, Height, MinWidth, MinHeight) = _desktopBounds;
         }
         Classes.Set("console", enabled);
+        UpdateConsoleMusic();
         WindowState = enabled ? WindowState.FullScreen : WindowState.Normal;
         Control<Button>("ModeButton").Content = enabled ? "Desktop" : "Console";
         Control<Button>("FiltersButton").Content = _activeFilter is { } filter && filter.AppliesTo(enabled) ? filter.Name : "Filters";
@@ -469,31 +472,40 @@ public sealed partial class LibraryWindow : Window
     private async void PlayGame()
     {
         if (_busy || _gameSession is not null || _gamesView.SelectedItem is not LibraryEntry { CanPlay: true } entry) return;
-        await RunLibraryOperationAsync(async () =>
+        _launchingGame = true;
+        UpdateConsoleMusic();
+        try { await RunLibraryOperationAsync(() => LaunchGameAsync(entry)); }
+        finally
         {
-            var cancellationToken = _closing.Token;
-            if (entry is { SteamDistribution: { } distribution, SteamAppId: { } id })
+            _launchingGame = false;
+            UpdateConsoleMusic();
+        }
+    }
+
+    private async Task LaunchGameAsync(LibraryEntry entry)
+    {
+        var cancellationToken = _closing.Token;
+        if (entry is { SteamDistribution: { } distribution, SteamAppId: { } id })
+        {
+            using var process = Process.Start(_launcher.PrepareSteamLaunch(distribution, id))
+                ?? throw new InvalidOperationException("Steam did not start.");
+            _status.Text = $"Started {entry.Title}.";
+        }
+        else if (entry.LocalCopy is { } copy)
+        {
+            var command = await PrepareLocalLaunchAsync(copy, cancellationToken);
+            var session = entry.ManagedInstallation is not null
+                ? await _downloads!.LaunchManagedAsync(copy, command, cancellationToken)
+                : await LinuxGameSession.StartAsync(_session!.Store, copy, command, cancellationToken);
+            if (_closed)
             {
-                using var process = Process.Start(_launcher.PrepareSteamLaunch(distribution, id))
-                    ?? throw new InvalidOperationException("Steam did not start.");
-                _status.Text = $"Started {entry.Title}.";
+                await StopTrackingAsync(session);
+                return;
             }
-            else if (entry.LocalCopy is { } copy)
-            {
-                var command = await PrepareLocalLaunchAsync(copy, cancellationToken);
-                var session = entry.ManagedInstallation is not null
-                    ? await _downloads!.LaunchManagedAsync(copy, command, cancellationToken)
-                    : await LinuxGameSession.StartAsync(_session!.Store, copy, command, cancellationToken);
-                if (_closed)
-                {
-                    await StopTrackingAsync(session);
-                    return;
-                }
-                _gameSession = session;
-                _status.Text = $"Started {entry.Title}.";
-                _ = ShowSessionEndAsync(session, entry.Title);
-            }
-        });
+            _gameSession = session;
+            _status.Text = $"Started {entry.Title}.";
+            _ = ShowSessionEndAsync(session, entry.Title);
+        }
     }
 
     private async Task ShowSessionEndAsync(LinuxGameSession session, string title)
@@ -509,7 +521,11 @@ public sealed partial class LibraryWindow : Window
         {
             await StopTrackingAsync(session);
             if (ReferenceEquals(_gameSession, session)) _gameSession = null;
-            if (!_closed) UpdateSelection();
+            if (!_closed)
+            {
+                UpdateConsoleMusic();
+                UpdateSelection();
+            }
         }
     }
 
@@ -639,9 +655,14 @@ public sealed partial class LibraryWindow : Window
 
             var dialog = new VideoWindow(entry.Title, source);
             _videoDialog = dialog;
+            UpdateConsoleMusic();
             _gamepadBaseline = true;
             try { await dialog.ShowDialog(this); }
-            finally { _videoDialog = null; }
+            finally
+            {
+                _videoDialog = null;
+                UpdateConsoleMusic();
+            }
         });
     }
 
@@ -667,15 +688,21 @@ public sealed partial class LibraryWindow : Window
     private async void ShowQuickMenu()
     {
         if (_quickMenu is not null || _closed) return;
-        var menu = new QuickMenuWindow(new LinuxQuickControls(_launcher), _session?.Store, _gameSession);
+        var menu = new QuickMenuWindow(new LinuxQuickControls(_launcher), _session?.Store, _gameSession,
+            _musicSettings, SetConsoleMusic, Classes.Contains("console"), _gamepad?.BatteryPercentage());
         _quickMenu = menu;
         _gamepadBaseline = true;
-        try { await menu.ShowDialog(this); }
+        QuickMenuResult result;
+        try { result = await menu.ShowDialog<QuickMenuResult>(this); }
         finally
         {
             _quickMenu = null;
             if (!_closed) _gamesView.Focus();
         }
+        if (_closed) return;
+        if (result == QuickMenuResult.Exit || (result == QuickMenuResult.Desktop
+            && Environment.GetEnvironmentVariable("LAUNCHLESS_GAMESCOPE_SESSION") == "1")) Close();
+        else if (result == QuickMenuResult.Desktop) SetConsoleMode(false);
     }
 
     private async void AddGameClicked(object? sender, RoutedEventArgs e)
@@ -809,9 +836,18 @@ public sealed partial class LibraryWindow : Window
             var next = selection.Id;
             if (selection.NewName is { } name) next = (await session.Store.CreateLocalProfileAsync(name, ct)).Id;
             if (next is null || next == current) return;
+            _musicSettings = null;
+            UpdateConsoleMusic();
             await CloseDownloadsAsync();
             try { await session.SwitchProfileAsync(next, ct); }
-            finally { if (!_closed && !_finishingBeforeClose) await OpenDownloadsAsync(session.Store); }
+            finally
+            {
+                if (!_closed && !_finishingBeforeClose)
+                {
+                    await OpenDownloadsAsync(session.Store);
+                    await LoadConsoleMusicAsync();
+                }
+            }
             _entries = [];
             _activeFilter = null;
             Control<Button>("FiltersButton").Content = "Filters";

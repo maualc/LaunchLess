@@ -116,6 +116,13 @@ public sealed class SdlGamepadNavigation : IDisposable
         finally { SDL_free(list); }
     }
 
+    public int? BatteryPercentage()
+    {
+        if (!_initialized || _pad == 0) return null;
+        var state = SDL_GetGamepadPowerInfo(_pad, out var percent);
+        return state > 0 && percent is >= 0 and <= 100 ? percent : null;
+    }
+
     public void Dispose()
     {
         if (!_initialized) return;
@@ -152,4 +159,6 @@ public sealed class SdlGamepadNavigation : IDisposable
     private static extern bool SDL_GetGamepadButton(nint gamepad, SdlButton button);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     private static extern short SDL_GetGamepadAxis(nint gamepad, int axis);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int SDL_GetGamepadPowerInfo(nint gamepad, out int percent);
 }

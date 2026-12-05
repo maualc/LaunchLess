@@ -8,10 +8,12 @@ namespace LaunchLess.Platform.Linux;
 public sealed record LinuxAudioState(double Volume, bool IsMuted);
 public sealed record LinuxPowerProfileState(string Current, IReadOnlyList<string> Available);
 public sealed record LinuxQuickControlState(LinuxAudioState? Audio, LinuxPowerProfileState? PowerProfile,
-    double? BatteryPercentage, bool? WifiEnabled);
+    double? BatteryPercentage, bool? WifiEnabled, LinuxBrightnessState? Brightness,
+    IReadOnlyList<LinuxBluetoothAdapter> BluetoothAdapters, IReadOnlySet<LinuxPowerAction> PowerActions,
+    IReadOnlyList<LinuxAudioOutput> AudioOutputs);
 
 [SupportedOSPlatform("linux")]
-public sealed class LinuxQuickControls(LinuxGameLauncher launcher)
+public sealed partial class LinuxQuickControls(LinuxGameLauncher launcher)
 {
     private const string PropertiesInterface = "org.freedesktop.DBus.Properties";
     private const string NetworkManager = "org.freedesktop.NetworkManager";
@@ -32,28 +34,42 @@ public sealed class LinuxQuickControls(LinuxGameLauncher launcher)
         var power = ReadPowerProfileAsync(ct);
         var battery = ReadBatteryAsync(ct);
         var wifi = TryReadPropertyAsync(NetworkManager, NetworkManagerPath, NetworkManager, "WirelessEnabled", ct);
-        await Task.WhenAll(audio, power, battery, wifi).ConfigureAwait(false);
+        var bluetooth = ReadBluetoothAsync(ct);
+        var actions = ReadPowerActionsAsync(ct);
+        var outputs = ReadAudioOutputsAsync(ct);
+        var brightness = ReadBrightness();
+        await Task.WhenAll(audio, power, battery, wifi, bluetooth, actions, outputs).ConfigureAwait(false);
         var wireless = await wifi.ConfigureAwait(false);
-        return new(await audio.ConfigureAwait(false), await power.ConfigureAwait(false), await battery.ConfigureAwait(false),
-            wireless is { Type: VariantValueType.Bool } value ? value.GetBool() : null);
+        var availableOutputs = await outputs.ConfigureAwait(false);
+        return new((await audio.ConfigureAwait(false)) ?? availableOutputs.FirstOrDefault(output => output.IsDefault)?.State,
+            await power.ConfigureAwait(false), await battery.ConfigureAwait(false),
+            wireless is { Type: VariantValueType.Bool } value ? value.GetBool() : null,
+            brightness, await bluetooth.ConfigureAwait(false), await actions.ConfigureAwait(false), availableOutputs);
     }
 
     public async Task<LinuxAudioState?> ReadVolumeAsync(CancellationToken ct)
     {
-        var output = await RunWpctlAsync(["get-volume", "@DEFAULT_AUDIO_SINK@"], ct).ConfigureAwait(false);
+        var output = await RunAudioCommandAsync("wpctl", ["get-volume", "@DEFAULT_AUDIO_SINK@"], ct).ConfigureAwait(false);
         if (output is null || !output.StartsWith("Volume: ", StringComparison.Ordinal)) return null;
         var parts = output[8..].Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return parts.Length > 0 && double.TryParse(parts[0], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
             ? new LinuxAudioState(value, parts.Contains("[MUTED]", StringComparer.Ordinal)) : null;
     }
 
-    public Task<bool> SetMuteAsync(bool muted, CancellationToken ct) =>
-        UpdateWpctlAsync(["set-mute", "@DEFAULT_AUDIO_SINK@", muted ? "1" : "0"], ct);
+    public async Task<bool> SetMuteAsync(bool muted, CancellationToken ct)
+    {
+        var flag = muted ? "1" : "0";
+        return await RunAudioCommandAsync("wpctl", ["set-mute", "@DEFAULT_AUDIO_SINK@", flag], ct).ConfigureAwait(false) is not null
+            || await RunAudioCommandAsync("pactl", ["set-sink-mute", "@DEFAULT_SINK@", flag], ct).ConfigureAwait(false) is not null;
+    }
 
-    public Task<bool> SetVolumeAsync(double level, CancellationToken ct)
+    public async Task<bool> SetVolumeAsync(double level, CancellationToken ct)
     {
         if (!double.IsFinite(level) || level is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(level));
-        return UpdateWpctlAsync(["set-volume", "@DEFAULT_AUDIO_SINK@", level.ToString("0.00", CultureInfo.InvariantCulture)], ct);
+        var fraction = level.ToString("0.00", CultureInfo.InvariantCulture);
+        var percent = (level * 100).ToString("0", CultureInfo.InvariantCulture) + "%";
+        return await RunAudioCommandAsync("wpctl", ["set-volume", "@DEFAULT_AUDIO_SINK@", fraction], ct).ConfigureAwait(false) is not null
+            || await RunAudioCommandAsync("pactl", ["set-sink-volume", "@DEFAULT_SINK@", percent], ct).ConfigureAwait(false) is not null;
     }
 
     public Task SetWifiEnabledAsync(bool enabled, CancellationToken ct) =>
@@ -135,12 +151,9 @@ public sealed class LinuxQuickControls(LinuxGameLauncher launcher)
         return bus.CallMethodAsync(writer.CreateMessage()).WaitAsync(CallLimit, ct);
     }
 
-    private async Task<bool> UpdateWpctlAsync(string[] arguments, CancellationToken ct) =>
-        await RunWpctlAsync(arguments, ct).ConfigureAwait(false) is not null;
-
-    private async Task<string?> RunWpctlAsync(string[] arguments, CancellationToken ct)
+    private async Task<string?> RunAudioCommandAsync(string tool, string[] arguments, CancellationToken ct)
     {
-        var executable = launcher.LocateExecutable("wpctl");
+        var executable = launcher.LocateExecutable(tool);
         var runOnHost = executable is null && File.Exists("/.flatpak-info");
         if (runOnHost) executable = launcher.LocateExecutable("flatpak-spawn");
         if (executable is null) return null;
@@ -150,7 +163,7 @@ public sealed class LinuxQuickControls(LinuxGameLauncher launcher)
         if (runOnHost)
         {
             command.ArgumentList.Add("--host");
-            command.ArgumentList.Add("wpctl");
+            command.ArgumentList.Add(tool);
         }
         foreach (var argument in arguments) command.ArgumentList.Add(argument);
         using var process = Process.Start(command);

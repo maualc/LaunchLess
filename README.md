@@ -182,7 +182,11 @@ The Avalonia build browses the local library, discovers installed Steam games, a
 
 Flatpak includes `umu-run` for Proton launches. For other Linux packages, install it on `PATH`. Use a game's **Compatibility** settings to choose its Wine prefix, install GE-Proton, or enable Gamescope, GameMode, and MangoHud.
 
-Console supports SDL3 gamepad navigation and a virtual keyboard. Flatpak uses SDL3 from the Freedesktop runtime. For AppImage and portable builds, run `bash packaging/linux/build-sdl-linux.sh` with Docker before packaging to include the verified Linux controller library. F6 opens the Quick Menu. While a local game is running, Guide + Start opens its overlay on supported controllers. Video playback uses `libmpv.so.2` for Steam trailers and linked local videos.
+Console supports SDL3 gamepad navigation and a virtual keyboard. Flatpak uses SDL3 from the Freedesktop runtime. For AppImage and portable builds, run `bash packaging/linux/build-sdl-linux.sh` with Docker before packaging to include the verified Linux controller library. F6 opens the Quick Menu. While a local game is running, Guide + Start opens its overlay on supported controllers.
+
+The Quick Menu adjusts ambient music for the current profile, system audio, display brightness, power profiles, Wi-Fi and Bluetooth when the corresponding Linux service or device is available. The audio output selector uses `pactl` with PulseAudio or PipeWire's PulseAudio server. Steam trailers, local videos and ambient playback use `libmpv.so.2`. Flatpak includes libmpv. AppImage and portable builds use a compatible installation of libmpv on the host.
+
+Open **Offers** in Desktop or Console to browse store feeds and manage the wishlist. IsThereAnyDeal is optional and its API key is encrypted through Linux Secret Service or the local encrypted fallback.
 
 Select **Back up saves** on an installed library game to scan and review its files with Ludusavi. The Linux x64 build installs the verified tool on demand and uses the game's configured Wine prefix for Proton games. For managed Epic and GOG games running through Proton, **Cloud saves** lets you compare, upload, download, and restore saves from local backups. Select the game's save folder to sync it. Cloud downloads back up existing saves before changing them.
 

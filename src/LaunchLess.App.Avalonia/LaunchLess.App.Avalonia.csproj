@@ -12,6 +12,8 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Wayland" />
     <Content Include="../LaunchLess.Desktop/native/HtmlAgilityPack-LICENSE.txt" Link="HtmlAgilityPack-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../LaunchLess.Desktop/Assets/Audio/Ambient/*.mp3" Link="Assets/Audio/Ambient/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../LaunchLess.Desktop/Assets/Audio/THIRD_PARTY.md" Link="AUDIO-THIRD-PARTY.md" CopyToPublishDirectory="PreserveNewest" />
     <AvaloniaResource Include="../LaunchLess.Desktop/Assets/Brand/launchless-logo.png" Link="Assets/launchless-logo.png" />
   </ItemGroup>
 </Project>

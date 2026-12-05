@@ -16,11 +16,12 @@ else
     elif command -v launchless >/dev/null 2>&1; then
         launch=(launchless)
     elif command -v flatpak >/dev/null 2>&1 && flatpak info io.github.maualc.LaunchLess >/dev/null 2>&1; then
-        launch=(flatpak run io.github.maualc.LaunchLess)
+        launch=(flatpak run --env=LAUNCHLESS_GAMESCOPE_SESSION=1 io.github.maualc.LaunchLess)
     else
         printf 'Install LaunchLess or pass its executable after --.\n' >&2
         exit 1
     fi
 fi
 
+export LAUNCHLESS_GAMESCOPE_SESSION=1
 exec gamescope -f -- "${launch[@]}" --console

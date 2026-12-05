@@ -41,6 +41,7 @@ static async Task CheckConsoleAsync()
             }
             var favorite = (await library.Store.GetGamesAsync("Quartz", "all", LaunchLess.Desktop.Infrastructure.LibraryStore.AllCollectionsId)).Single();
             await library.Store.SetFavoriteAsync(favorite.Id, true);
+            await library.Store.SetPreferenceAsync("audio.ambient.enabled", "false");
             var playSession = await library.Store.StartSessionAsync(favorite.Id, favorite.SourceCopies.Single().Id);
             await library.Store.FinishSessionAsync(playSession, 1800, "Finished");
             await library.Store.SetOfferTrackedAsync(new GameOffer("SteamStore", "42", "Wishlist fixture",
@@ -92,6 +93,25 @@ static async Task CheckConsoleAsync()
                 Check(offerList.ItemCount == 0, $"Removing a wishlist entry refreshes the list. {offers.FindControl<TextBlock>("OfferStatus")?.Text}");
                 window.HandleGamepad(GamepadNavigationAction.Back);
                 while (!offersButton.IsEnabled && !timeout.IsCancellationRequested) await Task.Delay(20);
+                window.HandleGamepad(GamepadNavigationAction.QuickMenu);
+                var menu = window.OwnedWindows.OfType<QuickMenuWindow>().Single();
+                var apply = menu.FindControl<Button>("SaveMusicButton")!;
+                while (!apply.IsEnabled && !timeout.IsCancellationRequested) await Task.Delay(20);
+                var trackChoice = menu.FindControl<ComboBox>("AmbientMusicTrack")!;
+                trackChoice.Focus();
+                window.HandleGamepad(GamepadNavigationAction.Right);
+                Check(trackChoice.SelectedIndex == 1, "The controller can select the second ambient track.");
+                var volume = menu.FindControl<Slider>("AmbientMusicVolume")!;
+                volume.Focus();
+                window.HandleGamepad(GamepadNavigationAction.Left);
+                Check(volume.Value == 45, "Controller directions change the ambient volume.");
+                apply.Focus();
+                window.HandleGamepad(GamepadNavigationAction.Play);
+                while (!apply.IsEnabled && !timeout.IsCancellationRequested) await Task.Delay(20);
+                Check(menu.FindControl<TextBlock>("StatusText")!.Text == "Console music settings saved.",
+                    "Console music settings can be applied with the controller.");
+                window.HandleGamepad(GamepadNavigationAction.Back);
+                while (!games.IsFocused && !timeout.IsCancellationRequested) await Task.Delay(20);
                 games.Focus();
                 window.HandleGamepad(GamepadNavigationAction.Down);
                 Check(games.SelectedIndex == 1, "Controller direction moves the Console selection.");

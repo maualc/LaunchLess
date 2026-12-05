@@ -25,11 +25,13 @@ public sealed partial class LibraryWindow
                 () => LinuxCaptureFolders.Discover(session.Steam), PersonalCapturesWindow.ReadImageSize);
             var dialog = new PersonalCapturesWindow(catalog, gameId, title);
             _capturesDialog = dialog;
+            UpdateConsoleMusic();
             _gamepadBaseline = true;
             try { await dialog.ShowDialog(this); }
             finally
             {
                 _capturesDialog = null;
+                UpdateConsoleMusic();
                 if (!_closed) _gamesView.Focus();
             }
         });

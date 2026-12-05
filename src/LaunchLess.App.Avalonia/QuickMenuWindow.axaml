@@ -7,6 +7,7 @@
   <StackPanel Margin="24" Spacing="16">
     <TextBlock x:Name="MenuTitle" Text="Quick menu" FontSize="24" FontWeight="SemiBold" />
     <TextBlock x:Name="BatteryText" />
+    <TextBlock x:Name="ControllerBatteryText" IsVisible="False" />
     <TextBlock x:Name="PerformanceText" IsVisible="False" TextWrapping="Wrap" />
     <Button x:Name="PauseGameButton" Content="Pause game" IsVisible="False" Click="PauseGameClicked" />
     <StackPanel Spacing="8">
@@ -17,6 +18,24 @@
         <Button x:Name="MuteButton" Content="Mute" Click="MuteClicked" />
       </StackPanel>
     </StackPanel>
+    <StackPanel x:Name="AudioOutputsPanel" Spacing="8" IsVisible="False">
+      <TextBlock Text="Audio output" />
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <ComboBox x:Name="AudioOutputBox" AutomationProperties.Name="Audio output" MaxWidth="290" />
+        <Button x:Name="ApplyAudioOutputButton" Content="Set output" Click="ApplyAudioOutputClicked" />
+      </WrapPanel>
+    </StackPanel>
+    <StackPanel x:Name="ConsoleMusicPanel" Spacing="8" IsVisible="False">
+      <TextBlock Text="Console music" />
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <CheckBox x:Name="AmbientMusicEnabled" Content="Ambient music" />
+        <CheckBox x:Name="AmbientMusicMuted" Content="Mute music" />
+      </WrapPanel>
+      <ComboBox x:Name="AmbientMusicTrack" AutomationProperties.Name="Ambient track" />
+      <Slider x:Name="AmbientMusicVolume" Minimum="0" Maximum="100" TickFrequency="5"
+              AutomationProperties.Name="Music volume" />
+      <Button x:Name="SaveMusicButton" Content="Apply music settings" Click="SaveMusicClicked" />
+    </StackPanel>
     <StackPanel Spacing="8">
       <TextBlock Text="Power profile" />
       <StackPanel Orientation="Horizontal" Spacing="8">
@@ -25,6 +44,21 @@
       </StackPanel>
     </StackPanel>
     <Button x:Name="WifiButton" Content="Wi-Fi" Click="WifiClicked" />
+    <StackPanel x:Name="BrightnessPanel" Spacing="8" IsVisible="False">
+      <TextBlock Text="Display brightness" />
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <Slider x:Name="BrightnessSlider" Minimum="1" Maximum="100" Width="190"
+                AutomationProperties.Name="Display brightness" />
+        <Button x:Name="ApplyBrightnessButton" Content="Apply brightness" Click="ApplyBrightnessClicked" />
+      </WrapPanel>
+    </StackPanel>
+    <StackPanel x:Name="BluetoothPanel" Spacing="8" IsVisible="False">
+      <TextBlock Text="Bluetooth" />
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <ComboBox x:Name="BluetoothAdapterBox" AutomationProperties.Name="Bluetooth adapter" SelectionChanged="BluetoothAdapterChanged" />
+        <Button x:Name="BluetoothButton" Content="Bluetooth" Click="BluetoothClicked" />
+      </WrapPanel>
+    </StackPanel>
     <StackPanel x:Name="HudSettingsPanel" Spacing="8" IsVisible="False">
       <CheckBox x:Name="HudEnabledBox" Content="MangoHud on local games" />
       <WrapPanel ItemSpacing="8" LineSpacing="8">
@@ -34,6 +68,17 @@
       </WrapPanel>
     </StackPanel>
     <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="#B4BED0" />
+    <StackPanel x:Name="PowerPanel" Spacing="8" IsVisible="False">
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <ComboBox x:Name="PowerActionBox" AutomationProperties.Name="Power action" SelectionChanged="PowerActionChanged" />
+        <Button x:Name="PowerActionButton" Content="Continue" Click="PowerActionClicked" />
+      </WrapPanel>
+      <TextBlock x:Name="PowerConfirmation" TextWrapping="Wrap" IsVisible="False" />
+    </StackPanel>
+    <WrapPanel ItemSpacing="8" LineSpacing="8">
+      <Button x:Name="DesktopButton" Content="Return to Desktop" IsVisible="False" Click="DesktopClicked" />
+      <Button x:Name="ExitButton" Content="Exit LaunchLess" Click="ExitClicked" />
+    </WrapPanel>
     <Button x:Name="CloseButton" HorizontalAlignment="Right" Content="Close" IsCancel="True" Click="CloseClicked" />
   </StackPanel>
   </ScrollViewer>

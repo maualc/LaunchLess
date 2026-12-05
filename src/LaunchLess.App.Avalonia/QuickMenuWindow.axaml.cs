@@ -5,6 +5,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.Media;
 using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.App.Avalonia;
@@ -12,23 +13,47 @@ namespace LaunchLess.App.Avalonia;
 [SupportedOSPlatform("linux")]
 internal sealed partial class QuickMenuWindow : Window
 {
+    private sealed record PowerOption(LinuxPowerAction Action, string Title)
+    {
+        public override string ToString() => Title;
+    }
+
+    private static readonly PowerOption[] PowerOptions =
+    [
+        new(LinuxPowerAction.Suspend, "Suspend"),
+        new(LinuxPowerAction.Reboot, "Restart"),
+        new(LinuxPowerAction.PowerOff, "Shut down")
+    ];
+
     private readonly LinuxQuickControls _controls;
     private readonly LibraryStore? _store;
     private readonly LinuxGameSession? _game;
+    private readonly Action<ConsoleMusicSettings>? _applyMusic;
     private readonly LinuxPerformanceTelemetry _telemetry = new();
     private readonly DispatcherTimer _performanceTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Control[] _gamepadStops;
     private readonly CancellationTokenSource _closing = new();
     private LinuxQuickControlState? _state;
+    private PowerOption? _pendingPowerAction;
     private bool _busy;
     private bool _closed;
 
-    public QuickMenuWindow(LinuxQuickControls controls, LibraryStore? store, LinuxGameSession? game = null)
+    public QuickMenuWindow(LinuxQuickControls controls, LibraryStore? store, LinuxGameSession? game = null,
+        ConsoleMusicSettings? music = null, Action<ConsoleMusicSettings>? applyMusic = null, bool consoleMode = false,
+        int? controllerBattery = null)
     {
         _controls = controls;
         _store = store;
         _game = game;
+        _applyMusic = applyMusic;
         AvaloniaXamlLoader.Load(this);
+        Find<Button>("DesktopButton").IsVisible = consoleMode;
+        if (controllerBattery is { } battery)
+        {
+            var label = Find<TextBlock>("ControllerBatteryText");
+            label.Text = $"Controller {battery}%";
+            label.IsVisible = true;
+        }
         if (game is not null)
         {
             Title = "Game overlay";
@@ -37,11 +62,27 @@ internal sealed partial class QuickMenuWindow : Window
             _performanceTimer.Tick += (_, _) => UpdatePerformance();
         }
         _gamepadStops = [Find<Button>("PauseGameButton"), Find<Button>("VolumeDown"), Find<Button>("VolumeUp"), Find<Button>("MuteButton"),
+            Find<ComboBox>("AudioOutputBox"), Find<Button>("ApplyAudioOutputButton"),
+            Find<CheckBox>("AmbientMusicEnabled"), Find<CheckBox>("AmbientMusicMuted"), Find<ComboBox>("AmbientMusicTrack"),
+            Find<Slider>("AmbientMusicVolume"), Find<Button>("SaveMusicButton"),
             Find<ComboBox>("PowerProfileBox"), Find<Button>("ApplyProfileButton"), Find<Button>("WifiButton"),
+            Find<Slider>("BrightnessSlider"), Find<Button>("ApplyBrightnessButton"), Find<ComboBox>("BluetoothAdapterBox"),
+            Find<Button>("BluetoothButton"),
             Find<CheckBox>("HudEnabledBox"), Find<ComboBox>("HudPositionBox"), Find<ComboBox>("HudDetailBox"),
-            Find<Button>("SaveHudButton"), Find<Button>("CloseButton")];
+            Find<Button>("SaveHudButton"), Find<ComboBox>("PowerActionBox"), Find<Button>("PowerActionButton"),
+            Find<Button>("DesktopButton"), Find<Button>("ExitButton"), Find<Button>("CloseButton")];
         Find<ComboBox>("HudPositionBox").ItemsSource = new[] { "Top left", "Top right", "Bottom left", "Bottom right" };
         Find<ComboBox>("HudDetailBox").ItemsSource = new[] { "Compact", "Full" };
+        if (music is not null && _store is not null && _applyMusic is not null)
+        {
+            Find<CheckBox>("AmbientMusicEnabled").IsChecked = music.Enabled;
+            Find<CheckBox>("AmbientMusicMuted").IsChecked = music.Muted;
+            var tracks = Find<ComboBox>("AmbientMusicTrack");
+            tracks.ItemsSource = AmbientMusicCatalog.Options;
+            tracks.SelectedItem = music.Track;
+            Find<Slider>("AmbientMusicVolume").Value = music.Volume;
+            Find<StackPanel>("ConsoleMusicPanel").IsVisible = true;
+        }
         Opened += async (_, _) =>
         {
             if (_game is not null)
@@ -67,6 +108,11 @@ internal sealed partial class QuickMenuWindow : Window
     {
         if (action is GamepadNavigationAction.Back or GamepadNavigationAction.QuickMenu or GamepadNavigationAction.Overlay)
         {
+            if (_pendingPowerAction is not null)
+            {
+                ClearPowerConfirmation();
+                return;
+            }
             Close();
             return;
         }
@@ -82,7 +128,7 @@ internal sealed partial class QuickMenuWindow : Window
 
         switch (stops[index])
         {
-            case ComboBox choices when action is GamepadNavigationAction.Left or GamepadNavigationAction.Right:
+            case ComboBox { ItemCount: > 0 } choices when action is GamepadNavigationAction.Left or GamepadNavigationAction.Right:
                 choices.SelectedIndex = Math.Clamp(choices.SelectedIndex + (action == GamepadNavigationAction.Left ? -1 : 1), 0, choices.ItemCount - 1);
                 break;
             case ComboBox { Name: "PowerProfileBox" } when action == GamepadNavigationAction.Play:
@@ -90,6 +136,10 @@ internal sealed partial class QuickMenuWindow : Window
                 break;
             case CheckBox toggle when action == GamepadNavigationAction.Play:
                 toggle.IsChecked = toggle.IsChecked != true;
+                break;
+            case Slider slider when action is GamepadNavigationAction.Left or GamepadNavigationAction.Right:
+                slider.Value = Math.Clamp(slider.Value + (action == GamepadNavigationAction.Left ? -5 : 5),
+                    slider.Minimum, slider.Maximum);
                 break;
             case Button button when action == GamepadNavigationAction.Play:
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -106,6 +156,21 @@ internal sealed partial class QuickMenuWindow : Window
         Find<ComboBox>("HudPositionBox").SelectedIndex = (int)settings.Position;
         Find<ComboBox>("HudDetailBox").SelectedIndex = (int)settings.Detail;
         Find<StackPanel>("HudSettingsPanel").IsVisible = true;
+    }
+
+    private async void SaveMusicClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_store is null || _applyMusic is null
+            || Find<ComboBox>("AmbientMusicTrack").SelectedItem is not AmbientMusicOption track) return;
+        var settings = new ConsoleMusicSettings(Find<CheckBox>("AmbientMusicEnabled").IsChecked == true,
+            track, Find<Slider>("AmbientMusicVolume").Value, Find<CheckBox>("AmbientMusicMuted").IsChecked == true);
+        await RefreshAsync(async ct =>
+        {
+            await _store.SetPreferencesAsync(settings.ToPreferences(), ct);
+            if (_closed) return;
+            _applyMusic(settings);
+            Find<TextBlock>("StatusText").Text = "Console music settings saved.";
+        });
     }
 
     private async void SaveHudClicked(object? sender, RoutedEventArgs e)
@@ -144,6 +209,7 @@ internal sealed partial class QuickMenuWindow : Window
         if (_closed || _busy) return;
         _busy = true;
         var lastFocused = _gamepadStops.FirstOrDefault(control => control.IsKeyboardFocusWithin);
+        Find<Button>("SaveMusicButton").IsEnabled = false;
         var token = _closing.Token;
         var status = Find<TextBlock>("StatusText");
         status.Text = "";
@@ -160,6 +226,7 @@ internal sealed partial class QuickMenuWindow : Window
         }
         finally { _busy = false; }
         if (_closed) return;
+        Find<Button>("SaveMusicButton").IsEnabled = true;
         UpdateDisplay();
         if (lastFocused?.IsEnabled == true) lastFocused.Focus();
     }
@@ -180,6 +247,12 @@ internal sealed partial class QuickMenuWindow : Window
         mute.Content = audio?.IsMuted == true ? "Unmute" : "Mute";
         mute.IsEnabled = audio is not null;
 
+        var outputs = _state?.AudioOutputs ?? [];
+        var audioOutputs = Find<ComboBox>("AudioOutputBox");
+        audioOutputs.ItemsSource = outputs;
+        audioOutputs.SelectedItem = outputs.FirstOrDefault(output => output.IsDefault) ?? outputs.FirstOrDefault();
+        Find<StackPanel>("AudioOutputsPanel").IsVisible = outputs.Count > 1;
+
         var profiles = Find<ComboBox>("PowerProfileBox");
         profiles.ItemsSource = _state?.PowerProfile?.Available ?? [];
         profiles.SelectedItem = _state?.PowerProfile?.Current;
@@ -187,6 +260,22 @@ internal sealed partial class QuickMenuWindow : Window
         var wifi = Find<Button>("WifiButton");
         wifi.IsEnabled = _state?.WifiEnabled is not null;
         wifi.Content = _state?.WifiEnabled switch { true => "Turn Wi-Fi off", false => "Turn Wi-Fi on", null => "Wi-Fi unavailable" };
+
+        var brightness = _state?.Brightness;
+        Find<StackPanel>("BrightnessPanel").IsVisible = brightness is not null;
+        if (brightness is not null) Find<Slider>("BrightnessSlider").Value = Math.Clamp(brightness.Fraction * 100, 1, 100);
+        var adapters = Find<ComboBox>("BluetoothAdapterBox");
+        var adapterPath = (adapters.SelectedItem as LinuxBluetoothAdapter)?.Path;
+        var adapterOptions = _state?.BluetoothAdapters ?? [];
+        adapters.ItemsSource = adapterOptions;
+        adapters.SelectedItem = adapterOptions.FirstOrDefault(adapter => adapter.Path == adapterPath) ?? adapterOptions.FirstOrDefault();
+        Find<StackPanel>("BluetoothPanel").IsVisible = adapterOptions.Count > 0;
+        var actions = Find<ComboBox>("PowerActionBox");
+        var previousAction = actions.SelectedItem as PowerOption;
+        var availableActions = PowerOptions.Where(option => _state?.PowerActions.Contains(option.Action) == true).ToArray();
+        actions.ItemsSource = availableActions;
+        actions.SelectedItem = availableActions.FirstOrDefault(option => option == previousAction) ?? availableActions.FirstOrDefault();
+        Find<StackPanel>("PowerPanel").IsVisible = availableActions.Length > 0;
     }
 
     private async Task ChangeVolumeAsync(double change)
@@ -201,6 +290,12 @@ internal sealed partial class QuickMenuWindow : Window
 
     private async void VolumeDownClicked(object? sender, RoutedEventArgs e) => await ChangeVolumeAsync(-0.05);
     private async void VolumeUpClicked(object? sender, RoutedEventArgs e) => await ChangeVolumeAsync(0.05);
+
+    private async void ApplyAudioOutputClicked(object? sender, RoutedEventArgs e)
+    {
+        if (Find<ComboBox>("AudioOutputBox").SelectedItem is LinuxAudioOutput output)
+            await RefreshAsync(ct => _controls.SetDefaultAudioOutputAsync(output, ct));
+    }
 
     private async void MuteClicked(object? sender, RoutedEventArgs e)
     {
@@ -223,11 +318,62 @@ internal sealed partial class QuickMenuWindow : Window
         if (_state?.WifiEnabled is { } connected) await RefreshAsync(ct => _controls.SetWifiEnabledAsync(!connected, ct));
     }
 
+    private async void ApplyBrightnessClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_state?.Brightness is { } brightness)
+            await RefreshAsync(ct => _controls.SetBrightnessAsync(brightness, Find<Slider>("BrightnessSlider").Value / 100, ct));
+    }
+
+    private void BluetoothAdapterChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        var button = Find<Button>("BluetoothButton");
+        if (button is null) return;
+        var adapter = Find<ComboBox>("BluetoothAdapterBox").SelectedItem as LinuxBluetoothAdapter;
+        button.IsEnabled = adapter is not null;
+        button.Content = adapter?.Powered == true ? "Turn Bluetooth off" : "Turn Bluetooth on";
+    }
+
+    private async void BluetoothClicked(object? sender, RoutedEventArgs e)
+    {
+        if (Find<ComboBox>("BluetoothAdapterBox").SelectedItem is LinuxBluetoothAdapter adapter)
+            await RefreshAsync(ct => _controls.SetBluetoothPoweredAsync(adapter, !adapter.Powered, ct));
+    }
+
+    private void ClearPowerConfirmation()
+    {
+        _pendingPowerAction = null;
+        if (Find<TextBlock>("PowerConfirmation") is { } prompt) prompt.IsVisible = false;
+        if (Find<Button>("PowerActionButton") is { } button) button.Content = "Continue";
+    }
+
+    private void PowerActionChanged(object? sender, SelectionChangedEventArgs e) => ClearPowerConfirmation();
+
+    private async void PowerActionClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_busy || Find<ComboBox>("PowerActionBox").SelectedItem is not PowerOption option) return;
+        if (_pendingPowerAction == option)
+        {
+            ClearPowerConfirmation();
+            await RefreshAsync(ct => _controls.PerformPowerActionAsync(option.Action, ct));
+            return;
+        }
+        _pendingPowerAction = option;
+        var prompt = Find<TextBlock>("PowerConfirmation");
+        prompt.Text = option.Action == LinuxPowerAction.Suspend ? "Suspend this device?"
+            : $"{option.Title} this device? Save work in any open applications first.";
+        prompt.IsVisible = true;
+        Find<Button>("PowerActionButton").Content = option.Title;
+    }
+
     private async void PauseGameClicked(object? sender, RoutedEventArgs e)
     {
         if (_game is { } game) await RefreshAsync(ct => game.SetPausedAsync(!game.IsPaused, ct));
     }
 
     private void CloseClicked(object? sender, RoutedEventArgs e) => Close();
+    private void DesktopClicked(object? sender, RoutedEventArgs e) => Close(QuickMenuResult.Desktop);
+    private void ExitClicked(object? sender, RoutedEventArgs e) => Close(QuickMenuResult.Exit);
     private T Find<T>(string name) where T : Control => this.FindControl<T>(name)!;
 }
+
+internal enum QuickMenuResult { Close, Desktop, Exit }

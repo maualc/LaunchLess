@@ -524,6 +524,28 @@ static async Task CheckQuickControlsAsync(string root)
     Check(snapshot.Audio is { Volume: 0.63, IsMuted: true }
         && await controls.SetVolumeAsync(0.5, CancellationToken.None)
         && await controls.SetMuteAsync(false, CancellationToken.None), "PipeWire controls preserve mute state and use invariant volume values.");
+
+    await WriteExecutableAsync(Path.Combine(tools, "pactl"), """
+        #!/bin/sh
+        case "$1" in
+            -f) printf '%s\n' '[{"name":"speakers","description":"Speakers","mute":false,"volume":{"front-left":{"value":32768}}},{"name":"headphones","description":"Headphones","mute":true}]' ;;
+            get-default-sink) printf 'speakers\n' ;;
+            set-default-sink) [ "$2" = headphones ] ;;
+            *) exit 1 ;;
+        esac
+        """);
+    snapshot = await controls.ReadStateAsync(CancellationToken.None);
+    Check(snapshot.AudioOutputs.Count == 2 && snapshot.AudioOutputs[0] is { IsDefault: true, State.Volume: 0.5 },
+        "Quick controls expose PulseAudio-compatible output names, default output and volume.");
+    await controls.SetDefaultAudioOutputAsync(snapshot.AudioOutputs[1], CancellationToken.None);
+
+    var backlight = Directory.CreateDirectory(Path.Combine(root, "backlight")).FullName;
+    Directory.CreateDirectory(Path.Combine(backlight, "disabled"));
+    var panel = Directory.CreateDirectory(Path.Combine(backlight, "panel")).FullName;
+    await File.WriteAllTextAsync(Path.Combine(panel, "brightness"), "24\n");
+    await File.WriteAllTextAsync(Path.Combine(panel, "max_brightness"), "120\n");
+    Check(LinuxQuickControls.ReadBrightness(backlight) is { Device: "panel", Fraction: 0.2 },
+        "Brightness detection skips unavailable backlights and reports a normalized level.");
 }
 
 [SupportedOSPlatform("linux")]

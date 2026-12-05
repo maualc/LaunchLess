@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Globalization;
 
 namespace LaunchLess.App.Avalonia;
 
@@ -9,6 +10,7 @@ internal sealed class LibMpvPlayer : IDisposable
     private const int EndFileEvent = 7;
     private const int FileError = 4;
     private const int OptionNotFound = -5;
+    private const int FlagFormat = 3;
     private const int DoubleFormat = 5;
     private const int ApiType = 1;
     private const int OpenGlInit = 2;
@@ -19,25 +21,29 @@ internal sealed class LibMpvPlayer : IDisposable
     private GlProcAddress? _gl;
     private UpdateCallback? _renderUpdated;
 
+    public LibMpvPlayer(string source, double volume, bool paused, double? endSeconds = null)
+    {
+        Initialize(source, () =>
+        {
+            SetOption("vid", "no");
+            SetOption("audio-display", "no");
+            SetOption("keep-open", "yes");
+            SetOption("volume", FormatVolume(volume));
+            SetOption("pause", paused ? "yes" : "no");
+            if (endSeconds is { } end) SetOption("end", end.ToString(CultureInfo.InvariantCulture));
+        }, () => Command("loadfile", source, "replace"));
+    }
+
     public unsafe LibMpvPlayer(Func<string, nint> getGlProcAddress, Action requestFrame, string source)
     {
         _gl = (_, name) => getGlProcAddress(Marshal.PtrToStringUTF8(name) ?? "");
         _renderUpdated = _ => requestFrame();
-        _handle = mpv_create();
-        if (_handle == 0) throw new InvalidOperationException("Could not create a libmpv player.");
-        try
+        Initialize(source, () =>
         {
-            SetOption("config", "no");
-            SetOption("load-scripts", "no");
-            SetOption("ytdl", "no", optional: true);
-            SetOption("autoload-files", "no");
             SetOption("hwdec", "auto-safe");
             SetOption("vo", "libmpv");
-            SetOption("tls-verify", "yes");
-            var remote = Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
-            SetOption("demuxer-lavf-o", remote ? "protocol_whitelist=[https,tls,tcp,crypto]" : "protocol_whitelist=[file,crypto]");
-            RequireSuccess(mpv_initialize(_handle));
-
+        }, () =>
+        {
             var init = new OpenGlInitParameters(Marshal.GetFunctionPointerForDelegate(_gl), 0);
             var api = Marshal.StringToCoTaskMemUTF8("opengl");
             try
@@ -48,13 +54,42 @@ internal sealed class LibMpvPlayer : IDisposable
             finally { Marshal.FreeCoTaskMem(api); }
             mpv_render_context_set_update_callback(_renderer, _renderUpdated, 0);
             Command("loadfile", source, "replace");
+        });
+    }
+
+    private void Initialize(string source, Action configure, Action load)
+    {
+        _handle = mpv_create();
+        if (_handle == 0) throw new InvalidOperationException("Could not create a libmpv player.");
+        try
+        {
+            SetOption("config", "no");
+            SetOption("load-scripts", "no");
+            SetOption("ytdl", "no", optional: true);
+            SetOption("autoload-files", "no");
+            SetOption("tls-verify", "yes");
+            var remote = Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
+            SetOption("demuxer-lavf-o", remote ? "protocol_whitelist=[https,tls,tcp,crypto]" : "protocol_whitelist=[file,crypto]");
+            configure();
+            RequireSuccess(mpv_initialize(_handle));
+            load();
         }
         catch { Dispose(); throw; }
     }
 
     public void TogglePause() => Command("cycle", "pause");
 
-    public bool HasPlaybackPosition() => mpv_get_property(_handle, "time-pos", DoubleFormat, out var seconds) >= 0 && seconds > 0;
+    public void SetPaused(bool paused) => Command("set", "pause", paused ? "yes" : "no");
+    public void SetVolume(double volume) => Command("set", "volume", FormatVolume(volume));
+    public double? Position => ReadNumber("time-pos");
+    public double? Duration => ReadNumber("duration");
+    public bool EndReached => mpv_get_property_flag(_handle, "eof-reached", FlagFormat, out var value) >= 0 && value != 0;
+    public bool HasPlaybackPosition() => Position is > 0;
+
+    private double? ReadNumber(string property) => mpv_get_property(_handle, property, DoubleFormat, out var value) >= 0
+        && double.IsFinite(value) ? value : null;
+
+    private static string FormatVolume(double volume) => volume.ToString("0.###", CultureInfo.InvariantCulture);
 
     public unsafe void Render(int framebuffer, int width, int height)
     {
@@ -147,6 +182,9 @@ internal sealed class LibMpvPlayer : IDisposable
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern nint mpv_wait_event(nint handle, double timeout);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern int mpv_get_property(nint handle,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int format, out double value);
+    [DllImport(Library, EntryPoint = "mpv_get_property", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int mpv_get_property_flag(nint handle,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int format, out int value);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern unsafe int mpv_render_context_create(out nint context, nint handle, RenderParameter* parameters);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern unsafe int mpv_render_context_render(nint context, RenderParameter* parameters);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern void mpv_render_context_free(nint context);
