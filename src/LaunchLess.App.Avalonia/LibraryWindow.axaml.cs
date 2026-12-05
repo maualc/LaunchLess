@@ -13,6 +13,7 @@ using LaunchLess.Desktop.Models.Emulation;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Emulation;
 using LaunchLess.Desktop.Services.Epic;
+using LaunchLess.Desktop.Services.Media;
 using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.App.Avalonia;
@@ -36,6 +37,7 @@ public sealed partial class LibraryWindow : Window
     private LinuxGameSession? _gameSession;
     private CompatibilityWindow? _compatibilityDialog;
     private QuickMenuWindow? _quickMenu;
+    private VideoWindow? _videoDialog;
     private LibraryEntry[] _entries = [];
     private bool _busy;
     private bool _closed;
@@ -172,13 +174,14 @@ public sealed partial class LibraryWindow : Window
                 copy is { IsRetired: false, Store: "Steam" } && steam.ContainsKey(copy.ExternalId));
             if (installedOnSteam is not null && steam.Remove(installedOnSteam.ExternalId, out var discovered))
             {
-                entries.Add(discovered with { Key = "library-" + game.Id, Title = game.Title, LocalCopy = local });
+                entries.Add(discovered with { Key = "library-" + game.Id, Title = game.Title, LocalCopy = local, GameId = game.Id });
             }
             else
             {
                 var store = local?.Store ?? game.SourceCopies.FirstOrDefault()?.Store;
+                var steamMediaId = game.SourceCopies.FirstOrDefault(copy => copy is { IsRetired: false, Store: "Steam" })?.ExternalId;
                 entries.Add(new("library-" + game.Id, game.Title, store is null ? game.Platform : GameCopy.StoreLabel(store),
-                    local, null, null));
+                    local, null, null, game.Id, steamMediaId));
             }
         }
 
@@ -226,7 +229,7 @@ public sealed partial class LibraryWindow : Window
 
     private void PollGamepad(object? sender, EventArgs e)
     {
-        var foreground = IsActive || _compatibilityDialog?.IsActive == true || _quickMenu?.IsActive == true;
+        var foreground = IsActive || _compatibilityDialog?.IsActive == true || _quickMenu?.IsActive == true || _videoDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -236,6 +239,12 @@ public sealed partial class LibraryWindow : Window
 
     internal void HandleGamepad(GamepadNavigationAction action)
     {
+        if (_videoDialog is { } video)
+        {
+            if (action == GamepadNavigationAction.Back) video.Close();
+            else if (action == GamepadNavigationAction.Play) video.TogglePause();
+            return;
+        }
         if (_quickMenu is { } menu)
         {
             menu.HandleGamepad(action);
@@ -258,7 +267,8 @@ public sealed partial class LibraryWindow : Window
         else if (Classes.Contains("console"))
         {
             var compatibility = Control<Button>("CompatibilityButton");
-            var detailsFocused = _play.IsFocused || compatibility.IsFocused;
+            var videoButton = Control<Button>("VideoButton");
+            var detailsFocused = _play.IsFocused || compatibility.IsFocused || videoButton.IsFocused;
             switch (action)
             {
                 case GamepadNavigationAction.Back:
@@ -267,15 +277,19 @@ public sealed partial class LibraryWindow : Window
                     break;
                 case GamepadNavigationAction.Play:
                     if (compatibility.IsFocused) ShowCompatibility();
+                    else if (videoButton.IsFocused) ShowVideo();
                     else PlayGame();
                     break;
                 case GamepadNavigationAction.Up:
-                    if (detailsFocused && _play.IsEnabled) _play.Focus();
-                    else MoveSelection(-1);
+                    if (videoButton.IsFocused && compatibility.IsEnabled) compatibility.Focus();
+                    else if (detailsFocused && _play.IsEnabled) _play.Focus();
+                    else if (!detailsFocused) MoveSelection(-1);
                     break;
                 case GamepadNavigationAction.Down:
-                    if (detailsFocused && compatibility.IsEnabled) compatibility.Focus();
-                    else MoveSelection(1);
+                    if (compatibility.IsFocused && videoButton.IsEnabled) videoButton.Focus();
+                    else if (_play.IsFocused && compatibility.IsEnabled) compatibility.Focus();
+                    else if (_play.IsFocused && videoButton.IsEnabled) videoButton.Focus();
+                    else if (!detailsFocused) MoveSelection(1);
                     break;
                 case GamepadNavigationAction.Left:
                     _gamesView.Focus();
@@ -283,6 +297,7 @@ public sealed partial class LibraryWindow : Window
                 case GamepadNavigationAction.Right:
                     if (_play.IsEnabled) _play.Focus();
                     else if (compatibility.IsEnabled) compatibility.Focus();
+                    else if (videoButton.IsEnabled) videoButton.Focus();
                     break;
                 case GamepadNavigationAction.Search:
                     OpenConsoleSearch();
@@ -318,6 +333,8 @@ public sealed partial class LibraryWindow : Window
         };
         _play.IsEnabled = !_busy && _gameSession is null && entry?.CanPlay == true;
         Control<Button>("CompatibilityButton").IsEnabled = !_busy && entry is { SteamAppId: null, LocalCopy.StableId.Length: > 0 };
+        Control<Button>("VideoButton").IsEnabled = !_busy && entry is not null
+            && (entry.SteamAppId is not null || entry.SteamMediaId is not null || entry.GameId.HasValue);
     }
 
     private async void PlayGame()
@@ -407,6 +424,45 @@ public sealed partial class LibraryWindow : Window
             finally { _compatibilityDialog = null; }
         });
     }
+
+    private async void ShowVideo()
+    {
+        if (_session is not { } library || _gamesView.SelectedItem is not LibraryEntry entry) return;
+        await RunLibraryOperationAsync(async () =>
+        {
+            var cancellationToken = _closing.Token;
+            var media = entry.GameId is { } gameId ? await library.Store.GetGameMediaPageAsync(gameId, 0, 40, cancellationToken) : [];
+            var source = media.Select(item => item.Asset).FirstOrDefault(asset =>
+                (asset.Kind is GameMediaKind.Trailer or GameMediaKind.PersonalClip) && asset.LocalPath is { } path
+                && Path.IsPathFullyQualified(path) && File.Exists(path) && IsVideoFile(path))?.LocalPath;
+            if (source is null && (entry.SteamAppId ?? entry.SteamMediaId) is { } appId)
+            {
+                var policy = new MediaPolicyService(library.Store);
+                await policy.EnsureAllowedAsync(GameMediaKind.Trailer, MediaNetworkOperation.CatalogQuery,
+                    MediaRequestTrigger.Manual, cancellationToken);
+                await policy.EnsureAllowedAsync(GameMediaKind.Trailer, MediaNetworkOperation.Streaming,
+                    MediaRequestTrigger.Manual, cancellationToken);
+                using var trailers = new SteamStoreTrailerProvider();
+                var context = new MediaQueryContext("", entry.GameId ?? 0, null, "Steam", appId, 0);
+                source = (await trailers.FindCandidatesAsync(context, cancellationToken)).FirstOrDefault()?.SourceUri?.AbsoluteUri;
+            }
+            if (_closed) return;
+            if (source is null)
+            {
+                _status.Text = "No playable video is available for this game.";
+                return;
+            }
+
+            var dialog = new VideoWindow(entry.Title, source);
+            _videoDialog = dialog;
+            _gamepadBaseline = true;
+            try { await dialog.ShowDialog(this); }
+            finally { _videoDialog = null; }
+        });
+    }
+
+    private static bool IsVideoFile(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".mp4" or ".webm" or ".mkv" or ".mov";
 
     private void OpenConsoleSearch()
     {
@@ -552,6 +608,7 @@ public sealed partial class LibraryWindow : Window
     private void ConsoleSearchClicked(object? sender, RoutedEventArgs e) => OpenConsoleSearch();
     private void QuickMenuClicked(object? sender, RoutedEventArgs e) => ShowQuickMenu();
     private void CompatibilityClicked(object? sender, RoutedEventArgs e) => ShowCompatibility();
+    private void VideoClicked(object? sender, RoutedEventArgs e) => ShowVideo();
     private void PlayClicked(object? sender, RoutedEventArgs e) => PlayGame();
     private void GameDoubleTapped(object? sender, TappedEventArgs e) => PlayGame();
 }

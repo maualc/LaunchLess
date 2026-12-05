@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:LaunchLess.App.Avalonia"
+        x:Class="LaunchLess.App.Avalonia.VideoWindow"
+        Width="920" Height="590" MinWidth="480" MinHeight="300" WindowStartupLocation="CenterOwner"
+        Background="#14161A" Foreground="#F2F4F7">
+  <Grid RowDefinitions="*,Auto" Margin="16" RowSpacing="12">
+    <Border Background="#08090B">
+      <app:VideoSurface x:Name="Surface" />
+    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <TextBlock x:Name="VideoStatus" VerticalAlignment="Center" TextWrapping="Wrap" />
+      <Button x:Name="PauseButton" Grid.Column="1" Content="Pause / resume" Click="PauseClicked" />
+      <Button Grid.Column="2" Content="Close" IsCancel="True" Click="CloseClicked" />
+    </Grid>
+  </Grid>
+</Window>

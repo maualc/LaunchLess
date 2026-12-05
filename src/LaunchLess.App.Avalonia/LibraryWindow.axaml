@@ -70,6 +70,7 @@
                     MinWidth="120" Click="PlayClicked" />
             <Button x:Name="CompatibilityButton" Content="Compatibility" IsEnabled="False"
                     Click="CompatibilityClicked" />
+            <Button x:Name="VideoButton" Content="Video" IsEnabled="False" Click="VideoClicked" />
           </StackPanel>
         </StackPanel>
       </Border>

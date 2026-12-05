@@ -13,6 +13,8 @@ if (!OperatingSystem.IsLinux())
     return 2;
 }
 
+if (args is ["--video-preview", var fixture]) return VideoCheckApplication.Check(fixture);
+
 await CheckConsoleAsync();
 Console.WriteLine("PASS: Avalonia Console selection and virtual keyboard checks.");
 return 0;

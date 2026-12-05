@@ -1,0 +1,80 @@
+using Avalonia.Controls;
+using Avalonia.OpenGL;
+using Avalonia.OpenGL.Controls;
+using Avalonia.Threading;
+
+namespace LaunchLess.App.Avalonia;
+
+public sealed class VideoSurface : OpenGlControlBase
+{
+    private LibMpvPlayer? _player;
+    private string? _source;
+    private int _frameQueued;
+    private bool _rendered;
+
+    internal bool IsPlayerReady => _player is not null;
+    internal bool IsPlaying => _rendered && _player?.HasPlaybackPosition() == true;
+    internal event Action<string>? PlaybackFailed;
+
+    internal void SetSource(string source) => _source = source;
+
+    internal void TogglePause()
+    {
+        if (_player is { } player) RunPlaybackAction(player.TogglePause);
+    }
+
+    internal void CheckPlaybackError()
+    {
+        if (_player?.ReadPlaybackError() is { } error) PlaybackFailed?.Invoke(error);
+    }
+
+    protected override void OnOpenGlInit(GlInterface gl)
+    {
+        try
+        {
+            if (_source is { } source) _player = new LibMpvPlayer(gl.GetProcAddress, QueueFrame, source);
+        }
+        catch (DllNotFoundException) { PlaybackFailed?.Invoke("Install libmpv to play videos inside LaunchLess."); }
+        catch (Exception error) when (error is InvalidOperationException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            PlaybackFailed?.Invoke(error.Message);
+        }
+    }
+
+    protected override void OnOpenGlRender(GlInterface gl, int fb)
+    {
+        if (_player is not { } player) return;
+        var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
+        RunPlaybackAction(() =>
+        {
+            player.Render(fb, Math.Max(1, (int)(Bounds.Width * scale)), Math.Max(1, (int)(Bounds.Height * scale)));
+            _rendered = true;
+        });
+    }
+
+    protected override void OnOpenGlDeinit(GlInterface gl) => ReleasePlayer();
+    protected override void OnOpenGlLost() => ReleasePlayer();
+
+    private void ReleasePlayer()
+    {
+        _player?.Dispose();
+        _player = null;
+        _rendered = false;
+    }
+
+    private void QueueFrame()
+    {
+        if (Interlocked.Exchange(ref _frameQueued, 1) != 0) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            Volatile.Write(ref _frameQueued, 0);
+            if (_player is not null) RequestNextFrameRendering();
+        }, DispatcherPriority.Render);
+    }
+
+    private void RunPlaybackAction(Action action)
+    {
+        try { action(); }
+        catch (InvalidOperationException error) { PlaybackFailed?.Invoke(error.Message); }
+    }
+}
