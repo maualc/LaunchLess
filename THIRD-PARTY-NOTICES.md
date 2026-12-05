@@ -12,6 +12,8 @@ LaunchLess distributes these Windows x64 command-line engines as separate execut
 | [gogdl](https://github.com/Heroic-Games-Launcher/heroic-gogdl) | 1.3.0 | GPL-3.0-or-later | `69ea54467371803f681d6c39805992e3a4b8ddccb44ac8a1de7b1e3c80deaeec` | [heroic-gogdl v1.3.0](https://github.com/Heroic-Games-Launcher/heroic-gogdl/tree/v1.3.0) |
 | [Nile](https://github.com/imLinguin/nile) | 1.2.0 (patched) | GPL-3.0 | `079b3c5f18491fca750b3abf2600da14ff58961471b7cc874aaf26dea74d1206` | [nile v1.2.0](https://github.com/imLinguin/nile/tree/v1.2.0) + LaunchLess safety patch (`packaging/nile/harden_nile.py`, patched archive in `engines/sources/nile-1.2.0-launchless-source.zip`) |
 
+The Linux packages workflow builds the same engine versions for Linux x64 and includes the resulting `SHA256SUMS`, GPL texts, and corresponding sources under `engines/linux-x64`. The sources include [xdelta3](https://github.com/jmacd/xdelta/tree/0525275fe4b553a10f38e455d30c60dc6ed9b45d), the Apache-2.0 submodule used by gogdl to apply delta patches.
+
 ## Native, .NET, and web libraries
 
 - **Avalonia UI and Avalonia.Wayland** (`12.2.1`) — MIT License, Copyright 2013–2026 The AvaloniaUI Project. https://github.com/AvaloniaUI/Avalonia
@@ -26,7 +28,9 @@ LaunchLess distributes these Windows x64 command-line engines as separate execut
 ## Optional external tools (not bundled)
 
 - **umu-launcher** — GPL-3.0, used on Linux to launch local Windows games through Proton. https://github.com/Open-Wine-Components/umu-launcher
-- **Ludusavi** — MIT License, Copyright (c) 2020 Matthew T. Kennerly. https://github.com/mtkennerly/ludusavi — optionally invoked when installed separately by the user for save-game discovery and local backups.
+- **libmpv** — GPL-2.0-or-later or LGPL-2.1-or-later depending on the library build. Used on Linux for embedded video. https://mpv.io/
+- **Gamescope**, **GameMode**, and **MangoHud** — optional Linux session, launch, and monitoring tools. https://github.com/ValveSoftware/gamescope · https://github.com/FeralInteractive/gamemode · https://github.com/flightlessmango/MangoHud
+- **Ludusavi** — MIT License, Copyright (c) 2020 Matthew T. Kennerly. https://github.com/mtkennerly/ludusavi — downloaded on demand from a verified release for save-game discovery and local backups.
 - **Inno Setup 6** — used only at build time (`build-installer.ps1`) to package the Windows installer. https://jrsoftware.org/isinfo.php
 
 ## Color themes and Console wallpapers

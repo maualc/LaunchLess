@@ -1,0 +1,65 @@
+name: Linux packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Install packaging and display tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y appstream curl dbus-x11 desktop-file-utils file flatpak flatpak-builder librsvg2-bin xvfb xauth
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --noninteractive --user -y flathub org.freedesktop.Sdk//25.08 org.freedesktop.Platform//25.08
+      - name: Build and verify Linux package checksums
+        run: |
+          appstreamcli validate --no-net packaging/linux/io.github.maualc.LaunchLess.metainfo.xml
+          desktop-file-validate packaging/linux/io.github.maualc.LaunchLess.desktop packaging/linux/io.github.maualc.LaunchLess.Gamescope.desktop
+          bash packaging/linux/build-engines-linux.sh
+          bash packaging/linux/publish-portable.sh
+          bash packaging/linux/publish-appimage.sh
+          bash packaging/linux/publish-flatpak.sh
+          cd artifacts/installer
+          for manifest in *.sha256; do sha256sum --check "$manifest"; done
+      - name: Test Console startup from the packages
+        run: |
+          version=$(dotnet msbuild src/LaunchLess.App.Avalonia/LaunchLess.App.Avalonia.csproj -getProperty:Version -nologo)
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/launchless-runtime"
+          export XDG_DATA_HOME="$RUNNER_TEMP/launchless-appimage-data"
+          install -d -m700 "$XDG_RUNTIME_DIR"
+          cd artifacts/installer
+          package_root=$(mktemp -d)
+          tar xf "LaunchLess-$version-linux-x64.tar.gz" -C "$package_root"
+          result=0
+          xvfb-run -a timeout 10s "$package_root/LaunchLess/LaunchLess.App.Avalonia" --console || result=$?
+          test "$result" -eq 124
+          test -f "$package_root/LaunchLess/Data/profiles.db"
+          result=0
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a timeout 10s "./LaunchLess-$version-x86_64.AppImage" --console || result=$?
+          test "$result" -eq 124
+          test -f "$XDG_DATA_HOME/launchless/profiles.db"
+          unset XDG_DATA_HOME
+          flatpak install --user --noninteractive -y "LaunchLess-$version-x86_64.flatpak"
+          result=0
+          xvfb-run -a timeout 10s dbus-run-session -- flatpak run --user io.github.maualc.LaunchLess --console || result=$?
+          test "$result" -eq 124
+          test -f "$HOME/.var/app/io.github.maualc.LaunchLess/data/launchless/profiles.db"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launchless-linux-x64
+          path: |
+            artifacts/installer/*.tar.gz
+            artifacts/installer/*.AppImage
+            artifacts/installer/*.flatpak
+            artifacts/installer/*.sha256

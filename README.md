@@ -178,13 +178,18 @@ Additional check suites are available via flags on `tests/LaunchLess.Checks` (su
 
 ### Linux development build
 
-The Avalonia build can browse the local library, find installed Steam titles, add and start native games, and invoke `umu-run` for local Windows executables. The fullscreen library supports basic SDL3 gamepad navigation when `libSDL3.so.0` is installed. Proton launches require `umu-run` on `PATH`.
+The Avalonia build browses the local library, discovers installed Steam games, imports ROM folders, and syncs owned Epic titles through browser sign-in. It launches native games and supported emulators. Proton launches require `umu-run` on `PATH`. Use a game's Compatibility settings to choose its Wine prefix, install GE-Proton, or enable Gamescope, GameMode, and MangoHud.
+
+Console supports SDL3 gamepad navigation and a virtual keyboard when `libSDL3.so.0` is installed. F6 opens the Quick Menu. While a local game is running, Guide + Start opens its overlay on supported controllers. Video playback uses `libmpv.so.2` for Steam trailers and linked local videos.
+
+Select **Back up saves** on an installed library game to scan and review its files with Ludusavi. The Linux x64 build installs the verified tool on demand and uses the game's configured Wine prefix for Proton games. Backups are stored with the active local profile.
 
 ```bash
 dotnet run --project src/LaunchLess.App.Avalonia
 dotnet run --project src/LaunchLess.App.Avalonia -- --console
 dotnet run --project tests/LaunchLess.Core.Checks --configuration Release
 dotnet run --project tests/LaunchLess.Linux.Checks --configuration Release
+dotnet run --project tests/LaunchLess.Avalonia.Checks --configuration Release
 ```
 
 The default windowing backend uses X11 or XWayland when available. Pass `--wayland` to select native Wayland or `--prefer-x11` to require X11. A second launch activates the running instance. Pass `--game "Game title"` to filter its library.
@@ -194,6 +199,10 @@ Run `bash packaging/linux/publish-portable.sh` on Linux to build the x64 portabl
 Run `bash packaging/linux/publish-appimage.sh` on Ubuntu 24.04 with `curl`, `file`, `desktop-file-utils`, and `librsvg2-bin` installed to generate an AppImage and its SHA-256 manifest. Add `portable.marker` beside the AppImage to keep data beside it.
 
 Run `bash packaging/linux/publish-flatpak.sh` with `flatpak-builder`, `librsvg2-bin`, and the `org.freedesktop.Sdk//25.08` runtime installed to generate a Flatpak bundle and its SHA-256 manifest. The bundle uses the `org.freedesktop.Platform//25.08` runtime from Flathub and delegates Steam launches to the host client.
+
+Run `bash packaging/linux/build-engines-linux.sh` with Docker before publishing to include the verified Linux builds of Legendary, gogdl, and Nile. The Linux packages workflow performs this step and verifies every package checksum.
+
+The portable archive includes `launchless-gamescope-session`. Run it to start Console in a Gamescope session. The source tree includes a session entry for Linux installations that provide `launchless-gamescope-session` on `PATH`.
 
 ### Documentation
 

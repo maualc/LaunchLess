@@ -24,6 +24,12 @@ publish_linux() {
     dotnet publish "$project" --configuration Release --runtime linux-x64 --self-contained true \
         --output "$payload" -p:DebugType=None -p:DebugSymbols=false
     cp -- "$repo_root/LICENSE" "$repo_root/THIRD-PARTY-NOTICES.md" "$payload/"
+    local engines="$repo_root/artifacts/linux-engines/linux-x64"
+    if [[ -d "$engines" ]]; then
+        (cd -- "$engines" && sha256sum --check --strict SHA256SUMS)
+        mkdir -p -- "$payload/engines/linux-x64"
+        cp -a -- "$engines/." "$payload/engines/linux-x64/"
+    fi
 }
 
 install_package_metadata() {

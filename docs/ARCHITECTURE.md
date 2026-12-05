@@ -13,7 +13,8 @@ This document describes the application's architecture and primary service bound
 | Domain and persisted models | `src/LaunchLess.Core/Models/` | Games, copies, accounts, jobs, sessions, offers, and explicit provider states. |
 | SQLite persistence | `src/LaunchLess.Core/Infrastructure/` | Library and profile reads/writes, transaction boundaries, and forward schema migrations. |
 | Steam installation discovery | `src/LaunchLess.Platform.Windows`, `src/LaunchLess.Platform.Linux`, `src/LaunchLess.Core/Services/SteamInstallationScanner.cs` | Platform adapters locate clients. The core reads Steam library folders and installation manifests. |
-| Avalonia development build | `src/LaunchLess.App.Avalonia/` | Linux library, local game selection, and basic fullscreen navigation. |
+| Avalonia development build | `src/LaunchLess.App.Avalonia/` | Linux library, ROM import, Epic connection, video playback, and controller navigation. |
+| Linux launch and system integration | `src/LaunchLess.Platform.Linux/` | XDG storage, instance activation, native and Proton launches, game-session tracking, and D-Bus controls. |
 | Application services | `Services/` | Store clients, authentication, synchronization, launch/install policy, image storage, activity, and backups. |
 | Installer | `build-installer.ps1`, `packaging/LaunchLess.iss` | Windows x64 publish, isolated staging, installer, and payload hash manifest. |
 
@@ -79,4 +80,6 @@ dotnet build LaunchLess.slnx --configuration Debug
 
 The installer script reads the shared `LaunchLessVersion`, derives Inno Setup's four-part numeric version, publishes into a unique directory under `artifacts\staging`, and passes that exact directory to Inno Setup. The release installer and a JSON manifest of published file sizes and SHA-256 hashes are written under `artifacts\installer`. Staging cleanup validates the resolved path before deletion.
 
-GitHub Actions runs the Windows regression suite and shared core checks on Windows. The Ubuntu job runs the core and Linux platform checks and builds the Avalonia project. The automated checks use local fixtures and disposable libraries.
+GitHub Actions runs the Windows regression suite and shared core checks on Windows. The Ubuntu job runs the core, Linux platform, and Avalonia headless checks. The automated checks use local fixtures and disposable libraries.
+
+The Linux packages workflow builds the portable archive, AppImage, and Flatpak from the same commit and checks Console startup against a virtual X11 display. Package builders place their outputs and SHA-256 manifests in `artifacts/installer`.
