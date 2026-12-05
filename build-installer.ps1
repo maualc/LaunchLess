@@ -80,8 +80,8 @@ function Assert-PublishPayload([string]$PublishPath) {
     if ($forbidden) { throw "El payload contiene un archivo excluido: $($forbidden.FullName)" }
 }
 
-[xml]$project = Get-Content -LiteralPath $projectPath -Raw
-$version = [string]$project.Project.PropertyGroup.Version
+[xml]$buildProperties = Get-Content -LiteralPath (Join-Path $repositoryRoot 'Directory.Build.props') -Raw
+$version = [string]$buildProperties.Project.PropertyGroup.LaunchLessVersion
 if ($version -notmatch '^(?<numeric>\d+\.\d+\.\d+)(?<revision>\.\d+)?(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$') {
     throw "La versión '$version' debe usar major.minor.patch o major.minor.patch.revision, con sufijo opcional."
 }

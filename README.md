@@ -155,7 +155,7 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 
 ## Building from source
 
-**Prerequisites:** Windows 10/11 (x64), [.NET 10 SDK](https://dotnet.microsoft.com/), and optionally [Inno Setup 6](https://jrsoftware.org/isinfo.php) for packaging the installer.
+**Prerequisites:** Windows 10/11 (x64), the [.NET SDK](https://dotnet.microsoft.com/) version specified in [global.json](global.json) or a newer patch in the same feature band, and optionally [Inno Setup 6](https://jrsoftware.org/isinfo.php) for packaging the installer.
 
 ```powershell
 # Build the solution
