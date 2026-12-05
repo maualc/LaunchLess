@@ -1,0 +1,20 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LaunchLess.App.Avalonia.SaveBackupWindow"
+        Title="Back up game saves" Width="650" Height="460" MinWidth="420" MinHeight="340"
+        WindowStartupLocation="CenterOwner" Background="#14161A" Foreground="#F2F4F7">
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
+    <TextBlock Text="Back up game saves" FontSize="24" FontWeight="SemiBold" />
+    <TextBox x:Name="GameTitleBox" Grid.Row="1" MaxLength="256" PlaceholderText="Game title in Ludusavi"
+             AutomationProperties.Name="Game title in Ludusavi" />
+    <TextBox x:Name="ReviewText" Grid.Row="2" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+             PlaceholderText="Review the files Ludusavi finds before creating a local backup."
+             AutomationProperties.Name="Save backup review" />
+    <TextBlock x:Name="BackupStatus" Grid.Row="3" TextWrapping="Wrap" Foreground="#B4BED0" />
+    <WrapPanel Grid.Row="4" ItemSpacing="8" LineSpacing="8">
+      <Button x:Name="ScanButton" Content="Scan saves" Click="ScanClicked" />
+      <Button x:Name="BackupButton" Content="Back up reviewed saves" Classes="accent" IsEnabled="False" Click="BackupClicked" />
+      <Button x:Name="CloseButton" Content="Close" IsCancel="True" Click="CloseClicked" />
+    </WrapPanel>
+  </Grid>
+</Window>

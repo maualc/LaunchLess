@@ -14,6 +14,7 @@ using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Emulation;
 using LaunchLess.Desktop.Services.Epic;
 using LaunchLess.Desktop.Services.Media;
+using LaunchLess.Desktop.Services.SaveGames;
 using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.App.Avalonia;
@@ -38,6 +39,7 @@ public sealed partial class LibraryWindow : Window
     private CompatibilityWindow? _compatibilityDialog;
     private QuickMenuWindow? _quickMenu;
     private VideoWindow? _videoDialog;
+    private SaveBackupWindow? _saveBackupDialog;
     private LibraryEntry[] _entries = [];
     private bool _busy;
     private bool _closed;
@@ -229,7 +231,8 @@ public sealed partial class LibraryWindow : Window
 
     private void PollGamepad(object? sender, EventArgs e)
     {
-        var foreground = IsActive || _compatibilityDialog?.IsActive == true || _quickMenu?.IsActive == true || _videoDialog?.IsActive == true;
+        var foreground = IsActive || _compatibilityDialog?.IsActive == true || _quickMenu?.IsActive == true
+            || _videoDialog?.IsActive == true || _saveBackupDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -239,6 +242,11 @@ public sealed partial class LibraryWindow : Window
 
     internal void HandleGamepad(GamepadNavigationAction action)
     {
+        if (_saveBackupDialog is { } backup)
+        {
+            backup.HandleGamepad(action);
+            return;
+        }
         if (_videoDialog is { } video)
         {
             if (action == GamepadNavigationAction.Back) video.Close();
@@ -266,38 +274,32 @@ public sealed partial class LibraryWindow : Window
         }
         else if (Classes.Contains("console"))
         {
-            var compatibility = Control<Button>("CompatibilityButton");
-            var videoButton = Control<Button>("VideoButton");
-            var detailsFocused = _play.IsFocused || compatibility.IsFocused || videoButton.IsFocused;
+            var detailActions = new[] { _play, Control<Button>("CompatibilityButton"), Control<Button>("VideoButton"),
+                Control<Button>("SaveBackupButton") }.Where(button => button.IsEnabled).ToArray();
+            var focused = Array.FindIndex(detailActions, button => button.IsFocused);
             switch (action)
             {
                 case GamepadNavigationAction.Back:
-                    if (detailsFocused) _gamesView.Focus();
+                    if (focused >= 0) _gamesView.Focus();
                     else SetConsoleMode(false);
                     break;
                 case GamepadNavigationAction.Play:
-                    if (compatibility.IsFocused) ShowCompatibility();
-                    else if (videoButton.IsFocused) ShowVideo();
+                    if (focused >= 0) detailActions[focused].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     else PlayGame();
                     break;
                 case GamepadNavigationAction.Up:
-                    if (videoButton.IsFocused && compatibility.IsEnabled) compatibility.Focus();
-                    else if (detailsFocused && _play.IsEnabled) _play.Focus();
-                    else if (!detailsFocused) MoveSelection(-1);
+                    if (focused >= 0) detailActions[Math.Max(0, focused - 1)].Focus();
+                    else MoveSelection(-1);
                     break;
                 case GamepadNavigationAction.Down:
-                    if (compatibility.IsFocused && videoButton.IsEnabled) videoButton.Focus();
-                    else if (_play.IsFocused && compatibility.IsEnabled) compatibility.Focus();
-                    else if (_play.IsFocused && videoButton.IsEnabled) videoButton.Focus();
-                    else if (!detailsFocused) MoveSelection(1);
+                    if (focused >= 0) detailActions[Math.Min(detailActions.Length - 1, focused + 1)].Focus();
+                    else MoveSelection(1);
                     break;
                 case GamepadNavigationAction.Left:
                     _gamesView.Focus();
                     break;
                 case GamepadNavigationAction.Right:
-                    if (_play.IsEnabled) _play.Focus();
-                    else if (compatibility.IsEnabled) compatibility.Focus();
-                    else if (videoButton.IsEnabled) videoButton.Focus();
+                    detailActions.FirstOrDefault()?.Focus();
                     break;
                 case GamepadNavigationAction.Search:
                     OpenConsoleSearch();
@@ -336,6 +338,7 @@ public sealed partial class LibraryWindow : Window
         Control<Button>("CompatibilityButton").IsEnabled = !_busy && entry is { SteamAppId: null, LocalCopy.StableId.Length: > 0 };
         Control<Button>("VideoButton").IsEnabled = !_busy && entry is not null
             && (entry.SteamAppId is not null || entry.SteamMediaId is not null || entry.GameId.HasValue);
+        Control<Button>("SaveBackupButton").IsEnabled = !_busy && _gameSession is null && entry is { CanPlay: true, GameId: > 0 };
     }
 
     private async void PlayGame()
@@ -397,6 +400,35 @@ public sealed partial class LibraryWindow : Window
         var defaultProton = await store.GetPreferenceAsync(LinuxGameCompatibility.DefaultProtonPreference, cancellationToken);
         var hud = PerformanceHudSettings.FromPreferences(await store.GetAllPreferencesAsync(cancellationToken));
         return _compatibility!.PrepareLaunch(copy, configuration ?? new(), defaultProton, hud: hud);
+    }
+
+    private async void SaveBackupClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_session is not { } session || _gameSession is not null
+            || _gamesView.SelectedItem is not LibraryEntry { CanPlay: true, GameId: { } id } entry) return;
+
+        await RunLibraryOperationAsync(async () =>
+        {
+            string? prefix = null;
+            if (entry is { SteamDistribution: null, LocalCopy: { StableId: { Length: > 0 } stableId } copy })
+            {
+                var configuration = await session.Store.GetLinuxRuntimeAsync(stableId, _closing.Token) ?? new LinuxGameRuntime();
+                var kind = configuration.Kind == LinuxRuntimeKind.Auto ? LinuxGameCompatibility.DetectRuntime(copy.LaunchTarget) : configuration.Kind;
+                if (kind == LinuxRuntimeKind.Proton) prefix = _compatibility!.ResolvePrefix(copy, configuration.WinePrefixPath);
+            }
+            if (_closed) return;
+
+            using var tool = new LudusaviToolService(session.ProfileDataRoot, _ => _gameSession is not null, winePrefix: prefix);
+            var dialog = new SaveBackupWindow(tool, id, entry.Title);
+            _saveBackupDialog = dialog;
+            _gamepadBaseline = true;
+            try { await dialog.ShowDialog(this); }
+            finally
+            {
+                _saveBackupDialog = null;
+                if (!_closed) _gamesView.Focus();
+            }
+        });
     }
 
     private async void ShowCompatibility()

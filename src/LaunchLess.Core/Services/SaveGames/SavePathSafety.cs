@@ -2,13 +2,16 @@ namespace LaunchLess.Desktop.Services.SaveGames;
 
 public static class SavePathSafety
 {
+    private static StringComparison PathComparison => OperatingSystem.IsWindows()
+        ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
     public static string NormalizeExistingDirectory(string path, string applicationDataRoot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (!Path.IsPathFullyQualified(path)) throw new ArgumentException("A save folder must be an absolute path.", nameof(path));
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         var root = Path.TrimEndingDirectorySeparator(Path.GetPathRoot(full) ?? string.Empty);
-        if (full.StartsWith(@"\\", StringComparison.Ordinal) || string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
+        if ((OperatingSystem.IsWindows() && full.StartsWith(@"\\", StringComparison.Ordinal)) || string.Equals(full, root, PathComparison))
             throw new ArgumentException("Select a local folder below the drive root.", nameof(path));
         var data = Path.TrimEndingDirectorySeparator(Path.GetFullPath(applicationDataRoot));
         if (IsWithin(full, data) || IsWithin(data, full))
@@ -41,7 +44,7 @@ public static class SavePathSafety
                 || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || segment.Contains(':')))
             throw new InvalidDataException("A save path contains an invalid component.");
         var candidate = Path.GetFullPath(Path.Combine(root, Path.Combine(segments)));
-        if (!IsWithin(candidate, root) || string.Equals(Path.TrimEndingDirectorySeparator(candidate), Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), StringComparison.OrdinalIgnoreCase))
+        if (!IsWithin(candidate, root) || string.Equals(Path.TrimEndingDirectorySeparator(candidate), Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), PathComparison))
             throw new InvalidDataException("A save path escapes its selected folder.");
         return candidate;
     }
@@ -53,7 +56,7 @@ public static class SavePathSafety
         EnsureNoReparsePoints(root);
         if (!IsWithin(fullDestination, root))
             throw new InvalidDataException("A directory destination escapes its approved root.");
-        if (string.Equals(root, fullDestination, StringComparison.OrdinalIgnoreCase)) return;
+        if (string.Equals(root, fullDestination, PathComparison)) return;
 
         var relative = Path.GetRelativePath(root, fullDestination);
         var current = root;
@@ -71,8 +74,8 @@ public static class SavePathSafety
     {
         var normalizedCandidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate));
         var normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
-        return string.Equals(normalizedCandidate, normalizedRoot, StringComparison.OrdinalIgnoreCase)
-            || normalizedCandidate.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-            || normalizedCandidate.StartsWith(normalizedRoot + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        if (string.Equals(normalizedCandidate, normalizedRoot, PathComparison)) return true;
+        var prefix = Path.EndsInDirectorySeparator(normalizedRoot) ? normalizedRoot : normalizedRoot + Path.DirectorySeparatorChar;
+        return normalizedCandidate.StartsWith(prefix, PathComparison);
     }
 }

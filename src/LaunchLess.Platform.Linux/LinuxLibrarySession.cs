@@ -25,6 +25,7 @@ public sealed class LinuxLibrarySession : IDisposable
     public LibraryStore Store { get; private set; }
     public LinuxSteamInstallation Steam { get; }
     public string DataRoot => AppDataPaths.ApplicationRoot;
+    public string ProfileDataRoot => AppDataPaths.ProfileDataRoot;
 
     public async Task SwitchProfileAsync(string profileId, CancellationToken ct = default)
     {

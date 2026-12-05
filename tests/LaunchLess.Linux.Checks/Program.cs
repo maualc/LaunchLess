@@ -13,6 +13,7 @@ using LaunchLess.Desktop.Models.Epic;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Emulation;
 using LaunchLess.Desktop.Services.Epic;
+using LaunchLess.Desktop.Services.SaveGames;
 using LaunchLess.Platform.Linux;
 using Microsoft.Data.Sqlite;
 
@@ -31,6 +32,12 @@ if (args is [LinuxSuspensionGuard.Command])
 if (args is ["--secret-service"])
 {
     await CheckDesktopKeyringAsync();
+    return 0;
+}
+
+if (args is ["--ludusavi", var ludusaviArchive])
+{
+    await CheckLudusaviAsync(ludusaviArchive);
     return 0;
 }
 
@@ -72,6 +79,41 @@ static async Task RunAsync()
         SqliteConnection.ClearAllPools();
         root.Delete(recursive: true);
     }
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckLudusaviAsync(string archive)
+{
+    var root = Directory.CreateTempSubdirectory("launchless-ludusavi-checks-");
+    try
+    {
+        const string title = "LaunchLess save fixture";
+        const string payload = "Fixture save contents";
+        var prefix = Path.Combine(root.FullName, "wine prefix");
+        var saves = Directory.CreateDirectory(Path.Combine(prefix, "drive_c", "users", "fixture", "AppData", "Roaming", "LaunchLessFixture"));
+        await File.WriteAllTextAsync(Path.Combine(saves.FullName, "fixture.sav"), payload);
+
+        using var http = new HttpClient(new LudusaviFixtureHttpHandler(await File.ReadAllBytesAsync(archive)));
+        using var tool = new LudusaviToolService(root.FullName, httpClient: http, winePrefix: prefix);
+        var executable = await tool.InstallPinnedVersionAsync();
+        Check(File.GetUnixFileMode(executable).HasFlag(UnixFileMode.UserExecute), "The verified Linux binary is executable.");
+        var configuration = Directory.CreateDirectory(Path.Combine(root.FullName, "Tools", "Ludusavi", "Config"));
+        await File.WriteAllTextAsync(Path.Combine(configuration.FullName, "manifest.yaml"), """
+            LaunchLess save fixture:
+              files:
+                <winAppData>/LaunchLessFixture/fixture.sav:
+                  when:
+                    - os: windows
+            """);
+        var preview = await tool.PreviewBackupAsync(1, title);
+        Check(preview.PreviewExitCode == 0 && preview.StandardOutput.Contains("fixture.sav", StringComparison.Ordinal),
+            "The preview finds the selected Proton prefix's save file.");
+        await tool.BackupReviewedAsync(preview);
+        var backup = Directory.EnumerateFiles(tool.BackupPath, "fixture.sav", SearchOption.AllDirectories).Single();
+        Check(await File.ReadAllTextAsync(backup) == payload, "The reviewed save is copied into the profile's backup folder.");
+        Console.WriteLine("PASS: Ludusavi Linux installation, Wine-prefix preview and reviewed backup.");
+    }
+    finally { root.Delete(recursive: true); }
 }
 
 [SupportedOSPlatform("linux")]
@@ -464,5 +506,16 @@ internal sealed class ProtonFixtureHttpHandler(byte[] archive, string checksum) 
         };
         return Task.FromResult(payload is null ? new HttpResponseMessage(HttpStatusCode.NotFound)
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = payload });
+    }
+}
+
+internal sealed class LudusaviFixtureHttpHandler(byte[] archive) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(request.RequestUri?.AbsolutePath.EndsWith("/ludusavi-v0.31.0-linux.tar.gz", StringComparison.Ordinal) == true
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(archive) }
+            : new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 }

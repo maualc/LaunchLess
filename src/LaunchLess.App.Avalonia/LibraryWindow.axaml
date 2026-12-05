@@ -66,13 +66,14 @@
           <TextBlock x:Name="GameSource" FontSize="16" Foreground="#B4BED0" />
           <TextBlock x:Name="GameTitle" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" />
           <TextBlock x:Name="GameDetails" Foreground="#B4BED0" TextWrapping="Wrap" />
-          <StackPanel Orientation="Horizontal" Spacing="8">
+          <WrapPanel ItemSpacing="8" LineSpacing="8">
             <Button x:Name="PlayButton" Content="Play" Classes="accent" IsEnabled="False"
                     MinWidth="120" Click="PlayClicked" />
             <Button x:Name="CompatibilityButton" Content="Compatibility" IsEnabled="False"
                     Click="CompatibilityClicked" />
             <Button x:Name="VideoButton" Content="Video" IsEnabled="False" Click="VideoClicked" />
-          </StackPanel>
+            <Button x:Name="SaveBackupButton" Content="Back up saves" IsEnabled="False" Click="SaveBackupClicked" />
+          </WrapPanel>
         </StackPanel>
       </Border>
     </Grid>

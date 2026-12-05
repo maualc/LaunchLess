@@ -1,6 +1,6 @@
-using LaunchLess.Desktop.Services.SaveGames;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
@@ -88,6 +88,9 @@ public sealed class LudusaviToolService : IDisposable
     public const long MaximumReleaseBytes = 20L * 1024 * 1024;
     public const string ReleaseArchiveSha256 = "f47a8ad8c708f01d2eb124704973beffab205e292f5287a10fc4a101f8d68706";
     public static readonly Uri ReleaseArchiveUri = new("https://github.com/mtkennerly/ludusavi/releases/download/v0.31.0/ludusavi-v0.31.0-win64.zip");
+    private const string LinuxReleaseArchiveSha256 = "7322ff45d41eae7ae064a80d8c9ecccc5b8fb6fc090a603a66369cd4b054068d";
+    private static readonly Uri LinuxReleaseArchiveUri = new("https://github.com/mtkennerly/ludusavi/releases/download/v0.31.0/ludusavi-v0.31.0-linux.tar.gz");
+    private const long MaximumExecutableBytes = 100L * 1024 * 1024;
 
     private readonly string _dataRoot;
     private readonly string _toolRoot;
@@ -97,10 +100,11 @@ public sealed class LudusaviToolService : IDisposable
     private readonly bool _ownsHttp;
     private readonly ILudusaviProcessRunner _runner;
     private readonly Func<long, bool> _isGameActive;
+    private readonly string? _winePrefix;
     private readonly ConcurrentDictionary<string, LudusaviBackupReview> _reviews = new(StringComparer.Ordinal);
 
     public LudusaviToolService(string dataRoot, Func<long, bool>? isGameActive = null,
-        HttpClient? httpClient = null, ILudusaviProcessRunner? processRunner = null)
+        HttpClient? httpClient = null, ILudusaviProcessRunner? processRunner = null, string? winePrefix = null)
     {
         _dataRoot = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(dataRoot, "library.db")))!;
         _toolRoot = Path.Combine(_dataRoot, "Tools", "Ludusavi");
@@ -113,11 +117,14 @@ public sealed class LudusaviToolService : IDisposable
         };
         _runner = processRunner ?? new SystemLudusaviProcessRunner();
         _isGameActive = isGameActive ?? (_ => false);
+        _winePrefix = NormalizeWinePrefix(winePrefix);
     }
 
-    public string ExecutablePath => Path.Combine(_toolRoot, "v" + PinnedVersion, "ludusavi.exe");
+    private static string ExecutableFileName => OperatingSystem.IsLinux() ? "ludusavi" : "ludusavi.exe";
+    public string ExecutablePath => Path.Combine(_toolRoot, "v" + PinnedVersion, ExecutableFileName);
     public string BackupPath => _backupRoot;
     public bool IsInstalled => File.Exists(ExecutablePath);
+    public bool HasManifest => File.Exists(Path.Combine(_configRoot, "manifest.yaml"));
 
     public async Task<string> InstallPinnedVersionAsync(CancellationToken cancellationToken = default)
     {
@@ -140,21 +147,16 @@ public sealed class LudusaviToolService : IDisposable
         try
         {
             SavePathSafety.EnsureNoReparsePoints(stagingDirectory);
-            using var memory = new MemoryStream(archive, writable: false);
-            using var zip = new ZipArchive(memory, ZipArchiveMode.Read, leaveOpen: false);
-            var executableEntry = zip.Entries.Where(entry => string.Equals(entry.FullName.Replace('\\', '/'), "ludusavi.exe", StringComparison.Ordinal))
-                .ToArray();
-            if (executableEntry.Length != 1 || executableEntry[0].Length is <= 0 or > 100L * 1024 * 1024
-                || IsZipSymlink(executableEntry[0])) throw new InvalidDataException("The verified Ludusavi archive has an unexpected layout.");
-            var stagedExecutable = Path.Combine(stagingDirectory, "ludusavi.exe");
-            await using (var input = executableEntry[0].Open())
+            var stagedExecutable = Path.Combine(stagingDirectory, ExecutableFileName);
             await using (var output = new FileStream(stagedExecutable, FileMode.CreateNew, FileAccess.Write,
                 FileShare.None, 64 * 1024, FileOptions.Asynchronous))
             {
-                await input.CopyToAsync(output, 64 * 1024, cancellationToken);
+                await ExtractExecutableAsync(archive, output, cancellationToken);
                 await output.FlushAsync(cancellationToken);
                 output.Flush(flushToDisk: true);
             }
+            if (OperatingSystem.IsLinux())
+                File.SetUnixFileMode(stagedExecutable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var version = await GetVersionAsync(stagedExecutable, cancellationToken);
             if (!string.Equals(version, PinnedVersion, StringComparison.Ordinal))
                 throw new InvalidDataException("The downloaded executable does not report the pinned Ludusavi version.");
@@ -189,7 +191,7 @@ public sealed class LudusaviToolService : IDisposable
         if (gameId <= 0) throw new ArgumentOutOfRangeException(nameof(gameId));
         if (_isGameActive(gameId)) throw new InvalidOperationException("Close the game before scanning its saves.");
         var title = ValidateGameTitle(gameTitle);
-        var arguments = BuildBackupArguments(title, preview: true, force: false);
+        var arguments = BuildBackupArguments(title, preview: true, force: false, _winePrefix);
         var result = await RunAsync(arguments, cancellationToken);
         var review = new LudusaviBackupReview(Guid.NewGuid().ToString("N"), gameId, title,
             result.StandardOutput, result.StandardError, result.ExitCode, DateTimeOffset.UtcNow);
@@ -212,12 +214,12 @@ public sealed class LudusaviToolService : IDisposable
             || DateTimeOffset.UtcNow - current.CreatedAtUtc > TimeSpan.FromMinutes(5))
             throw new InvalidOperationException("Review Ludusavi's proposed files again before backing them up.");
         if (_isGameActive(current.GameId)) throw new InvalidOperationException("Close the game before backing up its saves.");
-        var result = await RunAsync(BuildBackupArguments(current.GameTitle, preview: false, force: true), cancellationToken);
+        var result = await RunAsync(BuildBackupArguments(current.GameTitle, preview: false, force: true, _winePrefix), cancellationToken);
         if (result.ExitCode != 0) throw new InvalidOperationException(DescribeFailure(result));
         return result;
     }
 
-    public static IReadOnlyList<string> BuildBackupArguments(string gameTitle, bool preview, bool force)
+    public static IReadOnlyList<string> BuildBackupArguments(string gameTitle, bool preview, bool force, string? winePrefix = null)
     {
         var args = new List<string>
         {
@@ -226,9 +228,39 @@ public sealed class LudusaviToolService : IDisposable
         };
         if (preview) args.Add("--preview");
         if (force) args.Add("--force");
+        if (NormalizeWinePrefix(winePrefix) is { } prefix) args.AddRange(["--wine-prefix", prefix]);
         args.Add("--");
         args.Add(ValidateGameTitle(gameTitle));
         return args;
+    }
+
+    private static async Task ExtractExecutableAsync(byte[] archive, Stream output, CancellationToken ct)
+    {
+        using var memory = new MemoryStream(archive, writable: false);
+        if (OperatingSystem.IsLinux())
+        {
+            using var gzip = new GZipStream(memory, CompressionMode.Decompress);
+            using var tar = new TarReader(gzip);
+            var copied = false;
+            while (await tar.GetNextEntryAsync(cancellationToken: ct) is { } entry)
+            {
+                if (!string.Equals(entry.Name, ExecutableFileName, StringComparison.Ordinal)) continue;
+                if (copied || entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile)
+                    || entry.Length is <= 0 or > MaximumExecutableBytes || entry.DataStream is not { } executable)
+                    throw new InvalidDataException("The verified Ludusavi archive has an unexpected executable.");
+                await executable.CopyToAsync(output, 64 * 1024, ct);
+                copied = true;
+            }
+            if (!copied) throw new InvalidDataException("The verified Ludusavi archive has no executable.");
+            return;
+        }
+
+        using var zip = new ZipArchive(memory, ZipArchiveMode.Read, leaveOpen: false);
+        var entries = zip.Entries.Where(entry => string.Equals(entry.FullName.Replace('\\', '/'), ExecutableFileName, StringComparison.Ordinal)).ToArray();
+        if (entries.Length != 1 || entries[0].Length is <= 0 or > MaximumExecutableBytes || IsZipSymlink(entries[0]))
+            throw new InvalidDataException("The verified Ludusavi archive has an unexpected layout.");
+        await using var input = entries[0].Open();
+        await input.CopyToAsync(output, 64 * 1024, ct);
     }
 
     private async Task<LudusaviCommandResult> RunAsync(IReadOnlyList<string> arguments, CancellationToken ct)
@@ -248,7 +280,8 @@ public sealed class LudusaviToolService : IDisposable
 
     private async Task<byte[]> DownloadReleaseAsync(CancellationToken ct)
     {
-        var current = ReleaseArchiveUri;
+        var current = OperatingSystem.IsLinux() ? LinuxReleaseArchiveUri : ReleaseArchiveUri;
+        var expectedHash = OperatingSystem.IsLinux() ? LinuxReleaseArchiveSha256 : ReleaseArchiveSha256;
         for (var attempt = 0; attempt <= 5; attempt++)
         {
             if (!IsTrustedReleaseUri(current)) throw new InvalidDataException("The Ludusavi release redirected to an untrusted host.");
@@ -275,7 +308,7 @@ public sealed class LudusaviToolService : IDisposable
             }
             var bytes = output.ToArray();
             var actual = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-            if (!string.Equals(actual, ReleaseArchiveSha256, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(actual, expectedHash, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("The Ludusavi release archive failed its SHA-256 check.");
             return bytes;
         }
@@ -311,6 +344,13 @@ public sealed class LudusaviToolService : IDisposable
         return title;
     }
 
+    private static string? NormalizeWinePrefix(string? prefix)
+    {
+        if (string.IsNullOrWhiteSpace(prefix)) return null;
+        if (!Path.IsPathFullyQualified(prefix)) throw new ArgumentException("The Wine prefix must be an absolute path.", nameof(prefix));
+        return Path.GetFullPath(prefix);
+    }
+
     private static string DescribeFailure(LudusaviCommandResult result)
     {
         var detail = string.Join(Environment.NewLine, new[] { result.StandardError, result.StandardOutput }
@@ -336,7 +376,8 @@ public sealed class LudusaviToolService : IDisposable
         {
             var full = Path.GetFullPath(path);
             if (!Directory.Exists(full) || !Path.GetFileName(full).StartsWith(".install-", StringComparison.Ordinal)) return;
-            if (!string.Equals(Path.GetDirectoryName(full), Path.TrimEndingDirectorySeparator(Path.GetFullPath(_toolRoot)), StringComparison.OrdinalIgnoreCase)) return;
+            if (!string.Equals(Path.GetDirectoryName(full), Path.TrimEndingDirectorySeparator(Path.GetFullPath(_toolRoot)),
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) return;
             SavePathSafety.EnsureNoReparsePoints(full);
             foreach (var file in Directory.EnumerateFiles(full, "*", SearchOption.TopDirectoryOnly))
             {
