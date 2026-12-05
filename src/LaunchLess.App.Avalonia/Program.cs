@@ -1,4 +1,5 @@
 using Avalonia;
+using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.App.Avalonia;
 
@@ -12,6 +13,9 @@ internal static class Program
             Console.Error.WriteLine("This LaunchLess executable targets Linux.");
             return 2;
         }
+
+        if (args is [LinuxSuspensionGuard.Command])
+            return LinuxSuspensionGuard.Run(Console.OpenStandardInput(), Console.OpenStandardOutput());
 
         var application = AppBuilder.Configure<LaunchLessApplication>().UsePlatformDetect();
         if (args.Contains("--wayland", StringComparer.Ordinal)

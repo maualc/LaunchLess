@@ -24,6 +24,9 @@ if (!OperatingSystem.IsLinux())
 if (args is ["--activation-child", var testHome, var testPackage, var testRuntime, var requestedGame])
     return await RunActivationChildAsync(testHome, testPackage, testRuntime, requestedGame);
 
+if (args is [LinuxSuspensionGuard.Command])
+    return LinuxSuspensionGuard.Run(Console.OpenStandardInput(), Console.OpenStandardOutput());
+
 if (args is ["--secret-service"])
 {
     await CheckDesktopKeyringAsync();
@@ -60,7 +63,7 @@ static async Task RunAsync()
         await CheckProtonInstallAsync(root.FullName);
         await CheckPortableAsync(root.FullName, paths);
         await CheckActivationAsync(root.FullName, package);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, secrets, Proton install, game sessions and instance activation checks.");
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, secrets, Proton install, game sessions, Quick Resume and instance activation checks.");
     }
     finally
     {
@@ -356,6 +359,22 @@ static async Task CheckLaunchAndLibraryAsync(string root, XdgPlatformPaths paths
     var result = await playing.Completion.WaitAsync(timeout.Token);
     Check(result is { State: "Finished", DurationSeconds: >= 1 } && !await library.Store.HasRunningPlaySessionAsync(),
         "A native game session follows a child after the launcher exits and records its play time.");
+
+    var suspendFixture = Path.Combine(root, "pausable game");
+    var pidFile = Path.Combine(root, "pausable-session.pid");
+    await WriteExecutableAsync(suspendFixture, "#!/bin/sh\nprintf '%s' \"$$\" > \"$1\"\nexec sleep 4\n");
+    await using var pausable = await LinuxGameSession.StartAsync(library.Store, copy,
+        launcher.PrepareNativeLaunch(suspendFixture, [pidFile]), timeout.Token);
+    var gamePid = 0;
+    while (!File.Exists(pidFile) || !int.TryParse(await File.ReadAllTextAsync(pidFile, timeout.Token), out gamePid))
+        await Task.Delay(20, timeout.Token);
+    await pausable.SetPausedAsync(true, timeout.Token);
+    while (LinuxProcfs.ReadProcess(gamePid) is { State: not 'T' }) await Task.Delay(20, timeout.Token);
+    Check(pausable.IsPaused && LinuxProcfs.ReadProcess(gamePid) is { State: 'T' }, "The resume guard pauses the launched process.");
+    await pausable.SetPausedAsync(false, timeout.Token);
+    Check(!pausable.IsPaused && LinuxProcfs.ReadProcess(gamePid) is { State: not 'T' },
+        "Closing the guard pipe resumes the game and releases its process handle.");
+    await pausable.Completion.WaitAsync(timeout.Token);
 }
 
 [SupportedOSPlatform("linux")]

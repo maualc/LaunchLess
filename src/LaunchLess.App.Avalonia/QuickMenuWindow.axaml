@@ -4,8 +4,9 @@
         Title="Quick menu" Width="500" MinWidth="430" SizeToContent="Height" WindowStartupLocation="CenterOwner"
         Background="#14161A" Foreground="#F2F4F7">
   <StackPanel Margin="24" Spacing="16">
-    <TextBlock Text="Quick menu" FontSize="24" FontWeight="SemiBold" />
+    <TextBlock x:Name="MenuTitle" Text="Quick menu" FontSize="24" FontWeight="SemiBold" />
     <TextBlock x:Name="BatteryText" />
+    <Button x:Name="PauseGameButton" Content="Pause game" IsVisible="False" Click="PauseGameClicked" />
     <StackPanel Spacing="8">
       <TextBlock x:Name="VolumeText" Text="System volume" />
       <StackPanel Orientation="Horizontal" Spacing="8">

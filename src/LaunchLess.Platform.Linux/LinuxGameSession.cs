@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Runtime.Versioning;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
@@ -15,14 +14,24 @@ public sealed class LinuxGameSession : IAsyncDisposable
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan CheckpointInterval = TimeSpan.FromSeconds(10);
     private readonly CancellationTokenSource _tracking = new();
+    private readonly SemaphoreSlim _suspension = new(1, 1);
+    private readonly object _playClock = new();
+    private readonly Stopwatch _played = Stopwatch.StartNew();
+    private readonly Process _process;
+    private readonly bool _isolated;
+    private Process? _guard;
     private int _disposing;
 
     private LinuxGameSession(Process process, bool isolated, LibraryStore store, long sessionId)
     {
-        Completion = ObserveAsync(process, isolated, store, sessionId, _tracking.Token);
+        _process = process;
+        _isolated = isolated;
+        Completion = ObserveAsync(store, sessionId, _tracking.Token);
     }
 
     public Task<LinuxGameSessionResult> Completion { get; }
+    public bool CanPause => _isolated && !Completion.IsCompleted;
+    public bool IsPaused => Volatile.Read(ref _guard) is not null;
 
     public static async Task<LinuxGameSession> StartAsync(LibraryStore store, GameCopy copy, ProcessStartInfo launch,
         CancellationToken cancellationToken = default)
@@ -57,10 +66,44 @@ public sealed class LinuxGameSession : IAsyncDisposable
         return true;
     }
 
-    private static async Task<LinuxGameSessionResult> ObserveAsync(Process process, bool isolated, LibraryStore store,
-        long sessionId, CancellationToken cancellationToken)
+    public async Task SetPausedAsync(bool paused, CancellationToken ct = default)
     {
-        using (process)
+        await _suspension.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (Volatile.Read(ref _disposing) != 0) return;
+            if (!paused)
+            {
+                await ResumeCoreAsync().ConfigureAwait(false);
+                return;
+            }
+            if (_guard is not null) return;
+            if (!CanPause || _process.HasExited) throw new InvalidOperationException("The game process group cannot be paused.");
+            var group = LinuxProcfs.ReadSession(_process.Id).ToArray();
+            if (_process.HasExited || !group.Any(identity => identity.Id == _process.Id))
+                throw new InvalidOperationException("The original game process is unavailable.");
+            _guard = await LinuxSuspensionGuard.PauseAsync(_process.Id, group, ct).ConfigureAwait(false);
+            lock (_playClock) _played.Stop();
+        }
+        finally { _suspension.Release(); }
+    }
+
+    private async Task ResumeCoreAsync()
+    {
+        if (_guard is not { } guard) return;
+        _guard = null;
+        try { await LinuxSuspensionGuard.ResumeAsync(guard).ConfigureAwait(false); }
+        finally { lock (_playClock) _played.Start(); }
+    }
+
+    private long ReadPlayedSeconds()
+    {
+        lock (_playClock) return (long)_played.Elapsed.TotalSeconds;
+    }
+
+    private async Task<LinuxGameSessionResult> ObserveAsync(LibraryStore store, long sessionId, CancellationToken cancellationToken)
+    {
+        using (_process)
         {
             var elapsed = Stopwatch.StartNew();
             var nextCheckpoint = CheckpointInterval;
@@ -68,16 +111,16 @@ public sealed class LinuxGameSession : IAsyncDisposable
             try
             {
                 using var timer = new PeriodicTimer(PollInterval);
-                while (!process.HasExited || (isolated && HasSessionProcesses(process.Id)))
+                while (!_process.HasExited || (_isolated && LinuxProcfs.ReadSession(_process.Id).Any()))
                 {
                     if (elapsed.Elapsed >= nextCheckpoint)
                     {
-                        await store.CheckpointSessionAsync(sessionId, (long)elapsed.Elapsed.TotalSeconds, cancellationToken).ConfigureAwait(false);
+                        await store.CheckpointSessionAsync(sessionId, ReadPlayedSeconds(), cancellationToken).ConfigureAwait(false);
                         nextCheckpoint = elapsed.Elapsed + CheckpointInterval;
                     }
                     await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false);
                 }
-                state = process.ExitCode != 0 && elapsed.Elapsed < TimeSpan.FromSeconds(2) ? "Failed" : "Finished";
+                state = _process.ExitCode != 0 && elapsed.Elapsed < TimeSpan.FromSeconds(2) ? "Failed" : "Finished";
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException
@@ -86,39 +129,23 @@ public sealed class LinuxGameSession : IAsyncDisposable
                 AppDiagnosticsLog.Warning("LinuxGameSession", "Game session tracking ended", error);
             }
 
-            var seconds = (long)elapsed.Elapsed.TotalSeconds;
+            var seconds = ReadPlayedSeconds();
             await store.FinishSessionAsync(sessionId, seconds, state, CancellationToken.None).ConfigureAwait(false);
             return new(state, seconds);
         }
     }
 
-    private static bool HasSessionProcesses(int session)
-    {
-        var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 };
-        Span<Range> fields = stackalloc Range[5];
-        foreach (var directory in Directory.EnumerateDirectories("/proc", "*", options))
-        {
-            if (!int.TryParse(Path.GetFileName(directory), NumberStyles.None, CultureInfo.InvariantCulture, out _)) continue;
-            try
-            {
-                var stat = File.ReadAllText(Path.Combine(directory, "stat"));
-                var start = stat.LastIndexOf(')') + 1;
-                var values = stat.AsSpan(start).TrimStart();
-                var count = values.Split(fields, ' ', StringSplitOptions.RemoveEmptyEntries);
-                if (count < 5 || values[fields[0]] is "Z" or "X") continue;
-                if (int.TryParse(values[fields[3]], NumberStyles.None, CultureInfo.InvariantCulture, out var memberSession)
-                    && memberSession == session) return true;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-        }
-        return false;
-    }
-
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposing, 1) != 0) return;
-        _tracking.Cancel();
-        try { await Completion.ConfigureAwait(false); }
-        finally { _tracking.Dispose(); }
+        await _suspension.WaitAsync().ConfigureAwait(false);
+        try { await ResumeCoreAsync().ConfigureAwait(false); }
+        finally
+        {
+            _suspension.Release();
+            _tracking.Cancel();
+            try { await Completion.ConfigureAwait(false); }
+            finally { _tracking.Dispose(); }
+        }
     }
 }

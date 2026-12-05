@@ -136,6 +136,12 @@ public sealed partial class LibraryWindow : Window
             }
             return;
         }
+        if (e.Key == Key.F6)
+        {
+            ShowQuickMenu();
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.F11 || (e.Key == Key.Escape && Classes.Contains("console")))
         {
             SetConsoleMode(!Classes.Contains("console"));
@@ -220,10 +226,12 @@ public sealed partial class LibraryWindow : Window
 
     private void PollGamepad(object? sender, EventArgs e)
     {
-        if (!IsActive && _compatibilityDialog?.IsActive != true && _quickMenu?.IsActive != true) return;
+        var foreground = IsActive || _compatibilityDialog?.IsActive == true || _quickMenu?.IsActive == true;
+        if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
-        if (action is { } input) HandleGamepad(input);
+        if (action == GamepadNavigationAction.Overlay && _gameSession is not null && _quickMenu is null) ShowQuickMenu();
+        else if (foreground && action is { } input) HandleGamepad(input);
     }
 
     internal void HandleGamepad(GamepadNavigationAction action)
@@ -419,7 +427,7 @@ public sealed partial class LibraryWindow : Window
     private async void ShowQuickMenu()
     {
         if (_quickMenu is not null || _closed) return;
-        var menu = new QuickMenuWindow(new LinuxQuickControls(_launcher));
+        var menu = new QuickMenuWindow(new LinuxQuickControls(_launcher), _gameSession);
         _quickMenu = menu;
         _gamepadBaseline = true;
         try { await menu.ShowDialog(this); }

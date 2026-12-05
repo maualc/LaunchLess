@@ -3,7 +3,7 @@ using System.Runtime.Versioning;
 
 namespace LaunchLess.Platform.Linux;
 
-public enum GamepadNavigationAction { Up, Down, Left, Right, Play, Back, Search, QuickMenu, ToggleConsole }
+public enum GamepadNavigationAction { Up, Down, Left, Right, Play, Back, Search, QuickMenu, ToggleConsole, Overlay }
 
 [SupportedOSPlatform("linux")]
 public sealed class SdlGamepadNavigation : IDisposable
@@ -19,10 +19,10 @@ public sealed class SdlGamepadNavigation : IDisposable
     [Flags]
     private enum Buttons
     {
-        None = 0, Up = 1, Down = 2, Play = 4, Back = 8, ToggleConsole = 16, Left = 32, Right = 64, Search = 128, QuickMenu = 256,
+        None = 0, Up = 1, Down = 2, Play = 4, Back = 8, ToggleConsole = 16, Left = 32, Right = 64, Search = 128, QuickMenu = 256, Overlay = 512,
         Direction = Up | Down | Left | Right
     }
-    private enum SdlButton { South = 0, East = 1, West = 2, North = 3, Start = 6, DPadUp = 11, DPadDown = 12, DPadLeft = 13, DPadRight = 14 }
+    private enum SdlButton { South = 0, East = 1, West = 2, North = 3, Guide = 5, Start = 6, DPadUp = 11, DPadDown = 12, DPadLeft = 13, DPadRight = 14 }
     private const int LeftStickHorizontal = 0;
     private const int LeftStickVertical = 1;
 
@@ -30,7 +30,11 @@ public sealed class SdlGamepadNavigation : IDisposable
 
     public static SdlGamepadNavigation? TryOpen()
     {
-        try { return SDL_InitSubSystem(GamepadSubsystem) ? new() : null; }
+        try
+        {
+            SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
+            return SDL_InitSubSystem(GamepadSubsystem) ? new() : null;
+        }
         catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
             return null;
@@ -69,12 +73,14 @@ public sealed class SdlGamepadNavigation : IDisposable
         if (SDL_GetGamepadButton(_pad, SdlButton.East)) current |= Buttons.Back;
         if (SDL_GetGamepadButton(_pad, SdlButton.West)) current |= Buttons.Search;
         if (SDL_GetGamepadButton(_pad, SdlButton.North)) current |= Buttons.QuickMenu;
-        if (SDL_GetGamepadButton(_pad, SdlButton.Start)) current |= Buttons.ToggleConsole;
+        if (SDL_GetGamepadButton(_pad, SdlButton.Start))
+            current |= SDL_GetGamepadButton(_pad, SdlButton.Guide) ? Buttons.Overlay : Buttons.ToggleConsole;
         var pressed = current & ~_previous;
         _previous = current;
         if (baselineOnly || (pressed & Buttons.Direction) != 0) _nextRepeat = now + 320;
         if (baselineOnly) return null;
 
+        if ((pressed & Buttons.Overlay) != 0) return GamepadNavigationAction.Overlay;
         if ((pressed & Buttons.ToggleConsole) != 0) return GamepadNavigationAction.ToggleConsole;
         if ((pressed & Buttons.Back) != 0) return GamepadNavigationAction.Back;
         if ((pressed & Buttons.Play) != 0) return GamepadNavigationAction.Play;
@@ -121,6 +127,9 @@ public sealed class SdlGamepadNavigation : IDisposable
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.I1)]
     private static extern bool SDL_InitSubSystem(uint flags);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool SDL_SetHint([MarshalAs(UnmanagedType.LPUTF8Str)] string name, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     private static extern void SDL_QuitSubSystem(uint flags);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
