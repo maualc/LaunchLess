@@ -741,7 +741,7 @@ static async Task CheckPortableAsync(string root, XdgPlatformPaths installed)
 [SupportedOSPlatform("linux")]
 static async Task WriteExecutableAsync(string path, string script)
 {
-    await File.WriteAllTextAsync(path, script);
+    await File.WriteAllTextAsync(path, script.ReplaceLineEndings("\n"));
     File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 }
 
