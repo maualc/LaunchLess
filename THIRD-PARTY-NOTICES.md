@@ -19,7 +19,7 @@ The Flatpak also includes [umu-launcher 1.4.4](https://github.com/Open-Wine-Comp
 ## Native, .NET, and web libraries
 
 - **Avalonia UI and Avalonia.Wayland** (`12.2.1`) — MIT License, Copyright 2013–2026 The AvaloniaUI Project. https://github.com/AvaloniaUI/Avalonia
-- **SDL3** (`src/LaunchLess.Desktop/native/SDL3.dll`, 3.2.30 ABI) — zlib License, Copyright (C) 1997-2025 Sam Lantinga. Full license in [`src/LaunchLess.Desktop/native/SDL3-LICENSE.txt`](src/LaunchLess.Desktop/native/SDL3-LICENSE.txt). https://libsdl.org/
+- **SDL3** (3.2.30) — zlib License, Copyright (C) 1997-2025 Sam Lantinga. Windows bundles `SDL3.dll`. The AppImage and portable build compile SDL3 for controller input from the [verified upstream release](https://github.com/libsdl-org/SDL/releases/tag/release-3.2.30) and ship its license. Flatpak uses SDL3 from the Freedesktop runtime.
 - **System.Security.Cryptography.ProtectedData** (`10.0.14`) — MIT License, Copyright .NET Foundation and Contributors. https://github.com/dotnet/runtime
 - **Tmds.DBus.Protocol** (`0.94.1`) — MIT License. https://github.com/tmds/Tmds.DBus
 - **Flatpak video libraries** — [libmpv 0.41.0](https://github.com/mpv-player/mpv/tree/v0.41.0) (LGPL-2.1-or-later build), [libplacebo 7.349.0](https://github.com/haasn/libplacebo/tree/v7.349.0) (LGPL-2.1-or-later), and [libass 0.17.5](https://github.com/libass/libass/tree/0.17.5) (ISC). Their source revisions are pinned in the Flatpak manifest and the licenses ship in the bundle.

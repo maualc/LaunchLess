@@ -30,6 +30,11 @@ publish_linux() {
         mkdir -p -- "$payload/engines/linux-x64"
         cp -a -- "$engines/." "$payload/engines/linux-x64/"
     fi
+    local native="$repo_root/artifacts/linux-native/linux-x64"
+    if [[ "${2:-bundle-native}" == bundle-native && -f "$native/libSDL3.so.0" ]]; then
+        (cd -- "$native" && sha256sum --check --strict SHA256SUMS)
+        install -m644 -- "$native/libSDL3.so.0" "$native/SDL3-LICENSE.txt" "$payload/"
+    fi
 }
 
 install_package_metadata() {

@@ -27,6 +27,7 @@ jobs:
           appstreamcli validate --no-net packaging/linux/io.github.maualc.LaunchLess.metainfo.xml
           desktop-file-validate packaging/linux/io.github.maualc.LaunchLess.desktop packaging/linux/io.github.maualc.LaunchLess.Gamescope.desktop
           bash packaging/linux/build-engines-linux.sh
+          bash packaging/linux/build-sdl-linux.sh
           bash packaging/linux/publish-portable.sh
           bash packaging/linux/publish-appimage.sh
           bash packaging/linux/publish-flatpak.sh
@@ -41,6 +42,8 @@ jobs:
           cd artifacts/installer
           package_root=$(mktemp -d)
           tar xf "LaunchLess-$version-linux-x64.tar.gz" -C "$package_root"
+          python3 -c 'import ctypes, sys; assert ctypes.CDLL(sys.argv[1]).SDL_GetVersion() == 3002030' \
+            "$package_root/LaunchLess/libSDL3.so.0"
           result=0
           xvfb-run -a timeout 10s "$package_root/LaunchLess/LaunchLess.App.Avalonia" --console || result=$?
           test "$result" -eq 124
@@ -52,6 +55,7 @@ jobs:
           unset XDG_DATA_HOME
           flatpak install --user --noninteractive -y "LaunchLess-$version-x86_64.flatpak"
           dbus-run-session -- flatpak run --user --command=sh io.github.maualc.LaunchLess -ec '
+            umu-run --version
             dependencies=$(ldd /app/lib/libmpv.so.2)
             case "$dependencies" in *"not found"*) exit 1 ;; esac
           '

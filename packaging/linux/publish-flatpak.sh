@@ -7,7 +7,7 @@ package_setup
 filename="LaunchLess-$version-x86_64.flatpak"
 require_artifact_slot "$filename"
 
-publish_linux "$staging/payload/lib/launchless"
+publish_linux "$staging/payload/lib/launchless" runtime-native
 install -Dm755 "$repo_root/packaging/linux/launchless-flatpak" "$staging/payload/bin/launchless"
 install_package_metadata "$staging/payload/share"
 manifest="$staging/$app_id.yml"
