@@ -1,6 +1,6 @@
 # LaunchLess architecture
 
-This document describes the application's architecture and primary service boundaries. The product version comes from `Version` in `src/LaunchLess.Desktop/LaunchLess.Desktop.csproj`; the library database schema is managed by `DatabaseMigrations.CurrentVersion`.
+This document describes the application's architecture and primary service boundaries. The product version comes from `LaunchLessVersion` in `Directory.Build.props`. The library database schema is managed by `DatabaseMigrations.CurrentVersion` in `src/LaunchLess.Core`.
 
 ## Application layers
 
@@ -10,8 +10,10 @@ This document describes the application's architecture and primary service bound
 | Desktop shell | `MainWindow.xaml`, `MainWindow.xaml.cs`, `MainWindow.*.cs` | Desktop navigation, dialogs, and wiring to view models and services. |
 | Presentation state | `ViewModels/MainViewModel*.cs` | Selection, filters, commands, progress, and observable state. Partials group related presentation areas. |
 | Console presentation | `ControllerWindow.cs`, `ControllerWindow.*.cs` | Full-screen controller navigation and focus. It shares the same library and services. |
-| Domain and persisted models | `Models/` | Games, copies, accounts, jobs, sessions, offers, and explicit provider states. |
-| SQLite persistence | `Infrastructure/LibraryStore*.cs`, `DatabaseMigrations.cs` | Library reads/writes, transaction boundaries, and forward schema migrations. |
+| Domain and persisted models | `src/LaunchLess.Core/Models/` | Games, copies, accounts, jobs, sessions, offers, and explicit provider states. |
+| SQLite persistence | `src/LaunchLess.Core/Infrastructure/` | Library and profile reads/writes, transaction boundaries, and forward schema migrations. |
+| Steam installation discovery | `src/LaunchLess.Platform.Windows`, `src/LaunchLess.Platform.Linux`, `src/LaunchLess.Core/Services/SteamInstallationScanner.cs` | Platform adapters locate clients. The core reads Steam library folders and installation manifests. |
+| Avalonia development build | `src/LaunchLess.App.Avalonia/` | Linux library, local game selection, and basic fullscreen navigation. |
 | Application services | `Services/` | Store clients, authentication, synchronization, launch/install policy, image storage, activity, and backups. |
 | Installer | `build-installer.ps1`, `packaging/LaunchLess.iss` | Windows x64 publish, isolated staging, installer, and payload hash manifest. |
 
@@ -63,7 +65,7 @@ Offer requests use `Services/Offers/OfferHttp.cs`: 8 MiB response ceiling, no mo
 
 ## Data locations and schema
 
-The primary library and local media live under `%LocalAppData%\LaunchLess`. The database is `library.db`; metadata images are content-addressed under `Media\Metadata`; achievement icons use `Media\Achievements`. Database backups preserve database references needed by media collection. Store credentials and engine profiles are protected by their provider-specific local credential storage and must not be added to backups or logs.
+On Windows, the application root is `%LocalAppData%\LaunchLess`. The Linux development build uses `$XDG_DATA_HOME/launchless` by default, with `~/.local/share/launchless` as the fallback. The per-profile database is `library.db`. Metadata images are content-addressed under `Media/Metadata` and achievement icons use `Media/Achievements`. Database backups preserve references needed by media collection. Provider-specific credential storage protects store credentials and engine profiles on Windows.
 
 `DatabaseMigrations` uses SQLite `user_version`, a backup before migration, and a transaction for schema changes. Add a new forward migration for schema changes; do not rewrite earlier migration steps. The offers cache has its own schema version in `OffersCacheStore`.
 
@@ -75,6 +77,6 @@ Build the solution with:
 dotnet build LaunchLess.slnx --configuration Debug
 ```
 
-The installer script reads the project `Version`, derives Inno Setup's four-part numeric version, publishes into a unique directory under `artifacts\staging`, and passes that exact directory to Inno Setup. The release installer and a JSON manifest of published file sizes and SHA-256 hashes are written under `artifacts\installer`. Staging cleanup validates the resolved path before deletion.
+The installer script reads the shared `LaunchLessVersion`, derives Inno Setup's four-part numeric version, publishes into a unique directory under `artifacts\staging`, and passes that exact directory to Inno Setup. The release installer and a JSON manifest of published file sizes and SHA-256 hashes are written under `artifacts\installer`. Staging cleanup validates the resolved path before deletion.
 
-The repository includes a custom executable check project under `tests/LaunchLess.Checks`; its aggregate runner and Windows CI contract remain audit follow-up work. A successful build is not evidence that those checks or real provider flows passed. Follow the specific evidence table in the audit plan and do not claim live-account validation unless it was performed.
+GitHub Actions runs the Windows regression suite and shared core checks on Windows. The Ubuntu job runs the core and Linux platform checks and builds the Avalonia project. The automated checks use local fixtures and disposable libraries.

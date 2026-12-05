@@ -14,7 +14,9 @@ LaunchLess distributes these Windows x64 command-line engines as separate execut
 
 ## Native, .NET, and web libraries
 
+- **Avalonia UI and Avalonia.Wayland** (`12.2.1`) — MIT License, Copyright 2013–2026 The AvaloniaUI Project. https://github.com/AvaloniaUI/Avalonia
 - **SDL3** (`src/LaunchLess.Desktop/native/SDL3.dll`, 3.2.30 ABI) — zlib License, Copyright (C) 1997-2025 Sam Lantinga. Full license in [`src/LaunchLess.Desktop/native/SDL3-LICENSE.txt`](src/LaunchLess.Desktop/native/SDL3-LICENSE.txt). https://libsdl.org/
+- **System.Security.Cryptography.ProtectedData** (`10.0.14`) — MIT License, Copyright .NET Foundation and Contributors. https://github.com/dotnet/runtime
 - **HtmlAgilityPack** (`1.13.1`) — MIT License, Copyright ZZZ Projects Inc. Full license in [`src/LaunchLess.Desktop/native/HtmlAgilityPack-LICENSE.txt`](src/LaunchLess.Desktop/native/HtmlAgilityPack-LICENSE.txt). https://html-agility-pack.net/
 - **Microsoft.Data.Sqlite** (`10.0.14`) — MIT License, Copyright (c) .NET Foundation and Contributors. https://github.com/dotnet/efcore
 - **Microsoft.Web.WebView2** (`1.0.4314.35`) — Microsoft WebView2 SDK License, Copyright (c) Microsoft Corporation. https://developer.microsoft.com/microsoft-edge/webview2/
@@ -22,6 +24,7 @@ LaunchLess distributes these Windows x64 command-line engines as separate execut
 
 ## Optional external tools (not bundled)
 
+- **umu-launcher** — GPL-3.0, used on Linux to launch local Windows games through Proton. https://github.com/Open-Wine-Components/umu-launcher
 - **Ludusavi** — MIT License, Copyright (c) 2020 Matthew T. Kennerly. https://github.com/mtkennerly/ludusavi — optionally invoked when installed separately by the user for save-game discovery and local backups.
 - **Inno Setup 6** — used only at build time (`build-installer.ps1`) to package the Windows installer. https://jrsoftware.org/isinfo.php
 

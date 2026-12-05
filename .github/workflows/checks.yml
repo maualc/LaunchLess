@@ -22,6 +22,8 @@ jobs:
         run: dotnet build LaunchLess.slnx --configuration Release
       - name: Run Windows checks
         run: dotnet run --project tests/LaunchLess.Checks --configuration Release
+      - name: Run core checks
+        run: dotnet run --project tests/LaunchLess.Core.Checks --configuration Release --no-build
 
   linux:
     runs-on: ubuntu-24.04
@@ -34,3 +36,9 @@ jobs:
           global-json-file: global.json
       - name: Build plugin SDK and sample
         run: dotnet build tests/LaunchLess.SamplePlugin --configuration Release
+      - name: Run core checks
+        run: dotnet run --project tests/LaunchLess.Core.Checks --configuration Release
+      - name: Run Linux checks
+        run: dotnet run --project tests/LaunchLess.Linux.Checks --configuration Release
+      - name: Build Avalonia desktop
+        run: dotnet build src/LaunchLess.App.Avalonia --configuration Release

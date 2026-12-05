@@ -176,6 +176,21 @@ dotnet run --project tests/LaunchLess.Checks --configuration Release
 
 Additional check suites are available via flags on `tests/LaunchLess.Checks` (such as `--offers`, `--controller`, `--notifications`, and `--storefronts`). All checks run offline using synthetic data and disposable databases.
 
+### Linux development build
+
+The Avalonia build can browse the local library, find installed Steam titles, add and start native games, and invoke `umu-run` for local Windows executables. The fullscreen library supports basic SDL3 gamepad navigation when `libSDL3.so.0` is installed. Proton launches require `umu-run` on `PATH`.
+
+```bash
+dotnet run --project src/LaunchLess.App.Avalonia
+dotnet run --project src/LaunchLess.App.Avalonia -- --console
+dotnet run --project tests/LaunchLess.Core.Checks --configuration Release
+dotnet run --project tests/LaunchLess.Linux.Checks --configuration Release
+```
+
+The default windowing backend uses X11 or XWayland. Pass `--wayland` to try the native Wayland backend from a Wayland session.
+
+Run `bash packaging/linux/publish-portable.sh` on Linux to build the x64 portable archive and SHA-256 manifest under `artifacts/installer`. Extract the archive and run `LaunchLess/LaunchLess.App.Avalonia`. The library is stored in the `Data` directory beside the executable.
+
 ### Documentation
 
 - [Architecture](docs/ARCHITECTURE.md) — application layers, SQLite schema, service boundaries, and build pipeline
