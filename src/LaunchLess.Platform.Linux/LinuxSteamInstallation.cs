@@ -1,0 +1,47 @@
+using LaunchLess.Desktop.Services;
+
+namespace LaunchLess.Platform.Linux;
+
+public enum SteamDistribution { Native, Flatpak, Snap }
+
+public sealed record LinuxSteamClient(SteamDistribution Distribution, string Root);
+
+public sealed class LinuxSteamInstallation(XdgPlatformPaths paths)
+{
+    public const string FlatpakAppId = "com.valvesoftware.Steam";
+
+    public IReadOnlyList<LinuxSteamClient> FindClients()
+    {
+        var home = paths.HomeDirectory;
+        var flatpakData = Path.Combine(home, ".var", "app", FlatpakAppId);
+        LinuxSteamClient[] candidates =
+        [
+            new(SteamDistribution.Native, Path.Combine(paths.DataHome, "Steam")),
+            new(SteamDistribution.Native, Path.Combine(home, ".local", "share", "Steam")),
+            new(SteamDistribution.Native, Path.Combine(home, ".steam", "steam")),
+            new(SteamDistribution.Native, Path.Combine(home, ".steam", "root")),
+            new(SteamDistribution.Flatpak, Path.Combine(flatpakData, ".local", "share", "Steam")),
+            new(SteamDistribution.Flatpak, Path.Combine(flatpakData, "data", "Steam")),
+            new(SteamDistribution.Snap, Path.Combine(home, "snap", "steam", "common", ".local", "share", "Steam")),
+            new(SteamDistribution.Snap, Path.Combine(home, "snap", "steam", "current", ".local", "share", "Steam"))
+        ];
+
+        var found = new List<LinuxSteamClient>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var candidate in candidates)
+        {
+            if (!Directory.Exists(Path.Combine(candidate.Root, "steamapps"))) continue;
+            var folder = new DirectoryInfo(candidate.Root);
+            try
+            {
+                var canonical = folder.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? folder.FullName;
+                if (seen.Add(canonical)) found.Add(candidate with { Root = canonical });
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+        return found;
+    }
+
+    public IReadOnlyList<SteamInstalledGame> ReadInstalledGames(LinuxSteamClient client) =>
+        SteamInstallationScanner.ReadInstalledGames(client.Root);
+}

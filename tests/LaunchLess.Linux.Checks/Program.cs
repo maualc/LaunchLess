@@ -1,0 +1,153 @@
+using System.Diagnostics;
+using System.Runtime.Versioning;
+using LaunchLess.Desktop.Infrastructure;
+using LaunchLess.Desktop.Models;
+using LaunchLess.Platform.Linux;
+using Microsoft.Data.Sqlite;
+
+if (!OperatingSystem.IsLinux())
+{
+    Console.Error.WriteLine("These checks require Linux.");
+    return 2;
+}
+
+await RunAsync();
+return 0;
+
+[SupportedOSPlatform("linux")]
+static async Task RunAsync()
+{
+    var root = Directory.CreateTempSubdirectory("launchless-linux-checks-");
+    try
+    {
+        var home = Directory.CreateDirectory(Path.Combine(root.FullName, "home")).FullName;
+        var package = Directory.CreateDirectory(Path.Combine(root.FullName, "app")).FullName;
+        var mount = Directory.CreateDirectory(Path.Combine(root.FullName, "media")).FullName;
+        var paths = XdgPlatformPaths.Resolve(home, package, name => name switch
+        {
+            "XDG_DATA_HOME" => Path.Combine(mount, "data"),
+            "XDG_CONFIG_HOME" => "invalid-relative-path",
+            _ => null
+        });
+        Check(paths.ConfigDirectory == Path.Combine(home, ".config", "launchless"), "Relative XDG overrides are ignored.");
+        Check(paths.DataDirectory == Path.Combine(mount, "data", "launchless"), "XDG data override is used.");
+        Check(paths.RuntimeDirectory == Path.Combine(paths.StateDirectory, "runtime"), "Runtime has a private state fallback.");
+
+        await CheckSteamAsync(home, mount, paths);
+        await CheckLaunchAndLibraryAsync(root.FullName, paths);
+        await CheckPortableAsync(root.FullName, paths);
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch and umu command checks.");
+    }
+    finally
+    {
+        SqliteConnection.ClearAllPools();
+        root.Delete(recursive: true);
+    }
+}
+
+static async Task CheckSteamAsync(string home, string mount, XdgPlatformPaths paths)
+{
+    var native = Path.Combine(home, ".local", "share", "Steam");
+    var flatpak = Path.Combine(home, ".var", "app", LinuxSteamInstallation.FlatpakAppId, ".local", "share", "Steam");
+    var snap = Path.Combine(home, "snap", "steam", "common", ".local", "share", "Steam");
+    var libraryA = Path.Combine(mount, "Games A");
+    var libraryB = Path.Combine(mount, "games A");
+    await WriteSteamGameAsync(native, 10, "Native", "native-game");
+    await WriteSteamGameAsync(flatpak, 20, "Flatpak", "flatpak-game");
+    await WriteSteamGameAsync(snap, 30, "Snap", "snap-game");
+    await WriteSteamGameAsync(libraryA, 40, "Game With \"Quotes\"", "first-Game");
+    await WriteSteamGameAsync(libraryB, 50, "Case Distinct", "second-game");
+    await WriteSteamGameAsync(libraryB, 60, "Incomplete", "incomplete", flags: 2);
+
+    Directory.CreateDirectory(Path.Combine(home, ".steam"));
+    Directory.CreateSymbolicLink(Path.Combine(home, ".steam", "steam"), native);
+    await File.WriteAllTextAsync(Path.Combine(native, "steamapps", "libraryfolders.vdf"),
+        "\"libraryfolders\" { \"1\" { \"path\" \"" + libraryA + "\" } \"2\" { \"path\" \"" + libraryB + "\" } }");
+
+    var scanner = new LinuxSteamInstallation(paths);
+    var clients = scanner.FindClients();
+    Check(clients.Count == 3, "Native aliases are deduplicated and all three distributions are detected.");
+    var installed = scanner.ReadInstalledGames(clients.Single(client => client.Distribution == SteamDistribution.Native));
+    Check(installed.Select(game => game.AppId).ToHashSet().SetEquals(["10", "40", "50"]), "Case-distinct external libraries are scanned.");
+    Check(installed.Single(game => game.AppId == "40").Title == "Game With \"Quotes\"", "VDF escapes remain valid in titles.");
+}
+
+static async Task WriteSteamGameAsync(string root, uint id, string name, string folder, int flags = 4)
+{
+    var apps = Path.Combine(root, "steamapps");
+    Directory.CreateDirectory(Path.Combine(apps, "common", folder));
+    var escapedName = name.Replace("\"", "\\\"", StringComparison.Ordinal);
+    await File.WriteAllTextAsync(Path.Combine(apps, $"appmanifest_{id}.acf"),
+        $$"""
+        "AppState"
+        {
+            "appid" "{{id}}"
+            "name" "{{escapedName}}"
+            "StateFlags" "{{flags}}"
+            "installdir" "{{folder}}"
+        }
+        """);
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckLaunchAndLibraryAsync(string root, XdgPlatformPaths paths)
+{
+    var tools = Directory.CreateDirectory(Path.Combine(root, "bin")).FullName;
+    foreach (var name in new[] { "umu-run", "steam", "flatpak", "snap", "gamescope", "mangohud", "gamemoderun" })
+        await WriteExecutableAsync(Path.Combine(tools, name), "#!/bin/sh\nexit 0\n");
+    var launcher = new LinuxGameLauncher(tools);
+    var gameFile = Path.Combine(root, "Game with spaces");
+    await WriteExecutableAsync(gameFile, "#!/bin/sh\nprintf '%s' \"$1\"\n");
+    const string argument = "literal spaces; $HOME";
+    var command = launcher.PrepareNativeLaunch(gameFile, [argument]);
+    command.RedirectStandardOutput = true;
+    using var process = Process.Start(command) ?? throw new InvalidOperationException("The native fixture failed to launch.");
+    Check(await process.StandardOutput.ReadToEndAsync() == argument, "Native arguments are passed literally.");
+    await process.WaitForExitAsync();
+    Check(process.ExitCode == 0, "The native fixture exits successfully.");
+
+    var steam = launcher.PrepareSteamLaunch(SteamDistribution.Flatpak, "20");
+    Check(steam.ArgumentList.SequenceEqual(["run", LinuxSteamInstallation.FlatpakAppId, "-applaunch", "20"]),
+        "Flatpak Steam receives the selected app ID.");
+
+    var windowsGame = Path.Combine(root, "Windows game.exe");
+    var prefix = Path.Combine(root, "wine prefix");
+    await File.WriteAllTextAsync(windowsGame, "");
+    var proton = launcher.PrepareProtonLaunch(windowsGame, [argument], new UmuRuntime(prefix),
+        options: new LinuxLaunchOptions(Gamescope: true, GameMode: true, MangoHud: true));
+    Check(proton.FileName == Path.Combine(tools, "gamescope")
+        && proton.ArgumentList.SequenceEqual(["-f", "--", Path.Combine(tools, "gamemoderun"), Path.Combine(tools, "mangohud"),
+            Path.Combine(tools, "umu-run"), windowsGame, argument])
+        && proton.Environment["WINEPREFIX"] == prefix, "The wrappers preserve the runtime prefix and launch arguments.");
+
+    using var library = await LinuxLibrarySession.OpenAsync(paths);
+    await library.Store.SaveGameAsync(new GameDraft("Native test", "Linux", gameFile, "", "", null, "", ""));
+    var games = await library.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
+    Check(games.Single().ExecutablePath == gameFile && games.Single().SourceCopies.Single().IsInstalled,
+        "The active profile can persist and reload a Linux executable.");
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckPortableAsync(string root, XdgPlatformPaths installed)
+{
+    var appImage = Path.Combine(root, "Portable.AppImage");
+    await File.WriteAllTextAsync(appImage, "");
+    await File.WriteAllTextAsync(Path.Combine(root, "portable.marker"), "");
+    var paths = XdgPlatformPaths.Resolve(installed.HomeDirectory, installed.PackageDirectory,
+        name => name == "APPIMAGE" ? appImage : null);
+    using var library = await LinuxLibrarySession.OpenAsync(paths);
+    Check(library.Store.DatabasePath.StartsWith(Path.Combine(root, "Data", "profiles") + Path.DirectorySeparatorChar,
+        StringComparison.Ordinal), "AppImage portable data follows the package, not its mount.");
+}
+
+[SupportedOSPlatform("linux")]
+static async Task WriteExecutableAsync(string path, string script)
+{
+    await File.WriteAllTextAsync(path, script);
+    File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+}
+
+static void Check(bool condition, string description)
+{
+    if (!condition) throw new InvalidOperationException(description);
+}
