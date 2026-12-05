@@ -1,9 +1,8 @@
+using LaunchLess.Core.Platform;
 using LaunchLess.Desktop.Infrastructure;
-using Microsoft.Win32;
-using System.Runtime.InteropServices;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using System.Windows.Media.Imaging;
 
 namespace LaunchLess.Desktop.Services.Media;
 
@@ -12,9 +11,13 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
     private const int MaximumDepth = 14;
     private const int MaximumEntriesPerScan = 50_000;
     private const int BatchSize = 128;
+    private const int LinuxWatchLimit = 32;
     private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".bmp", ".gif" };
     private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase) { ".mp4", ".webm", ".mkv", ".mov", ".avi" };
     private readonly LibraryStore _store;
+    private readonly Func<IEnumerable<string>> _discoverDefaults;
+    private readonly Func<Stream, (int Width, int Height)?> _readImageSize;
+    private readonly Func<string, DateTime, string?>? _readFileIdentity;
     private readonly SemaphoreSlim _scanGate = new(1, 1);
     private readonly SemaphoreSlim _initializeGate = new(1, 1);
     private readonly object _watchLock = new();
@@ -25,7 +28,14 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
     private bool _initialized;
     private bool _disposed;
 
-    public PersonalMediaCatalogService(LibraryStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
+    public PersonalMediaCatalogService(LibraryStore store, Func<IEnumerable<string>> discoverDefaults,
+        Func<Stream, (int Width, int Height)?> readImageSize, Func<string, DateTime, string?>? readFileIdentity = null)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _discoverDefaults = discoverDefaults;
+        _readImageSize = readImageSize;
+        _readFileIdentity = readFileIdentity;
+    }
 
     public event Action? CatalogChanged;
 
@@ -36,12 +46,13 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
         try
         {
             if (_initialized) return;
-            var configured = await _store.GetPreferenceAsync("media.personal.defaultsInitialized", ct);
+            var preference = OperatingSystem.IsLinux() ? "media.personal.defaultsInitialized.linux" : "media.personal.defaultsInitialized";
+            var configured = await _store.GetPreferenceAsync(preference, ct);
             if (configured != "true")
             {
-                foreach (var path in DiscoverDefaultFolders().Distinct(StringComparer.OrdinalIgnoreCase))
-                    if (Directory.Exists(path)) await _store.AddMediaWatchedFolderAsync(path, ct);
-                await _store.SetPreferenceAsync("media.personal.defaultsInitialized", "true", ct);
+                foreach (var path in _discoverDefaults().Distinct(FileSystemPaths.Comparer))
+                    if (Directory.Exists(path)) await _store.AddMediaWatchedFolderAsync(ResolveWatchRoot(path), ct);
+                await _store.SetPreferenceAsync(preference, "true", ct);
             }
             _initialized = true;
             await RefreshWatchersAsync(ct);
@@ -55,7 +66,7 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
     public async Task AddFolderAsync(string path, CancellationToken ct = default)
     {
         ThrowIfDisposed();
-        var normalized = NormalizePath(path);
+        var normalized = ResolveWatchRoot(path);
         if (!Directory.Exists(normalized)) throw new DirectoryNotFoundException("La carpeta seleccionada no está disponible.");
         if ((File.GetAttributes(normalized) & FileAttributes.ReparsePoint) != 0)
             throw new InvalidOperationException("No se puede vigilar una carpeta que sea un enlace o punto de montaje.");
@@ -110,7 +121,7 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
         await InitializeAsync(ct);
         await RefreshWatchersAsync(ct);
         var folders = await _store.GetMediaWatchedFoldersAsync(ct);
-        foreach (var folder in folders.Where(folder => folder.IsEnabled))
+        foreach (var folder in folders.Where(folder => folder.IsEnabled && Path.IsPathFullyQualified(folder.Path)))
         {
             ct.ThrowIfCancellationRequested();
             await ScanFolderAsync(folder, ct, removeDeletedClips);
@@ -131,12 +142,13 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
             if (!Directory.Exists(folder.Path)) continue;
             lock (_watchLock)
             {
-                if (_watchers.ContainsKey(folder.Id)) continue;
+                if (_watchers.ContainsKey(folder.Id) || (OperatingSystem.IsLinux() && _watchers.Count >= LinuxWatchLimit)) continue;
+                FileSystemWatcher? watcher = null;
                 try
                 {
-                    var watcher = new FileSystemWatcher(folder.Path)
+                    watcher = new FileSystemWatcher(folder.Path)
                     {
-                        IncludeSubdirectories = true,
+                        IncludeSubdirectories = !OperatingSystem.IsLinux(),
                         NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
                         InternalBufferSize = 32 * 1024,
                         EnableRaisingEvents = false
@@ -146,12 +158,12 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
                     watcher.Deleted += (_, _) => NotifyWatcherChanged(folder.Id);
                     watcher.Renamed += (_, _) => NotifyWatcherChanged(folder.Id);
                     watcher.Error += (_, _) => NotifyWatcherOverflowed(folder.Id);
-                    _watchers.Add(folder.Id, watcher);
                     watcher.EnableRaisingEvents = true;
+                    _watchers.Add(folder.Id, watcher);
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
                 {
-                    // A root can become unavailable between checking it and attaching the watcher.
+                    watcher?.Dispose();
                 }
             }
         }
@@ -285,7 +297,7 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
                                 }
                             }
                             catch (OperationCanceledException) { throw; }
-                            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or NotSupportedException or System.IO.FileFormatException)
+                            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or NotSupportedException or FormatException)
                             { complete = false; }
                         }
                     }
@@ -315,7 +327,7 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
         finally { _scanGate.Release(); }
     }
 
-    private static async Task<(string MimeType, int? Width, int? Height)?> InspectFileAsync(string path, GameMediaKind kind, CancellationToken ct)
+    private async Task<(string MimeType, int? Width, int? Height)?> InspectFileAsync(string path, GameMediaKind kind, CancellationToken ct)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
@@ -325,15 +337,8 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
             if (await stream.ReadAsync(header, ct) == 0) return null;
             return (MimeTypeFor(Path.GetExtension(path)), null, null);
         }
-        try
-        {
-            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
-            var frame = decoder.Frames.FirstOrDefault();
-            if (frame is null || frame.PixelWidth <= 0 || frame.PixelHeight <= 0) return null;
-            return (MimeTypeFor(Path.GetExtension(path)), frame.PixelWidth, frame.PixelHeight);
-        }
-        catch (Exception error) when (error is NotSupportedException or System.IO.FileFormatException or ArgumentException)
-        { return null; }
+        return _readImageSize(stream) is { Width: > 0, Height: > 0 } size
+            ? (MimeTypeFor(Path.GetExtension(path)), size.Width, size.Height) : null;
     }
 
     private static (long? Suggested, long? Associated, long? GameCopy) MatchGame(string root, string path,
@@ -369,10 +374,10 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
         var normalized = NormalizePath(path);
         foreach (var exclusion in exclusions)
         {
-            if (string.Equals(normalized, exclusion.Path, StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(normalized, exclusion.Path, FileSystemPaths.Comparison)) return true;
             if (!exclusion.IsDirectory) continue;
             var prefix = Path.TrimEndingDirectorySeparator(exclusion.Path) + Path.DirectorySeparatorChar;
-            if (normalized.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+            if (normalized.StartsWith(prefix, FileSystemPaths.Comparison)) return true;
         }
         return false;
     }
@@ -384,65 +389,24 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
         ".mov" => "video/quicktime", ".avi" => "video/x-msvideo", _ => "application/octet-stream"
     };
 
-    private static string GetStableAssetId(string path, DateTime creationTimeUtc)
+    private string GetStableAssetId(string path, DateTime creationTimeUtc)
     {
-        try
+        var identity = _readFileIdentity?.Invoke(path, creationTimeUtc);
+        if (identity is null)
         {
-            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if (GetFileInformationByHandleEx(handle, 18, out var fileInfo, (uint)Marshal.SizeOf<FileIdInfo>()))
-            {
-                var identity = $"{fileInfo.VolumeSerialNumber:x16}:{fileInfo.FileId:N}:{creationTimeUtc.Ticks:x16}";
-                return "local-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant();
-            }
+            var normalized = NormalizePath(path);
+            if (OperatingSystem.IsWindows()) normalized = normalized.ToUpperInvariant();
+            identity = normalized + ":" + creationTimeUtc.Ticks.ToString("x16", CultureInfo.InvariantCulture);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or DllNotFoundException or EntryPointNotFoundException or System.Security.SecurityException) { }
-        var fallback = NormalizePath(path).ToUpperInvariant() + ":" + creationTimeUtc.Ticks.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
-        return "local-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fallback))).ToLowerInvariant();
+        return "local-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant();
     }
 
-    private static IEnumerable<string> DiscoverDefaultFolders()
+    private static string ResolveWatchRoot(string path)
     {
-        var videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
-        foreach (var name in new[] { "Captures", "NVIDIA", "NVIDIA Corporation", "NVIDIA Share", "Radeon ReLive", "AMD" })
-            if (!string.IsNullOrWhiteSpace(videos)) yield return Path.Combine(videos, name);
-
-        foreach (var steamRoot in DiscoverSteamRoots())
-        {
-            var userData = Path.Combine(steamRoot, "userdata");
-            if (!Directory.Exists(userData)) continue;
-            IEnumerable<string> users;
-            try { users = Directory.EnumerateDirectories(userData).ToArray(); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { continue; }
-            foreach (var user in users)
-            {
-                var remote = Path.Combine(user, "760", "remote");
-                if (Directory.Exists(remote)) yield return remote;
-            }
-        }
-    }
-
-    private static IEnumerable<string> DiscoverSteamRoots()
-    {
-        var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        AddSteamRegistryRoot(RegistryHive.CurrentUser, RegistryView.Default, @"Software\Valve\Steam", roots);
-        AddSteamRegistryRoot(RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\Valve\Steam", roots);
-        AddSteamRegistryRoot(RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\WOW6432Node\Valve\Steam", roots);
-        AddSteamRegistryRoot(RegistryHive.LocalMachine, RegistryView.Registry32, @"SOFTWARE\Valve\Steam", roots);
-        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        if (!string.IsNullOrWhiteSpace(programFiles)) roots.Add(Path.Combine(programFiles, "Steam"));
-        return roots;
-    }
-
-    private static void AddSteamRegistryRoot(RegistryHive hive, RegistryView view, string key, HashSet<string> roots)
-    {
-        try
-        {
-            using var baseKey = RegistryKey.OpenBaseKey(hive, view);
-            using var subKey = baseKey.OpenSubKey(key);
-            var path = subKey?.GetValue("SteamPath") as string ?? subKey?.GetValue("InstallPath") as string;
-            if (!string.IsNullOrWhiteSpace(path)) roots.Add(path);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException) { }
+        var normalized = NormalizePath(path);
+        if (!OperatingSystem.IsLinux()) return normalized;
+        var folder = new DirectoryInfo(normalized);
+        return folder.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? normalized;
     }
 
     private static string NormalizeTitle(string value) => new(value.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
@@ -466,12 +430,4 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
         }
         return ValueTask.CompletedTask;
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct FileIdInfo { public ulong VolumeSerialNumber; public Guid FileId; }
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetFileInformationByHandleEx(Microsoft.Win32.SafeHandles.SafeFileHandle file, int fileInformationClass,
-        out FileIdInfo information, uint bufferSize);
 }

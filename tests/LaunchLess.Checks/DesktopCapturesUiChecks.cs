@@ -91,7 +91,7 @@ internal static partial class Program
             File.SetLastWriteTimeUtc(imgPath, DateTime.UtcNow.AddMinutes(-(6 + i) * 15));
         }
 
-        await using var catalog = new PersonalMediaCatalogService(library.Store);
+        await using var catalog = WindowsPersonalMediaCatalog.Create(library.Store);
         await catalog.InitializeAsync();
         await catalog.AddFolderAsync(steamDir);
         await catalog.AddFolderAsync(videosDir);

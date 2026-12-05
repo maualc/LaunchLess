@@ -7,7 +7,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 46;
+    public const int CurrentVersion = 47;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(FileSystemPaths.Comparer);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1446,6 +1446,31 @@ public static class DatabaseMigrations
                     PRAGMA user_version=46;
                     """;
                 await linuxDownloads.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 47)
+            {
+                await using var captures = Command(connection, transaction);
+                captures.CommandText = """
+                    CREATE TABLE MediaWatchedFolders_v47 (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Path TEXT NOT NULL UNIQUE,
+                        IsEnabled INTEGER NOT NULL DEFAULT 1 CHECK(IsEnabled IN (0,1)),
+                        AddedAtUtc TEXT NOT NULL,
+                        LastScannedAtUtc TEXT,
+                        LastScanStatus TEXT NOT NULL DEFAULT 'Pending');
+                    INSERT INTO MediaWatchedFolders_v47 SELECT * FROM MediaWatchedFolders;
+                    DROP TABLE MediaWatchedFolders;
+                    ALTER TABLE MediaWatchedFolders_v47 RENAME TO MediaWatchedFolders;
+                    CREATE TABLE MediaCatalogExclusions_v47 (
+                        Path TEXT PRIMARY KEY,
+                        IsDirectory INTEGER NOT NULL CHECK(IsDirectory IN (0,1)),
+                        AddedAtUtc TEXT NOT NULL);
+                    INSERT INTO MediaCatalogExclusions_v47 SELECT * FROM MediaCatalogExclusions;
+                    DROP TABLE MediaCatalogExclusions;
+                    ALTER TABLE MediaCatalogExclusions_v47 RENAME TO MediaCatalogExclusions;
+                    PRAGMA user_version=47;
+                    """;
+                await captures.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

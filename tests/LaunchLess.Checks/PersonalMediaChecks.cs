@@ -33,7 +33,7 @@ internal static partial class Program
         File.SetLastWriteTimeUtc(clip, oldWrite);
         File.SetLastWriteTimeUtc(ambiguousScreenshot, oldWrite);
 
-        await using var catalog = new PersonalMediaCatalogService(library.Store);
+        await using var catalog = WindowsPersonalMediaCatalog.Create(library.Store);
         await catalog.InitializeAsync();
         await catalog.AddFolderAsync(root);
         var watched = await catalog.GetFoldersAsync();
@@ -194,7 +194,7 @@ internal static partial class Program
             Path.GetFullPath(copy), null, null, "image/png", 10, 40, 40, null, staleDate, MediaAvailability.LocalReady, staleDate, staleDate);
         await library.Store.SavePersonalMediaBatchAsync([new PersonalMediaObservation(stale, null, 1)], DateTimeOffset.UtcNow);
 
-        await using var catalog = new PersonalMediaCatalogService(library.Store);
+        await using var catalog = WindowsPersonalMediaCatalog.Create(library.Store);
         await catalog.InitializeAsync();
         await catalog.AddFolderAsync(root);
         var page = await catalog.GetPageAsync(new PersonalMediaQuery(), 0, 20);

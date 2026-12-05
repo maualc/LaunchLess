@@ -23,7 +23,7 @@ public partial class MainWindow
 
     private void InitializePersonalCaptures()
     {
-        _personalMediaCatalog = new PersonalMediaCatalogService(_store);
+        _personalMediaCatalog = WindowsPersonalMediaCatalog.Create(_store);
         _videoPlaybackService = new VideoPlaybackService(_viewModel.Audio);
         _steamTrailerPlaybackService = new SteamTrailerPlaybackService(_store, _viewModel.MediaPolicy,
             _viewModel.MediaJobs, _videoPlaybackService);

@@ -128,7 +128,7 @@ internal static partial class Program
             File.SetLastWriteTimeUtc(clip, DateTime.UtcNow.AddHours(-hoursAgo));
         }
 
-        await using var catalog = new PersonalMediaCatalogService(library.Store);
+        await using var catalog = WindowsPersonalMediaCatalog.Create(library.Store);
         await catalog.InitializeAsync();
         await catalog.AddFolderAsync(root);
 

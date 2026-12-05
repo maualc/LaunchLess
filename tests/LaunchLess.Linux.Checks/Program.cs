@@ -15,6 +15,7 @@ using LaunchLess.Desktop.Services.AccountLibraries;
 using LaunchLess.Desktop.Services.Downloads;
 using LaunchLess.Desktop.Services.Emulation;
 using LaunchLess.Desktop.Services.Epic;
+using LaunchLess.Desktop.Services.Media;
 using LaunchLess.Desktop.Services.SaveGames;
 using LaunchLess.Platform.Linux;
 using Microsoft.Data.Sqlite;
@@ -69,6 +70,7 @@ static async Task RunAsync()
         await CheckLaunchAndLibraryAsync(root.FullName, paths);
         await CheckEmulationAsync(root.FullName, paths);
         await CheckQuickControlsAsync(root.FullName);
+        await CheckPersonalCapturesAsync(root.FullName, paths);
         await CheckLocalSecretsAsync(root.FullName, paths);
         await CheckStoreDownloadsAsync(root.FullName, paths);
         await CheckGogAndAmazonDownloadsAsync(root.FullName, paths);
@@ -77,7 +79,7 @@ static async Task RunAsync()
         await CheckProfileSwitchAsync(paths);
         await CheckPortableAsync(root.FullName, paths);
         await CheckActivationAsync(root.FullName, package);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume and instance activation checks.");
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, captures, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume and instance activation checks.");
     }
     finally
     {
@@ -511,6 +513,34 @@ static async Task CheckQuickControlsAsync(string root)
     Check(snapshot.Audio is { Volume: 0.63, IsMuted: true }
         && await controls.SetVolumeAsync(0.5, CancellationToken.None)
         && await controls.SetMuteAsync(false, CancellationToken.None), "PipeWire controls preserve mute state and use invariant volume values.");
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckPersonalCapturesAsync(string root, XdgPlatformPaths paths)
+{
+    using var library = await LinuxLibrarySession.OpenAsync(paths);
+    var upper = Directory.CreateDirectory(Path.Combine(root, "Captures")).FullName;
+    var lower = Directory.CreateDirectory(Path.Combine(root, "captures")).FullName;
+    var alias = Path.Combine(root, "capture-alias");
+    Directory.CreateSymbolicLink(alias, lower);
+    var upperClip = Path.Combine(upper, "Test.mp4");
+    var lowerClip = Path.Combine(lower, "Test.mp4");
+    foreach (var clip in new[] { upperClip, lowerClip })
+    {
+        await File.WriteAllTextAsync(clip, "clip fixture");
+        File.SetLastWriteTimeUtc(clip, DateTime.UtcNow.AddMinutes(-1));
+    }
+
+    await using var catalog = new PersonalMediaCatalogService(library.Store, () => [], _ => null);
+    await catalog.AddFolderAsync(upper);
+    await catalog.AddFolderAsync(alias);
+    var page = await catalog.GetPageAsync(new("videos"), 0, 100);
+    Check(page.Items.Select(item => item.Asset.LocalPath).ToHashSet().SetEquals([upperClip, lowerClip]),
+        "Linux captures preserve case-distinct folders and resolve explicitly selected folder aliases.");
+    await catalog.SetExclusionAsync(upperClip, directory: false, excluded: true);
+    page = await catalog.GetPageAsync(new("videos"), 0, 100);
+    Check(page.Items.Single().Asset.LocalPath == lowerClip && File.Exists(upperClip),
+        "Hiding a capture keeps its file and does not affect a capture in a case-distinct folder.");
 }
 
 [SupportedOSPlatform("linux")]

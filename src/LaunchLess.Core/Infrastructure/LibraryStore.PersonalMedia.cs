@@ -6,6 +6,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public sealed partial class LibraryStore
 {
+    private static string MediaPathCollation => OperatingSystem.IsWindows() ? "NOCASE" : "BINARY";
     public async Task<IReadOnlyList<MediaWatchedFolder>> GetMediaWatchedFoldersAsync(CancellationToken ct = default)
     {
         var result = new List<MediaWatchedFolder>();
@@ -23,11 +24,20 @@ public sealed partial class LibraryStore
     {
         var normalized = NormalizeCatalogPath(path);
         await using var connection = await OpenAsync(ct);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO MediaWatchedFolders(Path,IsEnabled,AddedAtUtc) VALUES($path,1,$added) ON CONFLICT(Path) DO UPDATE SET IsEnabled=1; SELECT Id FROM MediaWatchedFolders WHERE Path=$path;";
+        command.Transaction = transaction;
+        command.CommandText = $"""
+            UPDATE MediaWatchedFolders SET IsEnabled=1 WHERE Path=$path COLLATE {MediaPathCollation};
+            INSERT INTO MediaWatchedFolders(Path,IsEnabled,AddedAtUtc)
+            SELECT $path,1,$added WHERE changes()=0 ON CONFLICT(Path) DO NOTHING;
+            SELECT Id FROM MediaWatchedFolders WHERE Path=$path COLLATE {MediaPathCollation} ORDER BY Id LIMIT 1;
+            """;
         command.Parameters.AddWithValue("$path", normalized);
         command.Parameters.AddWithValue("$added", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
-        return Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+        var id = Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+        await transaction.CommitAsync(ct);
+        return id;
     }
 
     public async Task RemoveMediaWatchedFolderAsync(long id, CancellationToken ct = default)
@@ -62,32 +72,39 @@ public sealed partial class LibraryStore
             await using (var add = connection.CreateCommand())
             {
                 add.Transaction = tx;
-                add.CommandText = "INSERT INTO MediaCatalogExclusions(Path,IsDirectory,AddedAtUtc) VALUES($path,$directory,$added) ON CONFLICT(Path) DO UPDATE SET IsDirectory=excluded.IsDirectory;";
+                add.CommandText = $"""
+                    UPDATE MediaCatalogExclusions SET IsDirectory=$directory WHERE Path=$path COLLATE {MediaPathCollation};
+                    INSERT INTO MediaCatalogExclusions(Path,IsDirectory,AddedAtUtc)
+                    SELECT $path,$directory,$added WHERE changes()=0 ON CONFLICT(Path) DO NOTHING;
+                    """;
                 add.Parameters.AddWithValue("$path", normalized);
                 add.Parameters.AddWithValue("$directory", isDirectory ? 1 : 0);
                 add.Parameters.AddWithValue("$added", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
                 await add.ExecuteNonQueryAsync(ct);
             }
             var excludedWhere = isDirectory
-                ? "(LocalPath=$path OR (substr(LocalPath,1,length($path))=$path AND substr(LocalPath,length($path)+1,1) IN ('\\','/')))"
-                : "LocalPath=$path";
+                ? $"(LocalPath=$path COLLATE {MediaPathCollation} OR substr(LocalPath,1,length($prefix))=$prefix COLLATE {MediaPathCollation})"
+                : $"LocalPath=$path COLLATE {MediaPathCollation}";
+            var prefix = Path.EndsInDirectorySeparator(normalized) ? normalized : normalized + Path.DirectorySeparatorChar;
             await using (var removeLinks = connection.CreateCommand())
             {
                 removeLinks.Transaction = tx;
                 removeLinks.CommandText = $"DELETE FROM GameMediaLinks WHERE AssetId IN (SELECT Id FROM MediaAssets WHERE Kind IN ('PersonalScreenshot','PersonalClip') AND {excludedWhere});";
                 removeLinks.Parameters.AddWithValue("$path", normalized);
+                if (isDirectory) removeLinks.Parameters.AddWithValue("$prefix", prefix);
                 await removeLinks.ExecuteNonQueryAsync(ct);
             }
             await using var removeAssets = connection.CreateCommand();
             removeAssets.Transaction = tx;
             removeAssets.CommandText = $"DELETE FROM MediaAssets WHERE Kind IN ('PersonalScreenshot','PersonalClip') AND {excludedWhere};";
             removeAssets.Parameters.AddWithValue("$path", normalized);
+            if (isDirectory) removeAssets.Parameters.AddWithValue("$prefix", prefix);
             await removeAssets.ExecuteNonQueryAsync(ct);
         }
         else
         {
             await using var remove = connection.CreateCommand(); remove.Transaction = tx;
-            remove.CommandText = "DELETE FROM MediaCatalogExclusions WHERE Path=$path;";
+            remove.CommandText = $"DELETE FROM MediaCatalogExclusions WHERE Path=$path COLLATE {MediaPathCollation};";
             remove.Parameters.AddWithValue("$path", normalized);
             await remove.ExecuteNonQueryAsync(ct);
         }
@@ -142,7 +159,16 @@ public sealed partial class LibraryStore
             "all" => "a.Kind IN ('PersonalScreenshot','PersonalClip')",
             _ => throw new ArgumentOutOfRangeException(nameof(query), "El filtro de tipo no es válido.")
         };
-        var baseWhere = $"{kindClause} AND a.StorageKind='ExternalReference' AND a.LocalPath IS NOT NULL AND NOT EXISTS(SELECT 1 FROM MediaCatalogExclusions e WHERE (e.IsDirectory=0 AND a.LocalPath=e.Path) OR (e.IsDirectory=1 AND (a.LocalPath=e.Path OR (substr(a.LocalPath,1,length(e.Path))=e.Path AND substr(a.LocalPath,length(e.Path)+1,1) IN ('\\','/')))))";
+        var separators = OperatingSystem.IsWindows() ? @"('\','/')" : "('/')";
+        var baseWhere = $"""
+            {kindClause} AND a.StorageKind='ExternalReference' AND a.LocalPath IS NOT NULL
+            AND NOT EXISTS(
+                SELECT 1 FROM MediaCatalogExclusions e
+                WHERE a.LocalPath=e.Path COLLATE {MediaPathCollation}
+                    OR (e.IsDirectory=1 AND substr(a.LocalPath,1,length(e.Path))=e.Path COLLATE {MediaPathCollation}
+                        AND substr(a.LocalPath,length(e.Path)+1,1) IN {separators})
+            )
+            """;
         var where = baseWhere + (query.GameId.HasValue ? " AND COALESCE(link.GameId,a.SuggestedGameId)=$game" : "")
             + (query.FromUtc.HasValue ? " AND COALESCE(a.FileCreatedAtUtc,a.FileModifiedAtUtc,a.CreatedAtUtc)>=$from" : "")
             + (query.ToUtc.HasValue ? " AND COALESCE(a.FileCreatedAtUtc,a.FileModifiedAtUtc,a.CreatedAtUtc)<=$to" : "");
@@ -264,10 +290,10 @@ public sealed partial class LibraryStore
         if (rootMissing || complete)
         {
             await using var missing = connection.CreateCommand(); missing.Transaction = tx;
-            missing.CommandText = """
+            missing.CommandText = $"""
                 UPDATE MediaAssets SET Availability='Missing'
                 WHERE Kind IN ('PersonalScreenshot','PersonalClip') AND LocalPath IS NOT NULL
-                  AND substr(LocalPath,1,length($prefix))=$prefix COLLATE NOCASE
+                  AND substr(LocalPath,1,length($prefix))=$prefix COLLATE {MediaPathCollation}
                   AND ($missing=1 OR LastSeenAtUtc IS NULL OR LastSeenAtUtc<$scanStarted);
                 """;
             missing.Parameters.AddWithValue("$prefix", prefix); missing.Parameters.AddWithValue("$missing", rootMissing ? 1 : 0); missing.Parameters.AddWithValue("$scanStarted", stamp);
@@ -291,10 +317,10 @@ public sealed partial class LibraryStore
         await using (var candidates = connection.CreateCommand())
         {
             candidates.Transaction = tx;
-            candidates.CommandText = """
+            candidates.CommandText = $"""
                 SELECT Id, LocalPath FROM MediaAssets
                 WHERE Kind='PersonalClip' AND StorageKind='ExternalReference' AND Availability='Missing'
-                  AND substr(LocalPath,1,length($prefix))=$prefix COLLATE NOCASE;
+                  AND substr(LocalPath,1,length($prefix))=$prefix COLLATE {MediaPathCollation};
                 """;
             candidates.Parameters.AddWithValue("$prefix", prefix);
             await using var reader = await candidates.ExecuteReaderAsync(ct);
