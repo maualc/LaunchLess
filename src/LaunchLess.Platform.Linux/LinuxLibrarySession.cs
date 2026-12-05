@@ -10,6 +10,7 @@ public sealed class LinuxLibrarySession : IDisposable
     private const UnixFileMode PrivateDirectory =
         UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     private static int _active;
+    private readonly SemaphoreSlim _profileGate = new(1, 1);
     private FileStream? _instanceLock;
     private readonly LinuxInstanceActivation? _activation;
 
@@ -21,9 +22,32 @@ public sealed class LinuxLibrarySession : IDisposable
         _activation = activation;
     }
 
-    public LibraryStore Store { get; }
+    public LibraryStore Store { get; private set; }
     public LinuxSteamInstallation Steam { get; }
     public string DataRoot => AppDataPaths.ApplicationRoot;
+
+    public async Task SwitchProfileAsync(string profileId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(profileId);
+        await _profileGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (Volatile.Read(ref _instanceLock) is null) throw new ObjectDisposedException(nameof(LinuxLibrarySession));
+            var profiles = Store.Profiles ?? throw new InvalidOperationException("The local profile directory is unavailable.");
+            if (await profiles.GetActiveProfileIdAsync(ct).ConfigureAwait(false) == profileId) return;
+            if (await profiles.GetProfileAsync(profileId, ct).ConfigureAwait(false) is null)
+                throw new InvalidOperationException("The selected local profile is unavailable.");
+            if (await Store.HasRunningPlaySessionAsync(ct).ConfigureAwait(false))
+                throw new InvalidOperationException("Finish the current game session before changing profiles.");
+
+            var next = new LibraryStore(profiles.DatabasePathFor(profileId), profiles);
+            await next.InitializeAsync(ct).ConfigureAwait(false);
+            await profiles.SetActiveProfileAsync(profileId, ct).ConfigureAwait(false);
+            AppDataPaths.ProfileDataRoot = profiles.DataRootFor(profileId);
+            Store = next;
+        }
+        finally { _profileGate.Release(); }
+    }
 
     public static async Task<LinuxLibrarySession> OpenAsync(XdgPlatformPaths paths, CancellationToken cancellationToken = default) =>
         (await OpenOrActivateAsync(paths, null, null, cancellationToken))!;

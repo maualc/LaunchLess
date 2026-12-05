@@ -61,15 +61,39 @@ static async Task RunAsync()
         await CheckQuickControlsAsync(root.FullName);
         await CheckLocalSecretsAsync(root.FullName, paths);
         await CheckProtonInstallAsync(root.FullName);
+        await CheckProfileSwitchAsync(paths);
         await CheckPortableAsync(root.FullName, paths);
         await CheckActivationAsync(root.FullName, package);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, secrets, Proton install, game sessions, Quick Resume and instance activation checks.");
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, secrets, Proton install, profiles, game sessions, Quick Resume and instance activation checks.");
     }
     finally
     {
         SqliteConnection.ClearAllPools();
         root.Delete(recursive: true);
     }
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckProfileSwitchAsync(XdgPlatformPaths paths)
+{
+    string original;
+    using (var library = await LinuxLibrarySession.OpenAsync(paths))
+    {
+        original = await library.Store.GetActiveLocalProfileIdAsync();
+        var originalGames = await library.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
+        var second = await library.Store.CreateLocalProfileAsync("Linux fixture profile");
+        await library.SwitchProfileAsync(second.Id);
+        Check(await library.Store.GetActiveLocalProfileIdAsync() == second.Id
+            && (await library.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).Count == 0,
+            "Switching profiles opens an isolated library without reopening the app.");
+
+        await library.SwitchProfileAsync(original);
+        var restored = await library.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
+        Check(restored.Select(game => game.Title).SequenceEqual(originalGames.Select(game => game.Title)),
+            "Switching back restores the original profile library.");
+    }
+    using var reopened = await LinuxLibrarySession.OpenAsync(paths);
+    Check(await reopened.Store.GetActiveLocalProfileIdAsync() == original, "The active Linux profile is persisted across restarts.");
 }
 
 [SupportedOSPlatform("linux")]

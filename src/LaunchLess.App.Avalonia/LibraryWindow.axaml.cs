@@ -332,6 +332,7 @@ public sealed partial class LibraryWindow : Window
             _ => null
         };
         _play.IsEnabled = !_busy && _gameSession is null && entry?.CanPlay == true;
+        Control<Button>("ProfilesButton").IsEnabled = !_busy && _session is not null && _gameSession is null;
         Control<Button>("CompatibilityButton").IsEnabled = !_busy && entry is { SteamAppId: null, LocalCopy.StableId.Length: > 0 };
         Control<Button>("VideoButton").IsEnabled = !_busy && entry is not null
             && (entry.SteamAppId is not null || entry.SteamMediaId is not null || entry.GameId.HasValue);
@@ -564,6 +565,28 @@ public sealed partial class LibraryWindow : Window
             var connection = new EpicLibraryConnection(api, sessions, library.Store);
             await new EpicConnectionWindow(library.Store, connection).ShowDialog(this);
             if (!_closed) await RefreshLibraryAsync();
+        });
+    }
+
+    private async void ProfilesClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_session is not { } session) return;
+        await RunLibraryOperationAsync(async () =>
+        {
+            var ct = _closing.Token;
+            var current = await session.Store.GetActiveLocalProfileIdAsync(ct);
+            var available = await session.Store.GetLocalProfilesAsync(ct);
+            if (_closed) return;
+            var selection = await new ProfileWindow(available, current).ShowDialog<ProfileSelection?>(this);
+            if (selection is null || _closed) return;
+            var next = selection.Id;
+            if (selection.NewName is { } name) next = (await session.Store.CreateLocalProfileAsync(name, ct)).Id;
+            if (next is null || next == current) return;
+            await session.SwitchProfileAsync(next, ct);
+            _entries = [];
+            Control<TextBox>("SearchBox").Text = "";
+            FilterGames();
+            await RefreshLibraryAsync();
         });
     }
 

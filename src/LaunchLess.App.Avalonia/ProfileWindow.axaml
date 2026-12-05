@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:model="using:LaunchLess.Desktop.Infrastructure"
+        x:Class="LaunchLess.App.Avalonia.ProfileWindow"
+        Title="Local profiles" Width="480" MinWidth="400" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        Background="#14161A" Foreground="#F2F4F7">
+  <StackPanel Margin="24" Spacing="12">
+    <TextBlock Text="Local profiles" FontSize="24" FontWeight="SemiBold" />
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <ComboBox x:Name="ProfilesBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Local profiles">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="model:LocalProfileInfo"><TextBlock Text="{Binding Name}" /></DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <Button Grid.Column="1" Content="Open profile" Classes="accent" Click="OpenProfileClicked" />
+    </Grid>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <TextBox x:Name="NameBox" PlaceholderText="New profile name" AutomationProperties.Name="New profile name" MaxLength="48" />
+      <Button Grid.Column="1" Content="Create profile" Click="CreateProfileClicked" />
+    </Grid>
+    <TextBlock x:Name="ProfileStatus" TextWrapping="Wrap" Foreground="#FFB4AB" />
+    <Button Content="Close" IsCancel="True" HorizontalAlignment="Right" Click="CloseClicked" />
+  </StackPanel>
+</Window>
