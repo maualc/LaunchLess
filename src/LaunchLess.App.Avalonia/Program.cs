@@ -14,7 +14,10 @@ internal static class Program
         }
 
         var application = AppBuilder.Configure<LaunchLessApplication>().UsePlatformDetect();
-        if (args.Contains("--wayland", StringComparer.Ordinal))
+        if (args.Contains("--wayland", StringComparer.Ordinal)
+            || (!args.Contains("--prefer-x11", StringComparer.Ordinal)
+                && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"))
+                && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"))))
             application.UseWayland();
         return application.StartWithClassicDesktopLifetime(args);
     }

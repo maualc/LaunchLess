@@ -187,9 +187,13 @@ dotnet run --project tests/LaunchLess.Core.Checks --configuration Release
 dotnet run --project tests/LaunchLess.Linux.Checks --configuration Release
 ```
 
-The default windowing backend uses X11 or XWayland. Pass `--wayland` to try the native Wayland backend from a Wayland session.
+The default windowing backend uses X11 or XWayland when available. Pass `--wayland` to select native Wayland or `--prefer-x11` to require X11. A second launch activates the running instance. Pass `--game "Game title"` to filter its library.
 
 Run `bash packaging/linux/publish-portable.sh` on Linux to build the x64 portable archive and SHA-256 manifest under `artifacts/installer`. Extract the archive and run `LaunchLess/LaunchLess.App.Avalonia`. The library is stored in the `Data` directory beside the executable.
+
+Run `bash packaging/linux/publish-appimage.sh` on Ubuntu 24.04 with `curl`, `file`, `desktop-file-utils`, and `librsvg2-bin` installed to generate an AppImage and its SHA-256 manifest. Add `portable.marker` beside the AppImage to keep data beside it.
+
+Run `bash packaging/linux/publish-flatpak.sh` with `flatpak-builder`, `librsvg2-bin`, and the `org.freedesktop.Sdk//25.08` runtime installed to generate a Flatpak bundle and its SHA-256 manifest. The bundle uses the `org.freedesktop.Platform//25.08` runtime from Flathub and delegates Steam launches to the host client.
 
 ### Documentation
 

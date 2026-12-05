@@ -1,0 +1,26 @@
+id: io.github.maualc.LaunchLess
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: launchless
+default-branch: stable
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=all
+  - --filesystem=~/.local/share/Steam:ro
+  - --filesystem=~/.steam:ro
+  - --filesystem=~/.var/app/com.valvesoftware.Steam:ro
+  - --filesystem=~/snap/steam:ro
+  - --talk-name=org.freedesktop.Flatpak
+modules:
+  - name: launchless
+    buildsystem: simple
+    build-commands:
+      - cp -a payload/. /app/
+    sources:
+      - type: dir
+        path: payload
+        dest: payload

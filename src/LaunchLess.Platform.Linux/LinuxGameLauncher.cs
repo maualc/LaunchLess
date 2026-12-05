@@ -16,12 +16,17 @@ public sealed record UmuRuntime(string PrefixDirectory, string? ProtonDirectory 
 public sealed class LinuxGameLauncher
 {
     private readonly string[] _searchDirectories;
+    private readonly bool _insideFlatpak;
 
-    public LinuxGameLauncher() : this(Environment.GetEnvironmentVariable("PATH") ?? "/usr/local/bin:/usr/bin:/bin") { }
+    public LinuxGameLauncher() : this(Environment.GetEnvironmentVariable("PATH") ?? "/usr/local/bin:/usr/bin:/bin",
+        File.Exists("/.flatpak-info")) { }
 
-    internal LinuxGameLauncher(string path) =>
+    internal LinuxGameLauncher(string path, bool insideFlatpak = false)
+    {
+        _insideFlatpak = insideFlatpak;
         _searchDirectories = path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .Where(Path.IsPathFullyQualified).ToArray();
+    }
 
     public ProcessStartInfo PrepareSteamLaunch(SteamDistribution distribution, string appId)
     {
@@ -31,12 +36,16 @@ public sealed class LinuxGameLauncher
         var id = value.ToString(CultureInfo.InvariantCulture);
         return distribution switch
         {
-            SteamDistribution.Native => Compose(FindExecutable("steam"), ["-applaunch", id]),
-            SteamDistribution.Flatpak => Compose(FindExecutable("flatpak"), ["run", LinuxSteamInstallation.FlatpakAppId, "-applaunch", id]),
-            SteamDistribution.Snap => Compose(FindExecutable("snap"), ["run", "steam", "-applaunch", id]),
+            SteamDistribution.Native => PrepareSteamClient("steam", ["-applaunch", id]),
+            SteamDistribution.Flatpak => PrepareSteamClient("flatpak", ["run", LinuxSteamInstallation.FlatpakAppId, "-applaunch", id]),
+            SteamDistribution.Snap => PrepareSteamClient("snap", ["run", "steam", "-applaunch", id]),
             _ => throw new ArgumentOutOfRangeException(nameof(distribution))
         };
     }
+
+    private ProcessStartInfo PrepareSteamClient(string application, IReadOnlyList<string> arguments) => _insideFlatpak
+        ? Compose(FindExecutable("flatpak-spawn"), ["--host", application, .. arguments])
+        : Compose(FindExecutable(application), arguments);
 
     public ProcessStartInfo PrepareNativeLaunch(string executable, IReadOnlyList<string> arguments,
         string? workingDirectory = null, LinuxLaunchOptions? options = null)
@@ -109,14 +118,17 @@ public sealed class LinuxGameLauncher
         return startInfo;
     }
 
-    private string FindExecutable(string name)
+    private string FindExecutable(string name) => LocateExecutable(name)
+        ?? throw new FileNotFoundException($"The executable '{name}' is unavailable on PATH.", name);
+
+    internal string? LocateExecutable(string name)
     {
         foreach (var directory in _searchDirectories)
         {
             var candidate = Path.Combine(directory, name);
             if (IsExecutable(candidate)) return candidate;
         }
-        throw new FileNotFoundException($"The executable '{name}' is unavailable on PATH.", name);
+        return null;
     }
 
     private static bool IsExecutable(string path)

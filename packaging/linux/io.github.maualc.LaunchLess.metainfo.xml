@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.maualc.LaunchLess</id>
+  <name>LaunchLess</name>
+  <summary>Organize and launch the games on your computer</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.maualc"><name>LaunchLess</name></developer>
+  <description>
+    <p>LaunchLess brings your local game library into one window. Browse installed Steam titles, add native Linux games and launch Windows executables through Proton using umu-launcher.</p>
+    <p>Open the full-screen Console to browse and launch games with a supported gamepad.</p>
+  </description>
+  <launchable type="desktop-id">io.github.maualc.LaunchLess.desktop</launchable>
+  <url type="homepage">https://github.com/maualc/LaunchLess</url>
+  <url type="bugtracker">https://github.com/maualc/LaunchLess/issues</url>
+  <content_rating type="oars-1.1" />
+</component>

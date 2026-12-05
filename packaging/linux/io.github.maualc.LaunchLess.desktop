@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=LaunchLess
+Comment=Organize and launch your game library
+Exec=launchless
+Icon=io.github.maualc.LaunchLess
+Terminal=false
+Type=Application
+Categories=Game;
+StartupNotify=true
+Actions=Console;
+
+[Desktop Action Console]
+Name=Console mode
+Exec=launchless --console

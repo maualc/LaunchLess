@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# shellcheck source=package-common.sh
+source "$(dirname -- "$BASH_SOURCE")/package-common.sh"
+package_setup
+filename="LaunchLess-$version-x86_64.flatpak"
+require_artifact_slot "$filename"
+
+publish_linux "$staging/payload/lib/launchless"
+install -Dm755 "$repo_root/packaging/linux/launchless-flatpak" "$staging/payload/bin/launchless"
+install_package_metadata "$staging/payload/share"
+manifest="$staging/$app_id.yml"
+cp -- "$repo_root/packaging/linux/$app_id.yml" "$manifest"
+
+flatpak-builder --disable-download --disable-rofiles-fuse --arch=x86_64 --state-dir="$staging/flatpak-builder" --repo="$staging/repo" \
+    "$staging/build" "$manifest"
+flatpak build-bundle --arch=x86_64 --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
+    "$staging/repo" "$staging/$filename" "$app_id" stable
+save_artifact "$filename"
