@@ -56,18 +56,6 @@ public sealed class GameLaunchSessionLogStore
 /// <summary>Executes per-game pre-launch, companion, and post-exit local executable tools safely without shell execution.</summary>
 public sealed class GameLaunchToolRunner(LibraryStore store, GameLaunchSessionLogStore? logs = null)
 {
-    private static readonly HashSet<string> BlockedEnvironmentVariables = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "PATH", "COMSPEC", "PATHEXT", "SYSTEMROOT", "WINDIR",
-        "LD_PRELOAD", "COR_PROFILER", "CORECLR_PROFILER", "DOTNET_STARTUP_HOOKS",
-        "COR_ENABLE_PROFILING", "CORECLR_ENABLE_PROFILING",
-        "COR_PROFILER_PATH", "COR_PROFILER_PATH_32", "COR_PROFILER_PATH_64",
-        "CORECLR_PROFILER_PATH", "CORECLR_PROFILER_PATH_32", "CORECLR_PROFILER_PATH_64",
-        "DOTNET_ADDITIONAL_DEPS", "DOTNET_SHARED_STORE",
-        "DOTNET_ROOT", "DOTNET_ROOT_X86", "DOTNET_ROOT_X64",
-        "COMPLUS_ENABLEPROFILING", "COMPLUS_PROFILER"
-    };
-
     private static readonly System.Text.RegularExpressions.Regex PlaceholderRegex =
         new(@"\{(?:gameDir|exePath|gameTitle)\}", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
 
@@ -120,22 +108,8 @@ public sealed class GameLaunchToolRunner(LibraryStore store, GameLaunchSessionLo
 
     public GameLaunchSessionLogStore Logs => _logs;
 
-    public static bool IsEnvironmentVariableAllowed(string key, out string? reason)
-    {
-        reason = null;
-        var trimmed = key?.Trim() ?? "";
-        if (trimmed.Length == 0 || trimmed.Contains('=') || trimmed.Contains('\0'))
-        {
-            reason = LocalizationService.TranslateKey("LaunchToolsInvalidEnvName");
-            return false;
-        }
-        if (BlockedEnvironmentVariables.Contains(trimmed))
-        {
-            reason = LocalizationService.FormatKey("LaunchToolsBlockedEnvName", trimmed);
-            return false;
-        }
-        return true;
-    }
+    public static bool IsEnvironmentVariableAllowed(string key, out string? reason) =>
+        GameLaunchEnvironmentPolicy.IsVariableAllowed(key, out reason);
 
     public static IReadOnlyList<GameLaunchEnvironmentEntry> ParseEnvironmentLines(string text, out string? error)
     {

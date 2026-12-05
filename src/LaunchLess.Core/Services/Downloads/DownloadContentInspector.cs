@@ -74,10 +74,25 @@ public static class DownloadContentInspector
     {
         var baseEstimate = string.IsNullOrWhiteSpace(infoJsonOutput)
             ? DownloadSizeEstimate.Unknown()
-            : DownloadQueueManager.ParseLegendaryEstimate(infoJsonOutput);
+            : ParseLegendaryEstimate(infoJsonOutput);
 
         var dlcs = ParseLegendaryOwnedDlcs(listJsonOutput, infoJsonOutput, baseAppName, installedDlcIds);
         return new DownloadContentInspection(baseEstimate, dlcs, SupportsSelectiveDlc: true, Note: baseEstimate.Note);
+    }
+
+    public static DownloadSizeEstimate ParseLegendaryEstimate(string output)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(output);
+            if (json.RootElement.ValueKind != JsonValueKind.Object
+                || !json.RootElement.TryGetProperty("manifest", out var manifest)
+                || !TryReadSizePair(manifest, out var transfer, out var installed))
+                return DownloadSizeEstimate.Unknown();
+            return new(transfer, installed, null, null, null, false, null,
+                "Manifest sizes include the full base game. Updates and temporary space are checked by Legendary before installation.");
+        }
+        catch (JsonException) { return DownloadSizeEstimate.Unknown(); }
     }
 
     public static IReadOnlyList<DownloadableContentItem> ParseLegendaryOwnedDlcs(
@@ -198,7 +213,7 @@ public static class DownloadContentInspector
             .ToArray();
     }
 
-    public static IReadOnlyList<string> BuildGogdlArguments(DownloadJob job)
+    public static IReadOnlyList<string> BuildGogdlArguments(DownloadJob job, bool nativeLinux = false)
     {
         var command = job.Operation switch
         {
@@ -212,7 +227,7 @@ public static class DownloadContentInspector
         {
             command,
             job.ExternalId,
-            "--platform", "windows",
+            "--platform", nativeLinux ? "linux" : "windows",
             "--path", job.InstallPath,
             "--support", Path.Combine(job.InstallPath, "__support"),
             "--lang", job.Language

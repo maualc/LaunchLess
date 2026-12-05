@@ -541,22 +541,7 @@ public sealed partial class DownloadQueueManager
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { return false; }
     }
-    internal static DownloadSizeEstimate ParseLegendaryEstimate(string output)
-    {
-        try
-        {
-            using var json = JsonDocument.Parse(output);
-            if (json.RootElement.ValueKind != JsonValueKind.Object
-                || !json.RootElement.TryGetProperty("manifest", out var manifest)
-                || manifest.ValueKind != JsonValueKind.Object
-                || !TryReadNonNegativeInt64(manifest, "download_size", out var transfer)
-                || !TryReadNonNegativeInt64(manifest, "disk_size", out var installed))
-                return DownloadSizeEstimate.Unknown();
-            return new(transfer, installed, null, null, null, false, null,
-                "Manifest sizes include the full base game. Updates and temporary space are checked by Legendary before installation.");
-        }
-        catch (JsonException) { return DownloadSizeEstimate.Unknown(); }
-    }
+    internal static DownloadSizeEstimate ParseLegendaryEstimate(string output) => DownloadContentInspector.ParseLegendaryEstimate(output);
 
     internal static DownloadSizeEstimate ParseNileEstimate(string output)
     {

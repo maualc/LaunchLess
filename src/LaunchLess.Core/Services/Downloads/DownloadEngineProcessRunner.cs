@@ -22,9 +22,11 @@ internal interface IDownloadEngineProcessRunner
         RunAsync(engine, arguments, profileDirectory, progress, ct, standardOutput, processStarted, standardError, useDownloadProxy);
 }
 
-internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProcessRunner
+internal sealed partial class DownloadEngineProcessRunner(string? engineDirectory = null) : IDownloadEngineProcessRunner
 {
-    private readonly string _engineDirectory = Path.Combine(AppContext.BaseDirectory, "engines");
+    private readonly string _engineDirectory = engineDirectory ?? (OperatingSystem.IsLinux()
+        ? Path.Combine(AppContext.BaseDirectory, "engines", "linux-x64")
+        : Path.Combine(AppContext.BaseDirectory, "engines"));
     private readonly object _proxyGate = new();
     private EngineDownloadProxy? _activeProxy;
     private long _maxDownloadBytesPerSecond;
@@ -50,12 +52,12 @@ internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProce
     {
         var executableName = engine switch
         {
-            "Legendary" => "legendary.exe",
-            "Gogdl" => "gogdl.exe",
-            "Nile" => "nile.exe",
+            "Legendary" => "legendary",
+            "Gogdl" => "gogdl",
+            "Nile" => "nile",
             _ => throw new ArgumentException("Motor de descarga no compatible.", nameof(engine))
         };
-        var executable = Path.Combine(_engineDirectory, executableName);
+        var executable = Path.Combine(_engineDirectory, OperatingSystem.IsWindows() ? executableName + ".exe" : executableName);
         if (!File.Exists(executable)) throw new FileNotFoundException("Falta el motor de descarga incluido con LaunchLess.", executable);
         await using var downloadProxy = useDownloadProxy
             ? await EngineDownloadProxy.StartAsync(MaxDownloadBytesPerSecond)
@@ -104,7 +106,7 @@ internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProce
         {
             foreach (var (key, value) in extraEnvironment)
             {
-                if (GameLaunchToolRunner.IsEnvironmentVariableAllowed(key, out _)
+                if (GameLaunchEnvironmentPolicy.IsVariableAllowed(key, out _)
                     && !key.Equals("LEGENDARY_CONFIG_PATH", StringComparison.OrdinalIgnoreCase)
                     && !key.Equals("GOGDL_CONFIG_PATH", StringComparison.OrdinalIgnoreCase)
                     && !key.Equals("NILE_CONFIG_PATH", StringComparison.OrdinalIgnoreCase)
@@ -117,7 +119,7 @@ internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProce
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         ct.ThrowIfCancellationRequested();
         using var process = new Process { StartInfo = start, EnableRaisingEvents = true };
-        if (!process.Start()) throw new InvalidOperationException("Windows no pudo iniciar el motor de descarga.");
+        if (!process.Start()) throw new InvalidOperationException("LaunchLess could not start the download engine.");
         if (processStarted is not null)
         {
             try
