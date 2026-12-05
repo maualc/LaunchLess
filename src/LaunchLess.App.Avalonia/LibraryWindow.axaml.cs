@@ -45,6 +45,7 @@ public sealed partial class LibraryWindow : Window
     private ProfileWindow? _profileDialog;
     private UpdateWindow? _updateDialog;
     private InstallGameWindow? _installDialog;
+    private GameEditorWindow? _gameEditor;
     private StoreConnectionWindow? _storeDialog;
     private DownloadsWindow? _downloadsDialog;
     private LibraryEntry[] _entries = [];
@@ -155,6 +156,12 @@ public sealed partial class LibraryWindow : Window
         if (e.Key == Key.F6)
         {
             ShowQuickMenu();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
+        {
+            ShowCommandPalette();
             e.Handled = true;
             return;
         }
@@ -278,7 +285,7 @@ public sealed partial class LibraryWindow : Window
         var foreground = IsActive || _compatibilityDialog?.IsActive == true || _quickMenu?.IsActive == true
             || _videoDialog?.IsActive == true || _saveBackupDialog?.IsActive == true || _profileDialog?.IsActive == true
             || _updateDialog?.IsActive == true || _installDialog?.IsActive == true || _downloadsDialog?.IsActive == true
-            || _storeDialog?.IsActive == true || _cloudSaveDialog?.IsActive == true || _filterDialog?.IsActive == true;
+            || _storeDialog?.IsActive == true || _cloudSaveDialog?.IsActive == true || _filterDialog?.IsActive == true || _gameEditor?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -293,6 +300,7 @@ public sealed partial class LibraryWindow : Window
         if (_storeDialog is { } store) { store.HandleGamepad(action); return; }
         if (_cloudSaveDialog is { } cloud) { cloud.HandleGamepad(action); return; }
         if (_filterDialog is { } filters) { filters.HandleGamepad(action); return; }
+        if (_gameEditor is { } edit) { edit.HandleGamepad(action); return; }
         if (_profileDialog is { } profiles)
         {
             profiles.HandleGamepad(action);
@@ -349,7 +357,8 @@ public sealed partial class LibraryWindow : Window
                 }
             }
             var detailActions = new[] { _play, Control<Button>("InstallButton"), Control<Button>("CompatibilityButton"), Control<Button>("VideoButton"),
-                Control<Button>("SaveBackupButton"), Control<Button>("CloudSavesButton"), Control<Button>("FavoriteButton") }.Where(button => button.IsEnabled && button.IsVisible).ToArray();
+                Control<Button>("SaveBackupButton"), Control<Button>("CloudSavesButton"), Control<Button>("FavoriteButton"),
+                Control<Button>("EditGameButton") }.Where(button => button.IsEnabled && button.IsVisible).ToArray();
             var focused = Array.FindIndex(detailActions, button => button.IsFocused);
             switch (action)
             {
@@ -431,6 +440,9 @@ public sealed partial class LibraryWindow : Window
         favorite.IsVisible = entry?.Game is not null;
         favorite.IsEnabled = favorite.IsVisible && !_busy;
         favorite.Content = entry?.Game?.IsFavorite == true ? "Remove favorite" : "Add favorite";
+        var edit = Control<Button>("EditGameButton");
+        edit.IsVisible = entry?.Game is not null;
+        edit.IsEnabled = edit.IsVisible && !_busy && _gameSession is null;
     }
 
     private async void PlayGame()
@@ -664,6 +676,30 @@ public sealed partial class LibraryWindow : Window
             await session.Store.SaveGameAsync(new GameDraft(title, windowsGame ? "Windows" : "Linux",
                 path, "", "", null, "", ""), cancellationToken: _closing.Token);
             await RefreshLibraryAsync();
+        });
+    }
+
+    private async void EditGameClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_session is not { } library || _gameSession is not null
+            || _gamesView.SelectedItem is not LibraryEntry { Game: { } game } entry) return;
+        await RunLibraryOperationAsync(async () =>
+        {
+            var ct = _closing.Token;
+            var note = await library.Store.GetGameNoteAsync(game.Id, ct);
+            if (_closed) return;
+            var local = entry.LocalCopy is { Store: "Equipo" } copy ? copy : null;
+            var collections = _collectionsById.Where(collection => collection.Value.Contains(game.Id)).Select(collection => collection.Key).ToArray();
+            var dialog = new GameEditorWindow(game, note, local, collections);
+            _gameEditor = dialog;
+            _gamepadBaseline = true;
+            try
+            {
+                if (await dialog.ShowDialog<GameDetailsUpdate?>(this) is not { } edit || _closed) return;
+                await library.Store.SaveGameDetailsAsync(edit, ct);
+                await RefreshLibraryAsync();
+            }
+            finally { _gameEditor = null; if (!_closed) _gamesView.Focus(); }
         });
     }
 

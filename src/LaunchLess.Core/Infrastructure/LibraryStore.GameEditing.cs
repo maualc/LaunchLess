@@ -1,3 +1,4 @@
+using LaunchLess.Core.Platform;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services;
 using Microsoft.Data.Sqlite;
@@ -8,7 +9,7 @@ public sealed record LocalCopyUpdate(long CopyId, string Executable, string Argu
 
 public sealed record GameDetailsUpdate(long GameId, string Title, string Platform, string Tags, bool Favorite, bool Hidden,
     IReadOnlyList<long> CollectionIds, IReadOnlyList<string> NewCollections, IReadOnlyList<LocalCopyUpdate>? LocalCopies = null,
-    string? CompletionStatus = null);
+    string? CompletionStatus = null, string? NoteContent = null);
 
 public sealed partial class LibraryStore
 {
@@ -190,14 +191,17 @@ public sealed partial class LibraryStore
     public async Task SaveGameDetailsAsync(GameDetailsUpdate edit, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(edit.Title)) throw new ArgumentException("Escribe el nombre del juego.");
+        if (edit.NoteContent?.Length > GameNote.MaximumLength) throw new ArgumentException("The game note is too long.");
         await using var connection = await OpenAsync(ct);
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
         var profileId = await GetActiveLocalProfileIdAsync(connection, transaction, ct);
         foreach (var route in edit.LocalCopies ?? [])
         {
             await EnsureNoActiveSessionsAsync(connection, transaction, [edit.GameId], ct);
-            if (!File.Exists(route.Executable) || !string.Equals(Path.GetExtension(route.Executable), ".exe", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Selecciona un ejecutable .exe que exista.");
+            var windowsExecutable = string.Equals(Path.GetExtension(route.Executable), ".exe", StringComparison.OrdinalIgnoreCase);
+            if (!File.Exists(route.Executable) || (!windowsExecutable && !FileSystemPaths.HasExecuteBits(route.Executable)))
+                throw new ArgumentException(OperatingSystem.IsWindows() ? "Selecciona un ejecutable .exe que exista."
+                    : "Choose an existing Windows executable or a Linux file with execute permission.");
             await using var copy = connection.CreateCommand(); copy.Transaction = transaction;
             copy.CommandText = "SELECT Store FROM GameCopies WHERE Id=$copy AND GameId=$game AND Store IN ('Equipo','Emulador');";
             copy.Parameters.AddWithValue("$copy", route.CopyId); copy.Parameters.AddWithValue("$game", edit.GameId);
@@ -226,6 +230,13 @@ public sealed partial class LibraryStore
         update.Parameters.AddWithValue("$tags", edit.Tags.Trim()); update.Parameters.AddWithValue("$favorite", edit.Favorite ? 1 : 0);
         update.Parameters.AddWithValue("$hidden", edit.Hidden ? 1 : 0);
         await update.ExecuteNonQueryAsync(ct);
+        if (edit.NoteContent is { } note)
+        {
+            update.CommandText = "UPDATE ProfileGameState SET Notes=$notes,NotesUpdatedAtUtc=$updated WHERE ProfileId=$profile AND GameId=$game;";
+            update.Parameters.AddWithValue("$notes", note);
+            update.Parameters.AddWithValue("$updated", string.IsNullOrWhiteSpace(note) ? DBNull.Value : UtcNow());
+            await update.ExecuteNonQueryAsync(ct);
+        }
         update.CommandText = "DELETE FROM ProfileGameCollections WHERE ProfileId=$profile AND GameId=$game;";
         await update.ExecuteNonQueryAsync(ct);
         foreach (var id in edit.CollectionIds.Distinct())

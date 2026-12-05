@@ -1,0 +1,58 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using LaunchLess.Desktop.Services;
+
+namespace LaunchLess.App.Avalonia;
+
+public sealed partial class LibraryWindow
+{
+    private CommandPaletteWindow? _commandPalette;
+
+    private async void ShowCommandPalette()
+    {
+        if (_busy || _closed || _session is null || _commandPalette is not null) return;
+        var entries = _entries.ToDictionary(entry => entry.Game?.Id ?? CreateDiscoveredSteamGame(entry).Id);
+        var games = entries.Values.Select(entry => entry.Game ?? CreateDiscoveredSteamGame(entry)).ToArray();
+        CommandPaletteAction[] actions =
+        [
+            ButtonCommand("DownloadsButton", "Downloads", "Manage installs, repairs and scheduled downloads", "queue, install, repair"),
+            ButtonCommand("FiltersButton", "Library filters", "Apply a saved library filter", "favorites, search"),
+            ButtonCommand("ProfilesButton", "Local profiles", "Switch or create a local profile", "profile, user"),
+            ButtonCommand("EpicButton", "Epic Games", "Connect or sync an Epic account", "connections, library, accounts"),
+            ButtonCommand("GogButton", "GOG", "Connect or sync a GOG account", "connections, library, accounts"),
+            ButtonCommand("AmazonButton", "Amazon Games", "Connect or sync an Amazon account", "connections, library, accounts"),
+            ButtonCommand("QuickMenuButton", "Quick menu", "Adjust Linux system controls", "audio, brightness, power"),
+            ButtonCommand("UpdatesButton", "Updates", "Check for a newer LaunchLess version", "release, update"),
+            ButtonCommand("ModeButton", Classes.Contains("console") ? "Switch to Desktop" : "Switch to Console", "Change library mode", "fullscreen, desktop, console")
+        ];
+        var palette = new CommandPaletteWindow(games, actions, game => entries[game.Id].CanPlay);
+        _commandPalette = palette;
+        CommandPaletteResult? result;
+        try { result = await palette.ShowDialog<CommandPaletteResult?>(this); }
+        finally { _commandPalette = null; }
+        if (_closed || result is null) return;
+        if (result.Action is { } command)
+        {
+            command.Execute();
+            return;
+        }
+        if (result.Game is not { } game || !entries.TryGetValue(game.Id, out var selected)) return;
+        if (!_gamesView.Items.Contains(selected))
+        {
+            _activeFilter = null;
+            Control<Button>("FiltersButton").Content = "Filters";
+            Control<TextBox>("SearchBox").Text = "";
+            FilterGames();
+        }
+        _gamesView.SelectedItem = selected;
+        _gamesView.ScrollIntoView(selected);
+        _gamesView.Focus();
+    }
+
+    private CommandPaletteAction ButtonCommand(string control, string title, string description, string keywords)
+        => new(control, title, description, keywords, "LaunchLess", () =>
+        {
+            var button = Control<Button>(control);
+            if (button.IsEnabled) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        });
+}

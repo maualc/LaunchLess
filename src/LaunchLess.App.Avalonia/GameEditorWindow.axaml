@@ -1,0 +1,38 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LaunchLess.App.Avalonia.GameEditorWindow"
+        Title="Edit game" Width="640" Height="680" MinWidth="420" MinHeight="460"
+        WindowStartupLocation="CenterOwner" Background="#14161A" Foreground="#F2F4F7">
+  <Grid Margin="24" RowDefinitions="*,Auto" RowSpacing="12">
+    <ScrollViewer>
+      <StackPanel Spacing="8">
+        <TextBlock Text="Title" />
+        <TextBox x:Name="TitleBox" MaxLength="240" AutomationProperties.Name="Title" />
+        <TextBlock Text="Tags" />
+        <TextBox x:Name="TagsBox" MaxLength="1024" PlaceholderText="Separate tags with commas" AutomationProperties.Name="Tags" />
+        <TextBlock Text="Progress" />
+        <ComboBox x:Name="CompletionBox" AutomationProperties.Name="Game completion status" />
+        <StackPanel x:Name="LocalCopyFields" Spacing="8">
+          <TextBlock Text="Executable" />
+          <TextBox x:Name="ExecutableBox" AutomationProperties.Name="Executable" />
+          <TextBlock Text="Launch arguments" />
+          <TextBox x:Name="ArgumentsBox" AutomationProperties.Name="Launch arguments" />
+          <TextBlock Text="Working directory" />
+          <TextBox x:Name="DirectoryBox" AutomationProperties.Name="Working directory" />
+        </StackPanel>
+        <CheckBox x:Name="HiddenBox" Content="Hide from the library" />
+        <TextBlock Text="Notes" />
+        <TextBox x:Name="NotesBox" MinHeight="96" AcceptsReturn="True" TextWrapping="Wrap" AutomationProperties.Name="Game notes" />
+        <WrapPanel ItemSpacing="8" LineSpacing="8">
+          <Button Content="Add checklist item" Click="AddChecklistClicked" />
+          <Button Content="Toggle checklist item" Click="ToggleChecklistClicked" />
+        </WrapPanel>
+        <TextBlock x:Name="StatusText" Foreground="#FFB4AB" TextWrapping="Wrap" />
+      </StackPanel>
+    </ScrollViewer>
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="SaveButton" Content="Save" Classes="accent" IsDefault="True" Click="SaveClicked" />
+      <Button x:Name="CloseButton" Content="Cancel" IsCancel="True" Click="CloseClicked" />
+    </StackPanel>
+  </Grid>
+</Window>

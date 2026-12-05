@@ -2,6 +2,8 @@ using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using LaunchLess.App.Avalonia;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Platform.Linux;
@@ -16,7 +18,7 @@ if (!OperatingSystem.IsLinux())
 if (args is ["--video-preview", var fixture]) return VideoCheckApplication.Check(fixture);
 
 await CheckConsoleAsync();
-Console.WriteLine("PASS: Avalonia Console selection, virtual keyboard, saved filters and profile navigation checks.");
+Console.WriteLine("PASS: Avalonia Console navigation, virtual keyboard, filters, game editor, command palette and profiles.");
 return 0;
 
 [SupportedOSPlatform("linux")]
@@ -92,6 +94,37 @@ static async Task CheckConsoleAsync()
                     && !timeout.IsCancellationRequested) await Task.Delay(20);
                 Check(games.ItemCount == 1 && ((LibraryEntry)games.SelectedItem!).Title == "LaunchLess Test Quartz",
                     "The saved Favorites filter shows only the favorite game.");
+
+                var editButton = window.FindControl<Button>("EditGameButton")!;
+                editButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Window? editor;
+                while ((editor = window.OwnedWindows.FirstOrDefault(dialog => dialog.Title == "Edit game")) is null
+                    && !timeout.IsCancellationRequested) await Task.Delay(20);
+                if (editor is null) throw new InvalidOperationException("The selected game did not open in the editor.");
+                editor.FindControl<TextBox>("TitleBox")!.Text = "LaunchLess Test Quartz edited";
+                editor.FindControl<TextBox>("NotesBox")!.Text = "- [x] Tested on Linux";
+                editor.FindControl<Button>("SaveButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                while ((!editButton.IsEnabled || (games.SelectedItem as LibraryEntry)?.Title != "LaunchLess Test Quartz edited")
+                    && !timeout.IsCancellationRequested) await Task.Delay(20);
+                Check((games.SelectedItem as LibraryEntry)?.Title == "LaunchLess Test Quartz edited", "The game editor saves and refreshes the selected title.");
+                editButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                while ((editor = window.OwnedWindows.FirstOrDefault(dialog => dialog.Title == "Edit game")) is null
+                    && !timeout.IsCancellationRequested) await Task.Delay(20);
+                Check(editor?.FindControl<TextBox>("NotesBox")!.Text == "- [x] Tested on Linux", "The game editor persists checklist notes.");
+                editor!.Close();
+                while (!editButton.IsEnabled && !timeout.IsCancellationRequested) await Task.Delay(20);
+
+                window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.K, KeyModifiers = KeyModifiers.Control });
+                Window? palette;
+                while ((palette = window.OwnedWindows.FirstOrDefault(dialog => dialog.Title == "Command palette")) is null
+                    && !timeout.IsCancellationRequested) await Task.Delay(20);
+                if (palette is null) throw new InvalidOperationException("Ctrl+K did not open the command palette.");
+                palette.FindControl<TextBox>("QueryBox")!.Text = "Amber";
+                palette.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+                while ((games.SelectedItem as LibraryEntry)?.Title != "LaunchLess Test Amber" && !timeout.IsCancellationRequested)
+                    await Task.Delay(20);
+                Check((games.SelectedItem as LibraryEntry)?.Title == "LaunchLess Test Amber",
+                    "The command palette opens a game outside the active library filter.");
 
                 games.Focus();
                 window.HandleGamepad(GamepadNavigationAction.Up);

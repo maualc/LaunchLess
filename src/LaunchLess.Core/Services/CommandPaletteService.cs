@@ -35,8 +35,10 @@ public static class CommandPaletteService
         string? query,
         IEnumerable<Game> games,
         IEnumerable<CommandPaletteAction> actions,
-        int maxResults = DefaultMaxResults)
+        int maxResults = DefaultMaxResults,
+        Func<Game, bool>? installedOnPlatform = null)
     {
+        installedOnPlatform ??= static game => game.IsInstalled;
         var normalized = Normalize(query);
         var tokens = string.IsNullOrEmpty(normalized)
             ? []
@@ -49,7 +51,7 @@ public static class CommandPaletteService
             // Empty query: show recently played installed games first, then quick actions.
             var recentGames = games
                 .Where(g => !g.IsHidden)
-                .OrderByDescending(g => g.IsInstalled)
+                .OrderByDescending(installedOnPlatform)
                 .ThenByDescending(g => g.LastPlayedAtUtc ?? DateTimeOffset.MinValue)
                 .ThenByDescending(g => g.IsFavorite)
                 .ThenBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase)
@@ -57,7 +59,7 @@ public static class CommandPaletteService
 
             var rank = 1000;
             foreach (var game in recentGames)
-                results.Add(ToGameResult(game, rank--));
+                results.Add(ToGameResult(game, rank--, installedOnPlatform(game)));
 
             var actionRank = 500;
             foreach (var action in actions)
@@ -76,11 +78,12 @@ public static class CommandPaletteService
             var score = ScoreMatch(normalized, tokens, title, sources, tags);
             if (score <= 0) continue;
 
-            if (game.IsInstalled) score += 40;
+            var installed = installedOnPlatform(game);
+            if (installed) score += 40;
             if (game.IsFavorite) score += 15;
             if (game.LastPlayedAtUtc is not null) score += 10;
 
-            results.Add(ToGameResult(game, score));
+            results.Add(ToGameResult(game, score, installed));
         }
 
         foreach (var action in actions)
@@ -106,13 +109,13 @@ public static class CommandPaletteService
             .ToArray();
     }
 
-    private static CommandPaletteResult ToGameResult(Game game, int score)
+    private static CommandPaletteResult ToGameResult(Game game, int score, bool installed)
     {
         var parts = new List<string>(3);
         if (!string.IsNullOrWhiteSpace(game.SourcesLabel)) parts.Add(game.SourcesLabel);
         if (game.PlaytimeSeconds > 0) parts.Add(game.PlaytimeLabel);
         var subtitle = parts.Count > 0 ? string.Join(" · ", parts) : game.Platform;
-        var badge = game.IsInstalled
+        var badge = installed
             ? LocalizationService.TranslateKey("CommandPaletteBadgePlay")
             : LocalizationService.TranslateKey("CommandPaletteBadgeOpen");
         return new CommandPaletteResult(
