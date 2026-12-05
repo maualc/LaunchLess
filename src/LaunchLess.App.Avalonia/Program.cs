@@ -18,6 +18,12 @@ internal static class Program
             return LinuxSuspensionGuard.Run(Console.OpenStandardInput(), Console.OpenStandardOutput());
 
         var application = AppBuilder.Configure<LaunchLessApplication>().UsePlatformDetect();
+        if (args.Contains("--software-rendering", StringComparer.Ordinal))
+        {
+            Environment.SetEnvironmentVariable("LIBGL_ALWAYS_SOFTWARE", "1");
+            application.With(new X11PlatformOptions { RenderingMode = [X11RenderingMode.Software] })
+                .With(new WaylandPlatformOptions { GlProfiles = [], UseDmabufSwapchain = false });
+        }
         if (args.Contains("--wayland", StringComparer.Ordinal)
             || (!args.Contains("--prefer-x11", StringComparer.Ordinal)
                 && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"))
