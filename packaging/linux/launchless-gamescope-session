@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if ! command -v gamescope >/dev/null 2>&1; then
+    printf 'Gamescope is unavailable on PATH.\n' >&2
+    exit 1
+fi
+
+if [[ "${1:-}" == -- ]]; then shift; fi
+if (( $# > 0 )); then
+    launch=("$@")
+else
+    directory="$(cd -- "$(dirname -- "$BASH_SOURCE")" && pwd -P)"
+    if [[ -x "$directory/LaunchLess.App.Avalonia" ]]; then
+        launch=("$directory/LaunchLess.App.Avalonia")
+    elif command -v launchless >/dev/null 2>&1; then
+        launch=(launchless)
+    elif command -v flatpak >/dev/null 2>&1 && flatpak info io.github.maualc.LaunchLess >/dev/null 2>&1; then
+        launch=(flatpak run io.github.maualc.LaunchLess)
+    else
+        printf 'Install LaunchLess or pass its executable after --.\n' >&2
+        exit 1
+    fi
+fi
+
+exec gamescope -f -- "${launch[@]}" --console
