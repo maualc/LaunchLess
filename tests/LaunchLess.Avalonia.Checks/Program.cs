@@ -18,7 +18,7 @@ if (!OperatingSystem.IsLinux())
 if (args is ["--video-preview", var fixture]) return VideoCheckApplication.Check(fixture);
 
 await CheckConsoleAsync();
-Console.WriteLine("PASS: Avalonia Console navigation, virtual keyboard, filters, game editor, command palette and profiles.");
+Console.WriteLine("PASS: Avalonia Console navigation, virtual keyboard, filters, game editor, command palette, scheduling and profiles.");
 return 0;
 
 [SupportedOSPlatform("linux")]
@@ -125,6 +125,13 @@ static async Task CheckConsoleAsync()
                     await Task.Delay(20);
                 Check((games.SelectedItem as LibraryEntry)?.Title == "LaunchLess Test Amber",
                     "The command palette opens a game outside the active library filter.");
+
+                var scheduled = new DownloadScheduleWindow(DateTimeOffset.Now.AddMinutes(25));
+                var scheduling = scheduled.ShowDialog<DateTimeOffset?>(window);
+                scheduled.HandleGamepad(GamepadNavigationAction.Play);
+                var start = await scheduling.WaitAsync(timeout.Token);
+                Check(start is { } time && time.Offset == TimeSpan.Zero && time > DateTimeOffset.UtcNow,
+                    "The scheduling dialog converts the selected local start time to UTC.");
 
                 games.Focus();
                 window.HandleGamepad(GamepadNavigationAction.Up);

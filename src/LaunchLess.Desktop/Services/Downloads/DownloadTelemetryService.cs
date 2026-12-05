@@ -5,9 +5,6 @@ using System.Text;
 
 namespace LaunchLess.Desktop.Services.Downloads;
 
-public sealed record DownloadTelemetrySample(DateTimeOffset TimestampUtc, double? DownloadMiBPerSecond,
-    double? ReadMiBPerSecond, double? WriteMiBPerSecond);
-
 /// <summary>Samples the active engine and whole-volume counters. Samples are deliberately memory-only.</summary>
 public sealed class DownloadTelemetryService : IDisposable
 {

@@ -1,12 +1,21 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:model="using:LaunchLess.Desktop.Models"
+        xmlns:app="using:LaunchLess.App.Avalonia"
         x:Class="LaunchLess.App.Avalonia.DownloadsWindow"
-        Title="Downloads" Width="710" Height="470" MinWidth="500" MinHeight="320"
+        Title="Downloads" Width="710" Height="560" MinWidth="500" MinHeight="390"
         Background="#14161A" Foreground="#F2F4F7" WindowStartupLocation="CenterOwner">
-  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="24" RowSpacing="14">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="24" RowSpacing="14">
     <TextBlock Text="Downloads" FontSize="24" FontWeight="SemiBold" />
-    <ListBox Grid.Row="1" x:Name="JobsList" Background="#1E2127" SelectionChanged="SelectionChanged" AutomationProperties.Name="Downloads">
+    <StackPanel Grid.Row="1" Spacing="6">
+      <WrapPanel ItemSpacing="14" LineSpacing="4">
+        <TextBlock x:Name="DownloadRate" Foreground="#81A9FF" />
+        <TextBlock x:Name="ReadRate" Foreground="#8ED9B2" />
+        <TextBlock x:Name="WriteRate" Foreground="#FFCA80" />
+      </WrapPanel>
+      <app:DownloadActivityChart x:Name="ActivityChart" Height="70" AutomationProperties.Name="Download activity over the last minute" />
+    </StackPanel>
+    <ListBox Grid.Row="2" x:Name="JobsList" Background="#1E2127" SelectionChanged="SelectionChanged" AutomationProperties.Name="Downloads">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="model:DownloadJob">
           <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="5" ColumnSpacing="12" Margin="6,6">
@@ -23,11 +32,11 @@
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <TextBlock Grid.Row="2" x:Name="StatusText" TextWrapping="Wrap" Foreground="#B4BED0" />
-    <WrapPanel Grid.Row="3" ItemSpacing="8" LineSpacing="8">
+    <TextBlock Grid.Row="3" x:Name="StatusText" TextWrapping="Wrap" Foreground="#B4BED0" />
+    <WrapPanel Grid.Row="4" ItemSpacing="8" LineSpacing="8">
       <Button x:Name="PauseButton" Content="Pause" Click="PauseClicked" />
       <Button x:Name="ResumeButton" Content="Resume" Click="ResumeClicked" />
-      <Button x:Name="ScheduleButton" Content="Start in 1 hour" Click="ScheduleClicked" />
+      <Button x:Name="ScheduleButton" Content="Schedule" Click="ScheduleClicked" />
       <Button x:Name="UnscheduleButton" Content="Clear schedule" Click="UnscheduleClicked" />
       <Button x:Name="CancelButton" Content="Cancel download" Click="CancelClicked" />
       <Button x:Name="CloseButton" Content="Close" IsCancel="True" Click="CloseClicked" />
