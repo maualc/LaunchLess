@@ -18,6 +18,7 @@ namespace LaunchLess.App.Avalonia;
 public sealed partial class LibraryWindow : Window
 {
     private readonly LinuxGameLauncher _launcher = new();
+    private readonly LinuxActivationRequest _startupRequest;
     private readonly CancellationTokenSource _closing = new();
     private readonly ListBox _gamesView;
     private readonly Button _play;
@@ -31,17 +32,18 @@ public sealed partial class LibraryWindow : Window
     private bool _closed;
     private bool _gamepadBaseline = true;
 
-    public LibraryWindow() : this(false) { }
+    public LibraryWindow() : this(new LinuxActivationRequest()) { }
 
-    public LibraryWindow(bool enterConsole)
+    public LibraryWindow(LinuxActivationRequest startupRequest)
     {
+        _startupRequest = startupRequest;
         AvaloniaXamlLoader.Load(this);
         _gamesView = Control<ListBox>("GamesList");
         _play = Control<Button>("PlayButton");
         _status = Control<TextBlock>("StatusText");
         _gamepadTimer.Tick += PollGamepad;
         Activated += (_, _) => _gamepadBaseline = true;
-        SetConsoleMode(enterConsole);
+        SetConsoleMode(startupRequest.ConsoleMode == true);
         UpdateSelection();
     }
 
@@ -52,7 +54,13 @@ public sealed partial class LibraryWindow : Window
         if (_gamepad is not null) _gamepadTimer.Start();
         await RunLibraryOperationAsync(async () =>
         {
-            var session = await LinuxLibrarySession.OpenAsync(XdgPlatformPaths.Resolve(), _closing.Token);
+            var session = await LinuxLibrarySession.OpenOrActivateAsync(XdgPlatformPaths.Resolve(), _startupRequest,
+                request => Dispatcher.UIThread.Post(() => ApplyActivation(request)), _closing.Token);
+            if (session is null)
+            {
+                Close();
+                return;
+            }
             if (_closed)
             {
                 session.Dispose();
@@ -61,8 +69,19 @@ public sealed partial class LibraryWindow : Window
 
             _session = session;
             _compatibility = new LinuxGameCompatibility(session.DataRoot, session.Steam, _launcher);
+            if (_startupRequest.Game is { } game && string.IsNullOrEmpty(Control<TextBox>("SearchBox").Text))
+                Control<TextBox>("SearchBox").Text = game;
             await RefreshLibraryAsync();
         });
+    }
+
+    private void ApplyActivation(LinuxActivationRequest request)
+    {
+        if (_closed) return;
+        if (request.ConsoleMode is { } mode) SetConsoleMode(mode);
+        else if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        if (request.Game is { } game) Control<TextBox>("SearchBox").Text = game;
+        Activate();
     }
 
     protected override void OnClosed(EventArgs e)

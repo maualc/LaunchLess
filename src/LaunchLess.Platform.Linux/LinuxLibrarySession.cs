@@ -11,28 +11,47 @@ public sealed class LinuxLibrarySession : IDisposable
         UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     private static int _active;
     private FileStream? _instanceLock;
+    private readonly LinuxInstanceActivation? _activation;
 
-    private LinuxLibrarySession(FileStream instanceLock, LibraryStore store, LinuxSteamInstallation steam)
+    private LinuxLibrarySession(FileStream instanceLock, LibraryStore store, LinuxSteamInstallation steam, LinuxInstanceActivation? activation)
     {
         _instanceLock = instanceLock;
         Store = store;
         Steam = steam;
+        _activation = activation;
     }
 
     public LibraryStore Store { get; }
     public LinuxSteamInstallation Steam { get; }
     public string DataRoot => AppDataPaths.ApplicationRoot;
 
-    public static async Task<LinuxLibrarySession> OpenAsync(XdgPlatformPaths paths, CancellationToken cancellationToken = default)
+    public static async Task<LinuxLibrarySession> OpenAsync(XdgPlatformPaths paths, CancellationToken cancellationToken = default) =>
+        (await OpenOrActivateAsync(paths, null, null, cancellationToken))!;
+
+    public static async Task<LinuxLibrarySession?> OpenOrActivateAsync(XdgPlatformPaths paths, LinuxActivationRequest? request,
+        Action<LinuxActivationRequest>? onActivation, CancellationToken cancellationToken = default)
     {
         if (Interlocked.CompareExchange(ref _active, 1, 0) != 0)
             throw new InvalidOperationException("The LaunchLess library is already open in this process.");
 
         FileStream? instanceLock = null;
+        LinuxInstanceActivation? activation = null;
         try
         {
             AppDataPaths.SelectPlatformRoot(paths);
-            instanceLock = AppDataPaths.IsPortable ? AppDataPaths.LockPortableRoot() : LockInstalledInstance(paths);
+            var runtimeDirectory = PrepareRuntimeDirectory(paths);
+            var socketPath = Path.Combine(runtimeDirectory, $"ipc{AppDataPaths.InstanceSuffix}.sock");
+            try
+            {
+                instanceLock = AppDataPaths.IsPortable ? AppDataPaths.LockPortableRoot() : LockInstalledInstance(runtimeDirectory);
+            }
+            catch (IOException) when (request is not null)
+            {
+                if (!await LinuxInstanceActivation.SendAsync(socketPath, request, cancellationToken)) throw;
+                Volatile.Write(ref _active, 0);
+                return null;
+            }
+            if (onActivation is not null) activation = LinuxInstanceActivation.Listen(socketPath, onActivation);
 
             var steam = new LinuxSteamInstallation(paths);
             string? FindSteamRoot() => steam.FindClients().FirstOrDefault()?.Root;
@@ -45,22 +64,31 @@ public sealed class LinuxLibrarySession : IDisposable
             AppDataPaths.ProfileDataRoot = profiles.DataRootFor(profileId);
             var store = new LibraryStore(profiles.DatabasePathFor(profileId), profiles);
             await store.InitializeAsync(cancellationToken);
-            return new(instanceLock, store, steam);
+            return new(instanceLock, store, steam, activation);
         }
         catch
         {
-            instanceLock?.Dispose();
-            Volatile.Write(ref _active, 0);
+            try { activation?.Dispose(); }
+            finally
+            {
+                instanceLock?.Dispose();
+                Volatile.Write(ref _active, 0);
+            }
             throw;
         }
     }
 
-    private static FileStream LockInstalledInstance(XdgPlatformPaths paths)
+    private static string PrepareRuntimeDirectory(XdgPlatformPaths paths)
     {
         var directory = Directory.CreateDirectory(paths.RuntimeDirectory, PrivateDirectory);
         if (directory.LinkTarget is not null || File.GetUnixFileMode(directory.FullName) != PrivateDirectory)
             throw new IOException("LaunchLess requires a private runtime directory with permissions 0700.");
-        var path = Path.Combine(directory.FullName, "instance.lock");
+        return directory.FullName;
+    }
+
+    private static FileStream LockInstalledInstance(string runtimeDirectory)
+    {
+        var path = Path.Combine(runtimeDirectory, "instance.lock");
         if (new FileInfo(path).LinkTarget is not null)
             throw new IOException("The LaunchLess instance lock cannot be a symbolic link.");
 
@@ -77,7 +105,11 @@ public sealed class LinuxLibrarySession : IDisposable
     {
         var instanceLock = Interlocked.Exchange(ref _instanceLock, null);
         if (instanceLock is null) return;
-        try { instanceLock.Dispose(); }
-        finally { Volatile.Write(ref _active, 0); }
+        try { _activation?.Dispose(); }
+        finally
+        {
+            instanceLock.Dispose();
+            Volatile.Write(ref _active, 0);
+        }
     }
 }

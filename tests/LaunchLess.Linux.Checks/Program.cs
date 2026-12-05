@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.Versioning;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
@@ -10,6 +11,9 @@ if (!OperatingSystem.IsLinux())
     Console.Error.WriteLine("These checks require Linux.");
     return 2;
 }
+
+if (args is ["--activation-child", var testHome, var testPackage, var testRuntime, var requestedGame])
+    return await RunActivationChildAsync(testHome, testPackage, testRuntime, requestedGame);
 
 await RunAsync();
 return 0;
@@ -36,7 +40,8 @@ static async Task RunAsync()
         await CheckSteamAsync(home, mount, paths);
         await CheckLaunchAndLibraryAsync(root.FullName, paths);
         await CheckPortableAsync(root.FullName, paths);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch and umu command checks.");
+        await CheckActivationAsync(root.FullName, package);
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu and instance activation checks.");
     }
     finally
     {
@@ -44,6 +49,40 @@ static async Task RunAsync()
         root.Delete(recursive: true);
     }
 }
+
+[SupportedOSPlatform("linux")]
+static async Task CheckActivationAsync(string root, string package)
+{
+    var home = Directory.CreateDirectory(Path.Combine(root, "activation-home")).FullName;
+    var runtime = Directory.CreateDirectory(Path.Combine(root, "runtime")).FullName;
+    var paths = ActivationPaths(home, package, runtime);
+    var received = new TaskCompletionSource<LinuxActivationRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    using var owner = await LinuxLibrarySession.OpenOrActivateAsync(paths, new(), request => received.TrySetResult(request), timeout.Token)
+        ?? throw new InvalidOperationException("The instance activation test could not open the primary instance.");
+
+    const string title = "Game with spaces and \"quotes\"";
+    var executable = Environment.ProcessPath ?? throw new InvalidOperationException("The test process path is unavailable.");
+    var childCommand = new ProcessStartInfo(executable) { UseShellExecute = false };
+    if (Path.GetFileName(executable) == "dotnet") childCommand.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);
+    foreach (var argument in new[] { "--activation-child", home, package, runtime, title }) childCommand.ArgumentList.Add(argument);
+    using var child = Process.Start(childCommand) ?? throw new InvalidOperationException("The secondary instance did not start.");
+    try { await child.WaitForExitAsync(timeout.Token); }
+    catch (OperationCanceledException) when (!child.HasExited) { child.Kill(); throw; }
+    Check(child.ExitCode == 0 && await received.Task.WaitAsync(timeout.Token) == new LinuxActivationRequest(true, title),
+        "A secondary process activates the primary instance and forwards the selected game without opening its library.");
+}
+
+[SupportedOSPlatform("linux")]
+static async Task<int> RunActivationChildAsync(string home, string package, string runtime, string title)
+{
+    using var unexpectedSession = await LinuxLibrarySession.OpenOrActivateAsync(ActivationPaths(home, package, runtime),
+        new LinuxActivationRequest(true, title), null);
+    return unexpectedSession is null ? 0 : 1;
+}
+
+static XdgPlatformPaths ActivationPaths(string home, string package, string runtime) =>
+    XdgPlatformPaths.Resolve(home, package, name => name == "XDG_RUNTIME_DIR" ? runtime : null);
 
 static async Task CheckSteamAsync(string home, string mount, XdgPlatformPaths paths)
 {
