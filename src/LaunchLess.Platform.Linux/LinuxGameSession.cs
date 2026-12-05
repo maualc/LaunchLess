@@ -107,6 +107,8 @@ public sealed class LinuxGameSession : IAsyncDisposable
     {
         using (_process)
         {
+            await using var sleepInhibitor = await LinuxShellIntegration
+                .TryAcquireSleepInhibitorAsync("Game session active", cancellationToken).ConfigureAwait(false);
             var elapsed = Stopwatch.StartNew();
             var nextCheckpoint = CheckpointInterval;
             var state = "Interrupted";

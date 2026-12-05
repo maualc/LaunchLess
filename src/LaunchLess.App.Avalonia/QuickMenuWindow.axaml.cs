@@ -30,6 +30,7 @@ internal sealed partial class QuickMenuWindow : Window
     private readonly LinuxGameSession? _game;
     private readonly Action<ConsoleMusicSettings>? _applyMusic;
     private readonly Action<bool>? _applyDiscordPresence;
+    private readonly XdgPlatformPaths? _paths;
     private readonly LinuxPerformanceTelemetry _telemetry = new();
     private readonly DispatcherTimer _performanceTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Control[] _gamepadStops;
@@ -41,13 +42,15 @@ internal sealed partial class QuickMenuWindow : Window
 
     public QuickMenuWindow(LinuxQuickControls controls, LibraryStore? store, LinuxGameSession? game = null,
         ConsoleMusicSettings? music = null, Action<ConsoleMusicSettings>? applyMusic = null, bool consoleMode = false,
-        int? controllerBattery = null, bool discordPresenceEnabled = false, Action<bool>? applyDiscordPresence = null)
+        int? controllerBattery = null, bool discordPresenceEnabled = false, Action<bool>? applyDiscordPresence = null,
+        XdgPlatformPaths? paths = null)
     {
         _controls = controls;
         _store = store;
         _game = game;
         _applyMusic = applyMusic;
         _applyDiscordPresence = applyDiscordPresence;
+        _paths = paths;
         AvaloniaXamlLoader.Load(this);
         Find<Button>("DesktopButton").IsVisible = consoleMode;
         if (controllerBattery is { } battery)
@@ -71,13 +74,20 @@ internal sealed partial class QuickMenuWindow : Window
             Find<Slider>("BrightnessSlider"), Find<Button>("ApplyBrightnessButton"), Find<ComboBox>("BluetoothAdapterBox"),
             Find<Button>("BluetoothButton"),
             Find<CheckBox>("HudEnabledBox"), Find<ComboBox>("HudPositionBox"), Find<ComboBox>("HudDetailBox"),
-            Find<Button>("SaveHudButton"), Find<CheckBox>("DiscordPresenceBox"), Find<ComboBox>("PowerActionBox"), Find<Button>("PowerActionButton"),
+            Find<Button>("SaveHudButton"), Find<CheckBox>("DiscordPresenceBox"), Find<CheckBox>("AutostartBox"),
+            Find<ComboBox>("PowerActionBox"), Find<Button>("PowerActionButton"),
             Find<Button>("DesktopButton"), Find<Button>("ExitButton"), Find<Button>("CloseButton")];
         if (_store is not null && _applyDiscordPresence is not null)
         {
             var discord = Find<CheckBox>("DiscordPresenceBox");
             discord.IsChecked = discordPresenceEnabled;
             discord.IsVisible = true;
+        }
+        if (_paths is not null)
+        {
+            var autostart = Find<CheckBox>("AutostartBox");
+            autostart.IsChecked = LinuxShellIntegration.IsAutostartEnabled(_paths);
+            autostart.IsVisible = true;
         }
         Find<ComboBox>("HudPositionBox").ItemsSource = new[] { "Top left", "Top right", "Bottom left", "Bottom right" };
         Find<ComboBox>("HudDetailBox").ItemsSource = new[] { "Compact", "Full" };
@@ -145,6 +155,7 @@ internal sealed partial class QuickMenuWindow : Window
             case CheckBox toggle when action == GamepadNavigationAction.Play:
                 toggle.IsChecked = toggle.IsChecked != true;
                 if (toggle.Name == "DiscordPresenceBox") DiscordPresenceClicked(toggle, new RoutedEventArgs());
+                else if (toggle.Name == "AutostartBox") AutostartClicked(toggle, new RoutedEventArgs());
                 break;
             case Slider slider when action is GamepadNavigationAction.Left or GamepadNavigationAction.Right:
                 slider.Value = Math.Clamp(slider.Value + (action == GamepadNavigationAction.Left ? -5 : 5),
@@ -214,6 +225,25 @@ internal sealed partial class QuickMenuWindow : Window
                 ? "Discord Rich Presence enabled for local Linux game sessions."
                 : "Discord Rich Presence disabled.";
         });
+    }
+
+    private void AutostartClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_paths is null || _closed || _busy) return;
+        var enabled = Find<CheckBox>("AutostartBox").IsChecked == true;
+        try
+        {
+            LinuxShellIntegration.SetAutostartEnabled(_paths, enabled);
+            Find<TextBlock>("StatusText").Text = enabled
+                ? "LaunchLess will start automatically on login."
+                : "Autostart on login removed.";
+        }
+        catch (Exception error)
+        {
+            AppDiagnosticsLog.Warning("Shell", "Could not update XDG autostart entry.", error);
+            Find<CheckBox>("AutostartBox").IsChecked = LinuxShellIntegration.IsAutostartEnabled(_paths);
+            Find<TextBlock>("StatusText").Text = "Could not update login autostart.";
+        }
     }
 
     private void UpdatePerformance()

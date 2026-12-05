@@ -708,7 +708,7 @@ public sealed partial class LibraryWindow : Window
         if (_quickMenu is not null || _closed) return;
         var menu = new QuickMenuWindow(new LinuxQuickControls(_launcher), _session?.Store, _gameSession,
             _musicSettings, SetConsoleMusic, Classes.Contains("console"), _gamepad?.BatteryPercentage(),
-            _discordEnabled, SetDiscordPresenceEnabled);
+            _discordEnabled, SetDiscordPresenceEnabled, _paths);
         _quickMenu = menu;
         _gamepadBaseline = true;
         QuickMenuResult result;

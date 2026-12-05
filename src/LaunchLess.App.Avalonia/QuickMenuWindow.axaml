@@ -67,6 +67,7 @@
         <Button x:Name="SaveHudButton" Content="Save HUD" Click="SaveHudClicked" />
       </WrapPanel>
       <CheckBox x:Name="DiscordPresenceBox" Content="Show my game on Discord" IsVisible="False" Click="DiscordPresenceClicked" />
+      <CheckBox x:Name="AutostartBox" Content="Start LaunchLess on login" IsVisible="False" Click="AutostartClicked" />
     </StackPanel>
     <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="#B4BED0" />
     <StackPanel x:Name="PowerPanel" Spacing="8" IsVisible="False">

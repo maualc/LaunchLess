@@ -84,7 +84,8 @@ static async Task RunAsync()
         await CheckActivationAsync(root.FullName, package);
         await CheckDiscordPresenceAsync(root.FullName);
         await CheckExternalImportAndDiagnosticsAsync(root.FullName, paths);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, captures, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume, Discord IPC, Heroic/Lutris import and diagnostics checks.");
+        await CheckShellIntegrationAsync(root.FullName, paths);
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, captures, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume, Discord IPC, Heroic/Lutris import, diagnostics and shell integration checks.");
     }
     finally
     {
@@ -988,6 +989,61 @@ static async Task CheckExternalImportAndDiagnosticsAsync(string root, XdgPlatfor
         && report.Contains("mangohud", StringComparison.Ordinal)
         && !report.Contains("super-secret-token-value", StringComparison.Ordinal),
         "Linux diagnostics export includes distro, session, tools and redacts secrets.");
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckShellIntegrationAsync(string root, XdgPlatformPaths paths)
+{
+    var shellHome = Directory.CreateDirectory(Path.Combine(root, "shell-home")).FullName;
+    var shellPaths = XdgPlatformPaths.Resolve(shellHome, root, _ => null);
+    Check(!LinuxShellIntegration.IsAutostartEnabled(shellPaths), "Autostart starts disabled in a clean XDG home.");
+
+    LinuxShellIntegration.SetAutostartEnabled(shellPaths, true, startInConsole: true,
+        getEnvironment: key => key == "APPIMAGE" ? "/opt/My Apps/LaunchLess.AppImage" : null,
+        processPathOverride: "/usr/bin/launchless");
+    Check(LinuxShellIntegration.IsAutostartEnabled(shellPaths), "Autostart writes XDG .desktop entry.");
+    var desktopText = await File.ReadAllTextAsync(LinuxShellIntegration.GetAutostartDesktopPath(shellPaths));
+    Check(desktopText.Contains("Exec=\"/opt/My Apps/LaunchLess.AppImage\" --console", StringComparison.Ordinal)
+        && desktopText.Contains("X-GNOME-Autostart-enabled=true", StringComparison.Ordinal),
+        "Autostart quotes AppImage paths and preserves console flag.");
+
+    var flatpakExec = LinuxShellIntegration.ResolveAutostartExec(
+        key => key == "FLATPAK_ID" ? "io.github.maualc.LaunchLess" : null, "/app/bin/launchless", startInConsole: false);
+    Check(flatpakExec == "flatpak run io.github.maualc.LaunchLess", "Flatpak autostart uses flatpak run.");
+
+    LinuxShellIntegration.SetAutostartEnabled(shellPaths, false);
+    Check(!LinuxShellIntegration.IsAutostartEnabled(shellPaths), "Disabling autostart removes the .desktop entry.");
+
+    // XDG Trash specification: files/, info/*.trashinfo, percent encoding, collision handling
+    var trashSourceDir = Directory.CreateDirectory(Path.Combine(root, "trash-src")).FullName;
+    var firstFile = Path.Combine(trashSourceDir, "save game.txt");
+    await File.WriteAllTextAsync(firstFile, "first");
+    var trashedFirst = LinuxShellIntegration.MoveToTrash(firstFile, shellPaths);
+    Check(!File.Exists(firstFile) && File.Exists(trashedFirst), "MoveToTrash relocates the file into XDG Trash/files.");
+    var firstInfo = Path.Combine(shellPaths.DataHome, "Trash", "info", Path.GetFileName(trashedFirst) + ".trashinfo");
+    Check(File.Exists(firstInfo), "MoveToTrash writes the corresponding .trashinfo metadata.");
+    var infoContent = await File.ReadAllTextAsync(firstInfo);
+    Check(infoContent.Contains("[Trash Info]", StringComparison.Ordinal)
+        && infoContent.Contains("save%20game.txt", StringComparison.Ordinal)
+        && infoContent.Contains("DeletionDate=", StringComparison.Ordinal),
+        ".trashinfo percent-encodes spaces and records DeletionDate.");
+
+    await File.WriteAllTextAsync(firstFile, "second");
+    var trashedSecond = LinuxShellIntegration.MoveToTrash(firstFile, shellPaths);
+    Check(trashedSecond != trashedFirst && File.Exists(trashedSecond) && File.Exists(trashedFirst),
+        "MoveToTrash avoids collisions when trashing a second file with the same name.");
+
+    // D-Bus sleep inhibitor and notifications degrade cleanly when session bus is absent
+    var previousBus = Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS");
+    Environment.SetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS", null);
+    try
+    {
+        Check(await LinuxShellIntegration.TryAcquireSleepInhibitorAsync("Check") is null,
+            "Sleep inhibitor returns null cleanly without a session bus.");
+        Check(!await LinuxShellIntegration.TryNotifyAsync("LaunchLess", "Test"),
+            "Desktop notifications return false cleanly without a session bus.");
+    }
+    finally { Environment.SetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS", previousBus); }
 }
 
 static void Check(bool condition, string description)
