@@ -1,3 +1,4 @@
+using LaunchLess.Core.Platform;
 using LaunchLess.Desktop.Models;
 using System.IO;
 using System.Security.Cryptography;
@@ -29,7 +30,7 @@ public sealed record SaveFolderFingerprint(
     long TotalBytes)
 {
     public static SaveFolderFingerprint Empty { get; } = new(
-        new Dictionary<string, SaveFileDigest>(StringComparer.OrdinalIgnoreCase),
+        new Dictionary<string, SaveFileDigest>(FileSystemPaths.Comparer),
         "",
         null,
         0);
@@ -52,7 +53,7 @@ public static class SaveFolderFingerprinter
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
         SavePathSafety.EnsureNoReparsePoints(root);
 
-        var files = new SortedDictionary<string, SaveFileDigest>(StringComparer.OrdinalIgnoreCase);
+        var files = new SortedDictionary<string, SaveFileDigest>(FileSystemPaths.Comparer);
         long totalBytes = 0;
         DateTimeOffset? latestModified = null;
         var pending = new Stack<(string Dir, int Depth)>();
@@ -84,7 +85,9 @@ public static class SaveFolderFingerprinter
                 if (totalBytes > MaxTotalBytes)
                     throw new InvalidDataException("The save folder exceeds the 2 GiB safety limit.");
 
-                var relative = Path.GetRelativePath(root, entry).Replace('\\', '/');
+                var relative = Path.GetRelativePath(root, entry).Replace(Path.DirectorySeparatorChar, '/');
+                if (!OperatingSystem.IsWindows() && relative.Contains('\\'))
+                    throw new InvalidDataException("A save filename uses a reserved path separator.");
                 var sha = await ComputeFileSha256Async(entry, ct);
                 var mod = new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero);
                 if (latestModified is null || mod > latestModified) latestModified = mod;
@@ -106,7 +109,7 @@ public static class SaveFolderFingerprinter
 
     public static IReadOnlyList<string> DiffRelativePaths(SaveFolderFingerprint left, SaveFolderFingerprint right)
     {
-        var allKeys = new SortedSet<string>(left.Files.Keys, StringComparer.OrdinalIgnoreCase);
+        var allKeys = new SortedSet<string>(left.Files.Keys, FileSystemPaths.Comparer);
         allKeys.UnionWith(right.Files.Keys);
         var diffs = new List<string>();
         foreach (var key in allKeys)

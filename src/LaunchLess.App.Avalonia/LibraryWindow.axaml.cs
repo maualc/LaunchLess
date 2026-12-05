@@ -41,6 +41,7 @@ public sealed partial class LibraryWindow : Window
     private QuickMenuWindow? _quickMenu;
     private VideoWindow? _videoDialog;
     private SaveBackupWindow? _saveBackupDialog;
+    private CloudSaveWindow? _cloudSaveDialog;
     private ProfileWindow? _profileDialog;
     private UpdateWindow? _updateDialog;
     private InstallGameWindow? _installDialog;
@@ -198,14 +199,14 @@ public sealed partial class LibraryWindow : Window
                 copy is { IsRetired: false, Store: "Steam" } && steam.ContainsKey(copy.ExternalId));
             if (installedOnSteam is not null && steam.Remove(installedOnSteam.ExternalId, out var discovered))
             {
-                entries.Add(discovered with { Key = "library-" + game.Id, Title = game.Title, LocalCopy = local, GameId = game.Id });
+                entries.Add(discovered with { Key = "library-" + game.Id, Title = game.Title, LocalCopy = local, GameId = game.Id, Game = game });
             }
             else
             {
                 var store = local?.Store ?? game.SourceCopies.FirstOrDefault()?.Store;
                 var steamMediaId = game.SourceCopies.FirstOrDefault(copy => copy is { IsRetired: false, Store: "Steam" })?.ExternalId;
                 entries.Add(new("library-" + game.Id, game.Title, store is null ? game.Platform : GameCopy.StoreLabel(store),
-                    local, null, null, game.Id, steamMediaId, receipt is null ? storeCopy : null, receipt));
+                    local, null, null, game.Id, steamMediaId, receipt is null ? storeCopy : null, receipt) { Game = game });
             }
         }
 
@@ -267,7 +268,7 @@ public sealed partial class LibraryWindow : Window
         var foreground = IsActive || _compatibilityDialog?.IsActive == true || _quickMenu?.IsActive == true
             || _videoDialog?.IsActive == true || _saveBackupDialog?.IsActive == true || _profileDialog?.IsActive == true
             || _updateDialog?.IsActive == true || _installDialog?.IsActive == true || _downloadsDialog?.IsActive == true
-            || _storeDialog?.IsActive == true;
+            || _storeDialog?.IsActive == true || _cloudSaveDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -280,6 +281,7 @@ public sealed partial class LibraryWindow : Window
         if (_installDialog is { } install) { install.HandleGamepad(action); return; }
         if (_downloadsDialog is { } downloads) { downloads.HandleGamepad(action); return; }
         if (_storeDialog is { } store) { store.HandleGamepad(action); return; }
+        if (_cloudSaveDialog is { } cloud) { cloud.HandleGamepad(action); return; }
         if (_profileDialog is { } profiles)
         {
             profiles.HandleGamepad(action);
@@ -336,7 +338,7 @@ public sealed partial class LibraryWindow : Window
                 }
             }
             var detailActions = new[] { _play, Control<Button>("InstallButton"), Control<Button>("CompatibilityButton"), Control<Button>("VideoButton"),
-                Control<Button>("SaveBackupButton") }.Where(button => button.IsEnabled && button.IsVisible).ToArray();
+                Control<Button>("SaveBackupButton"), Control<Button>("CloudSavesButton") }.Where(button => button.IsEnabled && button.IsVisible).ToArray();
             var focused = Array.FindIndex(detailActions, button => button.IsFocused);
             switch (action)
             {
@@ -408,6 +410,10 @@ public sealed partial class LibraryWindow : Window
         Control<Button>("VideoButton").IsEnabled = !_busy && entry is not null
             && (entry.SteamAppId is not null || entry.SteamMediaId is not null || entry.GameId.HasValue);
         Control<Button>("SaveBackupButton").IsEnabled = !_busy && _gameSession is null && entry is { CanPlay: true, GameId: > 0 };
+        var cloud = Control<Button>("CloudSavesButton");
+        cloud.IsVisible = entry is { Game: not null, LocalCopy.Store: "Epic" or "GOG",
+            ManagedInstallation.TargetPlatform: DownloadTargetPlatform.LinuxProton };
+        cloud.IsEnabled = cloud.IsVisible && !_busy && _gameSession is null;
     }
 
     private async void PlayGame()
@@ -499,6 +505,29 @@ public sealed partial class LibraryWindow : Window
                 _saveBackupDialog = null;
                 if (!_closed) _gamesView.Focus();
             }
+        });
+    }
+
+    private async void CloudSavesClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_session is not { } library || _downloads is not { } downloads || _gameSession is not null
+            || _gamesView.SelectedItem is not LibraryEntry { Game: { } game, LocalCopy: { StableId: { } stableId } copy,
+                ManagedInstallation.TargetPlatform: DownloadTargetPlatform.LinuxProton }
+            || copy.Store is not ("Epic" or "GOG")) return;
+        await RunLibraryOperationAsync(async () =>
+        {
+            var ct = _closing.Token;
+            var runtime = await library.Store.GetLinuxRuntimeAsync(stableId, ct);
+            var prefix = _compatibility!.ResolvePrefix(copy, runtime?.WinePrefixPath);
+            var snapshots = new GameSaveSnapshotService(library.Store, _ => _gameSession is not null);
+            var cloud = downloads.CreateCloudSaveSync(snapshots, _ => _gameSession is not null);
+            var config = await cloud.GetConfigAsync(game.Id, ct);
+            if (_closed) return;
+            var dialog = new CloudSaveWindow(cloud, snapshots, game, copy, prefix, config);
+            _cloudSaveDialog = dialog;
+            _gamepadBaseline = true;
+            try { await dialog.ShowDialog(this); }
+            finally { _cloudSaveDialog = null; if (!_closed) _gamesView.Focus(); }
         });
     }
 

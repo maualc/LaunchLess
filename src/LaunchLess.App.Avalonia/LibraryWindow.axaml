@@ -78,6 +78,7 @@
                     Click="CompatibilityClicked" />
             <Button x:Name="VideoButton" Content="Video" IsEnabled="False" Click="VideoClicked" />
             <Button x:Name="SaveBackupButton" Content="Back up saves" IsEnabled="False" Click="SaveBackupClicked" />
+            <Button x:Name="CloudSavesButton" Content="Cloud saves" IsVisible="False" Click="CloudSavesClicked" />
           </WrapPanel>
         </StackPanel>
       </Border>

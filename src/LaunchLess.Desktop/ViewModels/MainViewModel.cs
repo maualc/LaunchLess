@@ -161,7 +161,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _achievementIcons = new AchievementIconCache(Path.Combine(Path.GetDirectoryName(databasePath)!, "Media", "Achievements"));
         DatabaseLocation = databasePath;
         InitializeEpic();
-        CloudSaveSync = new Services.SaveGames.Cloud.CloudSaveSyncCoordinator(_store, GameSaveSnapshots, _epicSessions, _launcher.IsGameSessionActive);
+        CloudSaveSync = Services.SaveGames.Cloud.WindowsCloudSaveSync.Create(_store, GameSaveSnapshots, _epicSessions, _launcher.IsGameSessionActive);
         InitializeDownloadCommands();
         var achievementProviders = AchievementProviderCompositionRoot.Create(_store, _steam, _steamCredentials,
             _steamWebSessions, () => SteamProfileId, EpicApi, _epicSessions, _achievementIcons,

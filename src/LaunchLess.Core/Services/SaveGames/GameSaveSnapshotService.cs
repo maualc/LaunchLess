@@ -1,3 +1,4 @@
+using LaunchLess.Core.Platform;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using System.Collections.Concurrent;
@@ -198,6 +199,8 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
                             if ((attributes & FileAttributes.Directory) != 0) { pending.Push((entry, directory.Depth + 1)); continue; }
                             if (files.Count >= MaximumFiles) throw new InvalidDataException("The save contains too many files.");
                             var relative = Path.GetRelativePath(root, entry);
+                            if (!OperatingSystem.IsWindows() && relative.Contains('\\'))
+                                throw new InvalidDataException("A save filename uses a reserved path separator.");
                             _ = SavePathSafety.GetSafeChildPath(root, relative);
                             var outputRoot = Path.Combine(staging, "files", target.Id);
                             var output = SavePathSafety.GetSafeChildPath(outputRoot, relative);
@@ -337,7 +340,7 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
 
             var changedKeys = current.Baselines.Where(baseline => baseline.Kind != GameSaveRestoreChangeKind.Unchanged)
                 .Select(baseline => ManifestKey(baseline.TargetId, baseline.RelativePath))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                .ToHashSet(FileSystemPaths.Comparer);
             var changed = current.Manifest.Files.Where(file => changedKeys.Contains(ManifestKey(file.TargetId, file.RelativePath))).ToArray();
             var added = current.Baselines.Count(item => item.Kind == GameSaveRestoreChangeKind.Added);
             var replaced = current.Baselines.Count(item => item.Kind == GameSaveRestoreChangeKind.Replaced);
@@ -356,7 +359,7 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
             {
                 var manifest = await ReadManifestAsync(SnapshotDirectory(identity, plan.SnapshotId), identity,
                     plan.SnapshotId, cancellationToken);
-                var filesByPath = manifest.Files.ToDictionary(file => ManifestKey(file.TargetId, file.RelativePath), StringComparer.OrdinalIgnoreCase);
+                var filesByPath = manifest.Files.ToDictionary(file => ManifestKey(file.TargetId, file.RelativePath), FileSystemPaths.Comparer);
                 foreach (var file in changed)
                 {
                     EnsureGameInactive(plan.GameId);
@@ -473,7 +476,7 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
         foreach (var target in journal.Targets)
         {
             if (!currentTargets.TryGetValue(target.TargetId, out var currentPath)
-                || !string.Equals(currentPath, target.RootPath, StringComparison.OrdinalIgnoreCase))
+                || !string.Equals(currentPath, target.RootPath, FileSystemPaths.Comparison))
                 throw new InvalidOperationException("A save folder changed during the interrupted restore. Restore the folder configuration before recovery.");
         }
         var recoveryDirectory = SnapshotDirectory(identity, journal.RecoverySnapshotId);
@@ -481,7 +484,7 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
             throw new InvalidDataException("The recovery copy is incomplete or corrupt.");
         var recovery = await ReadManifestAsync(recoveryDirectory, identity, journal.RecoverySnapshotId, cancellationToken);
         if (!recovery.IsRecoveryCopy) throw new InvalidDataException("The recovery snapshot is not marked as a recovery copy.");
-        var recoveryFiles = recovery.Files.ToDictionary(file => ManifestKey(file.TargetId, file.RelativePath), StringComparer.OrdinalIgnoreCase);
+        var recoveryFiles = recovery.Files.ToDictionary(file => ManifestKey(file.TargetId, file.RelativePath), FileSystemPaths.Comparer);
         var changes = new List<GameSaveRestoreChange>(journal.Files.Count);
         foreach (var file in journal.Files)
         {
@@ -517,14 +520,14 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
         foreach (var target in await store.GetGameSaveTargetsAsync(gameId, ct))
             targets.Add(target.Id, SavePathSafety.NormalizeExistingDirectory(target.RootPath, DataRoot));
         foreach (var target in journal.Targets)
-            if (!targets.TryGetValue(target.TargetId, out var path) || !string.Equals(path, target.RootPath, StringComparison.OrdinalIgnoreCase))
+            if (!targets.TryGetValue(target.TargetId, out var path) || !string.Equals(path, target.RootPath, FileSystemPaths.Comparison))
                 throw new InvalidOperationException("A save folder changed during the interrupted restore. Recovery stopped without writing files.");
         var recoveryDirectory = SnapshotDirectory(identity, journal.RecoverySnapshotId);
         if (!await VerifyDirectoryAsync(recoveryDirectory, identity, journal.RecoverySnapshotId, ct))
             throw new InvalidDataException("The recovery copy is incomplete or corrupt.");
         var recovery = await ReadManifestAsync(recoveryDirectory, identity, journal.RecoverySnapshotId, ct);
         if (!recovery.IsRecoveryCopy) throw new InvalidDataException("The recovery snapshot is not marked as a recovery copy.");
-        var recoveryFiles = recovery.Files.ToDictionary(file => ManifestKey(file.TargetId, file.RelativePath), StringComparer.OrdinalIgnoreCase);
+        var recoveryFiles = recovery.Files.ToDictionary(file => ManifestKey(file.TargetId, file.RelativePath), FileSystemPaths.Comparer);
         foreach (var file in journal.Files)
         {
             ct.ThrowIfCancellationRequested();
@@ -641,7 +644,7 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
         foreach (var target in journal.Targets)
             if (!Guid.TryParseExact(target.TargetId, "N", out _) || !targetIds.Add(target.TargetId)
                 || !Path.IsPathFullyQualified(target.RootPath)) throw new InvalidDataException("The restore journal has an invalid target.");
-        var fileKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var fileKeys = new HashSet<string>(FileSystemPaths.Comparer);
         foreach (var file in journal.Files)
         {
             if (!targetIds.Contains(file.TargetId) || !fileKeys.Add(ManifestKey(file.TargetId, file.RelativePath)))
@@ -681,7 +684,7 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
             var left = reviewed[index];
             var right = current[index];
             if (!string.Equals(left.TargetId, right.TargetId, StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(left.RelativePath, right.RelativePath, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(left.RelativePath, right.RelativePath, FileSystemPaths.Comparison)
                 || left.Kind != right.Kind || left.CurrentBytes != right.CurrentBytes
                 || !string.Equals(left.CurrentHash, right.CurrentHash, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Save files changed after the restore preview. Review the current state again.");
@@ -768,7 +771,7 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
             || (manifest.Files.Count == 0 && !manifest.IsRecoveryCopy))
             throw new InvalidDataException("Snapshot identity or file list is invalid.");
         long total = 0;
-        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var paths = new HashSet<string>(FileSystemPaths.Comparer);
         foreach (var file in manifest.Files)
         {
             if (file is null || !Guid.TryParseExact(file.TargetId, "N", out _) || file.Length < 0

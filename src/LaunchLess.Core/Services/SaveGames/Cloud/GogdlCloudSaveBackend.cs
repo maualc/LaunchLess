@@ -1,4 +1,3 @@
-using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services.Downloads;
 using System.Globalization;
@@ -10,17 +9,12 @@ namespace LaunchLess.Desktop.Services.SaveGames.Cloud;
 /// <summary>Heroic-style GOG Cloud Save sync via bundled engines/gogdl.exe save-sync (zero LaunchLess server).</summary>
 public sealed class GogdlCloudSaveBackend : ICloudSaveBackend
 {
-    private readonly LibraryStore _store;
-    private readonly DownloadEngineProfileHost _profiles;
+    private readonly ICloudEngineProfile _profiles;
     private readonly IDownloadEngineProcessRunner _runner;
 
-    public GogdlCloudSaveBackend(LibraryStore store)
-        : this(store, new DownloadEngineProcessRunner()) { }
-
-    internal GogdlCloudSaveBackend(LibraryStore store, IDownloadEngineProcessRunner? runner)
+    internal GogdlCloudSaveBackend(ICloudEngineProfile profiles, IDownloadEngineProcessRunner? runner)
     {
-        _store = store;
-        _profiles = new DownloadEngineProfileHost(store);
+        _profiles = profiles;
         _runner = runner ?? new DownloadEngineProcessRunner();
     }
 
@@ -85,7 +79,7 @@ public sealed class GogdlCloudSaveBackend : ICloudSaveBackend
                 Array.Empty<string>(), LocalizationService.TranslateKey("CloudSaveNoLocalFolder"));
         }
 
-        var hasAuth = await HasGogProfileAsync(ct);
+        var hasAuth = await _profiles.IsConnectedAsync(gogCopy, ct);
         if (!hasAuth)
         {
             return new CloudSaveComparison(Provider, CloudSaveComparisonState.Unavailable,
@@ -141,7 +135,7 @@ public sealed class GogdlCloudSaveBackend : ICloudSaveBackend
             return new CloudSaveSyncResult(false, CloudSaveComparisonState.NotConfigured, "None", preSyncSnapshotId,
                 LocalizationService.TranslateKey("CloudSaveNoLocalFolder"), now);
 
-        if (!await HasGogProfileAsync(ct))
+        if (!await _profiles.IsConnectedAsync(gogCopy, ct))
             return new CloudSaveSyncResult(false, CloudSaveComparisonState.Unavailable, "None", preSyncSnapshotId,
                 LocalizationService.TranslateKey("CloudSaveGogNotConnected"), now);
 
@@ -157,7 +151,7 @@ public sealed class GogdlCloudSaveBackend : ICloudSaveBackend
 
         var output = new StringBuilder();
         var errorOut = new StringBuilder();
-        var exitCode = await _profiles.WithProfileAsync("Gogdl", directory =>
+        var exitCode = await _profiles.UseAsync(gogCopy, directory =>
             _runner.RunAsync("Gogdl", args, directory, ct: ct, standardOutput: output, standardError: errorOut), ct);
 
         if (exitCode != 0)
@@ -166,7 +160,7 @@ public sealed class GogdlCloudSaveBackend : ICloudSaveBackend
             return new CloudSaveSyncResult(false, CloudSaveComparisonState.Unavailable,
                 resolution == CloudSaveResolution.KeepLocalUpload ? "Upload" : "Download",
                 preSyncSnapshotId,
-                LocalizationService.FormatKey("CloudSaveEngineFailed", "gogdl", exitCode, errText), DateTimeOffset.UtcNow);
+                LocalizationService.FormatKey("CloudSaveEngineFailed", "gogdl", exitCode, DownloadFailureClassifier.SanitizeDiagnostic(errText)), DateTimeOffset.UtcNow);
         }
 
         var completedAt = DateTimeOffset.UtcNow;
@@ -198,6 +192,4 @@ public sealed class GogdlCloudSaveBackend : ICloudSaveBackend
         return false;
     }
 
-    private Task<bool> HasGogProfileAsync(CancellationToken ct) =>
-        _profiles.HasGogCredentialsAsync(ct);
 }

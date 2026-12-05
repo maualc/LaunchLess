@@ -36,7 +36,7 @@ internal static partial class Program
             var active = false;
             var snapshots = new GameSaveSnapshotService(store, _ => active);
             var epicSessions = new EpicSessionManager(new EpicApiClient(), new EpicSessionStore(store));
-            var coordinator = new CloudSaveSyncCoordinator(store, snapshots, epicSessions, _ => active);
+            var coordinator = WindowsCloudSaveSync.Create(store, snapshots, epicSessions, _ => active);
 
             // 1. Heroic-style CLI argument builders for Legendary & gogdl
             var legUp = LegendaryCloudSaveBackend.BuildSyncArguments("SugarApp", localSaves, CloudSaveResolution.KeepLocalUpload);

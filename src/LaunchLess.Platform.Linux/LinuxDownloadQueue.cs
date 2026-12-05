@@ -281,7 +281,7 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
     private Task<string> DownloadEpicAsync(DownloadJob job, CancellationToken ct) => _profiles.UseAsync("Legendary", job.AccountExternalId!, directory =>
         _legendary.UseAsync(directory, job.AccountExternalId!, async () =>
         {
-            if (job.ExternalId.Length is 0 or > 256 || job.ExternalId.StartsWith('-') || job.ExternalId.Any(char.IsControl))
+            if (!IsEpicAppName(job.ExternalId))
                 throw new InvalidDataException("The Epic app identifier is invalid.");
 
             await RunDownloadAsync("Legendary", DownloadContentInspector.BuildLegendaryArguments(job), directory, job, ct).ConfigureAwait(false);

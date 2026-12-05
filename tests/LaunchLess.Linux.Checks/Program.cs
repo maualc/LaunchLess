@@ -216,6 +216,18 @@ static async Task CheckStoreDownloadsAsync(string root, XdgPlatformPaths paths)
         set -eu
         test $(stat -c '%a' "$LEGENDARY_CONFIG_PATH/user.json") = 600
         case "$1" in
+          list-saves)
+            printf '[{"app_name":"FixtureApp","timestamp":1760000000}]'
+            exit 0 ;;
+          -y)
+            if [ "$2" = sync-saves ]; then
+              test "$3" = FixtureApp
+              test "$4" = --save-path
+              test "$6" = --skip-upload
+              printf 'cloud fixture' > "$5/save.dat"
+              exit 0
+            fi
+            shift ;;
           launch)
             test "$2" = FixtureApp
             test "$3" = --no-wine
@@ -224,7 +236,6 @@ static async Task CheckStoreDownloadsAsync(string root, XdgPlatformPaths paths)
             sleep 2 &
             exit 0
             ;;
-          -y) shift ;;
           *) exit 2 ;;
         esac
         test "$1" = install
@@ -274,6 +285,22 @@ static async Task CheckStoreDownloadsAsync(string root, XdgPlatformPaths paths)
     await using var play = await queue.LaunchManagedAsync(installedCopy, runtime, ct);
     var result = await play.Completion.WaitAsync(ct);
     Check(result is { State: "Finished", DurationSeconds: >= 1 }, "Legendary launches a Proton command and tracks the detached game process.");
+
+    var saveFolder = Directory.CreateDirectory(Path.Combine(prefix, "drive_c", "users", "steamuser", "Saved Games", "Fixture")).FullName;
+    var saveFile = Path.Combine(saveFolder, "save.dat");
+    await File.WriteAllTextAsync(saveFile, "local fixture", ct);
+    await library.Store.SaveGameCloudSaveConfigAsync(new(game.Id, LocalPathOverride: @"C:\Games\Fixture\Saves"), ct);
+    var snapshots = new GameSaveSnapshotService(library.Store, _ => false);
+    var cloud = queue.CreateCloudSaveSync(snapshots, _ => false);
+    await cloud.SaveConfigAsync(new(game.Id, CloudSaveProviderKind.EpicLegendary, LocalPathOverride: saveFolder), ct);
+    var transfer = await cloud.SyncWithResolutionAsync(game, CloudSaveResolution.UseRemoteDownload, installedCopy, ct: ct);
+    Check(transfer.Succeeded && transfer.PreSyncSnapshotId is not null && await File.ReadAllTextAsync(saveFile, ct) == "cloud fixture",
+        "Linux cloud downloads snapshot the Proton saves before replacing them.");
+    var review = await snapshots.PreviewRestoreAsync(game.Id, transfer.PreSyncSnapshotId!, ct);
+    await snapshots.RestoreAsync(review, ct);
+    Check(await File.ReadAllTextAsync(saveFile, ct) == "local fixture"
+        && (await library.Store.GetGameCloudSaveConfigAsync(game.Id, ct)).LocalPathOverride == @"C:\Games\Fixture\Saves",
+        "Cloud backup recovery restores the original Linux save and keeps the Windows cloud path.");
 }
 
 [SupportedOSPlatform("linux")]

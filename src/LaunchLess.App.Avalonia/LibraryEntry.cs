@@ -9,4 +9,5 @@ internal sealed record LibraryEntry(string Key, string Title, string Source, Gam
     GameCopy? DownloadCopy = null, LinuxManagedInstallation? ManagedInstallation = null)
 {
     public bool CanPlay => SteamDistribution.HasValue || LocalCopy is not null;
+    public Game? Game { get; init; }
 }

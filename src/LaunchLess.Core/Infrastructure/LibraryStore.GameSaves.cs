@@ -27,8 +27,12 @@ public sealed partial class LibraryStore
         command.Parameters.AddWithValue("$game", gameId);
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
-            result.Add(new GameSaveTarget(reader.GetString(0), reader.GetInt64(1), reader.GetString(2),
+        {
+            var path = reader.GetString(2);
+            if (!Path.IsPathFullyQualified(path)) continue;
+            result.Add(new GameSaveTarget(reader.GetString(0), reader.GetInt64(1), path,
                 DateTimeOffset.Parse(reader.GetString(3), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
+        }
         return result;
     }
 
@@ -49,6 +53,7 @@ public sealed partial class LibraryStore
             while (await reader.ReadAsync(ct))
             {
                 var previous = reader.GetString(0);
+                if (!Path.IsPathFullyQualified(previous)) continue;
                 if (SavePathSafety.IsWithin(normalized, previous) || SavePathSafety.IsWithin(previous, normalized))
                     throw new InvalidOperationException("Save folders for the same game cannot overlap.");
             }

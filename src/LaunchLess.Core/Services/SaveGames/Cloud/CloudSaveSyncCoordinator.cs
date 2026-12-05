@@ -1,9 +1,8 @@
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
-using LaunchLess.Desktop.Services.Downloads;
-using LaunchLess.Desktop.Services.Epic;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Text.Json;
 
 namespace LaunchLess.Desktop.Services.SaveGames.Cloud;
 
@@ -17,48 +16,52 @@ public sealed class CloudSaveSyncCoordinator
     private readonly GameSaveSnapshotService _snapshots;
     private readonly Func<long, bool> _isGameActive;
     private readonly Dictionary<CloudSaveProviderKind, ICloudSaveBackend> _backends;
+    private readonly bool _useLinuxPaths;
     private readonly ConcurrentDictionary<long, SemaphoreSlim> _gameGates = new();
     private string DataRoot => Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!;
 
     private SemaphoreSlim GateFor(long gameId) => _gameGates.GetOrAdd(gameId, _ => new SemaphoreSlim(1, 1));
 
-    public CloudSaveSyncCoordinator(
-        LibraryStore store,
-        GameSaveSnapshotService snapshots,
-        EpicSessionManager epicSessions,
-        Func<long, bool> isGameActive)
-        : this(store, snapshots, epicSessions, isGameActive, null) { }
-
     internal CloudSaveSyncCoordinator(
         LibraryStore store,
         GameSaveSnapshotService snapshots,
-        EpicSessionManager epicSessions,
         Func<long, bool> isGameActive,
-        IDownloadEngineProcessRunner? runner)
+        IEnumerable<ICloudSaveBackend> backends,
+        bool useLinuxPaths = false)
     {
         _store = store;
         _snapshots = snapshots;
         _isGameActive = isGameActive;
-        _backends = new Dictionary<CloudSaveProviderKind, ICloudSaveBackend>
-        {
-            [CloudSaveProviderKind.LocalFolder] = new LocalFolderSaveSyncBackend(),
-            [CloudSaveProviderKind.EpicLegendary] = new LegendaryCloudSaveBackend(store, epicSessions, runner),
-            [CloudSaveProviderKind.GogGogdl] = new GogdlCloudSaveBackend(store, runner)
-        };
+        _useLinuxPaths = useLinuxPaths;
+        _backends = backends.Append(new LocalFolderSaveSyncBackend()).ToDictionary(backend => backend.Provider);
     }
 
-    public Task<GameCloudSaveConfig> GetConfigAsync(long gameId, CancellationToken ct = default) =>
-        _store.GetGameCloudSaveConfigAsync(gameId, ct);
+    public async Task<GameCloudSaveConfig> GetConfigAsync(long gameId, CancellationToken ct = default)
+    {
+        if (!_useLinuxPaths) return await _store.GetGameCloudSaveConfigAsync(gameId, ct);
+        var key = "linux.saves.cloud." + await _store.GetSaveGameIdentityAsync(gameId, ct);
+        var json = await _store.GetPreferenceAsync(key, ct);
+        return json is null ? new(gameId) : JsonSerializer.Deserialize<GameCloudSaveConfig>(json) is { } config
+            ? config with { GameId = gameId } : new(gameId);
+    }
 
-    public Task SaveConfigAsync(GameCloudSaveConfig config, CancellationToken ct = default) =>
-        _store.SaveGameCloudSaveConfigAsync(config, ct);
+    public async Task SaveConfigAsync(GameCloudSaveConfig config, CancellationToken ct = default)
+    {
+        if (!_useLinuxPaths)
+        {
+            await _store.SaveGameCloudSaveConfigAsync(config, ct);
+            return;
+        }
+        var key = "linux.saves.cloud." + await _store.GetSaveGameIdentityAsync(config.GameId, ct);
+        await _store.SetPreferenceAsync(key, JsonSerializer.Serialize(config), ct);
+    }
 
     public Task<IReadOnlyList<GameCloudSaveHistoryEntry>> GetHistoryAsync(long gameId, int limit = 20, CancellationToken ct = default) =>
         _store.GetGameCloudSaveHistoryAsync(gameId, limit, ct);
 
     public async Task<CloudSaveComparison> InspectAsync(Game game, GameCopy? preferredCopy = null, CancellationToken ct = default)
     {
-        var config = await _store.GetGameCloudSaveConfigAsync(game.Id, ct);
+        var config = await GetConfigAsync(game.Id, ct);
         if (config.Provider == CloudSaveProviderKind.None || !_backends.TryGetValue(config.Provider, out var backend))
         {
             return new CloudSaveComparison(
@@ -89,7 +92,7 @@ public sealed class CloudSaveSyncCoordinator
         await gate.WaitAsync(ct);
         try
         {
-            var config = await _store.GetGameCloudSaveConfigAsync(game.Id, ct);
+            var config = await GetConfigAsync(game.Id, ct);
             if (config.Provider == CloudSaveProviderKind.None || !_backends.TryGetValue(config.Provider, out var backend))
             {
                 return new CloudSaveSyncResult(false, CloudSaveComparisonState.NotConfigured, "None", null,
@@ -130,7 +133,7 @@ public sealed class CloudSaveSyncCoordinator
                 LastSyncState = result.FinalState.ToString(),
                 LastSyncSummary = result.Summary
             };
-            await _store.SaveGameCloudSaveConfigAsync(updatedConfig, ct);
+            await SaveConfigAsync(updatedConfig, ct);
             await _store.AddGameCloudSaveHistoryAsync(new GameCloudSaveHistoryEntry(
                 Guid.NewGuid().ToString("N"),
                 game.Id,
@@ -153,7 +156,7 @@ public sealed class CloudSaveSyncCoordinator
         Func<Game, CloudSaveComparison, Task<CloudSaveResolution>>? resolveConflictAsync = null,
         CancellationToken ct = default)
     {
-        var config = await _store.GetGameCloudSaveConfigAsync(game.Id, ct);
+        var config = await GetConfigAsync(game.Id, ct);
         if (config.Provider == CloudSaveProviderKind.None || !config.AutoSyncBeforeLaunch) return null;
         if (_isGameActive(game.Id)) return null;
 
@@ -191,7 +194,7 @@ public sealed class CloudSaveSyncCoordinator
 
     public async Task<CloudSaveSyncResult?> RunAutomaticAfterSessionAsync(Game game, CancellationToken ct = default)
     {
-        var config = await _store.GetGameCloudSaveConfigAsync(game.Id, ct);
+        var config = await GetConfigAsync(game.Id, ct);
         if (config.Provider == CloudSaveProviderKind.None || !config.AutoSyncAfterExit) return null;
         if (_isGameActive(game.Id)) return null;
 
@@ -204,7 +207,7 @@ public sealed class CloudSaveSyncCoordinator
                 return new CloudSaveSyncResult(true, CloudSaveComparisonState.UpToDate, "None", null, comparison.Summary, DateTimeOffset.UtcNow);
             if (comparison.State == CloudSaveComparisonState.Conflict)
             {
-                await _store.SaveGameCloudSaveConfigAsync(config with { LastSyncState = "Conflict", LastSyncSummary = comparison.Summary }, ct);
+                await SaveConfigAsync(config with { LastSyncState = "Conflict", LastSyncSummary = comparison.Summary }, ct);
                 await _store.AddGameCloudSaveHistoryAsync(new GameCloudSaveHistoryEntry(
                     Guid.NewGuid().ToString("N"), game.Id, DateTimeOffset.UtcNow, config.Provider,
                     "AutoPostExit", "Skipped", "Conflict", null, comparison.Summary), ct);
@@ -231,7 +234,7 @@ public sealed class CloudSaveSyncCoordinator
             var pendingRecovery = await _snapshots.GetRecoveryPreviewAsync(game.Id, ct);
             if (pendingRecovery is not null)
                 throw new InvalidOperationException(LocalizationService.TranslateKey("GameSaveRecoverPrevious"));
-            var config = await _store.GetGameCloudSaveConfigAsync(game.Id, ct);
+            var config = await GetConfigAsync(game.Id, ct);
             var localDir = await ResolveLocalSaveDirectoryAsync(game.Id, config, ct);
             var stableId = await _store.GetSaveGameIdentityAsync(game.Id, ct);
             var hash = await LocalFolderSaveSyncBackend.ExportPortableZipAsync(game, stableId, localDir, destinationZipPath, ct);
@@ -252,7 +255,7 @@ public sealed class CloudSaveSyncCoordinator
         await gate.WaitAsync(ct);
         try
         {
-            var config = await _store.GetGameCloudSaveConfigAsync(game.Id, ct);
+            var config = await GetConfigAsync(game.Id, ct);
             var localDir = await ResolveLocalSaveDirectoryAsync(game.Id, config, ct);
             if (string.IsNullOrWhiteSpace(localDir))
                 throw new InvalidOperationException(LocalizationService.TranslateKey("CloudSaveNoLocalFolder"));
@@ -280,7 +283,8 @@ public sealed class CloudSaveSyncCoordinator
         var targets = await _store.GetGameSaveTargetsAsync(gameId, ct);
         var normalizedLocal = Path.TrimEndingDirectorySeparator(Path.GetFullPath(localSaveDirectory));
         var isAlreadyTracked = targets.Any(t =>
-            string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(t.RootPath)), normalizedLocal, StringComparison.OrdinalIgnoreCase));
+            string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(t.RootPath)), normalizedLocal,
+                _useLinuxPaths ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase));
         if (!isAlreadyTracked)
             await _store.AddGameSaveTargetAsync(gameId, normalizedLocal, ct);
 
@@ -305,9 +309,11 @@ public sealed class CloudSaveSyncCoordinator
                 throw new InvalidOperationException(LocalizationService.TranslateKey("CloudSaveNoLocalFolder"));
             var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate));
             var root = Path.GetPathRoot(full);
-            if (string.Equals(full, Path.TrimEndingDirectorySeparator(root ?? ""), StringComparison.OrdinalIgnoreCase)
-                || SavePathSafety.IsWithin(full, DataRoot))
+            if (string.Equals(full, Path.TrimEndingDirectorySeparator(root ?? ""),
+                    _useLinuxPaths ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)
+                || SavePathSafety.IsWithin(full, DataRoot) || (_useLinuxPaths && SavePathSafety.IsWithin(DataRoot, full)))
                 throw new InvalidOperationException(LocalizationService.TranslateKey("CloudSaveNoLocalFolder"));
+            if (_useLinuxPaths) SavePathSafety.EnsureNoReparsePoints(full);
             return full;
         }
         var targets = await _store.GetGameSaveTargetsAsync(gameId, ct);
