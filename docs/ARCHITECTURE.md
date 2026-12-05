@@ -13,8 +13,9 @@ This document describes the application's architecture and primary service bound
 | Domain and persisted models | `src/LaunchLess.Core/Models/` | Games, copies, accounts, jobs, sessions, offers, and explicit provider states. |
 | SQLite persistence | `src/LaunchLess.Core/Infrastructure/` | Library and profile reads/writes, transaction boundaries, and forward schema migrations. |
 | Steam installation discovery | `src/LaunchLess.Platform.Windows`, `src/LaunchLess.Platform.Linux`, `src/LaunchLess.Core/Services/SteamInstallationScanner.cs` | Platform adapters locate clients. The core reads Steam library folders and installation manifests. |
-| Avalonia development build | `src/LaunchLess.App.Avalonia/` | Linux library, ROM import, store connections, downloads, cloud saves, video playback, and controller navigation. |
-| Linux launch and system integration | `src/LaunchLess.Platform.Linux/` | XDG storage, instance activation, store engines, native and Proton launches, game-session tracking, and D-Bus controls. |
+| Linux Avalonia shell | `src/LaunchLess.App.Avalonia/` | Linux Desktop and Console UI: library, filters, Surprise picker, ROM/Heroic/Lutris import, store connections, downloads, cloud saves, offers, captures, news, plugins, video playback, Quick Menu, and controller navigation. |
+| Linux platform integration | `src/LaunchLess.Platform.Linux/` | XDG storage, Secret Service/fallback encryption, instance activation, store engines, native and Proton (`umu-run`) launches, game-session tracking, Quick Resume, Discord Unix IPC, shell integration (sleep inhibitor, autostart, notifications, trash), and D-Bus device controls. |
+| Shared plugin host | `src/LaunchLess.PluginHost/` | Out-of-process plugin worker, named-pipe RPC, permission enforcement, secret storage, quarantine, and safe mode shared across Windows and Linux. |
 | Application services | `Services/` | Store clients, authentication, synchronization, launch/install policy, image storage, activity, and backups. |
 | Installer | `build-installer.ps1`, `packaging/LaunchLess.iss` | Windows x64 publish, isolated staging, installer, and payload hash manifest. |
 

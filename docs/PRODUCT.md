@@ -4,11 +4,11 @@
 
 ## Platform
 
-windows
+windows, linux
 
 ## Stack
 
-C# and .NET 10 LTS, WPF/XAML, MVVM, and local SQLite. Native Windows desktop application targeting Windows 10 and 11.
+C# and .NET 10 LTS, local SQLite, WPF/XAML (Windows 10/11), and Avalonia UI with Skia, SDL3, libmpv, and D-Bus (Linux x64: Ubuntu, Fedora, CachyOS).
 
 ## Users
 

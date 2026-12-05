@@ -14,8 +14,8 @@
 <p align="center"><sub>GitHub release asset counts as of 2026-11-30.</sub></p>
 
 <p align="center">
-  <b>A native, local-first Windows game library with both Desktop and fullscreen Console modes.</b><br>
-  Bring together Steam, Epic Games, GOG, Amazon Games, Battle.net, EA, Ubisoft, Rockstar, local installs, and emulators — with integrated downloads, deals, friends, saves, captures, and an in-game overlay.
+  <b>A native, local-first Windows and Linux game library with both Desktop and fullscreen Console modes.</b><br>
+  Bring together Steam, Epic Games, GOG, Amazon Games, Battle.net, EA, Ubisoft, Rockstar, local installs, and emulators — with integrated downloads, deals, friends, saves, captures, plugins, and an in-game overlay.
 </p>
 
 <p align="center">
@@ -176,19 +176,15 @@ dotnet run --project tests/LaunchLess.Checks --configuration Release
 
 Additional check suites are available via flags on `tests/LaunchLess.Checks` (such as `--offers`, `--controller`, `--notifications`, and `--storefronts`). All checks run offline using synthetic data and disposable databases.
 
-### Linux development build
+### Linux (Ubuntu, Fedora, and CachyOS)
 
-The Avalonia build browses the local library, discovers installed Steam games, and imports ROM folders. Use **Epic**, **GOG**, or **Amazon** to connect your account in the system browser and sync your library. The download queue installs and manages games with the bundled Legendary, gogdl, and Nile engines. For GOG, choose native Linux or Windows with Proton according to the builds the game offers.
+LaunchLess ships a single Linux x64 build (`LaunchLess.App.Avalonia`) packaged as a **Flatpak**, **AppImage**, and **portable `.tar.gz`** tested across Ubuntu 24.04+, Fedora, and CachyOS.
 
-Flatpak includes `umu-run` for Proton launches. For other Linux packages, install it on `PATH`. Use a game's **Compatibility** settings to choose its Wine prefix, install GE-Proton, or enable Gamescope, GameMode, and MangoHud.
-
-Console supports SDL3 gamepad navigation and a virtual keyboard. Flatpak uses SDL3 from the Freedesktop runtime. For AppImage and portable builds, run `bash packaging/linux/build-sdl-linux.sh` with Docker before packaging to include the verified Linux controller library. F6 opens the Quick Menu. While a local game is running, Guide + Start opens its overlay on supported controllers.
-
-The Quick Menu adjusts ambient music for the current profile, system audio, display brightness, power profiles, Wi-Fi and Bluetooth when the corresponding Linux service or device is available. The audio output selector uses `pactl` with PulseAudio or PipeWire's PulseAudio server. Steam trailers, local videos and ambient playback use `libmpv.so.2`. Flatpak includes libmpv. AppImage and portable builds use a compatible installation of libmpv on the host.
-
-Open **Offers** in Desktop or Console to browse store feeds and manage the wishlist. IsThereAnyDeal is optional and its API key is encrypted through Linux Secret Service or the local encrypted fallback.
-
-Select **Back up saves** on an installed library game to scan and review its files with Ludusavi. The Linux x64 build installs the verified tool on demand and uses the game's configured Wine prefix for Proton games. For managed Epic and GOG games running through Proton, **Cloud saves** lets you compare, upload, download, and restore saves from local backups. Select the game's save folder to sync it. Cloud downloads back up existing saves before changing them.
+- **Library & storefronts:** Browses the local library, discovers installed Steam games (native, Flatpak, and Snap), imports ROM folders and detected emulators (native, Flatpak, AppImage, EmuDeck/RetroDECK), and imports existing **Heroic** and **Lutris** installations (preserving Wine prefixes). Use **Epic**, **GOG**, or **Amazon** to connect your account in the system browser and sync your library. The download queue installs, repairs, schedules, and manages games with the bundled Legendary, gogdl, and Nile engines. For GOG, choose native Linux or Windows with Proton according to the builds the game offers.
+- **Proton & gaming wrappers:** Flatpak includes `umu-run` for Proton launches; AppImage and portable installations use `umu-run` on `PATH`. Use **Compatibility** settings per game to choose its Wine prefix, install verified GE-Proton releases, or enable **Gamescope**, **GameMode**, **MangoHud**, and hybrid GPU offload.
+- **Console, Quick Menu & overlay:** Console supports SDL3 gamepad navigation, a virtual keyboard, **Surprise me** HLTB duration picker, profile activity & saved achievements, RSS news & Steam patch notes, offers & wishlist, personal captures & clips, and an isolated out-of-process **Plugins** manager with permission approval and encrypted settings. Press `F6` for the Quick Menu (or Guide + Start during a tracked local game for the overlay, including Quick Resume pause/resume). The Quick Menu adjusts ambient music, PipeWire/PulseAudio output and volume, display brightness, power profiles (`power-profiles-daemon` / `tuned-ppd`), Wi-Fi, Bluetooth, MangoHud, **Discord Rich Presence** (Unix sockets for native, Flatpak Discord/Vesktop, and Snap), and XDG login autostart. Active game sessions inhibit sleep/screensaver via D-Bus.
+- **Video & audio:** Steam trailers, local clips, and ambient playback use `libmpv.so.2` (bundled in Flatpak; host `libmpv` for AppImage/portable).
+- **Saves & diagnostics:** Select **Back up saves** to scan and back up with Ludusavi (passing `--wine-prefix` automatically for Proton games) and **Cloud saves** for Epic/GOG Proton sync with local pre-download backups. Use **Import / Diagnostics** (or the Command Palette, `Ctrl+K`) to import Heroic/Lutris games or export a sanitized diagnostics report.
 
 ```bash
 dotnet run --project src/LaunchLess.App.Avalonia
