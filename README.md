@@ -196,7 +196,7 @@ The default windowing backend uses X11 or XWayland when available. Pass `--wayla
 
 Run `bash packaging/linux/publish-portable.sh` on Linux to build the x64 portable archive and SHA-256 manifest under `artifacts/installer`. Extract the archive and run `LaunchLess/LaunchLess.App.Avalonia`. The library is stored in the `Data` directory beside the executable.
 
-Run `bash packaging/linux/publish-appimage.sh` on Ubuntu 24.04 with `curl`, `file`, `desktop-file-utils`, and `librsvg2-bin` installed to generate an AppImage and its SHA-256 manifest. Add `portable.marker` beside the AppImage to keep data beside it.
+Run `bash packaging/linux/publish-appimage.sh` on Ubuntu 24.04 with `appstream`, `curl`, `file`, `desktop-file-utils`, and `librsvg2-bin` installed to generate an AppImage and its SHA-256 manifest. Add `portable.marker` beside the AppImage to keep data beside it.
 
 In **Updates**, AppImage installations can install a newer GitHub release after SHA-256 verification. Portable archives are downloaded separately. Flatpak and system packages use their package manager for updates.
 

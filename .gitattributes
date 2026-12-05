@@ -1,4 +1,5 @@
 *.sh text eol=lf
+packaging/linux/*.desktop text eol=lf
 packaging/linux/AppRun text eol=lf
 packaging/linux/launchless-flatpak text eol=lf
 packaging/linux/launchless-gamescope-session text eol=lf
