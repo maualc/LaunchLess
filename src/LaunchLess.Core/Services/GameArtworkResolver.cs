@@ -1,4 +1,3 @@
-using Microsoft.Win32;
 using System.Collections.Concurrent;
 using System.Globalization;
 using LaunchLess.Desktop.Models;
@@ -51,7 +50,13 @@ public static class GameArtworkResolver
         string.IsNullOrWhiteSpace(url) || IsExtensionlessGogAssetUrl(url) ? null : url;
 
     private static string? Existing(string? path) => path is not null && File.Exists(path) ? path : null;
-    private static readonly Lazy<string?> SteamDirectory = new(FindSteamDirectory);
+    private static Lazy<string?> _steamDirectory = new(() => null);
+
+    internal static void SetSteamDirectoryLocator(Func<string?> locate)
+    {
+        _steamDirectory = new(locate);
+        InvalidateCache();
+    }
 
     public static string? SteamLibraryHero(string? appId) =>
         uint.TryParse(appId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id != 0
@@ -68,7 +73,7 @@ public static class GameArtworkResolver
     private static string? FindSteamLibraryAsset(string? appId, IReadOnlyList<string> namePrefixes, bool pngOnly = false)
     {
         if (!uint.TryParse(appId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id == 0
-            || SteamDirectory.Value is not { } root) return null;
+            || _steamDirectory.Value is not { } root) return null;
         var directory = Path.Combine(root, "appcache", "librarycache", id.ToString(CultureInfo.InvariantCulture));
         if (!Directory.Exists(directory)) return null;
         try
@@ -116,7 +121,7 @@ public static class GameArtworkResolver
         var idText = id.ToString(CultureInfo.InvariantCulture);
         return GetOrCacheSteamAsset($"app:{idText}:{asset}", () =>
         {
-            if (SteamDirectory.Value is { } root)
+            if (_steamDirectory.Value is { } root)
             {
                 var local = FindSteamLibraryAsset(appId, [Path.GetFileNameWithoutExtension(asset)]);
                 if (local is not null) return local;
@@ -129,23 +134,5 @@ public static class GameArtworkResolver
 
             return $"https://cdn.akamai.steamstatic.com/steam/apps/{id}/{asset}";
         });
-    }
-
-    private static string? FindSteamDirectory()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
-            if (key?.GetValue("SteamPath") is string path && Directory.Exists(path))
-            {
-                return path;
-            }
-        }
-        catch (System.Security.SecurityException)
-        {
-        }
-
-        var standard = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam");
-        return Directory.Exists(standard) ? standard : null;
     }
 }

@@ -1,5 +1,12 @@
 namespace LaunchLess.Desktop.Services.Media;
 
+internal static class PromotionalMediaProviders
+{
+    public static bool Contains(string provider) =>
+        provider is "Steam" or "IGDB" or EpicStoreScreenshotProvider.ProviderName or BattleNetScreenshotProvider.ProviderName
+            or XboxStoreMediaProvider.ProviderName;
+}
+
 public enum GameMediaKind { PromotionalScreenshot, Trailer, PersonalScreenshot, PersonalClip, Music }
 public enum MediaStorageKind { Managed, ExternalReference }
 public enum MediaAvailability { RemoteOnly, LocalReady, Missing, Unavailable }

@@ -16,6 +16,7 @@ internal sealed record XboxStoreMedia(string ProductId, string? CoverUrl, string
 internal sealed class XboxStoreMediaProvider(HttpClient? http = null) : IGameMediaProvider, IDisposable
 {
     public const string ProviderName = "Xbox";
+    internal const string CatalogEndpoint = "https://displaycatalog.mp.microsoft.com/v7.0/products";
     public const string ImageHost = "store-images.s-microsoft.com";
     public const string TrailerHost = "cdn.trailers.xboxservices.com";
     private const string MicrosoftAssetPath = "/is/content/microsoftassets/";
@@ -65,7 +66,7 @@ internal sealed class XboxStoreMediaProvider(HttpClient? http = null) : IGameMed
         var now = DateTimeOffset.UtcNow;
         if (_cache.TryGetValue(key, out var cached) && cached.FreshUntil > now) return cached.Media;
 
-        var endpoint = XboxGamePassOffersProvider.CatalogEndpoint;
+        var endpoint = CatalogEndpoint;
         var query = new List<KeyValuePair<string, string>>
         {
             new("market", key.Market), new("languages", key.Language == "en-us" ? "en-us" : key.Language + ",en-us")
@@ -116,7 +117,7 @@ internal sealed class XboxStoreMediaProvider(HttpClient? http = null) : IGameMed
 
                     var key = CacheKey("");
                     var languages = key.Language == "en-us" ? "en-us" : key.Language + ",en-us";
-                    var url = OfferHttp.WithQuery(XboxGamePassOffersProvider.CatalogEndpoint,
+                    var url = OfferHttp.WithQuery(CatalogEndpoint,
                         [new("market", key.Market), new("languages", languages), new("bigIds", string.Join(',', batch))]);
                     var (status, body) = await OfferHttp.GetBytesAsync(_http, url, null, token);
                     if (status != HttpStatusCode.OK) return;

@@ -1,13 +1,14 @@
 using Microsoft.Data.Sqlite;
 using System.Collections.Concurrent;
 using System.Globalization;
+using LaunchLess.Core.Platform;
 
 namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
     public const int CurrentVersion = 44;
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(FileSystemPaths.Comparer);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
         var fullPath = Path.GetFullPath(path);

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <Version>$(LaunchLessVersion)</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LaunchLess" />
+    <InternalsVisibleTo Include="LaunchLess.Checks" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+  </ItemGroup>
+</Project>

@@ -47,7 +47,7 @@ public sealed record SimilarGameRecommendation(
             var copies = active.Length > 0 ? active : Game.SourceCopies;
             return copies
                 .Select(copy => copy.Store)
-                .Where(store => Presentation.StoreLogos.AssetFor(store) is not null)
+                .Where(store => Services.Storefronts.StoreLogoAssets.AssetFor(store) is not null)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
         }

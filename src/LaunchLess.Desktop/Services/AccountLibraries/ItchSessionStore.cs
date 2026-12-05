@@ -15,7 +15,7 @@ public sealed record ItchStoredSession(string AccountId, string DisplayName, str
 /// </summary>
 public sealed class ItchSessionStore(LibraryStore store)
 {
-    public const string PreferenceKey = "itch.accountSession.protected.v1";
+    public const string PreferenceKey = Storefronts.AccountLibraryPreferenceKeys.ItchSession;
     private const string EntropyScope = "ItchAccountSession/v1";
 
     private sealed record StoredPayload(int Version, string AccountId, string DisplayName, string ApiKey, bool WindowsOnly);

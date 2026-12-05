@@ -1,4 +1,5 @@
 using LaunchLess.Desktop.Models;
+using LaunchLess.Core.Platform;
 using Microsoft.Data.Sqlite;
 using System.Globalization;
 
@@ -199,14 +200,17 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
     public async Task<long> SaveGameAsync(GameDraft draft, long? gameId = null, CancellationToken cancellationToken = default)
     {
         var title = draft.Title.Trim();
-        var executable = Path.GetFullPath(draft.ExecutablePath.Trim());
+        var executable = Path.GetFullPath(OperatingSystem.IsLinux() ? draft.ExecutablePath : draft.ExecutablePath.Trim());
         if (title.Length == 0)
         {
             throw new InvalidOperationException("Escribe el nombre del juego.");
         }
 
-        if (!File.Exists(executable) || !string.Equals(Path.GetExtension(executable), ".exe", StringComparison.OrdinalIgnoreCase))
+        var isWindowsExecutable = string.Equals(Path.GetExtension(executable), ".exe", StringComparison.OrdinalIgnoreCase);
+        if (!File.Exists(executable) || (!isWindowsExecutable && !(OperatingSystem.IsLinux() && FileSystemPaths.HasExecuteBits(executable))))
         {
+            if (OperatingSystem.IsLinux())
+                throw new InvalidOperationException("Select an executable Linux file or a Windows .exe file.");
             throw new InvalidOperationException("Selecciona un archivo .exe que exista.");
         }
 
@@ -367,6 +371,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         MarkLibraryChanged();
         return gameId.Value;
     }
+
 
     public Task SetFavoriteAsync(long gameId, bool isFavorite, CancellationToken cancellationToken = default) =>
         SetGameFlagAsync(gameId, "IsFavorite", isFavorite, cancellationToken);

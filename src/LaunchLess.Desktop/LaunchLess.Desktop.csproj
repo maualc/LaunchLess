@@ -40,6 +40,8 @@
     <Content Include="Assets/VideoPlayer/*" Link="Assets/VideoPlayer/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../LaunchLess.Core/LaunchLess.Core.csproj" />
+    <ProjectReference Include="../LaunchLess.Platform.Windows/LaunchLess.Platform.Windows.csproj" />
     <ProjectReference Include="..\LaunchLess.PluginSdk\LaunchLess.PluginSdk.csproj" />
   </ItemGroup>
   <ItemGroup>
@@ -51,7 +53,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Data/OfferPopularity.json" LogicalName="LaunchLess.Desktop.Data.OfferPopularity.json" />
-    <EmbeddedResource Include="Resources/LocalizationTemplates.json" LogicalName="LaunchLess.Desktop.Resources.LocalizationTemplates.json" />
   </ItemGroup>
 
   <ItemGroup>

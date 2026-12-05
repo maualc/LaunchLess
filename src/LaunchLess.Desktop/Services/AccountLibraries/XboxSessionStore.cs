@@ -15,7 +15,7 @@ public sealed record XboxStoredSession(string Xuid, string Gamertag, string Refr
 /// </summary>
 public sealed class XboxSessionStore(LibraryStore store)
 {
-    public const string PreferenceKey = "xbox.accountSession.protected.v1";
+    public const string PreferenceKey = Storefronts.AccountLibraryPreferenceKeys.XboxSession;
     private const string EntropyScope = "XboxAccountSession/v1";
 
     private sealed record StoredPayload(int Version, string Xuid, string Gamertag, string RefreshToken);

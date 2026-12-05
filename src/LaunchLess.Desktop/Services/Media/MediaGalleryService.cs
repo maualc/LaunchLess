@@ -201,9 +201,7 @@ public sealed class MediaGalleryService : IDisposable
     }
 
     // The sources whose official images belong in the Console home strip; manual and personal files do not.
-    public static bool IsPromotionalProvider(string provider) =>
-        provider is "Steam" or "IGDB" or EpicStoreScreenshotProvider.ProviderName or BattleNetScreenshotProvider.ProviderName
-            or XboxStoreMediaProvider.ProviderName;
+    public static bool IsPromotionalProvider(string provider) => PromotionalMediaProviders.Contains(provider);
 
     public async Task<IReadOnlyList<MediaCandidate>> GetIgdbTrailerCandidatesAsync(long gameId, long? copyId,
         MediaRequestTrigger trigger, CancellationToken cancellationToken = default)

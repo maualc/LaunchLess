@@ -279,5 +279,3 @@ public sealed class MetadataImageStore : IDisposable
         if (_ownsHttp) _http.Dispose();
     }
 }
-
-public sealed record PreparedMetadataImage(MetadataImageRole Role, string LocalPath, MetadataFieldSource Source, string? ProviderUrl, bool IsManual);

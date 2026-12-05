@@ -1,12 +1,12 @@
 <UserControl x:Class="LaunchLess.Desktop.Views.DesktopSettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:models="clr-namespace:LaunchLess.Desktop.Models"
-             xmlns:friends="clr-namespace:LaunchLess.Desktop.Models.Friends"
+             xmlns:models="clr-namespace:LaunchLess.Desktop.Models;assembly=LaunchLess.Core"
+             xmlns:friends="clr-namespace:LaunchLess.Desktop.Models.Friends;assembly=LaunchLess.Core"
              xmlns:viewModels="clr-namespace:LaunchLess.Desktop.ViewModels"
              xmlns:converters="clr-namespace:LaunchLess.Desktop.Presentation"
              xmlns:layout="clr-namespace:LaunchLess.Desktop.Presentation"
-             xmlns:services="clr-namespace:LaunchLess.Desktop.Services"
+             xmlns:core="clr-namespace:LaunchLess.Desktop.Services;assembly=LaunchLess.Core"
              xmlns:loc="clr-namespace:LaunchLess.Desktop.Presentation"
              xmlns:downloads="clr-namespace:LaunchLess.Desktop">
           <Grid Margin="20,10,20,20">
@@ -150,7 +150,7 @@
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
                     <StackPanel>
                       <TextBlock Text="{loc:Loc Key=T_a44204ce1a2fc99bcd27}" FontWeight="SemiBold" Margin="0,0,0,7" />
-                      <ComboBox x:Name="LanguageCombo" Width="260" HorizontalAlignment="Left" ItemsSource="{x:Static services:LocalizationService.Languages}"
+                      <ComboBox x:Name="LanguageCombo" Width="260" HorizontalAlignment="Left" ItemsSource="{x:Static core:LocalizationService.Languages}"
                                 DisplayMemberPath="NativeName" SelectedValuePath="Code" SelectionChanged="LanguageCombo_SelectionChanged" />
                     </StackPanel>
                   </Border>

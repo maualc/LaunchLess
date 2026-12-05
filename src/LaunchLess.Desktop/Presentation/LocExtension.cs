@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using System.Globalization;
-using System.Resources;
 using System.Windows.Data;
 using System.Windows.Markup;
 using LaunchLess.Desktop.Services;
@@ -18,9 +16,6 @@ public sealed class LocExtension : MarkupExtension
 
     private sealed class LocalizedStrings : INotifyPropertyChanged
     {
-        private static readonly ResourceManager ResourceManager =
-            new("LaunchLess.Desktop.Resources.Strings", typeof(LocExtension).Assembly);
-
         public static LocalizedStrings Instance { get; } = new();
         public event PropertyChangedEventHandler? PropertyChanged;
 

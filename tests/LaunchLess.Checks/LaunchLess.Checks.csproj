@@ -7,6 +7,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/LaunchLess.Desktop/LaunchLess.Desktop.csproj" /></ItemGroup>
+  <ItemGroup><Compile Include="../LaunchLess.Core.Checks/LocalizationChecks.cs" Link="LocalizationChecks.cs" /></ItemGroup>
   <ItemGroup><Content Include="Fixtures/*.sql" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup><Content Include="Fixtures/Video/*.b64" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

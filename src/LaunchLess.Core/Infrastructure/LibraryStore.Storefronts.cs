@@ -55,10 +55,10 @@ public sealed partial class LibraryStore
     private static string[] ConnectionPreferenceKeys(string provider) => provider == "Steam"
         ? ["steam.webSession.protected.v1", "steam.libraryAuth.method", "steam.libraryAuth.needsReconnect", "steam.apiKey.protected", "steam.id", "achievement.profile.Steam"]
         : provider == "GOG" ? ["achievement.profile.GOG", "gog.libraryAuth.needsReconnect"]
-        : provider == "Ubisoft" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.UbisoftSessionStore.PreferenceKey]
-        : provider == "BattleNet" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.BattleNetSessionStore.PreferenceKey]
-        : provider == "Xbox" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.XboxSessionStore.PreferenceKey, "achievement.profile.Xbox"]
-        : provider == "Itch" ? [AccountLibraryReconnectKey(provider), Services.AccountLibraries.ItchSessionStore.PreferenceKey]
+        : provider == "Ubisoft" ? [AccountLibraryReconnectKey(provider), Services.Storefronts.AccountLibraryPreferenceKeys.UbisoftSession]
+        : provider == "BattleNet" ? [AccountLibraryReconnectKey(provider), Services.Storefronts.AccountLibraryPreferenceKeys.BattleNetSession]
+        : provider == "Xbox" ? [AccountLibraryReconnectKey(provider), Services.Storefronts.AccountLibraryPreferenceKeys.XboxSession, "achievement.profile.Xbox"]
+        : provider == "Itch" ? [AccountLibraryReconnectKey(provider), Services.Storefronts.AccountLibraryPreferenceKeys.ItchSession]
         : provider is "EA" or "Rockstar" ? [AccountLibraryReconnectKey(provider)]
         : [$"achievement.profile.{provider}"];
 
@@ -151,10 +151,10 @@ public sealed partial class LibraryStore
         if (provider is not ("EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
         var extraSessionKey = provider switch
         {
-            "Ubisoft" => Services.AccountLibraries.UbisoftSessionStore.PreferenceKey,
-            "BattleNet" => Services.AccountLibraries.BattleNetSessionStore.PreferenceKey,
-            "Xbox" => Services.AccountLibraries.XboxSessionStore.PreferenceKey,
-            "Itch" => Services.AccountLibraries.ItchSessionStore.PreferenceKey,
+            "Ubisoft" => Services.Storefronts.AccountLibraryPreferenceKeys.UbisoftSession,
+            "BattleNet" => Services.Storefronts.AccountLibraryPreferenceKeys.BattleNetSession,
+            "Xbox" => Services.Storefronts.AccountLibraryPreferenceKeys.XboxSession,
+            "Itch" => Services.Storefronts.AccountLibraryPreferenceKeys.ItchSession,
             _ => null
         };
         await using var connection = extraSessionKey is null ? await OpenAsync(ct) : await OpenCredentialsAsync(ct);

@@ -27,7 +27,7 @@ public sealed record BattleNetStoredSession(string AccountId, IReadOnlyList<Stor
 /// </summary>
 public sealed class BattleNetSessionStore(LibraryStore store)
 {
-    public const string PreferenceKey = "battlenet.webSession.protected.v1";
+    public const string PreferenceKey = Storefronts.AccountLibraryPreferenceKeys.BattleNetSession;
     private const string EntropyScope = "BattleNetWebSession/v1";
 
     private sealed record StoredPayload(int Version, string AccountId, List<StoredWebCookie> Cookies);

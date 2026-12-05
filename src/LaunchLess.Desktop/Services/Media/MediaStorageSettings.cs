@@ -6,13 +6,13 @@ namespace LaunchLess.Desktop.Services.Media;
 
 public static class MediaStorageSettings
 {
-    public const string RootPreference = "media.storageRoot";
+    public const string RootPreference = MediaStorageLocation.RootPreference;
     public const string ManagedRootsPreference = "media.storageRoots";
     public const long DefaultMaximumAssetBytes = 512L * 1024 * 1024;
     public const long DefaultMaximumCacheBytes = 2L * 1024 * 1024 * 1024;
 
     public static string DefaultRoot(LibraryStore store) =>
-        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(store.DatabasePath))!, "Media", "Library");
+        MediaStorageLocation.DefaultRoot(store.DatabasePath);
 
     public static Task<string> GetRootAsync(LibraryStore store, CancellationToken ct = default) => Task.Run(async () =>
     {

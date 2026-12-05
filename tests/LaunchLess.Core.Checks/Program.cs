@@ -1,0 +1,28 @@
+internal static partial class Program
+{
+    private static int _checks;
+
+    private static async Task<int> Main()
+    {
+        try
+        {
+            RunLocalizationChecks();
+            await CheckDatabaseMigrationsAsync();
+            Console.WriteLine($"PASS: {_checks} core checks.");
+            return 0;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            return 1;
+        }
+    }
+
+    private static void Check(bool condition, string description)
+    {
+        if (!condition)
+            throw new InvalidOperationException(description);
+
+        _checks++;
+    }
+}

@@ -10,7 +10,7 @@ namespace LaunchLess.Desktop.Services.AccountLibraries;
 /// </summary>
 public sealed class UbisoftSessionStore(LibraryStore store)
 {
-    public const string PreferenceKey = "ubisoft.webSession.protected.v1";
+    public const string PreferenceKey = Storefronts.AccountLibraryPreferenceKeys.UbisoftSession;
     private const string EntropyScope = "UbisoftWebSession/v1";
 
     private sealed record StoredSession(

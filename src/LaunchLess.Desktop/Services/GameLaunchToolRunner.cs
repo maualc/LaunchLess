@@ -176,34 +176,7 @@ public sealed class GameLaunchToolRunner(LibraryStore store, GameLaunchSessionLo
     public static string FormatEnvironmentLines(IEnumerable<GameLaunchEnvironmentEntry> entries) =>
         string.Join(Environment.NewLine, entries.Select(e => $"{e.Key}={e.Value}"));
 
-    public static IReadOnlyList<string> TokenizeArguments(string? arguments)
-    {
-        if (string.IsNullOrWhiteSpace(arguments)) return Array.Empty<string>();
-        var tokens = new List<string>();
-        var current = new System.Text.StringBuilder();
-        var inQuotes = false;
-        for (var i = 0; i < arguments.Length; i++)
-        {
-            var ch = arguments[i];
-            if (ch == '"')
-            {
-                inQuotes = !inQuotes;
-                continue;
-            }
-            if (!inQuotes && char.IsWhiteSpace(ch))
-            {
-                if (current.Length > 0)
-                {
-                    tokens.Add(current.ToString());
-                    current.Clear();
-                }
-                continue;
-            }
-            current.Append(ch);
-        }
-        if (current.Length > 0) tokens.Add(current.ToString());
-        return tokens;
-    }
+    public static IReadOnlyList<string> TokenizeArguments(string? arguments) => LaunchArguments.Tokenize(arguments);
 
     public static string ExpandPlaceholders(string template, Game game, GameCopy? copy)
     {

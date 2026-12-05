@@ -1,4 +1,5 @@
 using LaunchLess.Desktop.Services.Plugins.Host;
+using LaunchLess.Platform.Windows;
 
 namespace LaunchLess.Desktop;
 
@@ -16,6 +17,8 @@ internal static class Program
             string.Equals(arg, "--no-plugins", StringComparison.OrdinalIgnoreCase)
             || string.Equals(arg, "--safe-mode", StringComparison.OrdinalIgnoreCase));
 
+        GameArtworkResolver.SetSteamDirectoryLocator(WindowsSteamInstallation.FindArtworkRoot);
+        SteamInstallationScanner.SetRootLocator(WindowsSteamInstallation.ReadRegisteredRoot);
         var app = new App();
         app.InitializeComponent();
         return app.Run();

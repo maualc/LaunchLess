@@ -2,8 +2,6 @@ using System.Globalization;
 
 namespace LaunchLess.Desktop.Services.Epic;
 
-public sealed record EpicRecentGame(string Namespace, string CatalogItemId, string AppName, DateTimeOffset LastPlayedAtUtc);
-
 public static class EpicRecentGamesReader
 {
     private static readonly string[] ConfigFolders = ["WindowsEditor", "Windows"];

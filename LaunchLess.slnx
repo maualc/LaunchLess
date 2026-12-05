@@ -1,6 +1,11 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/LaunchLess.Core/LaunchLess.Core.csproj" />
+    <Project Path="src/LaunchLess.Platform.Windows/LaunchLess.Platform.Windows.csproj" />
     <Project Path="src/LaunchLess.PluginSdk/LaunchLess.PluginSdk.csproj" />
     <Project Path="src/LaunchLess.Desktop/LaunchLess.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LaunchLess.Core.Checks/LaunchLess.Core.Checks.csproj" />
   </Folder>
 </Solution>

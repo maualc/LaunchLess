@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>LaunchLess.Desktop</RootNamespace>
+    <Version>$(LaunchLessVersion)</Version>
+    <NeutralLanguage>en-US</NeutralLanguage>
+    <SatelliteResourceLanguages>es-ES</SatelliteResourceLanguages>
+    <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources/LocalizationTemplates.json" />
+    <InternalsVisibleTo Include="LaunchLess" />
+    <InternalsVisibleTo Include="LaunchLess.Checks" />
+    <InternalsVisibleTo Include="LaunchLess.Platform.Linux" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <ProjectReference Include="../LaunchLess.PluginSdk/LaunchLess.PluginSdk.csproj" />
+  </ItemGroup>
+</Project>

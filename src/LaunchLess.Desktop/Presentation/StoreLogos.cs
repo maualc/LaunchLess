@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using LaunchLess.Desktop.Services.Storefronts;
 
 namespace LaunchLess.Desktop.Presentation;
 
@@ -11,22 +12,7 @@ internal static class StoreLogos
     private static readonly ConnectionLogoGeometryConverter Geometries = new();
 
     // The file (without extension) that holds a store's mark; the stores without one are written out by name.
-    public static string? AssetFor(string? store) => store?.Trim().ToLowerInvariant() switch
-    {
-        "steam" => "steam",
-        "epic" or "epic games" or "epic games store" => "epicgames",
-        "gog" or "gog.com" => "gogdotcom",
-        "ea" => "ea",
-        "ubisoft" => "ubisoft",
-        "rockstar" => "rockstargames",
-        "battlenet" => "battledotnet",
-        "xbox" or "microsoft store" or "pc game pass" => "xbox",
-        "itch" or "itch.io" => "itchdotio",
-        "playstation" or "playstation store" => "playstation",
-        "humble" or "humble store" or "humble bundle" => "humblebundle",
-        "green man gaming" or "gmg" => "greenmangaming",
-        _ => null
-    };
+    public static string? AssetFor(string? store) => StoreLogoAssets.AssetFor(store);
 
     public static FrameworkElement? Create(string store, double size, Brush fill)
     {

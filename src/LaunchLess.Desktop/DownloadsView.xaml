@@ -1,7 +1,7 @@
 <UserControl x:Class="LaunchLess.Desktop.DownloadsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:models="clr-namespace:LaunchLess.Desktop.Models"
+             xmlns:models="clr-namespace:LaunchLess.Desktop.Models;assembly=LaunchLess.Core"
              xmlns:loc="clr-namespace:LaunchLess.Desktop.Presentation"
              xmlns:presentation="clr-namespace:LaunchLess.Desktop.Presentation"
              xmlns:automation="clr-namespace:System.Windows.Automation;assembly=PresentationCore">

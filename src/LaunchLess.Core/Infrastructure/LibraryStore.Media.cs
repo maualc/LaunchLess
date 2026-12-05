@@ -38,8 +38,8 @@ public sealed partial class LibraryStore
         if (!string.Equals(identity, await ReadMetadataLibraryIdentityAsync(connection, tx, ct), StringComparison.Ordinal))
             throw new InvalidOperationException("La biblioteca cambió durante la copia de medios.");
         var savedRoot = await ScalarAsync(connection, tx, "SELECT Value FROM Preferences WHERE Key=$key;", ct,
-            ("$key", MediaStorageSettings.RootPreference)) as string;
-        var currentRoot = string.IsNullOrWhiteSpace(savedRoot) ? MediaStorageSettings.DefaultRoot(this) : savedRoot;
+            ("$key", MediaStorageLocation.RootPreference)) as string;
+        var currentRoot = string.IsNullOrWhiteSpace(savedRoot) ? MediaStorageLocation.DefaultRoot(DatabasePath) : savedRoot;
         if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(currentRoot)), destinationRoot, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("La carpeta de medios cambió durante la copia.");
         foreach (var item in updates)
@@ -597,7 +597,7 @@ public sealed partial class LibraryStore
         while (await reader.ReadAsync(ct))
         {
             var gameId = reader.GetInt64(0);
-            if (result.ContainsKey(gameId) || !MediaGalleryService.IsPromotionalProvider(reader.GetString(1))) continue;
+            if (result.ContainsKey(gameId) || !PromotionalMediaProviders.Contains(reader.GetString(1))) continue;
             var path = reader.GetString(2);
             if (Path.IsPathFullyQualified(path) && File.Exists(path)) result[gameId] = path;
         }

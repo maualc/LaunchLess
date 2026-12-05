@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using LaunchLess.Core.Platform;
 
 namespace LaunchLess.Desktop.Infrastructure;
 
@@ -16,6 +17,8 @@ internal static class AppDataPaths
     internal static bool IsPortable { get; private set; }
     internal static string? PortablePackageRoot { get; private set; }
     private static string? _portableRuntimeRoot;
+    private static string _installedRoot = InstalledRoot;
+    private static string? _stateRoot;
     public static string ApplicationRoot { get; private set; } = InstalledRoot;
 
     public static string LegacyApplicationRoot { get; } =
@@ -33,7 +36,9 @@ internal static class AppDataPaths
     /// <summary>The browser sessions (cookies and sign-ins) of the stores, which belong to the open profile.</summary>
     public static string WebProfilesRoot => WebProfilesFor(ProfileDataRoot);
 
-    public static string LogsRoot => Path.Combine(ApplicationRoot, "Logs");
+    public static string LogsRoot => !IsPortable && _stateRoot is { } state
+        ? Path.Combine(state, "logs")
+        : Path.Combine(ApplicationRoot, "Logs");
 
     /// <summary>Installed plugin packages shared across local profiles (never executed until approved per profile).</summary>
     public static string PluginsRoot => Path.Combine(ApplicationRoot, "Plugins");
@@ -44,33 +49,42 @@ internal static class AppDataPaths
     internal static string PluginSecretsRootFor(string profileDataRoot) =>
         Path.Combine(MachineRuntimeFor(profileDataRoot), "PluginSecrets");
 
-    internal static void SelectStartupRoot(string? baseDirectory = null)
+    internal static void SelectStartupRoot(string? baseDirectory = null) =>
+        SelectStartupRoot(baseDirectory ?? AppContext.BaseDirectory, InstalledRoot, null);
+
+    internal static void SelectPlatformRoot(IPlatformPaths paths) =>
+        SelectStartupRoot(paths.PackageDirectory, paths.DataDirectory, paths.StateDirectory);
+
+    private static void SelectStartupRoot(string baseDirectory, string installedRoot, string? stateRoot)
     {
-        var package = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseDirectory ?? AppContext.BaseDirectory));
+        var package = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseDirectory));
+        _installedRoot = installedRoot;
+        _stateRoot = stateRoot;
         IsPortable = File.Exists(Path.Combine(package, PortableMarker));
         PortablePackageRoot = IsPortable ? package : null;
-        ApplicationRoot = IsPortable ? Path.Combine(package, "Data") : InstalledRoot;
+        ApplicationRoot = IsPortable ? Path.Combine(package, "Data") : installedRoot;
         _profileDataRoot = _portableRuntimeRoot = null;
     }
 
     internal static string InstanceSuffix => !IsPortable ? "" : "." +
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ApplicationRoot.ToUpperInvariant())))[..24];
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            OperatingSystem.IsWindows() ? ApplicationRoot.ToUpperInvariant() : ApplicationRoot)))[..24];
 
     internal static FileStream LockPortableRoot(string? machineRoot = null)
     {
         Directory.CreateDirectory(ApplicationRoot);
         if (IsReparsePoint(ApplicationRoot)) throw new IOException(LocalizationServiceMessage("PortableInvalidFolder"));
         var lockFile = Path.Combine(ApplicationRoot, ".launchless.lock");
-        if (File.Exists(lockFile) && IsReparsePoint(lockFile)) throw new IOException(LocalizationServiceMessage("PortableInvalidFolder"));
+        if (IsLinkedFile(lockFile)) throw new IOException(LocalizationServiceMessage("PortableInvalidFolder"));
         var stream = new FileStream(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         try
         {
             var identityFile = Path.Combine(ApplicationRoot, ".portable-id");
-            if (File.Exists(identityFile) && IsReparsePoint(identityFile)) throw new IOException(LocalizationServiceMessage("PortableInvalidFolder"));
+            if (IsLinkedFile(identityFile)) throw new IOException(LocalizationServiceMessage("PortableInvalidFolder"));
             if (!File.Exists(identityFile)) File.WriteAllText(identityFile, Guid.NewGuid().ToString("N"));
             if (new FileInfo(identityFile).Length > 36 || !Guid.TryParseExact(File.ReadAllText(identityFile).Trim(), "N", out var id))
                 throw new IOException(LocalizationServiceMessage("PortableInvalidFolder"));
-            _portableRuntimeRoot = Path.Combine(machineRoot ?? InstalledRoot, "PortableRuntime", id.ToString("N"));
+            _portableRuntimeRoot = Path.Combine(machineRoot ?? _installedRoot, "PortableRuntime", id.ToString("N"));
             return stream;
         }
         catch
@@ -84,7 +98,7 @@ internal static class AppDataPaths
     {
         if (_portableRuntimeRoot is null) return dataRoot;
         var relative = Path.GetRelativePath(ApplicationRoot, dataRoot);
-        return Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith("..\\", StringComparison.Ordinal)
+        return FileSystemPaths.IsOutsideRoot(relative)
             ? dataRoot : Path.GetFullPath(Path.Combine(_portableRuntimeRoot, relative));
     }
 
@@ -100,7 +114,7 @@ internal static class AppDataPaths
     {
         var target = Path.GetFullPath(targetRoot ?? ApplicationRoot);
         var legacy = Path.GetFullPath(legacyRoot ?? LegacyApplicationRoot);
-        if (string.Equals(target, legacy, StringComparison.OrdinalIgnoreCase)) return false;
+        if (string.Equals(target, legacy, FileSystemPaths.Comparison)) return false;
         if (!Directory.Exists(legacy) || IsReparsePoint(legacy)) return false;
 
         try
@@ -158,4 +172,7 @@ internal static class AppDataPaths
 
     private static bool IsReparsePoint(string path) =>
         (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+
+    private static bool IsLinkedFile(string path) =>
+        new FileInfo(path).LinkTarget is not null || (File.Exists(path) && IsReparsePoint(path));
 }

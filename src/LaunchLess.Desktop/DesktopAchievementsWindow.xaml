@@ -1,7 +1,7 @@
 <Window x:Class="LaunchLess.Desktop.DesktopAchievementsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:models="clr-namespace:LaunchLess.Desktop.Models"
+        xmlns:models="clr-namespace:LaunchLess.Desktop.Models;assembly=LaunchLess.Core"
         xmlns:loc="clr-namespace:LaunchLess.Desktop.Presentation"
         xmlns:p="clr-namespace:LaunchLess.Desktop.Presentation"
         Title="{loc:Loc Key=DesktopGameAllAchievements}" WindowStartupLocation="CenterOwner"
