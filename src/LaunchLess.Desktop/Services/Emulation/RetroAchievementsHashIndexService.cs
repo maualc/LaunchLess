@@ -5,12 +5,10 @@ using System.Text.Json;
 
 namespace LaunchLess.Desktop.Services.Emulation;
 
-public sealed record RaIndexSyncResult(bool Available, bool UsedCache, int HashCount, string? Notice = null);
-
 public sealed class RetroAchievementsHashIndexService(
     LibraryStore store,
     RetroAchievementsApiClient api,
-    RetroAchievementsCredentialStore credentials)
+    RetroAchievementsCredentialStore credentials) : IRetroAchievementsHashIndex
 {
     public static readonly TimeSpan DefaultCacheTtl = TimeSpan.FromDays(7);
 

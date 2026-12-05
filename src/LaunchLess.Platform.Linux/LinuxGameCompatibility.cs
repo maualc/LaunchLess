@@ -32,6 +32,14 @@ public sealed class LinuxGameCompatibility(string dataRoot, LinuxSteamInstallati
         string? defaultProtonId = null, LinuxGameRuntime? defaults = null)
     {
         var arguments = LaunchArguments.Tokenize(copy.Arguments);
+        if (copy.Store == "Emulador")
+        {
+            if (!Path.IsPathFullyQualified(copy.ExternalId) || !File.Exists(copy.ExternalId))
+                throw new FileNotFoundException("The selected ROM is unavailable.", copy.ExternalId);
+            arguments = arguments.Any(argument => argument.Contains("{rom}", StringComparison.OrdinalIgnoreCase))
+                ? arguments.Select(argument => argument.Replace("{rom}", copy.ExternalId, StringComparison.OrdinalIgnoreCase)).ToArray()
+                : [.. arguments, copy.ExternalId];
+        }
         var kind = configuration.Kind == LinuxRuntimeKind.Auto ? DetectRuntime(copy.LaunchTarget) : configuration.Kind;
         var useGamescope = configuration.UseGamescope ?? defaults?.UseGamescope ?? false;
         var options = new LinuxLaunchOptions(useGamescope,

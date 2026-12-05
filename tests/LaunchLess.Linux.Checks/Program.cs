@@ -3,6 +3,8 @@ using System.Reflection;
 using System.Runtime.Versioning;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Models.Emulation;
+using LaunchLess.Desktop.Services.Emulation;
 using LaunchLess.Platform.Linux;
 using Microsoft.Data.Sqlite;
 
@@ -39,15 +41,48 @@ static async Task RunAsync()
 
         await CheckSteamAsync(home, mount, paths);
         await CheckLaunchAndLibraryAsync(root.FullName, paths);
+        await CheckEmulationAsync(root.FullName, paths);
         await CheckPortableAsync(root.FullName, paths);
         await CheckActivationAsync(root.FullName, package);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, game sessions and instance activation checks.");
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, game sessions and instance activation checks.");
     }
     finally
     {
         SqliteConnection.ClearAllPools();
         root.Delete(recursive: true);
     }
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckEmulationAsync(string root, XdgPlatformPaths paths)
+{
+    var emulatorTools = Directory.CreateDirectory(Path.Combine(root, "emulators")).FullName;
+    var dolphin = Path.Combine(emulatorTools, "dolphin-emu");
+    await WriteExecutableAsync(dolphin, "#!/bin/sh\nexit 0\n");
+    await WriteExecutableAsync(Path.Combine(emulatorTools, "flatpak"), "#!/bin/sh\nprintf '%s\\n' org.DolphinEmu.dolphin-emu\n");
+    var images = Directory.CreateDirectory(Path.Combine(paths.HomeDirectory, "Applications")).FullName;
+    await WriteExecutableAsync(Path.Combine(images, "Dolphin-Test.AppImage"), "#!/bin/sh\nexit 0\n");
+    var launcher = new LinuxGameLauncher(emulatorTools);
+    var options = await new LinuxEmulatorDiscovery(paths, launcher).FindAsync();
+    Check(options.Count == 3 && options.Any(option => option.Profile.ExecutablePath == dolphin)
+        && options.Any(option => option.Profile.ArgumentsTemplate.Contains("--file-forwarding", StringComparison.Ordinal)),
+        "Native, AppImage and Flatpak emulators are discovered.");
+
+    using var library = await LinuxLibrarySession.OpenAsync(paths);
+    var profile = await library.Store.SaveEmulatorProfileAsync(options.Single(option => option.Profile.ExecutablePath == dolphin).Profile);
+    var roms = Directory.CreateDirectory(Path.Combine(root, "ROM fixtures")).FullName;
+    var rom = Path.Combine(roms, "Test Game.iso");
+    await File.WriteAllTextAsync(rom, "Synthetic test disc");
+    var folder = await library.Store.SaveRomScanFolderAsync(new RomScanFolder(0, roms, "gamecube", 16, profile.Id, false, "", true, null));
+    var scanner = new RomScannerService(library.Store, new RomHashCalculator());
+    var preview = await scanner.ScanFolderAsync(folder, profile);
+    var report = await library.Store.ImportScannedRomsAsync(folder, profile, preview.Candidates);
+    var games = await library.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
+    var copy = games.SelectMany(game => game.SourceCopies).Single(gameCopy => gameCopy.Store == "Emulador");
+    var compatibility = new LinuxGameCompatibility(library.DataRoot, library.Steam, launcher);
+    var command = compatibility.PrepareLaunch(copy, new());
+    Check(report.Added == 1 && command.FileName == dolphin && command.ArgumentList.SequenceEqual(["-b", "-e", rom]),
+        "An imported ROM is launched with a single literal path argument, including spaces.");
 }
 
 [SupportedOSPlatform("linux")]

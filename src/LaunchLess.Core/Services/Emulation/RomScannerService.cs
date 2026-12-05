@@ -1,13 +1,21 @@
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models.Emulation;
+using LaunchLess.Core.Platform;
 using System.Text.RegularExpressions;
 
 namespace LaunchLess.Desktop.Services.Emulation;
 
+public sealed record RaIndexSyncResult(bool Available, bool UsedCache, int HashCount, string? Notice = null);
+
+public interface IRetroAchievementsHashIndex
+{
+    Task<RaIndexSyncResult> EnsureConsoleIndexAsync(int consoleId, bool forceRefresh = false, CancellationToken ct = default);
+}
+
 public sealed partial class RomScannerService(
     LibraryStore store,
     IRomHashCalculator hashCalculator,
-    RetroAchievementsHashIndexService? raIndexService = null)
+    IRetroAchievementsHashIndex? raIndexService = null)
 {
     public async Task<RomScanPreview> ScanFolderAsync(
         RomScanFolder folder,
@@ -37,7 +45,7 @@ public sealed partial class RomScannerService(
         var allFiles = EnumerateFilesSafely(folder.FolderPath, folder.IncludeSubfolders, ct);
 
         // 1. Collect files referenced by .m3u playlists and .cue/.gdi/.ccd descriptors so we never import loose tracks or duplicate discs
-        var suppressedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var suppressedPaths = new HashSet<string>(FileSystemPaths.Comparer);
         foreach (var file in allFiles)
         {
             var ext = Path.GetExtension(file);
@@ -54,7 +62,7 @@ public sealed partial class RomScannerService(
         }
 
         var allExistingMeta = await store.GetAllRomCopyMetadataAsync(ct);
-        var existingMeta = new Dictionary<string, RomCopyMetadata>(StringComparer.OrdinalIgnoreCase);
+        var existingMeta = new Dictionary<string, RomCopyMetadata>(FileSystemPaths.Comparer);
         foreach (var item in allExistingMeta)
         {
             if (!string.IsNullOrWhiteSpace(item.RomPathNormalized))
@@ -97,7 +105,7 @@ public sealed partial class RomScannerService(
         }
 
         var candidates = new List<RomScanCandidate>(romFiles.Count);
-        var seenInFolder = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenInFolder = new HashSet<string>(FileSystemPaths.Comparer);
         var seenHashesInScan = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         for (var i = 0; i < romFiles.Count; i++)
@@ -187,7 +195,7 @@ public sealed partial class RomScannerService(
                 }
                 else if (existingByHash.TryGetValue(normalizedHash, out var matchedExisting))
                 {
-                    changeKind = matchedExisting.Any(m => !File.Exists(m.RomPathNormalized))
+                    changeKind = matchedExisting.Any(m => Path.IsPathFullyQualified(m.RomPathNormalized) && !File.Exists(m.RomPathNormalized))
                         ? RomScanChangeKind.Moved
                         : RomScanChangeKind.Duplicate;
                 }
@@ -248,7 +256,7 @@ public sealed partial class RomScannerService(
         if (emulator is null)
         {
             var emulators = await store.GetEmulatorProfilesAsync(ct);
-            emulator = EmulatorDetectorService.FindBestEmulatorForSystem(emulators, folder.SystemKey, folder.EmulatorProfileId)
+            emulator = EmulatorPresetCatalog.FindBestEmulatorForSystem(emulators, folder.SystemKey, folder.EmulatorProfileId)
                 ?? throw new InvalidOperationException("No hay un emulador configurado para este sistema.");
         }
         var preview = await ScanFolderAsync(folder, emulator, refreshRaIndex, progress, ct);
@@ -268,7 +276,7 @@ public sealed partial class RomScannerService(
         {
             ct.ThrowIfCancellationRequested();
             if (!Directory.Exists(folder.FolderPath)) continue;
-            var emulator = EmulatorDetectorService.FindBestEmulatorForSystem(emulators, folder.SystemKey, folder.EmulatorProfileId);
+            var emulator = EmulatorPresetCatalog.FindBestEmulatorForSystem(emulators, folder.SystemKey, folder.EmulatorProfileId);
             if (emulator is null) continue;
 
             var preview = await ScanFolderAsync(folder, emulator, refreshRaIndex, progress, ct);
@@ -289,7 +297,7 @@ public sealed partial class RomScannerService(
     private static List<string> EnumerateFilesSafely(string rootFolder, bool includeSubfolders, CancellationToken ct)
     {
         var files = new List<string>();
-        var visitedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var visitedDirs = new HashSet<string>(FileSystemPaths.Comparer);
         var pending = new Stack<string>();
         pending.Push(rootFolder);
 
@@ -305,7 +313,7 @@ public sealed partial class RomScannerService(
             try
             {
                 var attrs = File.GetAttributes(fullCurrent);
-                if (attrs.HasFlag(FileAttributes.ReparsePoint) && !string.Equals(fullCurrent, Path.GetFullPath(rootFolder), StringComparison.OrdinalIgnoreCase))
+                if (attrs.HasFlag(FileAttributes.ReparsePoint) && !string.Equals(fullCurrent, Path.GetFullPath(rootFolder), FileSystemPaths.Comparison))
                     continue;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { continue; }
@@ -344,7 +352,7 @@ public sealed partial class RomScannerService(
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
         }
 
-        files.Sort(StringComparer.OrdinalIgnoreCase);
+        files.Sort(FileSystemPaths.Comparer);
         return files;
     }
 

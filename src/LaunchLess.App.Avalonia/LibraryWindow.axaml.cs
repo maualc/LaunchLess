@@ -9,7 +9,9 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Models.Emulation;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.Emulation;
 using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.App.Avalonia;
@@ -28,6 +30,7 @@ public sealed partial class LibraryWindow : Window
     private SdlGamepadNavigation? _gamepad;
     private LinuxLibrarySession? _session;
     private LinuxGameCompatibility? _compatibility;
+    private LinuxEmulatorDiscovery? _emulators;
     private LinuxGameSession? _gameSession;
     private CompatibilityWindow? _compatibilityDialog;
     private LibraryEntry[] _entries = [];
@@ -76,6 +79,7 @@ public sealed partial class LibraryWindow : Window
 
             _session = session;
             _compatibility = new LinuxGameCompatibility(session.DataRoot, session.Steam, _launcher);
+            _emulators = new LinuxEmulatorDiscovery(paths, _launcher);
             if (_startupRequest.Game is { } game && string.IsNullOrEmpty(Control<TextBox>("SearchBox").Text))
                 Control<TextBox>("SearchBox").Text = game;
             await RefreshLibraryAsync();
@@ -187,7 +191,8 @@ public sealed partial class LibraryWindow : Window
     }
 
     private static bool IsPlayableLocalCopy(GameCopy copy) =>
-        !copy.IsRetired && copy.Store == "Equipo" && Path.IsPathFullyQualified(copy.LaunchTarget) && File.Exists(copy.LaunchTarget);
+        !copy.IsRetired && Path.IsPathFullyQualified(copy.LaunchTarget) && File.Exists(copy.LaunchTarget)
+        && (copy.Store == "Equipo" || copy.Store == "Emulador" && Path.IsPathFullyQualified(copy.ExternalId) && File.Exists(copy.ExternalId));
 
     private void FilterGames()
     {
@@ -415,11 +420,50 @@ public sealed partial class LibraryWindow : Window
         });
     }
 
+    private async void ImportRomsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_session is not { } session || _emulators is not { } emulators) return;
+        await RunLibraryOperationAsync(async () =>
+        {
+            var cancellationToken = _closing.Token;
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a ROM folder" });
+            if (_closed || folders.Count == 0) return;
+            var folderPath = folders[0].TryGetLocalPath() ?? throw new InvalidOperationException("Choose a folder on this computer.");
+            var detected = await Task.Run(() => emulators.FindAsync(cancellationToken), cancellationToken);
+            if (_closed) return;
+            if (detected.Count == 0) throw new InvalidOperationException("No supported emulator was found on this computer.");
+
+            var dialog = new EmulationImportWindow(detected, EmulationSystemCatalog.GuessSystemForFolder(folderPath)?.Key);
+            if (await dialog.ShowDialog<RomImportSelection?>(this) is not { } selection || _closed) return;
+
+            var known = await session.Store.GetRomScanFoldersAsync(cancellationToken);
+            var conflicting = known.Any(folder => folder.SystemKey == selection.System.Key && folder.FolderPath != folderPath
+                && string.Equals(folder.FolderPath, folderPath, StringComparison.OrdinalIgnoreCase));
+            if (conflicting) throw new InvalidOperationException("This library already has a ROM folder with the same spelling and different letter case.");
+
+            var profile = selection.Emulator with { SystemKey = selection.System.Key };
+            var profiles = await session.Store.GetEmulatorProfilesAsync(cancellationToken);
+            profile = profiles.FirstOrDefault(existing => existing.IsEnabled && existing.ExecutablePath == profile.ExecutablePath
+                && existing.SystemKey == profile.SystemKey && existing.ArgumentsTemplate == profile.ArgumentsTemplate)
+                ?? await session.Store.SaveEmulatorProfileAsync(profile, cancellationToken);
+            var folder = await session.Store.SaveRomScanFolderAsync(new RomScanFolder(0, folderPath, selection.System.Key,
+                selection.System.RaConsoleId, profile.Id, selection.IncludeSubfolders, "", true, null), cancellationToken);
+
+            var scanner = new RomScannerService(session.Store, new RomHashCalculator());
+            var progress = new Progress<string>(message => { if (!_closed) _status.Text = message; });
+            var preview = await Task.Run(() => scanner.ScanFolderAsync(folder, profile, progress: progress, ct: cancellationToken), cancellationToken);
+            var report = await session.Store.ImportScannedRomsAsync(folder, profile, preview.Candidates, markMissingInFolder: false, ct: cancellationToken);
+            await RefreshLibraryAsync();
+            _status.Text = $"Added {report.Added} ROMs and updated {report.Updated + report.Relocated}.";
+        });
+    }
+
     private async Task RunLibraryOperationAsync(Func<Task> operation)
     {
         if (_busy || _closed) return;
         _busy = true;
         Control<Button>("AddButton").IsEnabled = false;
+        Control<Button>("ImportRomsButton").IsEnabled = false;
         Control<Button>("RefreshButton").IsEnabled = false;
         UpdateSelection();
         try { await operation(); }
@@ -431,6 +475,7 @@ public sealed partial class LibraryWindow : Window
             if (!_closed)
             {
                 Control<Button>("AddButton").IsEnabled = _session is not null;
+                Control<Button>("ImportRomsButton").IsEnabled = _session is not null;
                 Control<Button>("RefreshButton").IsEnabled = _session is not null;
                 UpdateSelection();
             }

@@ -1,5 +1,6 @@
 using LaunchLess.Desktop.Models.Achievements;
 using LaunchLess.Desktop.Models.Emulation;
+using LaunchLess.Core.Platform;
 using Microsoft.Data.Sqlite;
 using System.Globalization;
 
@@ -10,8 +11,13 @@ public sealed partial class LibraryStore
     public static string NormalizeRomPath(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return "";
-        try { return Path.GetFullPath(path.Trim()).ToUpperInvariant(); }
-        catch (Exception) { return path.Trim().ToUpperInvariant(); }
+        var normalized = path.Trim();
+        try
+        {
+            if (Path.IsPathFullyQualified(normalized) || OperatingSystem.IsWindows()) normalized = Path.GetFullPath(normalized);
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException) { }
+        return OperatingSystem.IsWindows() ? normalized.ToUpperInvariant() : normalized;
     }
 
     public async Task<IReadOnlyList<EmulatorProfile>> GetEmulatorProfilesAsync(CancellationToken ct = default)
@@ -251,7 +257,7 @@ public sealed partial class LibraryStore
             UNION
             SELECT ExternalId FROM GameCopies WHERE Store='Emulador' AND IsRetired=1;
             """;
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var set = new HashSet<string>(FileSystemPaths.Comparer);
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {
@@ -439,7 +445,7 @@ public sealed partial class LibraryStore
         await using var connection = await OpenAsync(ct);
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
 
-        var retiredPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var retiredPaths = new HashSet<string>(FileSystemPaths.Comparer);
         await using (var readRetired = connection.CreateCommand())
         {
             readRetired.Transaction = transaction;
@@ -457,7 +463,7 @@ public sealed partial class LibraryStore
         }
 
         // Load existing non-retired emulator copies for path & hash relocation matching (plus unchanged incremental detection)
-        var existingByPath = new Dictionary<string, (long CopyId, long GameId, string ExternalId, long? ScanFolderId, long? EmulatorProfileId, string SystemKey, int ConsoleId, string? ExistingRaMatch, string? ExistingRaGameId, string InstallState, string LaunchTarget, string Arguments, string WorkingDirectory, long FileSizeBytes, DateTimeOffset? FileModifiedUtc, string? RomHash)>(StringComparer.OrdinalIgnoreCase);
+        var existingByPath = new Dictionary<string, (long CopyId, long GameId, string ExternalId, long? ScanFolderId, long? EmulatorProfileId, string SystemKey, int ConsoleId, string? ExistingRaMatch, string? ExistingRaGameId, string InstallState, string LaunchTarget, string Arguments, string WorkingDirectory, long FileSizeBytes, DateTimeOffset? FileModifiedUtc, string? RomHash)>(FileSystemPaths.Comparer);
         var existingByHash = new Dictionary<(int ConsoleId, string Hash), List<(long CopyId, long GameId, string ExternalId, string? ExistingRaMatch, string? ExistingRaGameId)>>();
         var folderCopyIds = new Dictionary<long, string>();
 
@@ -547,9 +553,9 @@ public sealed partial class LibraryStore
                     && exact.EmulatorProfileId == expectedEmulatorId
                     && string.Equals(exact.SystemKey, candidate.SystemKey, StringComparison.OrdinalIgnoreCase)
                     && exact.ConsoleId == candidate.RaConsoleId
-                    && string.Equals(exact.LaunchTarget, emulator.ExecutablePath, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(exact.LaunchTarget, emulator.ExecutablePath, FileSystemPaths.Comparison)
                     && string.Equals(exact.Arguments, emulator.ArgumentsTemplate, StringComparison.Ordinal)
-                    && string.Equals(exact.WorkingDirectory, execDir, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(exact.WorkingDirectory, execDir, FileSystemPaths.Comparison)
                     && exact.FileSizeBytes == candidate.FileSizeBytes
                     && exact.FileModifiedUtc == candidate.FileModifiedUtc
                     && string.Equals(exact.RomHash, candidate.RomHash, StringComparison.OrdinalIgnoreCase)
@@ -566,7 +572,8 @@ public sealed partial class LibraryStore
             }
             else if (!string.IsNullOrWhiteSpace(candidate.RomHash)
                      && existingByHash.TryGetValue((candidate.RaConsoleId, candidate.RomHash.ToLowerInvariant()), out var hashMatches)
-                     && hashMatches.FirstOrDefault(item => !seenCopyIds.Contains(item.CopyId) && !File.Exists(item.ExternalId)) is { CopyId: > 0 } moved)
+                     && hashMatches.FirstOrDefault(item => !seenCopyIds.Contains(item.CopyId)
+                         && Path.IsPathFullyQualified(item.ExternalId) && !File.Exists(item.ExternalId)) is { CopyId: > 0 } moved)
             {
                 // Moved or renamed ROM: relocate existing copy in place without losing playtime, sessions, or user customization
                 copyId = moved.CopyId;

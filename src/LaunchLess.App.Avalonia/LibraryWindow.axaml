@@ -37,6 +37,7 @@
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Button x:Name="RefreshButton" Content="Refresh" Click="RefreshClicked" />
           <Button x:Name="AddButton" Content="Add local game" Click="AddGameClicked" />
+          <Button x:Name="ImportRomsButton" Content="Import ROMs" Click="ImportRomsClicked" />
           <Button Classes="consoleSearch" Content="Keyboard" Click="ConsoleSearchClicked" />
           <Button x:Name="ModeButton" Content="Console" Click="ModeClicked" />
         </StackPanel>
