@@ -13,8 +13,8 @@ This document describes the application's architecture and primary service bound
 | Domain and persisted models | `src/LaunchLess.Core/Models/` | Games, copies, accounts, jobs, sessions, offers, and explicit provider states. |
 | SQLite persistence | `src/LaunchLess.Core/Infrastructure/` | Library and profile reads/writes, transaction boundaries, and forward schema migrations. |
 | Steam installation discovery | `src/LaunchLess.Platform.Windows`, `src/LaunchLess.Platform.Linux`, `src/LaunchLess.Core/Services/SteamInstallationScanner.cs` | Platform adapters locate clients. The core reads Steam library folders and installation manifests. |
-| Avalonia development build | `src/LaunchLess.App.Avalonia/` | Linux library, ROM import, Epic connection, video playback, and controller navigation. |
-| Linux launch and system integration | `src/LaunchLess.Platform.Linux/` | XDG storage, instance activation, native and Proton launches, game-session tracking, and D-Bus controls. |
+| Avalonia development build | `src/LaunchLess.App.Avalonia/` | Linux library, ROM import, store connections, downloads, cloud saves, video playback, and controller navigation. |
+| Linux launch and system integration | `src/LaunchLess.Platform.Linux/` | XDG storage, instance activation, store engines, native and Proton launches, game-session tracking, and D-Bus controls. |
 | Application services | `Services/` | Store clients, authentication, synchronization, launch/install policy, image storage, activity, and backups. |
 | Installer | `build-installer.ps1`, `packaging/LaunchLess.iss` | Windows x64 publish, isolated staging, installer, and payload hash manifest. |
 

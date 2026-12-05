@@ -14,6 +14,8 @@ LaunchLess distributes these Windows x64 command-line engines as separate execut
 
 The Linux packages workflow builds the same engine versions for Linux x64 and includes the resulting `SHA256SUMS`, GPL texts, and corresponding sources under `engines/linux-x64`. The sources include [xdelta3](https://github.com/jmacd/xdelta/tree/0525275fe4b553a10f38e455d30c60dc6ed9b45d), the Apache-2.0 submodule used by gogdl to apply delta patches.
 
+The Flatpak also includes [umu-launcher 1.4.4](https://github.com/Open-Wine-Components/umu-launcher/tree/cf3d1b107147480c447ffbfb3f789dc74335074c) (GPL-3.0) to start Windows games through Proton. The manifest verifies the upstream zipapp and license by SHA-256. AppImage and portable installations use a system installation of umu-launcher.
+
 ## Native, .NET, and web libraries
 
 - **Avalonia UI and Avalonia.Wayland** (`12.2.1`) — MIT License, Copyright 2013–2026 The AvaloniaUI Project. https://github.com/AvaloniaUI/Avalonia
@@ -28,7 +30,6 @@ The Linux packages workflow builds the same engine versions for Linux x64 and in
 
 ## Optional external tools (not bundled)
 
-- **umu-launcher** — GPL-3.0, used on Linux to launch local Windows games through Proton. https://github.com/Open-Wine-Components/umu-launcher
 - **System libmpv** — GPL-2.0-or-later or LGPL-2.1-or-later depending on the library build. Used by non-Flatpak Linux installations for embedded video. https://mpv.io/
 - **Gamescope**, **GameMode**, and **MangoHud** — optional Linux session, launch, and monitoring tools. https://github.com/ValveSoftware/gamescope · https://github.com/FeralInteractive/gamemode · https://github.com/flightlessmango/MangoHud
 - **Ludusavi** — MIT License, Copyright (c) 2020 Matthew T. Kennerly. https://github.com/mtkennerly/ludusavi — downloaded on demand from a verified release for save-game discovery and local backups.

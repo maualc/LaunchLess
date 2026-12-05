@@ -5,6 +5,8 @@ sdk: org.freedesktop.Sdk
 command: launchless
 default-branch: stable
 finish-args:
+  - --allow=devel
+  - --allow=multiarch
   - --share=ipc
   - --share=network
   - --socket=wayland
@@ -16,11 +18,26 @@ finish-args:
   - --filesystem=~/.var/app/com.valvesoftware.Steam:ro
   - --filesystem=~/snap/steam:ro
   - --talk-name=org.freedesktop.Flatpak
+  - --talk-name=org.freedesktop.portal.Background
   - --talk-name=org.freedesktop.secrets
   - --system-talk-name=org.freedesktop.NetworkManager
   - --system-talk-name=org.freedesktop.UPower
   - --system-talk-name=org.freedesktop.UPower.PowerProfiles
   - --system-talk-name=net.hadess.PowerProfiles
+add-extensions:
+  org.freedesktop.Platform.Compat.i386:
+    directory: lib/i386-linux-gnu
+    version: '25.08'
+  org.freedesktop.Platform.GL32:
+    directory: lib/i386-linux-gnu/GL
+    version: '1.4'
+    versions: 25.08;25.08-extra;1.4
+    subdirectories: true
+    add-ld-path: lib
+    merge-dirs: vulkan/icd.d;glvnd/egl_vendor.d;lib/dri;lib/d3d
+    download-if: active-gl-driver
+    enable-if: active-gl-driver
+    autoprune-unless: active-gl-driver
 cleanup:
   - /include
   - /lib/pkgconfig
@@ -70,6 +87,20 @@ modules:
         url: https://github.com/mpv-player/mpv.git
         tag: v0.41.0
         commit: 41f6a645068483470267271e1d09966ca3b9f413
+  - name: umu-launcher
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 umu-run /app/bin/umu-run
+      - install -Dm644 LICENSE /app/share/licenses/umu-launcher/LICENSE
+      - mkdir -p /app/lib/i386-linux-gnu/GL
+    sources:
+      - type: archive
+        url: https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher-1.4.4-zipapp.tar
+        sha256: eb590691841f7fad3fc3ad8fd5db4ccb87849fe7948e62b28ece7a4ee48cc851
+        strip-components: 1
+      - type: file
+        url: https://raw.githubusercontent.com/Open-Wine-Components/umu-launcher/cf3d1b107147480c447ffbfb3f789dc74335074c/LICENSE
+        sha256: 3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986
   - name: launchless
     buildsystem: simple
     build-commands:

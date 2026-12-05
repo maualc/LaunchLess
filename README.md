@@ -178,11 +178,13 @@ Additional check suites are available via flags on `tests/LaunchLess.Checks` (su
 
 ### Linux development build
 
-The Avalonia build browses the local library, discovers installed Steam games, imports ROM folders, and syncs owned Epic titles through browser sign-in. It launches native games and supported emulators. Proton launches require `umu-run` on `PATH`. Use a game's Compatibility settings to choose its Wine prefix, install GE-Proton, or enable Gamescope, GameMode, and MangoHud.
+The Avalonia build browses the local library, discovers installed Steam games, and imports ROM folders. Use **Epic**, **GOG**, or **Amazon** to connect your account in the system browser and sync your library. The download queue installs and manages games with the bundled Legendary, gogdl, and Nile engines. For GOG, choose native Linux or Windows with Proton according to the builds the game offers.
+
+Flatpak includes `umu-run` for Proton launches. For other Linux packages, install it on `PATH`. Use a game's **Compatibility** settings to choose its Wine prefix, install GE-Proton, or enable Gamescope, GameMode, and MangoHud.
 
 Console supports SDL3 gamepad navigation and a virtual keyboard when `libSDL3.so.0` is installed. F6 opens the Quick Menu. While a local game is running, Guide + Start opens its overlay on supported controllers. Video playback uses `libmpv.so.2` for Steam trailers and linked local videos.
 
-Select **Back up saves** on an installed library game to scan and review its files with Ludusavi. The Linux x64 build installs the verified tool on demand and uses the game's configured Wine prefix for Proton games. Backups are stored with the active local profile.
+Select **Back up saves** on an installed library game to scan and review its files with Ludusavi. The Linux x64 build installs the verified tool on demand and uses the game's configured Wine prefix for Proton games. For managed Epic and GOG games running through Proton, **Cloud saves** lets you compare, upload, download, and restore saves from local backups. Select the game's save folder to sync it. Cloud downloads back up existing saves before changing them.
 
 ```bash
 dotnet run --project src/LaunchLess.App.Avalonia
@@ -192,7 +194,7 @@ dotnet run --project tests/LaunchLess.Linux.Checks --configuration Release
 dotnet run --project tests/LaunchLess.Avalonia.Checks --configuration Release
 ```
 
-The default windowing backend uses X11 or XWayland when available. Pass `--wayland` to select native Wayland or `--prefer-x11` to require X11. A second launch activates the running instance. Pass `--game "Game title"` to filter its library.
+The default windowing backend uses X11 or XWayland when available. Pass `--wayland` to select native Wayland or `--prefer-x11` to require X11. Use `--software-rendering` to start the interface without GPU rendering when diagnosing display driver issues. A second launch activates the running instance. Pass `--game "Game title"` to filter its library.
 
 Run `bash packaging/linux/publish-portable.sh` on Linux to build the x64 portable archive and SHA-256 manifest under `artifacts/installer`. Extract the archive and run `LaunchLess/LaunchLess.App.Avalonia`. The library is stored in the `Data` directory beside the executable.
 
