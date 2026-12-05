@@ -17,6 +17,7 @@ internal static class Program
         if (args is [LinuxSuspensionGuard.Command])
             return LinuxSuspensionGuard.Run(Console.OpenStandardInput(), Console.OpenStandardOutput());
 
+        LinuxFontShaping.LoadBundledLibrary();
         var application = AppBuilder.Configure<LaunchLessApplication>().UsePlatformDetect();
         if (args.Contains("--software-rendering", StringComparer.Ordinal))
         {
