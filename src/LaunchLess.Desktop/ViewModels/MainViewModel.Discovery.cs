@@ -12,7 +12,6 @@ public sealed partial class MainViewModel
     private int _similarGamesGeneration;
     private CancellationTokenSource? _similarGamesCancellation;
     private int _profileDiscoveryGeneration;
-    private const string NewsFeedsPreferenceKey = "news.rss.feedUrls";
     private readonly NewsFeedService _newsFeedService = new();
     private CancellationTokenSource? _newsRefreshCancellation;
     private int _newsRefreshGeneration;
@@ -102,7 +101,7 @@ public sealed partial class MainViewModel
     public async Task LoadNewsConfigurationAsync(CancellationToken cancellationToken = default)
     {
         if (_newsConfigurationLoaded) return;
-        var saved = await _store.GetPreferenceAsync(NewsFeedsPreferenceKey, cancellationToken);
+        var saved = await _store.GetPreferenceAsync(NewsFeedCatalog.PreferenceKey, cancellationToken);
         _newsConfigurationLoaded = true;
         LocalizationService.LanguageChanged += NewsLanguageChanged;
         if (saved is null)
@@ -126,7 +125,7 @@ public sealed partial class MainViewModel
         await LoadNewsConfigurationAsync(cancellationToken);
         var feeds = NewsFeedService.ParseFeedUrls(string.Join(Environment.NewLine, urls));
         var normalized = string.Join(Environment.NewLine, feeds);
-        await _store.SetPreferenceAsync(NewsFeedsPreferenceKey, normalized, cancellationToken);
+        await _store.SetPreferenceAsync(NewsFeedCatalog.PreferenceKey, normalized, cancellationToken);
         _newsFeedsAreDefault = false;
         NewsFeedUrlsText = normalized;
         SetNewsStatus(feeds.Count == 0 ? "NewsAddFeeds" : "NewsLoading");

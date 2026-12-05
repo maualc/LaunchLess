@@ -9,6 +9,12 @@
       <TextBlock x:Name="Summary" Foreground="#B4BED0" TextWrapping="Wrap" />
     </StackPanel>
     <TabControl x:Name="Sections" Grid.Row="1" SelectionChanged="SectionChanged" />
-    <Button x:Name="CloseButton" Grid.Row="2" HorizontalAlignment="Right" Content="Close" Click="CloseClicked" />
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+      <TextBlock x:Name="LinkStatus" VerticalAlignment="Center" TextWrapping="Wrap" />
+      <StackPanel Grid.Column="1" Spacing="8" Orientation="Horizontal">
+        <Button x:Name="OpenLinkButton" Content="Open in browser" IsVisible="False" Click="OpenLinkClicked" />
+        <Button x:Name="CloseButton" Content="Close" Click="CloseClicked" />
+      </StackPanel>
+    </Grid>
   </Grid>
 </Window>

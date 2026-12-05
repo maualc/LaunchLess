@@ -12,7 +12,7 @@ using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.App.Avalonia;
 
-internal sealed record InsightRow(string Title, string Detail);
+internal sealed record InsightRow(string Title, string Detail, Uri? Link = null);
 internal sealed record InsightSection(string Title, IReadOnlyList<InsightRow> Rows, ProfileHeatmapData? Heatmap = null);
 
 internal sealed partial class LibraryInsightsWindow : Window
@@ -34,12 +34,15 @@ internal sealed partial class LibraryInsightsWindow : Window
         summaryText.IsVisible = summary.Length > 0;
         _sections = this.FindControl<TabControl>("Sections")!;
         _lists = sections.Select(section => CreateRows(section.Rows)).ToArray();
+        foreach (var list in _lists)
+            list.SelectionChanged += (_, _) => UpdateLinkButton();
         _sections.ItemsSource = sections.Select((section, index) => new TabItem
         {
             Header = section.Title,
             Content = SectionContent(section, _lists[index])
         }).ToArray();
         _sections.SelectedIndex = sections.Count == 0 ? -1 : 0;
+        UpdateLinkButton();
         Opened += (_, _) => FocusSection();
     }
 
@@ -47,6 +50,7 @@ internal sealed partial class LibraryInsightsWindow : Window
     {
         if (action == GamepadNavigationAction.Back) { Close(); return; }
         if (_sections.SelectedIndex < 0) return;
+        if (action == GamepadNavigationAction.Play) { OpenLinkClicked(null, new()); return; }
         if (action is GamepadNavigationAction.Left or GamepadNavigationAction.Right)
         {
             _sections.SelectedIndex = Math.Clamp(_sections.SelectedIndex + (action == GamepadNavigationAction.Left ? -1 : 1),
@@ -70,6 +74,11 @@ internal sealed partial class LibraryInsightsWindow : Window
         {
             e.Handled = true;
             Close();
+        }
+        else if (e.Key == Key.Enter && SelectedLink is not null && _lists[_sections.SelectedIndex].IsKeyboardFocusWithin)
+        {
+            e.Handled = true;
+            OpenLinkClicked(null, new());
         }
         base.OnKeyDown(e);
     }
@@ -136,7 +145,31 @@ internal sealed partial class LibraryInsightsWindow : Window
 
     private void SectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (IsVisible && ReferenceEquals(e.Source, _sections)) FocusSection();
+        if (IsVisible && ReferenceEquals(e.Source, _sections))
+        {
+            FocusSection();
+            UpdateLinkButton();
+        }
+    }
+
+    private Uri? SelectedLink => _sections.SelectedIndex >= 0
+        ? (_lists[_sections.SelectedIndex].SelectedItem as InsightRow)?.Link : null;
+
+    private void UpdateLinkButton() => this.FindControl<Button>("OpenLinkButton")!.IsVisible = SelectedLink is not null;
+
+    private async void OpenLinkClicked(object? sender, RoutedEventArgs e)
+    {
+        if (SelectedLink is not { } link) return;
+        var status = this.FindControl<TextBlock>("LinkStatus")!;
+        status.Text = "";
+        try
+        {
+            if (!await Launcher.LaunchUriAsync(link) && IsVisible) status.Text = "Could not open the system browser.";
+        }
+        catch (Exception error) when (error is InvalidOperationException or IOException or NotSupportedException)
+        {
+            if (IsVisible) status.Text = "Could not open the system browser.";
+        }
     }
 
     private void CloseClicked(object? sender, RoutedEventArgs e) => Close();

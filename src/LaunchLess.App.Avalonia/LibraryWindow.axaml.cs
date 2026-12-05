@@ -346,7 +346,7 @@ public sealed partial class LibraryWindow : Window
         else if (Classes.Contains("console"))
         {
             var toolbar = new[] { Control<Button>("ProfilesButton"), Control<Button>("FiltersButton"), Control<Button>("DownloadsButton"), Control<Button>("GogButton"), Control<Button>("AmazonButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
-                Control<Button>("ActivityButton"), Control<Button>("ModeButton") }.Where(button => button.IsEnabled).ToArray();
+                Control<Button>("ActivityButton"), Control<Button>("NewsButton"), Control<Button>("ModeButton") }.Where(button => button.IsEnabled).ToArray();
             var toolbarFocus = Array.FindIndex(toolbar, button => button.IsFocused);
             if (toolbarFocus >= 0)
             {
@@ -360,7 +360,8 @@ public sealed partial class LibraryWindow : Window
             }
             var detailActions = new[] { _play, Control<Button>("InstallButton"), Control<Button>("CompatibilityButton"), Control<Button>("VideoButton"),
                 Control<Button>("SaveBackupButton"), Control<Button>("CloudSavesButton"), Control<Button>("FavoriteButton"),
-                Control<Button>("EditGameButton"), Control<Button>("AchievementsButton") }.Where(button => button.IsEnabled && button.IsVisible).ToArray();
+                Control<Button>("EditGameButton"), Control<Button>("AchievementsButton"), Control<Button>("GameNewsButton") }
+                .Where(button => button.IsEnabled && button.IsVisible).ToArray();
             var focused = Array.FindIndex(detailActions, button => button.IsFocused);
             switch (action)
             {
@@ -430,6 +431,10 @@ public sealed partial class LibraryWindow : Window
         Control<Button>("DownloadsButton").IsEnabled = !_busy && _downloads is not null;
         Control<Button>("ProfilesButton").IsEnabled = !_busy && _session is not null && _gameSession is null;
         Control<Button>("ActivityButton").IsEnabled = !_busy && _session is not null;
+        Control<Button>("NewsButton").IsEnabled = !_busy && _session is not null;
+        var gameNews = Control<Button>("GameNewsButton");
+        gameNews.IsVisible = entry is not null && TryGetNewsAppId(entry, out _);
+        gameNews.IsEnabled = gameNews.IsVisible && !_busy;
         var achievements = Control<Button>("AchievementsButton");
         achievements.IsVisible = entry?.Game is not null;
         achievements.IsEnabled = achievements.IsVisible && !_busy;

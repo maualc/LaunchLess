@@ -10,6 +10,7 @@ public sealed record NewsFeedSource(string Name, string Url, NewsFeedGroup Group
 // country or language give the one of the language in use. A profile that has not chosen its own feeds follows the defaults.
 public static class NewsFeedCatalog
 {
+    public const string PreferenceKey = "news.rss.feedUrls";
     public const string English = "en";
     public const string Spanish = "es";
 
