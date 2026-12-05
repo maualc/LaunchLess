@@ -19,7 +19,7 @@ jobs:
       - name: Install packaging and display tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y appstream curl dbus-x11 desktop-file-utils file flatpak flatpak-builder git librsvg2-bin xvfb xauth
+          sudo apt-get install -y appstream curl dbus-x11 desktop-file-utils file flatpak flatpak-builder git librsvg2-bin weston xvfb xauth
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --noninteractive --user -y flathub org.freedesktop.Sdk//25.08 org.freedesktop.Platform//25.08
       - name: Build and verify Linux package checksums
@@ -59,6 +59,31 @@ jobs:
           xvfb-run -a timeout 10s dbus-run-session -- flatpak run --user io.github.maualc.LaunchLess --console || result=$?
           test "$result" -eq 124
           test -f "$HOME/.var/app/io.github.maualc.LaunchLess/data/launchless/profiles.db"
+      - name: Test Console startup on native Wayland
+        run: |
+          version=$(dotnet msbuild src/LaunchLess.App.Avalonia/LaunchLess.App.Avalonia.csproj -getProperty:Version -nologo)
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/launchless-wayland-runtime"
+          export XDG_DATA_HOME="$RUNNER_TEMP/launchless-wayland-data"
+          export WAYLAND_DISPLAY=wayland-launchless
+          unset DISPLAY
+          install -d -m700 "$XDG_RUNTIME_DIR"
+          weston --backend=headless --renderer=pixman --shell=kiosk --width=1024 --height=640 \
+            --socket="$WAYLAND_DISPLAY" --no-config > "$RUNNER_TEMP/launchless-weston.log" 2>&1 &
+          compositor=$!
+          trap 'kill "$compositor" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"; then break; fi
+            sleep 0.2
+          done
+          if ! test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"; then
+            cat "$RUNNER_TEMP/launchless-weston.log"
+            exit 1
+          fi
+          result=0
+          APPIMAGE_EXTRACT_AND_RUN=1 timeout -k 2 10 dbus-run-session -- \
+            "artifacts/installer/LaunchLess-$version-x86_64.AppImage" --console --wayland || result=$?
+          test "$result" -eq 124
+          test -f "$XDG_DATA_HOME/launchless/profiles.db"
       - uses: actions/upload-artifact@v4
         with:
           name: launchless-linux-x64

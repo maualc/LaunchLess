@@ -47,6 +47,7 @@ public sealed partial class LibraryWindow : Window
     private bool _closed;
     private bool _finishingBeforeClose;
     private bool _gamepadBaseline = true;
+    private (double Width, double Height, double MinWidth, double MinHeight) _desktopBounds;
 
     public LibraryWindow() : this(new LinuxActivationRequest()) { }
 
@@ -225,6 +226,17 @@ public sealed partial class LibraryWindow : Window
     private void SetConsoleMode(bool enabled)
     {
         if (!enabled && _consoleSearch.IsVisible) CloseConsoleSearch(null);
+        if (enabled && !Classes.Contains("console"))
+        {
+            _desktopBounds = (Width, Height, MinWidth, MinHeight);
+            MinWidth = MinHeight = 0;
+            Width = Height = double.NaN;
+        }
+        else if (!enabled && Classes.Contains("console"))
+        {
+            WindowState = WindowState.Normal;
+            (Width, Height, MinWidth, MinHeight) = _desktopBounds;
+        }
         Classes.Set("console", enabled);
         WindowState = enabled ? WindowState.FullScreen : WindowState.Normal;
         Control<Button>("ModeButton").Content = enabled ? "Desktop" : "Console";
