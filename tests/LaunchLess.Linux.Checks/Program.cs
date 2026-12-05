@@ -11,6 +11,7 @@ using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Emulation;
 using LaunchLess.Desktop.Models.Epic;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.AccountLibraries;
 using LaunchLess.Desktop.Services.Downloads;
 using LaunchLess.Desktop.Services.Emulation;
 using LaunchLess.Desktop.Services.Epic;
@@ -70,6 +71,7 @@ static async Task RunAsync()
         await CheckQuickControlsAsync(root.FullName);
         await CheckLocalSecretsAsync(root.FullName, paths);
         await CheckStoreDownloadsAsync(root.FullName, paths);
+        await CheckGogAndAmazonDownloadsAsync(root.FullName, paths);
         await CheckProtonInstallAsync(root.FullName);
         await CheckAppImageUpdateAsync(root.FullName);
         await CheckProfileSwitchAsync(paths);
@@ -81,6 +83,115 @@ static async Task RunAsync()
     {
         SqliteConnection.ClearAllPools();
         root.Delete(recursive: true);
+    }
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckGogAndAmazonDownloadsAsync(string root, XdgPlatformPaths paths)
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+    var ct = timeout.Token;
+    using var library = await LinuxLibrarySession.OpenAsync(paths, ct);
+    var tools = Directory.CreateDirectory(Path.Combine(root, "store-download-tools")).FullName;
+    await WriteExecutableAsync(Path.Combine(tools, "gogdl"), """
+        #!/bin/sh
+        set -eu
+        test "$1" = --auth-config-path
+        test "$(stat -c '%a' "$2")" = 600
+        shift 2
+        test "$1" = download
+        test "$2" = 54321
+        test "$4" = linux
+        test "$5" = --path
+        destination="$6/GOG Installer Name"
+        mkdir -p "$destination"
+        printf '{}' > "$destination/.gogdl-linux-manifest"
+        printf '#!/bin/sh\nsleep 1\n' > "$destination/start.sh"
+        chmod +x "$destination/start.sh"
+        """);
+    await WriteExecutableAsync(Path.Combine(tools, "nile"), """
+        #!/bin/sh
+        set -eu
+        profile="$NILE_CONFIG_PATH/nile"
+        case "$1 $2" in
+          'library sync')
+            echo fresh > "$profile/syncpoint.raw" ;;
+          'library list')
+            printf '[{"product":{"id":"fixture-nile-game","title":"Amazon fixture"}}]' ;;
+          'install fixture-nile-game')
+            test "$3" = --path
+            mkdir -p "$4"
+            printf 'fixture' > "$4/fixture.exe"
+            printf '%s' "$4" > "$profile/install-path" ;;
+          'launch fixture-nile-game')
+            destination=$(cat "$profile/install-path")
+            if [ "$3" = --json ]; then
+              printf '{"game_directory":"%s","command":{"instruction":"%s/fixture.exe"}}' "$destination" "$destination"
+            else
+              test "$3" = --no-wine
+              test "$4" = --wrapper
+              test "$WINEPREFIX" != ''
+              sleep 1
+            fi ;;
+          *) exit 2 ;;
+        esac
+        """);
+    await WriteExecutableAsync(Path.Combine(tools, "umu-run"), "#!/bin/sh\nexit 0\n");
+    var protector = new LinuxSecretProtector(Path.Combine(root, "store-download-key"), keyring: null);
+    var runner = new DownloadEngineProcessRunner(tools);
+    var profiles = new LinuxEngineProfiles(library.Store, protector, paths.RuntimeDirectory);
+    await profiles.SyncAsync("Gogdl", null, async directory =>
+    {
+        await File.WriteAllBytesAsync(Path.Combine(directory, "auth.json"),
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object>
+                { [GogAuthorization.ClientId] = new { user_id = "12345", access_token = "fixture" } }), ct);
+        return new("GOG", "12345", "GOG fixture", [new("54321", "GOG fixture", "goggalaxy://openGameView/54321")]);
+    }, ct);
+    await profiles.SyncAsync("Nile", null, async directory =>
+    {
+        Directory.CreateDirectory(Path.Combine(directory, "nile"));
+        await File.WriteAllBytesAsync(Path.Combine(directory, "nile", "current_user.json"),
+            "{\"user_id\":\"amazon-fixture\"}"u8.ToArray(), ct);
+        return await NileLibraryVerifier.ReadAsync(runner, directory, "amazon-fixture", "Amazon fixture", ct);
+    }, ct);
+    var before = await library.Store.GetDownloadEngineProfileAsync("Nile", ct);
+    try
+    {
+        await profiles.SyncAsync("Nile", "amazon-fixture",
+            directory => NileLibraryVerifier.ReadAsync(runner, directory, "amazon-fixture", "Amazon fixture", ct), ct);
+        throw new Exception("Nile sync reused an old marker.");
+    }
+    catch (InvalidOperationException) { }
+    var after = await library.Store.GetDownloadEngineProfileAsync("Nile", ct);
+    Check(before!.AsSpan().SequenceEqual(after),
+        "A stale Nile synchronization leaves the verified profile in place.");
+
+    await using var queue = new LinuxDownloadQueue(library.Store, new ProtectedEpicSessionStore(library.Store, protector), protector,
+        paths.RuntimeDirectory, runner);
+    await queue.InitializeAsync(ct);
+    var launcher = new LinuxGameLauncher(tools);
+    foreach (var (provider, title, target) in new[]
+             {
+                 ("GOG", "GOG fixture", DownloadTargetPlatform.LinuxNative),
+                 ("Amazon", "Amazon fixture", DownloadTargetPlatform.LinuxProton)
+             })
+    {
+        var game = (await library.Store.GetGamesAsync(title, "all", LibraryStore.AllCollectionsId, ct)).Single();
+        var copy = game.SourceCopies.Single(item => item.Store == provider);
+        await queue.EnqueueAsync(copy, title, Path.Combine(root, "GOG and Amazon installs"), target, ct: ct);
+        DownloadJob job;
+        do
+        {
+            await Task.Delay(30, ct);
+            job = (await queue.GetJobsAsync(ct)).Single(item => item.GameCopyId == copy.Id);
+        } while (job.State is "Queued" or "Downloading");
+        Check(job.State == "Completed", $"{provider} install reached {job.State} ({job.FailureCode}).");
+        var receipt = (await library.Store.GetLinuxInstallationsAsync(ct))[copy.Id];
+        var command = target == DownloadTargetPlatform.LinuxNative
+            ? launcher.PrepareNativeLaunch(receipt.Executable, [])
+            : launcher.PrepareProtonLaunch(receipt.Executable, [], new UmuRuntime(Path.Combine(root, "amazon-wine")));
+        await using var session = await queue.LaunchManagedAsync(copy with { LaunchTarget = receipt.Executable, WorkingDirectory = receipt.InstallPath }, command, ct);
+        Check((await session.Completion.WaitAsync(ct)).State == "Finished", $"{provider} launches from its Linux receipt.");
     }
 }
 
@@ -160,7 +271,7 @@ static async Task CheckStoreDownloadsAsync(string root, XdgPlatformPaths paths)
     var launcher = new LinuxGameLauncher(tools);
     var prefix = Path.Combine(root, "fixture prefix");
     var runtime = launcher.PrepareProtonLaunch(installation.Executable, [], new UmuRuntime(prefix));
-    await using var play = await queue.LaunchEpicAsync(installedCopy, runtime, ct);
+    await using var play = await queue.LaunchManagedAsync(installedCopy, runtime, ct);
     var result = await play.Completion.WaitAsync(ct);
     Check(result is { State: "Finished", DurationSeconds: >= 1 }, "Legendary launches a Proton command and tracks the detached game process.");
 }

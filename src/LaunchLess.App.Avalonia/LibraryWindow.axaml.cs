@@ -44,6 +44,7 @@ public sealed partial class LibraryWindow : Window
     private ProfileWindow? _profileDialog;
     private UpdateWindow? _updateDialog;
     private InstallGameWindow? _installDialog;
+    private StoreConnectionWindow? _storeDialog;
     private DownloadsWindow? _downloadsDialog;
     private LibraryEntry[] _entries = [];
     private bool _busy;
@@ -184,7 +185,9 @@ public sealed partial class LibraryWindow : Window
         foreach (var game in await library)
         {
             var local = game.SourceCopies.FirstOrDefault(IsPlayableLocalCopy);
-            var storeCopy = game.SourceCopies.FirstOrDefault(copy => !copy.IsRetired && copy.Store == "Epic" && copy.StableId is { Length: > 0 });
+            var supported = game.SourceCopies.Where(LinuxDownloadQueue.CanDownload).ToArray();
+            var storeCopy = supported.FirstOrDefault(copy => managed.TryGetValue(copy.Id, out var saved) && File.Exists(saved.Executable))
+                ?? supported.FirstOrDefault();
             LinuxManagedInstallation? receipt = null;
             if (local is null && storeCopy is not null && managed.TryGetValue(storeCopy.Id, out var saved) && File.Exists(saved.Executable))
             {
@@ -263,7 +266,8 @@ public sealed partial class LibraryWindow : Window
     {
         var foreground = IsActive || _compatibilityDialog?.IsActive == true || _quickMenu?.IsActive == true
             || _videoDialog?.IsActive == true || _saveBackupDialog?.IsActive == true || _profileDialog?.IsActive == true
-            || _updateDialog?.IsActive == true || _installDialog?.IsActive == true || _downloadsDialog?.IsActive == true;
+            || _updateDialog?.IsActive == true || _installDialog?.IsActive == true || _downloadsDialog?.IsActive == true
+            || _storeDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -275,6 +279,7 @@ public sealed partial class LibraryWindow : Window
     {
         if (_installDialog is { } install) { install.HandleGamepad(action); return; }
         if (_downloadsDialog is { } downloads) { downloads.HandleGamepad(action); return; }
+        if (_storeDialog is { } store) { store.HandleGamepad(action); return; }
         if (_profileDialog is { } profiles)
         {
             profiles.HandleGamepad(action);
@@ -317,7 +322,7 @@ public sealed partial class LibraryWindow : Window
         }
         else if (Classes.Contains("console"))
         {
-            var toolbar = new[] { Control<Button>("ProfilesButton"), Control<Button>("DownloadsButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
+            var toolbar = new[] { Control<Button>("ProfilesButton"), Control<Button>("DownloadsButton"), Control<Button>("GogButton"), Control<Button>("AmazonButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
                 Control<Button>("ModeButton") }.Where(button => button.IsEnabled).ToArray();
             var toolbarFocus = Array.FindIndex(toolbar, button => button.IsFocused);
             if (toolbarFocus >= 0)
@@ -388,7 +393,7 @@ public sealed partial class LibraryWindow : Window
             { SteamAppId: not null } => "Launch with Steam.",
             { ManagedInstallation: not null } => "Installed on this computer.",
             { LocalCopy: not null } => "Launch on this computer using the selected compatibility settings.",
-            { DownloadCopy: not null } => "Available to download from Epic.",
+            { DownloadCopy: { } copy } => $"Available to download from {GameCopy.StoreLabel(copy.Store)}.",
             not null => "No supported local installation is available for this game.",
             _ => null
         };
@@ -421,7 +426,7 @@ public sealed partial class LibraryWindow : Window
             {
                 var command = await PrepareLocalLaunchAsync(copy, cancellationToken);
                 var session = entry.ManagedInstallation is not null
-                    ? await _downloads!.LaunchEpicAsync(copy, command, cancellationToken)
+                    ? await _downloads!.LaunchManagedAsync(copy, command, cancellationToken)
                     : await LinuxGameSession.StartAsync(_session!.Store, copy, command, cancellationToken);
                 if (_closed)
                 {
@@ -664,6 +669,20 @@ public sealed partial class LibraryWindow : Window
         });
     }
 
+    private async void StoreConnectionClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string store } || _session is not { } library || _downloads is not { } downloads) return;
+        await RunLibraryOperationAsync(async () =>
+        {
+            var dialog = new StoreConnectionWindow(store, library.Store, downloads);
+            _storeDialog = dialog;
+            _gamepadBaseline = true;
+            try { await dialog.ShowDialog(this); }
+            finally { _storeDialog = null; if (!_closed) _gamesView.Focus(); }
+            if (!_closed) await RefreshLibraryAsync();
+        });
+    }
+
     private async void ProfilesClicked(object? sender, RoutedEventArgs e)
     {
         if (_session is not { } session) return;
@@ -730,7 +749,7 @@ public sealed partial class LibraryWindow : Window
         await RunLibraryOperationAsync(async () =>
         {
             var folder = File.Exists("/.flatpak-info") ? Path.Combine(paths.DataHome, "launchless-games") : Path.Combine(paths.HomeDirectory, "Games", "LaunchLess");
-            var dialog = new InstallGameWindow(entry.Title, folder, allowNative: false);
+            var dialog = new InstallGameWindow(entry.Title, folder, allowNative: copy.Store == "GOG");
             _installDialog = dialog;
             _gamepadBaseline = true;
             try
@@ -763,6 +782,8 @@ public sealed partial class LibraryWindow : Window
         Control<Button>("AddButton").IsEnabled = false;
         Control<Button>("ImportRomsButton").IsEnabled = false;
         Control<Button>("EpicButton").IsEnabled = false;
+        Control<Button>("GogButton").IsEnabled = false;
+        Control<Button>("AmazonButton").IsEnabled = false;
         Control<Button>("RefreshButton").IsEnabled = false;
         UpdateSelection();
         try { await operation(); }
@@ -782,6 +803,8 @@ public sealed partial class LibraryWindow : Window
                 Control<Button>("AddButton").IsEnabled = _session is not null;
                 Control<Button>("ImportRomsButton").IsEnabled = _session is not null;
                 Control<Button>("EpicButton").IsEnabled = _session is not null;
+                Control<Button>("GogButton").IsEnabled = _session is not null;
+                Control<Button>("AmazonButton").IsEnabled = _session is not null;
                 Control<Button>("RefreshButton").IsEnabled = _session is not null;
                 UpdateSelection();
             }

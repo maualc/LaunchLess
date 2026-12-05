@@ -1,49 +1,85 @@
 using System.Diagnostics;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.Downloads;
 
 namespace LaunchLess.Platform.Linux;
 
 public sealed partial class LinuxDownloadQueue
 {
-    public Task<LinuxGameSession> LaunchEpicAsync(GameCopy copy, ProcessStartInfo runtime, CancellationToken ct)
+    public Task<LinuxGameSession> LaunchManagedAsync(GameCopy copy, ProcessStartInfo runtime, CancellationToken ct)
     {
         var started = new TaskCompletionSource<LinuxGameSession>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _launch = StartEpicAsync(copy, runtime, started, ct);
+        _launch = StartManagedAsync(copy, runtime, started, ct);
         return started.Task;
     }
 
-    private async Task StartEpicAsync(GameCopy copy, ProcessStartInfo runtime, TaskCompletionSource<LinuxGameSession> started,
+    private async Task StartManagedAsync(GameCopy copy, ProcessStartInfo runtime, TaskCompletionSource<LinuxGameSession> started,
         CancellationToken ct)
     {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct, _shutdown.Token);
             var token = timeout.Token;
-            var account = await _store.GetActiveProviderAccountExternalIdAsync("Epic", token).ConfigureAwait(false)
-                ?? throw new InvalidOperationException("Connect the Epic account that owns this game.");
+            var account = await _store.GetActiveProviderAccountExternalIdAsync(copy.Store, token).ConfigureAwait(false)
+                ?? throw AccountRequired(copy.Store);
             var installations = await _store.GetLinuxInstallationsAsync(token).ConfigureAwait(false);
-            if (copy.Store != "Epic" || !installations.TryGetValue(copy.Id, out var installation)
+            if (!installations.TryGetValue(copy.Id, out var installation)
                 || installation.Executable != copy.LaunchTarget || installation.InstallPath != copy.WorkingDirectory)
-                throw new InvalidOperationException("The selected Epic installation changed. Refresh the library.");
+                throw new InvalidOperationException("The selected installation changed. Refresh the library.");
 
-            await _profiles.UseAsync("Legendary", account, directory => _legendary.UseAsync(directory, account, async () =>
+            if (installation.TargetPlatform == DownloadTargetPlatform.LinuxNative && copy.Store == "GOG")
             {
-                var runtimeArguments = runtime.ArgumentList.ToArray();
-                var executableIndex = Array.IndexOf(runtimeArguments, installation.Executable);
-                if (executableIndex < 0) throw new InvalidOperationException("The Epic Windows build needs a Proton runtime.");
-                var wrapper = string.Join(' ', new[] { runtime.FileName }.Concat(runtimeArguments.Take(executableIndex)).Select(QuoteWrapper));
-                var command = _runner.CreateCommand("Legendary", ["launch", copy.ExternalId, "--no-wine", "--wrapper", wrapper, "--", ..runtimeArguments.Skip(executableIndex + 1)], directory);
+                var launch = FindGogLaunch(copy.ExternalId, installation.InstallPath, native: true);
+                if (launch.Executable != copy.LaunchTarget) throw new InvalidDataException("The GOG launcher changed.");
+                runtime.WorkingDirectory = launch.Directory;
+                started.TrySetResult(await LinuxGameSession.StartAsync(_store, copy, runtime, token).ConfigureAwait(false));
+                return;
+            }
+
+            var runtimeArguments = runtime.ArgumentList.ToArray();
+            var executableIndex = Array.IndexOf(runtimeArguments, installation.Executable);
+            if (executableIndex < 0) throw new InvalidOperationException("This Windows build needs a Proton runtime.");
+            var wrapper = string.Join(' ', new[] { runtime.FileName }.Concat(runtimeArguments.Take(executableIndex)).Select(QuoteWrapper));
+            var extras = runtimeArguments.Skip(executableIndex + 1).ToArray();
+            var epic = copy.Store == "Epic";
+            var engine = epic ? "Legendary" : StoreEngine(copy.Store);
+            await _profiles.UseAsync(engine, account, directory => epic
+                ? _legendary.UseAsync(directory, account, () => StartAsync(directory), token)
+                : StartAsync(directory), token).ConfigureAwait(false);
+
+            async Task<bool> StartAsync(string directory)
+            {
+                IReadOnlyList<string> arguments;
+                if (epic)
+                    arguments = ["launch", copy.ExternalId, "--no-wine", "--wrapper", wrapper, "--", ..extras];
+                else if (copy.Store == "GOG")
+                {
+                    if (!IsGogProductId(copy.ExternalId)) throw new InvalidDataException("The GOG product identifier is invalid.");
+                    var launch = FindGogLaunch(copy.ExternalId, installation.InstallPath, native: false);
+                    if (launch.Executable != installation.Executable) throw new InvalidDataException("The GOG launcher changed.");
+                    arguments = ["launch", launch.Directory, copy.ExternalId, "--platform", "windows", "--no-wine", "--wrapper", wrapper, ..extras];
+                }
+                else
+                {
+                    if (await NileLibraryVerifier.ReadAccountIdAsync(directory, token).ConfigureAwait(false) != account)
+                        throw AccountRequired(copy.Store);
+                    if (await FindAmazonExecutableAsync(directory, copy.ExternalId, installation.InstallPath, token).ConfigureAwait(false) != installation.Executable)
+                        throw new InvalidDataException("The Amazon launcher changed.");
+                    arguments = ["launch", copy.ExternalId, "--no-wine", "--wrapper", wrapper, ..extras];
+                }
+                var command = _runner.CreateCommand(engine, arguments, directory);
+                var engineEnvironment = command.Environment.Where(entry => entry.Key is "LEGENDARY_CONFIG_PATH" or "GOGDL_CONFIG_PATH" or "NILE_CONFIG_PATH").ToArray();
                 command.Environment.Clear();
                 foreach (var (key, value) in runtime.Environment) command.Environment[key] = value;
+                foreach (var (key, value) in engineEnvironment) command.Environment[key] = value;
                 command.Environment.Remove("LEGENDARY_WRAPPER_EXE");
-                command.Environment["LEGENDARY_CONFIG_PATH"] = Path.Combine(directory, "legendary");
-
+                command.Environment.Remove("HEROIC_GOGDL_WRAPPER_EXE");
                 var session = await LinuxGameSession.StartAsync(_store, copy, command, token).ConfigureAwait(false);
                 started.TrySetResult(session);
                 await session.LauncherExited.ConfigureAwait(false);
                 return true;
-            }, token), token).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested || _shutdown.IsCancellationRequested)
         {
@@ -52,7 +88,7 @@ public sealed partial class LinuxDownloadQueue
         catch (Exception error)
         {
             if (!started.TrySetException(error))
-                AppDiagnosticsLog.Warning("Linux downloads", $"Epic launch finalization failed ({error.GetType().Name}).");
+                AppDiagnosticsLog.Warning("Linux downloads", $"Store launch finalization failed ({error.GetType().Name}).");
         }
     }
 

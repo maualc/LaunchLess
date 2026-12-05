@@ -79,7 +79,8 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
     public async Task EnqueueAsync(GameCopy copy, string title, string root, DownloadTargetPlatform platform,
         DateTimeOffset? scheduledForUtc = null, CancellationToken ct = default)
     {
-        if (copy.Store != "Epic" || platform != DownloadTargetPlatform.LinuxProton || string.IsNullOrWhiteSpace(copy.StableId))
+        if (!CanDownload(copy) || platform != DownloadTargetPlatform.LinuxProton
+            && (platform != DownloadTargetPlatform.LinuxNative || copy.Store != "GOG"))
             throw new InvalidOperationException("This library copy cannot be downloaded on Linux.");
         if (!Path.IsPathFullyQualified(root)) throw new ArgumentException("Choose an absolute installation directory.", nameof(root));
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
@@ -95,14 +96,14 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
             SavePathSafety.EnsureNoReparsePoints(root);
             Directory.CreateDirectory(root);
             var name = new string(title.Where(character => char.IsAsciiLetterOrDigit(character) || character is ' ' or '-').Take(48).ToArray()).Trim();
-            var identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(copy.StableId)))[..12].ToLowerInvariant();
+            var identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(copy.StableId!)))[..12].ToLowerInvariant();
             var destination = Path.Combine(root, (name.Length > 0 ? name : "Game") + "-" + identity);
             SavePathSafety.EnsureNoReparsePoints(destination);
             if (Directory.Exists(destination) && Directory.EnumerateFileSystemEntries(destination).Any())
                 throw new IOException("The destination already contains files. Resume the original download or choose another folder.");
 
             var job = new DownloadJob(Guid.NewGuid().ToString("N"), copy.GameId, copy.Id, copy.Store, copy.ExternalId,
-                title, root, destination, "en-US", providerNamespace: copy.ProviderNamespace, catalogItemId: copy.CatalogItemId,
+                title, root, destination, copy.Store == "GOG" ? "en-US" : "engine-default", providerNamespace: copy.ProviderNamespace, catalogItemId: copy.CatalogItemId,
                 artifactId: copy.ArtifactId, scheduledForUtc: scheduledForUtc)
             {
                 TargetPlatform = platform
@@ -113,6 +114,10 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
         finally { _changes.Release(); }
         Signal();
     }
+
+    public static bool CanDownload(GameCopy copy) => !copy.IsRetired && copy.OwnershipStatus == "CurrentAccount"
+        && !string.IsNullOrWhiteSpace(copy.StableId) && string.IsNullOrWhiteSpace(copy.ManagedBy)
+        && copy.Store is "Epic" or "GOG" or "Amazon";
 
     public Task PauseAsync(string id, CancellationToken ct = default) => ChangeStateAsync(id, "Paused", ct);
     public Task CancelAsync(string id, CancellationToken ct = default) => ChangeStateAsync(id, "Canceled", ct);
@@ -218,7 +223,7 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
             SavePathSafety.EnsureNoReparsePoints(job.InstallRoot);
             if (!Directory.Exists(job.InstallRoot)) throw new IOException("The download destination is unavailable.");
             SavePathSafety.EnsureNoReparsePoints(job.InstallPath);
-            var executable = await DownloadEpicAsync(job, ct).ConfigureAwait(false);
+            var executable = await (job.Store == "Epic" ? DownloadEpicAsync(job, ct) : DownloadStoreAsync(job, ct)).ConfigureAwait(false);
 
             await _changes.WaitAsync(ct).ConfigureAwait(false);
             try
@@ -279,25 +284,32 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
             if (job.ExternalId.Length is 0 or > 256 || job.ExternalId.StartsWith('-') || job.ExternalId.Any(char.IsControl))
                 throw new InvalidDataException("The Epic app identifier is invalid.");
 
-            var stderr = new StringBuilder();
-            var previousUpdate = DateTimeOffset.MinValue;
-            var exitCode = await _runner.RunAsync("Legendary", DownloadContentInspector.BuildLegendaryArguments(job), directory,
-                async progress =>
-                {
-                    job.ProgressPercent = progress.Percent;
-                    job.PhaseProgressPercent = progress.PhaseProgressPercent;
-                    job.ProgressPhase = progress.Phase;
-                    job.SpeedBytesPerSecond = progress.SpeedBytesPerSecond;
-                    if (progress.BytesDownloaded > 0) job.BytesDownloaded = progress.BytesDownloaded;
-                    if (progress.TotalBytes > 0) job.TotalBytes = progress.TotalBytes;
-                    var now = DateTimeOffset.UtcNow;
-                    if (now - previousUpdate < TimeSpan.FromSeconds(1)) return;
-                    await SaveAsync(job, ct).ConfigureAwait(false);
-                    previousUpdate = now;
-                }, ct, standardError: stderr, useDownloadProxy: true).ConfigureAwait(false);
-            if (exitCode != 0) throw new EngineFailure(DownloadFailureClassifier.Classify(stderr.ToString()));
+            await RunDownloadAsync("Legendary", DownloadContentInspector.BuildLegendaryArguments(job), directory, job, ct).ConfigureAwait(false);
             return await FindEpicExecutableAsync(directory, job, ct).ConfigureAwait(false);
         }, ct), ct);
+
+    private async Task<string> RunDownloadAsync(string engine, IReadOnlyList<string> arguments, string directory, DownloadJob job, CancellationToken ct)
+    {
+        var stderr = new StringBuilder();
+        var previousUpdate = DateTimeOffset.MinValue;
+        var exitCode = await _runner.RunAsync(engine, arguments, directory,
+            async progress =>
+            {
+                job.ProgressPercent = progress.Percent;
+                job.PhaseProgressPercent = progress.PhaseProgressPercent;
+                job.ProgressPhase = progress.Phase;
+                job.SpeedBytesPerSecond = progress.SpeedBytesPerSecond;
+                if (progress.BytesDownloaded > 0) job.BytesDownloaded = progress.BytesDownloaded;
+                if (progress.TotalBytes > 0) job.TotalBytes = progress.TotalBytes;
+                var now = DateTimeOffset.UtcNow;
+                if (now - previousUpdate < TimeSpan.FromSeconds(1)) return;
+                await SaveAsync(job, ct).ConfigureAwait(false);
+                previousUpdate = now;
+            }, ct, standardError: stderr, useDownloadProxy: true).ConfigureAwait(false);
+        var errors = stderr.ToString();
+        if (exitCode != 0) throw new EngineFailure(DownloadFailureClassifier.Classify(errors));
+        return errors;
+    }
 
     private static async Task<string> FindEpicExecutableAsync(string profile, DownloadJob job, CancellationToken ct)
     {
@@ -353,6 +365,7 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
             _shutdown.Dispose();
             _epic.Dispose();
             _api.Dispose();
+            _storeHttp.Dispose();
         }
     }
 

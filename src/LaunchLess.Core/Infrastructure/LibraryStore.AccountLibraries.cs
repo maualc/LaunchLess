@@ -125,6 +125,14 @@ public sealed partial class LibraryStore
         return ApplyAccountLibraryCoreAsync(snapshot, protectedProfile, expectedProfile, true, ct, restoreRemoved);
     }
 
+    internal Task<AccountLibraryReport> ApplyDownloadEngineLibraryAsync(AccountLibrarySnapshot snapshot, byte[] protectedProfile,
+        byte[]? expectedProfile, CancellationToken ct)
+    {
+        if (snapshot.Provider is not ("GOG" or "Amazon") || protectedProfile.Length == 0)
+            throw new ArgumentException("The account library requires a protected download engine profile.");
+        return ApplyAccountLibraryCoreAsync(snapshot, protectedProfile, expectedProfile, true, ct);
+    }
+
     private async Task<AccountLibraryReport> ApplyAccountLibraryCoreAsync(AccountLibrarySnapshot snapshot, byte[]? protectedProfile,
         byte[]? expectedProfile, bool requireUnchangedProfile, CancellationToken ct, bool restoreRemoved = true)
     {
@@ -141,13 +149,15 @@ public sealed partial class LibraryStore
         await using var connection = protectedProfile is not null || requireUnchangedProfile
             ? await OpenCredentialsAsync(ct) : await OpenAsync(ct);
         using var transaction = connection.BeginTransaction();
+        var engine = snapshot.Provider == "GOG" ? "Gogdl" : "Nile";
         if (requireUnchangedProfile)
         {
-            await using var current = EpicCommand(connection, transaction, $"SELECT ProtectedPayload FROM {CredentialSchema}.DownloadEngineProfiles WHERE Engine='Nile';");
+            await using var current = EpicCommand(connection, transaction,
+                $"SELECT ProtectedPayload FROM {CredentialSchema}.DownloadEngineProfiles WHERE Engine=$engine;", ("$engine", engine));
             var existing = await current.ExecuteScalarAsync(ct) as byte[];
             var matches = existing is null ? expectedProfile is null
                 : expectedProfile is not null && existing.AsSpan().SequenceEqual(expectedProfile);
-            if (!matches) throw new InvalidOperationException("El perfil de Amazon cambió durante la sincronización. Vuelve a intentarlo.");
+            if (!matches) throw new InvalidOperationException("The download engine profile changed during synchronization. Try again.");
         }
         await using (var deactivate = EpicCommand(connection, transaction, "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider;", ("$provider", snapshot.Provider))) await deactivate.ExecuteNonQueryAsync(ct);
         await using (var account = EpicCommand(connection, transaction, """
@@ -260,9 +270,9 @@ public sealed partial class LibraryStore
         if (protectedProfile is not null)
         {
             await using var profile = EpicCommand(connection, transaction, $"""
-                INSERT INTO {CredentialSchema}.DownloadEngineProfiles(Engine,ProtectedPayload,UpdatedAtUtc,AccountExternalId) VALUES('Nile',$payload,$now,$account)
+                INSERT INTO {CredentialSchema}.DownloadEngineProfiles(Engine,ProtectedPayload,UpdatedAtUtc,AccountExternalId) VALUES($engine,$payload,$now,$account)
                 ON CONFLICT(Engine) DO UPDATE SET ProtectedPayload=excluded.ProtectedPayload,UpdatedAtUtc=excluded.UpdatedAtUtc,AccountExternalId=excluded.AccountExternalId;
-                """, ("$payload", protectedProfile), ("$now", now), ("$account", snapshot.AccountId));
+                """, ("$engine", engine), ("$payload", protectedProfile), ("$now", now), ("$account", snapshot.AccountId));
             await profile.ExecuteNonQueryAsync(ct);
             if (restoreRemoved) await RestoreRemovedImportsCoreAsync(connection, transaction, snapshot.Provider, snapshot.AccountId, ct);
         }

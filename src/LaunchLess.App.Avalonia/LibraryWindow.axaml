@@ -40,6 +40,8 @@
           <Button x:Name="AddButton" Content="Add local game" Click="AddGameClicked" />
           <Button x:Name="ImportRomsButton" Content="Import ROMs" Click="ImportRomsClicked" />
           <Button x:Name="EpicButton" Content="Epic" Click="EpicConnectionClicked" />
+          <Button x:Name="GogButton" Content="GOG" Tag="GOG" Click="StoreConnectionClicked" />
+          <Button x:Name="AmazonButton" Content="Amazon" Tag="Amazon" Click="StoreConnectionClicked" />
           <Button x:Name="DownloadsButton" Content="Downloads" Click="DownloadsClicked" />
           <Button x:Name="ProfilesButton" Content="Profiles" Click="ProfilesClicked" />
           <Button Classes="consoleSearch" Content="Keyboard" Click="ConsoleSearchClicked" />
