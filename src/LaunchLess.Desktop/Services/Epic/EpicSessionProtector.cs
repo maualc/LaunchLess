@@ -1,27 +1,21 @@
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models.Epic;
 using System.Security.Cryptography;
-using System.Text.Json;
 
 namespace LaunchLess.Desktop.Services.Epic;
 
 public static class EpicSessionProtector
 {
-    private const string EntropyScope = "EpicSession/v1";
     public static byte[] Protect(EpicSession session)
     {
-        var plain = JsonSerializer.SerializeToUtf8Bytes(new EpicSession
-        {
-            AccountId = session.AccountId, DisplayName = session.DisplayName, RefreshToken = session.RefreshToken,
-            AccessToken = "", ExpiresAtUtc = DateTimeOffset.MinValue, RefreshExpiresAtUtc = session.RefreshExpiresAtUtc
-        });
-        try { return DataProtectionHelper.Protect(plain, EntropyScope); }
+        var plain = EpicSessionPayload.Serialize(session);
+        try { return DataProtectionHelper.Protect(plain, EpicSessionPayload.Scope); }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
     public static EpicSession Unprotect(byte[] encrypted)
     {
-        var plain = DataProtectionHelper.Unprotect(encrypted, EntropyScope);
-        try { return JsonSerializer.Deserialize<EpicSession>(plain) ?? throw new CryptographicException("Sesión Epic no válida."); }
+        var plain = DataProtectionHelper.Unprotect(encrypted, EpicSessionPayload.Scope);
+        try { return EpicSessionPayload.Deserialize(plain); }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
 }

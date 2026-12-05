@@ -67,7 +67,7 @@ internal static partial class Program
                 if(request.RequestUri.AbsolutePath.Contains("/bulk/"))return Json("{\"cat\":{\"title\":\"Game\",\"categories\":[{\"path\":\"applications\"}]}}");
                 return Json("[]");
             })),FastOptions);
-            var sessions=new EpicSessionManager(api,new(library.Store)); await sessions.SaveAsync(TestSession());
+            var sessions=new EpicSessionManager(api,new EpicSessionStore(library.Store)); await sessions.SaveAsync(TestSession());
             using var mediaCache = new EpicCatalogCache(Path.Combine(library.Root, "media"), mediaHttp);
             using var sync=new EpicLibrarySyncService(api,sessions,library.Store,new EmptyEpicScanner(), mediaCache);
             var report=await sync.SyncAsync(false);
@@ -91,7 +91,7 @@ internal static partial class Program
         {
             await library.Store.InitializeAsync();
             using var api=new EpicApiClient(new HttpClient(new FakeHandler((request,_)=> request.RequestUri!.Query.Contains("cursor=")?new(HttpStatusCode.ServiceUnavailable):Json("{\"records\":[{\"namespace\":\"ns\",\"catalogItemId\":\"cat\",\"appName\":\"app\"}],\"responseMetadata\":{\"nextCursor\":\"more\"}}"))),FastOptions);
-            var sessions=new EpicSessionManager(api,new(library.Store));await sessions.SaveAsync(TestSession());
+            var sessions=new EpicSessionManager(api,new EpicSessionStore(library.Store));await sessions.SaveAsync(TestSession());
             using var mediaCache = new EpicCatalogCache(Path.Combine(library.Root, "media"), mediaHttp);
             using var sync=new EpicLibrarySyncService(api,sessions,library.Store,new EmptyEpicScanner(), mediaCache);
             await RejectAsync(()=>sync.SyncAsync(false),EpicFailure.Service);
@@ -108,7 +108,7 @@ internal static partial class Program
             using var api=new EpicApiClient(new HttpClient(new FakeHandler((request,_)=>request.RequestUri!.AbsolutePath.Contains("/bulk/")
                 ?Json("{\"cat\":{\"title\":\"Game\",\"categories\":[{\"path\":\"applications\"}]}}")
                 :Json(OneLibrary))),FastOptions);
-            var sessions=new EpicSessionManager(api,new(cancelled.Store));await sessions.SaveAsync(TestSession());
+            var sessions=new EpicSessionManager(api,new EpicSessionStore(cancelled.Store));await sessions.SaveAsync(TestSession());
             using var mediaCache = new EpicCatalogCache(Path.Combine(cancelled.Root, "media"), mediaHttp);
             using var sync=new EpicLibrarySyncService(api,sessions,cancelled.Store,new EmptyEpicScanner(), mediaCache);
             using var cancellation=new CancellationTokenSource();
@@ -121,7 +121,7 @@ internal static partial class Program
             await busy.Store.InitializeAsync();
             var entered=new TaskCompletionSource();
             using var api=new EpicApiClient(new HttpClient(new BlockingHandler(entered)),FastOptions);
-            var sessions=new EpicSessionManager(api,new(busy.Store));await sessions.SaveAsync(TestSession());
+            var sessions=new EpicSessionManager(api,new EpicSessionStore(busy.Store));await sessions.SaveAsync(TestSession());
             using var sync=new EpicLibrarySyncService(api,sessions,busy.Store,new EmptyEpicScanner());
             using var cancellation=new CancellationTokenSource();
             var first=sync.SyncAsync(false,ct:cancellation.Token);await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));

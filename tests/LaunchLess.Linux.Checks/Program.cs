@@ -1,10 +1,13 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Emulation;
+using LaunchLess.Desktop.Models.Epic;
 using LaunchLess.Desktop.Services.Emulation;
+using LaunchLess.Desktop.Services.Epic;
 using LaunchLess.Platform.Linux;
 using Microsoft.Data.Sqlite;
 
@@ -16,6 +19,12 @@ if (!OperatingSystem.IsLinux())
 
 if (args is ["--activation-child", var testHome, var testPackage, var testRuntime, var requestedGame])
     return await RunActivationChildAsync(testHome, testPackage, testRuntime, requestedGame);
+
+if (args is ["--secret-service"])
+{
+    await CheckDesktopKeyringAsync();
+    return 0;
+}
 
 await RunAsync();
 return 0;
@@ -43,15 +52,64 @@ static async Task RunAsync()
         await CheckLaunchAndLibraryAsync(root.FullName, paths);
         await CheckEmulationAsync(root.FullName, paths);
         await CheckQuickControlsAsync(root.FullName);
+        await CheckLocalSecretsAsync(root.FullName, paths);
         await CheckPortableAsync(root.FullName, paths);
         await CheckActivationAsync(root.FullName, package);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, game sessions and instance activation checks.");
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, secrets, game sessions and instance activation checks.");
     }
     finally
     {
         SqliteConnection.ClearAllPools();
         root.Delete(recursive: true);
     }
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckLocalSecretsAsync(string root, XdgPlatformPaths paths)
+{
+    var secretDirectory = Path.Combine(root, "secret-fixture");
+    var protector = new LinuxSecretProtector(secretDirectory, keyring: null);
+    var plaintext = "synthetic credential"u8.ToArray();
+    var encrypted = await protector.ProtectAsync(plaintext, "first-scope");
+    var another = new LinuxSecretProtector(secretDirectory, keyring: null);
+    Check(encrypted[4] == 2 && encrypted.AsSpan().IndexOf(plaintext) < 0,
+        "The fallback produces an authenticated envelope.");
+    Check((await another.UnprotectAsync(encrypted, "first-scope")).SequenceEqual(plaintext)
+        && File.GetUnixFileMode(Path.Combine(secretDirectory, "master-key")) == (UnixFileMode.UserRead | UnixFileMode.UserWrite),
+        "The fallback key survives restarts with permissions 0600.");
+    try
+    {
+        await another.UnprotectAsync(encrypted, "different-scope");
+        throw new InvalidOperationException("A credential was accepted in the wrong scope.");
+    }
+    catch (CryptographicException) { }
+
+    using var library = await LinuxLibrarySession.OpenAsync(paths);
+    var session = new EpicSession { AccountId = "fixture-account", DisplayName = "Fixture", AccessToken = "fixture-access",
+        RefreshToken = "fixture-refresh", ExpiresAtUtc = DateTimeOffset.UtcNow, RefreshExpiresAtUtc = DateTimeOffset.UtcNow.AddDays(1) };
+    var sessions = new ProtectedEpicSessionStore(library.Store, another);
+    await sessions.SaveAsync(session);
+    var restored = await sessions.LoadAsync();
+    Check(restored is { AccessToken.Length: 0 } && restored.RefreshToken == session.RefreshToken,
+        "Linux restores only the encrypted refresh credential from its Epic session.");
+    await sessions.DisconnectAsync();
+    Check(await sessions.LoadAsync() is null, "Disconnecting removes the protected Epic session.");
+}
+
+[SupportedOSPlatform("linux")]
+static async Task CheckDesktopKeyringAsync()
+{
+    var root = Directory.CreateTempSubdirectory("launchless-keyring-checks-");
+    try
+    {
+        var protector = new LinuxSecretProtector(root.FullName, new LinuxSecretService());
+        var plaintext = "keyring fixture"u8.ToArray();
+        var encrypted = await protector.ProtectAsync(plaintext, "test");
+        Check(encrypted[4] == 1 && (await protector.UnprotectAsync(encrypted, "test")).SequenceEqual(plaintext),
+            "Secret Service stores and retrieves the Linux master key.");
+        Console.WriteLine("PASS: Linux Secret Service keyring checks.");
+    }
+    finally { root.Delete(recursive: true); }
 }
 
 [SupportedOSPlatform("linux")]

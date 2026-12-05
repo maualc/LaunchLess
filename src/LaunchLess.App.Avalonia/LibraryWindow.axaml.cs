@@ -12,6 +12,7 @@ using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Emulation;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Emulation;
+using LaunchLess.Desktop.Services.Epic;
 using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.App.Avalonia;
@@ -31,6 +32,7 @@ public sealed partial class LibraryWindow : Window
     private LinuxLibrarySession? _session;
     private LinuxGameCompatibility? _compatibility;
     private LinuxEmulatorDiscovery? _emulators;
+    private LinuxSecretProtector? _secrets;
     private LinuxGameSession? _gameSession;
     private CompatibilityWindow? _compatibilityDialog;
     private QuickMenuWindow? _quickMenu;
@@ -81,6 +83,7 @@ public sealed partial class LibraryWindow : Window
             _session = session;
             _compatibility = new LinuxGameCompatibility(session.DataRoot, session.Steam, _launcher);
             _emulators = new LinuxEmulatorDiscovery(paths, _launcher);
+            _secrets = new LinuxSecretProtector(paths);
             if (_startupRequest.Game is { } game && string.IsNullOrEmpty(Control<TextBox>("SearchBox").Text))
                 Control<TextBox>("SearchBox").Text = game;
             await RefreshLibraryAsync();
@@ -481,12 +484,26 @@ public sealed partial class LibraryWindow : Window
         });
     }
 
+    private async void EpicConnectionClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_session is not { } library || _secrets is not { } secrets) return;
+        await RunLibraryOperationAsync(async () =>
+        {
+            var api = new EpicApiClient();
+            using var sessions = new EpicSessionManager(api, new ProtectedEpicSessionStore(library.Store, secrets));
+            var connection = new EpicLibraryConnection(api, sessions, library.Store);
+            await new EpicConnectionWindow(library.Store, connection).ShowDialog(this);
+            if (!_closed) await RefreshLibraryAsync();
+        });
+    }
+
     private async Task RunLibraryOperationAsync(Func<Task> operation)
     {
         if (_busy || _closed) return;
         _busy = true;
         Control<Button>("AddButton").IsEnabled = false;
         Control<Button>("ImportRomsButton").IsEnabled = false;
+        Control<Button>("EpicButton").IsEnabled = false;
         Control<Button>("RefreshButton").IsEnabled = false;
         UpdateSelection();
         try { await operation(); }
@@ -499,6 +516,7 @@ public sealed partial class LibraryWindow : Window
             {
                 Control<Button>("AddButton").IsEnabled = _session is not null;
                 Control<Button>("ImportRomsButton").IsEnabled = _session is not null;
+                Control<Button>("EpicButton").IsEnabled = _session is not null;
                 Control<Button>("RefreshButton").IsEnabled = _session is not null;
                 UpdateSelection();
             }

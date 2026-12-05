@@ -1,0 +1,23 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LaunchLess.App.Avalonia.EpicConnectionWindow"
+        Title="Epic Games" Width="500" MinWidth="430" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        Background="#14161A" Foreground="#F2F4F7">
+  <StackPanel Margin="24" Spacing="12">
+    <TextBlock Text="Epic Games" FontSize="24" FontWeight="SemiBold" />
+    <TextBlock x:Name="AccountText" Text="Checking the saved connection…" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Button x:Name="BrowserButton" Content="Open Epic sign-in" Click="OpenBrowserClicked" />
+      <Button x:Name="SyncButton" Content="Sync library" IsEnabled="False" Click="SyncClicked" />
+      <Button x:Name="DisconnectButton" Content="Disconnect" IsEnabled="False" Click="DisconnectClicked" />
+    </StackPanel>
+    <TextBlock Text="Paste the authorization code from Epic after signing in." TextWrapping="Wrap" />
+    <TextBox x:Name="CodeBox" MaxLength="4096" PasswordChar="●"
+             PlaceholderText="Authorization code" AutomationProperties.Name="Authorization code" />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="ConnectButton" Content="Connect" Classes="accent" Click="ConnectClicked" />
+      <Button Content="Close" IsCancel="True" Click="CloseClicked" />
+    </StackPanel>
+    <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="#B4BED0" />
+  </StackPanel>
+</Window>

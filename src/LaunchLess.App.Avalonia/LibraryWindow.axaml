@@ -38,6 +38,7 @@
           <Button x:Name="RefreshButton" Content="Refresh" Click="RefreshClicked" />
           <Button x:Name="AddButton" Content="Add local game" Click="AddGameClicked" />
           <Button x:Name="ImportRomsButton" Content="Import ROMs" Click="ImportRomsClicked" />
+          <Button x:Name="EpicButton" Content="Epic" Click="EpicConnectionClicked" />
           <Button Classes="consoleSearch" Content="Keyboard" Click="ConsoleSearchClicked" />
           <Button Classes="consoleSearch" Content="Quick menu" Click="QuickMenuClicked" />
           <Button x:Name="ModeButton" Content="Console" Click="ModeClicked" />

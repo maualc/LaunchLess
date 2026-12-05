@@ -2,7 +2,14 @@ using LaunchLess.Desktop.Models.Epic;
 
 namespace LaunchLess.Desktop.Services.Epic;
 
-public sealed class EpicSessionManager(EpicApiClient api, EpicSessionStore store) : IDisposable
+public interface IEpicSessionStore
+{
+    Task SaveAsync(EpicSession session, CancellationToken ct = default);
+    Task<EpicSession?> LoadAsync(CancellationToken ct = default);
+    Task DisconnectAsync(CancellationToken ct = default);
+}
+
+public sealed class EpicSessionManager(EpicApiClient api, IEpicSessionStore store) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private EpicSession? _session;

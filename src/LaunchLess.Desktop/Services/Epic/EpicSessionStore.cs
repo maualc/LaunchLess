@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 
 namespace LaunchLess.Desktop.Services.Epic;
 
-public sealed class EpicSessionStore(LibraryStore store)
+public sealed class EpicSessionStore(LibraryStore store) : IEpicSessionStore
 {
     public Task SaveAsync(EpicSession session, CancellationToken ct = default) => store.SaveEpicSessionAsync(session, EpicSessionProtector.Protect(session), ct);
     public async Task<EpicSession?> LoadAsync(CancellationToken ct = default)
