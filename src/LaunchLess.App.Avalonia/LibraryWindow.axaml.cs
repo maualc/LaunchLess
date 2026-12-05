@@ -187,13 +187,14 @@ public sealed partial class LibraryWindow : Window
         {
             var local = game.SourceCopies.FirstOrDefault(IsPlayableLocalCopy);
             var supported = game.SourceCopies.Where(LinuxDownloadQueue.CanDownload).ToArray();
-            var storeCopy = supported.FirstOrDefault(copy => managed.TryGetValue(copy.Id, out var saved) && File.Exists(saved.Executable))
+            var storeCopy = supported.FirstOrDefault(copy => managed.ContainsKey(copy.Id))
                 ?? supported.FirstOrDefault();
             LinuxManagedInstallation? receipt = null;
-            if (local is null && storeCopy is not null && managed.TryGetValue(storeCopy.Id, out var saved) && File.Exists(saved.Executable))
+            if (local is null && storeCopy is not null && managed.TryGetValue(storeCopy.Id, out var saved))
             {
                 receipt = saved;
-                local = storeCopy with { LaunchTarget = saved.Executable, WorkingDirectory = saved.InstallPath, InstallState = "Installed" };
+                if (File.Exists(saved.Executable))
+                    local = storeCopy with { LaunchTarget = saved.Executable, WorkingDirectory = saved.InstallPath, InstallState = "Installed" };
             }
             var installedOnSteam = game.SourceCopies.FirstOrDefault(copy =>
                 copy is { IsRetired: false, Store: "Steam" } && steam.ContainsKey(copy.ExternalId));
@@ -206,7 +207,7 @@ public sealed partial class LibraryWindow : Window
                 var store = local?.Store ?? game.SourceCopies.FirstOrDefault()?.Store;
                 var steamMediaId = game.SourceCopies.FirstOrDefault(copy => copy is { IsRetired: false, Store: "Steam" })?.ExternalId;
                 entries.Add(new("library-" + game.Id, game.Title, store is null ? game.Platform : GameCopy.StoreLabel(store),
-                    local, null, null, game.Id, steamMediaId, receipt is null ? storeCopy : null, receipt) { Game = game });
+                    local, null, null, game.Id, steamMediaId, storeCopy, receipt) { Game = game });
             }
         }
 
@@ -393,6 +394,7 @@ public sealed partial class LibraryWindow : Window
             { SteamDistribution: SteamDistribution.Flatpak } => "Launch with Steam (Flatpak).",
             { SteamDistribution: SteamDistribution.Snap } => "Launch with Steam (Snap).",
             { SteamAppId: not null } => "Launch with Steam.",
+            { ManagedInstallation: not null, LocalCopy: null } => "The executable is missing. Open Manage installation to repair it.",
             { ManagedInstallation: not null } => "Installed on this computer.",
             { LocalCopy: not null } => "Launch on this computer using the selected compatibility settings.",
             { DownloadCopy: { } copy } => $"Available to download from {GameCopy.StoreLabel(copy.Store)}.",
@@ -401,6 +403,7 @@ public sealed partial class LibraryWindow : Window
         };
         _play.IsEnabled = !_busy && _gameSession is null && entry?.CanPlay == true;
         var install = Control<Button>("InstallButton");
+        install.Content = entry?.ManagedInstallation is null ? "Install" : "Manage installation";
         install.IsVisible = entry?.DownloadCopy is not null;
         install.IsEnabled = !_busy && _downloads is not null && install.IsVisible;
         Control<Button>("DownloadsButton").IsEnabled = !_busy && _downloads is not null;
@@ -778,13 +781,14 @@ public sealed partial class LibraryWindow : Window
         await RunLibraryOperationAsync(async () =>
         {
             var folder = File.Exists("/.flatpak-info") ? Path.Combine(paths.DataHome, "launchless-games") : Path.Combine(paths.HomeDirectory, "Games", "LaunchLess");
-            var dialog = new InstallGameWindow(entry.Title, folder, allowNative: copy.Store == "GOG");
+            var dialog = new InstallGameWindow(entry.Title, folder, allowNative: copy.Store == "GOG", entry.ManagedInstallation);
             _installDialog = dialog;
             _gamepadBaseline = true;
             try
             {
                 if (await dialog.ShowDialog<InstallGameSelection?>(this) is not { } selected || _closed) return;
-                await downloads.EnqueueAsync(copy, entry.Title, selected.Folder, selected.Platform, ct: _closing.Token);
+                await downloads.EnqueueAsync(copy, entry.Title, selected.Folder, selected.Platform, ct: _closing.Token,
+                    operation: selected.Operation, language: selected.Language);
                 _status.Text = $"Added {entry.Title} to Downloads.";
             }
             finally { _installDialog = null; if (!_closed) _gamesView.Focus(); }

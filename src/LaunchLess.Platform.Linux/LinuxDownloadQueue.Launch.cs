@@ -33,7 +33,7 @@ public sealed partial class LinuxDownloadQueue
                 var launch = FindGogLaunch(copy.ExternalId, installation.InstallPath, native: true);
                 if (launch.Executable != copy.LaunchTarget) throw new InvalidDataException("The GOG launcher changed.");
                 runtime.WorkingDirectory = launch.Directory;
-                started.TrySetResult(await LinuxGameSession.StartAsync(_store, copy, runtime, token).ConfigureAwait(false));
+                started.TrySetResult(await StartWhenIdleAsync(runtime).ConfigureAwait(false));
                 return;
             }
 
@@ -75,10 +75,22 @@ public sealed partial class LinuxDownloadQueue
                 foreach (var (key, value) in engineEnvironment) command.Environment[key] = value;
                 command.Environment.Remove("LEGENDARY_WRAPPER_EXE");
                 command.Environment.Remove("HEROIC_GOGDL_WRAPPER_EXE");
-                var session = await LinuxGameSession.StartAsync(_store, copy, command, token).ConfigureAwait(false);
+                var session = await StartWhenIdleAsync(command).ConfigureAwait(false);
                 started.TrySetResult(session);
                 await session.LauncherExited.ConfigureAwait(false);
                 return true;
+            }
+
+            async Task<LinuxGameSession> StartWhenIdleAsync(ProcessStartInfo command)
+            {
+                await _changes.WaitAsync(token).ConfigureAwait(false);
+                try
+                {
+                    if (_active?.Job.GameCopyId == copy.Id)
+                        throw new InvalidOperationException("Finish or pause the active download before starting this game.");
+                    return await LinuxGameSession.StartAsync(_store, copy, command, token).ConfigureAwait(false);
+                }
+                finally { _changes.Release(); }
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested || _shutdown.IsCancellationRequested)

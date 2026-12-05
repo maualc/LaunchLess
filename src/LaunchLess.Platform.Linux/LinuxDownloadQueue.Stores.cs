@@ -18,7 +18,8 @@ public sealed partial class LinuxDownloadQueue
                 if (GogAuthorization.ReadAccountId(Path.Combine(directory, "auth.json")) != job.AccountExternalId)
                     throw AccountRequired("GOG");
                 var native = job.TargetPlatform == DownloadTargetPlatform.LinuxNative;
-                await RunDownloadAsync("Gogdl", DownloadContentInspector.BuildGogdlArguments(job, native), directory, job, ct).ConfigureAwait(false);
+                var content = job.Operation == "Install" ? null : FindGogContentDirectory(job.ExternalId, job.InstallPath, native);
+                await RunDownloadAsync("Gogdl", DownloadContentInspector.BuildGogdlArguments(job, native, content), directory, job, ct).ConfigureAwait(false);
                 var (_, executable) = FindGogLaunch(job.ExternalId, job.InstallPath, native);
                 return executable;
             }
@@ -55,7 +56,7 @@ public sealed partial class LinuxDownloadQueue
         return SafeInstalledFile(installPath, Path.GetRelativePath(installPath, executable));
     }
 
-    private static (string Directory, string Executable) FindGogLaunch(string id, string installPath, bool native)
+    private static string FindGogContentDirectory(string id, string installPath, bool native)
     {
         SavePathSafety.EnsureNoReparsePoints(installPath);
         var marker = native ? ".gogdl-linux-manifest" : $"goggame-{id}.info";
@@ -65,11 +66,16 @@ public sealed partial class LinuxDownloadQueue
             : new DirectoryInfo(installPath).EnumerateDirectories("*", new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint })
                 .Select(folder => new FileInfo(Path.Combine(folder.FullName, marker))).Where(file => file.Exists).Take(2).ToArray();
         if (matches.Length != 1) throw new InvalidDataException("Gogdl did not confirm the selected installation directory.");
-        var manifest = matches[0];
-        SavePathSafety.EnsureNoReparsePoints(manifest.FullName);
-        var directory = manifest.DirectoryName!;
+        SavePathSafety.EnsureNoReparsePoints(matches[0].FullName);
+        return matches[0].DirectoryName!;
+    }
+
+    private static (string Directory, string Executable) FindGogLaunch(string id, string installPath, bool native)
+    {
+        var directory = FindGogContentDirectory(id, installPath, native);
         if (native) return (directory, SafeInstalledFile(directory, "start.sh"));
 
+        var manifest = new FileInfo(Path.Combine(directory, $"goggame-{id}.info"));
         if (manifest.Length > 1024 * 1024) throw new InvalidDataException("The GOG launch manifest is too large.");
         using var stream = manifest.OpenRead();
         using var json = JsonDocument.Parse(stream);

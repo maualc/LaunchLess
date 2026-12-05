@@ -237,11 +237,14 @@ public sealed partial class LibraryStore
         return profile;
     }
 
-    public async Task<bool> HasRunningPlaySessionAsync(CancellationToken ct = default)
+    public Task<bool> HasRunningPlaySessionAsync(CancellationToken ct = default) => HasRunningPlaySessionAsync(null, ct);
+
+    internal async Task<bool> HasRunningPlaySessionAsync(long? copyId, CancellationToken ct)
     {
         await using var connection = await OpenAsync(ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT EXISTS(SELECT 1 FROM PlaySessions WHERE State='Running');";
+        command.CommandText = "SELECT EXISTS(SELECT 1 FROM PlaySessions WHERE State='Running' AND ($copy IS NULL OR GameCopyId=$copy));";
+        command.Parameters.AddWithValue("$copy", (object?)copyId ?? DBNull.Value);
         return Convert.ToInt64(await command.ExecuteScalarAsync(ct)) != 0;
     }
 

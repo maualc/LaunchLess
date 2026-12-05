@@ -213,7 +213,7 @@ public static class DownloadContentInspector
             .ToArray();
     }
 
-    public static IReadOnlyList<string> BuildGogdlArguments(DownloadJob job, bool nativeLinux = false)
+    public static IReadOnlyList<string> BuildGogdlArguments(DownloadJob job, bool nativeLinux = false, string? contentDirectory = null)
     {
         var command = job.Operation switch
         {
@@ -228,7 +228,7 @@ public static class DownloadContentInspector
             command,
             job.ExternalId,
             "--platform", nativeLinux ? "linux" : "windows",
-            "--path", job.InstallPath,
+            "--path", contentDirectory ?? job.InstallPath,
             "--support", Path.Combine(job.InstallPath, "__support"),
             "--lang", job.Language
         };

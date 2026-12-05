@@ -99,11 +99,14 @@ static async Task CheckGogAndAmazonDownloadsAsync(string root, XdgPlatformPaths 
         test "$1" = --auth-config-path
         test "$(stat -c '%a' "$2")" = 600
         shift 2
-        test "$1" = download
         test "$2" = 54321
         test "$4" = linux
         test "$5" = --path
-        destination="$6/GOG Installer Name"
+        case "$1" in
+          download) destination="$6/GOG Installer Name" ;;
+          repair) destination="$6"; test -f "$destination/.gogdl-linux-manifest" ;;
+          *) exit 2 ;;
+        esac
         mkdir -p "$destination"
         printf '{}' > "$destination/.gogdl-linux-manifest"
         printf '#!/bin/sh\nsleep 1\n' > "$destination/start.sh"
@@ -178,7 +181,8 @@ static async Task CheckGogAndAmazonDownloadsAsync(string root, XdgPlatformPaths 
     {
         var game = (await library.Store.GetGamesAsync(title, "all", LibraryStore.AllCollectionsId, ct)).Single();
         var copy = game.SourceCopies.Single(item => item.Store == provider);
-        await queue.EnqueueAsync(copy, title, Path.Combine(root, "GOG and Amazon installs"), target, ct: ct);
+        var installRoot = Path.Combine(root, "GOG and Amazon installs");
+        await queue.EnqueueAsync(copy, title, installRoot, target, ct: ct);
         DownloadJob job;
         do
         {
@@ -192,6 +196,17 @@ static async Task CheckGogAndAmazonDownloadsAsync(string root, XdgPlatformPaths 
             : launcher.PrepareProtonLaunch(receipt.Executable, [], new UmuRuntime(Path.Combine(root, "amazon-wine")));
         await using var session = await queue.LaunchManagedAsync(copy with { LaunchTarget = receipt.Executable, WorkingDirectory = receipt.InstallPath }, command, ct);
         Check((await session.Completion.WaitAsync(ct)).State == "Finished", $"{provider} launches from its Linux receipt.");
+        if (provider == "GOG")
+        {
+            File.Delete(receipt.Executable);
+            await queue.EnqueueAsync(copy, title, installRoot, target, ct: ct, operation: "Repair");
+            do
+            {
+                await Task.Delay(30, ct);
+                job = (await queue.GetJobsAsync(ct)).Single(item => item.GameCopyId == copy.Id && item.Operation == "Repair");
+            } while (job.State is "Queued" or "Downloading");
+            Check(job.State == "Completed" && File.Exists(receipt.Executable), "GOG repair uses the existing content directory.");
+        }
     }
 }
 

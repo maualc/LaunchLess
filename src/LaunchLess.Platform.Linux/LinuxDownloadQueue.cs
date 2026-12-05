@@ -77,7 +77,8 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
     }
 
     public async Task EnqueueAsync(GameCopy copy, string title, string root, DownloadTargetPlatform platform,
-        DateTimeOffset? scheduledForUtc = null, CancellationToken ct = default)
+        DateTimeOffset? scheduledForUtc = null, CancellationToken ct = default,
+        string operation = "Install", string? language = null)
     {
         if (!CanDownload(copy) || platform != DownloadTargetPlatform.LinuxProton
             && (platform != DownloadTargetPlatform.LinuxNative || copy.Store != "GOG"))
@@ -94,16 +95,32 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
                 throw new InvalidOperationException("This game already has a download. Open Downloads to manage it.");
 
             SavePathSafety.EnsureNoReparsePoints(root);
-            Directory.CreateDirectory(root);
-            var name = new string(title.Where(character => char.IsAsciiLetterOrDigit(character) || character is ' ' or '-').Take(48).ToArray()).Trim();
-            var identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(copy.StableId!)))[..12].ToLowerInvariant();
-            var destination = Path.Combine(root, (name.Length > 0 ? name : "Game") + "-" + identity);
-            SavePathSafety.EnsureNoReparsePoints(destination);
-            if (Directory.Exists(destination) && Directory.EnumerateFileSystemEntries(destination).Any())
-                throw new IOException("The destination already contains files. Resume the original download or choose another folder.");
+            string destination;
+            if (operation == "Install")
+            {
+                Directory.CreateDirectory(root);
+                var name = new string(title.Where(character => char.IsAsciiLetterOrDigit(character) || character is ' ' or '-').Take(48).ToArray()).Trim();
+                var identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(copy.StableId!)))[..12].ToLowerInvariant();
+                destination = Path.Combine(root, (name.Length > 0 ? name : "Game") + "-" + identity);
+                SavePathSafety.EnsureNoReparsePoints(destination);
+                if (Directory.Exists(destination) && Directory.EnumerateFileSystemEntries(destination).Any())
+                    throw new IOException("The destination already contains files. Resume the original download or choose another folder.");
+            }
+            else if (operation is "Update" or "Repair")
+            {
+                var installed = await _store.GetLinuxInstallationsAsync(ct).ConfigureAwait(false);
+                if (!installed.TryGetValue(copy.Id, out var saved) || saved.InstallRoot != root || saved.TargetPlatform != platform)
+                    throw new InvalidOperationException("The selected installation changed. Refresh the library.");
+                destination = saved.InstallPath;
+                SavePathSafety.EnsureNoReparsePoints(destination);
+                if (!Directory.Exists(destination)) throw new DirectoryNotFoundException("The game directory is unavailable.");
+                language ??= jobs.LastOrDefault(job => job.GameCopyId == copy.Id && job.State == "Completed" && job.InstallPath == destination)?.Language;
+            }
+            else throw new ArgumentOutOfRangeException(nameof(operation));
 
             var job = new DownloadJob(Guid.NewGuid().ToString("N"), copy.GameId, copy.Id, copy.Store, copy.ExternalId,
-                title, root, destination, copy.Store == "GOG" ? "en-US" : "engine-default", providerNamespace: copy.ProviderNamespace, catalogItemId: copy.CatalogItemId,
+                title, root, destination, copy.Store == "GOG" ? DownloadContentLanguage.RequireSupported(language ?? DownloadContentLanguage.DefaultCode) : "engine-default",
+                operation, providerNamespace: copy.ProviderNamespace, catalogItemId: copy.CatalogItemId,
                 artifactId: copy.ArtifactId, scheduledForUtc: scheduledForUtc)
             {
                 TargetPlatform = platform
@@ -183,14 +200,25 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
                         await SaveAsync(interrupted, ct).ConfigureAwait(false);
                     }
                     var queued = jobs.Where(job => job.State == "Queued").ToArray();
-                    var job = queued.FirstOrDefault(item => item.ScheduledForUtc is null || item.ScheduledForUtc <= now);
+                    DownloadJob? job = null;
+                    foreach (var candidate in queued.Where(item => item.ScheduledForUtc is null || item.ScheduledForUtc <= now))
+                    {
+                        if (candidate.Operation != "Install"
+                            && await _store.HasRunningPlaySessionAsync(candidate.GameCopyId, ct).ConfigureAwait(false))
+                        {
+                            untilNext = TimeSpan.FromSeconds(1);
+                            continue;
+                        }
+                        job = candidate;
+                        break;
+                    }
                     if (job is not null)
                     {
                         job.State = "Downloading";
                         await SaveAsync(job, ct).ConfigureAwait(false);
                         _active = next = new(job, CancellationTokenSource.CreateLinkedTokenSource(ct));
                     }
-                    else if (queued.Select(item => item.ScheduledForUtc).Min() is { } scheduled && scheduled - now < untilNext)
+                    else if (queued.Where(item => item.ScheduledForUtc > now).Select(item => item.ScheduledForUtc).Min() is { } scheduled && scheduled - now < untilNext)
                         untilNext = scheduled - now;
                 }
                 finally { _changes.Release(); }
