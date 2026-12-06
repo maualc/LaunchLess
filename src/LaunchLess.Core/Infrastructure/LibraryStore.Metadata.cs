@@ -71,6 +71,17 @@ public sealed partial class LibraryStore
             await using var reader = await media.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct)) references.Add(reader.GetString(0));
         }
+        if (await TableExistsAsync(connection, "GameMetadataBatchUndo", ct))
+        {
+            await using var saved = connection.CreateCommand();
+            saved.CommandText = """
+                SELECT json_extract(image.value,'$.path') FROM GameMetadataBatchUndo undo,json_each(undo.ImagesJson) image
+                    WHERE undo.CreatedAtUtc >= $cutoff;
+                """;
+            saved.Parameters.AddWithValue("$cutoff", DateTimeOffset.UtcNow.AddDays(-1).ToString("O", CultureInfo.InvariantCulture));
+            await using var reader = await saved.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) references.Add(reader.GetString(0));
+        }
         if (hasGames)
         {
             await using var covers = connection.CreateCommand();
@@ -95,9 +106,11 @@ public sealed partial class LibraryStore
         var placeholders = string.Join(',', ids.Select((_, index) => "$id" + index));
         var result = ids.ToDictionary(id => id, GameMetadataSnapshot.Empty);
         await using var connection = await OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction(deferred: true);
         var revisions = new Dictionary<long, (long Revision, string? Provider, string? ExternalId, DateTimeOffset? Approved)>(ids.Length);
         await using (var query = connection.CreateCommand())
         {
+            query.Transaction = transaction;
             query.CommandText = $"SELECT GameId,Revision,AssociatedProvider,AssociatedExternalId,AssociationApprovedAtUtc FROM GameMetadata WHERE GameId IN ({placeholders});";
             AddGameIdParameters(query, ids);
             await using var reader = await query.ExecuteReaderAsync(cancellationToken);
@@ -107,7 +120,8 @@ public sealed partial class LibraryStore
         var fields = ids.ToDictionary(id => id, _ => new Dictionary<GameMetadataField, GameMetadataFieldValue>());
         await using (var query = connection.CreateCommand())
         {
-            query.CommandText = $"SELECT GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride FROM GameMetadataFields WHERE GameId IN ({placeholders});";
+            query.Transaction = transaction;
+            query.CommandText = $"SELECT GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride,ProviderKey,PinnedProvider FROM GameMetadataFields WHERE GameId IN ({placeholders});";
             AddGameIdParameters(query, ids);
             await using var reader = await query.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
@@ -116,13 +130,18 @@ public sealed partial class LibraryStore
                 if (!Enum.TryParse<MetadataFieldSource>(reader.GetString(3), ignoreCase: true, out var source)) source = MetadataFieldSource.Manual;
                 fields[reader.GetInt64(0)][field] = new GameMetadataFieldValue(
                     reader.IsDBNull(2) ? null : reader.GetString(2), source,
-                    reader.IsDBNull(4) ? null : reader.GetString(4), ReadDate(reader, 5), reader.GetInt64(6) != 0);
+                    reader.IsDBNull(4) ? null : reader.GetString(4), ReadDate(reader, 5), reader.GetInt64(6) != 0)
+                {
+                    ProviderKey = reader.IsDBNull(7) ? null : reader.GetString(7),
+                    PinnedProvider = reader.IsDBNull(8) ? null : reader.GetString(8)
+                };
             }
         }
         var images = ids.ToDictionary(id => id, _ => new Dictionary<MetadataImageRole, GameMetadataMedia>());
         await using (var query = connection.CreateCommand())
         {
-            query.CommandText = $"SELECT GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim FROM GameMetadataMedia WHERE GameId IN ({placeholders});";
+            query.Transaction = transaction;
+            query.CommandText = $"SELECT GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim,ProviderKey,ProviderId,PinnedProvider FROM GameMetadataMedia WHERE GameId IN ({placeholders});";
             AddGameIdParameters(query, ids);
             await using var reader = await query.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
@@ -132,13 +151,35 @@ public sealed partial class LibraryStore
                 images[reader.GetInt64(0)][role] = new GameMetadataMedia(role, reader.GetString(2), source,
                     reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetInt64(5) != 0,
                     DateTimeOffset.TryParse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var updated) ? updated : DateTimeOffset.MinValue,
-                    new MetadataImagePresentation(reader.GetDouble(7), reader.GetDouble(8), reader.GetDouble(9), reader.GetDouble(10)));
+                    new MetadataImagePresentation(reader.GetDouble(7), reader.GetDouble(8), reader.GetDouble(9), reader.GetDouble(10)))
+                {
+                    ProviderKey = reader.IsDBNull(11) ? null : reader.GetString(11),
+                    ProviderId = reader.IsDBNull(12) ? null : reader.GetString(12),
+                    PinnedProvider = reader.IsDBNull(13) ? null : reader.GetString(13)
+                };
+            }
+        }
+        var associations = ids.ToDictionary(id => id, _ => new Dictionary<string, MetadataAssociation>(StringComparer.OrdinalIgnoreCase));
+        await using (var query = connection.CreateCommand())
+        {
+            query.Transaction = transaction;
+            query.CommandText = $"SELECT GameId,Provider,ExternalId,ApprovedAtUtc,GameCopyId FROM GameMetadataAssociations WHERE GameId IN ({placeholders});";
+            AddGameIdParameters(query, ids);
+            await using var reader = await query.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var name = reader.GetString(1);
+                associations[reader.GetInt64(0)][name] = new MetadataAssociation(name, reader.GetString(2),
+                    ReadDate(reader, 3) ?? DateTimeOffset.MinValue, reader.IsDBNull(4) ? null : reader.GetInt64(4));
             }
         }
         foreach (var id in ids)
         {
             var revision = revisions.TryGetValue(id, out var header) ? header : default;
-            result[id] = new GameMetadataSnapshot(id, revision.Revision, fields[id], images[id], revision.Provider, revision.ExternalId, revision.Approved);
+            if (revision.Provider is { } provider && revision.ExternalId is { } externalId && revision.Approved is { } approved)
+                associations[id].TryAdd(provider, new MetadataAssociation(provider, externalId, approved, null));
+            result[id] = new GameMetadataSnapshot(id, revision.Revision, fields[id], images[id], revision.Provider, revision.ExternalId, revision.Approved)
+                { Associations = associations[id] };
         }
         return result;
     }
@@ -173,10 +214,13 @@ public sealed partial class LibraryStore
             {
                 var current = snapshot.GetValue(field);
                 var action = edit.Action;
-                if (edit.Source is MetadataFieldSource.Igdb or MetadataFieldSource.Plugin && action == MetadataChangeAction.Clear)
+                if (edit.Source != MetadataFieldSource.Manual && action == MetadataChangeAction.Clear)
                     action = MetadataChangeAction.Keep;
-                if (action == MetadataChangeAction.Set && edit.Source is MetadataFieldSource.Igdb or MetadataFieldSource.Plugin
-                    && !edit.ResetManualOverride && snapshot.Fields.TryGetValue(field, out var currentField) && currentField.IsManualOverride)
+                var currentField = snapshot.Fields.GetValueOrDefault(field);
+                if (action == MetadataChangeAction.Set && edit.Source != MetadataFieldSource.Manual && !edit.ResetManualOverride
+                    && (currentField?.IsManualOverride == true || !string.IsNullOrWhiteSpace(current)
+                        && currentField?.PinnedProvider is { } pin
+                        && !string.Equals(pin, edit.ProviderKey ?? edit.Source.ToString(), StringComparison.OrdinalIgnoreCase)))
                     action = MetadataChangeAction.Keep;
                 string? proposed = action switch
                 {
@@ -188,13 +232,55 @@ public sealed partial class LibraryStore
                     _ => throw new ArgumentOutOfRangeException(nameof(edit.Action))
                 };
                 normalizedFields[field] = edit with { Action = action, Value = edit.Value };
-                projected.Add(new MetadataPreviewField(field, MetadataValueCodec.ToDisplay(field, current), MetadataValueCodec.ToDisplay(field, proposed), action));
+                projected.Add(new MetadataPreviewField(field, MetadataValueCodec.ToDisplay(field, current), MetadataValueCodec.ToDisplay(field, proposed), action)
+                {
+                    CurrentSource = currentField?.SourceLabel,
+                    ProposedSource = edit.UseAutomaticSource
+                        ? "Automático"
+                        : action switch
+                        {
+                            MetadataChangeAction.Keep => currentField?.SourceLabel,
+                            MetadataChangeAction.Clear => null,
+                            _ => edit.ProviderKey ?? edit.Source.ToString()
+                        }
+                });
             }
-            var normalizedEdit = requestedEdit with { Fields = normalizedFields };
-            foreach (var imageEdit in requestedEdit.Images.Values)
-                imageEdit.Presentation?.Validate();
-            items.Add(new MetadataPreviewItem(requestedEdit.GameId, game.Title, snapshot.Revision, normalizedEdit, projected,
-                requestedEdit.Images.Count(pair => pair.Value.Action != MetadataChangeAction.Keep || pair.Value.Presentation is not null), game.CoverPath));
+            var normalizedImages = new Dictionary<MetadataImageRole, MetadataImageEdit>();
+            var projectedImages = new List<MetadataPreviewImage>();
+            foreach (var (role, requestedImage) in requestedEdit.Images)
+            {
+                requestedImage.Presentation?.Validate();
+                var previous = snapshot.Images.GetValueOrDefault(role);
+                var image = requestedImage;
+                if (image.Action == MetadataChangeAction.Set && image.Source != MetadataFieldSource.Manual)
+                {
+                    if (!image.ReplaceProtectedImage && (previous?.IsManual == true
+                        || role == MetadataImageRole.Cover && !string.IsNullOrWhiteSpace(game.CoverPath)
+                        || previous?.PinnedProvider is { } imagePin && File.Exists(previous.LocalPath)
+                            && !string.Equals(imagePin, image.ProviderKey ?? image.Source.ToString(), StringComparison.OrdinalIgnoreCase)))
+                        image = new MetadataImageEdit(MetadataChangeAction.Keep);
+                    else
+                        image = image with { Presentation = image.Presentation ?? previous?.Presentation };
+                }
+                normalizedImages[role] = image;
+                if (image.Action != MetadataChangeAction.Keep || image.Presentation is not null || image.UseAutomaticSource)
+                {
+                    var currentSource = previous?.SourceLabel ?? (role == MetadataImageRole.Cover && !string.IsNullOrEmpty(game.CoverPath)
+                        ? MetadataFieldSource.Manual.ToString() : null);
+                    var proposedSource = image.UseAutomaticSource
+                        ? "Automático"
+                        : image.Action switch
+                        {
+                            MetadataChangeAction.Set => image.ProviderKey ?? image.Source.ToString(),
+                            MetadataChangeAction.Keep => currentSource,
+                            _ => null
+                        };
+                    projectedImages.Add(new(role, currentSource, proposedSource, image.Action));
+                }
+            }
+            var normalizedEdit = requestedEdit with { Fields = normalizedFields, Images = normalizedImages };
+            items.Add(new MetadataPreviewItem(requestedEdit.GameId, game.Title, requestedEdit.ExpectedRevision ?? snapshot.Revision, normalizedEdit, projected,
+                projectedImages.Count, game.CoverPath) { Images = projectedImages });
         }
         return new MetadataBatchPreview(identity, DateTimeOffset.UtcNow, items);
     }
@@ -210,6 +296,8 @@ public sealed partial class LibraryStore
         var identity = await ReadMetadataLibraryIdentityAsync(connection, transaction, cancellationToken);
         if (!string.Equals(identity, expectedLibraryIdentity, StringComparison.Ordinal))
             return new MetadataApplyItemResult(item.GameId, item.GameTitle, MetadataApplyState.Conflict, "La biblioteca se ha restaurado o sustituido desde la vista previa.");
+        if (item.SourcePolicy is { } policy && policy != await ReadMetadataPolicyStampAsync(connection, transaction, cancellationToken))
+            return new MetadataApplyItemResult(item.GameId, item.GameTitle, MetadataApplyState.Conflict, "El perfil o sus prioridades de metadatos cambiaron. Vuelve a preparar la revisión.");
 
         string? title;
         long revision;
@@ -230,6 +318,9 @@ public sealed partial class LibraryStore
             && !string.Equals(legacyCoverPath, item.ExpectedLegacyCoverPath, StringComparison.Ordinal))
             return new MetadataApplyItemResult(item.GameId, title ?? item.GameTitle, MetadataApplyState.Conflict, "La portada cambió después de preparar la vista previa. Vuelve a revisarla.");
 
+        if (item.UndoBatchId is { } batch && !item.Edit.ApproveAssociation)
+            await SaveMetadataBatchUndoAsync(connection, transaction, item, batch, legacyCoverPath, cancellationToken);
+
         await using (var ensure = connection.CreateCommand())
         {
             ensure.Transaction = transaction;
@@ -241,35 +332,66 @@ public sealed partial class LibraryStore
         var hasChanges = false;
         foreach (var field in item.Edit.Fields)
         {
-            if (field.Value.Action == MetadataChangeAction.Keep) continue;
-            if (field.Value.Source is MetadataFieldSource.Igdb or MetadataFieldSource.Plugin)
+            if (field.Value.UseAutomaticSource)
             {
+                await using var reset = DatabaseMigrations.Command(connection, transaction);
+                reset.CommandText = """
+                    UPDATE GameMetadataFields SET IsManualOverride=0,PinnedProvider=NULL WHERE GameId=$game AND Field=$field
+                        AND (IsManualOverride<>0 OR PinnedProvider IS NOT NULL);
+                    """;
+                reset.Parameters.AddWithValue("$game", item.GameId);
+                reset.Parameters.AddWithValue("$field", field.Key.ToString());
+                hasChanges |= await reset.ExecuteNonQueryAsync(cancellationToken) > 0;
+                continue;
+            }
+            if (field.Value.Action == MetadataChangeAction.Keep) continue;
+            if (field.Value.Source != MetadataFieldSource.Manual)
+            {
+                if (field.Value.Action == MetadataChangeAction.Clear || field.Key == GameMetadataField.UserRating) continue;
                 var manual = await ScalarAsync(connection, transaction,
                     "SELECT IsManualOverride FROM GameMetadataFields WHERE GameId=$game AND Field=$field;", cancellationToken,
                     ("$game", item.GameId), ("$field", field.Key.ToString()));
                 if (!field.Value.ResetManualOverride && Convert.ToInt64(manual ?? 0, CultureInfo.InvariantCulture) != 0) continue;
             }
-            hasChanges = true;
             await using var save = connection.CreateCommand();
             save.Transaction = transaction;
             save.CommandText = """
-                INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride)
-                VALUES($game,$field,$value,$source,$provider,$observed,$manual)
+                INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride,ProviderKey,PinnedProvider)
+                VALUES($game,$field,$value,$source,$provider,$observed,$manual,$key,$pin)
                 ON CONFLICT(GameId,Field) DO UPDATE SET Value=excluded.Value,Source=excluded.Source,
-                    ProviderId=excluded.ProviderId,ObservedAtUtc=excluded.ObservedAtUtc,IsManualOverride=excluded.IsManualOverride;
+                    ProviderId=excluded.ProviderId,ObservedAtUtc=excluded.ObservedAtUtc,IsManualOverride=excluded.IsManualOverride,
+                    ProviderKey=excluded.ProviderKey,PinnedProvider=COALESCE(excluded.PinnedProvider,GameMetadataFields.PinnedProvider)
+                WHERE GameMetadataFields.Value IS NOT excluded.Value OR GameMetadataFields.Source<>excluded.Source
+                    OR GameMetadataFields.ProviderId IS NOT excluded.ProviderId OR GameMetadataFields.IsManualOverride<>excluded.IsManualOverride
+                    OR GameMetadataFields.ProviderKey IS NOT excluded.ProviderKey
+                    OR excluded.PinnedProvider IS NOT NULL AND GameMetadataFields.PinnedProvider IS NOT excluded.PinnedProvider;
                 """;
             save.Parameters.AddWithValue("$game", item.GameId);
             save.Parameters.AddWithValue("$field", field.Key.ToString());
             save.Parameters.AddWithValue("$value", field.Value.Action == MetadataChangeAction.Clear ? DBNull.Value : (object?)MetadataValueCodec.Normalize(field.Key, field.Value.Value) ?? DBNull.Value);
             save.Parameters.AddWithValue("$source", field.Value.Source.ToString());
             save.Parameters.AddWithValue("$provider", (object?)field.Value.ProviderId ?? DBNull.Value);
-            save.Parameters.AddWithValue("$observed", field.Value.Source is MetadataFieldSource.Igdb or MetadataFieldSource.Plugin ? UtcNow() : DBNull.Value);
+            save.Parameters.AddWithValue("$observed", field.Value.Source != MetadataFieldSource.Manual ? UtcNow() : DBNull.Value);
             save.Parameters.AddWithValue("$manual", field.Value.Source == MetadataFieldSource.Manual ? 1 : 0);
-            await save.ExecuteNonQueryAsync(cancellationToken);
+            save.Parameters.AddWithValue("$key", (object?)field.Value.ProviderKey ?? DBNull.Value);
+            save.Parameters.AddWithValue("$pin", field.Value.PinProvider ? field.Value.ProviderKey ?? field.Value.Source.ToString() : DBNull.Value);
+            hasChanges |= await save.ExecuteNonQueryAsync(cancellationToken) > 0;
         }
 
         foreach (var (role, edit) in item.Edit.Images)
         {
+            if (edit.UseAutomaticSource)
+            {
+                await using var reset = DatabaseMigrations.Command(connection, transaction);
+                reset.CommandText = """
+                    UPDATE GameMetadataMedia SET IsManual=0,PinnedProvider=NULL WHERE GameId=$game AND Role=$role
+                        AND (IsManual<>0 OR PinnedProvider IS NOT NULL);
+                    """;
+                reset.Parameters.AddWithValue("$game", item.GameId);
+                reset.Parameters.AddWithValue("$role", role.ToString());
+                hasChanges |= await reset.ExecuteNonQueryAsync(cancellationToken) > 0;
+                continue;
+            }
             if (edit.Action == MetadataChangeAction.Keep && edit.Presentation is null) continue;
             var presentation = (edit.Presentation ?? MetadataImagePresentation.Standard).Validate();
             await using var save = connection.CreateCommand(); save.Transaction = transaction;
@@ -296,11 +418,13 @@ public sealed partial class LibraryStore
             {
                 if (!preparedImages.TryGetValue(role, out var prepared)) throw new InvalidOperationException("Falta una imagen revisada para el cambio seleccionado.");
                 save.CommandText = """
-                    INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim)
-                    VALUES($game,$role,$path,$source,$url,$manual,$updated,$focusX,$focusY,$zoom,$scrim)
+                    INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim,ProviderKey,ProviderId,PinnedProvider)
+                    VALUES($game,$role,$path,$source,$url,$manual,$updated,$focusX,$focusY,$zoom,$scrim,$key,$providerId,$pin)
                     ON CONFLICT(GameId,Role) DO UPDATE SET LocalPath=excluded.LocalPath,Source=excluded.Source,
                         ProviderUrl=excluded.ProviderUrl,IsManual=excluded.IsManual,UpdatedAtUtc=excluded.UpdatedAtUtc,
-                        FocusX=excluded.FocusX,FocusY=excluded.FocusY,Zoom=excluded.Zoom,Scrim=excluded.Scrim;
+                        FocusX=excluded.FocusX,FocusY=excluded.FocusY,Zoom=excluded.Zoom,Scrim=excluded.Scrim,
+                        ProviderKey=excluded.ProviderKey,ProviderId=excluded.ProviderId,
+                        PinnedProvider=COALESCE(excluded.PinnedProvider,GameMetadataMedia.PinnedProvider);
                     """;
                 save.Parameters.AddWithValue("$game", item.GameId); save.Parameters.AddWithValue("$role", role.ToString());
                 save.Parameters.AddWithValue("$path", prepared.LocalPath); save.Parameters.AddWithValue("$source", prepared.Source.ToString());
@@ -308,6 +432,9 @@ public sealed partial class LibraryStore
                 save.Parameters.AddWithValue("$updated", UtcNow());
                 save.Parameters.AddWithValue("$focusX", presentation.FocusX); save.Parameters.AddWithValue("$focusY", presentation.FocusY);
                 save.Parameters.AddWithValue("$zoom", presentation.Zoom); save.Parameters.AddWithValue("$scrim", presentation.Scrim);
+                save.Parameters.AddWithValue("$key", (object?)edit.ProviderKey ?? DBNull.Value);
+                save.Parameters.AddWithValue("$providerId", (object?)edit.ProviderId ?? DBNull.Value);
+                save.Parameters.AddWithValue("$pin", edit.PinProvider ? edit.ProviderKey ?? edit.Source.ToString() : DBNull.Value);
             }
             await save.ExecuteNonQueryAsync(cancellationToken);
             if (role == MetadataImageRole.Cover && legacyCoverPath is not null)
@@ -326,12 +453,29 @@ public sealed partial class LibraryStore
         {
             if (string.IsNullOrWhiteSpace(item.Edit.AssociatedProvider) || string.IsNullOrWhiteSpace(item.Edit.AssociatedExternalId))
                 throw new InvalidOperationException("Selecciona una coincidencia antes de aprobar la asociación.");
-            if (!string.Equals(item.Edit.AssociatedProvider, "IGDB", StringComparison.Ordinal))
-                throw new InvalidOperationException("El proveedor de metadatos no es compatible.");
+            await using (var association = DatabaseMigrations.Command(connection, transaction))
+            {
+                association.CommandText = """
+                    INSERT INTO GameMetadataAssociations(GameId,Provider,ExternalId,ApprovedAtUtc,GameCopyId)
+                    VALUES($game,$provider,$external,$approved,
+                        (SELECT Id FROM GameCopies WHERE Id=$copy AND GameId=$game))
+                    ON CONFLICT(GameId,Provider) DO UPDATE SET ExternalId=excluded.ExternalId,ApprovedAtUtc=excluded.ApprovedAtUtc,
+                        GameCopyId=COALESCE(excluded.GameCopyId,GameMetadataAssociations.GameCopyId)
+                    WHERE GameMetadataAssociations.ExternalId<>excluded.ExternalId
+                        OR excluded.GameCopyId IS NOT NULL AND GameMetadataAssociations.GameCopyId IS NOT excluded.GameCopyId;
+                    """;
+                association.Parameters.AddWithValue("$game", item.GameId);
+                association.Parameters.AddWithValue("$provider", item.Edit.AssociatedProvider);
+                association.Parameters.AddWithValue("$external", item.Edit.AssociatedExternalId);
+                association.Parameters.AddWithValue("$approved", UtcNow());
+                association.Parameters.AddWithValue("$copy", (object?)item.Edit.AssociatedGameCopyId ?? DBNull.Value);
+                hasChanges |= await association.ExecuteNonQueryAsync(cancellationToken) > 0;
+            }
             var existing = await ScalarAsync(connection, transaction,
                 "SELECT AssociatedProvider||':'||AssociatedExternalId FROM GameMetadata WHERE GameId=$game;", cancellationToken, ("$game", item.GameId)) as string;
             var desired = item.Edit.AssociatedProvider + ":" + item.Edit.AssociatedExternalId;
-            if (!string.Equals(existing, desired, StringComparison.Ordinal))
+            if (item.Edit.AssociatedProvider == "IGDB" && (existing is null || existing.StartsWith("IGDB:", StringComparison.Ordinal))
+                && !string.Equals(existing, desired, StringComparison.Ordinal))
             {
                 hasChanges = true;
                 await using var association = connection.CreateCommand(); association.Transaction = transaction;

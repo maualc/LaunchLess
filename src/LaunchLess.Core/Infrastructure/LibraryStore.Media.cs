@@ -524,7 +524,11 @@ public sealed partial class LibraryStore
         await using var command = connection.CreateCommand();
         command.Transaction = tx;
         command.CommandText = provider == "IGDB"
-            ? "SELECT AssociatedExternalId,Revision FROM GameMetadata WHERE GameId=$game AND AssociatedProvider='IGDB' AND AssociatedExternalId IS NOT NULL;"
+            ? """
+                SELECT COALESCE(a.ExternalId,CASE WHEN m.AssociatedProvider='IGDB' THEN m.AssociatedExternalId END),m.Revision
+                FROM GameMetadata m LEFT JOIN GameMetadataAssociations a ON a.GameId=m.GameId AND a.Provider='IGDB'
+                WHERE m.GameId=$game AND (a.ExternalId IS NOT NULL OR m.AssociatedProvider='IGDB' AND m.AssociatedExternalId IS NOT NULL);
+                """
             : "SELECT ExternalProductId,Revision FROM MediaSourceBindings b WHERE GameId=$game AND Provider=$provider ;";
         command.Parameters.AddWithValue("$game", gameId);
         command.Parameters.AddWithValue("$provider", provider);

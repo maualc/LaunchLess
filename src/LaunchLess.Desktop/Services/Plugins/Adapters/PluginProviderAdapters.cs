@@ -18,6 +18,7 @@ internal sealed class PluginMetadataProviderAdapter(
 {
     public string PluginId => pluginId;
     public string Name => providerName;
+    public string Id => $"plugin:{pluginId}";
 
     public async Task<IReadOnlyList<MetadataCandidate>> SearchAsync(MetadataSearchQuery query, CancellationToken cancellationToken = default)
     {
@@ -61,7 +62,7 @@ internal sealed class PluginMetadataProviderAdapter(
                 images[role] = value;
         }
         return new MetadataCandidate(
-            $"plugin:{pluginId}",
+            Id,
             source.ExternalId,
             source.Title,
             source.Platforms,

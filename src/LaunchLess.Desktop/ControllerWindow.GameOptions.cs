@@ -59,6 +59,11 @@ public sealed partial class ControllerWindow
             Dismiss();
             _ = Safe(() => OpenGameSaveManagerAsync(game));
         }));
+        panel.Children.Add(CreateConsoleActionButton("game-option-metadata-sources", "Fuentes de metadatos", "Ajustes", () =>
+        {
+            Dismiss();
+            _ = Safe(() => ShowGameMetadataSourcesAsync(game, anchor, generation));
+        }));
         panel.Children.Add(CreateConsoleActionButton("game-option-launch-tools", LocalizationService.TranslateKey("LaunchToolsConsoleMenuLabel"), "Ajustes", () =>
         {
             Dismiss();
@@ -109,6 +114,31 @@ public sealed partial class ControllerWindow
             _desktop(0);
             _vm.EditGameCommand.Execute(null);
         }));
+        ShowSelectorPopup(panel, anchor);
+    }
+
+    private async Task ShowGameMetadataSourcesAsync(Game game, FrameworkElement? anchor, int generation)
+    {
+        var snapshot = await _store.GetMetadataSnapshotAsync(game.Id, _discoveryCancellation.Token);
+        if (_closed || generation != _detailsRenderGeneration) return;
+        var panel = new StackPanel();
+        panel.Children.Add(Text("Fuentes de metadatos", 28));
+        foreach (var (slot, value) in snapshot.Fields.Where(pair => !string.IsNullOrWhiteSpace(pair.Value.Value)))
+        {
+            var marker = value.IsManualOverride
+                ? $" · {LocalizationService.Translate("edición manual")}"
+                : value.PinnedProvider is { } pin ? $" · {LocalizationService.Format("fuente fijada ({0})", pin)}" : "";
+            panel.Children.Add(RawText($"{MetadataManagerWindow.FieldLabel(slot)} · {LocalizationService.Translate(value.SourceLabel)}{marker}", 16));
+        }
+        foreach (var (slot, value) in snapshot.Images)
+        {
+            var marker = value.IsManual
+                ? $" · {LocalizationService.Translate("manual")}"
+                : value.PinnedProvider is { } pin ? $" · {LocalizationService.Format("fuente fijada ({0})", pin)}" : "";
+            panel.Children.Add(RawText($"{MetadataManagerWindow.ImageLabel(slot)} · {LocalizationService.Translate(value.SourceLabel)}{marker}", 16));
+        }
+        if (panel.Children.Count == 1) panel.Children.Add(Text("Esta ficha aún no tiene metadatos guardados.", 16));
+        panel.Children.Add(CreateConsoleActionButton("metadata-sources-close", "Cerrar", "Atrás", Dismiss));
         ShowSelectorPopup(panel, anchor);
     }
 

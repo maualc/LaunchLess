@@ -7,7 +7,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 48;
+    public const int CurrentVersion = 49;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(FileSystemPaths.Comparer);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1550,6 +1550,87 @@ public static class DatabaseMigrations
                     PRAGMA user_version=48;
                     """;
                 await emulationV48.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 49)
+            {
+                await using var metadataSources = Command(connection, transaction);
+                metadataSources.CommandText = "SELECT EXISTS(SELECT 1 FROM pragma_table_info('GameMetadataFields') WHERE name='ProviderKey');";
+                if (Convert.ToInt32(await metadataSources.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) == 0)
+                {
+                    metadataSources.CommandText = """
+                    DROP INDEX IF EXISTS IX_GameMetadataFields_Source;
+                    ALTER TABLE GameMetadataFields RENAME TO GameMetadataFields_v48;
+                    CREATE TABLE GameMetadataFields (
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        Field TEXT NOT NULL CHECK(Field IN ('Description','ReleaseDate','Genres','Developers','Publishers','UserRating','ProviderRating')),
+                        Value TEXT,
+                        Source TEXT NOT NULL,
+                        ProviderId TEXT,
+                        ObservedAtUtc TEXT,
+                        IsManualOverride INTEGER NOT NULL DEFAULT 0 CHECK(IsManualOverride IN (0,1)),
+                        ProviderKey TEXT,
+                        PinnedProvider TEXT,
+                        PRIMARY KEY(GameId,Field));
+                    INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride)
+                        SELECT GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride FROM GameMetadataFields_v48;
+                    DROP TABLE GameMetadataFields_v48;
+                    CREATE INDEX IX_GameMetadataFields_Source ON GameMetadataFields(Source,ProviderId);
+                    """;
+                    await metadataSources.ExecuteNonQueryAsync(ct);
+                }
+                metadataSources.CommandText = "SELECT EXISTS(SELECT 1 FROM pragma_table_info('GameMetadataMedia') WHERE name='ProviderKey');";
+                if (Convert.ToInt32(await metadataSources.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) == 0)
+                {
+                    metadataSources.CommandText = """
+                    DROP INDEX IF EXISTS IX_GameMetadataMedia_Source;
+                    ALTER TABLE GameMetadataMedia RENAME TO GameMetadataMedia_v48;
+                    CREATE TABLE GameMetadataMedia (
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        Role TEXT NOT NULL CHECK(Role IN ('Cover','Background','Icon','Logo')),
+                        LocalPath TEXT NOT NULL,
+                        Source TEXT NOT NULL,
+                        ProviderUrl TEXT,
+                        IsManual INTEGER NOT NULL DEFAULT 0 CHECK(IsManual IN (0,1)),
+                        UpdatedAtUtc TEXT NOT NULL,
+                        FocusX REAL NOT NULL DEFAULT 0.5 CHECK(FocusX BETWEEN 0 AND 1),
+                        FocusY REAL NOT NULL DEFAULT 0.5 CHECK(FocusY BETWEEN 0 AND 1),
+                        Zoom REAL NOT NULL DEFAULT 1.0 CHECK(Zoom BETWEEN 1 AND 3),
+                        Scrim REAL NOT NULL DEFAULT 0.35 CHECK(Scrim BETWEEN 0 AND 0.8),
+                        ProviderKey TEXT,
+                        ProviderId TEXT,
+                        PinnedProvider TEXT,
+                        PRIMARY KEY(GameId,Role));
+                    INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim)
+                        SELECT GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim FROM GameMetadataMedia_v48;
+                    DROP TABLE GameMetadataMedia_v48;
+                    CREATE INDEX IX_GameMetadataMedia_Source ON GameMetadataMedia(Source,Role);
+                    """;
+                    await metadataSources.ExecuteNonQueryAsync(ct);
+                }
+                metadataSources.CommandText = """
+                    CREATE TABLE IF NOT EXISTS GameMetadataAssociations (
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        Provider TEXT NOT NULL COLLATE NOCASE,
+                        ExternalId TEXT NOT NULL,
+                        ApprovedAtUtc TEXT NOT NULL,
+                        GameCopyId INTEGER REFERENCES GameCopies(Id) ON DELETE SET NULL,
+                        PRIMARY KEY(GameId,Provider));
+                    INSERT OR IGNORE INTO GameMetadataAssociations(GameId,Provider,ExternalId,ApprovedAtUtc)
+                        SELECT GameId,AssociatedProvider,AssociatedExternalId,AssociationApprovedAtUtc FROM GameMetadata
+                        WHERE AssociatedProvider IS NOT NULL AND AssociatedExternalId IS NOT NULL AND AssociationApprovedAtUtc IS NOT NULL;
+                    CREATE TABLE IF NOT EXISTS GameMetadataBatchUndo (
+                        BatchId TEXT NOT NULL,
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        AppliedRevision INTEGER NOT NULL,
+                        FieldsJson TEXT NOT NULL,
+                        ImagesJson TEXT NOT NULL,
+                        CoverBefore TEXT,
+                        CoverAfter TEXT,
+                        CreatedAtUtc TEXT NOT NULL,
+                        PRIMARY KEY(BatchId,GameId));
+                    PRAGMA user_version=49;
+                    """;
+                await metadataSources.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

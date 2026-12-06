@@ -22,6 +22,7 @@ public sealed class MetadataProviderException(MetadataProviderFailure failure, s
 public interface IGameMetadataProvider
 {
     string Name { get; }
+    string Id => Name;
     Task<IReadOnlyList<MetadataCandidate>> SearchAsync(MetadataSearchQuery query, CancellationToken cancellationToken = default);
     Task<MetadataCandidate> GetDetailsAsync(string externalId, CancellationToken cancellationToken = default);
 }

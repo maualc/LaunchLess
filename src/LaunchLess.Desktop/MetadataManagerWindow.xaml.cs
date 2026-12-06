@@ -21,6 +21,9 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     private readonly IgdbEnrichmentService? _igdbEnrichment;
     private readonly HashSet<long> _selectedIds = [];
     private IReadOnlySet<long> _gameIdsWithoutSteamInfo = new HashSet<long>();
+    private IReadOnlySet<long> _gameIdsWithApprovedAssociation = new HashSet<long>();
+    private IReadOnlySet<long> _multiEditionGameIds = new HashSet<long>();
+    private string _selectedReviewFilter = "all";
     private readonly Dictionary<long, GameMetadataSnapshot> _snapshots = [];
     private CancellationTokenSource? _searchCancellation;
     private CancellationTokenSource? _applyCancellation;
@@ -62,12 +65,13 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         _service = service;
         _igdbEnrichment = igdbEnrichment;
         foreach (var providerItem in _service.AvailableProviders)
-            AvailableMetadataProviders.Add(providerItem.Name);
-        _selectedMetadataProvider = _service.ProviderName;
+            AvailableMetadataProviders.Add(new(providerItem.Id, providerItem.Name));
+        _selectedMetadataProvider = _service.ProviderId;
         RowsView = CollectionViewSource.GetDefaultView(Rows);
         RowsView.Filter = MatchesFilter;
         foreach (var field in Enum.GetValues<GameMetadataField>()) FieldEditors.Add(new MetadataFieldEditorRow(field, InvalidatePreview));
         foreach (var role in Enum.GetValues<MetadataImageRole>()) ImageEditors.Add(new MetadataImageEditorRow(role, InvalidatePreview));
+        InitializeMetadataSources();
         DataContext = this;
         InitialGameId = initialGameId;
         _singleGame = singleGame;
@@ -83,7 +87,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     public ObservableCollection<CandidateFieldReview> CandidateFields { get; } = [];
     public ObservableCollection<CandidateImageReview> CandidateImages { get; } = [];
     public ObservableCollection<MetadataPreviewItem> PreviewItems { get; } = [];
-    public ObservableCollection<string> AvailableMetadataProviders { get; } = [];
+    public ObservableCollection<MetadataSourceOption> AvailableMetadataProviders { get; } = [];
     public bool HasMultipleProviders => AvailableMetadataProviders.Count > 1;
     private string _selectedMetadataProvider = "IGDB";
     public string SelectedMetadataProvider
@@ -95,9 +99,29 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             _selectedMetadataProvider = value;
             OnPropertyChanged();
             CancelProviderOperationForQueryChange();
+            OnPropertyChanged(nameof(CanLoadApprovedAssociation));
         }
     }
 
+    public IReadOnlyList<MetadataSourceOption> ReviewFilterOptions { get; } =
+    [
+        new("all", LocalizationService.Translate("Todas las fichas")),
+        new("no-match", LocalizationService.Translate("Sin coincidencia aprobada")),
+        new("multi-edition", LocalizationService.Translate("Varias copias o ediciones")),
+        new("missing-media", LocalizationService.Translate("Medios sin descargar")),
+        new("emulated", LocalizationService.Translate("Solo emulación"))
+    ];
+    public string SelectedReviewFilter
+    {
+        get => _selectedReviewFilter;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value) || _selectedReviewFilter == value) return;
+            _selectedReviewFilter = value;
+            OnPropertyChanged();
+            RowsView.Refresh();
+        }
+    }
     public string FilterText { get => _filterText; set { if (_filterText == value) return; _filterText = value; OnPropertyChanged(); RowsView.Refresh(); } }
     public bool IncludeHidden { get => _includeHidden; set { if (_includeHidden == value) return; _includeHidden = value; OnPropertyChanged(); RowsView.Refresh(); UpdateSelectionState(); _ = RefreshSelectionSnapshotsAsync(); } }
     public bool OnlyWithoutSteamInfo { get => _onlyWithoutSteamInfo; set { if (_onlyWithoutSteamInfo == value) return; _onlyWithoutSteamInfo = value; OnPropertyChanged(); RowsView.Refresh(); } }
@@ -109,8 +133,8 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     public string StatusText { get => LocalizationService.Translate(_statusText); private set { if (_statusText == value) return; _statusText = value; OnPropertyChanged(); } }
     public string PreviewSummary { get => LocalizationService.Translate(_previewSummary); private set { if (_previewSummary == value) return; _previewSummary = value; OnPropertyChanged(); } }
     public string CandidateDetailLabel { get => LocalizationService.Translate(_candidateDetailLabel); private set { if (_candidateDetailLabel == value) return; _candidateDetailLabel = value; OnPropertyChanged(); } }
-    public bool IsSearching { get => _isSearching; private set { if (_isSearching == value) return; _isSearching = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanSearch)); OnPropertyChanged(nameof(CanSelectCandidate)); OnPropertyChanged(nameof(CanLoadCandidate)); OnPropertyChanged(nameof(CanReviewCandidate)); OnPropertyChanged(nameof(CanAutoFillIgdb)); } }
-    public bool IsApplying { get => _isApplying; private set { if (_isApplying == value) return; _isApplying = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanApplyPreview)); OnPropertyChanged(nameof(CanAutoFillIgdb)); } }
+    public bool IsSearching { get => _isSearching; private set { if (_isSearching == value) return; _isSearching = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanSearch)); OnPropertyChanged(nameof(CanSelectCandidate)); OnPropertyChanged(nameof(CanLoadCandidate)); OnPropertyChanged(nameof(CanReviewCandidate)); OnPropertyChanged(nameof(CanLoadApprovedAssociation)); OnPropertyChanged(nameof(CanAutoFillIgdb)); OnPropertyChanged(nameof(CanPrepareSourceBatch)); } }
+    public bool IsApplying { get => _isApplying; private set { if (_isApplying == value) return; _isApplying = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanApplyPreview)); OnPropertyChanged(nameof(CanAutoFillIgdb)); OnPropertyChanged(nameof(CanPrepareSourceBatch)); } }
     public bool CanAutoFillIgdb => !IsSearching && !IsApplying && _igdbEnrichment is not null && _hasIgdbCredentials && Rows.Count > 0;
     public string SelectionLabel
     {
@@ -125,19 +149,11 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     public bool CanSelectCandidate => !IsSearching;
     public bool CanLoadCandidate => !IsSearching && SelectedCandidate is not null;
     public bool CanReviewCandidate => !IsSearching && SelectedCandidate is not null && (CandidateFields.Count > 0 || CandidateImages.Count > 0) && SelectedGameIds.Length == 1;
-    public bool CanLoadApprovedAssociation => !IsSearching && SelectedRow is not null
-        && _snapshots.TryGetValue(SelectedRow.Game.Id, out var snapshot)
-        && IsSupportedAssociationProvider(snapshot.AssociatedProvider)
-        && !string.IsNullOrWhiteSpace(snapshot.AssociatedExternalId);
+    public bool CanLoadApprovedAssociation => !IsSearching && GetSelectedAssociation() is not null;
 
-    private bool IsSupportedAssociationProvider(string? providerName)
-    {
-        if (string.IsNullOrWhiteSpace(providerName)) return false;
-        if (string.Equals(providerName, "IGDB", StringComparison.Ordinal)) return true;
-        return providerName.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase)
-            && _service.AvailableProviders.OfType<Services.Plugins.Adapters.PluginMetadataProviderAdapter>()
-                .Any(adapter => string.Equals($"plugin:{adapter.PluginId}", providerName, StringComparison.OrdinalIgnoreCase));
-    }
+    private MetadataAssociation? GetSelectedAssociation() =>
+        SelectedRow is { } row && _snapshots.TryGetValue(row.Game.Id, out var snapshot)
+            ? snapshot.Associations.GetValueOrDefault(SelectedMetadataProvider) : null;
     public bool CanApplyPreview => !IsApplying && _preview is { ChangedGameCount: > 0 };
     public MetadataCandidateRow? SelectedCandidate
     {
@@ -159,6 +175,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         {
             if (ReferenceEquals(_selectedRow, value)) return;
             _selectedRow = value;
+            LoadMetadataRomChoices(value?.Game);
             if (value is not null && !value.IsSelected) value.IsSelected = true;
             OnPropertyChanged(); OnPropertyChanged(nameof(CanLoadApprovedAssociation));
             if (value is not null)
@@ -186,7 +203,16 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             var visible = await _store.GetGamesAsync(string.Empty, "all", LibraryStore.AllCollectionsId);
             var hidden = await _store.GetGamesAsync(string.Empty, "hidden", LibraryStore.AllCollectionsId);
             _gameIdsWithoutSteamInfo = await _store.GetGameIdsWithoutSteamInfoAsync();
+            _gameIdsWithApprovedAssociation = await _store.GetGameIdsWithApprovedAssociationAsync(_windowCancellation.Token);
             var games = visible.Concat(hidden).DistinctBy(game => game.Id).OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
+            var sharedTitles = games.GroupBy(game => NormalizeEditionTitle(game.Title), StringComparer.OrdinalIgnoreCase)
+                .Where(group => !string.IsNullOrEmpty(group.Key) && group.Count() > 1)
+                .SelectMany(group => group.Select(game => game.Id))
+                .ToHashSet();
+            _multiEditionGameIds = games
+                .Where(game => game.Copies.Count(copy => !copy.IsRetired) > 1 || sharedTitles.Contains(game.Id))
+                .Select(game => game.Id)
+                .ToHashSet();
             Rows.Clear();
             foreach (var game in games.Where(game => !_singleGame || game.Id == InitialGameId))
             {
@@ -238,10 +264,38 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         if (item is not MetadataLibraryRow row) return false;
         if (!IncludeHidden && row.IsHidden) return false;
         if (OnlyWithoutSteamInfo && !_gameIdsWithoutSteamInfo.Contains(row.Game.Id)) return false;
+        if (!MatchesReviewFilter(row.Game)) return false;
         var query = FilterText.Trim();
         return query.Length == 0 || row.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
             || row.Platform.Contains(query, StringComparison.CurrentCultureIgnoreCase)
             || row.Game.Tags.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+    }
+
+    private bool MatchesReviewFilter(Game game) => _selectedReviewFilter switch
+    {
+        "no-match" => !_gameIdsWithApprovedAssociation.Contains(game.Id),
+        "multi-edition" => _multiEditionGameIds.Contains(game.Id),
+        "missing-media" => !HasLocalMedia(game),
+        "emulated" => game.Copies.Any(copy => !copy.IsRetired && copy.Store == "Emulador"),
+        _ => true
+    };
+
+    private static bool HasLocalMedia(Game game)
+    {
+        var hasCover = !string.IsNullOrWhiteSpace(game.CoverPath)
+            || !string.IsNullOrWhiteSpace(game.MetadataCoverPath)
+            || game.HasSteamCopy
+            || game.SourceCopies.Any(copy => !copy.IsRetired && Services.GameArtworkResolver.StoreCover(copy) is not null);
+        var hasBackground = !string.IsNullOrWhiteSpace(game.MetadataBackgroundPath)
+            || game.HasSteamCopy
+            || game.SourceCopies.Any(copy => !copy.IsRetired && Services.GameArtworkResolver.StoreBackground(copy) is not null);
+        return hasCover && hasBackground;
+    }
+
+    private static string NormalizeEditionTitle(string title)
+    {
+        var cut = title.IndexOfAny(['(', '[']);
+        return (cut > 0 ? title[..cut] : title).Trim();
     }
 
     private void LibraryRow_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -299,7 +353,9 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         {
             var value = snapshot.GetValue(editor.Field);
             editor.Value = MetadataValueCodec.ToDisplay(editor.Field, value);
-            editor.CurrentLabel = string.IsNullOrWhiteSpace(value) ? "Sin valor guardado" : MetadataValueCodec.ToDisplay(editor.Field, value);
+            var stored = snapshot.Fields.GetValueOrDefault(editor.Field);
+            editor.CurrentLabel = stored is null ? "Sin valor guardado"
+                : DescribeSource(stored.SourceLabel, stored.PinnedProvider) + " · " + editor.Value;
             editor.SelectedAction = MetadataActionChoice.Keep;
         }
         foreach (var editor in ImageEditors)
@@ -309,7 +365,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             editor.CurrentLabel = editor.Role == MetadataImageRole.Cover && !string.IsNullOrWhiteSpace(SelectedRow?.Game.CoverPath)
                 ? "Portada manual existente · " + Path.GetFileName(SelectedRow.Game.CoverPath)
                 : image is not null
-                    ? (image.IsManual ? "Imagen manual" : "Imagen de IGDB") + " · " + Path.GetFileName(image.LocalPath)
+                    ? DescribeSource(image.SourceLabel, image.PinnedProvider) + " · " + Path.GetFileName(image.LocalPath)
                     : "Sin imagen";
             editor.SelectedAction = MetadataActionChoice.Keep;
         }
@@ -350,7 +406,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { if (IsLatestProviderOperation(cancellation) && queryGeneration == Volatile.Read(ref _queryGeneration)) SearchStatus = "Búsqueda cancelada."; }
         catch (MetadataProviderException exception) { if (IsLatestProviderOperation(cancellation) && queryGeneration == Volatile.Read(ref _queryGeneration)) SearchStatus = exception.Message; }
         catch (ArgumentException exception) { if (IsLatestProviderOperation(cancellation) && queryGeneration == Volatile.Read(ref _queryGeneration)) SearchStatus = exception.Message; }
-        catch { if (IsLatestProviderOperation(cancellation) && queryGeneration == Volatile.Read(ref _queryGeneration)) SearchStatus = "No se pudo buscar en IGDB. Comprueba la conexión y las credenciales."; }
+        catch { if (IsLatestProviderOperation(cancellation) && queryGeneration == Volatile.Read(ref _queryGeneration)) SearchStatus = "No se pudo buscar en la fuente seleccionada. Comprueba la conexión y las credenciales."; }
         finally { FinishProviderOperation(cancellation); }
     }
 
@@ -372,7 +428,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         {
             IsSearching = true;
             SearchStatus = "Cargando detalles de la coincidencia…";
-            var detailed = await _service.GetDetailsAsync(SelectedMetadataProvider, candidate.ExternalId, cancellation.Token);
+            var detailed = await _service.GetDetailsAsync(candidate.Provider, candidate.ExternalId, cancellation.Token);
             if (!IsCurrentProviderOperation(cancellation) || queryGeneration != Volatile.Read(ref _queryGeneration)
                 || !ReferenceEquals(SelectedCandidate, selectedRow)) return;
             selectedRow.Candidate = detailed;
@@ -389,8 +445,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     private async void LoadApprovedAssociation_Click(object sender, RoutedEventArgs e)
     {
         if (IsSearching) return;
-        if (SelectedRow is null || !_snapshots.TryGetValue(SelectedRow.Game.Id, out var snapshot)
-            || !IsSupportedAssociationProvider(snapshot.AssociatedProvider) || string.IsNullOrWhiteSpace(snapshot.AssociatedExternalId)) return;
+        if (SelectedRow is null || GetSelectedAssociation() is not { } association) return;
         var selectedGameId = SelectedRow.Game.Id;
         _searchCancellation?.Cancel(); _searchCancellation?.Dispose();
         var cancellation = _searchCancellation = CancellationTokenSource.CreateLinkedTokenSource(_windowCancellation.Token);
@@ -399,7 +454,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         {
             IsSearching = true;
             SearchStatus = LocalizationService.TranslateKey("MetadataUpdatingAssociation");
-            var candidate = await _service.GetDetailsAsync(snapshot.AssociatedProvider!, snapshot.AssociatedExternalId, cancellation.Token);
+            var candidate = await _service.GetDetailsAsync(association.Provider, association.ExternalId, cancellation.Token);
             if (!IsCurrentProviderOperation(cancellation) || queryGeneration != Volatile.Read(ref _queryGeneration)
                 || SelectedRow?.Game.Id != selectedGameId) return;
             var wrapper = new MetadataCandidateRow(candidate);
@@ -508,14 +563,18 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             ? current : GameMetadataSnapshot.Empty(SelectedRow?.Game.Id ?? 0);
         foreach (var (field, value) in candidate.Fields)
         {
-            if (string.IsNullOrWhiteSpace(value)) continue;
+            if (field == GameMetadataField.UserRating || string.IsNullOrWhiteSpace(value)) continue;
             string? normalized;
             try { normalized = MetadataValueCodec.Normalize(field, value); }
             catch (ArgumentException) { continue; }
             var currentValue = snapshot.GetValue(field);
             var manualOverride = snapshot.Fields.TryGetValue(field, out var existing) && existing.IsManualOverride;
-            CandidateFields.Add(new CandidateFieldReview(field, FieldLabel(field), MetadataValueCodec.ToDisplay(field, currentValue),
-                MetadataValueCodec.ToDisplay(field, normalized), isIncluded: string.IsNullOrWhiteSpace(currentValue) && !manualOverride, manualOverride, InvalidatePreview));
+            var currentText = MetadataValueCodec.ToDisplay(field, currentValue);
+            if (existing is not null && !manualOverride)
+                currentText = DescribeSource(existing.SourceLabel, existing.PinnedProvider) + " · " + currentText;
+            CandidateFields.Add(new CandidateFieldReview(field, FieldLabel(field), currentText,
+                DescribeSource(candidate.Provider, null) + " · " + MetadataValueCodec.ToDisplay(field, normalized),
+                isIncluded: string.IsNullOrWhiteSpace(currentValue) && !manualOverride && existing?.PinnedProvider is null, manualOverride, InvalidatePreview));
         }
         foreach (var (role, url) in candidate.Images)
         {
@@ -539,7 +598,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             var currentLabel = role == MetadataImageRole.Cover && !string.IsNullOrWhiteSpace(selectedGame?.CoverPath)
                 ? "Portada manual existente"
                 : currentImage is not null
-                    ? currentImage.IsManual ? "Imagen manual guardada" : "Imagen de IGDB guardada"
+                    ? DescribeSource(currentImage.SourceLabel, currentImage.PinnedProvider)
                     : "Sin imagen";
             var backgroundOptions = role == MetadataImageRole.Background
                 ? (candidate.BackgroundImageCandidates.Count > 0 ? candidate.BackgroundImageCandidates : new[] { url })
@@ -613,10 +672,11 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         var generation = _previewGeneration;
         try
         {
-            var fields = FieldEditors.ToDictionary(row => row.Field, row => new MetadataFieldEdit(row.SelectedAction.Action, row.Value, MetadataFieldSource.Manual));
+            var fields = FieldEditors.ToDictionary(row => row.Field, row => new MetadataFieldEdit(row.SelectedAction.Action, row.Value, MetadataFieldSource.Manual)
+                { UseAutomaticSource = row.SelectedAction.UseAutomaticSource });
             var images = ImageEditors.ToDictionary(row => row.Role, row => new MetadataImageEdit(row.SelectedAction.Action,
                 LocalPath: row.SelectedAction.Action == MetadataChangeAction.Set ? row.LocalPath : null,
-                Source: MetadataFieldSource.Manual));
+                Source: MetadataFieldSource.Manual) { UseAutomaticSource = row.SelectedAction.UseAutomaticSource });
             var preview = await _service.CreateManualPreviewAsync(ids, fields, images);
             if (generation != _previewGeneration || !ids.SequenceEqual(SelectedGameIds))
             {
@@ -652,7 +712,15 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             var reviewedCandidate = candidateRow.Candidate with { Images = candidateImages };
             var presentations = CandidateImages.Where(row => row.Role == MetadataImageRole.Background)
                 .ToDictionary(row => row.Role, row => row.PreviewPresentation);
-            var preview = await _service.CreateCandidatePreviewAsync(ids[0], reviewedCandidate, fields, images, presentations);
+            var copies = SelectedRow?.Game.Copies.Where(copy => !copy.IsRetired
+                && (reviewedCandidate.Provider is "ScreenScraper" or "TheGamesDB" ? copy.Store == "Emulador" : true)).Take(2).ToArray();
+            var pin = PinCandidateSourcesBox.IsChecked == true;
+            var associatedCopyId = (MetadataRomCopySelector.SelectedItem as MetadataRomChoice)?.Copy.Id
+                ?? (copies is { Length: 1 } ? copies[0].Id : null);
+            var preview = await _service.CreateCandidatePreviewAsync(ids[0], reviewedCandidate, fields, images, presentations,
+                _windowCancellation.Token, gameCopyId: associatedCopyId,
+                pinnedFields: pin ? fields.ToHashSet() : null, pinnedImages: pin ? images.ToHashSet() : null,
+                expectedRevision: _snapshots.GetValueOrDefault(ids[0])?.Revision);
             if (generation != _previewGeneration || !ids.SequenceEqual(SelectedGameIds) || !ReferenceEquals(SelectedCandidate, candidateRow))
             {
                 SearchStatus = "La selección o los valores cambiaron mientras se preparaba la vista previa. Vuelve a revisarla.";
@@ -668,8 +736,13 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         _preview = preview;
         PreviewItems.Clear();
         foreach (var item in preview.Items) PreviewItems.Add(item);
-        PreviewSummary = LocalizationService.Format("{0} juego(s) revisados · {1} con cambios · revisión {2}.", preview.TargetCount, preview.ChangedGameCount,
-            preview.Items.FirstOrDefault()?.ExpectedRevision.ToString(CultureInfo.InvariantCulture) ?? "—");
+        var pendingReview = preview.Items.Count(item => !string.IsNullOrWhiteSpace(item.ReviewNote));
+        var revisionLabel = preview.Items.FirstOrDefault()?.ExpectedRevision.ToString(CultureInfo.InvariantCulture) ?? "—";
+        PreviewSummary = pendingReview > 0
+            ? LocalizationService.Format("{0} juego(s) revisados · {1} con cambios · {2} pendientes de revisión · revisión {3}.",
+                preview.TargetCount, preview.ChangedGameCount, pendingReview, revisionLabel)
+            : LocalizationService.Format("{0} juego(s) revisados · {1} con cambios · revisión {2}.",
+                preview.TargetCount, preview.ChangedGameCount, revisionLabel);
         StatusText = message;
         OnPropertyChanged(nameof(CanApplyPreview));
     }
@@ -683,7 +756,12 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         StatusText = LocalizationService.Translate("Aplicando cambios juego por juego. Los pendientes conservarán sus valores anteriores.");
         try
         {
-            var report = await _service.ApplyPreviewAsync(preview, cancellation.Token);
+            var report = await Task.Run(() => _service.ApplyPreviewAsync(preview, cancellation.Token));
+            if (report.Applied > 0 && preview.Items[0].UndoBatchId is { } undoBatch)
+            {
+                _lastSourceBatch = (undoBatch, preview.LibraryIdentity);
+                OnPropertyChanged(nameof(CanUndoSourceBatch));
+            }
             _preview = null; PreviewItems.Clear(); PreviewSummary = string.Empty;
             var unchanged = report.Items.Count(item => item.State == MetadataApplyState.Unchanged);
             StatusText = LocalizationService.Format("Aplicados: {0} · sin cambios: {1} · conflictos: {2} · fallidos: {3} · pendientes: {4}.", report.Applied, unchanged, report.Conflicts, report.Failed, report.Pending);
@@ -691,6 +769,11 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
                 StatusText += LocalizationService.Format("\n{0}: {1}", result.GameTitle, LocalizationService.Translate(result.Message ?? string.Empty));
             await LoadRowsAsync();
             await RefreshSelectionSnapshotsAsync();
+            if (report.Pending > 0)
+            {
+                var pending = report.Items.Where(item => item.State == MetadataApplyState.Cancelled).Select(item => item.GameId).ToHashSet();
+                SetPreview(preview with { Items = preview.Items.Where(item => pending.Contains(item.GameId)).ToArray() }, StatusText);
+            }
         }
         catch (Exception exception) { StatusText = exception.Message; }
         finally
@@ -757,7 +840,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     {
         ClearCandidateReview();
         if (SelectedCandidate is not { } candidate) return;
-        if (string.Equals(candidate.Candidate.Provider, "IGDB", StringComparison.Ordinal)
+        if (candidate.Candidate.Provider is "IGDB" or "ScreenScraper" or "TheGamesDB"
             && (candidate.Candidate.Fields.Values.Any(value => !string.IsNullOrWhiteSpace(value)) || candidate.Candidate.Images.Count > 0))
         {
             PopulateCandidateReview(candidate.Candidate);
@@ -798,6 +881,15 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         StatusText = LocalizationService.Translate("Los valores cambiaron. Vuelve a revisar los cambios antes de aplicarlos.");
     }
 
+    private void PinCandidateSources_Changed(object sender, RoutedEventArgs e) => InvalidatePreview();
+
+    private string DescribeSource(string provider, string? pin)
+    {
+        var name = AvailableMetadataProviders.FirstOrDefault(source => string.Equals(source.Id, provider, StringComparison.OrdinalIgnoreCase))?.Name
+            ?? LocalizationService.Translate(provider);
+        return pin is null ? name : LocalizationService.Format("{0} · fuente fijada ({1})", name, pin);
+    }
+
     private void ClearPreview()
     {
         _preview = null; PreviewItems.Clear(); PreviewSummary = string.Empty; OnPropertyChanged(nameof(CanApplyPreview));
@@ -827,7 +919,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         Dispatcher.BeginInvoke(new Action(Close));
     }
 
-    private static string FieldLabel(GameMetadataField field) => LocalizationService.Translate(field switch
+    internal static string FieldLabel(GameMetadataField field) => LocalizationService.Translate(field switch
     {
         GameMetadataField.Description => "Descripción",
         GameMetadataField.ReleaseDate => "Fecha de lanzamiento",
@@ -835,11 +927,11 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         GameMetadataField.Developers => "Desarrolladoras",
         GameMetadataField.Publishers => "Editoras",
         GameMetadataField.UserRating => "Valoración personal",
-        GameMetadataField.ProviderRating => "Valoración de IGDB",
+        GameMetadataField.ProviderRating => "Valoración externa",
         _ => field.ToString()
     });
 
-    private static string ImageLabel(MetadataImageRole role) => LocalizationService.Translate(role switch
+    internal static string ImageLabel(MetadataImageRole role) => LocalizationService.Translate(role switch
     {
         MetadataImageRole.Cover => "Portada",
         MetadataImageRole.Background => "Fondo",
@@ -851,15 +943,19 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
 
-public sealed class MetadataActionChoice(MetadataChangeAction action, string label)
+public sealed record MetadataSourceOption(string Id, string Name);
+
+public sealed class MetadataActionChoice(MetadataChangeAction action, string label, bool useAutomaticSource = false)
 {
     public MetadataChangeAction Action { get; } = action;
     public string Label => LocalizationService.Translate(label);
+    public bool UseAutomaticSource { get; } = useAutomaticSource;
     public static IReadOnlyList<MetadataActionChoice> Options { get; } =
     [
         new(MetadataChangeAction.Keep, "Conservar"),
         new(MetadataChangeAction.Set, "Asignar"),
-        new(MetadataChangeAction.Clear, "Vaciar")
+        new(MetadataChangeAction.Clear, "Vaciar"),
+        new(MetadataChangeAction.Keep, "Volver a automático", useAutomaticSource: true)
     ];
     public static MetadataActionChoice Keep => Options[0];
     public static MetadataActionChoice Set => Options[1];
@@ -920,13 +1016,14 @@ public sealed class MetadataFieldEditorRow(GameMetadataField metadataField, Acti
         GameMetadataField.Developers => "Desarrolladoras",
         GameMetadataField.Publishers => "Editoras",
         GameMetadataField.UserRating => "Tu valoración / 10",
-        GameMetadataField.ProviderRating => "Valoración IGDB / 100",
+        GameMetadataField.ProviderRating => "Valoración externa / 100",
         _ => Field.ToString()
     });
     public bool IsMultiline => Field == GameMetadataField.Description;
     public string Value { get => _value; set { if (_value == value) return; _value = value; OnChanged(); } }
     public string CurrentLabel { get => LocalizationService.Translate(_currentLabel); set { if (_currentLabel == value) return; _currentLabel = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentLabel))); } }
-    public IReadOnlyList<MetadataActionChoice> ActionOptions => MetadataActionChoice.Options;
+    public IReadOnlyList<MetadataActionChoice> ActionOptions => Field == GameMetadataField.UserRating
+        ? MetadataActionChoice.Options.Where(choice => !choice.UseAutomaticSource).ToArray() : MetadataActionChoice.Options;
     public MetadataActionChoice SelectedAction { get => _selectedAction; set { if (_selectedAction == value) return; _selectedAction = value ?? MetadataActionChoice.Keep; OnChanged(); } }
     private void OnChanged([CallerMemberName] string? name = null) { PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name)); invalidate(); }
 }
@@ -955,7 +1052,8 @@ public sealed class CandidateFieldReview(GameMetadataField field, string label, 
     public string CurrentValue { get; } = isManualOverride
         ? LocalizationService.Format("Edición manual · {0}", string.IsNullOrWhiteSpace(currentValue) ? LocalizationService.Translate("vacío") : currentValue)
         : string.IsNullOrWhiteSpace(currentValue) ? LocalizationService.Translate("Sin valor") : currentValue;
-    public string ManualOverrideHint { get; } = LocalizationService.Translate(isManualOverride ? "Activa para restablecer este campo al valor propuesto por IGDB." : "Importar este valor de IGDB.");
+    public string ManualOverrideHint { get; } = LocalizationService.Translate(isManualOverride
+        ? "Activa para reemplazar tu edición con el valor propuesto." : "Importar el valor propuesto.");
     public string ProposedValue { get; } = proposedValue;
     public bool IsIncluded { get => _isIncluded; set { if (_isIncluded == value) return; _isIncluded = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsIncluded))); invalidate(); } }
 }

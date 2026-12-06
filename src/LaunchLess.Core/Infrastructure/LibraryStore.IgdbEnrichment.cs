@@ -99,9 +99,10 @@ public sealed partial class LibraryStore
                        (SELECT c.SourceTitle FROM GameCopies c
                         WHERE c.GameId=g.Id AND c.IsRetired=0 AND c.SourceTitle IS NOT NULL AND c.SourceTitle<>''
                         ORDER BY c.PlaytimeSeconds DESC, c.Id LIMIT 1) AS SourceTitle,
-                       (SELECT m.AssociatedExternalId FROM GameMetadata m
+                       COALESCE((SELECT a.ExternalId FROM GameMetadataAssociations a WHERE a.GameId=g.Id AND a.Provider='IGDB'),
+                        (SELECT m.AssociatedExternalId FROM GameMetadata m
                         WHERE m.GameId=g.Id AND m.AssociatedProvider='IGDB' AND m.AssociatedExternalId IS NOT NULL AND m.AssociatedExternalId<>''
-                        LIMIT 1) AS AssociatedIgdbId,
+                        LIMIT 1)) AS AssociatedIgdbId,
                        CASE
                            WHEN (g.CoverPath IS NULL OR g.CoverPath='')
                                 AND NOT EXISTS (SELECT 1 FROM GameMetadataMedia mm WHERE mm.GameId=g.Id AND mm.Role='Cover')
@@ -152,6 +153,7 @@ public sealed partial class LibraryStore
                                    WHERE sd.GameId=g.Id AND sd.Store='Steam' AND sd.LastErrorCategory='NoStoreData' AND sd.LastSuccessAtUtc IS NULL)
                         OR EXISTS (SELECT 1 FROM GameMetadata im
                                    WHERE im.GameId=g.Id AND im.AssociatedProvider='IGDB' AND im.AssociatedExternalId IS NOT NULL AND im.AssociatedExternalId<>'')
+                        OR EXISTS (SELECT 1 FROM GameMetadataAssociations a WHERE a.GameId=g.Id AND a.Provider='IGDB')
                     )
             )
             SELECT c.GameId, c.Title, c.Platform, c.SourceTitle, c.AssociatedIgdbId,
@@ -226,10 +228,18 @@ public sealed partial class LibraryStore
             await ensure.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        var currentAssociation = await ScalarAsync(connection, transaction, """
+            SELECT COALESCE((SELECT ExternalId FROM GameMetadataAssociations WHERE GameId=$game AND Provider='IGDB'),
+                (SELECT AssociatedExternalId FROM GameMetadata WHERE GameId=$game AND AssociatedProvider='IGDB'));
+            """, cancellationToken, ("$game", gameId)) as string;
+        if (!string.IsNullOrEmpty(currentAssociation) && currentAssociation != candidate.ExternalId)
+            return new IgdbAutoSaveResult(0, 0, false);
+
+        var (rules, emulated) = await GetAutomaticMetadataRulesAsync(connection, transaction, gameId, "IGDB", cancellationToken);
         var fieldsChanged = 0;
         foreach (var (field, value) in candidate.Fields)
         {
-            if (string.IsNullOrWhiteSpace(value)) continue;
+            if (field == GameMetadataField.UserRating || string.IsNullOrWhiteSpace(value)) continue;
             string? normalized;
             try { normalized = MetadataValueCodec.Normalize(field, value); }
             catch (ArgumentException) { continue; }
@@ -245,10 +255,16 @@ public sealed partial class LibraryStore
                     Source=excluded.Source,
                     ProviderId=excluded.ProviderId,
                     ObservedAtUtc=excluded.ObservedAtUtc,
-                    IsManualOverride=0
+                    IsManualOverride=0,
+                    ProviderKey=NULL
                 WHERE GameMetadataFields.IsManualOverride=0
-                    AND (GameMetadataFields.Value IS NULL OR GameMetadataFields.Value='' OR GameMetadataFields.Source='Igdb')
-                    AND (GameMetadataFields.Value IS NOT excluded.Value OR GameMetadataFields.ProviderId IS NOT excluded.ProviderId);
+                    AND metadata_allows($field,COALESCE(GameMetadataFields.ProviderKey,GameMetadataFields.Source),
+                        GameMetadataFields.PinnedProvider,COALESCE(GameMetadataFields.Value,'')<>'',
+                        GameMetadataFields.Value IS NULL OR GameMetadataFields.Value='' OR GameMetadataFields.Source='Igdb')=1
+                    AND (GameMetadataFields.PinnedProvider IS NULL OR GameMetadataFields.ProviderId IS NULL
+                        OR GameMetadataFields.ProviderId=excluded.ProviderId)
+                    AND (GameMetadataFields.Value IS NOT excluded.Value OR GameMetadataFields.ProviderId IS NOT excluded.ProviderId
+                        OR GameMetadataFields.Source<>excluded.Source);
                 """;
             save.Parameters.AddWithValue("$game", gameId);
             save.Parameters.AddWithValue("$field", field.ToString());
@@ -262,9 +278,11 @@ public sealed partial class LibraryStore
         foreach (var (role, prepared) in preparedImages)
         {
             if (!File.Exists(prepared.LocalPath)) continue;
+            if (role == MetadataImageRole.Cover && await ScalarAsync(connection, transaction,
+                "SELECT CoverPath FROM Games WHERE Id=$game;", cancellationToken, ("$game", gameId)) is string { Length: > 0 }) continue;
             await using var existing = connection.CreateCommand();
             existing.Transaction = transaction;
-            existing.CommandText = "SELECT LocalPath,Source,IsManual FROM GameMetadataMedia WHERE GameId=$game AND Role=$role;";
+            existing.CommandText = "SELECT LocalPath,COALESCE(ProviderKey,Source),IsManual,PinnedProvider,ProviderId FROM GameMetadataMedia WHERE GameId=$game AND Role=$role;";
             existing.Parameters.AddWithValue("$game", gameId);
             existing.Parameters.AddWithValue("$role", role.ToString());
 
@@ -276,9 +294,12 @@ public sealed partial class LibraryStore
                     var existingPath = reader.GetString(0);
                     var existingSource = reader.GetString(1);
                     var isManual = reader.GetInt64(2) != 0;
-                    // Never overwrite a manual image or any existing non-missing image.
-                    if (isManual || File.Exists(existingPath) || !string.Equals(existingSource, "Igdb", StringComparison.OrdinalIgnoreCase))
-                        canWrite = false;
+                    var pin = reader.IsDBNull(3) ? null : reader.GetString(3);
+                    var matchesPinnedId = pin is null || reader.IsDBNull(4) || reader.GetString(4) == candidate.ExternalId;
+                    var existingFile = File.Exists(existingPath);
+                    canWrite = !isManual && matchesPinnedId && MetadataSourceRules.AllowsReplacement(
+                        rules.GetOrder(emulated, role.ToString()), "IGDB", existingSource, pin, existingFile,
+                        !existingFile && string.Equals(existingSource, "Igdb", StringComparison.OrdinalIgnoreCase));
                 }
             }
 
@@ -287,21 +308,23 @@ public sealed partial class LibraryStore
             await using var save = connection.CreateCommand();
             save.Transaction = transaction;
             save.CommandText = """
-                INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim)
-                VALUES($game,$role,$path,'Igdb',$url,0,$now,0.5,0.5,1.0,0.35)
+                INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim,ProviderId)
+                VALUES($game,$role,$path,'Igdb',$url,0,$now,0.5,0.5,1.0,0.35,$provider)
                 ON CONFLICT(GameId,Role) DO UPDATE SET
                     LocalPath=excluded.LocalPath,
                     Source=excluded.Source,
                     ProviderUrl=excluded.ProviderUrl,
                     IsManual=0,
-                    UpdatedAtUtc=excluded.UpdatedAtUtc
-                WHERE GameMetadataMedia.IsManual=0 AND GameMetadataMedia.Source='Igdb';
+                    UpdatedAtUtc=excluded.UpdatedAtUtc,ProviderKey=NULL,ProviderId=excluded.ProviderId
+                WHERE GameMetadataMedia.LocalPath IS NOT excluded.LocalPath OR GameMetadataMedia.Source<>excluded.Source
+                    OR GameMetadataMedia.ProviderId IS NOT excluded.ProviderId;
                 """;
             save.Parameters.AddWithValue("$game", gameId);
             save.Parameters.AddWithValue("$role", role.ToString());
             save.Parameters.AddWithValue("$path", prepared.LocalPath);
             save.Parameters.AddWithValue("$url", (object?)prepared.ProviderUrl ?? DBNull.Value);
             save.Parameters.AddWithValue("$now", nowText);
+            save.Parameters.AddWithValue("$provider", candidate.ExternalId);
             imagesChanged += await save.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -310,6 +333,8 @@ public sealed partial class LibraryStore
         {
             associate.Transaction = transaction;
             associate.CommandText = """
+                INSERT OR IGNORE INTO GameMetadataAssociations(GameId,Provider,ExternalId,ApprovedAtUtc)
+                    VALUES($game,'IGDB',$external,$now);
                 UPDATE GameMetadata
                 SET AssociatedProvider='IGDB', AssociatedExternalId=$external, AssociationApprovedAtUtc=$now
                 WHERE GameId=$game AND (AssociatedExternalId IS NULL OR AssociatedExternalId='');

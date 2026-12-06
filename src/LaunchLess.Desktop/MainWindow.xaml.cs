@@ -1426,7 +1426,8 @@ public partial class MainWindow : Window
             using var provider = new LaunchLess.Desktop.Services.Metadata.IgdbMetadataProvider(credentials);
             using var images = new LaunchLess.Desktop.Services.Metadata.MetadataImageStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
             var metadata = new LaunchLess.Desktop.Services.Metadata.GameMetadataService(_store, provider, images, _libraryOperationGate, credentials, _exitCancellation.Token);
-            if (_plugins is not null) metadata.SetPluginProviders(_plugins.GetMetadataProviders());
+            using var retroHttp = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(18) };
+            ConfigureMetadataSources(metadata, retroHttp);
             var editedId = _viewModel.SelectedGame.Id;
             var dialog = new GameEditorWindow(_store, _viewModel.SelectedGame, metadata, _libraryOperationGate, _viewModel.MediaJobs, _viewModel.RetroAchievementsHashIndex) { Owner = this };
             dialog.ShowDialog();

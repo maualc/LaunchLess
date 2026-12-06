@@ -261,8 +261,9 @@ public sealed partial class GameEditorWindow : Window
         var media = await catalog.GetPageAsync(_game.Id, 0, 101, windowToken);
         windowToken.ThrowIfCancellationRequested();
         _metadataPanel.Children.Add(Label("Fuentes de medios"));
-        _metadataPanel.Children.Add(Label(LocalizationService.Translate("Asociación IGDB") + ": " +
-            (snapshot.AssociatedExternalId ?? LocalizationService.Translate("Sin asociación aprobada"))));
+        if (snapshot.Associations.Count == 0) _metadataPanel.Children.Add(Label("Sin asociación aprobada"));
+        foreach (var association in snapshot.Associations.Values.OrderBy(item => item.Provider, StringComparer.OrdinalIgnoreCase))
+            _metadataPanel.Children.Add(Label($"{association.Provider} · {association.ExternalId}"));
         var steamCopies = _game.Copies.Where(copy => copy.Store == "Steam" && !string.IsNullOrWhiteSpace(copy.ExternalId)).ToArray();
         if (steamCopies.Length > 0)
         {

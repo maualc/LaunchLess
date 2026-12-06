@@ -213,34 +213,27 @@ public sealed partial class LibraryStore
             await ensure.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        await GetAutomaticMetadataRulesAsync(connection, transaction, gameId, "Steam", cancellationToken);
         var changedFields = 0;
         var preserveIgdb = !requireSteamCopy;
         foreach (var (field, value) in metadata.Fields)
         {
-            if (string.IsNullOrWhiteSpace(value)) continue;
+            if (field == GameMetadataField.UserRating || string.IsNullOrWhiteSpace(value)) continue;
             string? normalized;
             try { normalized = MetadataValueCodec.Normalize(field, value); }
             catch (ArgumentException) { continue; }
             if (normalized is null) continue;
             await using var save = connection.CreateCommand();
             save.Transaction = transaction;
-            save.CommandText = preserveIgdb
-                ? """
+            save.CommandText = """
                     INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride)
                     VALUES($game,$field,$value,'Steam',$provider,$observed,0)
                     ON CONFLICT(GameId,Field) DO UPDATE SET Value=excluded.Value,Source=excluded.Source,
-                        ProviderId=excluded.ProviderId,ObservedAtUtc=excluded.ObservedAtUtc,IsManualOverride=0
+                        ProviderId=excluded.ProviderId,ObservedAtUtc=excluded.ObservedAtUtc,IsManualOverride=0,ProviderKey=NULL
                     WHERE GameMetadataFields.IsManualOverride=0
-                        AND GameMetadataFields.Source<>'Igdb'
-                        AND (GameMetadataFields.Value IS NOT excluded.Value OR GameMetadataFields.Source<>'Steam'
-                             OR GameMetadataFields.ProviderId IS NOT excluded.ProviderId);
-                    """
-                : """
-                    INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride)
-                    VALUES($game,$field,$value,'Steam',$provider,$observed,0)
-                    ON CONFLICT(GameId,Field) DO UPDATE SET Value=excluded.Value,Source=excluded.Source,
-                        ProviderId=excluded.ProviderId,ObservedAtUtc=excluded.ObservedAtUtc,IsManualOverride=0
-                    WHERE GameMetadataFields.IsManualOverride=0
+                        AND metadata_allows($field,COALESCE(GameMetadataFields.ProviderKey,GameMetadataFields.Source),
+                            GameMetadataFields.PinnedProvider,COALESCE(GameMetadataFields.Value,'')<>'',
+                            $preserveIgdb=0 OR GameMetadataFields.Source<>'Igdb')=1
                         AND (GameMetadataFields.Value IS NOT excluded.Value OR GameMetadataFields.Source<>'Steam'
                              OR GameMetadataFields.ProviderId IS NOT excluded.ProviderId);
                     """;
@@ -249,6 +242,7 @@ public sealed partial class LibraryStore
             save.Parameters.AddWithValue("$value", normalized);
             save.Parameters.AddWithValue("$provider", appId);
             save.Parameters.AddWithValue("$observed", nowText);
+            save.Parameters.AddWithValue("$preserveIgdb", preserveIgdb ? 1 : 0);
             changedFields += await save.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -327,7 +321,7 @@ public sealed partial class LibraryStore
             {
                 bind.CommandText += """
 
-                    DELETE FROM GameMetadataMedia WHERE GameId=$game AND Source='Steam' AND IsManual=0;
+                    DELETE FROM GameMetadataMedia WHERE GameId=$game AND Source='Steam' AND IsManual=0 AND PinnedProvider IS NULL;
                     DELETE FROM GameMediaLinks WHERE GameId=$game AND Provider='Steam' AND GameCopyId IS NULL
                         AND ExternalProductId<>$app AND IsPinned=0;
                     """;
@@ -347,25 +341,26 @@ public sealed partial class LibraryStore
             await ensure.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        await GetAutomaticMetadataRulesAsync(connection, transaction, gameId, "Steam", cancellationToken);
         if (coverPath is not null)
         {
             changed += await UpsertSteamMetadataMediaAsync(
                 connection, transaction, gameId, MetadataImageRole.Cover,
-                coverPath, null, nowText, scrim: MetadataImagePresentation.Standard.Scrim, cancellationToken);
+                coverPath, null, appId, nowText, scrim: MetadataImagePresentation.Standard.Scrim, cancellationToken);
         }
 
         if (backgroundPath is not null)
         {
             changed += await UpsertSteamMetadataMediaAsync(
                 connection, transaction, gameId, MetadataImageRole.Background,
-                backgroundPath, media.BackgroundSourceUrl, nowText, scrim: 0.0, cancellationToken);
+                backgroundPath, media.BackgroundSourceUrl, appId, nowText, scrim: 0.0, cancellationToken);
         }
 
         if (logoPath is not null)
         {
             changed += await UpsertSteamMetadataMediaAsync(
                 connection, transaction, gameId, MetadataImageRole.Logo,
-                logoPath, media.LogoSourceUrl, nowText, scrim: MetadataImagePresentation.Standard.Scrim, cancellationToken);
+                logoPath, media.LogoSourceUrl, appId, nowText, scrim: MetadataImagePresentation.Standard.Scrim, cancellationToken);
         }
 
         if (changed > 0)
@@ -389,6 +384,7 @@ public sealed partial class LibraryStore
         MetadataImageRole role,
         string localPath,
         string? providerUrl,
+        string appId,
         string nowText,
         double scrim,
         CancellationToken cancellationToken)
@@ -396,19 +392,21 @@ public sealed partial class LibraryStore
         await using var save = connection.CreateCommand();
         save.Transaction = transaction;
         save.CommandText = """
-            INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim)
-            VALUES($game,$role,$path,'Steam',$url,0,$now,0.5,0.5,1.0,$scrim)
+            INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim,ProviderId)
+            VALUES($game,$role,$path,'Steam',$url,0,$now,0.5,0.5,1.0,$scrim,$provider)
             ON CONFLICT(GameId,Role) DO UPDATE SET
                 LocalPath=excluded.LocalPath,
                 Source=excluded.Source,
                 ProviderUrl=excluded.ProviderUrl,
                 IsManual=0,
                 UpdatedAtUtc=excluded.UpdatedAtUtc,
-                FocusX=excluded.FocusX,
-                FocusY=excluded.FocusY,
-                Zoom=excluded.Zoom,
-                Scrim=excluded.Scrim
+                ProviderKey=NULL,
+                ProviderId=excluded.ProviderId
             WHERE GameMetadataMedia.IsManual=0
+                AND metadata_allows($role,COALESCE(GameMetadataMedia.ProviderKey,GameMetadataMedia.Source),
+                    GameMetadataMedia.PinnedProvider,1,1)=1
+                AND (GameMetadataMedia.PinnedProvider IS NULL OR GameMetadataMedia.ProviderId IS NULL
+                    OR GameMetadataMedia.ProviderId=excluded.ProviderId)
                 AND (GameMetadataMedia.LocalPath IS NOT excluded.LocalPath
                      OR GameMetadataMedia.Source<>'Steam'
                      OR (excluded.ProviderUrl IS NOT NULL AND GameMetadataMedia.ProviderUrl IS NOT excluded.ProviderUrl));
@@ -419,6 +417,7 @@ public sealed partial class LibraryStore
         save.Parameters.AddWithValue("$url", (object?)providerUrl ?? DBNull.Value);
         save.Parameters.AddWithValue("$now", nowText);
         save.Parameters.AddWithValue("$scrim", scrim);
+        save.Parameters.AddWithValue("$provider", appId);
         return await save.ExecuteNonQueryAsync(cancellationToken);
     }
 

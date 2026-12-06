@@ -91,10 +91,7 @@ public sealed class IgdbEnrichmentService : IDisposable
                 return IgdbGameEnrichmentOutcome.None;
 
             var snapshot = currentSnapshot ?? await _store.GetMetadataSnapshotAsync(game.Id, cancellationToken);
-            var associatedId = string.Equals(snapshot.AssociatedProvider, "IGDB", StringComparison.Ordinal)
-                && !string.IsNullOrWhiteSpace(snapshot.AssociatedExternalId)
-                ? snapshot.AssociatedExternalId
-                : null;
+            var associatedId = snapshot.Associations.GetValueOrDefault("IGDB")?.ExternalId;
 
             var needsCover = NeedsCover(game, snapshot);
             var needsBackground = NeedsBackground(game, snapshot);

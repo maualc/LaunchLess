@@ -213,16 +213,59 @@ internal static partial class Program
         Check(emptyCandidatePreview.Items[0].Edit.Fields.Count == 0,
             "Una respuesta remota vacía no crea una acción de vaciado ni borra valores existentes");
         var resetCandidate = new MetadataCandidate("IGDB", "101", "Sample game", ["PC (Microsoft Windows)"], null,
-            new Dictionary<GameMetadataField, string?> { [GameMetadataField.UserRating] = "7.5" },
+            new Dictionary<GameMetadataField, string?> { [GameMetadataField.UserRating] = "7.5", [GameMetadataField.Genres] = "Aventura" },
             new Dictionary<MetadataImageRole, string?>());
-        var resetPreview = await service.CreateCandidatePreviewAsync(gameId, resetCandidate, [GameMetadataField.UserRating], []);
-        Check(resetPreview.Items[0].Edit.Fields[GameMetadataField.UserRating].ResetManualOverride,
-            "Restablecer a IGDB solo se marca al incluir explícitamente el campo manual en la revisión");
+        var resetPreview = await service.CreateCandidatePreviewAsync(gameId, resetCandidate,
+            [GameMetadataField.UserRating, GameMetadataField.Genres], []);
+        Check(resetPreview.Items[0].Edit.Fields[GameMetadataField.Genres].ResetManualOverride
+              && !resetPreview.Items[0].Edit.Fields.ContainsKey(GameMetadataField.UserRating),
+            "La revisión deja elegir campos del candidato y reserva la valoración personal a la edición manual");
         var resetReport = await service.ApplyPreviewAsync(resetPreview);
         var resetSnapshot = await library.Store.GetMetadataSnapshotAsync(gameId);
-        Check(resetReport.Applied == 1 && resetSnapshot.GetValue(GameMetadataField.UserRating) == "7.5"
-              && !resetSnapshot.Fields[GameMetadataField.UserRating].IsManualOverride,
-            "La acción explícita restablece el campo al valor actual de IGDB");
+        Check(resetReport.Applied == 1 && resetSnapshot.GetDisplayValue(GameMetadataField.Genres) == "Aventura"
+              && resetSnapshot.GetValue(GameMetadataField.UserRating) == "9"
+              && resetSnapshot.Fields[GameMetadataField.UserRating].IsManualOverride,
+            "La acción explícita aplica el valor de IGDB y conserva la valoración personal");
+
+        var retroCandidate = resetCandidate with
+        {
+            Provider = "ScreenScraper",
+            Fields = new Dictionary<GameMetadataField, string?>
+            {
+                [GameMetadataField.Developers] = "Retro Studio",
+                [GameMetadataField.Publishers] = "Editorial de prueba"
+            }
+        };
+        service.SetExtraBuiltInProviders([new FixedMetadataCatalog(retroCandidate)]);
+        var retroPreview = await service.CreateCandidatePreviewAsync(gameId, retroCandidate, [GameMetadataField.Developers], [],
+            pinnedFields: new HashSet<GameMetadataField> { GameMetadataField.Developers });
+        var retroReport = await service.ApplyPreviewAsync(retroPreview);
+        var mixed = await library.Store.GetMetadataSnapshotAsync(gameId);
+        Check(retroReport.Applied == 1 && mixed.Associations["IGDB"].ExternalId == "101" && mixed.Associations["ScreenScraper"].ExternalId == "101"
+              && mixed.Fields[GameMetadataField.Genres].SourceLabel == "IGDB"
+              && mixed.Fields[GameMetadataField.Developers] is { Source: MetadataFieldSource.ScreenScraper, PinnedProvider: "ScreenScraper" },
+            "Dos fuentes pueden usar el mismo ID y conservan sus asociaciones, procedencia y fuente fijada");
+
+        var rules = MetadataSourceRules.Empty();
+        rules.Pc[nameof(GameMetadataField.Publishers)] = ["ScreenScraper", "IGDB"];
+        await library.Store.SaveMetadataSourceRulesAsync(rules);
+        var target = (await library.Store.GetGamesAsync("Sample game", "all", "")).Single();
+        var undoPreview = await service.CreateSourceBatchPreviewAsync([target],
+            new HashSet<string> { nameof(GameMetadataField.Publishers) }, fillOnly: true, progress: null, CancellationToken.None);
+        var batchApplied = await service.ApplyPreviewAsync(undoPreview);
+        var undoReport = await service.UndoSourceBatchAsync(undoPreview.Items[0].UndoBatchId!, undoPreview.LibraryIdentity, CancellationToken.None);
+        Check(batchApplied.Applied == 1 && undoPreview.Items[0].Fields.Single().ProposedSource == "ScreenScraper"
+              && undoReport.Applied == 1 && (await library.Store.GetMetadataSnapshotAsync(gameId)).GetValue(GameMetadataField.Publishers) is null,
+            "El lote se prepara con la fuente preferida y deshacerlo repone el estado anterior");
+        rules.Pc[nameof(GameMetadataField.Developers)] = ["Steam", "ScreenScraper", "IGDB"];
+        await library.Store.SaveMetadataSourceRulesAsync(rules);
+        var mismatchedPolicy = await library.Store.SaveMetadataPreviewItemAsync(undoPreview.Items[0],
+            undoPreview.LibraryIdentity, new Dictionary<MetadataImageRole, PreparedMetadataImage>());
+        Check(mismatchedPolicy.State == MetadataApplyState.Conflict
+              && mismatchedPolicy.Message?.Contains("prioridades", StringComparison.Ordinal) == true
+              && !MetadataSourceRules.AllowsReplacement(rules.Pc[nameof(GameMetadataField.Developers)], "Steam",
+                  "ScreenScraper", "ScreenScraper", hasValue: true, defaultAllows: true),
+            "La prioridad nueva invalida una revisión anterior y una fuente fijada prevalece sobre la regla del perfil");
 
         var pngPath = Path.Combine(library.Root, "sample.png");
         await WritePngAsync(pngPath);
@@ -336,6 +379,7 @@ internal static partial class Program
 
         await RunNonSteamSteamMetadataChecksAsync();
         await RunIgdbEnrichmentChecksAsync();
+        await RunMetadataSourcesAndBatchChecksAsync();
     }
 
     private static async Task RunNonSteamSteamMetadataChecksAsync()
@@ -657,6 +701,170 @@ internal static partial class Program
             "EnsureIgdbMetadataForGameAsync no consulta IGDB cuando Steam ya tiene información del juego");
     }
 
+    private static async Task RunMetadataSourcesAndBatchChecksAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES
+              (1,'Alpha Quest','Windows','','2026-01-01T00:00:00Z'),
+              (2,'Beta Chronicles','Windows','','2026-01-01T00:00:00Z'),
+              (3,'Unmatched Retro','SNES','','2026-01-01T00:00:00Z');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget,SourceTitle) VALUES
+              (1,1,'Steam','1001','','Alpha Quest'),
+              (2,2,'Steam','1002','','Beta Chronicles'),
+              (3,3,'Emulador','unmatched.sfc','retroarch.exe','Unmatched Retro');
+            """);
+
+        var credentials = new IgdbCredentialStore(library.Store);
+        using var handler = new MetadataFixtureHandler();
+        using var http = new HttpClient(handler);
+        using var igdb = new IgdbMetadataProvider(credentials, http);
+        using var images = new MetadataImageStore(library.Root, http);
+        var service = new GameMetadataService(library.Store, igdb, images, new LibraryOperationGate(), credentials);
+        var ssCandidate1 = new MetadataCandidate("ScreenScraper", "501", "Alpha Quest", ["Windows"], null,
+            new Dictionary<GameMetadataField, string?>
+            {
+                [GameMetadataField.Description] = "Descripción de ScreenScraper para Alpha",
+                [GameMetadataField.Developers] = "Estudio Retro",
+                [GameMetadataField.Publishers] = "Editora SS Alpha"
+            }, new Dictionary<MetadataImageRole, string?>());
+        var ssCandidate2 = new MetadataCandidate("ScreenScraper", "502", "Beta Chronicles", ["Windows"], null,
+            new Dictionary<GameMetadataField, string?>
+            {
+                [GameMetadataField.Publishers] = "Editora SS Beta"
+            }, new Dictionary<MetadataImageRole, string?>());
+        service.SetExtraBuiltInProviders([new MultiCandidateCatalog("ScreenScraper", [ssCandidate1, ssCandidate2])]);
+
+        // 1) Approve ScreenScraper on Alpha & Beta, pin Developers on Alpha, and verify approved-association query
+        var approve1 = await service.CreateCandidatePreviewAsync(1, ssCandidate1,
+            [GameMetadataField.Description, GameMetadataField.Developers], [],
+            pinnedFields: new HashSet<GameMetadataField> { GameMetadataField.Developers });
+        var approve2 = await service.CreateCandidatePreviewAsync(2, ssCandidate2, [], []);
+        Check((await service.ApplyPreviewAsync(approve1)).Applied == 1
+              && (await service.ApplyPreviewAsync(approve2)).Applied == 1,
+            "Las asociaciones de ScreenScraper se aprueban por juego con campos fijados");
+        var approvedIds = await library.Store.GetGameIdsWithApprovedAssociationAsync();
+        Check(approvedIds.Contains(1) && approvedIds.Contains(2) && !approvedIds.Contains(3),
+            "La consulta de asociaciones aprobadas distingue las fichas con coincidencia de las fichas sin coincidencia");
+
+        // 2) Profile source rules precedence during automatic store sync: ScreenScraper > Steam blocks Steam, then Steam > ScreenScraper replaces unpinned but keeps pinned
+        var rules = MetadataSourceRules.Empty();
+        rules.Pc[nameof(GameMetadataField.Description)] = ["ScreenScraper", "Steam", "IGDB"];
+        rules.Pc[nameof(GameMetadataField.Developers)] = ["Steam", "ScreenScraper", "IGDB"];
+        rules.Pc[nameof(GameMetadataField.Publishers)] = ["ScreenScraper", "Steam"];
+        await library.Store.SaveMetadataSourceRulesAsync(rules);
+
+        var steamMeta = new SteamStoreMetadata(1001, new Dictionary<GameMetadataField, string?>
+        {
+            [GameMetadataField.Description] = "Descripción de Steam para Alpha",
+            [GameMetadataField.Developers] = "Estudio Steam"
+        });
+        await library.Store.SaveSteamStoreMetadataAsync(1, steamMeta);
+        var afterFirstSteam = await library.Store.GetMetadataSnapshotAsync(1);
+        Check(afterFirstSteam.GetDisplayValue(GameMetadataField.Description) == "Descripción de ScreenScraper para Alpha"
+              && afterFirstSteam.GetDisplayValue(GameMetadataField.Developers) == "Estudio Retro"
+              && afterFirstSteam.Fields[GameMetadataField.Developers].PinnedProvider == "ScreenScraper",
+            "La regla del perfil impide que Steam sobrescriba una fuente prioritaria y la fuente fijada prevalece incluso cuando la regla favorece a Steam");
+
+        // Flip rule so Steam > ScreenScraper on Description, and test "Volver a automático" on pinned Developers + manual image
+        rules.Pc[nameof(GameMetadataField.Description)] = ["Steam", "ScreenScraper", "IGDB"];
+        await library.Store.SaveMetadataSourceRulesAsync(rules);
+        var pngPath = Path.Combine(library.Root, "manual-art.png");
+        await WritePngAsync(pngPath);
+        var setManualCover = await service.CreateManualPreviewAsync([1], new Dictionary<GameMetadataField, MetadataFieldEdit>(),
+            new Dictionary<MetadataImageRole, MetadataImageEdit>
+            {
+                [MetadataImageRole.Cover] = new(MetadataChangeAction.Set, LocalPath: pngPath)
+            });
+        Check((await service.ApplyPreviewAsync(setManualCover)).Applied == 1, "Se aplica una portada manual de prueba");
+
+        var autoPreview = await service.CreateManualPreviewAsync([1],
+            new Dictionary<GameMetadataField, MetadataFieldEdit>
+            {
+                [GameMetadataField.Developers] = new(MetadataChangeAction.Keep) { UseAutomaticSource = true }
+            },
+            new Dictionary<MetadataImageRole, MetadataImageEdit>
+            {
+                [MetadataImageRole.Cover] = new(MetadataChangeAction.Keep) { UseAutomaticSource = true }
+            });
+        var devFieldPreview = autoPreview.Items[0].Fields.Single(f => f.Field == GameMetadataField.Developers);
+        var coverImagePreview = autoPreview.Items[0].Images.Single(i => i.Role == MetadataImageRole.Cover);
+        Check(autoPreview.ChangedGameCount == 1
+              && devFieldPreview.ProposedSource == "Automático"
+              && coverImagePreview.ProposedSource == "Automático"
+              && devFieldPreview.SummaryText.Contains(devFieldPreview.FieldLabel, StringComparison.Ordinal)
+              && coverImagePreview.SummaryText.Contains(coverImagePreview.RoleLabel, StringComparison.Ordinal),
+            "Volver a automático aparece con etiquetas legibles y origen Automático en la vista previa");
+        Check((await service.ApplyPreviewAsync(autoPreview)).Applied == 1, "Volver a automático limpia el bloqueo manual y la fuente fijada");
+
+        await library.Store.SaveSteamStoreMetadataAsync(1, steamMeta);
+        var afterAutoSteam = await library.Store.GetMetadataSnapshotAsync(1);
+        Check(afterAutoSteam.GetDisplayValue(GameMetadataField.Description) == "Descripción de Steam para Alpha"
+              && afterAutoSteam.Fields[GameMetadataField.Description].Source == MetadataFieldSource.Steam
+              && afterAutoSteam.GetDisplayValue(GameMetadataField.Developers) == "Estudio Steam"
+              && afterAutoSteam.Fields[GameMetadataField.Developers].PinnedProvider is null
+              && !afterAutoSteam.Images[MetadataImageRole.Cover].IsManual,
+            "Al volver a automático y reordenar el perfil, la actualización automática de Steam reemplaza los campos e imágenes liberados");
+
+        // 3) Batch undo with post-batch conflict on one game + clean restore on another, plus cancel & resume pending
+        var games = (await library.Store.GetGamesAsync("", "all", "")).Where(g => g.Id is 1 or 2).OrderBy(g => g.Id).ToArray();
+        var batchPreview = await service.CreateSourceBatchPreviewAsync(games,
+            new HashSet<string> { nameof(GameMetadataField.Publishers) }, fillOnly: true, progress: null, CancellationToken.None);
+        using var preCancelled = new CancellationTokenSource();
+        preCancelled.Cancel();
+        var cancelledReport = await service.ApplyPreviewAsync(batchPreview, preCancelled.Token);
+        Check(cancelledReport.Pending == 2 && cancelledReport.Applied == 0,
+            "Cancelar un lote antes de escribir deja las fichas pendientes sin tocar la biblioteca");
+
+        var pendingIds = cancelledReport.Items.Where(i => i.State == MetadataApplyState.Cancelled).Select(i => i.GameId).ToHashSet();
+        var resumedPreview = batchPreview with { Items = batchPreview.Items.Where(i => pendingIds.Contains(i.GameId)).ToArray() };
+        var resumedReport = await service.ApplyPreviewAsync(resumedPreview);
+        Check(resumedReport.Applied == 2, "Reanudar las fichas pendientes aplica todo el lote restante");
+
+        // Edit game 1 manually after batch, then undo batch: game 1 must conflict and keep manual edit, game 2 must revert to null
+        var manualPostBatch = await service.CreateManualPreviewAsync([1],
+            new Dictionary<GameMetadataField, MetadataFieldEdit>
+            {
+                [GameMetadataField.Publishers] = new(MetadataChangeAction.Set, "Editorial manual posterior")
+            }, new Dictionary<MetadataImageRole, MetadataImageEdit>());
+        Check((await service.ApplyPreviewAsync(manualPostBatch)).Applied == 1, "Se guarda una edición manual posterior al lote");
+
+        var undoReport = await service.UndoSourceBatchAsync(resumedPreview.Items[0].UndoBatchId!, resumedPreview.LibraryIdentity, CancellationToken.None);
+        var snap1AfterUndo = await library.Store.GetMetadataSnapshotAsync(1);
+        var snap2AfterUndo = await library.Store.GetMetadataSnapshotAsync(2);
+        Check(undoReport.Conflicts == 1 && undoReport.Applied == 1
+              && snap1AfterUndo.GetDisplayValue(GameMetadataField.Publishers) == "Editorial manual posterior"
+              && snap2AfterUndo.GetValue(GameMetadataField.Publishers) is null,
+            "Deshacer un lote respeta las ediciones posteriores (conflicto) y restaura las fichas sin cambios posteriores");
+
+        // 4) Backup export & restore preserves source rules, multi-provider associations, ProviderKey and PinnedProvider
+        var rePin = await service.CreateCandidatePreviewAsync(1, ssCandidate1, [GameMetadataField.Developers], [],
+            pinnedFields: new HashSet<GameMetadataField> { GameMetadataField.Developers });
+        Check((await service.ApplyPreviewAsync(rePin)).Applied == 1, "Se vuelve a fijar ScreenScraper antes de exportar el respaldo");
+        var backupPath = Path.Combine(library.Root, "sources-backup.llbackup");
+        await new LibraryBackupService(library.Store).ExportAsync(backupPath);
+
+        using var restoredLibrary = new TemporaryLibrary();
+        await restoredLibrary.Store.InitializeAsync();
+        await new LibraryBackupService(restoredLibrary.Store).RestoreReplaceAsync(backupPath);
+        var restoredRules = await restoredLibrary.Store.GetMetadataSourceRulesAsync();
+        var restoredSnap = await restoredLibrary.Store.GetMetadataSnapshotAsync(1);
+        Check(restoredRules.GetOrder(false, nameof(GameMetadataField.Description)).SequenceEqual(["Steam", "ScreenScraper", "IGDB"])
+              && restoredSnap.Associations["ScreenScraper"].ExternalId == "501"
+              && restoredSnap.Fields[GameMetadataField.Developers] is { Source: MetadataFieldSource.ScreenScraper, PinnedProvider: "ScreenScraper" },
+            "La copia de seguridad y restauración conservan las prioridades por campo, las asociaciones por proveedor y las fuentes fijadas");
+    }
+
+    private sealed class MultiCandidateCatalog(string provider, IReadOnlyList<MetadataCandidate> items) : IGameMetadataProvider
+    {
+        public string Name => provider;
+        public Task<IReadOnlyList<MetadataCandidate>> SearchAsync(MetadataSearchQuery query, CancellationToken cancellationToken) =>
+            Task.FromResult(items);
+        public Task<MetadataCandidate> GetDetailsAsync(string externalId, CancellationToken cancellationToken) =>
+            Task.FromResult(items.Single(item => item.ExternalId == externalId));
+    }
+
     private static byte[] CreatePngBytes()
     {
         var pixels = new byte[40 * 40 * 4];
@@ -677,6 +885,15 @@ internal static partial class Program
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var output = File.Create(path); encoder.Save(output);
         return Task.CompletedTask;
+    }
+
+    private sealed class FixedMetadataCatalog(MetadataCandidate candidate) : IGameMetadataProvider
+    {
+        public string Name => candidate.Provider;
+        public Task<IReadOnlyList<MetadataCandidate>> SearchAsync(MetadataSearchQuery query, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<MetadataCandidate>>([candidate]);
+        public Task<MetadataCandidate> GetDetailsAsync(string externalId, CancellationToken cancellationToken) =>
+            Task.FromResult(candidate);
     }
 
     private sealed class MetadataFixtureHandler : HttpMessageHandler

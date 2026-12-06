@@ -8,7 +8,9 @@ public partial class MainWindow
 {
     private MetadataManagerWindow? _metadataWindow;
 
-    internal async void OpenMetadata_Click(object sender, RoutedEventArgs e)
+    internal async void OpenMetadata_Click(object sender, RoutedEventArgs e) => await OpenMetadataManagerAsync();
+
+    private async Task OpenMetadataManagerAsync(long? gameId = null, string? initialSource = null)
     {
         if (_metadataWindow is { IsVisible: true } existing)
         {
@@ -18,17 +20,15 @@ public partial class MainWindow
         }
 
         var credentials = new IgdbCredentialStore(_store);
-        var retroCredentials = new RetroScraperCredentialStore(_store, new Services.Plugins.DpapiPluginSecretProtector());
         using var retroHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(18) };
-        var screenScraper = new ScreenScraperMetadataProvider(retroHttp, retroCredentials);
-        var theGamesDb = new TheGamesDbMetadataProvider(retroHttp, retroCredentials);
         using var provider = new IgdbMetadataProvider(credentials);
         using var images = new MetadataImageStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
         var metadata = new GameMetadataService(_store, provider, images, _libraryOperationGate, credentials, _exitCancellation.Token);
-        metadata.SetExtraBuiltInProviders([screenScraper, theGamesDb]);
-        if (_plugins is not null) metadata.SetPluginProviders(_plugins.GetMetadataProviders());
+        ConfigureMetadataSources(metadata, retroHttp);
         using var enrichment = new IgdbEnrichmentService(_store, provider, images, credentials, _libraryOperationGate, _viewModel.MediaPolicy);
-        var window = new MetadataManagerWindow(_store, metadata, igdbEnrichment: enrichment) { Owner = this };
+        var window = new MetadataManagerWindow(_store, metadata, initialGameId: gameId, singleGame: gameId is not null,
+            igdbEnrichment: enrichment) { Owner = this };
+        if (initialSource is not null) window.SelectedMetadataProvider = initialSource;
         _metadataWindow = window;
         window.Closed += (_, _) =>
         {
@@ -38,5 +38,12 @@ public partial class MainWindow
         _viewModel.ResetIgdbCredentialsCache();
         if (!_exitCancellation.IsCancellationRequested)
             await AppDiagnosticsLog.RunSafelyAsync(() => _viewModel.RefreshAsync(preserveGallery: true), "Metadata", _viewModel.SetStatusMessage, _exitCancellation.Token);
+    }
+
+    private void ConfigureMetadataSources(GameMetadataService metadata, HttpClient http)
+    {
+        var credentials = new RetroScraperCredentialStore(_store, new Services.Plugins.DpapiPluginSecretProtector());
+        metadata.SetExtraBuiltInProviders([new ScreenScraperMetadataProvider(http, credentials), new TheGamesDbMetadataProvider(http, credentials)]);
+        if (_plugins is not null) metadata.SetPluginProviders(_plugins.GetMetadataProviders());
     }
 }

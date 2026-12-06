@@ -55,6 +55,7 @@ public sealed partial class LibraryStore
                 "INSERT OR IGNORE INTO GameMetadata(GameId,Revision,UpdatedAtUtc) VALUES($game,0,$now);",
                 ("$game", gameId.Value), ("$now", now))) await ensure.ExecuteNonQueryAsync(ct);
 
+            await GetAutomaticMetadataRulesAsync(connection, transaction, gameId.Value, "Epic", ct);
             foreach (var (field, rawValue) in fields)
             {
                 string? normalized;
@@ -65,9 +66,11 @@ public sealed partial class LibraryStore
                     INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride)
                     VALUES($game,$field,$value,'Epic',$provider,$observed,0)
                     ON CONFLICT(GameId,Field) DO UPDATE SET Value=excluded.Value,Source=excluded.Source,
-                        ProviderId=excluded.ProviderId,ObservedAtUtc=excluded.ObservedAtUtc,IsManualOverride=0
+                        ProviderId=excluded.ProviderId,ObservedAtUtc=excluded.ObservedAtUtc,IsManualOverride=0,ProviderKey=NULL
                     WHERE GameMetadataFields.IsManualOverride=0
-                        AND (GameMetadataFields.Source='Epic' OR GameMetadataFields.Value IS NULL)
+                        AND metadata_allows($field,COALESCE(GameMetadataFields.ProviderKey,GameMetadataFields.Source),
+                            GameMetadataFields.PinnedProvider,COALESCE(GameMetadataFields.Value,'')<>'',
+                            GameMetadataFields.Source='Epic' OR GameMetadataFields.Value IS NULL)=1
                         AND (GameMetadataFields.Value IS NOT excluded.Value OR GameMetadataFields.Source<>'Epic'
                              OR GameMetadataFields.ProviderId IS NOT excluded.ProviderId);
                     """, ("$game", gameId.Value), ("$field", field.ToString()), ("$value", normalized),

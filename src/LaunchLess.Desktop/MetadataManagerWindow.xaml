@@ -31,6 +31,10 @@
                loc:SearchBoxFocus.ClearFocusOnOutsideClick="True"
                ToolTip="{loc:Loc Key=T_cb30927f00c885905ce0}" AutomationProperties.Name="{loc:Loc Key=T_8dcdc88bcf9f2b0b26d9}" />
       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+        <ComboBox Width="190" Height="32" Margin="0,0,14,0" VerticalAlignment="Center"
+                  ItemsSource="{Binding ReviewFilterOptions}" DisplayMemberPath="Name" SelectedValuePath="Id"
+                  SelectedValue="{Binding SelectedReviewFilter, Mode=TwoWay}"
+                  AutomationProperties.Name="Filtro de revisión de metadatos" />
         <CheckBox Content="{loc:Loc Key=MetadataFilterWithoutSteam}" IsChecked="{Binding OnlyWithoutSteamInfo, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,18,0" />
         <CheckBox Content="{loc:Loc Key=T_d2c9308ec8c600e0fa80}" IsChecked="{Binding IncludeHidden, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,18,0" />
         <TextBlock Text="{Binding SelectionLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
@@ -136,8 +140,8 @@
               <StackPanel Grid.ColumnSpan="3" Margin="0,0,10,0">
                 <DockPanel>
                   <ComboBox DockPanel.Dock="Right" Width="190" VerticalAlignment="Center" Margin="10,0,0,0"
-                            ItemsSource="{Binding AvailableMetadataProviders}"
-                            SelectedItem="{Binding SelectedMetadataProvider, Mode=TwoWay}"
+                            ItemsSource="{Binding AvailableMetadataProviders}" DisplayMemberPath="Name" SelectedValuePath="Id"
+                            SelectedValue="{Binding SelectedMetadataProvider, Mode=TwoWay}"
                             Visibility="{Binding HasMultipleProviders, Converter={StaticResource BooleanToVisibility}}"
                             AutomationProperties.Name="{loc:Loc Key=MetadataProviderSelectorName}" />
                   <TextBlock Text="{loc:Loc Key=T_fa8fefa137fd5cd675f3}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -182,6 +186,19 @@
                 <TextBlock Text="{Binding ProviderStatus}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
                 <Button Content="{loc:Loc Key=T_230bd0293058929bae14}" Style="{StaticResource SecondaryButton}" Click="LoadCandidateDetails_Click" HorizontalAlignment="Left" Margin="0,10,0,0" IsEnabled="{Binding CanLoadCandidate}" />
                 <Button Content="{loc:Loc Key=T_a6161c6221bde4029afc}" Style="{StaticResource SecondaryButton}" Click="LoadApprovedAssociation_Click" HorizontalAlignment="Left" Margin="0,6,0,0" IsEnabled="{Binding CanLoadApprovedAssociation}" />
+                <StackPanel>
+                  <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding MetadataRomChoices.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </StackPanel.Style>
+                  <ComboBox x:Name="MetadataRomCopySelector" ItemsSource="{Binding MetadataRomChoices}" DisplayMemberPath="Label"
+                            Margin="0,6,0,0" SelectionChanged="MetadataRomCopy_Changed" AutomationProperties.Name="Copia emulada para buscar metadatos" />
+                  <Button Content="Buscar por ROM en ScreenScraper" Style="{StaticResource SecondaryButton}" Click="SearchRetroRom_Click"
+                          HorizontalAlignment="Left" Margin="0,6,0,0" IsEnabled="{Binding CanPrepareSourceBatch}" />
+                </StackPanel>
                 <Button Content="{loc:Loc Key=MetadataAutoFillIgdbButton}" ToolTip="{loc:Loc Key=MetadataAutoFillIgdbTooltip}" Style="{StaticResource PrimaryButton}" Click="AutoFillIgdb_Click" HorizontalAlignment="Left" Margin="0,6,0,0" IsEnabled="{Binding CanAutoFillIgdb}" />
               </StackPanel>
             </Grid>
@@ -256,10 +273,60 @@
               </ScrollViewer>
             </Grid>
             <DockPanel Grid.Row="5" Margin="0,10,0,0">
-              <TextBlock Text="{Binding SearchStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
               <Button DockPanel.Dock="Right" Content="{loc:Loc Key=T_134c8ab2f6e312b2fadd}" Style="{StaticResource PrimaryButton}" Click="ReviewCandidate_Click" IsEnabled="{Binding CanReviewCandidate}" Margin="12,0,0,0" />
+              <StackPanel>
+                <CheckBox x:Name="PinCandidateSourcesBox" Content="Fijar la fuente de los campos e imágenes marcados"
+                          IsEnabled="{Binding CanReviewCandidate}" Checked="PinCandidateSources_Changed" Unchecked="PinCandidateSources_Changed" />
+                <TextBlock Text="{Binding SearchStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              </StackPanel>
             </DockPanel>
           </Grid>
+        </TabItem>
+        <TabItem Header="Fuentes y lotes" Loaded="MetadataRules_Loaded">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="14">
+              <TextBlock Text="Prioridad de fuentes del perfil activo" FontWeight="SemiBold" Margin="0,0,0,8" />
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <ComboBox x:Name="MetadataRuleProfile" SelectionChanged="MetadataRuleSelection_Changed" Margin="0,0,8,8"
+                          AutomationProperties.Name="Contexto de metadatos">
+                  <ComboBoxItem Content="PC" /><ComboBoxItem Content="Emulación" />
+                </ComboBox>
+                <ComboBox x:Name="MetadataRuleSlot" Grid.Column="1" SelectionChanged="MetadataRuleSelection_Changed" DisplayMemberPath="Label"
+                          Margin="0,0,0,8" AutomationProperties.Name="Campo o imagen para ordenar las fuentes" />
+              </Grid>
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
+                  <Button Content="Subir" Style="{StaticResource SecondaryButton}" Click="MoveMetadataSource_Click" Tag="up" Margin="0,0,0,6" />
+                  <Button Content="Bajar" Style="{StaticResource SecondaryButton}" Click="MoveMetadataSource_Click" Tag="down" />
+                </StackPanel>
+                <ListBox x:Name="MetadataSourceOrder" ItemsSource="{Binding OrderedMetadataSources}" DisplayMemberPath="Name" MaxHeight="175"
+                         AutomationProperties.Name="Fuentes en orden de prioridad" />
+              </DockPanel>
+              <WrapPanel Margin="0,8,0,16">
+                <Button Content="Guardar prioridad" Style="{StaticResource PrimaryButton}" Click="SaveMetadataSourceOrder_Click" Margin="0,0,8,0" />
+                <Button Content="Restaurar orden inicial" Style="{StaticResource SecondaryButton}" Click="SaveMetadataSourceOrder_Click" Tag="default" />
+              </WrapPanel>
+              <TextBlock Text="Campos para revisar en lote" FontWeight="SemiBold" Margin="0,0,0,8" />
+              <ItemsControl ItemsSource="{Binding MetadataBatchSlots}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding Included, Mode=TwoWay}" Margin="0,0,12,8" /></DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <CheckBox x:Name="SourceBatchUseFilter" Content="Usar todos los juegos del filtro actual" Margin="0,2,0,8" />
+              <WrapPanel>
+                <Button Content="Completar vacíos" Style="{StaticResource SecondaryButton}" Click="PrepareMetadataSourceBatch_Click" Tag="fill"
+                        IsEnabled="{Binding CanPrepareSourceBatch}" Margin="0,0,8,0" />
+                <Button Content="Actualizar campos elegidos" Style="{StaticResource PrimaryButton}" Click="PrepareMetadataSourceBatch_Click"
+                        IsEnabled="{Binding CanPrepareSourceBatch}" Margin="0,0,8,0" />
+                <Button Content="Cancelar búsqueda" Style="{StaticResource SecondaryButton}" Click="CancelSourceBatch_Click"
+                        Visibility="{Binding IsSearching, Converter={StaticResource BooleanToVisibility}}" Margin="0,0,8,0" />
+                <Button Content="Deshacer último lote" Style="{StaticResource SecondaryButton}" Click="UndoSourceBatch_Click"
+                        Visibility="{Binding CanUndoSourceBatch, Converter={StaticResource BooleanToVisibility}}" />
+              </WrapPanel>
+            </StackPanel>
+          </ScrollViewer>
         </TabItem>
       </TabControl>
     </Grid>
@@ -270,15 +337,37 @@
         <StackPanel>
           <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           <TextBlock Text="{Binding PreviewSummary}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
-          <ItemsControl ItemsSource="{Binding PreviewItems}" Margin="0,5,0,0" MaxHeight="72">
-            <ItemsControl.ItemTemplate>
+          <ListBox ItemsSource="{Binding PreviewItems}" Margin="0,5,0,0" MaxHeight="108"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling">
+            <ListBox.ItemTemplate>
               <DataTemplate>
-                <TextBlock TextTrimming="CharacterEllipsis" FontSize="11" Foreground="{DynamicResource MutedBrush}">
-                  <Run Text="{Binding GameTitle}" /><Run Text="{loc:Loc Key=T_588da410532073f8daec}" /><Run Text="{Binding Fields.Count}" /><Run Text="{loc:Loc Key=T_ee1cab32326c338fcc2f}" /><Run Text="{loc:Loc Key=T_588da410532073f8daec}" /><Run Text="{Binding ImageChanges}" /><Run Text="{loc:Loc Key=T_d2aecc0a614d13b49b52}" />
-                </TextBlock>
+                <Expander>
+                  <Expander.Header>
+                    <TextBlock TextTrimming="CharacterEllipsis" FontSize="11" Foreground="{DynamicResource MutedBrush}">
+                      <Run Text="{Binding GameTitle}" /><Run Text="{loc:Loc Key=T_588da410532073f8daec}" /><Run Text="{Binding Fields.Count}" /><Run Text="{loc:Loc Key=T_ee1cab32326c338fcc2f}" /><Run Text="{loc:Loc Key=T_588da410532073f8daec}" /><Run Text="{Binding ImageChanges}" /><Run Text="{loc:Loc Key=T_d2aecc0a614d13b49b52}" />
+                      <Run Text="  " /><Run Text="{Binding ReviewNote, Mode=OneWay}" />
+                    </TextBlock>
+                  </Expander.Header>
+                  <StackPanel>
+                    <ItemsControl ItemsSource="{Binding Fields}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <TextBlock Text="{Binding SummaryText, Mode=OneWay}" TextTrimming="CharacterEllipsis" FontSize="11" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ItemsControl ItemsSource="{Binding Images}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <TextBlock Text="{Binding SummaryText, Mode=OneWay}" TextTrimming="CharacterEllipsis" FontSize="11" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Expander>
               </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+            </ListBox.ItemTemplate>
+          </ListBox>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
           <Button Content="{loc:Loc Key=T_fef8b8f4333f7d55f65c}" Style="{StaticResource SecondaryButton}" Click="CancelApply_Click" Visibility="{Binding IsApplying, Converter={StaticResource BooleanToVisibility}}" Margin="0,0,8,0" />

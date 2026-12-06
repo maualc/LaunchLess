@@ -40,15 +40,24 @@ public enum MetadataFieldSource
     Epic,
     Xbox,
     Itch,
-    Plugin
+    Plugin,
+    ScreenScraper,
+    TheGamesDb
 }
+
+public sealed record MetadataAssociation(string Provider, string ExternalId, DateTimeOffset ApprovedAtUtc, long? GameCopyId);
 
 public sealed record GameMetadataFieldValue(
     string? Value,
     MetadataFieldSource Source,
     string? ProviderId,
     DateTimeOffset? ObservedAtUtc,
-    bool IsManualOverride);
+    bool IsManualOverride)
+{
+    public string? ProviderKey { get; init; }
+    public string? PinnedProvider { get; init; }
+    public string SourceLabel => ProviderKey ?? Source.ToString();
+}
 
 public sealed record GameMetadataMedia(
     MetadataImageRole Role,
@@ -57,7 +66,13 @@ public sealed record GameMetadataMedia(
     string? ProviderUrl,
     bool IsManual,
     DateTimeOffset UpdatedAtUtc,
-    MetadataImagePresentation Presentation);
+    MetadataImagePresentation Presentation)
+{
+    public string? ProviderKey { get; init; }
+    public string? ProviderId { get; init; }
+    public string? PinnedProvider { get; init; }
+    public string SourceLabel => ProviderKey ?? Source.ToString();
+}
 
 public readonly record struct MetadataImagePresentation(double FocusX, double FocusY, double Zoom, double Scrim)
 {
@@ -83,6 +98,9 @@ public sealed record GameMetadataSnapshot(
     string? AssociatedExternalId,
     DateTimeOffset? AssociationApprovedAtUtc)
 {
+    public IReadOnlyDictionary<string, MetadataAssociation> Associations { get; init; } =
+        new Dictionary<string, MetadataAssociation>(StringComparer.OrdinalIgnoreCase);
+
     public static GameMetadataSnapshot Empty(long gameId) => new(
         gameId, 0,
         new Dictionary<GameMetadataField, GameMetadataFieldValue>(),
@@ -132,7 +150,7 @@ public sealed record MetadataCandidate(
     public string PlatformsLabel => Platforms.Count == 0 ? LocalizationService.Translate("Plataforma sin indicar") : string.Join(" · ", Platforms);
     public string ReleaseLabel => ReleaseDate?.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) ?? LocalizationService.Translate("Fecha sin indicar");
     public string RatingLabel => Fields.TryGetValue(GameMetadataField.ProviderRating, out var value) && !string.IsNullOrWhiteSpace(value)
-        ? $"IGDB {value} / 100" : LocalizationService.Translate("Sin valoración");
+        ? $"{Provider} {value} / 100" : LocalizationService.Translate("Sin valoración");
 }
 
 public sealed record MetadataFieldEdit(
@@ -140,7 +158,12 @@ public sealed record MetadataFieldEdit(
     string? Value = null,
     MetadataFieldSource Source = MetadataFieldSource.Manual,
     string? ProviderId = null,
-    bool ResetManualOverride = false);
+    bool ResetManualOverride = false)
+{
+    public string? ProviderKey { get; init; }
+    public bool PinProvider { get; init; }
+    public bool UseAutomaticSource { get; init; }
+}
 
 public sealed record MetadataImageEdit(
     MetadataChangeAction Action,
@@ -148,7 +171,13 @@ public sealed record MetadataImageEdit(
     string? ProviderUrl = null,
     MetadataFieldSource Source = MetadataFieldSource.Manual,
     string? ProviderId = null,
-    MetadataImagePresentation? Presentation = null);
+    MetadataImagePresentation? Presentation = null)
+{
+    public string? ProviderKey { get; init; }
+    public bool ReplaceProtectedImage { get; init; }
+    public bool PinProvider { get; init; }
+    public bool UseAutomaticSource { get; init; }
+}
 
 public sealed record GameMetadataEdit(
     long GameId,
@@ -156,9 +185,59 @@ public sealed record GameMetadataEdit(
     IReadOnlyDictionary<MetadataImageRole, MetadataImageEdit> Images,
     bool ApproveAssociation = false,
     string? AssociatedProvider = null,
-    string? AssociatedExternalId = null);
+    string? AssociatedExternalId = null)
+{
+    public long? AssociatedGameCopyId { get; init; }
+    public long? ExpectedRevision { get; init; }
+}
 
-public sealed record MetadataPreviewField(GameMetadataField Field, string? CurrentValue, string? ProposedValue, MetadataChangeAction Action);
+public sealed record MetadataPreviewField(GameMetadataField Field, string? CurrentValue, string? ProposedValue, MetadataChangeAction Action)
+{
+    public string? CurrentSource { get; init; }
+    public string? ProposedSource { get; init; }
+    public string FieldLabel => LocalizationService.Translate(Field switch
+    {
+        GameMetadataField.Description => "Descripción",
+        GameMetadataField.ReleaseDate => "Fecha de lanzamiento",
+        GameMetadataField.Genres => "Géneros",
+        GameMetadataField.Developers => "Desarrolladoras",
+        GameMetadataField.Publishers => "Editoras",
+        GameMetadataField.UserRating => "Valoración personal",
+        GameMetadataField.ProviderRating => "Valoración externa",
+        _ => Field.ToString()
+    });
+    public string SummaryText =>
+        $"{FieldLabel} · {FormatSide(CurrentSource, CurrentValue)} → {FormatSide(ProposedSource, ProposedValue)}";
+
+    private static string FormatSide(string? source, string? value)
+    {
+        var hasSource = !string.IsNullOrWhiteSpace(source);
+        var hasValue = !string.IsNullOrWhiteSpace(value);
+        return (hasSource, hasValue) switch
+        {
+            (true, true) => $"{LocalizationService.Translate(source!)} ({value})",
+            (true, false) => LocalizationService.Translate(source!),
+            (false, true) => value!,
+            _ => LocalizationService.Translate("Sin valor")
+        };
+    }
+}
+public sealed record MetadataPreviewImage(MetadataImageRole Role, string? CurrentSource, string? ProposedSource, MetadataChangeAction Action)
+{
+    public string RoleLabel => LocalizationService.Translate(Role switch
+    {
+        MetadataImageRole.Cover => "Portada",
+        MetadataImageRole.Background => "Fondo",
+        MetadataImageRole.Icon => "Icono",
+        MetadataImageRole.Logo => "Logo",
+        _ => Role.ToString()
+    });
+    public string SummaryText =>
+        $"{RoleLabel} · {FormatSource(CurrentSource)} → {FormatSource(ProposedSource)}";
+
+    private static string FormatSource(string? source) =>
+        string.IsNullOrWhiteSpace(source) ? LocalizationService.Translate("Sin imagen") : LocalizationService.Translate(source);
+}
 
 public sealed record MetadataPreviewItem(
     long GameId,
@@ -167,12 +246,21 @@ public sealed record MetadataPreviewItem(
     GameMetadataEdit Edit,
     IReadOnlyList<MetadataPreviewField> Fields,
     int ImageChanges,
-    string? ExpectedLegacyCoverPath = null);
+    string? ExpectedLegacyCoverPath = null)
+{
+    public string? ReviewNote { get; init; }
+    public IReadOnlyList<MetadataPreviewImage> Images { get; init; } = [];
+    public MetadataSourcePolicyStamp? SourcePolicy { get; init; }
+    public string? UndoBatchId { get; init; }
+}
+
+public sealed record MetadataSourcePolicyStamp(string ProfileId, string? Rules);
 
 public sealed record MetadataBatchPreview(string LibraryIdentity, DateTimeOffset CreatedAtUtc, IReadOnlyList<MetadataPreviewItem> Items)
 {
     public int TargetCount => Items.Count;
-    public int ChangedGameCount => Items.Count(item => item.Fields.Any(previewField => previewField.Action != MetadataChangeAction.Keep) || item.ImageChanges > 0 || item.Edit.ApproveAssociation);
+    public int ChangedGameCount => Items.Count(item => item.Edit.Fields.Values.Any(edit => edit.Action != MetadataChangeAction.Keep || edit.UseAutomaticSource)
+        || item.ImageChanges > 0 || item.Edit.ApproveAssociation);
 }
 
 public enum MetadataApplyState

@@ -663,12 +663,14 @@ public sealed partial class LibraryStore
         {
             fields.Transaction = transaction;
             fields.CommandText = """
-                INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride)
-                SELECT $keep,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride FROM GameMetadataFields WHERE GameId=$merge
+                INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride,ProviderKey,PinnedProvider)
+                SELECT $keep,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride,ProviderKey,PinnedProvider FROM GameMetadataFields WHERE GameId=$merge
                 ON CONFLICT(GameId,Field) DO UPDATE SET Value=excluded.Value,Source=excluded.Source,ProviderId=excluded.ProviderId,
-                    ObservedAtUtc=excluded.ObservedAtUtc,IsManualOverride=excluded.IsManualOverride
+                    ObservedAtUtc=excluded.ObservedAtUtc,IsManualOverride=excluded.IsManualOverride,ProviderKey=excluded.ProviderKey,
+                    PinnedProvider=excluded.PinnedProvider
                 WHERE GameMetadataFields.IsManualOverride=0
-                    AND (excluded.IsManualOverride=1 OR (GameMetadataFields.Value IS NULL AND excluded.Value IS NOT NULL));
+                    AND (excluded.IsManualOverride=1 OR (GameMetadataFields.PinnedProvider IS NULL
+                        AND (excluded.PinnedProvider IS NOT NULL OR GameMetadataFields.Value IS NULL AND excluded.Value IS NOT NULL)));
                 """;
             fields.Parameters.AddWithValue("$keep", keepGameId); fields.Parameters.AddWithValue("$merge", mergeGameId);
             await fields.ExecuteNonQueryAsync(ct);
@@ -677,12 +679,16 @@ public sealed partial class LibraryStore
         {
             images.Transaction = transaction;
             images.CommandText = """
-                INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim)
-                SELECT $keep,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim FROM GameMetadataMedia WHERE GameId=$merge
+                INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim,ProviderKey,ProviderId,PinnedProvider)
+                SELECT $keep,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim,ProviderKey,ProviderId,PinnedProvider
+                    FROM GameMetadataMedia WHERE GameId=$merge
                 ON CONFLICT(GameId,Role) DO UPDATE SET LocalPath=excluded.LocalPath,Source=excluded.Source,ProviderUrl=excluded.ProviderUrl,
                     IsManual=excluded.IsManual,UpdatedAtUtc=excluded.UpdatedAtUtc,FocusX=excluded.FocusX,FocusY=excluded.FocusY,
-                    Zoom=excluded.Zoom,Scrim=excluded.Scrim
-                WHERE GameMetadataMedia.IsManual=0 AND excluded.IsManual=1;
+                    Zoom=excluded.Zoom,Scrim=excluded.Scrim,ProviderKey=excluded.ProviderKey,ProviderId=excluded.ProviderId,
+                    PinnedProvider=excluded.PinnedProvider
+                WHERE GameMetadataMedia.IsManual=0 AND (excluded.IsManual=1 OR GameMetadataMedia.PinnedProvider IS NULL AND excluded.PinnedProvider IS NOT NULL);
+                INSERT OR IGNORE INTO GameMetadataAssociations(GameId,Provider,ExternalId,ApprovedAtUtc,GameCopyId)
+                    SELECT $keep,Provider,ExternalId,ApprovedAtUtc,GameCopyId FROM GameMetadataAssociations WHERE GameId=$merge;
                 UPDATE GameMetadata SET
                     AssociatedProvider=CASE WHEN AssociatedProvider IS NULL THEN (SELECT AssociatedProvider FROM GameMetadata WHERE GameId=$merge) ELSE AssociatedProvider END,
                     AssociatedExternalId=CASE WHEN AssociatedProvider IS NULL THEN (SELECT AssociatedExternalId FROM GameMetadata WHERE GameId=$merge) ELSE AssociatedExternalId END,
@@ -700,10 +706,15 @@ public sealed partial class LibraryStore
         copy.CommandText = """
             INSERT OR IGNORE INTO GameMetadata(GameId,Revision,AssociatedProvider,AssociatedExternalId,AssociationApprovedAtUtc,UpdatedAtUtc)
                 SELECT $target,Revision,AssociatedProvider,AssociatedExternalId,AssociationApprovedAtUtc,UpdatedAtUtc FROM GameMetadata WHERE GameId=$source;
-            INSERT OR IGNORE INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride)
-                SELECT $target,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride FROM GameMetadataFields WHERE GameId=$source;
-            INSERT OR IGNORE INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim)
-                SELECT $target,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim FROM GameMetadataMedia WHERE GameId=$source;
+            INSERT OR IGNORE INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride,ProviderKey,PinnedProvider)
+                SELECT $target,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride,ProviderKey,PinnedProvider FROM GameMetadataFields WHERE GameId=$source;
+            INSERT OR IGNORE INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim,ProviderKey,ProviderId,PinnedProvider)
+                SELECT $target,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim,ProviderKey,ProviderId,PinnedProvider
+                    FROM GameMetadataMedia WHERE GameId=$source;
+            INSERT OR IGNORE INTO GameMetadataAssociations(GameId,Provider,ExternalId,ApprovedAtUtc,GameCopyId)
+                SELECT $target,Provider,ExternalId,ApprovedAtUtc,GameCopyId FROM GameMetadataAssociations
+                WHERE GameId=$source AND (GameCopyId IS NULL OR GameCopyId IN (SELECT Id FROM GameCopies WHERE GameId=$target));
+            DELETE FROM GameMetadataAssociations WHERE GameId=$source AND GameCopyId IN (SELECT Id FROM GameCopies WHERE GameId=$target);
             """;
         copy.Parameters.AddWithValue("$source", sourceGameId); copy.Parameters.AddWithValue("$target", targetGameId);
         await copy.ExecuteNonQueryAsync(ct);

@@ -4,6 +4,7 @@ using System.Net.Http;
 using LaunchLess.Desktop;
 using LaunchLess.Desktop.ViewModels;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Models;
 using Microsoft.Data.Sqlite;
 using System.Windows;
 using System.Windows.Controls;
@@ -55,6 +56,18 @@ internal static partial class Program
         var backupService = new LibraryBackupService(library.Store);
         var backupPath = Path.Combine(library.Root, "synthetic.llbackup");
         await Measure("Backup export via background boundary", () => Task.Run(() => backupService.ExportAsync(backupPath)));
+        await library.SqlAsync("""
+            WITH RECURSIVE n(x) AS (SELECT 1001 UNION ALL SELECT x+1 FROM n WHERE x<5000)
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) SELECT x,'Game '||x,'Windows','','2026-01-01' FROM n;
+            """);
+        var metadataEdits = Enumerable.Range(1, 100).Select(id => new GameMetadataEdit(id,
+            new Dictionary<GameMetadataField, MetadataFieldEdit> { [GameMetadataField.Description] = new(MetadataChangeAction.Set, "Fixture metadata") },
+            new Dictionary<MetadataImageRole, MetadataImageEdit>())).ToArray();
+        await Measure("Metadata preview (100 selected / 5000 games)", () => Task.Run(async () =>
+        {
+            var preview = await library.Store.CreateMetadataPreviewAsync(metadataEdits);
+            Check(preview.TargetCount == 100 && preview.ChangedGameCount == 100, "Metadata preview limits work to the selected games.");
+        }));
     }
 
     private static int RunLibraryScaleChecks(int gameCount)

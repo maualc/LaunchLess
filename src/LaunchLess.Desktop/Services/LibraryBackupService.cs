@@ -256,7 +256,8 @@ public sealed class LibraryBackupService(LibraryStore store)
                 DELETE FROM GameLaunchOverrides;
                 DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language');
                 UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END;
-                DELETE FROM GameMetadataMedia WHERE IsManual=0;
+                DELETE FROM GameMetadataBatchUndo;
+                DELETE FROM GameMetadataMedia WHERE IsManual=0 AND PinnedProvider IS NULL AND Source<>'Manual';
                 UPDATE MediaAssets SET LocalPath=NULL,SourceUri=NULL,Availability=CASE
                     WHEN EXISTS(SELECT 1 FROM GameMediaLinks l WHERE l.AssetId=MediaAssets.Id AND l.ProviderMediaId IS NOT NULL)
                     THEN 'RemoteOnly' ELSE 'Unavailable' END WHERE StorageKind='Managed';
@@ -295,7 +296,7 @@ public sealed class LibraryBackupService(LibraryStore store)
         var rows = new List<(long GameId, string? LocalPath)>();
         await using (var query = connection.CreateCommand())
         {
-            query.CommandText = "SELECT GameId,LocalPath FROM GameMetadataMedia WHERE IsManual=1;";
+            query.CommandText = "SELECT GameId,LocalPath FROM GameMetadataMedia;";
             await using var reader = await query.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct)) rows.Add((reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetString(1)));
         }
@@ -1048,11 +1049,14 @@ public sealed class LibraryBackupService(LibraryStore store)
             {
                 fields.Transaction = tx;
                 fields.CommandText = """
-                    INSERT INTO main.GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride)
-                    SELECT $local,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride FROM incoming.GameMetadataFields WHERE GameId=$incoming
+                    INSERT INTO main.GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride,ProviderKey,PinnedProvider)
+                    SELECT $local,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride,ProviderKey,PinnedProvider
+                    FROM incoming.GameMetadataFields WHERE GameId=$incoming
                     ON CONFLICT(GameId,Field) DO UPDATE SET Value=excluded.Value,Source=excluded.Source,ProviderId=excluded.ProviderId,
-                        ObservedAtUtc=excluded.ObservedAtUtc,IsManualOverride=excluded.IsManualOverride
-                    WHERE GameMetadataFields.IsManualOverride=0 AND (excluded.IsManualOverride=1 OR (GameMetadataFields.Value IS NULL AND excluded.Value IS NOT NULL));
+                        ObservedAtUtc=excluded.ObservedAtUtc,IsManualOverride=excluded.IsManualOverride,ProviderKey=excluded.ProviderKey,
+                        PinnedProvider=excluded.PinnedProvider
+                    WHERE GameMetadataFields.IsManualOverride=0 AND (excluded.IsManualOverride=1 OR (GameMetadataFields.PinnedProvider IS NULL
+                        AND (excluded.PinnedProvider IS NOT NULL OR GameMetadataFields.Value IS NULL AND excluded.Value IS NOT NULL)));
                     """;
                 fields.Parameters.AddWithValue("$local", row.LocalGameId); fields.Parameters.AddWithValue("$incoming", row.IncomingGameId);
                 changes += await fields.ExecuteNonQueryAsync(ct);
@@ -1061,12 +1065,15 @@ public sealed class LibraryBackupService(LibraryStore store)
             {
                 media.Transaction = tx;
                 media.CommandText = """
-                    INSERT INTO main.GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim)
-                    SELECT $local,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim FROM incoming.GameMetadataMedia WHERE GameId=$incoming
+                    INSERT INTO main.GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim,
+                        ProviderKey,ProviderId,PinnedProvider)
+                    SELECT $local,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim,ProviderKey,ProviderId,PinnedProvider
+                    FROM incoming.GameMetadataMedia WHERE GameId=$incoming
                     ON CONFLICT(GameId,Role) DO UPDATE SET LocalPath=excluded.LocalPath,Source=excluded.Source,ProviderUrl=excluded.ProviderUrl,
                         IsManual=excluded.IsManual,UpdatedAtUtc=excluded.UpdatedAtUtc,FocusX=excluded.FocusX,FocusY=excluded.FocusY,
-                        Zoom=excluded.Zoom,Scrim=excluded.Scrim
-                    WHERE GameMetadataMedia.IsManual=0 AND excluded.IsManual=1;
+                        Zoom=excluded.Zoom,Scrim=excluded.Scrim,ProviderKey=excluded.ProviderKey,ProviderId=excluded.ProviderId,
+                        PinnedProvider=excluded.PinnedProvider
+                    WHERE GameMetadataMedia.IsManual=0 AND (excluded.IsManual=1 OR GameMetadataMedia.PinnedProvider IS NULL AND excluded.PinnedProvider IS NOT NULL);
                     """;
                 media.Parameters.AddWithValue("$local", row.LocalGameId); media.Parameters.AddWithValue("$incoming", row.IncomingGameId);
                 changes += await media.ExecuteNonQueryAsync(ct);
@@ -1075,6 +1082,12 @@ public sealed class LibraryBackupService(LibraryStore store)
             {
                 association.Transaction = tx;
                 association.CommandText = """
+                    INSERT OR IGNORE INTO main.GameMetadataAssociations(GameId,Provider,ExternalId,ApprovedAtUtc,GameCopyId)
+                    SELECT $local,a.Provider,a.ExternalId,a.ApprovedAtUtc,
+                        (SELECT lc.Id FROM incoming.GameCopies ic JOIN main.GameCopies lc ON lc.GameId=$local
+                            AND lc.Store=ic.Store AND lc.ExternalId=ic.ExternalId AND lc.ProviderNamespace IS ic.ProviderNamespace
+                            AND lc.CatalogItemId IS ic.CatalogItemId WHERE ic.Id=a.GameCopyId LIMIT 1)
+                    FROM incoming.GameMetadataAssociations a WHERE a.GameId=$incoming;
                     UPDATE main.GameMetadata SET AssociatedProvider=$provider,AssociatedExternalId=$external,AssociationApprovedAtUtc=$approved
                     WHERE GameId=$local AND AssociatedProvider IS NULL AND $provider IS NOT NULL;
                     """;
@@ -1082,6 +1095,7 @@ public sealed class LibraryBackupService(LibraryStore store)
                 association.Parameters.AddWithValue("$external", (object?)row.ExternalId ?? DBNull.Value);
                 association.Parameters.AddWithValue("$approved", (object?)row.Approved ?? DBNull.Value);
                 association.Parameters.AddWithValue("$local", row.LocalGameId);
+                association.Parameters.AddWithValue("$incoming", row.IncomingGameId);
                 changes += await association.ExecuteNonQueryAsync(ct);
             }
             if (changes > 0)

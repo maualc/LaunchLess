@@ -2,11 +2,12 @@ using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Windows.Media.Imaging;
 
 namespace LaunchLess.Desktop.Services.Metadata;
 
-public sealed class GameMetadataService(
+public sealed partial class GameMetadataService(
     LibraryStore store,
     IGameMetadataProvider provider,
     MetadataImageStore imageStore,
@@ -18,6 +19,7 @@ public sealed class GameMetadataService(
     private volatile IReadOnlyList<IGameMetadataProvider> _pluginProviders = [];
     private volatile IReadOnlyList<IGameMetadataProvider> _extraBuiltInProviders = [];
     public string ProviderName => provider.Name;
+    public string ProviderId => provider.Id;
     public IReadOnlyList<IGameMetadataProvider> AvailableProviders =>
         [provider, .. _extraBuiltInProviders, .. _pluginProviders];
 
@@ -40,6 +42,22 @@ public sealed class GameMetadataService(
         return await target.SearchAsync(query, linked.Token);
     }
 
+    public async Task<MetadataCandidate?> FindRetroMetadataByRomAsync(GameCopy copy, CancellationToken cancellationToken)
+    {
+        if (copy.Store != "Emulador" || copy.IsRetired || !File.Exists(copy.ExternalId))
+            throw new InvalidOperationException("Selecciona una copia emulada disponible.");
+        var metadata = await store.GetRomCopyMetadataAsync(copy.Id, cancellationToken);
+        var target = ResolveProvider("ScreenScraper") as ScreenScraperMetadataProvider
+            ?? throw new InvalidOperationException("ScreenScraper no está disponible.");
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdownToken);
+        await using var rom = new FileStream(copy.ExternalId, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 64 * 1024, useAsync: true);
+        // ScreenScraper hashes the supplied file. The RetroAchievements hash may describe different bytes.
+        var hash = Convert.ToHexString(await MD5.HashDataAsync(rom, linked.Token));
+        return await target.LookupByRomHashAsync(metadata?.SystemKey, Path.GetFileName(copy.ExternalId), md5: hash,
+            fileSizeBytes: rom.Length, cancellationToken: linked.Token);
+    }
+
     public async Task<MetadataCandidate> GetDetailsAsync(string externalId, CancellationToken cancellationToken = default)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdownToken);
@@ -53,12 +71,10 @@ public sealed class GameMetadataService(
         return await target.GetDetailsAsync(externalId, linked.Token);
     }
 
-    private IGameMetadataProvider ResolveProvider(string providerName) =>
-        AvailableProviders.FirstOrDefault(p =>
-            string.Equals(p.Name, providerName, StringComparison.OrdinalIgnoreCase)
-            || (p is Services.Plugins.Adapters.PluginMetadataProviderAdapter adapter
-                && string.Equals($"plugin:{adapter.PluginId}", providerName, StringComparison.OrdinalIgnoreCase)))
-        ?? provider;
+    private IGameMetadataProvider ResolveProvider(string providerId) =>
+        AvailableProviders.FirstOrDefault(p => string.Equals(p.Id, providerId, StringComparison.OrdinalIgnoreCase))
+        ?? throw new MetadataProviderException(MetadataProviderFailure.ServiceUnavailable,
+            LocalizationService.Format("La fuente {0} no está disponible.", providerId));
 
     public Task<GameMetadataSnapshot> GetSnapshotAsync(long gameId, CancellationToken cancellationToken = default) =>
         store.GetMetadataSnapshotAsync(gameId, cancellationToken);
@@ -111,18 +127,20 @@ public sealed class GameMetadataService(
         IEnumerable<GameMetadataField> selectedFields,
         IEnumerable<MetadataImageRole> selectedImages,
         IReadOnlyDictionary<MetadataImageRole, MetadataImagePresentation>? imagePresentations = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        long? gameCopyId = null,
+        IReadOnlySet<GameMetadataField>? pinnedFields = null,
+        IReadOnlySet<MetadataImageRole>? pinnedImages = null,
+        long? expectedRevision = null)
     {
-        var isPlugin = candidate.Provider.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase);
-        var isRegisteredBuiltIn = AvailableProviders.Any(p => string.Equals(p.Name, candidate.Provider, StringComparison.OrdinalIgnoreCase));
-        var fieldSource = isPlugin ? MetadataFieldSource.Plugin : MetadataFieldSource.Igdb;
-        if (!isPlugin && !isRegisteredBuiltIn)
-            throw new InvalidOperationException("La coincidencia procede de un proveedor no seleccionado.");
+        var source = ResolveProvider(candidate.Provider);
+        var fieldSource = GetSource(source.Id);
         var fields = new Dictionary<GameMetadataField, MetadataFieldEdit>();
         foreach (var field in selectedFields.Distinct())
         {
-            if (!candidate.Fields.TryGetValue(field, out var value) || string.IsNullOrWhiteSpace(value)) continue;
-            fields[field] = new MetadataFieldEdit(MetadataChangeAction.Set, value, fieldSource, candidate.ExternalId, ResetManualOverride: true);
+            if (field == GameMetadataField.UserRating || !candidate.Fields.TryGetValue(field, out var value) || string.IsNullOrWhiteSpace(value)) continue;
+            fields[field] = new MetadataFieldEdit(MetadataChangeAction.Set, value, fieldSource, candidate.ExternalId, ResetManualOverride: true)
+                { ProviderKey = source.Id, PinProvider = pinnedFields?.Contains(field) == true };
         }
         var images = selectedImages.Distinct().ToDictionary(role => role, role =>
         {
@@ -132,13 +150,19 @@ public sealed class GameMetadataService(
             if (imagePresentations is not null && imagePresentations.TryGetValue(role, out var selectedPresentation))
                 presentation = selectedPresentation.Validate();
             return new MetadataImageEdit(MetadataChangeAction.Set, ProviderUrl: url, Source: fieldSource,
-                ProviderId: candidate.ExternalId, Presentation: presentation);
+                ProviderId: candidate.ExternalId, Presentation: presentation)
+                { ProviderKey = source.Id, ReplaceProtectedImage = true, PinProvider = pinnedImages?.Contains(role) == true };
         });
         return store.CreateMetadataPreviewAsync([
             new GameMetadataEdit(gameId, fields, images, ApproveAssociation: true,
-                AssociatedProvider: candidate.Provider, AssociatedExternalId: candidate.ExternalId)
+                AssociatedProvider: source.Id, AssociatedExternalId: candidate.ExternalId)
+                { AssociatedGameCopyId = gameCopyId, ExpectedRevision = expectedRevision }
         ], cancellationToken);
     }
+
+    private static MetadataFieldSource GetSource(string id) =>
+        Enum.TryParse<MetadataFieldSource>(id, ignoreCase: true, out var source) && source != MetadataFieldSource.Manual
+            ? source : MetadataFieldSource.Plugin;
 
     public async Task<MetadataApplyReport> ApplyPreviewAsync(MetadataBatchPreview preview, CancellationToken cancellationToken = default)
     {
@@ -198,7 +222,7 @@ public sealed class GameMetadataService(
         return new MetadataApplyReport(results);
     }
 
-    private static string SafeError(Exception exception) => exception switch
+    internal static string SafeError(Exception exception) => exception switch
     {
         MetadataProviderException providerException => providerException.Message,
         InvalidDataException or IOException or ArgumentException or InvalidOperationException => exception.Message,
