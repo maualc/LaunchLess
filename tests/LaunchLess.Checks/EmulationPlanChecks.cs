@@ -7,6 +7,8 @@ using LaunchLess.Desktop.Services.Plugins;
 using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -258,6 +260,16 @@ internal static partial class Program
             var udp = new RetroArchUdpClient(55359);
             var blocked = await udp.SendCommandAsync(RetroArchUdpCommand.SaveState, isHardcoreMode: true);
             Check(!blocked.Sent && blocked.BlockedByHardcore, "RetroArch SaveState automatically blocked in RA Hardcore mode");
+            Check(RetroArchUdpClient.ParseSessionStatus("GET_STATUS PLAYING snes,Chrono, Cross,crc32=15abc233") is
+                { IsPaused: false, ContentName: "Chrono, Cross", ContentFingerprint: "15abc233" }
+                && RetroArchUdpClient.ParseSessionStatus("GET_STATUS PAUSED snes,Chrono Cross\n") is { IsPaused: true }
+                && RetroArchUdpClient.ParseSessionStatus("GET_STATUS CONTENTLESS") is null,
+                "RetroArch status supports both legacy CRC and newer replies while rejecting contentless sessions");
+            var unrelated = await udp.SendSessionCommandAsync(RetroArchUdpCommand.PauseToggle, "sample.sfc", () => false);
+            Check(!unrelated.Sent, "RetroArch actions require an endpoint owned by the active session");
+            Check(LaunchLess.Desktop.Services.LaunchArguments.ForRom("-L \"C:\\Retro cores\\snes.dll\" \"{rom}\"", "C:\\My ROMs\\smw.sfc")
+                    .SequenceEqual(["-L", "C:\\Retro cores\\snes.dll", "C:\\My ROMs\\smw.sfc"]),
+                "The usual quoted emulator template passes paths with spaces as separate arguments");
             var shaderDir = Path.Combine(raDir, "shaders", "shaders_slang", "crt");
             Directory.CreateDirectory(shaderDir);
             var crtShader = Path.Combine(shaderDir, "crt-lottes.slangp");
@@ -266,6 +278,10 @@ internal static partial class Program
             Check(shaders.Count == 1 && shaders[0].DisplayName == "crt-lottes", "Installed RetroArch CRT shader discovered");
             var overrideCfg = await RetroArchShaderCatalogService.WriteGameOverrideAsync(Path.Combine(raDir, "retroarch.exe"), "snes", "smw", crtShader);
             Check(File.Exists(overrideCfg) && (await File.ReadAllTextAsync(overrideCfg)).Contains("crt-lottes.slangp"), "Per-game shader override written");
+            await File.AppendAllTextAsync(overrideCfg, "input_player1_joypad_index = \"3\"\n");
+            await RetroArchShaderCatalogService.WriteGameOverrideAsync(Path.Combine(raDir, "retroarch.exe"), "snes", "smw", crtShader);
+            Check((await File.ReadAllTextAsync(overrideCfg)).Contains("input_player1_joypad_index = \"3\"", StringComparison.Ordinal)
+                && File.Exists(overrideCfg + ".launchless.bak"), "Writing a shader preserves unrelated override keys and creates a backup");
             var snesMap = ConsoleControllerMapCatalog.GetForSystem("snes");
             Check(snesMap.Bindings.Count >= 4 && snesMap.SystemDisplayName == "Super Nintendo", "Classic controller map resolved");
 
@@ -278,6 +294,8 @@ internal static partial class Program
             var stateThumb = stateFile + ".png";
             await File.WriteAllBytesAsync(stateFile, new byte[256]);
             await File.WriteAllBytesAsync(stateThumb, [0x89, 0x50, 0x4E, 0x47]);
+            await File.WriteAllBytesAsync(Path.Combine(statesDir, "Chrono Cross Bonus.state1"), new byte[256]);
+            await File.WriteAllBytesAsync(Path.Combine(statesDir, "Chrono Cross.sav"), new byte[256]);
             var scannedStates = EmulatorSaveManagerService.ScanSaveStates([raProfile], "Chrono Cross.cue");
             Check(scannedStates.Count == 1 && scannedStates[0].SlotNumber == 2 && scannedStates[0].ThumbnailPath == stateThumb,
                 "Save state with slot #2 and PNG thumbnail indexed");
@@ -290,6 +308,130 @@ internal static partial class Program
             Check(portable.StartsWith("{portable}/", StringComparison.Ordinal)
                   && string.Equals(EmulatorSaveManagerService.ResolvePortablePath(portable, tempRoot), d1, StringComparison.OrdinalIgnoreCase),
                 "Portable relative path conversion round-trips cleanly");
+
+            // R1: Loopback RetroArch UDP session confirmation, Quick Menu guard, disc-playlist guard and SET_SHADER
+            using (var fakeRetroArch = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
+            {
+                var port = ((IPEndPoint)fakeRetroArch.Client.LocalEndPoint!).Port;
+                var sessionClient = new RetroArchUdpClient(port);
+                var pauseCount = 0;
+                var flipOnPause = true;
+                var isPaused = false;
+                var discNextTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var shaderTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var serverCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var serverTask = Task.Run(async () =>
+                {
+                    while (!serverCts.IsCancellationRequested)
+                    {
+                        UdpReceiveResult pkt;
+                        try { pkt = await fakeRetroArch.ReceiveAsync(serverCts.Token); }
+                        catch (OperationCanceledException) { break; }
+                        catch (ObjectDisposedException) { break; }
+                        var text = Encoding.UTF8.GetString(pkt.Buffer).Trim();
+                        if (text == "GET_STATUS")
+                        {
+                            var state = isPaused ? "PAUSED" : "PLAYING";
+                            var reply = Encoding.UTF8.GetBytes($"GET_STATUS {state} snes,Chrono Cross,crc32=deadbeef\n");
+                            await fakeRetroArch.SendAsync(reply, pkt.RemoteEndPoint, serverCts.Token);
+                        }
+                        else if (text == "PAUSE_TOGGLE")
+                        {
+                            pauseCount++;
+                            if (flipOnPause) isPaused = !isPaused;
+                        }
+                        else if (text == "DISK_NEXT")
+                        {
+                            discNextTcs.TrySetResult(true);
+                        }
+                        else if (text.StartsWith("SET_SHADER ", StringComparison.Ordinal))
+                        {
+                            shaderTcs.TrySetResult(text);
+                        }
+                    }
+                });
+
+                var confirmedPause = await sessionClient.SendSessionCommandAsync(RetroArchUdpCommand.PauseToggle, "Chrono Cross.m3u", () => true);
+                Check(confirmedPause.Sent && confirmedPause.Confirmed && pauseCount == 1,
+                    "RetroArch PauseToggle confirms state change via GET_STATUS without repeating the toggle");
+
+                flipOnPause = false;
+                var unconfirmedPause = await sessionClient.SendSessionCommandAsync(RetroArchUdpCommand.PauseToggle, "Chrono Cross.m3u", () => true);
+                Check(unconfirmedPause.Sent && !unconfirmedPause.Confirmed && pauseCount == 2,
+                    "RetroArch PauseToggle reports sent-without-confirmation when GET_STATUS does not change");
+
+                var uncertainState = await sessionClient.SendSessionCommandAsync(RetroArchUdpCommand.SaveState, "Chrono Cross.m3u", () => true);
+                Check(!uncertainState.Sent, "Direct SaveState is deferred to RetroArch Quick Menu when Hardcore status is not observable");
+
+                var nonPlaylistDisc = await sessionClient.SendSessionCommandAsync(RetroArchUdpCommand.DiskNext, "Chrono Cross.cue", () => true);
+                var playlistDisc = await sessionClient.SendSessionCommandAsync(RetroArchUdpCommand.DiskNext, "Chrono Cross.m3u", () => true);
+                var discNextReceived = await discNextTcs.Task.WaitAsync(TimeSpan.FromSeconds(2));
+                Check(!nonPlaylistDisc.Sent && playlistDisc.Sent && discNextReceived,
+                    "Disc swap commands require an .m3u playlist and send DISK_NEXT for multi-disc playlists");
+
+                var shaderSent = await sessionClient.ApplySessionShaderAsync(crtShader, "Chrono Cross.m3u", () => true);
+                var lastShaderCommand = await shaderTcs.Task.WaitAsync(TimeSpan.FromSeconds(2));
+                var missingShader = await sessionClient.ApplySessionShaderAsync(Path.Combine(shaderDir, "missing.slangp"), "Chrono Cross.m3u", () => true);
+                Check(shaderSent.Sent && lastShaderCommand.Contains("crt-lottes.slangp", StringComparison.Ordinal) && !missingShader.Sent,
+                    "SET_SHADER validates the local preset and sends it only for the verified active session");
+
+                serverCts.Cancel();
+                fakeRetroArch.Close();
+                try { await serverTask; } catch { }
+            }
+
+            // R2: Concurrent config modification detection + per-copy profile & disc override resolution
+            var staleDiff = EmulatorConfigSyncService.BuildPreview(raProfile, new EmulatorConfigSyncOptions(
+                RetroAchievementsUsername: null, EnableFullscreen: true, AspectRatioMode: "4:3", EnableRetroArchLocalhostUdp: true));
+            await File.AppendAllTextAsync(raCfgPath, "\n# external edit\n");
+            var rejectedStaleConfig = false;
+            try { await EmulatorConfigSyncService.ApplyPreviewAsync(staleDiff!); }
+            catch (InvalidOperationException) { rejectedStaleConfig = true; }
+            Check(rejectedStaleConfig, "EmulatorConfigSyncService rejects applying a stale preview when the config file changed externally");
+
+            var altDuckPath = Path.Combine(tempRoot, "duckstation", "duckstation-qt.exe");
+            Directory.CreateDirectory(Path.GetDirectoryName(altDuckPath)!);
+            await File.WriteAllBytesAsync(altDuckPath, [0x4D, 0x5A]);
+            var altDuckProfile = await store.SaveEmulatorProfileAsync(new EmulatorProfile(
+                0, "DuckStation Override", "duckstation", altDuckPath, "-fullscreen \"{rom}\"",
+                Path.GetDirectoryName(altDuckPath)!, "ps1", "", false, true, DateTimeOffset.UtcNow));
+            await store.SaveRomGameExtrasAsync(new RomGameExtras(
+                chronoCopy.Id, altDuckProfile.Id, "-batch \"{rom}\"", "", "", "", "", PreferredDiscNumber: 2, DateTimeOffset.UtcNow));
+            var (resolvedCopy, resolvedProfile, resolvedSystem) = await store.ResolveEmulatedCopyAsync(chronoCopy);
+            Check(resolvedProfile?.Id == altDuckProfile.Id
+                  && string.Equals(resolvedCopy.LaunchTarget, altDuckPath, StringComparison.OrdinalIgnoreCase)
+                  && resolvedCopy.Arguments == "-batch \"{rom}\""
+                  && string.Equals(resolvedCopy.ExternalId, d2, StringComparison.OrdinalIgnoreCase)
+                  && resolvedSystem == "ps1",
+                "ResolveEmulatedCopyAsync applies per-copy emulator profile, custom arguments and preferred disc overrides");
+
+            // R3: Ambiguous DAT collision returns null instead of picking an arbitrary row
+            var collidingDat = Path.Combine(tempRoot, "colliding.xml");
+            await File.WriteAllTextAsync(collidingDat, """
+                <datafile>
+                  <game name="collision_a"><description>Edition A</description><rom name="dup.rom" crc="aaaa1111" md5="0123456789abcdef0123456789abcdef" /></game>
+                  <game name="collision_b"><description>Edition B</description><rom name="dup.rom" crc="aaaa1111" md5="0123456789abcdef0123456789abcdef" /></game>
+                </datafile>
+                """);
+            await datService.ImportDatFileAsync("psx", collidingDat);
+            Check(await store.FindUserDatMatchAsync("psx", "dup.rom", md5: "0123456789abcdef0123456789abcdef") is null,
+                "Ambiguous DAT hash/name collision stays unconfirmed instead of choosing arbitrarily");
+
+            // R4: DuckStation DUCC save-state magic check + slot 0 .state parsing
+            var duckStatesDir = Path.Combine(Path.GetDirectoryName(altDuckPath)!, "savestates");
+            Directory.CreateDirectory(duckStatesDir);
+            var validDuckState = Path.Combine(duckStatesDir, "Chrono Cross.sav");
+            var fakeBatterySav = Path.Combine(duckStatesDir, "Chrono Cross.state");
+            await File.WriteAllBytesAsync(validDuckState, "DUCC\0\0\0\0"u8.ToArray());
+            await File.WriteAllBytesAsync(fakeBatterySav, new byte[64]);
+            var duckScanned = EmulatorSaveManagerService.ScanSaveStates([altDuckProfile], "Chrono Cross.cue");
+            Check(duckScanned.Count == 2 && duckScanned.Any(s => s.FileName == "Chrono Cross.sav")
+                  && duckScanned.Any(s => s.FileName == "Chrono Cross.state" && s.SlotNumber == 0),
+                "DuckStation DUCC save states and slot-0 .state files are indexed accurately");
+            await File.WriteAllBytesAsync(validDuckState, "BATT\0\0\0\0"u8.ToArray());
+            var nonDuccScanned = EmulatorSaveManagerService.ScanSaveStates([altDuckProfile], "Chrono Cross.cue");
+            Check(nonDuccScanned.All(s => s.FileName != "Chrono Cross.sav"),
+                "Ordinary non-DUCC .sav battery files are excluded from DuckStation save states");
         }
         finally
         {

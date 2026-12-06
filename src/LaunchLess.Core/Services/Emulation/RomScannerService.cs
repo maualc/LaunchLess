@@ -157,7 +157,9 @@ public sealed partial class RomScannerService(
             }
 
             // Offline DAT / MAME -listxml title enrichment when user imported a local DAT
-            var datMatch = await store.FindUserDatMatchAsync(folder.SystemKey, Path.GetFileName(romPath), md5: hashResult.Hash, ct: ct);
+            var rawDatHash = hashResult.Algorithm.StartsWith("rcheevos-raw-", StringComparison.Ordinal)
+                && string.IsNullOrEmpty(hashResult.ArchiveEntryName) ? hashResult.Hash : null;
+            var datMatch = await store.FindUserDatMatchAsync(folder.SystemKey, Path.GetFileName(romPath), md5: rawDatHash, ct: ct);
             if (datMatch is not null)
             {
                 if (datMatch.IsBios)

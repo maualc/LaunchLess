@@ -23,6 +23,9 @@ public sealed record GameProcessEvidence(
     nint WindowHandle,
     bool IsElevated);
 
+public sealed record EmulatedLaunchEvidence(string ContentPath, string ExecutablePath, string WorkingDirectory,
+    IReadOnlyList<string> Arguments, long? EmulatorProfileId, int ProcessId);
+
 public sealed record GameLaunchSnapshot(
     string LaunchId,
     long GameId,
@@ -36,6 +39,7 @@ public sealed record GameLaunchSnapshot(
 {
     internal DateTimeOffset? ObservedAtUtc { get; init; }
     internal string? Store { get; init; }
+    public EmulatedLaunchEvidence? Emulation { get; init; }
 
     public bool IsTerminal => State is GameLaunchState.Ended or GameLaunchState.Failed
         or GameLaunchState.TimedOut or GameLaunchState.Interrupted;

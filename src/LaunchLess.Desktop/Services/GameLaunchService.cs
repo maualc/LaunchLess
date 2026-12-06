@@ -173,7 +173,8 @@ public sealed partial class GameLaunchService(LibraryStore store)
             reservation.ProfileId, reservation.GameTitle, state, now, detail, process)
         {
             ObservedAtUtc = previous?.ObservedAtUtc ?? (process is null ? null : now),
-            Store = reservation.Store
+            Store = reservation.Store,
+            Emulation = reservation.Emulation
         };
         _launches[reservation.Id] = snapshot;
         if (snapshot.IsTerminal || previous?.Process is { } oldProcess && process is { } newProcess
@@ -209,6 +210,11 @@ public sealed partial class GameLaunchService(LibraryStore store)
             return false;
         }
     }
+
+    internal bool IsActiveLaunchProcess(string launchId, GameProcessEvidence evidence) =>
+        _launches.TryGetValue(launchId, out var current) && !current.IsTerminal
+        && current.Process is { } process && process.ProcessId == evidence.ProcessId
+        && process.CreationTimeUtcTicks == evidence.CreationTimeUtcTicks && IsSameProcess(evidence);
 
     private static bool IsWindowOwnedBy(GameProcessEvidence evidence)
     {
@@ -623,41 +629,25 @@ public sealed partial class GameLaunchService(LibraryStore store)
         var effectiveArgumentsTemplate = copy.Arguments;
         var effectiveWorkingDir = copy.WorkingDirectory;
         var effectiveRomPath = copy.ExternalId;
+        long? effectiveEmulatorProfileId = null;
 
         if (copy.Store == "Emulador")
         {
-            var extras = await store.GetRomGameExtrasAsync(copy.Id, cancellationToken);
-            var discs = await store.GetRomDiscEntriesAsync(copy.Id, cancellationToken);
-            if (discs.Count > 0)
-                effectiveRomPath = Services.Emulation.RomMultiDiscService.ResolveDiscLaunchPath(effectiveRomPath, discs, extras?.PreferredDiscNumber);
-
-            string? activePresetKey = null;
-            string? activeSystemKey = null;
-            if (extras?.OverrideEmulatorProfileId is { } overrideProfileId)
-            {
-                var profiles = await store.GetEmulatorProfilesAsync(cancellationToken);
-                var overrideProfile = profiles.FirstOrDefault(p => p.Id == overrideProfileId);
-                if (overrideProfile is not null)
-                {
-                    effectiveLaunchTarget = overrideProfile.ExecutablePath;
-                    effectiveArgumentsTemplate = overrideProfile.ArgumentsTemplate;
-                    effectiveWorkingDir = overrideProfile.WorkingDirectory;
-                    activePresetKey = overrideProfile.PresetKey;
-                    activeSystemKey = overrideProfile.SystemKey;
-                }
-            }
-            if (!string.IsNullOrWhiteSpace(extras?.OverrideArguments))
-                effectiveArgumentsTemplate = extras.OverrideArguments;
+            var (emulated, profile, system) = await store.ResolveEmulatedCopyAsync(copy, cancellationToken);
+            effectiveRomPath = emulated.ExternalId;
+            effectiveLaunchTarget = emulated.LaunchTarget;
+            effectiveArgumentsTemplate = emulated.Arguments;
+            effectiveWorkingDir = emulated.WorkingDirectory;
+            effectiveEmulatorProfileId = profile?.Id;
 
             if (!File.Exists(effectiveRomPath))
                 throw new FileNotFoundException("No encuentro la ROM. Edita el juego para seleccionar su ubicación actual.", effectiveRomPath);
 
-            activePresetKey ??= Services.Emulation.EmulatorPresetCatalog.MatchPresetByExecutable(effectiveLaunchTarget)?.PresetKey;
+            var activePresetKey = Services.Emulation.EmulatorPresetCatalog.MatchPresetByExecutable(effectiveLaunchTarget)?.PresetKey ?? profile?.PresetKey;
             if (Services.Emulation.RomArchiveExtractorService.ShouldExtractBeforeLaunch(effectiveRomPath, activePresetKey))
             {
-                var romMeta = await store.GetRomCopyMetadataAsync(copy.Id, cancellationToken);
                 var extractor = new Services.Emulation.RomArchiveExtractorService();
-                var extracted = await extractor.ExtractPrimaryRomAsync(effectiveRomPath, activeSystemKey ?? romMeta?.SystemKey, cancellationToken);
+                var extracted = await extractor.ExtractPrimaryRomAsync(effectiveRomPath, system, cancellationToken);
                 effectiveRomPath = extracted.ExtractedFilePath;
             }
         }
@@ -667,9 +657,6 @@ public sealed partial class GameLaunchService(LibraryStore store)
             throw new FileNotFoundException("No encuentro el ejecutable o emulador. Edita el juego para actualizar su ruta.", effectiveLaunchTarget);
         }
 
-        var arguments = copy.Store == "Emulador"
-            ? ApplyRomArgument(effectiveArgumentsTemplate, effectiveRomPath)
-            : effectiveArgumentsTemplate;
         if (!_launcherSessions.TryAdd(copy.Id, reservation.Id)) throw new InvalidOperationException("Ya se está registrando una sesión de este juego.");
         Process? process = null;
         long sessionId = 0;
@@ -680,7 +667,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             var startInfo = new ProcessStartInfo
             {
                 FileName = effectiveLaunchTarget,
-                Arguments = arguments,
+                Arguments = copy.Store == "Emulador" ? "" : effectiveArgumentsTemplate,
                 WorkingDirectory = Directory.Exists(effectiveWorkingDir)
                     ? effectiveWorkingDir
                     : Path.GetDirectoryName(effectiveLaunchTarget) ?? Environment.CurrentDirectory,
@@ -688,6 +675,13 @@ public sealed partial class GameLaunchService(LibraryStore store)
                 CreateNoWindow = false
             };
             GameLaunchToolRunner.ApplyOverridesToStartInfo(startInfo, overrides);
+            if (copy.Store == "Emulador")
+            {
+                var extra = LaunchArguments.Tokenize(startInfo.Arguments);
+                startInfo.Arguments = "";
+                foreach (var argument in LaunchArguments.ForRom(effectiveArgumentsTemplate, effectiveRomPath).Concat(extra))
+                    startInfo.ArgumentList.Add(argument);
+            }
             process = Process.Start(startInfo);
 
             if (process is null)
@@ -695,8 +689,12 @@ public sealed partial class GameLaunchService(LibraryStore store)
                 throw new InvalidOperationException("Windows no pudo iniciar el juego.");
             }
 
+            if (copy.Store == "Emulador")
+                reservation.Emulation = new EmulatedLaunchEvidence(effectiveRomPath, effectiveLaunchTarget, startInfo.WorkingDirectory,
+                    startInfo.ArgumentList.ToArray(), effectiveEmulatorProfileId, process.Id);
+
             sessionId = await store.StartSessionAsync(game.Id, copy.Id, null, null, cancellationToken, reservation.ProfileId);
-            var directory = Directory.Exists(copy.WorkingDirectory) ? copy.WorkingDirectory : Path.GetDirectoryName(copy.LaunchTarget)!;
+            var directory = startInfo.WorkingDirectory;
             var launchedProcess = process!;
             var tree = new LocalProcessTree(launchedProcess, directory);
             reservation.MarkObserved();
@@ -795,6 +793,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         public long CopyId { get; } = copy.Id;
         public string Store { get; } = copy.Store;
         public string GameTitle { get; } = game.Title;
+        public EmulatedLaunchEvidence? Emulation { get; set; }
         public long RequestedAtUtcTicks { get; } = requestedAtUtc.UtcDateTime.Ticks;
         private long _expiresAtTicks = expiresAtUtc.UtcDateTime.Ticks;
         private int _trackingAttached;
@@ -878,14 +877,6 @@ public sealed partial class GameLaunchService(LibraryStore store)
                 LocalizationService.TranslateKey("GameLaunchRockstarTimedOut"));
         }
         catch (OperationCanceledException) { }
-    }
-
-    private static string ApplyRomArgument(string template, string romPath)
-    {
-        var quotedRom = $"\"{romPath}\"";
-        return template.Contains("{rom}", StringComparison.OrdinalIgnoreCase)
-            ? template.Replace("{rom}", quotedRom, StringComparison.OrdinalIgnoreCase)
-            : string.IsNullOrWhiteSpace(template) ? quotedRom : $"{template} {quotedRom}";
     }
 
     private async Task TrackSessionAsync(Process process, LocalProcessTree tree, long sessionId,

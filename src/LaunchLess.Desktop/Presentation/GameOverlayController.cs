@@ -480,34 +480,28 @@ internal sealed class GameOverlayController : IDisposable
     private GameOverlayEmulationContext? BuildEmulationOverlayContext(GameLaunchSnapshot launch, Models.Game? game)
     {
         if (game is null) return null;
-        var copy = game.Copies.FirstOrDefault(c => c.Id == launch.GameCopyId && c.Store == "Emulador")
-            ?? game.Copies.FirstOrDefault(c => c.Store == "Emulador");
-        if (copy is null) return null;
+        var copy = game.Copies.FirstOrDefault(c => c.Id == launch.GameCopyId && c.Store == "Emulador");
+        if (copy is null || launch.Emulation is not { } effective) return null;
 
-        var romPath = copy.ExternalId ?? "";
-        var emuPath = copy.LaunchTarget ?? "";
+        var romPath = effective.ContentPath;
+        var emuPath = effective.ExecutablePath;
         var sys = Services.Emulation.EmulationSystemCatalog.GuessSystemForFile(romPath)
+            ?? Services.Emulation.EmulationSystemCatalog.GuessSystemForFile(copy.ExternalId)
             ?? Services.Emulation.EmulationSystemCatalog.FindByKey(game.Platform)
             ?? Services.Emulation.EmulationSystemCatalog.All.FirstOrDefault(s =>
                 string.Equals(s.DisplayName, game.Platform, StringComparison.OrdinalIgnoreCase));
         var systemKey = sys?.Key ?? game.Platform;
         var systemDisplay = sys?.DisplayName ?? game.Platform;
         var isRetroArch = Path.GetFileNameWithoutExtension(emuPath).Equals("retroarch", StringComparison.OrdinalIgnoreCase);
-        var isHardcore = _viewModel.RetroAchievementsMode == Models.Achievements.AchievementMode.Hardcore;
-        var manualPdf = Services.Emulation.RomManualService.FindLocalManualPdf(romPath, game.Title);
-        var shaders = isRetroArch
-            ? Services.Emulation.RetroArchShaderCatalogService.DiscoverInstalledShaders(emuPath, maxResults: 80)
-            : [];
+        var manualPdf = Services.Emulation.RomManualService.FindLocalManualPdf(copy.ExternalId, game.Title);
 
         return new GameOverlayEmulationContext(
             systemKey,
             systemDisplay,
             romPath,
-            emuPath,
             isRetroArch,
-            isHardcore,
             manualPdf,
-            shaders);
+            RetroArchOverlaySession.Create(launch, _launcher));
     }
 
     private void OpenOverlay(GameLaunchSnapshot launch, GameOverlayPresentationMode mode, bool playStation)

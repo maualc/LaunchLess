@@ -97,7 +97,8 @@ public partial class MainWindow
         {
             if (_romScanInProgress) return;
             var wizard = new EmulationSetupWizardWindow(this, _store, _viewModel.EmulatorDetector, _viewModel.RomScanner);
-            if (wizard.ShowDialog() == true)
+            wizard.ShowDialog();
+            if (wizard.FinalReport is not null)
             {
                 foreach (var scannedId in wizard.ScannedFolderIds)
                     _romFolderWatcher?.ClearDirty(scannedId);
@@ -111,6 +112,19 @@ public partial class MainWindow
                 {
                     SetDesktopEmulationStatus(LocalizationService.FormatKey("EmulationWizardFinishedSummary",
                         rep.Added, rep.Updated, rep.Relocated, rep.Unchanged));
+                }
+                if ((wizard.TrialRomPath ?? wizard.MetadataRomPath) is { } selectedPath)
+                {
+                    var target = _viewModel.AllLibraryGames.SelectMany(game => game.Copies
+                            .Where(copy => copy.Store == "Emulador" && !copy.IsRetired)
+                            .Select(copy => (Game: game, Copy: copy)))
+                        .FirstOrDefault(entry => string.Equals(entry.Copy.ExternalId, selectedPath, StringComparison.OrdinalIgnoreCase));
+                    if (target.Game is null)
+                        SetDesktopEmulationStatus(LocalizationService.Translate("La ROM elegida no figura entre las copias importadas."));
+                    else if (wizard.TrialRomPath is not null)
+                        await _viewModel.GameLauncher.LaunchAsync(target.Game, target.Copy, _exitCancellation.Token);
+                    else
+                        await OpenMetadataManagerAsync(target.Game.Id, "ScreenScraper");
                 }
             }
             else

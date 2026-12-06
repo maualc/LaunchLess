@@ -36,9 +36,7 @@ public sealed class LinuxGameCompatibility(string dataRoot, LinuxSteamInstallati
         {
             if (!Path.IsPathFullyQualified(copy.ExternalId) || !File.Exists(copy.ExternalId))
                 throw new FileNotFoundException("The selected ROM is unavailable.", copy.ExternalId);
-            arguments = arguments.Any(argument => argument.Contains("{rom}", StringComparison.OrdinalIgnoreCase))
-                ? arguments.Select(argument => argument.Replace("{rom}", copy.ExternalId, StringComparison.OrdinalIgnoreCase)).ToArray()
-                : [.. arguments, copy.ExternalId];
+            arguments = LaunchArguments.ForRom(copy.Arguments, copy.ExternalId);
         }
         var kind = configuration.Kind == LinuxRuntimeKind.Auto ? DetectRuntime(copy.LaunchTarget) : configuration.Kind;
         var useGamescope = configuration.UseGamescope ?? defaults?.UseGamescope ?? false;

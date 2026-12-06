@@ -102,6 +102,7 @@ public sealed partial class GameEditorWindow : Window
                 foreach (var emuCopy in game.Copies.Where(c => c.Store == "Emulador"))
                 {
                     var romMeta = await _store.GetRomCopyMetadataAsync(emuCopy.Id, _windowCancellation.Token);
+                    await AddEmulatedLaunchSettingsAsync(general, emuCopy, romMeta?.SystemKey);
                     var raTarget = await _store.GetRetroAchievementsTargetForCopyAsync(emuCopy.Id, _windowCancellation.Token);
                     var raBox = new StackPanel { Margin = new Thickness(0, 8, 0, 8) };
                     var raSummary = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
@@ -300,6 +301,49 @@ public sealed partial class GameEditorWindow : Window
             new MetadataManagerWindow(_store, _metadata, _game.Id, singleGame: true) { Owner = this }.ShowDialog();
             _images.Clear(); await LoadMetadataAsync();
         }));
+    }
+
+    private sealed record EmulationChoice(long? Id, string Label);
+
+    private async Task AddEmulatedLaunchSettingsAsync(StackPanel parent, GameCopy copy, string? systemKey)
+    {
+        var ct = _windowCancellation.Token;
+        var profiles = await _store.GetEmulatorProfilesAsync(ct);
+        var discs = await _store.GetRomDiscEntriesAsync(copy.Id, ct);
+        var extras = await _store.GetRomGameExtrasAsync(copy.Id, ct);
+        var config = new StackPanel();
+        var profileOptions = new[] { new EmulationChoice(null, LocalizationService.Translate("Heredar de la copia importada")) }
+            .Concat(profiles.Where(item => item.IsEnabled && (string.IsNullOrEmpty(item.SystemKey) || string.IsNullOrEmpty(systemKey)
+                || string.Equals(item.SystemKey, systemKey, StringComparison.OrdinalIgnoreCase)
+                || item.Id == extras?.OverrideEmulatorProfileId)).Select(item => new EmulationChoice(item.Id, item.Name))).ToArray();
+        var profileSelector = new ComboBox
+        {
+            ItemsSource = profileOptions, DisplayMemberPath = nameof(EmulationChoice.Label),
+            SelectedItem = profileOptions.FirstOrDefault(item => item.Id == extras?.OverrideEmulatorProfileId) ?? profileOptions[0]
+        };
+        Field(config, "Perfil de emulador para esta copia", profileSelector);
+        var discOptions = new[] { new EmulationChoice(null, LocalizationService.Translate("Automático (lista multidisco si existe)")) }
+            .Concat(discs.Select(disc => new EmulationChoice(disc.DiscNumber, $"{disc.Label} · {Path.GetFileName(disc.DiscPath)}"))).ToArray();
+        var discSelector = new ComboBox
+        {
+            ItemsSource = discOptions, DisplayMemberPath = nameof(EmulationChoice.Label),
+            SelectedItem = discOptions.FirstOrDefault(item => item.Id == extras?.PreferredDiscNumber) ?? discOptions[0]
+        };
+        if (discs.Count > 0) Field(config, "Disco para el próximo arranque", discSelector);
+        config.Children.Add(ActionButton("Guardar preferencias de esta copia", async () =>
+        {
+            var profileId = (profileSelector.SelectedItem as EmulationChoice)?.Id;
+            var disc = (discSelector.SelectedItem as EmulationChoice)?.Id;
+            var current = await _store.GetRomGameExtrasAsync(copy.Id, ct)
+                ?? new Models.Emulation.RomGameExtras(copy.Id, null, "", "", "", "", "", null, DateTimeOffset.UtcNow);
+            await _store.SaveRomGameExtrasAsync(current with { OverrideEmulatorProfileId = profileId, PreferredDiscNumber = (int?)disc }, ct);
+            _status.Text = LocalizationService.Translate("Preferencias de lanzamiento guardadas.");
+        }));
+        parent.Children.Add(new Expander
+        {
+            Header = $"{LocalizationService.Translate("Configuración de emulación")} · {Path.GetFileName(copy.ExternalId)}",
+            Content = config, Margin = new Thickness(0, 6, 0, 8)
+        });
     }
     private static string MediaKindLabel(GameMediaKind kind) => kind switch
     {

@@ -494,18 +494,18 @@
               <Border x:Name="OverlayRetroArchControlsGroup" Background="{DynamicResource RaisedBrush}"
                       BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
                 <StackPanel>
-                  <TextBlock Text="Acciones rápidas RetroArch (UDP localhost)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
-                  <WrapPanel>
+                  <TextBlock Text="Acciones rápidas de RetroArch" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
+                  <WrapPanel x:Name="OverlayRetroArchActions">
                     <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Pausar / Reanudar" Tag="PauseToggle" Click="OverlayRetroArchCommand_Click" />
-                    <Button x:Name="OverlayRaSaveStateBtn" Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Guardar estado" Tag="SaveState" Click="OverlayRetroArchCommand_Click" />
-                    <Button x:Name="OverlayRaLoadStateBtn" Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Cargar estado" Tag="LoadState" Click="OverlayRetroArchCommand_Click" />
-                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Slot −" Tag="StateSlotMinus" Click="OverlayRetroArchCommand_Click" />
-                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Slot +" Tag="StateSlotPlus" Click="OverlayRetroArchCommand_Click" />
-                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Expulsar disco" Tag="DiskEjectToggle" Click="OverlayRetroArchCommand_Click" />
-                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Siguiente disco" Tag="DiskNext" Click="OverlayRetroArchCommand_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Menú rápido" Tag="MenuToggle" Click="OverlayRetroArchCommand_Click" />
+                    <WrapPanel x:Name="OverlayRetroArchDiscActions" Visibility="Collapsed">
+                      <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Abrir / cerrar bandeja" Tag="DiskEjectToggle" Click="OverlayRetroArchCommand_Click" />
+                      <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Siguiente disco" Tag="DiskNext" Click="OverlayRetroArchCommand_Click" />
+                    </WrapPanel>
                     <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Captura" Tag="Screenshot" Click="OverlayRetroArchCommand_Click" />
                     <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,0,6" Content="Reiniciar" Tag="Reset" Click="OverlayRetroArchCommand_Click" />
                   </WrapPanel>
+                  <TextBlock Text="Para estados y slots, abre el Menú rápido de RetroArch (F1 o tu atajo configurado). Se aplican las restricciones del modo activo." TextWrapping="Wrap" Style="{StaticResource OverlayMutedText}" Margin="0,4,0,0" />
                 </StackPanel>
               </Border>
 
@@ -515,7 +515,7 @@
                   <TextBlock Text="Shaders CRT instalados en RetroArch" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
                   <DockPanel>
                     <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Padding="10,5" Margin="8,0,0,0"
-                            Content="Aplicar" Click="OverlayApplyShader_Click" />
+                            Content="Probar en partida" Click="OverlayApplyShader_Click" />
                     <ComboBox x:Name="OverlayShaderCombo" DisplayMemberPath="DisplayName" Height="30" />
                   </DockPanel>
                 </StackPanel>

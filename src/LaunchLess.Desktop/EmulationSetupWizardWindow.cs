@@ -28,6 +28,7 @@ public sealed class EmulationSetupWizardWindow : Window
     private readonly List<EmulatorProfile> _profiles = [];
     private readonly List<RomScanFolder> _folders = [];
     private readonly List<RomScanPreview> _previews = [];
+    private readonly BiosVerificationService _biosVerifier = new();
     private int _stepIndex;
 
     private readonly TextBlock _stepTitle = new() { FontSize = 22, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
@@ -40,6 +41,8 @@ public sealed class EmulationSetupWizardWindow : Window
 
     public bool LibraryChanged { get; private set; }
     public RomImportReport? FinalReport { get; private set; }
+    public string? TrialRomPath { get; private set; }
+    public string? MetadataRomPath { get; private set; }
 
     public EmulationSetupWizardWindow(
         Window? owner,
@@ -173,12 +176,13 @@ public sealed class EmulationSetupWizardWindow : Window
 
     private void RenderCurrentStep()
     {
-        _backButton.Visibility = _stepIndex > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _backButton.Visibility = _stepIndex is 1 or 2 ? Visibility.Visible : Visibility.Collapsed;
         _nextButton.Content = _stepIndex switch
         {
             0 => LocalizationService.TranslateKey("EmulationWizardNext"),
             1 => LocalizationService.TranslateKey("EmulationWizardScanAndReview"),
-            _ => LocalizationService.TranslateKey("EmulationWizardImportNow")
+            2 => LocalizationService.TranslateKey("EmulationWizardImportNow"),
+            _ => LocalizationService.Translate("Terminar")
         };
 
         switch (_stepIndex)
@@ -193,10 +197,15 @@ public sealed class EmulationSetupWizardWindow : Window
                 _stepSubtitle.Text = LocalizationService.TranslateKey("EmulationWizardStep2Subtitle");
                 _stepBody.Content = BuildStep2Folders();
                 break;
-            default:
+            case 2:
                 _stepTitle.Text = LocalizationService.TranslateKey("EmulationWizardStep3Title");
                 _stepSubtitle.Text = LocalizationService.TranslateKey("EmulationWizardStep3Subtitle");
                 _stepBody.Content = BuildStep3Preview();
+                break;
+            default:
+                _stepTitle.Text = LocalizationService.Translate("Primer arranque y metadatos");
+                _stepSubtitle.Text = LocalizationService.Translate("Elige una ROM para probar el arranque o revisar sus fuentes.");
+                _stepBody.Content = BuildTrialLaunch();
                 break;
         }
         _nextButton.IsEnabled = !_busy && (_stepIndex != 2 || _previews.Count > 0);
@@ -217,6 +226,7 @@ public sealed class EmulationSetupWizardWindow : Window
 
         toolbar.Children.Add(detectBtn);
         toolbar.Children.Add(addExeBtn);
+        toolbar.Children.Add(CreateToolsButton("Instalar desde una fuente oficial", EmulationToolsPage.Installation));
         panel.Children.Add(toolbar);
 
         if (_profiles.Count == 0)
@@ -266,6 +276,7 @@ public sealed class EmulationSetupWizardWindow : Window
             };
             previewText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
             stack.Children.Add(previewText);
+            stack.Children.Add(CreateToolsButton("Revisar ajustes del emulador", EmulationToolsPage.Configuration, profile.Id));
 
             foreach (var issue in report.Issues)
             {
@@ -294,6 +305,8 @@ public sealed class EmulationSetupWizardWindow : Window
         var addRow = new Grid { Margin = new Thickness(0, 0, 0, 12) };
         addRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
         addRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+        addRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        addRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
         addRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var systemSelector = new ComboBox
@@ -303,6 +316,18 @@ public sealed class EmulationSetupWizardWindow : Window
             SelectedIndex = 0,
             MinHeight = 38
         };
+        var emulatorSelector = new ComboBox { DisplayMemberPath = nameof(EmulatorProfile.Name), MinHeight = 38 };
+        AutomationProperties.SetName(emulatorSelector, LocalizationService.Translate("Emulador para la carpeta y el sistema seleccionados"));
+        void SelectEmulators()
+        {
+            if (systemSelector.SelectedItem is not EmulationSystemDefinition system) return;
+            var compatible = _profiles.Where(profile => profile.IsEnabled && (string.IsNullOrEmpty(profile.SystemKey)
+                || string.Equals(profile.SystemKey, system.Key, StringComparison.OrdinalIgnoreCase))).ToArray();
+            emulatorSelector.ItemsSource = compatible;
+            emulatorSelector.SelectedItem = EmulatorDetectorService.FindBestEmulatorForSystem(compatible, system.Key);
+        }
+        systemSelector.SelectionChanged += (_, _) => SelectEmulators();
+        SelectEmulators();
         var pickFolderBtn = new Button
         {
             Content = LocalizationService.TranslateKey("EmulationWizardAddRomFolder"),
@@ -320,7 +345,7 @@ public sealed class EmulationSetupWizardWindow : Window
             try
             {
                 var ct = _cts.Token;
-                var bestEmu = EmulatorDetectorService.FindBestEmulatorForSystem(_profiles, sys.Key);
+                var bestEmu = emulatorSelector.SelectedItem as EmulatorProfile;
                 var saved = await _store.SaveRomScanFolderAsync(
                     new RomScanFolder(0, picker.FolderName, sys.Key, sys.RaConsoleId, bestEmu?.Id, true, "", true, null), ct);
                 if (_isClosed) return;
@@ -334,8 +359,10 @@ public sealed class EmulationSetupWizardWindow : Window
         };
 
         Grid.SetColumn(systemSelector, 0);
-        Grid.SetColumn(pickFolderBtn, 2);
+        Grid.SetColumn(emulatorSelector, 2);
+        Grid.SetColumn(pickFolderBtn, 4);
         addRow.Children.Add(systemSelector);
+        addRow.Children.Add(emulatorSelector);
         addRow.Children.Add(pickFolderBtn);
         panel.Children.Add(addRow);
 
@@ -442,6 +469,40 @@ public sealed class EmulationSetupWizardWindow : Window
                 FontWeight = FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap
             });
+
+            if (preview.Emulator is { } emulator && BiosVerificationService.KnownRequirements.Any(
+                requirement => requirement.SystemKey == preview.Folder.SystemKey))
+            {
+                var biosStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 4) };
+                var checkBios = new Button
+                {
+                    Content = LocalizationService.Translate("Comprobar BIOS de este sistema"),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    Margin = new Thickness(0, 4, 0, 4)
+                };
+                checkBios.SetResourceReference(StyleProperty, "SecondaryButton");
+                checkBios.Click += (_, _) => _ = AppDiagnosticsLog.RunSafelyAsync(async () =>
+                {
+                    checkBios.IsEnabled = false;
+                    try
+                    {
+                        var dirs = BiosVerificationService.DiscoverBiosSearchDirectories([emulator]);
+                        var results = await _biosVerifier.VerifyLocalBiosAsync(dirs, [preview.Folder.SystemKey], _cts.Token);
+                        var expected = Path.Combine(Path.GetDirectoryName(emulator.ExecutablePath)!,
+                            emulator.PresetKey == "retroarch" ? "system" : "bios");
+                        biosStatus.Text = string.Join(Environment.NewLine, results.Select(result =>
+                            $"{result.Requirement.FileName} · {LocalizationService.Translate(result.Status switch
+                            {
+                                BiosVerificationStatus.Verified => "Verificada",
+                                BiosVerificationStatus.HashMismatch => "Hash diferente",
+                                _ => "Falta"
+                            })} · {result.FoundPath ?? expected}"));
+                    }
+                    finally { checkBios.IsEnabled = true; }
+                }, "EmulationWizardBios", message => biosStatus.Text = message, _cts.Token);
+                stack.Children.Add(checkBios);
+                stack.Children.Add(biosStatus);
+            }
             stack.Children.Add(new TextBlock
             {
                 Text = LocalizationService.FormatKey("EmulationWizardPreviewCounts",
@@ -476,6 +537,53 @@ public sealed class EmulationSetupWizardWindow : Window
             panel.Children.Add(card);
         }
 
+        return panel;
+    }
+
+    private Button CreateToolsButton(string label, EmulationToolsPage page, long? profileId = null)
+    {
+        var button = new Button
+        {
+            Content = LocalizationService.Translate(label), HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 4, 8, 4)
+        };
+        button.SetResourceReference(StyleProperty, "SecondaryButton");
+        button.Click += (_, _) => new EmulationToolsWindow(this, _store, _detector, initialPage: page, profileId: profileId).ShowDialog();
+        return button;
+    }
+
+    private UIElement BuildTrialLaunch()
+    {
+        var candidates = _previews.SelectMany(preview => RomMultiDiscService.GroupMultiDiscCandidates(preview.Candidates))
+            .Select(group => group.PrimaryCandidate)
+            .Where(item => !item.IsRetired && item.ChangeKind != RomScanChangeKind.Duplicate)
+            .DistinctBy(item => item.RomPath, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(item => item.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)
+            .Select(item => (Label: $"{item.DisplayTitle} · {item.PlatformDisplayName} · {item.OriginalFileName}", item.RomPath))
+            .ToArray();
+        var panel = new StackPanel();
+        if (candidates.Length == 0) return panel;
+        var roms = new ComboBox { ItemsSource = candidates.Select(item => item.Label).ToArray(), SelectedIndex = 0 };
+        AutomationProperties.SetName(roms, LocalizationService.Translate("ROM del primer arranque"));
+        panel.Children.Add(roms);
+        var launch = new Button { Content = LocalizationService.Translate("Probar arranque"), Margin = new Thickness(0, 8, 0, 0) };
+        launch.SetResourceReference(StyleProperty, "PrimaryButton");
+        launch.Click += (_, _) =>
+        {
+            if (roms.SelectedIndex < 0) return;
+            TrialRomPath = candidates[roms.SelectedIndex].RomPath;
+            DialogResult = true;
+        };
+        panel.Children.Add(launch);
+        var review = new Button { Content = LocalizationService.Translate("Revisar metadatos"), Margin = new Thickness(0, 8, 0, 0) };
+        review.SetResourceReference(StyleProperty, "SecondaryButton");
+        review.Click += (_, _) =>
+        {
+            if (roms.SelectedIndex < 0) return;
+            MetadataRomPath = candidates[roms.SelectedIndex].RomPath;
+            DialogResult = true;
+        };
+        panel.Children.Add(review);
         return panel;
     }
 
@@ -572,6 +680,11 @@ public sealed class EmulationSetupWizardWindow : Window
             await RunPreviewScanAsync();
             return;
         }
+        if (_stepIndex == 3)
+        {
+            DialogResult = true;
+            return;
+        }
         await CommitImportAsync();
     }
 
@@ -627,7 +740,9 @@ public sealed class EmulationSetupWizardWindow : Window
             ScannedFolderIds = scannedIds;
             FinalReport = new RomImportReport(added, updated, relocated, missing, retired, raLinked, total, unchanged);
             LibraryChanged = added > 0 || updated > 0 || relocated > 0 || missing > 0;
-            DialogResult = true;
+            _stepIndex = 3;
+            RenderCurrentStep();
+            SetBusy(false, LocalizationService.Translate("Importación completada."));
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException && _isClosed) { }
         catch (Exception ex) { if (!_isClosed) SetBusy(false, LocalizationService.Translate(ex.Message)); }

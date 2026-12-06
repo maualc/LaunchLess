@@ -10,6 +10,8 @@ using System.Windows.Controls;
 
 namespace LaunchLess.Desktop;
 
+public enum EmulationToolsPage { Bios, Installation, Configuration, Catalogs, SaveStates }
+
 /// <summary>
 /// Native LaunchLess advanced emulation hub covering:
 /// 1) Offline local BIOS/firmware MD5 verifier (zero download links)
@@ -34,7 +36,7 @@ public sealed class EmulationToolsWindow : Window
     private readonly ListBox _installerList = new() { Height = 320 };
     private readonly ComboBox _configProfileCombo = new() { Height = 34 };
     private readonly CheckBox _cfgFullscreen = new() { Content = "Pantalla completa recomendada", IsChecked = true, Margin = new Thickness(0, 4, 0, 4) };
-    private readonly CheckBox _cfgUdp = new() { Content = "Habilitar comandos UDP localhost (127.0.0.1) en RetroArch para el Overlay", IsChecked = true, Margin = new Thickness(0, 4, 0, 4) };
+    private readonly CheckBox _cfgUdp = new() { Content = "Comandos de red de RetroArch para el overlay", IsThreeState = true, IsChecked = null, Margin = new Thickness(0, 4, 0, 4) };
     private readonly CheckBox _cfgRaAutoBacklog = new() { Content = "Marcar automáticamente Completado / 100% según RetroAchievements", Margin = new Thickness(0, 4, 0, 6) };
     private readonly ComboBox _cfgAspect = new() { Height = 32, Width = 180 };
     private readonly TextBox _cfgRaUser = new() { Height = 32, Margin = new Thickness(0, 4, 0, 6) };
@@ -48,13 +50,16 @@ public sealed class EmulationToolsWindow : Window
 
     private IReadOnlyList<EmulatorProfile> _profiles = [];
     private EmulatorConfigDiffPreview? _lastDiffPreview;
+    private readonly long? _initialProfileId;
     public bool LibraryChanged { get; private set; }
 
-    public EmulationToolsWindow(Window? owner, LibraryStore store, EmulatorDetectorService detector, string? raUsername = null)
+    public EmulationToolsWindow(Window? owner, LibraryStore store, EmulatorDetectorService detector, string? raUsername = null,
+        EmulationToolsPage initialPage = EmulationToolsPage.Bios, long? profileId = null)
     {
         if (owner is { IsLoaded: true }) Owner = owner;
         _store = store;
         _detector = detector;
+        _initialProfileId = profileId;
         _datService = new RomDatCatalogService(store);
         _retroCreds = new RetroScraperCredentialStore(store, new Services.Plugins.DpapiPluginSecretProtector());
         _raBacklogSync = new RetroAchievementsBacklogSyncService(store);
@@ -103,6 +108,7 @@ public sealed class EmulationToolsWindow : Window
         tabs.Items.Add(BuildConfigSyncTab());
         tabs.Items.Add(BuildDatAndScrapersTab());
         tabs.Items.Add(BuildSaveStatesTab());
+        tabs.SelectedIndex = (int)initialPage;
         root.Children.Add(tabs);
         Content = root;
 
@@ -243,7 +249,6 @@ public sealed class EmulationToolsWindow : Window
         var panel = new StackPanel { Margin = new Thickness(10) };
         var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
         bar.Children.Add(MakeButton("Escanear Save States locales", () => RefreshSaveStates(), primary: true));
-        bar.Children.Add(MakeButton("Vincular carpetas saves/ a Snapshots de LaunchLess", async () => await RegisterAllEmulatorSavesAsync()));
         panel.Children.Add(bar);
         panel.Children.Add(_saveStatesList);
         return new TabItem { Header = "Save States y Saves", Content = panel };
@@ -253,7 +258,13 @@ public sealed class EmulationToolsWindow : Window
     {
         _profiles = await _store.GetEmulatorProfilesAsync(_cts.Token);
         _configProfileCombo.ItemsSource = _profiles;
-        if (_profiles.Count > 0) _configProfileCombo.SelectedIndex = 0;
+        if (_profiles.Count > 0)
+            _configProfileCombo.SelectedItem = _profiles.FirstOrDefault(profile => profile.Id == _initialProfileId) ?? _profiles[0];
+        _configProfileCombo.SelectionChanged += (_, _) => InvalidateConfigPreview();
+        _cfgRaUser.TextChanged += (_, _) => InvalidateConfigPreview();
+        _cfgAspect.SelectionChanged += (_, _) => InvalidateConfigPreview();
+        _cfgFullscreen.Click += (_, _) => InvalidateConfigPreview();
+        _cfgUdp.Click += (_, _) => InvalidateConfigPreview();
 
         _cfgRaAutoBacklog.IsChecked = await _raBacklogSync.IsEnabledAsync(_cts.Token);
 
@@ -352,7 +363,7 @@ public sealed class EmulationToolsWindow : Window
             RetroAchievementsUsername: string.IsNullOrWhiteSpace(_cfgRaUser.Text) ? null : _cfgRaUser.Text.Trim(),
             EnableFullscreen: _cfgFullscreen.IsChecked == true,
             AspectRatioMode: _cfgAspect.SelectedItem as string,
-            EnableRetroArchLocalhostUdp: _cfgUdp.IsChecked == true);
+            EnableRetroArchLocalhostUdp: _cfgUdp.IsChecked);
         _lastDiffPreview = EmulatorConfigSyncService.BuildPreview(profile, opts);
         if (_lastDiffPreview is null || _lastDiffPreview.Changes.Count == 0)
         {
@@ -371,7 +382,8 @@ public sealed class EmulationToolsWindow : Window
         {
             var sec = string.IsNullOrEmpty(c.Section) ? "" : $"[{c.Section}] ";
             var val = c.IsSecret ? "••••••••" : c.NewValue;
-            lines.Add($"  {sec}{c.Key}: {(c.PreviousValue ?? "(sin definir)")}  →  {val}");
+            var old = c.PreviousValue is null ? "(sin definir)" : c.IsSecret ? "••••••••" : c.PreviousValue;
+            lines.Add($"  {sec}{c.Key}: {old}  →  {val}");
         }
         _cfgDiffPreview.Text = string.Join(Environment.NewLine, lines);
         SetStatus($"Vista previa lista ({_lastDiffPreview.Changes.Count} ajuste(s)).");
@@ -380,13 +392,24 @@ public sealed class EmulationToolsWindow : Window
     private async Task ApplyConfigDiffAsync()
     {
         await _raBacklogSync.SetEnabledAsync(_cfgRaAutoBacklog.IsChecked == true, _cts.Token);
-        if (_lastDiffPreview is null) BuildConfigDiffPreview();
-        if (_lastDiffPreview is null || _lastDiffPreview.Changes.Count == 0) return;
+        if (_lastDiffPreview is null)
+        {
+            BuildConfigDiffPreview();
+            return;
+        }
+        if (_lastDiffPreview.Changes.Count == 0) return;
 
         var applied = await EmulatorConfigSyncService.ApplyPreviewAsync(_lastDiffPreview, _cts.Token);
         SetStatus(applied
             ? $"Configuración aplicada con backup .bak en {_lastDiffPreview.BackupFilePath}."
             : "No se aplicaron cambios.");
+        _lastDiffPreview = null;
+    }
+
+    private void InvalidateConfigPreview()
+    {
+        _lastDiffPreview = null;
+        _cfgDiffPreview.Clear();
     }
 
     private void RestoreConfigBackup()
@@ -471,23 +494,6 @@ public sealed class EmulationToolsWindow : Window
             $"[{s.EmulatorKey}] {s.FileName} · {(s.SlotNumber is { } n ? $"Slot {n}" : "Auto")} · {s.SizeBytes / 1024.0:N1} KB · {s.ModifiedAtUtc.ToLocalTime():g}" +
             (s.ThumbnailPath is not null ? " · 🖼 Miniatura" : "")).ToArray();
         SetStatus($"Encontrados {states.Count} save state(s) locales.");
-    }
-
-    private async Task RegisterAllEmulatorSavesAsync()
-    {
-        var games = await _store.GetGamesAsync("", "all", "", _cts.Token);
-        var meta = (await _store.GetAllRomCopyMetadataAsync(_cts.Token)).ToDictionary(m => m.GameCopyId);
-        var added = 0;
-        foreach (var game in games)
-        {
-            var emuCopy = game.Copies.FirstOrDefault(c => c.Store == "Emulador" && !c.IsRetired);
-            if (emuCopy is null) continue;
-            var romMeta = meta.GetValueOrDefault(emuCopy.Id);
-            var profile = EmulatorPresetCatalog.FindBestEmulatorForSystem(_profiles, romMeta?.SystemKey, romMeta?.EmulatorProfileId);
-            if (profile is null) continue;
-            added += await EmulatorSaveManagerService.RegisterEmulatorSaveTargetsForGameAsync(_store, game.Id, profile, _cts.Token);
-        }
-        SetStatus($"Carpetas de guardados retro vinculadas al motor de snapshots/sync: {added} nuevas.");
     }
 
     private Button MakeButton(string label, Func<Task> onClick, bool primary = false)

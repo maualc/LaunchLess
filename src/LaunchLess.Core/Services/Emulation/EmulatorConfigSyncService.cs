@@ -1,4 +1,5 @@
 using LaunchLess.Desktop.Models.Emulation;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace LaunchLess.Desktop.Services.Emulation;
@@ -85,7 +86,8 @@ public sealed class EmulatorConfigSyncService
         if (desired.Count == 0) return null;
 
         var exists = File.Exists(configPath);
-        var existingLines = exists ? File.ReadAllLines(configPath) : [];
+        var existing = exists ? File.ReadAllBytes(configPath) : null;
+        var existingLines = ReadConfigLines(existing);
         var changes = new List<EmulatorConfigDiffItem>();
 
         foreach (var (section, k, v, isSecret) in desired)
@@ -102,7 +104,7 @@ public sealed class EmulatorConfigSyncService
             configPath,
             configPath + ".launchless.bak",
             changes,
-            exists);
+            exists) { FileFingerprint = existing is null ? null : Convert.ToHexString(SHA256.HashData(existing)) };
     }
 
     public static async Task<bool> ApplyPreviewAsync(EmulatorConfigDiffPreview preview, CancellationToken ct = default)
@@ -113,15 +115,13 @@ public sealed class EmulatorConfigSyncService
         var dir = Path.GetDirectoryName(preview.TargetFilePath);
         if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
 
-        if (File.Exists(preview.TargetFilePath))
-        {
-            File.Copy(preview.TargetFilePath, preview.BackupFilePath, overwrite: true);
-        }
-
         var isRetroArch = preview.TargetFilePath.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase);
-        var lines = File.Exists(preview.TargetFilePath)
-            ? (await File.ReadAllLinesAsync(preview.TargetFilePath, ct).ConfigureAwait(false)).ToList()
-            : new List<string>();
+        var original = File.Exists(preview.TargetFilePath)
+            ? await File.ReadAllBytesAsync(preview.TargetFilePath, ct).ConfigureAwait(false) : null;
+        var originalHash = original is null ? null : Convert.ToHexString(SHA256.HashData(original));
+        if (preview.FileExists != (original is not null) || preview.FileFingerprint != originalHash)
+            throw new InvalidOperationException("La configuración cambió desde la vista previa. Vuelve a revisar los ajustes.");
+        var lines = ReadConfigLines(original).ToList();
 
         if (isRetroArch)
         {
@@ -134,10 +134,31 @@ public sealed class EmulatorConfigSyncService
                 UpsertIniLine(lines, change.Section, change.Key, change.NewValue);
         }
 
-        var tempFile = preview.TargetFilePath + ".launchless.tmp";
-        await File.WriteAllLinesAsync(tempFile, lines, new UTF8Encoding(false), ct).ConfigureAwait(false);
-        File.Move(tempFile, preview.TargetFilePath, overwrite: true);
+        var tempFile = preview.TargetFilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllLinesAsync(tempFile, lines, new UTF8Encoding(false), ct).ConfigureAwait(false);
+            if (original is not null)
+            {
+                var latest = await File.ReadAllBytesAsync(preview.TargetFilePath, ct).ConfigureAwait(false);
+                if (!latest.AsSpan().SequenceEqual(original))
+                    throw new InvalidOperationException("La configuración cambió desde la vista previa. Vuelve a revisar los ajustes.");
+                File.Replace(tempFile, preview.TargetFilePath, preview.BackupFilePath);
+            }
+            else
+                File.Move(tempFile, preview.TargetFilePath);
+        }
+        finally { File.Delete(tempFile); }
         return true;
+    }
+
+    private static string[] ReadConfigLines(byte[]? bytes)
+    {
+        if (bytes is null) return [];
+        using var reader = new StreamReader(new MemoryStream(bytes));
+        var lines = new List<string>();
+        while (reader.ReadLine() is { } line) lines.Add(line);
+        return lines.ToArray();
     }
 
     public static bool RestoreBackup(string targetFilePath)
@@ -235,7 +256,7 @@ public sealed class EmulatorConfigSyncService
         return list;
     }
 
-    private static string? ReadRetroArchCfgValue(string[] lines, string key)
+    public static string? ReadRetroArchCfgValue(string[] lines, string key)
     {
         foreach (var line in lines)
         {

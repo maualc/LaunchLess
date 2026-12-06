@@ -1,4 +1,6 @@
+using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Emulation;
+using LaunchLess.Desktop.Services.Emulation;
 using Microsoft.Data.Sqlite;
 using System.Globalization;
 
@@ -170,6 +172,25 @@ public sealed partial class LibraryStore
         command.CommandText = "DELETE FROM RomFolderExclusions WHERE Id=$id;";
         command.Parameters.AddWithValue("$id", exclusionId);
         await command.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<(GameCopy Copy, EmulatorProfile? Profile, string? SystemKey)> ResolveEmulatedCopyAsync(
+        GameCopy copy, CancellationToken ct = default)
+    {
+        if (copy.Store != "Emulador") return (copy, null, null);
+        var extras = await GetRomGameExtrasAsync(copy.Id, ct);
+        var discs = await GetRomDiscEntriesAsync(copy.Id, ct);
+        var metadata = await GetRomCopyMetadataAsync(copy.Id, ct);
+        var profileId = extras?.OverrideEmulatorProfileId ?? metadata?.EmulatorProfileId;
+        var profile = profileId is null ? null : (await GetEmulatorProfilesAsync(ct)).FirstOrDefault(item => item.Id == profileId);
+        if (extras?.OverrideEmulatorProfileId is not null && profile is not null)
+            copy = copy with { LaunchTarget = profile.ExecutablePath, Arguments = profile.ArgumentsTemplate, WorkingDirectory = profile.WorkingDirectory };
+        copy = copy with
+        {
+            Arguments = string.IsNullOrWhiteSpace(extras?.OverrideArguments) ? copy.Arguments : extras.OverrideArguments,
+            ExternalId = RomMultiDiscService.ResolveDiscLaunchPath(copy.ExternalId, discs, extras?.PreferredDiscNumber)
+        };
+        return (copy, profile, metadata?.SystemKey ?? profile?.SystemKey);
     }
 
     public async Task<RomGameExtras?> GetRomGameExtrasAsync(long gameCopyId, CancellationToken ct = default)
@@ -360,12 +381,12 @@ public sealed partial class LibraryStore
             await using var cmd = connection.CreateCommand();
             cmd.CommandText = """
                 SELECT DatSourceId, SystemKey, RomName, Title, Crc32, Md5, Sha1, IsBios, IsClone, IsWorking, ParentName
-                FROM UserDatEntries WHERE SystemKey=$sys AND Md5=$md5 LIMIT 1;
+                FROM UserDatEntries WHERE SystemKey=$sys AND Md5=$md5;
                 """;
             cmd.Parameters.AddWithValue("$sys", sys);
             cmd.Parameters.AddWithValue("$md5", md5.Trim().ToLowerInvariant());
             await using var r = await cmd.ExecuteReaderAsync(ct);
-            if (await r.ReadAsync(ct)) return ReadDatEntry(r);
+            if (await r.ReadAsync(ct)) return await ReadUniqueDatIdentityAsync(r, ct);
         }
 
         if (!string.IsNullOrWhiteSpace(crc32))
@@ -373,12 +394,12 @@ public sealed partial class LibraryStore
             await using var cmd = connection.CreateCommand();
             cmd.CommandText = """
                 SELECT DatSourceId, SystemKey, RomName, Title, Crc32, Md5, Sha1, IsBios, IsClone, IsWorking, ParentName
-                FROM UserDatEntries WHERE SystemKey=$sys AND Crc32=$crc LIMIT 1;
+                FROM UserDatEntries WHERE SystemKey=$sys AND Crc32=$crc;
                 """;
             cmd.Parameters.AddWithValue("$sys", sys);
             cmd.Parameters.AddWithValue("$crc", crc32.Trim().ToLowerInvariant());
             await using var r = await cmd.ExecuteReaderAsync(ct);
-            if (await r.ReadAsync(ct)) return ReadDatEntry(r);
+            if (await r.ReadAsync(ct)) return await ReadUniqueDatIdentityAsync(r, ct);
         }
 
         if (!string.IsNullOrWhiteSpace(romFileName))
@@ -387,16 +408,29 @@ public sealed partial class LibraryStore
             await using var cmd = connection.CreateCommand();
             cmd.CommandText = """
                 SELECT DatSourceId, SystemKey, RomName, Title, Crc32, Md5, Sha1, IsBios, IsClone, IsWorking, ParentName
-                FROM UserDatEntries WHERE SystemKey=$sys AND (RomName=$full COLLATE NOCASE OR RomName=$stem COLLATE NOCASE) LIMIT 1;
+                FROM UserDatEntries WHERE SystemKey=$sys AND (RomName=$full COLLATE NOCASE OR RomName=$stem COLLATE NOCASE);
                 """;
             cmd.Parameters.AddWithValue("$sys", sys);
             cmd.Parameters.AddWithValue("$full", romFileName.Trim());
             cmd.Parameters.AddWithValue("$stem", stem);
             await using var r = await cmd.ExecuteReaderAsync(ct);
-            if (await r.ReadAsync(ct)) return ReadDatEntry(r);
+            if (await r.ReadAsync(ct)) return await ReadUniqueDatIdentityAsync(r, ct);
         }
 
         return null;
+    }
+
+    private static async Task<UserDatEntry?> ReadUniqueDatIdentityAsync(SqliteDataReader reader, CancellationToken ct)
+    {
+        var first = ReadDatEntry(reader);
+        while (await reader.ReadAsync(ct))
+        {
+            var item = ReadDatEntry(reader);
+            if (first.Title != item.Title || first.RomName != item.RomName || first.IsBios != item.IsBios
+                || first.IsClone != item.IsClone || first.ParentName != item.ParentName)
+                return null;
+        }
+        return first;
     }
 
     public async Task<IReadOnlyList<UserDatSource>> GetUserDatSourcesAsync(CancellationToken ct = default)

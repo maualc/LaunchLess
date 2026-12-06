@@ -4,6 +4,14 @@ namespace LaunchLess.Desktop.Services;
 
 public static class LaunchArguments
 {
+    public static IReadOnlyList<string> ForRom(string? arguments, string romPath)
+    {
+        var tokens = Tokenize(arguments);
+        return tokens.Any(token => token.Contains("{rom}", StringComparison.OrdinalIgnoreCase))
+            ? tokens.Select(token => token.Replace("{rom}", romPath, StringComparison.OrdinalIgnoreCase)).ToArray()
+            : [.. tokens, romPath];
+    }
+
     public static IReadOnlyList<string> Tokenize(string? arguments)
     {
         if (string.IsNullOrWhiteSpace(arguments)) return [];

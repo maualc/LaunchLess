@@ -280,7 +280,10 @@ public sealed record EmulatorConfigDiffPreview(
     string TargetFilePath,
     string BackupFilePath,
     IReadOnlyList<EmulatorConfigDiffItem> Changes,
-    bool FileExists);
+    bool FileExists)
+{
+    public string? FileFingerprint { get; init; }
+}
 
 public sealed record ConsoleSystemSummary(
     string SystemKey,

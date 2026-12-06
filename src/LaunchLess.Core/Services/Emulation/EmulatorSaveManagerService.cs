@@ -155,12 +155,15 @@ public sealed partial class EmulatorSaveManagerService
             {
                 foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
                 {
-                    if (!IsSaveStateFile(file)) continue;
+                    if (!IsSaveStateFile(file, emuKey)) continue;
                     var full = Path.GetFullPath(file);
                     if (!seenPaths.Add(full)) continue;
 
                     var fileName = Path.GetFileName(full);
-                    if (stemFilter is not null && !fileName.Contains(stemFilter, StringComparison.OrdinalIgnoreCase))
+                    var stateStem = Path.GetFileNameWithoutExtension(fileName);
+                    if (fileName.EndsWith(".state.auto", StringComparison.OrdinalIgnoreCase))
+                        stateStem = Path.GetFileNameWithoutExtension(stateStem);
+                    if (stemFilter is not null && !string.Equals(stateStem, stemFilter, StringComparison.OrdinalIgnoreCase))
                         continue;
 
                     var fi = new FileInfo(full);
@@ -241,7 +244,7 @@ public sealed partial class EmulatorSaveManagerService
         return storedPath;
     }
 
-    private static bool IsSaveStateFile(string filePath)
+    private static bool IsSaveStateFile(string filePath, string emulatorKey)
     {
         var ext = Path.GetExtension(filePath);
         if (ext.Equals(".png", StringComparison.OrdinalIgnoreCase)
@@ -250,8 +253,16 @@ public sealed partial class EmulatorSaveManagerService
             || ext.Equals(".txt", StringComparison.OrdinalIgnoreCase))
             return false;
 
-        return ext.StartsWith(".state", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".sav", StringComparison.OrdinalIgnoreCase)
+        if (ext.Equals(".sav", StringComparison.OrdinalIgnoreCase) && emulatorKey.Equals("duckstation", StringComparison.OrdinalIgnoreCase))
+        {
+            using var state = File.OpenRead(filePath);
+            Span<byte> magic = stackalloc byte[4];
+            return state.ReadAtLeast(magic, magic.Length, false) == magic.Length
+                && magic.SequenceEqual("DUCC"u8);
+        }
+        return ext.Equals(".state", StringComparison.OrdinalIgnoreCase)
+            || Regex.IsMatch(ext, @"^\.state\d+$", RegexOptions.IgnoreCase)
+            || filePath.EndsWith(".state.auto", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".ppst", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".p2s", StringComparison.OrdinalIgnoreCase)
             || Regex.IsMatch(ext, @"^\.s\d{2}$", RegexOptions.IgnoreCase)
@@ -272,6 +283,7 @@ public sealed partial class EmulatorSaveManagerService
 
     private static int? ParseSlotNumber(string fileName)
     {
+        if (fileName.EndsWith(".state", StringComparison.OrdinalIgnoreCase)) return 0;
         var match = StateSlotRegex().Match(fileName);
         return match.Success && int.TryParse(match.Groups[1].Value, out var num) ? num : null;
     }

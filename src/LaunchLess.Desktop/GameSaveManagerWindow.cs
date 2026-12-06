@@ -162,6 +162,8 @@ public sealed partial class GameSaveManagerWindow : Window
         policy.Child = BuildBackupPolicy();
         folderPanel.Children.Add(policy);
         folderPanel.Children.Add(BuildCloudSyncPanel());
+        if (_game.Copies.Any(copy => copy.Store == "Emulador" && !copy.IsRetired))
+            folderPanel.Children.Add(BuildRetroSavePanel());
         folderPanel.Children.Add(BuildLudusaviPanel());
         var folderScroll = new ScrollViewer
         {

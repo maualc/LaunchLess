@@ -15,10 +15,16 @@ public enum RetroArchUdpCommand
     DiskEjectToggle,
     DiskNext,
     DiskPrev,
-    Screenshot
+    Screenshot,
+    MenuToggle
 }
 
-public sealed record RetroArchUdpResult(bool Sent, bool BlockedByHardcore, string Message);
+public sealed record RetroArchUdpResult(bool Sent, bool BlockedByHardcore, string Message)
+{
+    public bool Confirmed { get; init; }
+}
+
+public sealed record RetroArchSessionStatus(bool IsPaused, string SystemId, string ContentName, string ContentFingerprint);
 
 /// <summary>
 /// Localhost-only (127.0.0.1) UDP command client for RetroArch network commands.
@@ -40,11 +46,120 @@ public sealed class RetroArchUdpClient(int port = 55355)
         RetroArchUdpCommand.DiskNext => "DISK_NEXT",
         RetroArchUdpCommand.DiskPrev => "DISK_PREV",
         RetroArchUdpCommand.Screenshot => "SCREENSHOT",
+        RetroArchUdpCommand.MenuToggle => "MENU_TOGGLE",
         _ => throw new ArgumentOutOfRangeException(nameof(command))
     };
 
     public static bool IsBlockedInHardcore(RetroArchUdpCommand command) =>
         command is RetroArchUdpCommand.SaveState or RetroArchUdpCommand.LoadState;
+
+    public async Task<RetroArchSessionStatus?> ReadSessionStatusAsync(string contentPath, Func<bool> ownsEndpoint,
+        CancellationToken ct = default)
+    {
+        if (!ownsEndpoint()) return null;
+        using var udp = NewSessionClient();
+        return await QueryStatusAsync(udp, contentPath, ct).ConfigureAwait(false);
+    }
+
+    public async Task<RetroArchUdpResult> SendSessionCommandAsync(RetroArchUdpCommand command, string contentPath,
+        Func<bool> ownsEndpoint, CancellationToken ct = default)
+    {
+        // The network status has no Hardcore flag. Let the emulator enforce its active mode in Quick Menu.
+        if (IsBlockedInHardcore(command) || command is RetroArchUdpCommand.StateSlotMinus or RetroArchUdpCommand.StateSlotPlus)
+            return new(false, false, "Abre Menú rápido en RetroArch para gestionar los estados según el modo activo.");
+        if (!ownsEndpoint()) return new(false, false, "El puerto de RetroArch no pertenece a esta partida.");
+        if (command is RetroArchUdpCommand.DiskEjectToggle or RetroArchUdpCommand.DiskNext or RetroArchUdpCommand.DiskPrev
+            && !Path.GetExtension(contentPath).Equals(".m3u", StringComparison.OrdinalIgnoreCase))
+            return new(false, false, "Abre Control de disco en el Menú rápido del emulador.");
+
+        using var udp = NewSessionClient();
+        var before = await QueryStatusAsync(udp, contentPath, ct).ConfigureAwait(false);
+        if (before is null || !ownsEndpoint())
+            return new(false, false, "No se pudo identificar la partida activa en RetroArch.");
+
+        var token = ToProtocolToken(command);
+        try
+        {
+            await udp.SendAsync(Encoding.ASCII.GetBytes(token + "\n"), ct).ConfigureAwait(false);
+        }
+        catch (SocketException)
+        {
+            return new(false, false, "No se pudo enviar la acción a RetroArch.");
+        }
+        if (command == RetroArchUdpCommand.PauseToggle)
+        {
+            // Only status queries may be repeated. Repeating the action could undo it.
+            for (var attempt = 0; attempt < 3 && ownsEndpoint(); attempt++)
+            {
+                var after = await QueryStatusAsync(udp, contentPath, ct).ConfigureAwait(false);
+                if (after is null || after.ContentFingerprint != before.ContentFingerprint || after.SystemId != before.SystemId)
+                    break;
+                if (after.IsPaused != before.IsPaused && ownsEndpoint())
+                    return new(true, false, after.IsPaused ? "Pausa confirmada." : "Reanudación confirmada.") { Confirmed = true };
+                await Task.Delay(TimeSpan.FromMilliseconds(50), ct).ConfigureAwait(false);
+            }
+        }
+        return new(true, false, "Acción enviada a RetroArch. Resultado sin confirmar.");
+    }
+
+    public async Task<RetroArchUdpResult> ApplySessionShaderAsync(string presetPath, string contentPath, Func<bool> ownsEndpoint,
+        CancellationToken ct = default)
+    {
+        if (!Path.IsPathFullyQualified(presetPath) || presetPath.IndexOfAny(['\r', '\n', '\0']) >= 0 || !File.Exists(presetPath))
+            return new(false, false, "El preset local ya no está disponible.");
+        if (!ownsEndpoint()) return new(false, false, "El puerto de RetroArch no pertenece a esta partida.");
+        using var udp = NewSessionClient();
+        if (await QueryStatusAsync(udp, contentPath, ct).ConfigureAwait(false) is null || !ownsEndpoint())
+            return new(false, false, "No se pudo identificar la partida activa en RetroArch.");
+        try
+        {
+            await udp.SendAsync(Encoding.UTF8.GetBytes($"SET_SHADER {presetPath}\n"), ct).ConfigureAwait(false);
+            return new(true, false, "Preset enviado. Comprueba el resultado en Menú rápido → Shaders. Puedes guardar o restaurar el preset allí.");
+        }
+        catch (SocketException) { return new(false, false, "No se pudo enviar el preset a RetroArch."); }
+    }
+
+    private UdpClient NewSessionClient()
+    {
+        var client = new UdpClient(AddressFamily.InterNetwork);
+        client.Connect(IPAddress.Loopback, _port);
+        return client;
+    }
+
+    private static async Task<RetroArchSessionStatus?> QueryStatusAsync(UdpClient udp, string contentPath, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromMilliseconds(450));
+        try
+        {
+            await udp.SendAsync("GET_STATUS\n"u8.ToArray(), timeout.Token).ConfigureAwait(false);
+            var packet = await udp.ReceiveAsync(timeout.Token).ConfigureAwait(false);
+            var status = ParseSessionStatus(Encoding.UTF8.GetString(packet.Buffer));
+            if (status is null) return null;
+            return string.Equals(status.ContentName, Path.GetFileName(contentPath), StringComparison.OrdinalIgnoreCase)
+                || string.Equals(status.ContentName, Path.GetFileNameWithoutExtension(contentPath), StringComparison.OrdinalIgnoreCase)
+                ? status : null;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        catch (SocketException) { return null; }
+    }
+
+    public static RetroArchSessionStatus? ParseSessionStatus(string reply)
+    {
+        const string prefix = "GET_STATUS ";
+        reply = reply.Trim();
+        if (!reply.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        var modeEnd = reply.IndexOf(' ', prefix.Length);
+        if (modeEnd < 0) return null;
+        var mode = reply[prefix.Length..modeEnd];
+        if (mode is not ("PAUSED" or "PLAYING")) return null;
+        var systemEnd = reply.IndexOf(',', modeEnd + 1);
+        var fingerprintStart = reply.LastIndexOf(",crc32=", StringComparison.Ordinal);
+        var contentEnd = fingerprintStart < 0 ? reply.Length : fingerprintStart;
+        if (systemEnd <= modeEnd + 1 || contentEnd <= systemEnd + 1) return null;
+        return new(mode == "PAUSED", reply[(modeEnd + 1)..systemEnd], reply[(systemEnd + 1)..contentEnd],
+            fingerprintStart < 0 ? "" : reply[(fingerprintStart + ",crc32=".Length)..]);
+    }
 
     public async Task<RetroArchUdpResult> SendCommandAsync(
         RetroArchUdpCommand command,

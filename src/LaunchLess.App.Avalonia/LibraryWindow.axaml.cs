@@ -436,6 +436,8 @@ public sealed partial class LibraryWindow : Window
             { SteamAppId: not null } => "Launch with Steam.",
             { ManagedInstallation: not null, LocalCopy: null } => "The executable is missing. Open Manage installation to repair it.",
             { ManagedInstallation: not null } => "Installed on this computer.",
+            { LocalCopy: { Store: "Emulador" } rom } => LocalizationService.Format(
+                "Emulador local · {0} · {1}", Path.GetFileNameWithoutExtension(rom.LaunchTarget), Path.GetFileName(rom.ExternalId)),
             { LocalCopy: not null } => "Launch on this computer using the selected compatibility settings.",
             { DownloadCopy: { } copy } => $"Available to download from {GameCopy.StoreLabel(copy.Store)}.",
             not null => "No supported local installation is available for this game.",
@@ -558,6 +560,8 @@ public sealed partial class LibraryWindow : Window
         var store = _session!.Store;
         var configuration = copy.StableId is { Length: > 0 } id
             ? await store.GetLinuxRuntimeAsync(id, cancellationToken) : null;
+        if (copy.Store == "Emulador")
+            copy = (await store.ResolveEmulatedCopyAsync(copy, cancellationToken)).Copy;
         var defaultProton = await store.GetPreferenceAsync(LinuxGameCompatibility.DefaultProtonPreference, cancellationToken);
         var hud = PerformanceHudSettings.FromPreferences(await store.GetAllPreferencesAsync(cancellationToken));
         return _compatibility!.PrepareLaunch(copy, configuration ?? new(), defaultProton, hud: hud);

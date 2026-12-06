@@ -11,11 +11,9 @@ internal sealed record GameOverlayEmulationContext(
     string SystemKey,
     string SystemDisplayName,
     string RomPath,
-    string EmulatorExecutablePath,
     bool IsRetroArch,
-    bool IsRetroAchievementsHardcore,
     string? ManualPdfPath,
-    IReadOnlyList<RetroArchShaderPreset> InstalledShaders);
+    RetroArchOverlaySession? RetroArch);
 
 internal partial class GameOverlayWindow
 {
@@ -23,7 +21,8 @@ internal partial class GameOverlayWindow
     private const double EmulationHeight = 460;
 
     private GameOverlayEmulationContext? _emulationContext;
-    private readonly RetroArchUdpClient _retroArchUdp = new();
+    private int _retroArchPort;
+    private bool _retroArchBusy;
     private uint _overlayManualPage;
     private uint _overlayManualPageCount;
 
@@ -38,14 +37,14 @@ internal partial class GameOverlayWindow
         }
 
         EmulationCategory.Visibility = Visibility.Visible;
-        EmulationSystemBadgeText.Text = $"{context.SystemDisplayName} · " + (context.IsRetroAchievementsHardcore
-            ? "RetroAchievements Hardcore (save states bloqueados)"
-            : "Emulación local");
+        EmulationSystemBadgeText.Text = $"{context.SystemDisplayName} · {Path.GetFileName(context.RomPath)}";
 
         // RetroArch UDP controls
         OverlayRetroArchControlsGroup.Visibility = context.IsRetroArch ? Visibility.Visible : Visibility.Collapsed;
-        OverlayRaSaveStateBtn.IsEnabled = !context.IsRetroAchievementsHardcore;
-        OverlayRaLoadStateBtn.IsEnabled = !context.IsRetroAchievementsHardcore;
+        OverlayRetroArchActions.IsEnabled = false;
+        if (context.IsRetroArch)
+            _ = AppDiagnosticsLog.RunSafelyAsync(InitializeRetroArchAsync, "OverlayRetroArch",
+                msg => OverlayEmulationStatusText.Text = msg, _lifetime.Token);
 
         // Classic controller map
         var map = ConsoleControllerMapCatalog.GetForSystem(context.SystemKey);
@@ -55,18 +54,6 @@ internal partial class GameOverlayWindow
             Target = _playStationController ? b.PlayStationLabel : b.XboxLabel,
             Keyboard = b.KeyboardLabel
         }).ToArray();
-
-        // RetroArch local shaders (already installed inside user's RetroArch)
-        if (context.IsRetroArch && context.InstalledShaders.Count > 0)
-        {
-            OverlayShadersGroup.Visibility = Visibility.Visible;
-            OverlayShaderCombo.ItemsSource = context.InstalledShaders;
-            OverlayShaderCombo.SelectedIndex = 0;
-        }
-        else
-        {
-            OverlayShadersGroup.Visibility = Visibility.Collapsed;
-        }
 
         // Local PDF manual
         if (!string.IsNullOrWhiteSpace(context.ManualPdfPath) && File.Exists(context.ManualPdfPath))
@@ -79,6 +66,31 @@ internal partial class GameOverlayWindow
         {
             OverlayManualGroup.Visibility = Visibility.Collapsed;
         }
+    }
+
+    private async Task InitializeRetroArchAsync()
+    {
+        if (_emulationContext?.RetroArch is not { } session) return;
+        _retroArchPort = await Task.Run(session.ReadCommandPort, _lifetime.Token);
+        if (_retroArchPort == 0)
+        {
+            OverlayEmulationStatusText.Text = LocalizationService.Translate("Para usar acciones rápidas, habilita los comandos de red en la configuración de RetroArch que usa este perfil.");
+            return;
+        }
+        var status = await session.ReadStatusAsync(_retroArchPort, _lifetime.Token);
+        if (status is null)
+        {
+            OverlayEmulationStatusText.Text = LocalizationService.Translate("RetroArch no confirmó qué partida está activa.");
+            return;
+        }
+        OverlayRetroArchActions.IsEnabled = true;
+        OverlayRetroArchDiscActions.Visibility = session.HasDiscPlaylist ? Visibility.Visible : Visibility.Collapsed;
+        EmulationSystemBadgeText.Text += $" · {status.SystemId}";
+        var shaders = await Task.Run(session.DiscoverShaders, _lifetime.Token);
+        if (shaders.Count == 0) return;
+        OverlayShadersGroup.Visibility = Visibility.Visible;
+        OverlayShaderCombo.ItemsSource = shaders;
+        OverlayShaderCombo.SelectedIndex = 0;
     }
 
     private async Task LoadOverlayManualAsync()
@@ -123,29 +135,33 @@ internal partial class GameOverlayWindow
 
     private void OverlayRetroArchCommand_Click(object sender, RoutedEventArgs e)
     {
-        if (_emulationContext is null || sender is not Button { Tag: string cmdName }) return;
+        if (_emulationContext?.RetroArch is not { } session || _retroArchPort == 0 || sender is not Button { Tag: string cmdName }) return;
         if (!Enum.TryParse<RetroArchUdpCommand>(cmdName, ignoreCase: true, out var command)) return;
 
-        _ = AppDiagnosticsLog.RunSafelyAsync(async () =>
-        {
-            var result = await _retroArchUdp.SendCommandAsync(command, _emulationContext.IsRetroAchievementsHardcore, _lifetime.Token);
-            OverlayEmulationStatusText.Text = result.Message;
-        }, "OverlayRetroArchUdp", msg => OverlayEmulationStatusText.Text = msg, _lifetime.Token);
+        RunRetroArchAction(() => session.SendAsync(_retroArchPort, command, _lifetime.Token),
+            returnToGame: command == RetroArchUdpCommand.MenuToggle);
     }
 
     private void OverlayApplyShader_Click(object sender, RoutedEventArgs e)
     {
-        if (_emulationContext is null || OverlayShaderCombo.SelectedItem is not RetroArchShaderPreset shader) return;
+        if (_emulationContext?.RetroArch is not { } session || _retroArchPort == 0
+            || OverlayShaderCombo.SelectedItem is not RetroArchShaderPreset shader) return;
+        RunRetroArchAction(() => session.ApplyShaderAsync(_retroArchPort, shader, _lifetime.Token));
+    }
+
+    private void RunRetroArchAction(Func<Task<RetroArchUdpResult>> execute, bool returnToGame = false)
+    {
+        if (_retroArchBusy) return;
+        _retroArchBusy = true;
         _ = AppDiagnosticsLog.RunSafelyAsync(async () =>
         {
-            var romStem = Path.GetFileNameWithoutExtension(_emulationContext.RomPath);
-            var cfg = await RetroArchShaderCatalogService.WriteGameOverrideAsync(
-                _emulationContext.EmulatorExecutablePath,
-                _emulationContext.SystemKey,
-                romStem,
-                shaderPresetPath: shader.FullPath,
-                ct: _lifetime.Token);
-            OverlayEmulationStatusText.Text = $"Shader '{shader.DisplayName}' guardado en override ({Path.GetFileName(cfg)}).";
-        }, "OverlayShaderApply", msg => OverlayEmulationStatusText.Text = msg, _lifetime.Token);
+            try
+            {
+                var result = await execute();
+                OverlayEmulationStatusText.Text = LocalizationService.Translate(result.Message);
+                if (returnToGame && result.Sent) _returnToGame();
+            }
+            finally { _retroArchBusy = false; }
+        }, "OverlayRetroArch", msg => OverlayEmulationStatusText.Text = msg, _lifetime.Token);
     }
 }

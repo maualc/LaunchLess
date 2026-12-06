@@ -86,10 +86,29 @@ public static class RetroArchShaderCatalogService
             lines.Add($"input_overlay = \"{bezelOverlayPath}\"");
         }
 
-        if (File.Exists(cfgPath))
-            File.Copy(cfgPath, cfgPath + ".launchless.bak", overwrite: true);
-
-        await File.WriteAllLinesAsync(cfgPath, lines, new UTF8Encoding(false), ct).ConfigureAwait(false);
+        if (lines.Count == 0) throw new InvalidOperationException("Selecciona un shader o un marco local disponible.");
+        var exists = File.Exists(cfgPath);
+        var original = exists ? await File.ReadAllTextAsync(cfgPath, ct).ConfigureAwait(false) : null;
+        var keys = lines.Select(line => line[..line.IndexOf('=')].Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var preserved = (original ?? "").Split('\n').Select(line => line.TrimEnd('\r')).Where(line =>
+        {
+            var separator = line.IndexOf('=');
+            return separator < 0 || !keys.Contains(line[..separator].Trim());
+        });
+        var tempPath = cfgPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllLinesAsync(tempPath, preserved.Concat(lines), new UTF8Encoding(false), ct).ConfigureAwait(false);
+            if (exists)
+            {
+                if (!string.Equals(await File.ReadAllTextAsync(cfgPath, ct).ConfigureAwait(false), original, StringComparison.Ordinal))
+                    throw new InvalidOperationException("El archivo de configuración cambió. Vuelve a revisar el ajuste.");
+                File.Replace(tempPath, cfgPath, cfgPath + ".launchless.bak");
+            }
+            else
+                File.Move(tempPath, cfgPath);
+        }
+        finally { File.Delete(tempPath); }
         return cfgPath;
     }
 
@@ -99,6 +118,7 @@ public static class RetroArchShaderCatalogService
         var sb = new StringBuilder(value.Length);
         foreach (var ch in value.Trim())
             sb.Append(invalid.Contains(ch) ? '_' : ch);
-        return sb.ToString();
+        return sb.ToString() is { Length: > 0 } segment && segment is not ("." or "..")
+            ? segment : throw new ArgumentException("El nombre del core o del juego no es válido.", nameof(value));
     }
 }

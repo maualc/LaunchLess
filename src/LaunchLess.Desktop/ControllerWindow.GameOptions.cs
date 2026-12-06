@@ -59,6 +59,12 @@ public sealed partial class ControllerWindow
             Dismiss();
             _ = Safe(() => OpenGameSaveManagerAsync(game));
         }));
+        if (game.Copies.Any(copy => copy.Store == "Emulador" && !copy.IsRetired))
+            panel.Children.Add(CreateConsoleActionButton("game-option-emulation", "Estado de emulación", "Ajustes", () =>
+            {
+                Dismiss();
+                _ = Safe(() => ShowEmulatedCopyStatusAsync(game, anchor, generation));
+            }));
         panel.Children.Add(CreateConsoleActionButton("game-option-metadata-sources", "Fuentes de metadatos", "Ajustes", () =>
         {
             Dismiss();
@@ -139,6 +145,34 @@ public sealed partial class ControllerWindow
         }
         if (panel.Children.Count == 1) panel.Children.Add(Text("Esta ficha aún no tiene metadatos guardados.", 16));
         panel.Children.Add(CreateConsoleActionButton("metadata-sources-close", "Cerrar", "Atrás", Dismiss));
+        ShowSelectorPopup(panel, anchor);
+    }
+
+    private async Task ShowEmulatedCopyStatusAsync(Game game, FrameworkElement? anchor, int generation)
+    {
+        var ct = _discoveryCancellation.Token;
+        var panel = new StackPanel();
+        panel.Children.Add(Text("Estado de emulación", 28));
+        foreach (var copy in game.Copies.Where(copy => copy.Store == "Emulador" && !copy.IsRetired))
+        {
+            var (emulated, profile, _) = await _store.ResolveEmulatedCopyAsync(copy, ct);
+            var content = emulated.ExternalId;
+            var executable = emulated.LaunchTarget;
+            var ready = File.Exists(content) && File.Exists(executable);
+            var core = !string.IsNullOrWhiteSpace(profile?.RetroArchCorePath) ? $" · {Path.GetFileNameWithoutExtension(profile.RetroArchCorePath)}" : "";
+            var engine = profile?.Name ?? Path.GetFileNameWithoutExtension(executable) ?? "";
+            panel.Children.Add(RawText($"{engine}{core} · {Path.GetFileName(content)}", 16));
+            if (ready)
+                panel.Children.Add(CreateConsoleActionButton("emulation-test-" + copy.Id, "Probar arranque", "Jugar", () =>
+                {
+                    Dismiss();
+                    _ = Safe(() => RunPrimaryActionAsync(game, copy));
+                }));
+            else
+                panel.Children.Add(Text("Comprueba la ubicación de la ROM y del emulador en Desktop.", 16));
+        }
+        if (_closed || generation != _detailsRenderGeneration) return;
+        panel.Children.Add(CreateConsoleActionButton("emulation-status-close", "Cerrar", "Atrás", Dismiss));
         ShowSelectorPopup(panel, anchor);
     }
 
