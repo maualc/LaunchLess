@@ -24,4 +24,36 @@ else
 fi
 
 export LAUNCHLESS_GAMESCOPE_SESSION=1
-exec gamescope -f -- "${launch[@]}" --console
+
+gamescope_args=(-e -f)
+if [[ "${LAUNCHLESS_GAMESCOPE_HDR:-0}" == "1" ]]; then
+    gamescope_args+=(--hdr-enabled)
+fi
+
+run_session() {
+    if command -v systemd-inhibit >/dev/null 2>&1; then
+        systemd-inhibit --what=idle:sleep --who="LaunchLess" --why="Gamescope Gaming Mode active" \
+            gamescope "${gamescope_args[@]}" -- "${launch[@]}" --console --gamescope
+    else
+        gamescope "${gamescope_args[@]}" -- "${launch[@]}" --console --gamescope
+    fi
+}
+
+# Crash recovery: restart cleanly up to 3 times on unexpected non-zero crash; exit immediately on clean exit (0).
+max_restarts="${LAUNCHLESS_GAMESCOPE_MAX_RESTARTS:-3}"
+attempt=0
+while true; do
+    set +e
+    run_session
+    status=$?
+    set -e
+    if [[ "$status" -eq 0 ]]; then
+        exit 0
+    fi
+    attempt=$((attempt + 1))
+    if (( attempt > max_restarts )); then
+        printf 'LaunchLess Gamescope session exited with code %d after %d restarts.\n' "$status" "$max_restarts" >&2
+        exit "$status"
+    fi
+    sleep 1
+done
