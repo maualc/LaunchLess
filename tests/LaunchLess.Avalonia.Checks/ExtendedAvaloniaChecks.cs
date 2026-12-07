@@ -25,6 +25,8 @@ internal static class ExtendedAvaloniaChecks
             await store.InitializeAsync();
             var exe = Path.Combine(root.FullName, "celeste");
             File.WriteAllText(exe, "#!/bin/sh\n");
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var gameId = await store.SaveGameAsync(new GameDraft("Celeste", "PC", exe, "", root.FullName, null, "Platformer", ""));
             var games = await store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
             check(games.Count == 1, "Test library must contain seeded game.");

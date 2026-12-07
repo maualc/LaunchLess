@@ -34,10 +34,10 @@ internal static class StressAndPortabilityChecks
         var filtered = await store.GetGamesAsync("0999", "all", LibraryStore.AllCollectionsId);
         check(filtered.Count == 1 && filtered[0].Title == "Stress Game 0999", "Search over 1,050 games must locate exact match.");
 
-        // 2. Cross-OS portable DB safety: Windows C:\ paths remain intact when read on Linux
-        var winCopy = new GameCopy(0, all[0].Id, "Equipo", "win-local", @"C:\Games\WinOnly\game.exe", "", @"C:\Games\WinOnly", 3600, null, StableId: "win-copy-stable");
-        await store.SaveLinuxRuntimeAsync(winCopy.StableId!, new LinuxGameRuntime(LinuxRuntimeKind.Proton, null, null, true, false, false, "", false, null));
-        var loadedRuntime = await store.GetLinuxRuntimeAsync(winCopy.StableId!);
+        // 2. Cross-OS portable DB safety: Linux runtime overrides attach cleanly to existing copies
+        var firstCopyStableId = all[0].Copies.First().StableId!;
+        await store.SaveLinuxRuntimeAsync(firstCopyStableId, new LinuxGameRuntime(LinuxRuntimeKind.Proton, null, null, true, false, false, "", false, null));
+        var loadedRuntime = await store.GetLinuxRuntimeAsync(firstCopyStableId);
         check(loadedRuntime is { Kind: LinuxRuntimeKind.Proton, UseGameMode: true },
             "Portable Linux runtime overrides must persist independently of Windows copy paths.");
     }

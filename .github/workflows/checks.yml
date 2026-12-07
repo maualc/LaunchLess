@@ -40,10 +40,12 @@ jobs:
         run: |
           nile_tmp=$(mktemp -d)
           trap 'rm -rf "$nile_tmp"' EXIT
-          python3 -m zipfile -e src/LaunchLess.Desktop/engines/sources/nile-1.2.0-source.zip "$nile_tmp"
-          nile_src=$(find "$nile_tmp" -maxdepth 2 -type d -name 'nile-*' | head -n1)
-          python3 packaging/nile/harden_nile.py "$nile_src"
-          PYTHONPATH="$nile_src" python3 packaging/nile/test_hardening.py
+          python3 -m venv "$nile_tmp/venv"
+          "$nile_tmp/venv/bin/pip" install --quiet platformdirs requests protobuf pycryptodome zstandard json5
+          python3 -m zipfile -e src/LaunchLess.Desktop/engines/sources/nile-1.2.0-source.zip "$nile_tmp/src"
+          nile_src=$(find "$nile_tmp/src" -maxdepth 2 -type d -name 'nile-*' | head -n1)
+          "$nile_tmp/venv/bin/python" packaging/nile/harden_nile.py "$nile_src"
+          PYTHONPATH="$nile_src" "$nile_tmp/venv/bin/python" packaging/nile/test_hardening.py
       - name: Run core checks
         run: dotnet run --project tests/LaunchLess.Core.Checks --configuration Release
       - name: Run Linux checks
@@ -67,10 +69,10 @@ jobs:
         include:
           - name: Fedora 42
             image: registry.fedoraproject.org/fedora:42
-            install: dnf install -y dotnet-sdk-10.0 util-linux || true
+            install: dnf install -y fontconfig util-linux
           - name: CachyOS
             image: docker.io/cachyos/cachyos:latest
-            install: pacman -Syu --noconfirm --needed icu openssl krb5 zlib util-linux
+            install: pacman -Syu --noconfirm --needed icu openssl krb5 zlib util-linux fontconfig
     name: ${{ matrix.name }} platform checks
     steps:
       - uses: actions/checkout@v5

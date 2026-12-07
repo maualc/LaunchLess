@@ -10,6 +10,8 @@ public static class FileSystemPaths
 
     public static bool IsOutsideRoot(string relativePath) =>
         Path.IsPathRooted(relativePath) || relativePath == ".."
+        || relativePath.StartsWith("../", StringComparison.Ordinal)
+        || relativePath.StartsWith("..\\", StringComparison.Ordinal)
         || relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
         || relativePath.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal);
 

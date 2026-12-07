@@ -22,6 +22,7 @@
     <PackageReference Include="HtmlAgilityPack" />
     <PackageReference Include="SharpCompress" />
     <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
     <ProjectReference Include="../LaunchLess.PluginSdk/LaunchLess.PluginSdk.csproj" />
   </ItemGroup>
 </Project>

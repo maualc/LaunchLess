@@ -302,6 +302,9 @@ public sealed class ConsoleShellWindow : Window
         tiles.Children.Add(BuildActionTile("Quick Menu", "Audio · Wi-Fi · Bluetooth · Power", () => QuickMenuRequested?.Invoke()));
         tiles.Children.Add(BuildActionTile("Browse Library", $"{_games.Count} game(s) ready", () => NavigateToSection((int)ConsoleSection.Library)));
 
+        if (_surpriseWheel.Parent is Panel previousWheelHost)
+            previousWheelHost.Children.Remove(_surpriseWheel);
+
         return new ScrollViewer
         {
             Content = new StackPanel
