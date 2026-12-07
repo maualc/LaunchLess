@@ -9,7 +9,8 @@ public sealed class SkiaImageCodecService : IImageCodecService
     public ImageInspectionResult? Inspect(Stream stream, int maxDimension = 16384, long maxPixels = 64_000_000)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        using var codec = SKCodec.Create(stream);
+        using var managed = new SKManagedStream(stream, disposeManagedStream: false);
+        using var codec = SKCodec.Create(managed);
         if (codec is null) return null;
         var info = codec.Info;
         if (info.Width <= 0 || info.Height <= 0 || info.Width > maxDimension || info.Height > maxDimension)
@@ -47,7 +48,8 @@ public sealed class SkiaImageCodecService : IImageCodecService
     {
         ArgumentNullException.ThrowIfNull(source);
         if (maxWidth <= 0 || maxHeight <= 0) throw new ArgumentOutOfRangeException(nameof(maxWidth));
-        using var codec = SKCodec.Create(source) ?? throw new InvalidDataException("Unsupported or corrupt image stream.");
+        using var managed = new SKManagedStream(source, disposeManagedStream: false);
+        using var codec = SKCodec.Create(managed) ?? throw new InvalidDataException("Unsupported or corrupt image stream.");
         var info = codec.Info;
         if (info.Width <= 0 || info.Height <= 0 || info.Width > maxInputDimension || info.Height > maxInputDimension
             || (long)info.Width * info.Height > maxInputPixels)

@@ -1,23 +1,158 @@
+using System.Diagnostics;
 using System.Net.Http;
+using LaunchLess.Core.Services.Metadata;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Services.Emulation;
 
 namespace LaunchLess.Desktop.Services.Metadata;
 
 /// <summary>
-/// Cross-platform metadata search, per-field source-priority batch preview, transactional apply,
-/// resumable batch checkpointing, and safe batch undo shared by Windows and Linux (Avalonia).
+/// Cross-platform metadata search, per-field &amp; per-image source-priority batch preview,
+/// validated image download/apply, resumable batch checkpointing, ROM hash lookup, and safe batch undo
+/// shared by Windows and Linux (Avalonia).
 /// </summary>
-public static class CrossPlatformMetadataBatchEngine
+public sealed class CrossPlatformMetadataBatchEngine
 {
-    public static async Task<MetadataBatchPreview> CreateSourceBatchPreviewAsync(
+    private readonly LibraryStore _store;
+    private readonly IReadOnlyList<IGameMetadataProvider> _availableProviders;
+    private readonly CoreMetadataImageStore? _imageStore;
+
+    public CrossPlatformMetadataBatchEngine(
+        LibraryStore store,
+        IReadOnlyList<IGameMetadataProvider> availableProviders,
+        CoreMetadataImageStore? imageStore = null)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(availableProviders);
+        _store = store;
+        _availableProviders = availableProviders;
+        _imageStore = imageStore;
+    }
+
+    public IReadOnlyList<IGameMetadataProvider> AvailableProviders => _availableProviders;
+    public CoreMetadataImageStore? ImageStore => _imageStore;
+
+    public Task<MetadataBatchPreview> CreateSourceBatchPreviewAsync(
+        IReadOnlyList<Game> games,
+        IReadOnlySet<string> slots,
+        bool fillOnly,
+        IProgress<string>? progress = null,
+        CancellationToken ct = default) =>
+        CreateSourceBatchPreviewCoreAsync(
+            _store,
+            games,
+            _availableProviders,
+            slots,
+            fillOnly,
+            includeImages: _imageStore is not null,
+            progress,
+            ct);
+
+    public Task<MetadataBatchPreview> CreateSingleCandidatePreviewAsync(
+        Game game,
+        IGameMetadataProvider provider,
+        MetadataCandidate candidate,
+        IReadOnlySet<GameMetadataField> selectedFields,
+        bool overwriteManual = false,
+        IReadOnlySet<MetadataImageRole>? selectedImages = null,
+        IReadOnlyDictionary<MetadataImageRole, MetadataImagePresentation>? imagePresentations = null,
+        CancellationToken ct = default)
+    {
+        var effectiveImages = selectedImages;
+        if (effectiveImages is null && _imageStore is not null)
+        {
+            effectiveImages = candidate.Images
+                .Where(pair => !string.IsNullOrWhiteSpace(pair.Value))
+                .Select(pair => pair.Key)
+                .ToHashSet();
+        }
+
+        return CreateSingleCandidatePreviewCoreAsync(
+            _store,
+            game,
+            provider,
+            candidate,
+            selectedFields,
+            effectiveImages,
+            overwriteManual,
+            imagePresentations,
+            ct);
+    }
+
+    public Task<MetadataApplyReport> ApplyPreviewAsync(
+        MetadataBatchPreview preview,
+        CancellationToken ct = default) =>
+        ApplyPreviewAsync(_store, preview, _imageStore, ct);
+
+    public Task<MetadataApplyReport> UndoBatchAsync(
+        string batchId,
+        string libraryIdentity,
+        CancellationToken ct = default) =>
+        UndoBatchAsync(_store, batchId, libraryIdentity, ct);
+
+    public Task<MetadataBatchPreview?> ResumePendingBatchPreviewAsync(
+        IReadOnlyList<Game> allGames,
+        IProgress<string>? progress = null,
+        CancellationToken ct = default) =>
+        ResumePendingBatchPreviewCoreAsync(_store, allGames, _availableProviders, includeImages: _imageStore is not null, progress, ct);
+
+    /// <summary>
+    /// Resolves retro metadata for an emulated ROM copy by computing CRC32/MD5/SHA-1 checksums
+    /// for ScreenScraper and falling back to TheGamesDB title lookup when configured.
+    /// </summary>
+    public Task<MetadataCandidate?> FindRetroMetadataByRomAsync(long copyId, CancellationToken ct = default) =>
+        FindRetroMetadataByRomAsync(_store, copyId, _availableProviders, ct);
+
+    public static Task<MetadataBatchPreview> CreateSourceBatchPreviewAsync(
         LibraryStore store,
         IReadOnlyList<Game> games,
         IReadOnlyList<IGameMetadataProvider> availableProviders,
         IReadOnlySet<string> slots,
         bool fillOnly,
         IProgress<string>? progress = null,
+        CancellationToken ct = default) =>
+        CreateSourceBatchPreviewCoreAsync(
+            store,
+            games,
+            availableProviders,
+            slots,
+            fillOnly,
+            includeImages: false,
+            progress,
+            ct);
+
+    public static Task<MetadataBatchPreview> CreateSourceBatchPreviewAsync(
+        LibraryStore store,
+        IReadOnlyList<Game> games,
+        IReadOnlyList<IGameMetadataProvider> availableProviders,
+        IReadOnlySet<string> slots,
+        bool fillOnly,
+        CoreMetadataImageStore imageStore,
+        IProgress<string>? progress = null,
         CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(imageStore);
+        return CreateSourceBatchPreviewCoreAsync(
+            store,
+            games,
+            availableProviders,
+            slots,
+            fillOnly,
+            includeImages: true,
+            progress,
+            ct);
+    }
+
+    private static async Task<MetadataBatchPreview> CreateSourceBatchPreviewCoreAsync(
+        LibraryStore store,
+        IReadOnlyList<Game> games,
+        IReadOnlyList<IGameMetadataProvider> availableProviders,
+        IReadOnlySet<string> slots,
+        bool fillOnly,
+        bool includeImages,
+        IProgress<string>? progress,
+        CancellationToken ct)
     {
         var identity = await store.GetMetadataLibraryIdentityAsync(ct).ConfigureAwait(false);
         var stamp = await store.ReadMetadataPolicyStampAsync(ct).ConfigureAwait(false);
@@ -132,6 +267,45 @@ public static class CrossPlatformMetadataBatchEngine
                 }
             }
 
+            if (includeImages)
+            {
+                foreach (var slot in Enum.GetValues<MetadataImageRole>())
+                {
+                    if (!slots.Contains(slot.ToString())) continue;
+                    var current = snapshot.Images.GetValueOrDefault(slot);
+                    var hasValue = current is not null && File.Exists(current.LocalPath);
+                    if (current?.IsManual == true
+                        || (fillOnly && hasValue)
+                        || (slot == MetadataImageRole.Cover
+                            && (!string.IsNullOrWhiteSpace(game.CoverPath) || (fillOnly && game.HasSteamCopy))))
+                        continue;
+
+                    foreach (var providerId in GetOrder(slot.ToString(), current?.PinnedProvider))
+                    {
+                        var (candidate, failed) = await ReadCandidateAsync(providerId).ConfigureAwait(false);
+                        if (failed && hasValue) break;
+                        if (candidate?.Images.GetValueOrDefault(slot) is { } url && !string.IsNullOrWhiteSpace(url))
+                        {
+                            if (!hasValue || current is null || current.ProviderUrl != url || current.ProviderId != candidate.ExternalId
+                                || !string.Equals(current.SourceLabel, providerId, StringComparison.OrdinalIgnoreCase))
+                            {
+                                images[slot] = new MetadataImageEdit(
+                                    MetadataChangeAction.Set,
+                                    ProviderUrl: url,
+                                    Source: GetSource(providerId),
+                                    ProviderId: candidate.ExternalId,
+                                    Presentation: current?.Presentation)
+                                {
+                                    ProviderKey = providerId
+                                };
+                            }
+                            break;
+                        }
+                        if (hasValue && string.Equals(current?.SourceLabel, providerId, StringComparison.OrdinalIgnoreCase)) break;
+                    }
+                }
+            }
+
             if (unavailable.Count > 0)
                 notes[game.Id] = LocalizationService.Format("Fuentes pendientes: {0}", string.Join(", ", unavailable));
             else if (!snapshot.Associations.Keys.Any(providers.ContainsKey))
@@ -170,16 +344,59 @@ public static class CrossPlatformMetadataBatchEngine
         };
     }
 
-    public static async Task<MetadataBatchPreview> CreateSingleCandidatePreviewAsync(
+    public static Task<MetadataBatchPreview> CreateSingleCandidatePreviewAsync(
         LibraryStore store,
         Game game,
         IGameMetadataProvider provider,
         MetadataCandidate candidate,
         IReadOnlySet<GameMetadataField> selectedFields,
         bool overwriteManual = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        CreateSingleCandidatePreviewCoreAsync(
+            store,
+            game,
+            provider,
+            candidate,
+            selectedFields,
+            selectedImages: null,
+            overwriteManual,
+            imagePresentations: null,
+            ct);
+
+    public static Task<MetadataBatchPreview> CreateSingleCandidatePreviewAsync(
+        LibraryStore store,
+        Game game,
+        IGameMetadataProvider provider,
+        MetadataCandidate candidate,
+        IReadOnlySet<GameMetadataField> selectedFields,
+        IReadOnlySet<MetadataImageRole>? selectedImages,
+        bool overwriteManual = false,
+        IReadOnlyDictionary<MetadataImageRole, MetadataImagePresentation>? imagePresentations = null,
+        CancellationToken ct = default) =>
+        CreateSingleCandidatePreviewCoreAsync(
+            store,
+            game,
+            provider,
+            candidate,
+            selectedFields,
+            selectedImages,
+            overwriteManual,
+            imagePresentations,
+            ct);
+
+    private static async Task<MetadataBatchPreview> CreateSingleCandidatePreviewCoreAsync(
+        LibraryStore store,
+        Game game,
+        IGameMetadataProvider provider,
+        MetadataCandidate candidate,
+        IReadOnlySet<GameMetadataField> selectedFields,
+        IReadOnlySet<MetadataImageRole>? selectedImages,
+        bool overwriteManual,
+        IReadOnlyDictionary<MetadataImageRole, MetadataImagePresentation>? imagePresentations,
+        CancellationToken ct)
     {
         var snapshot = await store.GetMetadataSnapshotAsync(game.Id, ct).ConfigureAwait(false);
+        var source = GetSource(provider.Id);
         var fields = new Dictionary<GameMetadataField, MetadataFieldEdit>();
         foreach (var field in selectedFields)
         {
@@ -188,16 +405,50 @@ public static class CrossPlatformMetadataBatchEngine
             if (current?.IsManualOverride == true && !overwriteManual) continue;
             if (candidate.Fields.GetValueOrDefault(field) is { } raw && TryNormalize(field, raw, out _))
             {
-                fields[field] = new(MetadataChangeAction.Set, raw, GetSource(provider.Id), candidate.ExternalId)
+                fields[field] = new MetadataFieldEdit(
+                    MetadataChangeAction.Set,
+                    raw,
+                    source,
+                    candidate.ExternalId,
+                    ResetManualOverride: overwriteManual)
                 {
                     ProviderKey = provider.Id
                 };
             }
         }
+
+        var images = new Dictionary<MetadataImageRole, MetadataImageEdit>();
+        if (selectedImages is { Count: > 0 })
+        {
+            foreach (var role in selectedImages)
+            {
+                var current = snapshot.Images.GetValueOrDefault(role);
+                if (current?.IsManual == true && !overwriteManual) continue;
+                if (!candidate.Images.TryGetValue(role, out var url) || string.IsNullOrWhiteSpace(url)) continue;
+
+                MetadataImagePresentation? presentation = null;
+                if (imagePresentations is not null && imagePresentations.TryGetValue(role, out var selectedPresentation))
+                    presentation = selectedPresentation.Validate();
+                else
+                    presentation = current?.Presentation;
+
+                images[role] = new MetadataImageEdit(
+                    MetadataChangeAction.Set,
+                    ProviderUrl: url,
+                    Source: source,
+                    ProviderId: candidate.ExternalId,
+                    Presentation: presentation)
+                {
+                    ProviderKey = provider.Id,
+                    ReplaceProtectedImage = overwriteManual
+                };
+            }
+        }
+
         var edit = new GameMetadataEdit(
             game.Id,
             fields,
-            new Dictionary<MetadataImageRole, MetadataImageEdit>(),
+            images,
             ApproveAssociation: true,
             AssociatedProvider: provider.Id,
             AssociatedExternalId: candidate.ExternalId)
@@ -212,16 +463,32 @@ public static class CrossPlatformMetadataBatchEngine
         };
     }
 
+    public static Task<MetadataApplyReport> ApplyPreviewAsync(
+        LibraryStore store,
+        MetadataBatchPreview preview,
+        CancellationToken ct = default) =>
+        ApplyPreviewAsync(store, preview, imageStore: null, ct);
+
     public static async Task<MetadataApplyReport> ApplyPreviewAsync(
         LibraryStore store,
         MetadataBatchPreview preview,
+        CoreMetadataImageStore? imageStore,
         CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(preview);
+
         var results = new List<MetadataApplyItemResult>(preview.Items.Count);
-        var emptyImages = new Dictionary<MetadataImageRole, PreparedMetadataImage>();
-        foreach (var item in preview.Items)
+        for (var index = 0; index < preview.Items.Count; index++)
         {
-            ct.ThrowIfCancellationRequested();
+            var item = preview.Items[index];
+            if (ct.IsCancellationRequested)
+            {
+                results.AddRange(preview.Items.Skip(index).Select(pending =>
+                    new MetadataApplyItemResult(pending.GameId, pending.GameTitle, MetadataApplyState.Cancelled, "Pendiente de aplicar.")));
+                break;
+            }
+
             var hasEffectiveChanges = item.Edit.Fields.Values.Any(e => e.Action != MetadataChangeAction.Keep || e.UseAutomaticSource)
                 || item.ImageChanges > 0
                 || item.Edit.ApproveAssociation;
@@ -230,9 +497,62 @@ public static class CrossPlatformMetadataBatchEngine
                 results.Add(new MetadataApplyItemResult(item.GameId, item.GameTitle, MetadataApplyState.Unchanged, "Sin cambios."));
                 continue;
             }
-            var saved = await store.SaveMetadataPreviewItemAsync(item, preview.LibraryIdentity, emptyImages, ct).ConfigureAwait(false);
-            results.Add(saved);
+
+            var prepared = new Dictionary<MetadataImageRole, PreparedMetadataImage>();
+            try
+            {
+                foreach (var (role, edit) in item.Edit.Images)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (edit.Action != MetadataChangeAction.Set) continue;
+                    if (imageStore is null)
+                        throw new InvalidOperationException("No hay un almacén de imágenes configurado para descargar y guardar los medios de metadatos.");
+                    prepared[role] = await imageStore.PrepareAsync(role, edit, ct).ConfigureAwait(false);
+                }
+
+                var saved = await store.SaveMetadataPreviewItemAsync(item, preview.LibraryIdentity, prepared, ct).ConfigureAwait(false);
+                if (saved.State != MetadataApplyState.Applied && imageStore is not null)
+                {
+                    foreach (var image in prepared.Values)
+                        imageStore.DeletePrepared(image);
+                }
+                results.Add(saved);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                if (imageStore is not null)
+                {
+                    foreach (var image in prepared.Values)
+                        imageStore.DeletePrepared(image);
+                }
+                results.AddRange(preview.Items.Skip(index).Select(pending =>
+                    new MetadataApplyItemResult(pending.GameId, pending.GameTitle, MetadataApplyState.Cancelled, "Pendiente de aplicar.")));
+                break;
+            }
+            catch (Exception error)
+            {
+                if (imageStore is not null)
+                {
+                    foreach (var image in prepared.Values)
+                        imageStore.DeletePrepared(image);
+                }
+                results.Add(new MetadataApplyItemResult(item.GameId, item.GameTitle, MetadataApplyState.Failed, SafeError(error)));
+            }
         }
+
+        if (imageStore is not null && !ct.IsCancellationRequested && results.Any(result => result.State == MetadataApplyState.Applied))
+        {
+            try
+            {
+                await imageStore.CollectUnreferencedAsync(store, gracePeriod: null, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (Exception error)
+            {
+                Trace.TraceWarning("Metadata image cleanup was deferred: {0}", error.Message);
+            }
+        }
+
         return new MetadataApplyReport(results);
     }
 
@@ -243,12 +563,33 @@ public static class CrossPlatformMetadataBatchEngine
         CancellationToken ct = default) =>
         store.UndoMetadataBatchAsync(batchId, libraryIdentity, ct);
 
-    public static async Task<MetadataBatchPreview?> ResumePendingBatchPreviewAsync(
+    public static Task<MetadataBatchPreview?> ResumePendingBatchPreviewAsync(
         LibraryStore store,
         IReadOnlyList<Game> allGames,
         IReadOnlyList<IGameMetadataProvider> availableProviders,
         IProgress<string>? progress = null,
+        CancellationToken ct = default) =>
+        ResumePendingBatchPreviewCoreAsync(store, allGames, availableProviders, includeImages: false, progress, ct);
+
+    public static Task<MetadataBatchPreview?> ResumePendingBatchPreviewAsync(
+        LibraryStore store,
+        IReadOnlyList<Game> allGames,
+        IReadOnlyList<IGameMetadataProvider> availableProviders,
+        CoreMetadataImageStore imageStore,
+        IProgress<string>? progress = null,
         CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(imageStore);
+        return ResumePendingBatchPreviewCoreAsync(store, allGames, availableProviders, includeImages: true, progress, ct);
+    }
+
+    private static async Task<MetadataBatchPreview?> ResumePendingBatchPreviewCoreAsync(
+        LibraryStore store,
+        IReadOnlyList<Game> allGames,
+        IReadOnlyList<IGameMetadataProvider> availableProviders,
+        bool includeImages,
+        IProgress<string>? progress,
+        CancellationToken ct)
     {
         var cp = await MetadataBatchCheckpointService.LoadAsync(store, ct).ConfigureAwait(false);
         if (cp is null) return null;
@@ -259,19 +600,87 @@ public static class CrossPlatformMetadataBatchEngine
             await MetadataBatchCheckpointService.ClearAsync(store, ct).ConfigureAwait(false);
             return null;
         }
-        return await CreateSourceBatchPreviewAsync(
+        return await CreateSourceBatchPreviewCoreAsync(
             store,
             subset,
             availableProviders,
             cp.Slots.ToHashSet(StringComparer.OrdinalIgnoreCase),
             cp.FillOnly,
+            includeImages,
             progress,
             ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Looks up retro metadata for an emulated ROM copy by computing CRC32/MD5/SHA-1 hashes against
+    /// <see cref="ScreenScraperMetadataProvider"/> and falling back to <see cref="TheGamesDbMetadataProvider"/>
+    /// by cleaned ROM title when ScreenScraper is unavailable or returns no match.
+    /// </summary>
+    public static async Task<MetadataCandidate?> FindRetroMetadataByRomAsync(
+        LibraryStore store,
+        long copyId,
+        IReadOnlyList<IGameMetadataProvider> availableProviders,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(availableProviders);
+        if (copyId <= 0) throw new ArgumentOutOfRangeException(nameof(copyId));
+
+        var games = await store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId, ct).ConfigureAwait(false);
+        var copy = games
+            .SelectMany(g => g.SourceCopies)
+            .FirstOrDefault(c => c.Id == copyId);
+
+        if (copy is null || copy.Store != "Emulador" || copy.IsRetired || !File.Exists(copy.ExternalId))
+            throw new InvalidOperationException("Selecciona una copia emulada disponible.");
+
+        var romMetadata = await store.GetRomCopyMetadataAsync(copyId, ct).ConfigureAwait(false);
+        var screenScraper = availableProviders.OfType<ScreenScraperMetadataProvider>().FirstOrDefault();
+        var theGamesDb = availableProviders.OfType<TheGamesDbMetadataProvider>().FirstOrDefault();
+        if (screenScraper is null && theGamesDb is null)
+            throw new InvalidOperationException("No hay proveedores retro (ScreenScraper o TheGamesDB) disponibles.");
+
+        if (screenScraper is not null)
+        {
+            var checksums = await RomHashCalculator.ComputeFileChecksumsAsync(copy.ExternalId, ct: ct).ConfigureAwait(false);
+            var fileSize = new FileInfo(copy.ExternalId).Length;
+            try
+            {
+                var matched = await screenScraper.LookupByRomHashAsync(
+                    romMetadata?.SystemKey,
+                    Path.GetFileName(copy.ExternalId),
+                    md5: checksums?.Md5,
+                    crc32: checksums?.Crc32,
+                    fileSizeBytes: fileSize,
+                    cancellationToken: ct,
+                    sha1: checksums?.Sha1).ConfigureAwait(false);
+                if (matched is not null)
+                    return matched;
+            }
+            catch (MetadataProviderException ex) when (ex.Failure is MetadataProviderFailure.MissingCredentials or MetadataProviderFailure.NotFound)
+            {
+                if (theGamesDb is null) throw;
+            }
+        }
+
+        if (theGamesDb is not null)
+        {
+            var (cleanTitle, _, _) = RomTitleCleaner.ParseFileName(copy.ExternalId);
+            var queryTitle = !string.IsNullOrWhiteSpace(cleanTitle) ? cleanTitle : copy.SourceTitle;
+            if (!string.IsNullOrWhiteSpace(queryTitle))
+            {
+                var results = await theGamesDb.SearchAsync(new MetadataSearchQuery(queryTitle, romMetadata?.SystemKey), ct).ConfigureAwait(false);
+                if (results.Count > 0)
+                    return results[0];
+            }
+        }
+
+        return null;
+    }
+
     private static MetadataFieldSource GetSource(string providerId) =>
-        string.Equals(providerId, "IGDB", StringComparison.OrdinalIgnoreCase)
-            ? MetadataFieldSource.Igdb
+        Enum.TryParse<MetadataFieldSource>(providerId, ignoreCase: true, out var source) && source != MetadataFieldSource.Manual
+            ? source
             : MetadataFieldSource.Plugin;
 
     private static bool TryNormalize(GameMetadataField field, string raw, out string? normalized)
@@ -281,4 +690,11 @@ public static class CrossPlatformMetadataBatchEngine
         catch (ArgumentException) { }
         return normalized is not null;
     }
+
+    private static string SafeError(Exception exception) => exception switch
+    {
+        MetadataProviderException providerException => providerException.Message,
+        InvalidDataException or IOException or ArgumentException or InvalidOperationException => exception.Message,
+        _ => "No se pudo aplicar este juego. Sus datos anteriores siguen guardados."
+    };
 }
