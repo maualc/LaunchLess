@@ -104,5 +104,38 @@ internal static class ExtendedPlatformChecks
         var cache = new LinuxMediaThumbnailCache(paths.CacheDirectory);
         var thumb = cache.GetOrCreateThumbnailAsync(imgPath, 32, 32).GetAwaiter().GetResult();
         check(thumb is not null && File.Exists(thumb), "LinuxMediaThumbnailCache must generate and persist PNG thumbnails.");
+
+        // 9. Complete LinuxPlatform adapters + managed umu-run discovery + SDL3 WAV PCM16 parser
+        var platform = new LinuxPlatform(paths);
+        check(platform.ProcessTracker is not null
+            && platform.GameSuspension is not null
+            && platform.GameLauncher is not null
+            && platform.CompatibilityRuntimes is not null
+            && platform.StoreScanner is not null
+            && platform.AudioPlayback is not null
+            && platform.AuthBrowser is not null,
+            "LinuxPlatform must expose all core platform adapters without null stubs.");
+
+        var managedUmuDir = Path.Combine(paths.DataDirectory, "Runtimes", "umu");
+        Directory.CreateDirectory(managedUmuDir);
+        var fakeUmu = Path.Combine(managedUmuDir, "umu-run");
+        File.WriteAllText(fakeUmu, "#!/bin/sh\n");
+        File.SetUnixFileMode(fakeUmu, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var managedLauncher = LinuxGameLauncher.CreateFor(paths);
+        check(string.Equals(managedLauncher.LocateExecutable("umu-run"), fakeUmu, StringComparison.Ordinal),
+            "LinuxGameLauncher.CreateFor must locate managed Runtimes/umu/umu-run.");
+
+        var wavPath = Path.Combine(root, "ui-click.wav");
+        var synthWave = LaunchLess.Desktop.Services.Media.UiSoundSynth.ToWave(
+            LaunchLess.Desktop.Services.Media.UiSoundSynth.Render(LaunchLess.Desktop.Services.Media.UiSound.Confirm));
+        File.WriteAllBytes(wavPath, synthWave);
+        check(LinuxSdlAudioBackend.TryReadWavePcm16(wavPath, out var pcm, out var rate, out var ch) && pcm.Length > 0 && rate > 0 && ch == 1,
+            "LinuxSdlAudioBackend must parse PCM16 WAV buffers.");
+
+        var extPackage = LinuxExternalLauncherDiscovery.ToImportPackage("Heroic", "heroic", [
+            new LinuxDiscoveredExternalGame("Heroic", "Epic", "epic-1", "Hades", fakeUmu, managedUmuDir, null, false)
+        ]);
+        check(extPackage.SourceKind == "Heroic" && extPackage.Games.Count == 1 && extPackage.Games[0].Title == "Hades",
+            "LinuxExternalLauncherDiscovery.ToImportPackage must produce LibraryImportEngine packages.");
     }
 }

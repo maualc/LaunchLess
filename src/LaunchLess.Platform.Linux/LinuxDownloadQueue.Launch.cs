@@ -88,7 +88,7 @@ public sealed partial class LinuxDownloadQueue
                 {
                     if (_active?.Job.GameCopyId == copy.Id)
                         throw new InvalidOperationException("Finish or pause the active download before starting this game.");
-                    return await LinuxGameSession.StartAsync(_store, copy, command, token).ConfigureAwait(false);
+                    return await LinuxGameSession.StartAsync(_store, copy, command, token, XdgPlatformPaths.Resolve().RuntimeDirectory).ConfigureAwait(false);
                 }
                 finally { _changes.Release(); }
             }

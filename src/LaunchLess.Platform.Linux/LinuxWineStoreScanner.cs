@@ -24,6 +24,44 @@ public static class LinuxWineStoreScanner
         "battle.net.exe", "battle.net launcher.exe", "agent.exe"
     };
 
+    public static IReadOnlyList<string> DiscoverAllKnownPrefixes(XdgPlatformPaths paths)
+    {
+        var prefixes = new HashSet<string>(FileSystemPaths.Comparer);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+        // 1. LaunchLess managed prefixes
+        var llPrefixes = Path.Combine(paths.DataDirectory, "Prefixes");
+        AddSubdirectories(llPrefixes, prefixes);
+
+        // 2. Steam compatdata (native, Flatpak, Snap)
+        foreach (var steam in new LinuxSteamInstallation(paths).FindClients())
+        {
+            var compatData = Path.Combine(steam.Root, "steamapps", "compatdata");
+            AddSubdirectories(compatData, prefixes);
+        }
+
+        // 3. Bottles (native & Flatpak)
+        if (!string.IsNullOrWhiteSpace(home))
+        {
+            AddSubdirectories(Path.Combine(home, ".local", "share", "bottles", "bottles"), prefixes);
+            AddSubdirectories(Path.Combine(home, ".var", "app", "com.usebottles.bottles", "data", "bottles", "bottles"), prefixes);
+            AddSubdirectories(Path.Combine(home, "Games", "Heroic", "Prefixes"), prefixes);
+        }
+
+        return prefixes.ToArray();
+    }
+
+    private static void AddSubdirectories(string root, HashSet<string> target)
+    {
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return;
+        try
+        {
+            foreach (var dir in Directory.EnumerateDirectories(root))
+                target.Add(Path.GetFullPath(dir));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
+
     public static IReadOnlyList<LinuxDiscoveredExternalGame> DiscoverInPrefixes(IEnumerable<string> prefixDirectories)
     {
         var results = new List<LinuxDiscoveredExternalGame>();

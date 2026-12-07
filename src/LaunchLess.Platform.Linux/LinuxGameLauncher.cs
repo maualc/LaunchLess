@@ -20,10 +20,31 @@ public sealed class LinuxGameLauncher
     private readonly string[] _searchDirectories;
     private readonly bool _insideFlatpak;
 
-    public LinuxGameLauncher() : this(Environment.GetEnvironmentVariable("PATH") ?? "/usr/local/bin:/usr/bin:/bin",
-        File.Exists("/.flatpak-info")) { }
+    public LinuxGameLauncher() : this(
+        Environment.GetEnvironmentVariable("PATH") ?? "/usr/local/bin:/usr/bin:/bin",
+        File.Exists("/.flatpak-info"),
+        ResolveDefaultExtraSearchDirectories(null)) { }
 
-    internal LinuxGameLauncher(string path, bool insideFlatpak = false, IReadOnlyList<string>? extraSearchDirectories = null)
+    public static LinuxGameLauncher CreateFor(XdgPlatformPaths paths) => new(
+        Environment.GetEnvironmentVariable("PATH") ?? "/usr/local/bin:/usr/bin:/bin",
+        File.Exists("/.flatpak-info"),
+        ResolveDefaultExtraSearchDirectories(paths));
+
+    private static IReadOnlyList<string> ResolveDefaultExtraSearchDirectories(XdgPlatformPaths? paths)
+    {
+        var list = new List<string>(3);
+        try
+        {
+            var resolved = paths ?? XdgPlatformPaths.Resolve();
+            list.Add(Path.Combine(resolved.DataDirectory, "Runtimes", "umu"));
+        }
+        catch { }
+        if (!string.IsNullOrWhiteSpace(AppContext.BaseDirectory))
+            list.Add(AppContext.BaseDirectory);
+        return list;
+    }
+
+    public LinuxGameLauncher(string path, bool insideFlatpak = false, IReadOnlyList<string>? extraSearchDirectories = null)
     {
         _insideFlatpak = insideFlatpak;
         var dirs = path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)

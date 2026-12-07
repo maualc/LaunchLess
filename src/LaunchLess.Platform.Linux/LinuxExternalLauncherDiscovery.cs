@@ -71,6 +71,19 @@ public static class LinuxExternalLauncherDiscovery
             try { winePrefixes.AddRange(Directory.EnumerateDirectories(launchlessPrefixes)); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
+        foreach (var extraRoot in new[]
+        {
+            Path.Combine(home, ".local", "share", "bottles", "bottles"),
+            Path.Combine(home, ".var", "app", "com.usebottles.bottles", "data", "bottles", "bottles"),
+            Path.Combine(home, ".local", "share", "Steam", "steamapps", "compatdata"),
+            Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam", "steamapps", "compatdata"),
+            Path.Combine(home, "snap", "steam", "common", ".local", "share", "Steam", "steamapps", "compatdata")
+        })
+        {
+            if (!Directory.Exists(extraRoot)) continue;
+            try { winePrefixes.AddRange(Directory.EnumerateDirectories(extraRoot)); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
         foreach (var existing in results)
         {
             if (!string.IsNullOrWhiteSpace(existing.WinePrefixPath))
@@ -86,6 +99,35 @@ public static class LinuxExternalLauncherDiscovery
             .OrderBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(item => item.Launcher, StringComparer.Ordinal)
             .ToArray();
+    }
+
+    public static LaunchLess.Desktop.Services.Import.ImportedLibraryPackage ToImportPackage(
+        string sourceKind,
+        string sourceLabel,
+        IReadOnlyList<LinuxDiscoveredExternalGame> games)
+    {
+        var records = games.Select(game => new LaunchLess.Desktop.Services.Import.ImportedGameRecord(
+            SourceRecordId: $"{game.Launcher.ToLowerInvariant()}:{game.Store.ToLowerInvariant()}:{game.ExternalId}",
+            Title: game.Title,
+            Store: game.Store,
+            ExternalId: game.ExternalId,
+            LaunchTarget: game.ExecutablePath,
+            InstallDirectory: game.WorkingDirectory,
+            CompletionStatus: "NotPlayed",
+            RawCompletionStatusName: null,
+            Tags: [game.Launcher],
+            Collections: [],
+            IsFavorite: false,
+            IsHidden: false,
+            Notes: game.WinePrefixPath is { Length: > 0 } ? $"Imported from {game.Launcher} (Proton prefix: {game.WinePrefixPath})" : $"Imported from {game.Launcher}",
+            UserRating: null,
+            PlaytimeSeconds: null,
+            LastPlayedAtUtc: null,
+            LocalCoverPath: null,
+            IsUnmappedPlugin: false,
+            UnmappedPluginId: null,
+            SkippedPluginFieldCount: 0)).ToArray();
+        return LaunchLess.Desktop.Services.Import.LibraryImportEngine.BuildExternalPackage(sourceKind, sourceLabel, records);
     }
 
     public static async Task<LinuxExternalImportSummary> ImportAsync(
