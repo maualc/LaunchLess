@@ -10,15 +10,19 @@ namespace LaunchLess.Desktop.Services.Emulation;
 /// </summary>
 public sealed class RomFolderWatchService : IDisposable
 {
+    private const int LinuxWatchLimit = 32;
     private readonly Func<bool> _isPaused;
     private readonly TimeSpan _debounceDelay;
     private readonly object _gate = new();
     private readonly Dictionary<long, FileSystemWatcher> _watchers = [];
     private readonly ConcurrentDictionary<long, byte> _dirtyFolders = new();
     private readonly ConcurrentDictionary<long, CancellationTokenSource> _debounceTokens = new();
+    private Timer? _degradedRescanTimer;
+    private volatile bool _isWatcherDegraded;
     private volatile bool _disposed;
 
     public event Action? DirtyFoldersChanged;
+    public bool IsWatcherDegraded => _isWatcherDegraded;
 
     public RomFolderWatchService(Func<bool>? isPaused = null, TimeSpan? debounceDelay = null)
     {
@@ -45,12 +49,20 @@ public sealed class RomFolderWatchService : IDisposable
                 _dirtyFolders.TryRemove(staleId, out _);
             }
 
+            var degraded = false;
             foreach (var folder in enabled)
             {
+                if (OperatingSystem.IsLinux() && _watchers.Count >= LinuxWatchLimit && !_watchers.ContainsKey(folder.Id))
+                {
+                    degraded = true;
+                    continue;
+                }
+
+                var includeSubdirectories = folder.IncludeSubfolders && !OperatingSystem.IsLinux();
                 if (_watchers.TryGetValue(folder.Id, out var existing))
                 {
-                    if (string.Equals(existing.Path, folder.FolderPath, StringComparison.OrdinalIgnoreCase)
-                        && existing.IncludeSubdirectories == folder.IncludeSubfolders)
+                    if (string.Equals(existing.Path, folder.FolderPath, LaunchLess.Core.Platform.FileSystemPaths.Comparison)
+                        && existing.IncludeSubdirectories == includeSubdirectories)
                         continue;
                     DisposeWatcher(folder.Id);
                 }
@@ -60,7 +72,7 @@ public sealed class RomFolderWatchService : IDisposable
                 {
                     watcher = new FileSystemWatcher(folder.FolderPath)
                     {
-                        IncludeSubdirectories = folder.IncludeSubfolders,
+                        IncludeSubdirectories = includeSubdirectories,
                         NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size | NotifyFilters.LastWrite
                     };
                     var folderId = folder.Id;
@@ -75,8 +87,27 @@ public sealed class RomFolderWatchService : IDisposable
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
                 {
                     try { watcher?.Dispose(); } catch { }
+                    degraded = true;
                     AppDiagnosticsLog.Warning("RomFolderWatchService", $"Could not watch folder {folder.FolderPath}", ex);
                 }
+            }
+
+            _isWatcherDegraded = degraded;
+            if (degraded && enabled.Length > 0)
+            {
+                var ids = enabled.Select(f => f.Id).ToArray();
+                _degradedRescanTimer ??= new Timer(_ =>
+                {
+                    if (_disposed || _isPaused()) return;
+                    foreach (var id in ids)
+                        _dirtyFolders.TryAdd(id, 1);
+                    RaiseChanged();
+                }, null, TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(3));
+            }
+            else
+            {
+                _degradedRescanTimer?.Dispose();
+                _degradedRescanTimer = null;
             }
         }
     }
@@ -147,6 +178,8 @@ public sealed class RomFolderWatchService : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
+            _degradedRescanTimer?.Dispose();
+            _degradedRescanTimer = null;
             foreach (var id in _watchers.Keys.ToArray()) DisposeWatcher(id);
             foreach (var kv in _debounceTokens.ToArray())
             {

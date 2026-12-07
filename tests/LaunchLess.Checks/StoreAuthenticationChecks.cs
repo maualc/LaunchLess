@@ -18,7 +18,7 @@ internal static partial class Program
         var providers = ConnectionProviderRegistry.All;
         Check(providers.Select(provider => provider.Id).Distinct(StringComparer.Ordinal).Count() == providers.Count
             && providers.Where(provider => provider.ConnectionAvailable).Select(provider => provider.Id)
-                .SequenceEqual(["Steam", "Epic", "GOG", "BattleNet", "Xbox", "EA", "Ubisoft", "Rockstar", "Amazon", "Itch"])
+                .SequenceEqual(["Steam", "Epic", "GOG", "Amazon", "BattleNet", "Xbox", "EA", "Ubisoft", "Rockstar", "Itch"])
             && !providers.Any(provider => !provider.ConnectionAvailable),
             "El catálogo ofrece conexión para los proveedores con importación de cuenta");
         foreach (var id in new[] { "BattleNet", "Xbox", "EA", "Ubisoft", "Rockstar", "Itch" })

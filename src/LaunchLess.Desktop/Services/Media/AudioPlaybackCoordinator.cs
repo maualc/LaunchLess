@@ -35,7 +35,7 @@ public sealed partial class AudioPlaybackCoordinator : INotifyPropertyChanged, I
     private readonly Dispatcher _dispatcher;
     private readonly AudioPlaybackStateMachine _stateMachine = new();
     private readonly Dictionary<long, string> _gameTrackPaths = [];
-    private readonly Dictionary<string, TrackDisplayNamePreference> _trackDisplayNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, TrackDisplayNamePreference> _trackDisplayNames = new(LaunchLess.Core.Platform.FileSystemPaths.Comparer);
     private MediaPlayer? _player;
     private string? _pendingTrackPath;
     private string? _resumeTrackPath;
@@ -377,7 +377,7 @@ public sealed partial class AudioPlaybackCoordinator : INotifyPropertyChanged, I
     public async Task AddMusicFilesAsync(IEnumerable<string> paths, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        var incoming = paths.Select(path => NormalizeTrackPath(path)).Where(path => path is not null).Cast<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var incoming = paths.Select(path => NormalizeTrackPath(path)).Where(path => path is not null).Cast<string>().Distinct(LaunchLess.Core.Platform.FileSystemPaths.Comparer).ToArray();
         if (incoming.Length == 0) return;
 
         var prepared = await Task.Run(() =>

@@ -71,10 +71,27 @@ public sealed record ImportCommitResult(
     long ElapsedMs);
 
 /// <summary>
-/// Idempotent, single-transaction, automatically reversible library import engine for Playnite and LaunchLess JSON exchange.
+/// Idempotent, single-transaction, automatically reversible library import engine for Playnite, LaunchLess JSON, Heroic, and Lutris.
 /// </summary>
 public sealed class LibraryImportEngine(LibraryStore store)
 {
+    public static ImportedLibraryPackage BuildExternalPackage(
+        string sourceKind,
+        string sourceLabel,
+        IEnumerable<ImportedGameRecord> records,
+        IReadOnlyList<string>? warnings = null)
+    {
+        var list = records.ToArray();
+        return new ImportedLibraryPackage(
+            SourceKind: string.IsNullOrWhiteSpace(sourceKind) ? "External" : sourceKind.Trim(),
+            SourceLabel: sourceLabel,
+            FormatVersion: "1.0",
+            Games: list,
+            Warnings: warnings ?? [],
+            CustomCompletionStatuses: [],
+            UnmappedPluginGamesCount: 0,
+            SkippedPluginFieldsTotal: 0);
+    }
     public async Task<ImportPreviewReport> AnalyzeAsync(
         ImportedLibraryPackage package,
         ImportOptions options,

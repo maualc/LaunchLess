@@ -106,6 +106,17 @@ internal static partial class Program
             var ludusavi = new LudusaviToolService(Path.Combine(root.FullName, "data"));
             Check(ludusavi.ExecutablePath.EndsWith(OperatingSystem.IsLinux() ? "ludusavi" : "ludusavi.exe", StringComparison.Ordinal),
                 "LudusaviToolService must select OS-specific executable name.");
+            var restoreArgs = LudusaviToolService.BuildRestoreArguments("Hollow Knight", "backup-1", Path.Combine(root.FullName, "pfx"));
+            Check(restoreArgs.Contains("restore") && restoreArgs.Contains("--force") && restoreArgs.Contains("--wine-prefix"),
+                "LudusaviToolService.BuildRestoreArguments must include restore, --force, and --wine-prefix.");
+
+            Check(LaunchLess.Desktop.Services.Emulation.EmulatorPresetCatalog.MatchPresetByExecutable("/usr/bin/retroarch")?.PresetKey == "retroarch"
+                && LaunchLess.Desktop.Services.Emulation.EmulatorPresetCatalog.MatchPresetByExecutable("/usr/bin/pcsx2-qt")?.PresetKey == "pcsx2",
+                "EmulatorPresetCatalog must match Linux executables without .exe.");
+
+            var extPkg = LibraryImportEngine.BuildExternalPackage("Heroic", "heroic-test", parsed.Games);
+            Check(extPkg.SourceKind == "Heroic" && extPkg.Games.Count == 1,
+                "LibraryImportEngine.BuildExternalPackage must wrap external launcher records.");
         }
         finally
         {

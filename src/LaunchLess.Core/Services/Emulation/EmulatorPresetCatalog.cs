@@ -106,8 +106,15 @@ public static class EmulatorPresetCatalog
         if (string.IsNullOrWhiteSpace(executablePath)) return null;
         var fileName = Path.GetFileName(executablePath.Trim());
         if (string.IsNullOrWhiteSpace(fileName)) return null;
+        var stem = fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? fileName[..^4]
+            : fileName;
         return Presets.FirstOrDefault(p =>
-            p.ExecutableNames.Any(exe => string.Equals(exe, fileName, StringComparison.OrdinalIgnoreCase)));
+            p.ExecutableNames.Any(exe =>
+                string.Equals(exe, fileName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(Path.GetFileNameWithoutExtension(exe), stem, StringComparison.OrdinalIgnoreCase))
+            || string.Equals(p.PresetKey, stem, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(p.FlathubAppId) && executablePath.Contains(p.FlathubAppId, StringComparison.OrdinalIgnoreCase)));
     }
 
     public static EmulatorProfile? FindBestEmulatorForSystem(

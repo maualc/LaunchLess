@@ -60,9 +60,20 @@ internal static class AppDataPaths
         var package = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseDirectory));
         _installedRoot = installedRoot;
         _stateRoot = stateRoot;
-        IsPortable = File.Exists(Path.Combine(package, PortableMarker));
-        PortablePackageRoot = IsPortable ? package : null;
-        ApplicationRoot = IsPortable ? Path.Combine(package, "Data") : installedRoot;
+        var sessionPortable = Environment.GetEnvironmentVariable("LAUNCHLESS_PORTABLE_DIR");
+        if (!string.IsNullOrWhiteSpace(sessionPortable))
+        {
+            var portableDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sessionPortable));
+            IsPortable = true;
+            PortablePackageRoot = portableDir;
+            ApplicationRoot = Path.Combine(portableDir, "Data");
+        }
+        else
+        {
+            IsPortable = File.Exists(Path.Combine(package, PortableMarker));
+            PortablePackageRoot = IsPortable ? package : null;
+            ApplicationRoot = IsPortable ? Path.Combine(package, "Data") : installedRoot;
+        }
         _profileDataRoot = _portableRuntimeRoot = null;
     }
 
@@ -170,8 +181,11 @@ internal static class AppDataPaths
         File.Exists(Path.Combine(root, ProfileDirectory.RegistryFileName))
         || File.Exists(Path.Combine(root, ProfileDirectory.DatabaseFileName));
 
-    private static bool IsReparsePoint(string path) =>
-        (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+    private static bool IsReparsePoint(string path)
+    {
+        if (FileSystemPaths.IsLinuxSystemRootAlias(path)) return false;
+        return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+    }
 
     private static bool IsLinkedFile(string path) =>
         new FileInfo(path).LinkTarget is not null || (File.Exists(path) && IsReparsePoint(path));

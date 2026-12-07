@@ -144,12 +144,20 @@ public sealed class GogdlCloudSaveBackend : ICloudSaveBackend
         Directory.CreateDirectory(context.LocalSaveDirectory);
         SavePathSafety.EnsureNoReparsePoints(context.LocalSaveDirectory);
 
+        var targetOs = OperatingSystem.IsLinux()
+            && !string.IsNullOrWhiteSpace(gogCopy.LaunchTarget)
+            && !gogCopy.LaunchTarget.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            && !gogCopy.LaunchTarget.Contains("drive_c", StringComparison.OrdinalIgnoreCase)
+                ? "linux"
+                : "windows";
+
         var args = BuildSyncArguments(
             gogCopy.ExternalId,
             context.LocalSaveDirectory,
             context.Config.LastRemoteTimestampUnix ?? 0,
             context.Config.RemoteSlotName,
-            resolution);
+            resolution,
+            targetOs);
 
         var output = new StringBuilder();
         var errorOut = new StringBuilder();

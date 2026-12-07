@@ -123,7 +123,7 @@ public sealed class LudusaviToolService : IDisposable
     private static string ExecutableFileName => OperatingSystem.IsLinux() ? "ludusavi" : "ludusavi.exe";
     public string ExecutablePath => Path.Combine(_toolRoot, "v" + PinnedVersion, ExecutableFileName);
     public string BackupPath => _backupRoot;
-    public bool IsInstalled => File.Exists(ExecutablePath);
+    public bool IsInstalled => File.Exists(ExecutablePath) || (OperatingSystem.IsLinux() && FindSystemExecutable() is not null);
     public bool HasManifest => File.Exists(Path.Combine(_configRoot, "manifest.yaml"));
 
     public static string? FindSystemExecutable(string? pathVariable = null)
@@ -236,6 +236,29 @@ public sealed class LudusaviToolService : IDisposable
         return result;
     }
 
+    public async Task<LudusaviCommandResult> RestoreBackupAsync(long gameId, string gameTitle,
+        string? backupName = null, CancellationToken cancellationToken = default)
+    {
+        if (gameId <= 0) throw new ArgumentOutOfRangeException(nameof(gameId));
+        if (_isGameActive(gameId)) throw new InvalidOperationException("Close the game before restoring its saves.");
+        var result = await RunAsync(BuildRestoreArguments(gameTitle, backupName, _winePrefix), cancellationToken);
+        if (result.ExitCode != 0) throw new InvalidOperationException(DescribeFailure(result));
+        return result;
+    }
+
+    public static IReadOnlyList<string> BuildRestoreArguments(string gameTitle, string? backupName = null, string? winePrefix = null)
+    {
+        var args = new List<string>
+        {
+            "--config", "<CONFIG>", "--no-manifest-update", "restore", "--api", "--force", "--path", "<BACKUP>"
+        };
+        if (!string.IsNullOrWhiteSpace(backupName)) args.AddRange(["--backup", backupName.Trim()]);
+        if (NormalizeWinePrefix(winePrefix) is { } prefix) args.AddRange(["--wine-prefix", prefix]);
+        args.Add("--");
+        args.Add(ValidateGameTitle(gameTitle));
+        return args;
+    }
+
     public static IReadOnlyList<string> BuildBackupArguments(string gameTitle, bool preview, bool force, string? winePrefix = null)
     {
         var args = new List<string>
@@ -282,7 +305,7 @@ public sealed class LudusaviToolService : IDisposable
 
     private async Task<LudusaviCommandResult> RunAsync(IReadOnlyList<string> arguments, CancellationToken ct)
     {
-        EnsureInstalled();
+        var executable = EnsureInstalled();
         SavePathSafety.CreateDirectoriesWithoutReparsePoints(_toolRoot, _configRoot);
         SavePathSafety.CreateDirectoriesWithoutReparsePoints(_dataRoot, _backupRoot);
         var actualArguments = arguments.Select(argument => argument switch
@@ -291,7 +314,7 @@ public sealed class LudusaviToolService : IDisposable
             "<BACKUP>" => _backupRoot,
             _ => argument
         }).ToArray();
-        var result = await _runner.RunAsync(ExecutablePath, actualArguments, _toolRoot, ct);
+        var result = await _runner.RunAsync(executable, actualArguments, _toolRoot, ct);
         return result;
     }
 
@@ -347,10 +370,16 @@ public sealed class LudusaviToolService : IDisposable
         SavePathSafety.CreateDirectoriesWithoutReparsePoints(_dataRoot, _toolRoot);
     }
 
-    private void EnsureInstalled()
+    private string EnsureInstalled()
     {
-        if (!File.Exists(ExecutablePath)) throw new InvalidOperationException("Install the verified Ludusavi version first.");
-        SavePathSafety.EnsureNoReparsePoints(ExecutablePath);
+        if (File.Exists(ExecutablePath))
+        {
+            SavePathSafety.EnsureNoReparsePoints(ExecutablePath);
+            return ExecutablePath;
+        }
+        if (OperatingSystem.IsLinux() && FindSystemExecutable() is { } systemExecutable)
+            return systemExecutable;
+        throw new InvalidOperationException("Install the verified Ludusavi version first.");
     }
 
     private static string ValidateGameTitle(string gameTitle)
