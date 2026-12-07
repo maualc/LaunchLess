@@ -4,15 +4,21 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using LaunchLess.Core.Platform;
+using LaunchLess.Core.Services.Metadata;
+using LaunchLess.Core.Services.Steam;
+using LaunchLess.Core.Services.Sync;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Achievements;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.AccountLibraries;
 using LaunchLess.Desktop.Services.Emulation;
+using LaunchLess.Desktop.Services.Metadata;
 using LaunchLess.Desktop.Services.Storefronts;
 using LaunchLess.Platform.Linux;
+using LaunchLess.Platform.Linux.Cef;
 
 namespace LaunchLess.App.Avalonia;
 
@@ -24,11 +30,10 @@ internal sealed record LinuxConnectionsCallbacks(
     Func<Task>? OnLibraryChangedAsync = null);
 
 /// <summary>
-/// Unified 11-card Connections hub for Linux (Avalonia), matching the agreed 1.0.0 structure:
-/// 10 platforms in canonical order (Steam, Epic, GOG, Amazon, Battle.net, Xbox, EA, Ubisoft, Rockstar, itch.io)
-/// plus Emulation Achievements (RetroAchievements) in its own section.
-/// Supports full keyboard/gamepad navigation, honest Linux capability labels, real itch.io local/API sync,
-/// and real RetroAchievements connection, Softcore/Hardcore preference, and ROM hash indexing.
+/// Unified Connections hub for Linux (Avalonia), matching full Desktop parity:
+/// 10 platforms in canonical order (Steam, Epic, GOG, Amazon, Battle.net, Xbox, EA, Ubisoft, Rockstar, itch.io),
+/// Emulation Achievements (RetroAchievements), and Metadata API credentials (IGDB, ScreenScraper, TheGamesDB),
+/// wired to CoreSteamIntegrationService, LinuxXboxAccountClient, CefStorefrontWebCapture, and CoreSyncCoordinator.
 /// </summary>
 internal sealed class ConnectionsWindow : Window
 {
@@ -39,16 +44,27 @@ internal sealed class ConnectionsWindow : Window
     private readonly bool _ownsHttp;
     private readonly string? _itchHomeOverride;
     private readonly ResolvedAppearancePalette _palette;
+    private readonly object? _coreServicesBox;
 
     private readonly StackPanel _platformsHost = new() { Spacing = 10 };
     private readonly StackPanel _raHost = new() { Spacing = 10 };
+    private readonly StackPanel _metadataHost = new() { Spacing = 10 };
     private readonly TextBlock _statusText;
     private readonly List<Control> _gamepadStops = [];
 
+    private TextBox? _steamApiKeyBox;
+    private TextBox? _steamIdBox;
     private TextBox? _itchKeyBox;
     private TextBox? _raUserBox;
     private TextBox? _raKeyBox;
     private ComboBox? _raModeBox;
+    private TextBox? _igdbClientIdBox;
+    private TextBox? _igdbSecretBox;
+    private TextBox? _ssUserBox;
+    private TextBox? _ssPassBox;
+    private TextBox? _ssDevIdBox;
+    private TextBox? _ssDevPassBox;
+    private TextBox? _tgdbKeyBox;
 
     private string[] _renderedPlatformOrder = [];
     private bool _hasRetroAchievementsCard;
@@ -65,6 +81,31 @@ internal sealed class ConnectionsWindow : Window
         ResolvedAppearancePalette? palette = null,
         HttpClient? httpClientOverride = null,
         string? itchHomeOverride = null)
+        : this(store, secrets, callbacks, palette, httpClientOverride, itchHomeOverride, coreServicesBox: null)
+    {
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    public ConnectionsWindow(
+        LibraryStore store,
+        ISecretProtector? secrets,
+        LinuxConnectionsCallbacks? callbacks,
+        ResolvedAppearancePalette? palette,
+        HttpClient? httpClientOverride,
+        string? itchHomeOverride,
+        AvaloniaCoreServices? coreServices)
+        : this(store, secrets, callbacks, palette, httpClientOverride, itchHomeOverride, (object?)coreServices)
+    {
+    }
+
+    private ConnectionsWindow(
+        LibraryStore store,
+        ISecretProtector? secrets,
+        LinuxConnectionsCallbacks? callbacks,
+        ResolvedAppearancePalette? palette,
+        HttpClient? httpClientOverride,
+        string? itchHomeOverride,
+        object? coreServicesBox)
     {
         _store = store;
         _secrets = secrets;
@@ -73,12 +114,13 @@ internal sealed class ConnectionsWindow : Window
         _http = httpClientOverride ?? new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
         _itchHomeOverride = itchHomeOverride;
         _palette = palette ?? AvaloniaAppearanceService.Current;
+        _coreServicesBox = coreServicesBox;
 
         Title = Loc.T("UiConnections", "Connections");
-        Width = 920;
-        Height = 680;
-        MinWidth = 680;
-        MinHeight = 520;
+        Width = 980;
+        Height = 740;
+        MinWidth = 700;
+        MinHeight = 540;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         AvaloniaAppearanceService.ApplyToWindow(this, _palette);
 
@@ -93,10 +135,23 @@ internal sealed class ConnectionsWindow : Window
         };
 
         var header = new DockPanel();
+        var headerActions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var syncNowBtn = new Button { Content = "Sync Now", Classes = { "accent" } };
+        syncNowBtn.Click += async (_, _) => await RunSafeAsync(SyncNowAsync);
+        headerActions.Children.Add(syncNowBtn);
+
         var refreshBtn = new Button { Content = Loc.T("UiRefresh", "Refresh") };
         refreshBtn.Click += async (_, _) => await RefreshAsync();
-        DockPanel.SetDock(refreshBtn, Dock.Right);
-        header.Children.Add(refreshBtn);
+        headerActions.Children.Add(refreshBtn);
+
+        DockPanel.SetDock(headerActions, Dock.Right);
+        header.Children.Add(headerActions);
 
         var titleStack = new StackPanel { Spacing = 2 };
         titleStack.Children.Add(new TextBlock
@@ -108,7 +163,7 @@ internal sealed class ConnectionsWindow : Window
         });
         titleStack.Children.Add(new TextBlock
         {
-            Text = Loc.T("UiConnectionsSubtitle", "Manage connected storefronts, local Linux launchers, itch.io, and RetroAchievements."),
+            Text = Loc.T("UiConnectionsSubtitle", "Manage connected storefronts, web sessions, Xbox OAuth, RetroAchievements, and Metadata APIs."),
             Foreground = mutedBrush,
             TextWrapping = TextWrapping.Wrap
         });
@@ -134,6 +189,16 @@ internal sealed class ConnectionsWindow : Window
             Margin = new Thickness(0, 8, 0, 0)
         });
         scrollBody.Children.Add(_raHost);
+
+        scrollBody.Children.Add(new TextBlock
+        {
+            Text = "Metadata APIs (IGDB, ScreenScraper, TheGamesDB)",
+            FontSize = 16,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = mutedBrush,
+            Margin = new Thickness(0, 8, 0, 0)
+        });
+        scrollBody.Children.Add(_metadataHost);
 
         var scroll = new ScrollViewer { Content = scrollBody };
         Grid.SetRow(scroll, 1);
@@ -161,8 +226,13 @@ internal sealed class ConnectionsWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        if (_steamApiKeyBox is not null) _steamApiKeyBox.Text = "";
         if (_itchKeyBox is not null) _itchKeyBox.Text = "";
         if (_raKeyBox is not null) _raKeyBox.Text = "";
+        if (_igdbSecretBox is not null) _igdbSecretBox.Text = "";
+        if (_ssPassBox is not null) _ssPassBox.Text = "";
+        if (_ssDevPassBox is not null) _ssDevPassBox.Text = "";
+        if (_tgdbKeyBox is not null) _tgdbKeyBox.Text = "";
         if (_ownsHttp) _http.Dispose();
         base.OnClosed(e);
     }
@@ -176,8 +246,33 @@ internal sealed class ConnectionsWindow : Window
         var raAccount = _secrets is not null ? await CreateRetroAchievementsService().GetSavedAccountAsync() : null;
         var raMode = _secrets is not null ? await CreateRetroAchievementsService().GetPreferredModeAsync() : AchievementMode.Softcore;
 
+        var steamCreds = _secrets is not null ? new CoreSteamCredentialStore(_store, _secrets) : null;
+        var steamId = steamCreds is not null ? await steamCreds.GetConnectedSteamIdAsync() : await _store.GetPreferenceAsync("steam.id");
+        var steamHasApiKey = steamCreds is not null && !string.IsNullOrWhiteSpace(await TryReadSteamApiKeyAsync(steamCreds));
+        var steamWebSession = steamCreds is not null ? await TryReadSteamWebSessionAsync(steamCreds) : null;
+
+        var xboxClient = _secrets is not null ? new LinuxXboxAccountClient(_http, _store, _secrets) : null;
+        var xboxSession = xboxClient is not null ? await xboxClient.GetSavedSessionAsync() : null;
+
+        var webSessions = new Dictionary<string, LinuxStorefrontSession?>(StringComparer.OrdinalIgnoreCase);
+        if (_secrets is not null)
+        {
+            using var capture = new CefStorefrontWebCapture(_store, _secrets);
+            foreach (var p in new[] { "EA", "Ubisoft", "BattleNet", "Rockstar" })
+                webSessions[p] = await capture.GetStorefrontSessionMetadataAsync(p);
+        }
+
+        var igdbCreds = _secrets is not null ? new CoreIgdbCredentialStore(_store, _secrets) : null;
+        var igdbClientId = igdbCreds is not null ? await igdbCreds.GetClientIdAsync() : null;
+        var igdbConfigured = igdbCreds is not null && await igdbCreds.HasCredentialsAsync();
+
+        var retroCreds = _secrets is not null ? new RetroScraperCredentialStore(_store, _secrets) : null;
+        var ssCreds = retroCreds is not null ? await TryReadScreenScraperAsync(retroCreds) : null;
+        var tgdbConfigured = retroCreds is not null && await TryReadTheGamesDbAsync(retroCreds) is not null;
+
         _platformsHost.Children.Clear();
         _raHost.Children.Clear();
+        _metadataHost.Children.Clear();
         _gamepadStops.Clear();
 
         var orderedIds = new List<string>(10);
@@ -190,8 +285,21 @@ internal sealed class ConnectionsWindow : Window
                 : new ProviderCopyCounts(0, library.ImportedGameCount, 0);
             attempts.TryGetValue(provider.Id, out var attempt);
 
-            var (accountAvailable, connected, capabilityNote) = EvaluateLinuxCapability(
-                provider.Id, library, epicSession is not null, itchHasKey);
+            webSessions.TryGetValue(provider.Id, out var webSession);
+            var (accountAvailable, connected, capabilityNote, accountLabelOverride) = EvaluateLinuxCapability(
+                provider.Id,
+                library,
+                epicSession is not null,
+                itchHasKey,
+                steamId,
+                steamHasApiKey,
+                steamWebSession,
+                xboxSession,
+                webSession);
+
+            var effectiveLibrary = !string.IsNullOrWhiteSpace(accountLabelOverride) && string.IsNullOrWhiteSpace(library.DisplayName)
+                ? library with { DisplayName = accountLabelOverride }
+                : library;
 
             var health = ConnectionHealthSnapshotBuilder.Build(
                 provider.Id,
@@ -199,16 +307,21 @@ internal sealed class ConnectionsWindow : Window
                 connected: connected,
                 needsReconnect: false,
                 isSyncing: false,
-                library: library,
+                library: effectiveLibrary,
                 counts: counts,
                 lastAttempt: attempt);
 
-            _platformsHost.Children.Add(BuildPlatformCard(provider, health, capabilityNote, connected));
+            _platformsHost.Children.Add(BuildPlatformCard(
+                provider, health, capabilityNote, connected, steamId, steamHasApiKey, steamWebSession, xboxSession, webSession));
         }
 
         _renderedPlatformOrder = orderedIds.ToArray();
         _raHost.Children.Add(BuildRetroAchievementsCard(raAccount, raMode));
         _hasRetroAchievementsCard = true;
+
+        _metadataHost.Children.Add(BuildIgdbCard(igdbClientId, igdbConfigured));
+        _metadataHost.Children.Add(BuildScreenScraperCard(ssCreds));
+        _metadataHost.Children.Add(BuildTheGamesDbCard(tgdbConfigured));
     }
 
     internal async Task<AccountLibraryReport> ConnectItchAsync(string apiKey)
@@ -314,11 +427,33 @@ internal sealed class ConnectionsWindow : Window
         base.OnKeyDown(e);
     }
 
+    private async Task SyncNowAsync()
+    {
+        if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core)
+        {
+            _statusText.Text = "Synchronizing connected accounts, achievements, and friends…";
+            await core.SyncCoordinator.SyncNowAsync();
+            _statusText.Text = "Sync completed across connected services.";
+            await RefreshAsync();
+            if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+            return;
+        }
+
+        if (_callbacks.RefreshSteamAsync is not null) await _callbacks.RefreshSteamAsync();
+        _statusText.Text = "Refreshed local connections.";
+        await RefreshAsync();
+    }
+
     private Border BuildPlatformCard(
         ConnectionProviderDefinition provider,
         ConnectionHealthSnapshot health,
         string capabilityNote,
-        bool connected)
+        bool connected,
+        string? steamId,
+        bool steamHasApiKey,
+        CoreSteamWebSession? steamWebSession,
+        LinuxXboxStoredSession? xboxSession,
+        LinuxStorefrontSession? webSession)
     {
         var surfaceBrush = AvaloniaAppearanceService.Brush(_palette, "SurfaceBrush");
         var lineBrush = AvaloniaAppearanceService.Brush(_palette, "LineBrush");
@@ -387,27 +522,7 @@ internal sealed class ConnectionsWindow : Window
         switch (provider.Id)
         {
             case "Steam":
-                actions.Children.Add(TrackButton("Sign in with Steam (OpenID)", async () =>
-                {
-                    if (!OperatingSystem.IsLinux()) return;
-                    _statusText.Text = "Opening Steam OpenID sign-in in system browser (127.0.0.1 loopback)…";
-                    using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-                    var steamId = await new LinuxLoopbackOAuthListener().AuthenticateSteamOpenIdAsync(cts.Token);
-                    if (string.IsNullOrWhiteSpace(steamId))
-                    {
-                        _statusText.Text = "Steam OpenID sign-in was cancelled or timed out.";
-                        return;
-                    }
-                    await _store.SetPreferenceAsync("steam.openid.id", steamId, CancellationToken.None);
-                    _statusText.Text = $"Connected Steam OpenID account {steamId}.";
-                    await RefreshAsync();
-                }, accent: true));
-                actions.Children.Add(TrackButton("Scan local Steam", async () =>
-                {
-                    if (_callbacks.RefreshSteamAsync is not null) await _callbacks.RefreshSteamAsync();
-                    _statusText.Text = "Refreshed local Linux Steam library.";
-                    await RefreshAsync();
-                }));
+                BuildSteamCardControls(stack, actions, steamId, steamHasApiKey, steamWebSession);
                 break;
 
             case "Epic":
@@ -416,6 +531,13 @@ internal sealed class ConnectionsWindow : Window
                     if (_callbacks.OpenEpicAsync is not null) await _callbacks.OpenEpicAsync();
                     await RefreshAsync();
                 }, accent: true));
+                if (connected)
+                {
+                    actions.Children.Add(TrackButton("Sync Playtime & Artwork", async () =>
+                    {
+                        await SyncProviderDomainAsync("Epic");
+                    }));
+                }
                 break;
 
             case "GOG" or "Amazon":
@@ -424,6 +546,13 @@ internal sealed class ConnectionsWindow : Window
                     if (_callbacks.OpenStoreAsync is not null) await _callbacks.OpenStoreAsync(provider.Id);
                     await RefreshAsync();
                 }, accent: true));
+                if (connected)
+                {
+                    actions.Children.Add(TrackButton("Sync Playtime & Artwork", async () =>
+                    {
+                        await SyncProviderDomainAsync(provider.Id);
+                    }));
+                }
                 break;
 
             case "Itch":
@@ -448,6 +577,7 @@ internal sealed class ConnectionsWindow : Window
                         var report = await CreateItchClient().SyncSavedAsync();
                         _statusText.Text = $"itch.io synced: {report.Total} games ({report.Added} new).";
                         await RefreshAsync();
+                        if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
                     }));
                     actions.Children.Add(TrackButton("Disconnect", DisconnectItchAsync));
                 }
@@ -455,43 +585,11 @@ internal sealed class ConnectionsWindow : Window
                 break;
 
             case "BattleNet" or "EA" or "Ubisoft" or "Rockstar":
-                actions.Children.Add(TrackButton("Scan Wine/Proton prefixes", async () =>
-                {
-                    if (!OperatingSystem.IsLinux()) return;
-                    var paths = XdgPlatformPaths.Resolve();
-                    var prefixes = LinuxWineStoreScanner.DiscoverAllKnownPrefixes(paths);
-                    var found = LinuxWineStoreScanner.DiscoverInPrefixes(prefixes)
-                        .Where(g => g.Store.Equals(provider.Name, StringComparison.OrdinalIgnoreCase)
-                            || g.Store.Equals(provider.Id, StringComparison.OrdinalIgnoreCase))
-                        .ToArray();
-                    if (found.Length == 0)
-                    {
-                        _statusText.Text = $"No {provider.Name} installs found across {prefixes.Count} scanned Proton/Wine prefixes.";
-                    }
-                    else
-                    {
-                        var summary = await LinuxExternalLauncherDiscovery.ImportAsync(_store, found);
-                        _statusText.Text = $"Imported {summary.Imported} {provider.Name} game(s) from prefixes ({summary.Skipped} skipped).";
-                    }
-                    await RefreshAsync();
-                }, accent: true));
-                actions.Children.Add(TrackButton("Detect via Lutris / Heroic", async () =>
-                {
-                    if (_callbacks.OpenExternalImportAsync is not null) await _callbacks.OpenExternalImportAsync();
-                    await RefreshAsync();
-                }));
+                BuildCefStorefrontCardControls(provider, actions, webSession);
                 break;
 
             case "Xbox":
-                actions.Children.Add(TrackButton("Open Xbox Cloud Gaming", async () =>
-                {
-                    if (!OperatingSystem.IsLinux() || !await XdgPortalClient.TryOpenUriAsync("https://www.xbox.com/play"))
-                    {
-                        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://www.xbox.com/play") { UseShellExecute = true }); }
-                        catch { }
-                    }
-                    _statusText.Text = "Opened Xbox Cloud Gaming in your browser.";
-                }));
+                BuildXboxCardControls(actions, xboxSession);
                 break;
         }
 
@@ -506,6 +604,276 @@ internal sealed class ConnectionsWindow : Window
         if (actions.Children.Count > 0) stack.Children.Add(actions);
         card.Child = stack;
         return card;
+    }
+
+    private void BuildSteamCardControls(
+        StackPanel stack,
+        WrapPanel actions,
+        string? steamId,
+        bool steamHasApiKey,
+        CoreSteamWebSession? webSession)
+    {
+        var inputs = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
+        _steamIdBox = new TextBox
+        {
+            PlaceholderText = "SteamID64 (17 digits)",
+            Text = steamId ?? "",
+            MinWidth = 200
+        };
+        _steamApiKeyBox = new TextBox
+        {
+            PlaceholderText = steamHasApiKey ? "Steam Web API Key (saved — enter new to replace)" : "Steam Web API Key (optional)",
+            PasswordChar = '•',
+            MinWidth = 270
+        };
+        inputs.Children.Add(_steamIdBox);
+        inputs.Children.Add(_steamApiKeyBox);
+        stack.Children.Add(inputs);
+
+        actions.Children.Add(TrackButton("Steam Web Sign-In (CEF)", async () =>
+        {
+            if (!OperatingSystem.IsLinux() || _coreServicesBox is not AvaloniaCoreServices core)
+            {
+                _statusText.Text = "Embedded CEF Steam Sign-In requires the Linux Core services host.";
+                return;
+            }
+            var browser = EmbeddedBrowserWindow.CreateStorefrontLogin(core, "Steam");
+            await browser.ShowDialog(this);
+            if (browser.CapturedSession)
+            {
+                core.Friends.ResetProviderForReconnect("Steam");
+                _statusText.Text = "Steam web session captured. Ready to sync library, friends, and achievements.";
+                await RefreshAsync();
+                if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+            }
+        }, accent: true));
+
+        actions.Children.Add(TrackButton("Save API Key & SteamID", async () =>
+        {
+            if (_secrets is null) throw new InvalidOperationException("Linux secret storage is unavailable.");
+            var id = _steamIdBox?.Text?.Trim() ?? "";
+            var key = _steamApiKeyBox?.Text?.Trim() ?? "";
+            if (_steamApiKeyBox is not null) _steamApiKeyBox.Text = "";
+
+            var creds = new CoreSteamCredentialStore(_store, _secrets);
+            if (!string.IsNullOrWhiteSpace(key))
+            {
+                await creds.SaveAsync(key, id);
+                _statusText.Text = $"Saved Steam Web API key and SteamID64 ({id}).";
+            }
+            else
+            {
+                await creds.SaveSteamIdAsync(id);
+                _statusText.Text = $"Saved SteamID64 ({id}).";
+            }
+            if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core)
+                core.Friends.ResetProviderForReconnect("Steam");
+            await RefreshAsync();
+        }));
+
+        actions.Children.Add(TrackButton("Sync Remote Library & Family Sharing", async () =>
+        {
+            if (_secrets is null) throw new InvalidOperationException("Linux secret storage is unavailable.");
+            var progress = new Progress<int>(pct => Dispatcher.UIThread.Post(() =>
+                _statusText.Text = $"Syncing Steam remote library & Family Sharing… {pct}%"));
+
+            SteamSyncReport report;
+            if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core)
+            {
+                report = await core.SteamIntegration.SyncConnectedLibraryAsync(progress: progress);
+            }
+            else
+            {
+                using var api = new CoreSteamWebApiClient(_http);
+                var creds = new CoreSteamCredentialStore(_store, _secrets);
+                var integration = new CoreSteamIntegrationService(_store, api, creds);
+                report = await integration.SyncConnectedLibraryAsync(progress: progress);
+            }
+
+            _statusText.Text = $"Steam synced: {report.AddedGames} added, {report.LinkedCopies} linked, {report.UpdatedGames} updated ({report.MetadataGamesUpdated} store metadata enriched).";
+            await RefreshAsync();
+            if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+        }));
+
+        actions.Children.Add(TrackButton("Sign in with Steam (OpenID)", async () =>
+        {
+            if (!OperatingSystem.IsLinux()) return;
+            _statusText.Text = "Opening Steam OpenID sign-in in system browser (127.0.0.1 loopback)…";
+            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            var resolvedId = await new LinuxLoopbackOAuthListener().AuthenticateSteamOpenIdAsync(cts.Token);
+            if (string.IsNullOrWhiteSpace(resolvedId))
+            {
+                _statusText.Text = "Steam OpenID sign-in was cancelled or timed out.";
+                return;
+            }
+            if (_secrets is not null)
+                await new CoreSteamCredentialStore(_store, _secrets).SaveSteamIdAsync(resolvedId);
+            else
+                await _store.SetPreferenceAsync("steam.id", resolvedId, CancellationToken.None);
+            _statusText.Text = $"Connected Steam OpenID account {resolvedId} (steam.id).";
+            await RefreshAsync();
+        }));
+
+        actions.Children.Add(TrackButton("Scan local Steam", async () =>
+        {
+            if (_callbacks.RefreshSteamAsync is not null) await _callbacks.RefreshSteamAsync();
+            _statusText.Text = "Refreshed local Linux Steam library.";
+            await RefreshAsync();
+        }));
+
+        if (!string.IsNullOrWhiteSpace(steamId) || steamHasApiKey || webSession is not null)
+        {
+            actions.Children.Add(TrackButton("Disconnect Steam", async () =>
+            {
+                if (_secrets is not null)
+                    await new CoreSteamCredentialStore(_store, _secrets).RemoveAllAsync();
+                else
+                    await _store.DeletePreferencesAsync(["steam.id", "steam.openid.id"]);
+                if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core)
+                    core.Friends.SourceDisconnected("Steam");
+                _statusText.Text = "Disconnected Steam credentials (local installs and history preserved).";
+                await RefreshAsync();
+            }));
+        }
+    }
+
+    private void BuildXboxCardControls(WrapPanel actions, LinuxXboxStoredSession? xboxSession)
+    {
+        actions.Children.Add(TrackButton(xboxSession is not null ? "Reconnect Xbox (OAuth)" : "Sign in with Xbox (OAuth)", async () =>
+        {
+            if (!OperatingSystem.IsLinux()) return;
+            if (_secrets is null) throw new InvalidOperationException("Linux secret storage is unavailable.");
+
+            _statusText.Text = "Opening Microsoft / Xbox loopback OAuth sign-in in your browser…";
+            var progress = new Progress<int>(pct => Dispatcher.UIThread.Post(() =>
+                _statusText.Text = $"Syncing Xbox & PC Game Pass library… {pct}%"));
+            var client = _coreServicesBox is AvaloniaCoreServices core
+                ? core.Xbox
+                : new LinuxXboxAccountClient(_http, _store, _secrets);
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            var report = await client.ConnectWithLoopbackAsync(new LinuxLoopbackOAuthListener(), progress: progress, ct: cts.Token);
+            _statusText.Text = $"Xbox synced: {report.Total} PC/Game Pass games ({report.Added} new, {report.Updated} updated).";
+            await RefreshAsync();
+            if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+        }, accent: true));
+
+        if (xboxSession is not null)
+        {
+            actions.Children.Add(TrackButton("Sync Xbox & Game Pass", async () =>
+            {
+                if (_secrets is null) throw new InvalidOperationException("Linux secret storage is unavailable.");
+                var progress = new Progress<int>(pct => Dispatcher.UIThread.Post(() =>
+                    _statusText.Text = $"Syncing Xbox & PC Game Pass library… {pct}%"));
+                var client = OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core
+                    ? core.Xbox
+                    : new LinuxXboxAccountClient(_http, _store, _secrets);
+                var report = await client.SyncSavedAsync(progress);
+                _statusText.Text = $"Xbox synced: {report.Total} games ({report.Added} new, {report.Updated} updated).";
+                await RefreshAsync();
+                if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+            }));
+
+            actions.Children.Add(TrackButton("Disconnect", async () =>
+            {
+                if (_secrets is null) return;
+                var client = OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core
+                    ? core.Xbox
+                    : new LinuxXboxAccountClient(_http, _store, _secrets);
+                await client.DisconnectAsync();
+                _statusText.Text = "Xbox account disconnected (history kept).";
+                await RefreshAsync();
+                if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+            }));
+        }
+
+        actions.Children.Add(TrackButton("Open Xbox Cloud Gaming", async () =>
+        {
+            if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core)
+            {
+                var browser = EmbeddedBrowserWindow.CreateBrowser(core, "https://www.xbox.com/play");
+                await browser.ShowDialog(this);
+                return;
+            }
+            if (!OperatingSystem.IsLinux() || !await XdgPortalClient.TryOpenUriAsync("https://www.xbox.com/play"))
+            {
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://www.xbox.com/play") { UseShellExecute = true }); }
+                catch { }
+            }
+            _statusText.Text = "Opened Xbox Cloud Gaming in your browser.";
+        }));
+    }
+
+    private void BuildCefStorefrontCardControls(
+        ConnectionProviderDefinition provider,
+        WrapPanel actions,
+        LinuxStorefrontSession? webSession)
+    {
+        actions.Children.Add(TrackButton(
+            webSession is not null ? "Re-capture Web Library" : "Sign in & Capture Web Library",
+            async () =>
+            {
+                if (!OperatingSystem.IsLinux() || _coreServicesBox is not AvaloniaCoreServices core)
+                {
+                    _statusText.Text = $"Embedded CEF sign-in for {provider.Name} requires the Linux Core services host.";
+                    return;
+                }
+                var browser = EmbeddedBrowserWindow.CreateStorefrontLogin(core, provider.Id);
+                await browser.ShowDialog(this);
+                if (browser.CapturedSession)
+                {
+                    _statusText.Text = $"Captured and imported {provider.Name} web library.";
+                    await RefreshAsync();
+                    if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+                }
+            }, accent: true));
+
+        actions.Children.Add(TrackButton("Scan Wine/Proton prefixes", async () =>
+        {
+            if (!OperatingSystem.IsLinux()) return;
+            var paths = XdgPlatformPaths.Resolve();
+            var prefixes = LinuxWineStoreScanner.DiscoverAllKnownPrefixes(paths);
+            var found = LinuxWineStoreScanner.DiscoverInPrefixes(prefixes)
+                .Where(g => g.Store.Equals(provider.Name, StringComparison.OrdinalIgnoreCase)
+                    || g.Store.Equals(provider.Id, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            if (found.Length == 0)
+            {
+                _statusText.Text = $"No {provider.Name} installs found across {prefixes.Count} scanned Proton/Wine prefixes.";
+            }
+            else
+            {
+                var summary = await LinuxExternalLauncherDiscovery.ImportAsync(_store, found);
+                _statusText.Text = $"Imported {summary.Imported} {provider.Name} game(s) from prefixes ({summary.Skipped} skipped).";
+            }
+            await RefreshAsync();
+            if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+        }));
+
+        actions.Children.Add(TrackButton("Detect via Lutris / Heroic", async () =>
+        {
+            if (_callbacks.OpenExternalImportAsync is not null) await _callbacks.OpenExternalImportAsync();
+            await RefreshAsync();
+        }));
+
+        if (webSession is not null)
+        {
+            actions.Children.Add(TrackButton("Disconnect", async () =>
+            {
+                if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core)
+                {
+                    await core.StorefrontWebCapture.DisconnectStorefrontAsync(provider.Id, core.CefRuntime);
+                }
+                else if (_secrets is not null)
+                {
+                    using var capture = new CefStorefrontWebCapture(_store, _secrets);
+                    await capture.DisconnectStorefrontAsync(provider.Id);
+                }
+                _statusText.Text = $"{provider.Name} web session disconnected.";
+                await RefreshAsync();
+                if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+            }));
+        }
     }
 
     private Border BuildRetroAchievementsCard(AchievementAccount? account, string mode)
@@ -612,12 +980,254 @@ internal sealed class ConnectionsWindow : Window
                     .ToArray();
                 await SyncRetroAchievementsAsync(consoles);
             }));
+
+            if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices)
+            {
+                actions.Children.Add(TrackButton("Sync achievement progress", async () =>
+                {
+                    if (!OperatingSystem.IsLinux() || _coreServicesBox is not AvaloniaCoreServices core) return;
+                    var progress = new Progress<AchievementSyncQueueProgress>(p => Dispatcher.UIThread.Post(() =>
+                        _statusText.Text = $"Syncing RetroAchievements ({p.Finished}/{p.Total}): {p.Item} — {p.Outcome}"));
+                    var batch = await core.AchievementSync.SyncAllTitlesAsync("RetroAchievements", mode, progress, forceRefresh: true);
+                    _statusText.Text = $"RetroAchievements progress synced: {batch.Updated} updated, {batch.Cached} cached ({batch.Failed} errors).";
+                    await RefreshAsync();
+                }));
+            }
+
             actions.Children.Add(TrackButton("Disconnect", DisconnectRetroAchievementsAsync));
         }
 
         stack.Children.Add(actions);
         card.Child = stack;
         return card;
+    }
+
+    private Border BuildIgdbCard(string? clientId, bool configured)
+    {
+        var (card, stack) = CreateMetadataCardShell(
+            "IGDB (Twitch API)",
+            configured ? "Configured" : "Not configured",
+            "Used for rich game metadata, artwork, screenshots, trailers, and similar-game discovery.");
+
+        var inputs = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
+        _igdbClientIdBox = new TextBox
+        {
+            PlaceholderText = "Twitch / IGDB Client ID",
+            Text = clientId ?? "",
+            MinWidth = 220
+        };
+        _igdbSecretBox = new TextBox
+        {
+            PlaceholderText = configured ? "Client Secret (saved — enter new to replace)" : "Twitch / IGDB Client Secret",
+            PasswordChar = '•',
+            MinWidth = 240
+        };
+        inputs.Children.Add(_igdbClientIdBox);
+        inputs.Children.Add(_igdbSecretBox);
+        stack.Children.Add(inputs);
+
+        var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
+        actions.Children.Add(TrackButton("Save IGDB Credentials", async () =>
+        {
+            if (_secrets is null) throw new InvalidOperationException("Linux secret storage is unavailable.");
+            var id = _igdbClientIdBox.Text ?? "";
+            var secret = _igdbSecretBox.Text ?? "";
+            _igdbSecretBox.Text = "";
+            var creds = OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core
+                ? core.IgdbCredentials
+                : new CoreIgdbCredentialStore(_store, _secrets);
+            await creds.SaveAsync(id, secret);
+            if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices coreSvc)
+                coreSvc.IgdbEnrichment.ResetAccessToken();
+            _statusText.Text = "Saved IGDB API credentials.";
+            await RefreshAsync();
+        }, accent: true));
+
+        if (configured)
+        {
+            actions.Children.Add(TrackButton("Remove", async () =>
+            {
+                if (_secrets is null) return;
+                var creds = OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core
+                    ? core.IgdbCredentials
+                    : new CoreIgdbCredentialStore(_store, _secrets);
+                await creds.RemoveAsync();
+                _statusText.Text = "Removed IGDB API credentials.";
+                await RefreshAsync();
+            }));
+        }
+
+        stack.Children.Add(actions);
+        return card;
+    }
+
+    private Border BuildScreenScraperCard(ScreenScraperCredentials? existing)
+    {
+        var (card, stack) = CreateMetadataCardShell(
+            "ScreenScraper",
+            existing is not null ? $"Configured ({existing.UserName})" : "Not configured",
+            "Optional retro ROM hash matching (CRC32/MD5/SHA-1) with boxart, screenshots, and clear logos.");
+
+        var inputs = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
+        _ssUserBox = new TextBox
+        {
+            PlaceholderText = "ScreenScraper username",
+            Text = existing?.UserName ?? "",
+            MinWidth = 170
+        };
+        _ssPassBox = new TextBox
+        {
+            PlaceholderText = existing is not null ? "Password (saved)" : "Password",
+            PasswordChar = '•',
+            MinWidth = 160
+        };
+        _ssDevIdBox = new TextBox
+        {
+            PlaceholderText = "Dev ID (optional)",
+            Text = existing?.DevId ?? "",
+            MinWidth = 140
+        };
+        _ssDevPassBox = new TextBox
+        {
+            PlaceholderText = "Dev Password (optional)",
+            PasswordChar = '•',
+            MinWidth = 160
+        };
+        inputs.Children.Add(_ssUserBox);
+        inputs.Children.Add(_ssPassBox);
+        inputs.Children.Add(_ssDevIdBox);
+        inputs.Children.Add(_ssDevPassBox);
+        stack.Children.Add(inputs);
+
+        var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
+        actions.Children.Add(TrackButton("Save ScreenScraper", async () =>
+        {
+            if (_secrets is null) throw new InvalidOperationException("Linux secret storage is unavailable.");
+            var creds = new ScreenScraperCredentials(
+                _ssUserBox.Text ?? "",
+                _ssPassBox.Text ?? "",
+                string.IsNullOrWhiteSpace(_ssDevIdBox.Text) ? null : _ssDevIdBox.Text,
+                string.IsNullOrWhiteSpace(_ssDevPassBox.Text) ? null : _ssDevPassBox.Text);
+            _ssPassBox.Text = "";
+            _ssDevPassBox.Text = "";
+            await new RetroScraperCredentialStore(_store, _secrets).SaveScreenScraperAsync(creds);
+            _statusText.Text = $"Saved ScreenScraper credentials for {creds.UserName}.";
+            await RefreshAsync();
+        }, accent: true));
+
+        if (existing is not null)
+        {
+            actions.Children.Add(TrackButton("Remove", async () =>
+            {
+                if (_secrets is null) return;
+                await new RetroScraperCredentialStore(_store, _secrets).RemoveScreenScraperAsync();
+                _statusText.Text = "Removed ScreenScraper credentials.";
+                await RefreshAsync();
+            }));
+        }
+
+        stack.Children.Add(actions);
+        return card;
+    }
+
+    private Border BuildTheGamesDbCard(bool configured)
+    {
+        var (card, stack) = CreateMetadataCardShell(
+            "TheGamesDB",
+            configured ? "Configured" : "Not configured",
+            "Optional classic console metadata and boxart lookup via your public TheGamesDB API key.");
+
+        _tgdbKeyBox = new TextBox
+        {
+            PlaceholderText = configured ? "TheGamesDB API Key (saved — enter new to replace)" : "TheGamesDB public API key",
+            PasswordChar = '•',
+            MinWidth = 280
+        };
+        stack.Children.Add(_tgdbKeyBox);
+
+        var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
+        actions.Children.Add(TrackButton("Save TheGamesDB Key", async () =>
+        {
+            if (_secrets is null) throw new InvalidOperationException("Linux secret storage is unavailable.");
+            var key = _tgdbKeyBox.Text ?? "";
+            _tgdbKeyBox.Text = "";
+            await new RetroScraperCredentialStore(_store, _secrets).SaveTheGamesDbAsync(key);
+            _statusText.Text = "Saved TheGamesDB API key.";
+            await RefreshAsync();
+        }, accent: true));
+
+        if (configured)
+        {
+            actions.Children.Add(TrackButton("Remove", async () =>
+            {
+                if (_secrets is null) return;
+                await new RetroScraperCredentialStore(_store, _secrets).RemoveTheGamesDbAsync();
+                _statusText.Text = "Removed TheGamesDB API key.";
+                await RefreshAsync();
+            }));
+        }
+
+        stack.Children.Add(actions);
+        return card;
+    }
+
+    private (Border Card, StackPanel Stack) CreateMetadataCardShell(string title, string badgeText, string description)
+    {
+        var surfaceBrush = AvaloniaAppearanceService.Brush(_palette, "SurfaceBrush");
+        var lineBrush = AvaloniaAppearanceService.Brush(_palette, "LineBrush");
+        var textBrush = AvaloniaAppearanceService.Brush(_palette, "TextBrush");
+        var mutedBrush = AvaloniaAppearanceService.Brush(_palette, "MutedBrush");
+
+        var stack = new StackPanel { Spacing = 8 };
+        var top = new DockPanel();
+        var badge = new TextBlock { Text = badgeText, Foreground = mutedBrush, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(badge, Dock.Right);
+        top.Children.Add(badge);
+        top.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 16,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = textBrush
+        });
+        stack.Children.Add(top);
+        stack.Children.Add(new TextBlock
+        {
+            Text = description,
+            Foreground = mutedBrush,
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap
+        });
+
+        var card = new Border
+        {
+            Background = surfaceBrush,
+            BorderBrush = lineBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(16, 12),
+            Child = stack
+        };
+        return (card, stack);
+    }
+
+    private async Task SyncProviderDomainAsync(string providerId)
+    {
+        if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core)
+        {
+            _statusText.Text = $"Syncing {providerId} library, playtime, and artwork…";
+            await core.SyncCoordinator.SyncDomainAsync(CoreSyncDomain.Library, force: true, providerFilter: providerId);
+            _statusText.Text = $"{providerId} sync completed.";
+            await RefreshAsync();
+            if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+            return;
+        }
+
+        if (providerId == "Epic" && _callbacks.OpenEpicAsync is not null)
+            await _callbacks.OpenEpicAsync();
+        else if (_callbacks.OpenStoreAsync is not null)
+            await _callbacks.OpenStoreAsync(providerId);
+        await RefreshAsync();
     }
 
     private Button TrackButton(string label, Func<Task> action, bool accent = false)
@@ -645,22 +1255,69 @@ internal sealed class ConnectionsWindow : Window
     private CrossPlatformItchClient CreateItchClient() => new(_http, _store, _secrets!);
     private CrossPlatformRetroAchievementsService CreateRetroAchievementsService() => new(_http, _store, _secrets!);
 
-    private static (bool AccountAvailable, bool Connected, string Note) EvaluateLinuxCapability(
+    private static async Task<string?> TryReadSteamApiKeyAsync(CoreSteamCredentialStore creds)
+    {
+        try { return await creds.GetApiKeyAsync(); }
+        catch { return null; }
+    }
+
+    private static async Task<CoreSteamWebSession?> TryReadSteamWebSessionAsync(CoreSteamCredentialStore creds)
+    {
+        try { return await creds.GetWebSessionAsync(); }
+        catch { return null; }
+    }
+
+    private static async Task<ScreenScraperCredentials?> TryReadScreenScraperAsync(RetroScraperCredentialStore creds)
+    {
+        try { return await creds.GetScreenScraperAsync(); }
+        catch { return null; }
+    }
+
+    private static async Task<TheGamesDbCredentials?> TryReadTheGamesDbAsync(RetroScraperCredentialStore creds)
+    {
+        try { return await creds.GetTheGamesDbAsync(); }
+        catch { return null; }
+    }
+
+    private static (bool AccountAvailable, bool Connected, string Note, string? AccountLabel) EvaluateLinuxCapability(
         string providerId,
         AccountLibrarySummary library,
         bool hasEpicSession,
-        bool hasItchKey) => providerId switch
+        bool hasItchKey,
+        string? steamId,
+        bool steamHasApiKey,
+        CoreSteamWebSession? steamWebSession,
+        LinuxXboxStoredSession? xboxSession,
+        LinuxStorefrontSession? webSession) => providerId switch
     {
-        "Steam" => (true, library.IsActive, "Local Linux Steam detection (native, Flatpak, Snap) + Steam OpenID loopback sign-in."),
-        "Epic" => (true, hasEpicSession, "Account sync and Legendary download/launch integration on Linux."),
-        "GOG" => (true, library.IsActive, "Account sync and Gogdl download/launch integration on Linux."),
-        "Amazon" => (true, library.IsActive, "Account sync and Nile download/launch integration on Linux."),
-        "Itch" => (true, hasItchKey && library.IsActive, "Linux local butler.db detection + official itch.io API v2 account sync."),
-        "BattleNet" or "EA" or "Ubisoft" or "Rockstar" => (false, false,
-            "No native Linux client; scan local Wine/Proton prefixes (Steam compatdata, Bottles, Lutris, Heroic, LaunchLess)."),
-        "Xbox" => (false, false,
-            "Local Xbox UWP/MSIX installs are Windows-only; use Xbox Cloud Gaming in browser on Linux."),
-        _ => (false, false, "Local detection only on Linux.")
+        "Steam" => (
+            true,
+            library.IsActive || !string.IsNullOrWhiteSpace(steamId) || steamHasApiKey || steamWebSession is not null,
+            steamWebSession is not null
+                ? $"Steam Web session active ({steamWebSession.DisplayName}) + local Steam detection & Family Sharing sync."
+                : steamHasApiKey
+                    ? "Steam Web API key configured + local Steam detection & Family Sharing sync."
+                    : "Local Linux Steam detection (native, Flatpak, Snap) + Steam Web (CEF) / API Key / OpenID sign-in.",
+            steamWebSession?.DisplayName ?? steamId),
+        "Epic" => (true, hasEpicSession, "Account sync, playtime/artwork enrichment, and Legendary download/launch integration on Linux.", null),
+        "GOG" => (true, library.IsActive, "Account sync, remote playtime/artwork, and Gogdl download/launch integration on Linux.", null),
+        "Amazon" => (true, library.IsActive, "Account sync and Nile download/launch integration on Linux.", null),
+        "Itch" => (true, hasItchKey && library.IsActive, "Linux local butler.db detection + official itch.io API v2 account sync.", null),
+        "BattleNet" or "EA" or "Ubisoft" or "Rockstar" => (
+            true,
+            webSession is not null || library.IsActive,
+            webSession is not null
+                ? $"Web session captured ({webSession.DisplayName ?? webSession.AccountId}) · {library.ImportedGameCount} captured games + Wine/Proton prefix scanning."
+                : "Sign in via embedded CEF browser to capture your web library, or scan local Wine/Proton prefixes.",
+            webSession?.DisplayName ?? webSession?.AccountId),
+        "Xbox" => (
+            true,
+            xboxSession is not null || library.IsActive,
+            xboxSession is not null
+                ? $"Connected via Microsoft OAuth ({xboxSession.Gamertag}) · Owned PC & Game Pass library sync + Xbox Cloud Gaming."
+                : "Sign in with Microsoft OAuth (loopback) to sync your Xbox PC & Game Pass library, or launch Xbox Cloud Gaming.",
+            xboxSession?.Gamertag),
+        _ => (false, false, "Local detection only on Linux.", null)
     };
 
     private static string FormatHealthState(ConnectionHealthState state) => state switch

@@ -11,8 +11,119 @@ public sealed partial class LibraryWindow
     private MetadataSourcesWindow? _metadataSourcesDialog;
     private EmulationManagementWindow? _emulationDialog;
     private ConnectionsWindow? _connectionsDialog;
+    private GameGroupManagerWindow? _gameGroupDialog;
 
     private void ConnectionsClicked(object? sender, RoutedEventArgs e) => _ = ShowConnectionsAsync();
+    private void BrowserClicked(object? sender, RoutedEventArgs e) => _ = OpenBrowserAsync();
+    private void StorefrontsClicked(object? sender, RoutedEventArgs e) => _ = OpenStorefrontsAsync();
+    private void SteamChatClicked(object? sender, RoutedEventArgs e) => _ = OpenSteamChatAsync();
+    private void GameGroupsClicked(object? sender, RoutedEventArgs e) => _ = OpenGameGroupManagerAsync();
+    private void ManageSelectedGameGroupClicked(object? sender, RoutedEventArgs e) =>
+        _ = OpenGameGroupManagerAsync((_gamesView.SelectedItem as LibraryEntry)?.GameId);
+    private void SyncNowClicked(object? sender, RoutedEventArgs e) => _ = TriggerManualSyncAsync();
+
+    private async Task OpenBrowserAsync(string? url = null)
+    {
+        if (_coreServices is not { } core || _closed)
+        {
+            ShowToast("Core browser services are still initializing.");
+            return;
+        }
+        try
+        {
+            var win = EmbeddedBrowserWindow.CreateBrowser(core, url);
+            await win.ShowDialog(this);
+        }
+        catch (Exception ex)
+        {
+            RecordError("Browser", ex);
+        }
+    }
+
+    private async Task OpenStorefrontsAsync(string? storefrontKey = null)
+    {
+        if (_coreServices is not { } core || _closed)
+        {
+            ShowToast("Core storefront services are still initializing.");
+            return;
+        }
+        try
+        {
+            var win = EmbeddedBrowserWindow.CreateStorefronts(core, storefrontKey);
+            await win.ShowDialog(this);
+            if (win.CapturedSession && !_closed)
+                await RefreshLibraryAsync();
+        }
+        catch (Exception ex)
+        {
+            RecordError("Storefronts", ex);
+        }
+    }
+
+    private async Task OpenSteamChatAsync()
+    {
+        if (_coreServices is not { } core || _closed)
+        {
+            ShowToast("Core browser services are still initializing.");
+            return;
+        }
+        try
+        {
+            var win = EmbeddedBrowserWindow.CreateSteamChat(core);
+            await win.ShowDialog(this);
+        }
+        catch (Exception ex)
+        {
+            RecordError("Steam Chat", ex);
+        }
+    }
+
+    private async Task OpenGameGroupManagerAsync(long? focusGameId = null)
+    {
+        if (_session is not { } session || _closed || _gameGroupDialog is not null) return;
+        var dialog = new GameGroupManagerWindow(session.Store, focusGameId);
+        _gameGroupDialog = dialog;
+        _gamepadBaseline = true;
+        try
+        {
+            await dialog.ShowDialog(this);
+            if (dialog.Changed && !_closed)
+            {
+                await RefreshLibraryAsync();
+                await RefreshSidebarFacetsAsync();
+            }
+        }
+        finally
+        {
+            _gameGroupDialog = null;
+            if (!_closed) _gamesView.Focus();
+        }
+    }
+
+    private async Task TriggerManualSyncAsync()
+    {
+        if (_coreServices is not { } core || _closed)
+        {
+            await RunLibraryOperationAsync(RefreshLibraryAsync);
+            return;
+        }
+        try
+        {
+            _status.Text = Loc.T("UiSyncRunning", "Syncing…");
+            await core.SyncCoordinator.SyncNowAsync(_closing.Token);
+            if (!_closed)
+            {
+                await RefreshLibraryAsync();
+                await RefreshSidebarFacetsAsync();
+                ShowToast(Loc.T("UiSyncIdle", "Sync complete"));
+            }
+        }
+        catch (OperationCanceledException) when (_closed) { }
+        catch (Exception ex)
+        {
+            if (!_closed) RecordError("Sync", ex);
+        }
+    }
 
     private async Task ShowConnectionsAsync()
     {
@@ -46,7 +157,7 @@ public sealed partial class LibraryWindow
                 if (!_closed) await RefreshLibraryAsync();
             });
 
-        var dialog = new ConnectionsWindow(session.Store, _secrets, callbacks);
+        var dialog = new ConnectionsWindow(session.Store, _secrets, callbacks, null, null, null, _coreServices);
         _connectionsDialog = dialog;
         _gamepadBaseline = true;
         try { await dialog.ShowDialog(this); }
@@ -58,6 +169,10 @@ public sealed partial class LibraryWindow
         if (_session is not { } session || _closed || _metadataSourcesDialog is not null) return;
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         List<IGameMetadataProvider> providers = [];
+        if (_coreServices is { } core)
+        {
+            providers.Add(core.IgdbProvider);
+        }
         if (_secrets is { } protector)
         {
             var creds = new RetroScraperCredentialStore(session.Store, protector);
@@ -65,21 +180,39 @@ public sealed partial class LibraryWindow
             providers.Add(new TheGamesDbMetadataProvider(http, creds));
         }
 
-        var dialog = new MetadataSourcesWindow(session.Store, providersOverride: providers);
+        var dialog = new MetadataSourcesWindow(
+            session.Store,
+            providersOverride: providers,
+            secrets: _secrets,
+            imageStore: _coreServices?.MetadataImages);
         _metadataSourcesDialog = dialog;
         _gamepadBaseline = true;
-        try { await dialog.ShowDialog(this); }
+        try
+        {
+            await dialog.ShowDialog(this);
+            if (dialog.AppliedChanges && !_closed)
+                await RefreshLibraryAsync();
+        }
         finally { _metadataSourcesDialog = null; if (!_closed) _gamesView.Focus(); }
     }
 
     private async Task ShowEmulationManagementAsync()
     {
         if (_session is not { } session || _closed || _emulationDialog is not null) return;
-        var dialog = new EmulationManagementWindow(session.Store);
+        var dialog = new EmulationManagementWindow(session.Store, secrets: _secrets, romWatchService: _coreServices?.RomWatcher);
         _emulationDialog = dialog;
         _gamepadBaseline = true;
         try { await dialog.ShowDialog(this); }
         finally { _emulationDialog = null; if (!_closed) _gamesView.Focus(); }
+    }
+
+    private async Task OpenNewsFeedManagerAsync()
+    {
+        if (_session is not { } session || _closed) return;
+        var dialog = new NewsFeedManagerWindow(session.Store);
+        await dialog.ShowDialog(this);
+        if (dialog.Changed && !_closed)
+            ShowToast("News feeds updated.");
     }
 
     private async void ShowCommandPalette()
@@ -89,26 +222,32 @@ public sealed partial class LibraryWindow
         var games = entries.Values.Select(entry => entry.Game ?? CreateDiscoveredSteamGame(entry)).ToArray();
         CommandPaletteAction[] actions =
         [
-            ButtonCommand("DownloadsButton", "Downloads", "Manage installs, repairs and scheduled downloads", "queue, install, repair"),
-            ButtonCommand("FiltersButton", "Library filters", "Apply a saved library filter", "favorites, search"),
-            ButtonCommand("SurpriseButton", "Surprise me", "Pick a random game using pool and HLTB duration filters", "roulette, random, wheel, hltb"),
-            ButtonCommand("ProfilesButton", "Local profiles", "Switch or create a local profile", "profile, user"),
-            ButtonCommand("ActivityButton", "Profile activity", "View playtime, streaks and your year in review", "profile, sessions, statistics"),
-            ButtonCommand("NewsButton", "Gaming news", "Read the latest gaming headlines", "discovery, RSS, feeds"),
-            ButtonCommand("OffersButton", "Offers and wishlist", "Browse store deals and track games", "discounts, free, stores"),
-            ButtonCommand("PluginsButton", "Plugins", "Manage plugin packages and permissions", "extensions, .NET, safe mode"),
-            ButtonCommand("ExternalImportButton", "Import Heroic / Lutris & Diagnostics", "Import installed games from Heroic or Lutris, or export sanitized diagnostics", "heroic, lutris, import, diagnostics, logs"),
-            ButtonCommand("CapturesButton", "Personal captures", "Browse screenshots and play recorded clips", "screenshots, media, video"),
-            ButtonCommand("ConnectionsButton", "Connections hub (11 cards)", "Manage Steam, Epic, GOG, Amazon, itch.io, RetroAchievements and local launchers", "connections, steam, epic, gog, amazon, itch, retroachievements, battlenet, xbox, ea, ubisoft, rockstar"),
+            new("sync-now", Loc.T("UiSyncNow", "Sync now"), "Run a manual sync across connected libraries, achievements, and offers", "sync, refresh, update, accounts", "LaunchLess", () => _ = TriggerManualSyncAsync()),
+            new("integrated-browser", Loc.T("UiBrowser", "Integrated Browser"), "Open the built-in LaunchLess Chromium browser", "browser, web, cef, internet", "LaunchLess", () => _ = OpenBrowserAsync()),
+            new("storefronts-hub", Loc.T("UiStorefronts", "Storefronts"), "Browse all 12 PC storefronts with isolated sign-in profiles", "storefronts, steam, epic, gog, xbox, ea, ubisoft, itch", "LaunchLess", () => _ = OpenStorefrontsAsync()),
+            new("steam-chat", Loc.T("UiSteamChat", "Steam Chat"), "Open Steam Friends & Chat in the integrated browser", "steam, chat, friends, messages", "LaunchLess", () => _ = OpenSteamChatAsync()),
+            new("game-groups", Loc.T("UiGameGroups", "Game groups & duplicates"), "Detect probable duplicate games across stores, merge/split copies, and set primary copy", "groups, duplicates, merge, split, copies", "LaunchLess", () => _ = OpenGameGroupManagerAsync()),
+            ButtonCommand("DownloadsButton", Loc.T("UiDownloads", "Downloads"), "Manage installs, repairs and scheduled downloads", "queue, install, repair"),
+            ButtonCommand("FiltersButton", Loc.T("UiFilters", "Library filters"), "Apply a saved library filter", "favorites, search"),
+            ButtonCommand("SurpriseButton", Loc.T("UiSurpriseMe", "Surprise me"), "Pick a random game using pool and HLTB duration filters", "roulette, random, wheel, hltb"),
+            ButtonCommand("ProfilesButton", Loc.T("UiProfiles", "Local profiles"), "Switch or create a local profile", "profile, user"),
+            ButtonCommand("ActivityButton", Loc.T("UiActivity", "Profile activity"), "View playtime, streaks and your year in review", "profile, sessions, statistics"),
+            ButtonCommand("NewsButton", Loc.T("UiNews", "Gaming news"), "Read the latest gaming headlines", "discovery, RSS, feeds"),
+            new("news-feeds", "Manage news feeds (RSS)", "Add, remove, or toggle RSS gaming news feeds", "news, rss, feeds, sources", "LaunchLess", () => _ = OpenNewsFeedManagerAsync()),
+            ButtonCommand("OffersButton", Loc.T("UiOffers", "Offers and wishlist"), "Browse store deals and track games", "discounts, free, stores"),
+            ButtonCommand("PluginsButton", Loc.T("UiPlugins", "Plugins"), "Manage plugin packages and permissions", "extensions, .NET, safe mode"),
+            ButtonCommand("ExternalImportButton", Loc.T("UiImportDiagnostics", "Import Heroic / Lutris & Diagnostics"), "Import installed games from Heroic or Lutris, or export sanitized diagnostics", "heroic, lutris, import, diagnostics, logs"),
+            ButtonCommand("CapturesButton", Loc.T("UiCaptures", "Personal captures"), "Browse screenshots and play recorded clips", "screenshots, media, video"),
+            ButtonCommand("ConnectionsButton", Loc.T("UiConnections", "Connections hub"), "Manage Steam, Epic, GOG, Amazon, itch.io, RetroAchievements and local launchers", "connections, steam, epic, gog, amazon, itch, retroachievements, battlenet, xbox, ea, ubisoft, rockstar"),
             ButtonCommand("EpicButton", "Epic Games", "Connect or sync an Epic account", "connections, library, accounts"),
             ButtonCommand("GogButton", "GOG", "Connect or sync a GOG account", "connections, library, accounts"),
             ButtonCommand("AmazonButton", "Amazon Games", "Connect or sync an Amazon account", "connections, library, accounts"),
-            ButtonCommand("QuickMenuButton", "Quick menu", "Adjust Linux system controls", "audio, brightness, power"),
-            new("change-theme", "Change theme & background", "Open the visual theme and Console backdrop picker", "theme, light, dark, backdrop, wallpaper", "LaunchLess", () => _ = OpenQuickChangeThemeAsync()),
-            new("metadata-sources", "Metadata sources", "Order metadata providers per field for PC and Emulation", "metadata, providers, priority, rules, igdb, screenscraper", "LaunchLess", () => _ = ShowMetadataSourcesAsync()),
-            new("emulation-hub", "Emulation, BIOS & save states", "Verify BIOS, layered emulator settings, retro review and save states", "emulation, bios, duckstation, retroarch, states, roms", "LaunchLess", () => _ = ShowEmulationManagementAsync()),
-            ButtonCommand("UpdatesButton", "Updates", "Check for a newer LaunchLess version", "release, update"),
-            ButtonCommand("ModeButton", Classes.Contains("console") ? "Switch to Desktop" : "Switch to Console", "Change library mode", "fullscreen, desktop, console")
+            ButtonCommand("QuickMenuButton", Loc.T("UiQuickMenu", "Quick menu"), "Adjust Linux system controls", "audio, brightness, power"),
+            new("change-theme", Loc.T("UiChangeTheme", "Change theme & background"), "Open the visual theme and Console backdrop picker", "theme, light, dark, backdrop, wallpaper", "LaunchLess", () => _ = OpenQuickChangeThemeAsync()),
+            new("metadata-sources", Loc.T("UiMetadata", "Metadata sources & credentials"), "Order metadata providers, configure IGDB/ScreenScraper/TheGamesDB, and run metadata & artwork batches", "metadata, providers, priority, rules, igdb, screenscraper, artwork", "LaunchLess", () => _ = ShowMetadataSourcesAsync()),
+            new("emulation-hub", Loc.T("UiEmulation", "Emulation, BIOS & save states"), "Verify BIOS, layered emulator settings, retro review and save states", "emulation, bios, duckstation, retroarch, states, roms", "LaunchLess", () => _ = ShowEmulationManagementAsync()),
+            ButtonCommand("UpdatesButton", Loc.T("UiUpdates", "Updates"), "Check for a newer LaunchLess version", "release, update"),
+            ButtonCommand("ModeButton", Classes.Contains("console") ? Loc.T("UiDesktop", "Switch to Desktop") : Loc.T("UiConsole", "Switch to Console"), "Change library mode", "fullscreen, desktop, console")
         ];
         var palette = new CommandPaletteWindow(games, actions, game => entries[game.Id].CanPlay);
         _commandPalette = palette;
@@ -125,8 +264,11 @@ public sealed partial class LibraryWindow
         if (!_gamesView.Items.Contains(selected))
         {
             _activeFilter = null;
-            Control<Button>("FiltersButton").Content = "Filters";
+            _quickFilter = "all";
+            _sidebarFilter = "all";
+            Control<Button>("FiltersButton").Content = Loc.T("UiFilters", "Filters");
             Control<TextBox>("SearchBox").Text = "";
+            UpdateQuickFilterPillsUi();
             FilterGames();
         }
         _gamesView.SelectedItem = selected;

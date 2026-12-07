@@ -3,10 +3,19 @@
         xmlns:model="using:LaunchLess.Desktop.Models"
         xmlns:app="using:LaunchLess.App.Avalonia"
         x:Class="LaunchLess.App.Avalonia.DownloadsWindow"
-        Title="Downloads" Width="710" Height="560" MinWidth="500" MinHeight="390"
+        Title="Downloads" Width="820" Height="620" MinWidth="560" MinHeight="420"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" WindowStartupLocation="CenterOwner">
-  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="24" RowSpacing="14">
-    <TextBlock Text="Downloads" FontSize="24" FontWeight="SemiBold" />
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="24" RowSpacing="12">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <TextBlock Text="Downloads" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <TextBlock Text="Limit (MB/s):" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+        <TextBox x:Name="SpeedLimitBox" Width="82" PlaceholderText="0" AutomationProperties.Name="Download speed limit in MB/s" />
+        <Button x:Name="ApplySpeedButton" Content="Set limit" Click="ApplySpeedClicked" />
+        <Button x:Name="QueueToggleButton" Content="Pause queue" Click="QueueToggleClicked" />
+      </StackPanel>
+    </Grid>
+
     <StackPanel Grid.Row="1" Spacing="6">
       <WrapPanel ItemSpacing="14" LineSpacing="4">
         <TextBlock x:Name="DownloadRate" Foreground="{DynamicResource DownloadNetworkBrush}" />
@@ -15,31 +24,56 @@
       </WrapPanel>
       <app:DownloadActivityChart x:Name="ActivityChart" Height="70" AutomationProperties.Name="Download activity over the last minute" />
     </StackPanel>
+
     <ListBox Grid.Row="2" x:Name="JobsList" Background="{DynamicResource SurfaceBrush}" SelectionChanged="SelectionChanged" AutomationProperties.Name="Downloads">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="model:DownloadJob">
           <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="5" ColumnSpacing="12" Margin="6,6">
-            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="1" Text="{Binding StateLabel}" />
+            <WrapPanel ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Border Classes="pill" Padding="8,2">
+                <TextBlock Text="{Binding PriorityLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+              </Border>
+              <Border Classes="pill" Padding="8,2">
+                <TextBlock Text="{Binding Store}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+              </Border>
+              <TextBlock Text="{Binding OperationLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+            </WrapPanel>
+            <TextBlock Grid.Column="1" Text="{Binding StateLabel}" FontWeight="SemiBold" VerticalAlignment="Center" />
             <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Value="{Binding DisplayProgressPercent}" IsIndeterminate="{Binding IsProgressIndeterminate}" />
-            <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="3" TextElement.Foreground="{DynamicResource MutedBrush}">
-              <TextBlock Text="{Binding ProgressLabel}" />
-              <TextBlock Text="{Binding SpeedLabel}" />
+            <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="2" TextElement.Foreground="{DynamicResource MutedBrush}">
+              <WrapPanel ItemSpacing="12" LineSpacing="2">
+                <TextBlock Text="{Binding ProgressLabel}" />
+                <TextBlock Text="{Binding SpeedLabel}" />
+                <TextBlock Text="{Binding EtaLabel}" />
+                <TextBlock Text="{Binding DlcSummaryLabel}" />
+              </WrapPanel>
               <TextBlock Text="{Binding ScheduledForLocalLabel}" />
-              <TextBlock Text="{Binding LocalizedErrorMessage}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding LocalizedErrorMessage}" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
             </StackPanel>
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
+
     <TextBlock Grid.Row="3" x:Name="StatusText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
-    <WrapPanel Grid.Row="4" ItemSpacing="8" LineSpacing="8">
-      <Button x:Name="PauseButton" Content="Pause" Click="PauseClicked" />
-      <Button x:Name="ResumeButton" Content="Resume" Click="ResumeClicked" />
-      <Button x:Name="ScheduleButton" Content="Schedule" Click="ScheduleClicked" />
-      <Button x:Name="UnscheduleButton" Content="Clear schedule" Click="UnscheduleClicked" />
-      <Button x:Name="CancelButton" Content="Cancel download" Click="CancelClicked" />
-      <Button x:Name="CloseButton" Content="Close" IsCancel="True" Click="CloseClicked" />
-    </WrapPanel>
+
+    <StackPanel Grid.Row="4" Spacing="8">
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <Button x:Name="MoveUpButton" Content="Move up" Click="MoveUpClicked" />
+        <Button x:Name="MoveDownButton" Content="Move down" Click="MoveDownClicked" />
+        <Button x:Name="DownloadNextButton" Content="Download next" Classes="accent" Click="DownloadNextClicked" />
+        <ComboBox x:Name="PriorityBox" MinWidth="136" SelectionChanged="PriorityChanged" AutomationProperties.Name="Download priority" />
+      </WrapPanel>
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <Button x:Name="PauseButton" Content="Pause" Click="PauseClicked" />
+        <Button x:Name="ResumeButton" Content="Resume" Click="ResumeClicked" />
+        <Button x:Name="ScheduleButton" Content="Schedule" Click="ScheduleClicked" />
+        <Button x:Name="UnscheduleButton" Content="Clear schedule" Click="UnscheduleClicked" />
+        <Button x:Name="CancelButton" Content="Cancel download" Click="CancelClicked" />
+        <Button x:Name="RemoveButton" Content="Remove" Click="RemoveClicked" />
+        <Button x:Name="CloseButton" Content="Close" IsCancel="True" Click="CloseClicked" />
+      </WrapPanel>
+    </StackPanel>
   </Grid>
 </Window>

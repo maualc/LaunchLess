@@ -1,20 +1,76 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="LaunchLess.App.Avalonia.SaveBackupWindow"
-        Title="Back up game saves" Width="650" Height="460" MinWidth="420" MinHeight="340"
+        Title="Back up game saves" Width="780" Height="600" MinWidth="560" MinHeight="440"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
-  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
-    <TextBlock Text="Back up game saves" FontSize="24" FontWeight="SemiBold" />
-    <TextBox x:Name="GameTitleBox" Grid.Row="1" MaxLength="256" PlaceholderText="Game title in Ludusavi"
-             AutomationProperties.Name="Game title in Ludusavi" />
-    <TextBox x:Name="ReviewText" Grid.Row="2" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
-             PlaceholderText="Review the files Ludusavi finds before creating a local backup."
-             AutomationProperties.Name="Save backup review" />
-    <TextBlock x:Name="BackupStatus" Grid.Row="3" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
-    <WrapPanel Grid.Row="4" ItemSpacing="8" LineSpacing="8">
-      <Button x:Name="ScanButton" Content="Scan saves" Click="ScanClicked" />
-      <Button x:Name="BackupButton" Content="Back up reviewed saves" Classes="accent" IsEnabled="False" Click="BackupClicked" />
-      <Button x:Name="CloseButton" Content="Close" IsCancel="True" Click="CloseClicked" />
-    </WrapPanel>
+  <Grid Margin="20" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12">
+    <TextBlock x:Name="WindowHeading" Text="Back up game saves" FontSize="22" FontWeight="SemiBold" />
+
+    <TabControl x:Name="MainTabs" Grid.Row="1">
+      <TabItem Header="Save Snapshots">
+        <Grid Margin="0,10,0,0" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="10">
+          <!-- Save folders & Retention -->
+          <Border Classes="card" Padding="12">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock Text="Configured save folders" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button x:Name="AddTargetButton" Grid.Column="1" Content="Add save folder" Click="AddTargetClicked" />
+                <Button x:Name="RemoveTargetButton" Grid.Column="2" Content="Remove folder" Click="RemoveTargetClicked" IsEnabled="False" />
+              </Grid>
+              <ListBox x:Name="TargetsList" MaxHeight="84" Background="{DynamicResource CanvasBrush}" SelectionChanged="TargetSelectionChanged" />
+              <WrapPanel ItemSpacing="12" LineSpacing="6" VerticalAlignment="Center">
+                <CheckBox x:Name="AutoBackupBox" Content="Auto-backup after game exit" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <TextBlock Text="Retention count:" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                  <NumericUpDown x:Name="RetentionBox" Minimum="1" Maximum="100" Value="10" Width="110" FormatString="0" />
+                </StackPanel>
+                <Button x:Name="SaveSettingsButton" Content="Save retention" Click="SaveSnapshotSettingsClicked" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Create named snapshot -->
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="SnapshotNameBox" PlaceholderText="Optional snapshot label (e.g., Before final boss)" MaxLength="120" />
+            <Button x:Name="CreateSnapshotButton" Grid.Column="1" Content="Create snapshot" Classes="accent" Click="CreateSnapshotClicked" />
+          </Grid>
+
+          <!-- Snapshot list -->
+          <ListBox x:Name="SnapshotsList" Grid.Row="2" Background="{DynamicResource SurfaceBrush}" SelectionChanged="SnapshotSelectionChanged" />
+
+          <!-- Restore preview text -->
+          <TextBox x:Name="SnapshotDetailBox" Grid.Row="3" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                   MaxHeight="88" PlaceholderText="Select a snapshot to inspect, verify, restore, or delete." />
+
+          <!-- Snapshot actions -->
+          <WrapPanel Grid.Row="4" ItemSpacing="8" LineSpacing="8">
+            <Button x:Name="RefreshSnapshotsButton" Content="Refresh" Click="RefreshSnapshotsClicked" />
+            <Button x:Name="VerifySnapshotButton" Content="Verify integrity" Click="VerifySnapshotClicked" IsEnabled="False" />
+            <Button x:Name="PreviewRestoreButton" Content="Preview restore" Click="PreviewRestoreClicked" IsEnabled="False" />
+            <Button x:Name="RestoreSnapshotButton" Content="Restore snapshot" Classes="accent" Click="RestoreSnapshotClicked" IsEnabled="False" />
+            <Button x:Name="DeleteSnapshotButton" Content="Delete snapshot" Click="DeleteSnapshotClicked" IsEnabled="False" />
+          </WrapPanel>
+        </Grid>
+      </TabItem>
+
+      <TabItem Header="Ludusavi">
+        <Grid Margin="0,10,0,0" RowDefinitions="Auto,*,Auto" RowSpacing="10">
+          <TextBox x:Name="GameTitleBox" MaxLength="256" PlaceholderText="Game title in Ludusavi"
+                   AutomationProperties.Name="Game title in Ludusavi" />
+          <TextBox x:Name="ReviewText" Grid.Row="1" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+                   PlaceholderText="Review the files Ludusavi finds before creating a local backup."
+                   AutomationProperties.Name="Save backup review" />
+          <WrapPanel Grid.Row="2" ItemSpacing="8" LineSpacing="8">
+            <Button x:Name="ScanButton" Content="Scan saves" Click="ScanClicked" />
+            <Button x:Name="BackupButton" Content="Back up reviewed saves" Classes="accent" IsEnabled="False" Click="BackupClicked" />
+          </WrapPanel>
+        </Grid>
+      </TabItem>
+    </TabControl>
+
+    <TextBlock x:Name="BackupStatus" Grid.Row="2" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="CloseButton" Content="Close" IsCancel="True" MinWidth="96" Click="CloseClicked" />
+    </StackPanel>
   </Grid>
 </Window>

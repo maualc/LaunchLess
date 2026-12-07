@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using LaunchLess.Core.Services.Sync;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Emulation;
@@ -36,7 +37,9 @@ public sealed partial class LibraryWindow : Window
     private LinuxSecretProtector? _secrets;
     private XdgPlatformPaths? _paths;
     private LinuxDownloadQueue? _downloads;
+    internal AvaloniaCoreServices? _coreServices;
     private LinuxGameSession? _gameSession;
+    private string? _activeLaunchId;
     private CompatibilityWindow? _compatibilityDialog;
     private QuickMenuWindow? _quickMenu;
     private VideoWindow? _videoDialog;
@@ -53,6 +56,7 @@ public sealed partial class LibraryWindow : Window
     private bool _closed;
     private bool _finishingBeforeClose;
     private bool _pendingInstallationRefresh;
+    private bool _romRescanning;
     private bool _gamepadBaseline = true;
     private (double Width, double Height, double MinWidth, double MinHeight) _desktopBounds;
 
@@ -71,6 +75,8 @@ public sealed partial class LibraryWindow : Window
         _gamepadTimer.Tick += PollGamepad;
         Activated += (_, _) => _gamepadBaseline = true;
         InitializeAppearanceSurface();
+        InitializeSortAndGroupControls();
+        InitializeInlineEditControls();
         SetConsoleMode(startupRequest.ConsoleMode == true);
         UpdateSelection();
     }
@@ -101,26 +107,142 @@ public sealed partial class LibraryWindow : Window
             _compatibility = new LinuxGameCompatibility(session.DataRoot, session.Steam, _launcher);
             _emulators = new LinuxEmulatorDiscovery(paths, _launcher);
             _secrets = new LinuxSecretProtector(paths);
+            await MigrateAlignedPreferencesAsync(session.Store, _closing.Token);
             InitializePlatformAndOverlayHooks();
             await OpenDownloadsAsync(session.Store);
             await OpenPluginsAsync();
+            await OpenCoreServicesAsync(session);
             await OpenDiscordPresenceAsync();
             await LoadConsoleMusicAsync();
             await LoadProfileAppearanceAsync(_closing.Token);
+            await ApplyAlignedBackgroundPreferencesAsync(session.Store, _closing.Token);
             if (_startupRequest.Game is { } game && string.IsNullOrEmpty(Control<TextBox>("SearchBox").Text))
                 Control<TextBox>("SearchBox").Text = game;
             await RefreshLibraryAsync();
             await RefreshSidebarFacetsAsync();
             await RefreshConnectivityAndPreferencesAsync();
             await MaybePromptStartupProfileAsync();
-            if (!_closed && Classes.Contains("console") && !_consoleSearch.IsVisible) _gamesView.Focus();
+            await CompletePendingConsoleStartupAsync();
+            if (!_closed && _activeConsoleShell is null && Classes.Contains("console") && !_consoleSearch.IsVisible) _gamesView.Focus();
         });
+    }
+
+    private async Task OpenCoreServicesAsync(LinuxLibrarySession session)
+    {
+        if (_platform is null || _secrets is null || _closed || _finishingBeforeClose) return;
+        var core = new AvaloniaCoreServices(session, _platform, _secrets, _pluginManager, _pluginHost);
+        core.SyncCoordinator.StatusChanged += OnSyncCoordinatorStatusChanged;
+        core.SyncCoordinator.SyncCompleted += OnSyncCoordinatorCompleted;
+        core.RomWatcher.DirtyFoldersChanged += OnRomFoldersDirty;
+        _coreServices = core;
+        try
+        {
+            await core.StartAsync(_closing.Token);
+            var romFolders = await session.Store.GetRomScanFoldersAsync(_closing.Token);
+            core.RomWatcher.UpdateWatchedFolders(romFolders);
+            UpdateSyncStatusBadge(core.SyncCoordinator.Status);
+        }
+        catch (OperationCanceledException) when (_closed) { }
+        catch (Exception ex)
+        {
+            AppDiagnosticsLog.Warning("AvaloniaCoreServices", "Background core services startup warning.", ex);
+        }
+    }
+
+    private async Task CloseCoreServicesAsync()
+    {
+        var core = _coreServices;
+        _coreServices = null;
+        if (core is null) return;
+        core.SyncCoordinator.StatusChanged -= OnSyncCoordinatorStatusChanged;
+        core.SyncCoordinator.SyncCompleted -= OnSyncCoordinatorCompleted;
+        core.RomWatcher.DirtyFoldersChanged -= OnRomFoldersDirty;
+        try
+        {
+            await core.LaunchToolRunner.CompleteAllActiveSessionsAsync(runPostExit: false);
+            await core.DisposeAsync();
+        }
+        catch (Exception ex)
+        {
+            AppDiagnosticsLog.Warning("AvaloniaCoreServices", "Core services shutdown error.", ex);
+        }
+    }
+
+    private void OnSyncCoordinatorStatusChanged(CoreSyncCoordinatorStatus status) =>
+        Dispatcher.UIThread.Post(() => UpdateSyncStatusBadge(status));
+
+    private void OnSyncCoordinatorCompleted(CoreSyncCompletedEventArgs args)
+    {
+        if (!args.Succeeded || args.ItemsProcessed <= 0) return;
+        if (args.Domain is CoreSyncDomain.Library or CoreSyncDomain.Metadata)
+        {
+            Dispatcher.UIThread.Post(async () =>
+            {
+                if (_closed || _finishingBeforeClose || _gameSession is not null) return;
+                if (_busy) _pendingInstallationRefresh = true;
+                else await RunLibraryOperationAsync(RefreshLibraryAsync);
+            });
+        }
+    }
+
+    private void OnRomFoldersDirty() =>
+        Dispatcher.UIThread.Post(async () => await RescanDirtyRomFoldersAsync());
+
+    private async Task RescanDirtyRomFoldersAsync()
+    {
+        if (_closed || _finishingBeforeClose || _gameSession is not null || _romRescanning
+            || _session is not { } session || _coreServices is not { } core)
+            return;
+
+        var dirtyIds = core.RomWatcher.DirtyFolderIds;
+        if (dirtyIds.Count == 0) return;
+
+        _romRescanning = true;
+        try
+        {
+            var ct = _closing.Token;
+            var allFolders = await session.Store.GetRomScanFoldersAsync(ct);
+            var profiles = (await session.Store.GetEmulatorProfilesAsync(ct)).ToDictionary(p => p.Id);
+            var scanner = new RomScannerService(session.Store, new RomHashCalculator());
+            var totalChanged = 0;
+
+            foreach (var folderId in dirtyIds)
+            {
+                core.RomWatcher.ClearDirty(folderId);
+                var folder = allFolders.FirstOrDefault(f => f.Id == folderId && f.IsEnabled);
+                if (folder is null || !Directory.Exists(folder.FolderPath)) continue;
+                if (folder.EmulatorProfileId is not { } profileId || !profiles.TryGetValue(profileId, out var profile)) continue;
+
+                var preview = await Task.Run(() => scanner.ScanFolderAsync(folder, profile, ct: ct), ct);
+                var report = await session.Store.ImportScannedRomsAsync(folder, profile, preview.Candidates, markMissingInFolder: true, ct: ct);
+                totalChanged += report.Added + report.Updated + report.Relocated + report.MarkedMissing;
+            }
+
+            if (totalChanged > 0 && !_closed)
+            {
+                await RefreshLibraryAsync();
+                ShowToast($"ROM watcher updated {totalChanged} ROM(s).");
+            }
+        }
+        catch (OperationCanceledException) when (_closed) { }
+        catch (Exception ex)
+        {
+            AppDiagnosticsLog.Warning("RomWatcher", "Automatic ROM folder rescan failed.", ex);
+        }
+        finally
+        {
+            _romRescanning = false;
+        }
     }
 
     private void ApplyActivation(LinuxActivationRequest request)
     {
         if (_closed) return;
-        if (request.ConsoleMode is { } mode) SetConsoleMode(mode);
+        if (request.ConsoleMode is { } mode)
+        {
+            if (IsDesktopApplicationLifetime) RequestConsoleModeState(mode);
+            else SetConsoleMode(mode);
+        }
         else if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         if (request.Game is { } game) Control<TextBox>("SearchBox").Text = game;
         Activate();
@@ -135,7 +257,7 @@ public sealed partial class LibraryWindow : Window
             await MinimizeToTrayAsync();
             return;
         }
-        if (e.Cancel || (_gameSession is null && _downloads is null && _pluginHost is null && _discordPresence is null)) return;
+        if (e.Cancel || (_gameSession is null && _downloads is null && _pluginHost is null && _discordPresence is null && _coreServices is null)) return;
         e.Cancel = true;
         if (_finishingBeforeClose) return;
         _finishingBeforeClose = true;
@@ -143,6 +265,7 @@ public sealed partial class LibraryWindow : Window
         _gameSession = null;
         if (_platform is { } platform) await platform.GameOverlay.UnregisterGlobalShortcutsAsync();
         if (_tray is { } tray) await tray.DisposeAsync();
+        await CloseCoreServicesAsync();
         await CloseDiscordPresenceAsync();
         await CloseDownloadsAsync();
         await ClosePluginsAsync();
@@ -152,10 +275,20 @@ public sealed partial class LibraryWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        _activeConsoleShell?.Close();
+        _activeConsoleShell = null;
         _toastTimer?.Stop();
         _audioFocusTimer?.Stop();
+        _inlineNotesDebounceTimer?.Stop();
+        _detailLoadCts?.Cancel();
+        _detailLoadCts?.Dispose();
+        _detailLoadCts = null;
         _detailCoverBitmap?.Dispose();
         _detailCoverBitmap = null;
+        _detailHeroBitmap?.Dispose();
+        _detailHeroBitmap = null;
+        ClearGalleryBitmaps(null);
+        _detailMediaHttp.Dispose();
         _ambientMusic.Dispose();
         _gamepadTimer.Stop();
         _gamepad?.Dispose();
@@ -190,9 +323,15 @@ public sealed partial class LibraryWindow : Window
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.F11 || (e.Key == Key.Escape && Classes.Contains("console")))
+        if (e.Key == Key.F11)
         {
-            SetConsoleMode(!Classes.Contains("console"));
+            if (IsDesktopApplicationLifetime) RequestToggleConsoleMode();
+            else SetConsoleMode(!Classes.Contains("console"));
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && Classes.Contains("console"))
+        {
+            SetConsoleMode(false);
             e.Handled = true;
         }
         else if (e.Key == Key.Enter && _gamesView.IsKeyboardFocusWithin)
@@ -211,8 +350,34 @@ public sealed partial class LibraryWindow : Window
         var installed = session.Store.GetLinuxInstallationsAsync(cancellation);
         var collections = session.Store.GetSidebarCollectionsAsync(cancellation);
         var controller = session.Store.GetControllerPreferencesAsync(cancellation);
-        await Task.WhenAll(library, discovery, installed, collections, controller);
+        var allPrefsTask = session.Store.GetAllPreferencesAsync(cancellation);
+        await Task.WhenAll(library, discovery, installed, collections, controller, allPrefsTask);
         cancellation.ThrowIfCancellationRequested();
+
+        var loadedGames = await library;
+        var gameIds = loadedGames.Select(g => g.Id).ToArray();
+        var snapshotsTask = gameIds.Length > 0
+            ? session.Store.GetMetadataSnapshotsAsync(gameIds, cancellation)
+            : Task.FromResult<IReadOnlyDictionary<long, GameMetadataSnapshot>>(new Dictionary<long, GameMetadataSnapshot>());
+        var hltbTask = gameIds.Length > 0
+            ? session.Store.GetHowLongToBeatMapAsync(gameIds, cancellation)
+            : Task.FromResult<IReadOnlyDictionary<long, GameHowLongToBeat>>(new Dictionary<long, GameHowLongToBeat>());
+        await Task.WhenAll(snapshotsTask, hltbTask);
+
+        _metadataSnapshots = await snapshotsTask;
+        _hltbByGameId = await hltbTask;
+
+        var prefCopyMap = new Dictionary<long, string>();
+        foreach (var kv in await allPrefsTask)
+        {
+            if (kv.Key.StartsWith("game.preferredCopy.", StringComparison.Ordinal)
+                && long.TryParse(kv.Key["game.preferredCopy.".Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var gid)
+                && !string.IsNullOrWhiteSpace(kv.Value))
+            {
+                prefCopyMap[gid] = kv.Value;
+            }
+        }
+        _preferredCopyByGameId = prefCopyMap;
 
         var steam = await discovery;
         var managed = await installed;
@@ -220,14 +385,25 @@ public sealed partial class LibraryWindow : Window
         _installedCopyIds = managed.Values.Where(installation => File.Exists(installation.Executable)).Select(installation => installation.CopyId).ToHashSet();
         _collectionsById = (await collections).ToDictionary(collection => collection.Id, collection => collection.GameIds.ToHashSet());
         _controllerPreferences = await controller;
+
         var entries = new List<LibraryEntry>();
-        foreach (var game in await library)
+        foreach (var game in loadedGames)
         {
-            var localCopies = game.SourceCopies.Where(IsPlayableLocalCopy).ToArray();
+            prefCopyMap.TryGetValue(game.Id, out var preferredKey);
+            bool IsPreferred(GameCopy copy) => !string.IsNullOrWhiteSpace(preferredKey)
+                && (string.Equals(copy.StableId, preferredKey, StringComparison.Ordinal)
+                    || string.Equals(copy.Id.ToString(CultureInfo.InvariantCulture), preferredKey, StringComparison.Ordinal));
+
+            var orderedCopies = string.IsNullOrWhiteSpace(preferredKey)
+                ? game.SourceCopies
+                : game.SourceCopies.OrderByDescending(IsPreferred).ToArray();
+
+            var localCopies = orderedCopies.Where(IsPlayableLocalCopy).ToArray();
             var local = localCopies.FirstOrDefault();
             foreach (var copy in localCopies) _installedCopyIds.Add(copy.Id);
-            var supported = game.SourceCopies.Where(LinuxDownloadQueue.CanDownload).ToArray();
-            var storeCopy = supported.FirstOrDefault(copy => managed.ContainsKey(copy.Id))
+            var supported = orderedCopies.Where(LinuxDownloadQueue.CanDownload).ToArray();
+            var storeCopy = supported.FirstOrDefault(copy => IsPreferred(copy) && managed.ContainsKey(copy.Id))
+                ?? supported.FirstOrDefault(copy => managed.ContainsKey(copy.Id))
                 ?? supported.FirstOrDefault();
             LinuxManagedInstallation? receipt = null;
             if (local is null && storeCopy is not null && managed.TryGetValue(storeCopy.Id, out var saved))
@@ -236,7 +412,7 @@ public sealed partial class LibraryWindow : Window
                 if (File.Exists(saved.Executable))
                     local = storeCopy with { LaunchTarget = saved.Executable, WorkingDirectory = saved.InstallPath, InstallState = "Installed" };
             }
-            var installedOnSteam = game.SourceCopies.FirstOrDefault(copy =>
+            var installedOnSteam = orderedCopies.FirstOrDefault(copy =>
                 copy is { IsRetired: false, Store: "Steam" } && steam.ContainsKey(copy.ExternalId));
             if (installedOnSteam is not null && steam.Remove(installedOnSteam.ExternalId, out var discovered))
             {
@@ -244,8 +420,8 @@ public sealed partial class LibraryWindow : Window
             }
             else
             {
-                var store = local?.Store ?? game.SourceCopies.FirstOrDefault()?.Store;
-                var steamMediaId = game.SourceCopies.FirstOrDefault(copy => copy is { IsRetired: false, Store: "Steam" })?.ExternalId;
+                var store = local?.Store ?? orderedCopies.FirstOrDefault()?.Store;
+                var steamMediaId = orderedCopies.FirstOrDefault(copy => copy is { IsRetired: false, Store: "Steam" })?.ExternalId;
                 entries.Add(new("library-" + game.Id, game.Title, store is null ? game.Platform : GameCopy.StoreLabel(store),
                     local, null, null, game.Id, steamMediaId, storeCopy, receipt) { Game = game });
             }
@@ -255,7 +431,7 @@ public sealed partial class LibraryWindow : Window
         _entries = entries.OrderBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
         FilterGames();
         _status.Text = _entries.Length == 0 ? "Add a local game or install a game in Steam to get started."
-            : $"{_gamesView.ItemCount.ToString("N0", CultureInfo.CurrentCulture)} games";
+            : $"{_visibleEntries.Length.ToString("N0", CultureInfo.CurrentCulture)} games";
     }
 
     private static Dictionary<string, LibraryEntry> DiscoverSteamGames(LinuxSteamInstallation scanner)
@@ -277,11 +453,15 @@ public sealed partial class LibraryWindow : Window
     {
         var search = Control<TextBox>("SearchBox").Text?.Trim();
         var previous = (_gamesView.SelectedItem as LibraryEntry)?.Key;
-        var matches = ApplySidebarFilter(FilterLibraryEntries(search));
+        var matches = SortEntries(ApplySidebarFilter(FilterLibraryEntries(search)));
         _visibleEntries = matches;
         _gamesView.ItemsSource = matches;
         _gamesView.SelectedItem = matches.FirstOrDefault(entry => entry.Key == previous) ?? matches.FirstOrDefault();
-        if (_viewMode != LibraryViewMode.List) ApplyViewMode();
+        if (this.FindControl<TextBlock>("LibraryCountText") is { } countText)
+            countText.Text = _entries.Length == matches.Length
+                ? $"{matches.Length:N0}"
+                : $"{matches.Length:N0} / {_entries.Length:N0}";
+        ApplyViewMode();
         UpdateSelection();
     }
 
@@ -303,8 +483,9 @@ public sealed partial class LibraryWindow : Window
         ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading, _activeSteamBackgroundVideo);
         UpdateConsoleMusic();
         WindowState = enabled ? WindowState.FullScreen : WindowState.Normal;
-        Control<Button>("ModeButton").Content = enabled ? "Desktop" : "Console";
-        Control<Button>("FiltersButton").Content = _activeFilter is { } filter && filter.AppliesTo(enabled) ? filter.Name : "Filters";
+        Control<Button>("ModeButton").Content = enabled ? Loc.T("UiDesktop", "Desktop") : Loc.T("UiConsole", "Console");
+        Control<Button>("FiltersButton").Content = _activeFilter is { } filter && filter.AppliesTo(enabled) ? filter.Name : Loc.T("UiFilters", "Filters");
+        UpdateQuickFilterPillsUi();
         FilterGames();
         if (enabled) _gamesView.Focus();
     }
@@ -319,7 +500,8 @@ public sealed partial class LibraryWindow : Window
             || _offersDialog?.IsActive == true || _pluginsDialog?.IsInteractionActive == true
             || _surpriseDialog?.IsActive == true || _externalImportDialog?.IsActive == true
             || _appearanceDialog?.IsActive == true || _metadataSourcesDialog?.IsActive == true
-            || _emulationDialog?.IsActive == true || _connectionsDialog?.IsActive == true;
+            || _emulationDialog?.IsActive == true || _connectionsDialog?.IsActive == true
+            || _gameGroupDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -332,6 +514,7 @@ public sealed partial class LibraryWindow : Window
         if (_gameOverlayDialog is { } gameOverlay) { gameOverlay.HandleGamepad(action); return; }
         if (_appearanceDialog is { } appearance) { appearance.HandleGamepad(action); return; }
         if (_metadataSourcesDialog is { } metadataSources) { metadataSources.HandleGamepad(action); return; }
+        if (_gameGroupDialog is { } gameGroups) { gameGroups.HandleGamepad(action); return; }
         if (_emulationDialog is { } emulation) { emulation.HandleGamepad(action); return; }
         if (_storeDialog is { } activeStore) { activeStore.HandleGamepad(action); return; }
         if (_connectionsDialog is { } connections) { connections.HandleGamepad(action); return; }
@@ -385,7 +568,8 @@ public sealed partial class LibraryWindow : Window
         }
         if (action == GamepadNavigationAction.ToggleConsole)
         {
-            SetConsoleMode(!Classes.Contains("console"));
+            if (IsDesktopApplicationLifetime) RequestToggleConsoleMode();
+            else SetConsoleMode(!Classes.Contains("console"));
         }
         else if (Classes.Contains("console"))
         {
@@ -456,7 +640,7 @@ public sealed partial class LibraryWindow : Window
     private void UpdateSelection()
     {
         var entry = _gamesView.SelectedItem as LibraryEntry;
-        Control<TextBlock>("GameTitle").Text = entry?.Title ?? "No game selected";
+        Control<TextBlock>("GameTitle").Text = entry?.Title ?? Loc.T("UiNoGameSelected", "No game selected");
         Control<TextBlock>("GameSource").Text = entry?.Source;
         Control<TextBlock>("GameDetails").Text = entry switch
         {
@@ -476,7 +660,7 @@ public sealed partial class LibraryWindow : Window
         UpdateRichDetailPanel(entry);
         _play.IsEnabled = !_busy && _gameSession is null && entry?.CanPlay == true;
         var install = Control<Button>("InstallButton");
-        install.Content = entry?.ManagedInstallation is null ? "Install" : "Manage installation";
+        install.Content = entry?.ManagedInstallation is null ? Loc.T("UiInstall", "Install") : Loc.T("UiManageInstallation", "Manage installation");
         install.IsVisible = entry?.DownloadCopy is not null;
         install.IsEnabled = !_busy && _downloads is not null && install.IsVisible;
         Control<Button>("DownloadsButton").IsEnabled = !_busy && _downloads is not null;
@@ -510,7 +694,9 @@ public sealed partial class LibraryWindow : Window
         var favorite = Control<Button>("FavoriteButton");
         favorite.IsVisible = entry?.Game is not null;
         favorite.IsEnabled = favorite.IsVisible && !_busy;
-        favorite.Content = entry?.Game?.IsFavorite == true ? "Remove favorite" : "Add favorite";
+        favorite.Content = entry?.Game?.IsFavorite == true
+            ? Loc.T("UiRemoveFavorite", "Remove favorite")
+            : Loc.T("UiFavorite", "Add favorite");
         var edit = Control<Button>("EditGameButton");
         edit.IsVisible = entry?.Game is not null;
         edit.IsEnabled = edit.IsVisible && !_busy && _gameSession is null;
@@ -532,32 +718,139 @@ public sealed partial class LibraryWindow : Window
     private async Task LaunchGameAsync(LibraryEntry entry)
     {
         var cancellationToken = _closing.Token;
+        var launchId = "launch-" + Guid.NewGuid().ToString("N")[..10];
+
+        // Automatic pre-launch cloud save sync (with conflict dialog when needed)
+        if (entry.Game is { } preGame && _session is { } preSession && _downloads is { } preDownloads)
+        {
+            var canProceed = await RunPreLaunchCloudSaveSyncAsync(preSession.Store, preDownloads, preGame, entry.LocalCopy, cancellationToken);
+            if (!canProceed)
+            {
+                _status.Text = $"Launch cancelled for {entry.Title} (save conflict).";
+                return;
+            }
+        }
+
         if (entry is { SteamDistribution: { } distribution, SteamAppId: { } id })
         {
+            if (entry.Game is { } steamGame && _coreServices is { } steamCore)
+            {
+                var steamCopy = steamGame.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Store == "Steam")
+                    ?? entry.LocalCopy;
+                if (steamCopy is not null)
+                    await steamCore.LaunchToolRunner.RunPreLaunchAndCompanionsAsync(launchId, steamGame, steamCopy, cancellationToken);
+            }
+            _coreServices?.SyncCoordinator.NotifyGameStarted(launchId);
             using var process = Process.Start(_launcher.PrepareSteamLaunch(distribution, id))
                 ?? throw new InvalidOperationException("Steam did not start.");
             _status.Text = $"Started {entry.Title}.";
+            // Steam launches asynchronously through the client; resume background sync shortly after handoff.
+            _ = Task.Run(async () =>
+            {
+                try { await Task.Delay(TimeSpan.FromSeconds(15), cancellationToken); } catch { }
+                _coreServices?.SyncCoordinator.NotifyGameStopped(launchId);
+            });
         }
         else if (entry.LocalCopy is { } copy)
         {
             var command = await PrepareLocalLaunchAsync(copy, cancellationToken);
-            var session = entry.ManagedInstallation is not null
-                ? await _downloads!.LaunchManagedAsync(copy, command, cancellationToken)
-                : await LinuxGameSession.StartAsync(_session!.Store, copy, command, cancellationToken, _paths?.RuntimeDirectory);
+
+            // Run pre-launch and companion tools if configured for this game
+            if (entry.Game is { } localGame && _coreServices is { } core)
+            {
+                var warnings = await core.LaunchToolRunner.RunPreLaunchAndCompanionsAsync(launchId, localGame, copy, cancellationToken);
+                if (warnings.Count > 0)
+                    AppDiagnosticsLog.Warning("LaunchTools", string.Join("; ", warnings));
+            }
+
+            LinuxGameSession session;
+            try
+            {
+                session = entry.ManagedInstallation is not null
+                    ? await _downloads!.LaunchManagedAsync(copy, command, cancellationToken)
+                    : await LinuxGameSession.StartAsync(_session!.Store, copy, command, cancellationToken, _paths?.RuntimeDirectory);
+            }
+            catch
+            {
+                if (_coreServices is { } failCore)
+                    await failCore.LaunchToolRunner.CompleteSessionAsync(launchId, runPostExit: false, CancellationToken.None);
+                throw;
+            }
+
             if (_closed)
             {
                 await StopTrackingAsync(session);
+                if (_coreServices is { } closedCore)
+                    await closedCore.LaunchToolRunner.CompleteSessionAsync(launchId, runPostExit: false, CancellationToken.None);
                 return;
             }
             _gameSession = session;
+            _activeLaunchId = launchId;
+            _coreServices?.SyncCoordinator.NotifyGameStarted(launchId);
             BeginDiscordActivity(entry);
             _status.Text = $"Started {entry.Title}.";
-            _ = ShowSessionEndAsync(session, entry.Title);
+            _ = ShowSessionEndAsync(session, entry, launchId);
         }
     }
 
-    private async Task ShowSessionEndAsync(LinuxGameSession session, string title)
+    private async Task<bool> RunPreLaunchCloudSaveSyncAsync(
+        LibraryStore store,
+        LinuxDownloadQueue downloads,
+        Game game,
+        GameCopy? copy,
+        CancellationToken ct)
     {
+        var cancelledByConflict = false;
+        var snapshots = new GameSaveSnapshotService(store, _ => _gameSession is not null);
+        var cloud = downloads.CreateCloudSaveSync(snapshots, _ => _gameSession is not null);
+        var result = await cloud.RunAutomaticBeforeLaunchAsync(
+            game,
+            copy,
+            resolveConflictAsync: async (conflictGame, comparison) =>
+            {
+                var choice = await ShowSaveConflictDialogAsync(conflictGame.Title, comparison);
+                switch (choice)
+                {
+                    case SaveConflictResolution.KeepLocal:
+                        return CloudSaveResolution.KeepLocalUpload;
+                    case SaveConflictResolution.UseCloud:
+                        return CloudSaveResolution.UseRemoteDownload;
+                    case SaveConflictResolution.KeepBothSnapshot:
+                        try { await snapshots.CreateAsync(conflictGame.Id, cancellationToken: ct); }
+                        catch (Exception ex) { AppDiagnosticsLog.Warning("SaveSnapshot", "Could not create extra local snapshot before cloud sync.", ex); }
+                        return CloudSaveResolution.UseRemoteDownload;
+                    default:
+                        cancelledByConflict = true;
+                        return CloudSaveResolution.Skip;
+                }
+            },
+            ct: ct);
+
+        if (cancelledByConflict) return false;
+        if (result is { Succeeded: true } && result.Direction != "None" && !_closed)
+            ShowToast($"Cloud saves synced ({result.Direction}) for {game.Title}.");
+        return true;
+    }
+
+    private async Task<SaveConflictResolution> ShowSaveConflictDialogAsync(string gameTitle, CloudSaveComparison comparison)
+    {
+        if (_closed) return SaveConflictResolution.Cancel;
+        return await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            if (_closed) return SaveConflictResolution.Cancel;
+            var dialog = new GameSaveConflictWindow(
+                gameTitle,
+                comparison.Summary,
+                comparison.Local.LatestModifiedUtc,
+                comparison.Remote.LatestModifiedUtc);
+            await dialog.ShowDialog(this);
+            return dialog.Resolution;
+        });
+    }
+
+    private async Task ShowSessionEndAsync(LinuxGameSession session, LibraryEntry entry, string launchId)
+    {
+        var title = entry.Title;
         try
         {
             var result = await session.Completion;
@@ -571,13 +864,76 @@ public sealed partial class LibraryWindow : Window
             if (ReferenceEquals(_gameSession, session))
             {
                 _gameSession = null;
+                _activeLaunchId = null;
                 ClearDiscordActivity();
             }
+
+            if (_coreServices is { } core)
+            {
+                try { await core.LaunchToolRunner.CompleteSessionAsync(launchId, runPostExit: true, _closing.Token); }
+                catch (Exception ex) { AppDiagnosticsLog.Warning("LaunchTools", "Post-exit launch tools warning.", ex); }
+                core.SyncCoordinator.NotifyGameStopped(launchId);
+            }
+
+            if (!_closed && entry.Game is { } finishedGame && _session is { } library)
+            {
+                await RunPostExitSaveAutomationAsync(library.Store, finishedGame);
+            }
+
             if (!_closed)
             {
                 UpdateConsoleMusic();
                 UpdateSelection();
             }
+        }
+    }
+
+    private async Task RunPostExitSaveAutomationAsync(LibraryStore store, Game game)
+    {
+        try
+        {
+            var ct = _closing.Token;
+            var snapshots = new GameSaveSnapshotService(store, _ => _gameSession is not null);
+            try
+            {
+                var snap = await snapshots.CreateAfterSessionEndAsync(game.Id, ct);
+                if (snap is not null && !_closed)
+                    ShowToast($"Automatic save snapshot created for {game.Title}.");
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception ex)
+            {
+                AppDiagnosticsLog.Warning("SaveSnapshot", "Automatic post-exit save snapshot skipped.", ex);
+            }
+
+            if (_downloads is { } downloads)
+            {
+                var cloud = downloads.CreateCloudSaveSync(snapshots, _ => _gameSession is not null);
+                var result = await cloud.RunAutomaticAfterSessionAsync(game, ct);
+                if (result is { FinalState: CloudSaveComparisonState.Conflict })
+                {
+                    var comparison = await cloud.InspectAsync(game, null, ct);
+                    var choice = await ShowSaveConflictDialogAsync(game.Title, comparison);
+                    if (choice == SaveConflictResolution.KeepLocal)
+                        await cloud.SyncWithResolutionAsync(game, CloudSaveResolution.KeepLocalUpload, null, "PostExitConflict", ct);
+                    else if (choice == SaveConflictResolution.UseCloud)
+                        await cloud.SyncWithResolutionAsync(game, CloudSaveResolution.UseRemoteDownload, null, "PostExitConflict", ct);
+                    else if (choice == SaveConflictResolution.KeepBothSnapshot)
+                    {
+                        try { await snapshots.CreateAsync(game.Id, cancellationToken: ct); } catch { }
+                        await cloud.SyncWithResolutionAsync(game, CloudSaveResolution.UseRemoteDownload, null, "PostExitConflict", ct);
+                    }
+                }
+                else if (result is { Succeeded: true } && result.Direction != "None" && !_closed)
+                {
+                    ShowToast($"Cloud saves synced ({result.Direction}) for {game.Title}.");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (_closed) { }
+        catch (Exception ex)
+        {
+            AppDiagnosticsLog.Warning("CloudSaveSync", "Post-exit save automation skipped.", ex);
         }
     }
 
@@ -631,6 +987,13 @@ public sealed partial class LibraryWindow : Window
             EnvironmentOverrides: null);
         var startInfo = _compatibility!.PrepareLaunch(copy, configuration ?? new(), defaultProton, defaults: globalDefaults, hud: hud);
 
+        // Apply per-game launch argument & environment overrides
+        if (_coreServices is { } core && copy.GameId > 0)
+        {
+            var automation = await core.LaunchToolRunner.GetGameLaunchAutomationAsync(copy.GameId, cancellationToken);
+            LinuxGameLaunchToolRunner.ApplyOverridesToStartInfo(startInfo, automation.Overrides);
+        }
+
         if (copy.Store == "Emulador" && emulatorProfile is not null)
         {
             var layerDoc = await LaunchLess.Desktop.Services.Emulation.EmulatorLayeredConfigService.LoadAsync(store, cancellationToken);
@@ -681,7 +1044,8 @@ public sealed partial class LibraryWindow : Window
             if (_closed) return;
 
             using var tool = new LudusaviToolService(session.ProfileDataRoot, _ => _gameSession is not null, winePrefix: prefix);
-            var dialog = new SaveBackupWindow(tool, id, entry.Title);
+            var snapshots = new GameSaveSnapshotService(session.Store, _ => _gameSession is not null);
+            var dialog = new SaveBackupWindow(tool, id, entry.Title, session.Store, snapshots);
             _saveBackupDialog = dialog;
             _gamepadBaseline = true;
             try { await dialog.ShowDialog(this); }
@@ -801,16 +1165,7 @@ public sealed partial class LibraryWindow : Window
                 return;
             }
 
-            var dialog = new VideoWindow(entry.Title, source);
-            _videoDialog = dialog;
-            UpdateConsoleMusic();
-            _gamepadBaseline = true;
-            try { await dialog.ShowDialog(this); }
-            finally
-            {
-                _videoDialog = null;
-                UpdateConsoleMusic();
-            }
+            await PlayMediaSourceAsync(entry.Title, source);
         });
     }
 
@@ -935,6 +1290,11 @@ public sealed partial class LibraryWindow : Window
             var progress = new Progress<string>(message => { if (!_closed) _status.Text = message; });
             var preview = await Task.Run(() => scanner.ScanFolderAsync(folder, profile, progress: progress, ct: cancellationToken), cancellationToken);
             var report = await session.Store.ImportScannedRomsAsync(folder, profile, preview.Candidates, markMissingInFolder: false, ct: cancellationToken);
+            if (_coreServices is { } core)
+            {
+                var updatedFolders = await session.Store.GetRomScanFoldersAsync(cancellationToken);
+                core.RomWatcher.UpdateWatchedFolders(updatedFolders);
+            }
             await RefreshLibraryAsync();
             _status.Text = $"Added {report.Added} ROMs and updated {report.Updated + report.Relocated}.";
         });
@@ -1060,7 +1420,7 @@ public sealed partial class LibraryWindow : Window
         if (_downloads is not { } downloads) return;
         await RunLibraryOperationAsync(async () =>
         {
-            var dialog = new DownloadsWindow(downloads);
+            var dialog = new DownloadsWindow(downloads, _session?.Store);
             _downloadsDialog = dialog;
             _gamepadBaseline = true;
             try { await dialog.ShowDialog(this); }
@@ -1117,7 +1477,11 @@ public sealed partial class LibraryWindow : Window
     private async void RefreshClicked(object? sender, RoutedEventArgs e) => await RunLibraryOperationAsync(RefreshLibraryAsync);
     private void SearchChanged(object? sender, TextChangedEventArgs e) { if (_gamesView is not null) FilterGames(); }
     private void SelectionChanged(object? sender, SelectionChangedEventArgs e) { if (_gamesView is not null) UpdateSelection(); }
-    private void ModeClicked(object? sender, RoutedEventArgs e) => SetConsoleMode(!Classes.Contains("console"));
+    private void ModeClicked(object? sender, RoutedEventArgs e)
+    {
+        if (IsDesktopApplicationLifetime) RequestToggleConsoleMode();
+        else SetConsoleMode(!Classes.Contains("console"));
+    }
     private void ConsoleSearchClicked(object? sender, RoutedEventArgs e) => OpenConsoleSearch();
     private void QuickMenuClicked(object? sender, RoutedEventArgs e) => ShowQuickMenu();
     private void CompatibilityClicked(object? sender, RoutedEventArgs e) => ShowCompatibility();

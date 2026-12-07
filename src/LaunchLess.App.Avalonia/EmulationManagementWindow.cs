@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -6,6 +8,8 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using LaunchLess.Core.Platform;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Emulation;
@@ -18,23 +22,79 @@ namespace LaunchLess.App.Avalonia;
 
 /// <summary>
 /// Cross-platform Avalonia hub for full Linux emulation parity:
-/// BIOS verification (MD5/SHA-1 + open folder), layered reversible config, official Flathub/HTTPS installer,
-/// reversible emulator config &amp; RetroAchievements sync (.bak), local DAT &amp; MAME -listxml importer,
-/// ROM folder exclusions &amp; .m3u generation, retro scraping review, visual save states with thumbnails
-/// and pre-resume safety snapshots, and OS evidence matrix.
+/// Emulator CRUD + launch/extension preview, BIOS verification (MD5/SHA-1 + open folder),
+/// dynamic layered reversible config, official Flathub/HTTPS installer, reversible emulator config &amp;
+/// RetroAchievements sync (.bak), RetroAchievements manual ROM link &amp; auto-index,
+/// local DAT &amp; MAME -listxml importer, ROM folder watch &amp; exclusions, retro scraping review,
+/// visual save states with thumbnails and pre-resume safety snapshots, and OS evidence matrix.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416", Justification = "Linux-only services are guarded with OperatingSystem.IsLinux().")]
 internal sealed class EmulationManagementWindow : Window
 {
+    private const string RomWatchEnabledPreference = "emulation.romFolderWatch.enabled";
+
+    private sealed record EmulatedRomLinkRow(
+        long GameId,
+        long CopyId,
+        string GameTitle,
+        string RomPath,
+        string SystemKey,
+        int RaConsoleId,
+        string? RomHash,
+        string? LinkedRaGameId,
+        string? LinkedRaTitle)
+    {
+        public override string ToString()
+        {
+            var ra = string.IsNullOrWhiteSpace(LinkedRaGameId)
+                ? "Unlinked"
+                : $"RA #{LinkedRaGameId}{(string.IsNullOrWhiteSpace(LinkedRaTitle) ? "" : $" · {LinkedRaTitle}")}";
+            return $"{GameTitle} [{SystemKey}] · {ra}";
+        }
+    }
+
+    private sealed record LayerTargetChoice(string Key, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
     private readonly LibraryStore _store;
+    private readonly ISecretProtector? _secrets;
+    private readonly LinuxRomFolderWatchService? _romWatch;
+    private readonly bool _ownsRomWatch;
+    private readonly HttpClient _raHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly OfficialEmulatorInstallerService _installer = new();
     private readonly RomDatCatalogService _datService;
     private readonly RetroAchievementsBacklogSyncService _raBacklogSync;
     private readonly TabControl _tabs;
+
+    // Emulator CRUD + Preview
+    private readonly ListBox _emuProfilesList;
+    private readonly ComboBox _emuPresetCombo;
+    private readonly TextBox _emuNameBox;
+    private readonly ComboBox _emuSystemCombo;
+    private readonly TextBox _emuExeBox;
+    private readonly TextBox _emuArgsBox;
+    private readonly TextBox _emuWorkDirBox;
+    private readonly TextBox _emuCoreBox;
+    private readonly CheckBox _emuEnabledBox;
+    private readonly TextBlock _emuExtensionsPreview;
+    private readonly TextBox _emuCommandPreview;
+    private long _editingProfileId;
+    private bool _syncingEmuEditor;
+
+    // BIOS & Dynamic Layers
     private readonly ListBox _biosList;
+    private readonly ComboBox _layerProfileCombo;
+    private readonly ComboBox _layerSystemCombo;
+    private readonly ComboBox _layerGameCombo;
     private readonly ComboBox _layerScopeCombo;
     private readonly TextBox _layerScopeKeyBox;
     private readonly ComboBox _layerAspectCombo;
     private readonly ListBox _layerResolvedList;
+    private bool _syncingLayerSelectors;
+
+    // Installer & Config Sync
     private readonly ListBox _installerList;
     private readonly ComboBox _cfgProfileCombo;
     private readonly CheckBox _cfgFullscreen;
@@ -45,16 +105,33 @@ internal sealed class EmulationManagementWindow : Window
     private readonly TextBox _cfgRaUser;
     private readonly TextBox _cfgUnifiedSaves;
     private readonly TextBox _cfgDiffBox;
+
+    // RetroAchievements Manual ROM Link
+    private readonly ListBox _raRomList;
+    private readonly ComboBox _raConsoleCombo;
+    private readonly TextBox _raSearchBox;
+    private readonly ListBox _raCatalogList;
+    private readonly TextBox _raManualIdBox;
+    private readonly TextBlock _raAccountStatus;
+
+    // DATs & MAME
     private readonly ComboBox _datSystemCombo;
     private readonly CheckBox _datExclBios;
     private readonly CheckBox _datExclClones;
     private readonly CheckBox _datExclNonWorking;
     private readonly CheckBox _datExclMahjong;
     private readonly ListBox _datSourcesList;
+
+    // ROM Folders Watch & Exclusions
+    private readonly CheckBox _romWatchEnabledBox;
+    private readonly TextBlock _romWatchStatusText;
+    private readonly ListBox _romWatchFoldersList;
     private readonly ComboBox _folderCombo;
     private readonly TextBox _exclusionInput;
     private readonly CheckBox _exclusionRegex;
     private readonly ListBox _exclusionsList;
+
+    // Review, Save States & Matrix
     private readonly ComboBox _reviewFilterCombo;
     private readonly ListBox _reviewList;
     private readonly ListBox _statesList;
@@ -69,23 +146,35 @@ internal sealed class EmulationManagementWindow : Window
     private IReadOnlyList<EmulatorInstallPlan> _installPlans = [];
     private EmulatorConfigDiffPreview? _lastDiffPreview;
     private IReadOnlyList<RetroScrapingReviewItem> _reviewAll = [];
+    private IReadOnlyList<EmulatedRomLinkRow> _raRomRows = [];
+    private IReadOnlyList<RetroAchievementsCatalogGame> _raCatalogResults = [];
     private IReadOnlyList<(EmulatorSaveStateEntry Entry, SaveStateCompatibilityReport Compat, EmulatorProfile Profile, string RomPath, long GameId)> _stateRows = [];
+    private bool _closed;
 
     public int SupportMatrixCount => _matrixList.ItemCount;
     public int RetroReviewVisibleCount => _reviewList.ItemCount;
     public int SaveStateCount => _statesList.ItemCount;
 
-    public EmulationManagementWindow(LibraryStore store, ResolvedAppearancePalette? palette = null)
+    public EmulationManagementWindow(
+        LibraryStore store,
+        ResolvedAppearancePalette? palette = null,
+        ISecretProtector? secrets = null,
+        LinuxRomFolderWatchService? romWatchService = null)
     {
         _store = store;
+        _secrets = secrets;
+        _ownsRomWatch = romWatchService is null && OperatingSystem.IsLinux();
+        _romWatch = romWatchService ?? (OperatingSystem.IsLinux() ? new LinuxRomFolderWatchService() : null);
+        if (_romWatch is not null) _romWatch.DirtyFoldersChanged += OnRomWatchDirtyChanged;
         _datService = new RomDatCatalogService(store);
         _raBacklogSync = new RetroAchievementsBacklogSyncService(store);
+
         var active = palette ?? AvaloniaAppearanceService.Current;
         Title = "Emulation, BIOS, Config & Save States";
-        Width = 940;
-        Height = 660;
-        MinWidth = 720;
-        MinHeight = 520;
+        Width = 1040;
+        Height = 700;
+        MinWidth = 760;
+        MinHeight = 540;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         AvaloniaAppearanceService.ApplyToWindow(this, active);
 
@@ -102,18 +191,56 @@ internal sealed class EmulationManagementWindow : Window
         };
         root.Children.Add(new TextBlock
         {
-            Text = "Emulation, BIOS, official installers, config & save states",
+            Text = "Emulation, BIOS, official installers, config, RetroAchievements & save states",
             FontSize = 22,
             FontWeight = FontWeight.SemiBold,
             Foreground = AvaloniaAppearanceService.Brush(active, "TextBrush")
         });
 
+        // --- Emulator CRUD + Preview controls ---
+        _emuProfilesList = StyledList(surfaceBrush, lineBrush);
+        _emuProfilesList.SelectionChanged += (_, _) => LoadSelectedEmulatorIntoEditor();
+
+        var presetItems = new List<string> { "custom · Custom emulator" };
+        presetItems.AddRange(EmulatorPresetCatalog.Presets.Select(p => $"{p.PresetKey} · {p.DisplayName}"));
+        _emuPresetCombo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = presetItems, SelectedIndex = 0 };
+        _emuPresetCombo.SelectionChanged += (_, _) => OnEmulatorPresetChanged();
+
+        _emuNameBox = new TextBox { PlaceholderText = "Emulator name (e.g., RetroArch SNES)" };
+        _emuNameBox.TextChanged += (_, _) => UpdateEmulatorPreview();
+
+        var systemItems = new List<string> { "(Multi-system)" };
+        systemItems.AddRange(EmulationSystemCatalog.All.Select(s => $"{s.Key} · {s.DisplayName}"));
+        _emuSystemCombo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = systemItems, SelectedIndex = 0 };
+        _emuSystemCombo.SelectionChanged += (_, _) => UpdateEmulatorPreview();
+
+        _emuExeBox = new TextBox { PlaceholderText = "/usr/bin/retroarch or flatpak" };
+        _emuExeBox.TextChanged += (_, _) => UpdateEmulatorPreview();
+        _emuArgsBox = new TextBox { PlaceholderText = "\"{rom}\" or -L \"{core}\" \"{rom}\"" };
+        _emuArgsBox.TextChanged += (_, _) => UpdateEmulatorPreview();
+        _emuWorkDirBox = new TextBox { PlaceholderText = "Working directory (optional)" };
+        _emuCoreBox = new TextBox { PlaceholderText = "RetroArch core .so path (optional)" };
+        _emuCoreBox.TextChanged += (_, _) => UpdateEmulatorPreview();
+        _emuEnabledBox = new CheckBox { Content = "Enabled", IsChecked = true };
+        _emuExtensionsPreview = new TextBlock { Foreground = mutedBrush, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        _emuCommandPreview = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MaxHeight = 64 };
+
+        // --- BIOS & Dynamic Layers ---
         _biosList = StyledList(surfaceBrush, lineBrush);
-        _layerScopeCombo = new ComboBox { Width = 140, ItemsSource = new[] { "Profile", "System", "Game" }, SelectedIndex = 0 };
-        _layerScopeKeyBox = new TextBox { Width = 180, Text = "retroarch", PlaceholderText = "retroarch / snes / game:1" };
+        _layerProfileCombo = new ComboBox { Width = 190 };
+        _layerSystemCombo = new ComboBox { Width = 190 };
+        _layerGameCombo = new ComboBox { Width = 220 };
+        _layerProfileCombo.SelectionChanged += async (_, _) => await OnLayerContextChangedAsync();
+        _layerSystemCombo.SelectionChanged += async (_, _) => await OnLayerContextChangedAsync();
+        _layerGameCombo.SelectionChanged += async (_, _) => await OnLayerContextChangedAsync();
+
+        _layerScopeCombo = new ComboBox { Width = 130, ItemsSource = new[] { "Profile", "System", "Game" }, SelectedIndex = 0 };
+        _layerScopeCombo.SelectionChanged += (_, _) => SyncLayerScopeKeyFromSelectors();
+        _layerScopeKeyBox = new TextBox { Width = 200, PlaceholderText = "profile / system / game:<id>" };
         _layerAspectCombo = new ComboBox { Width = 130, ItemsSource = new[] { "(Inherit)", "4:3", "16:9", "core" }, SelectedIndex = 0 };
         _layerResolvedList = StyledList(surfaceBrush, lineBrush);
 
+        // --- Installer & Config Sync ---
         _installerList = StyledList(surfaceBrush, lineBrush);
         _cfgProfileCombo = new ComboBox { Width = 240 };
         _cfgFullscreen = new CheckBox { Content = "Fullscreen", IsChecked = true };
@@ -125,6 +252,26 @@ internal sealed class EmulationManagementWindow : Window
         _cfgUnifiedSaves = new TextBox { Width = 260, PlaceholderText = "Unified saves folder (optional)" };
         _cfgDiffBox = new TextBox { IsReadOnly = true, AcceptsReturn = true, Height = 120, TextWrapping = TextWrapping.Wrap };
 
+        // --- RetroAchievements Manual ROM Link ---
+        _raRomList = StyledList(surfaceBrush, lineBrush);
+        _raRomList.SelectionChanged += (_, _) => OnSelectedRaRomChanged();
+        var raConsoles = EmulationSystemCatalog.All
+            .Where(s => s.RaConsoleId > 0)
+            .OrderBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Select(s => new LayerTargetChoice(s.RaConsoleId.ToString(CultureInfo.InvariantCulture), $"{s.DisplayName} (RA #{s.RaConsoleId})"))
+            .ToArray();
+        _raConsoleCombo = new ComboBox { Width = 230, ItemsSource = raConsoles, SelectedIndex = raConsoles.Length > 0 ? 0 : -1 };
+        _raSearchBox = new TextBox { Width = 220, PlaceholderText = "Search RetroAchievements catalog…" };
+        _raManualIdBox = new TextBox { Width = 130, PlaceholderText = "RA Game ID" };
+        _raCatalogList = StyledList(surfaceBrush, lineBrush);
+        _raCatalogList.SelectionChanged += (_, _) =>
+        {
+            if (_raCatalogList.SelectedIndex >= 0 && _raCatalogList.SelectedIndex < _raCatalogResults.Count)
+                _raManualIdBox.Text = _raCatalogResults[_raCatalogList.SelectedIndex].RaGameId;
+        };
+        _raAccountStatus = new TextBlock { Foreground = mutedBrush, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+
+        // --- DATs & MAME ---
         _datSystemCombo = new ComboBox
         {
             Width = 220,
@@ -137,12 +284,20 @@ internal sealed class EmulationManagementWindow : Window
         _datExclMahjong = new CheckBox { Content = "Exclude Mahjong/Casino", IsChecked = true };
         _datSourcesList = StyledList(surfaceBrush, lineBrush);
 
+        // --- ROM Folder Watch & Exclusions ---
+        _romWatchEnabledBox = new CheckBox { Content = "Watch configured ROM folders automatically (inotify with safe polling fallback)" };
+        _romWatchEnabledBox.IsCheckedChanged += async (_, _) => await ToggleRomFolderWatchAsync();
+        _romWatchStatusText = new TextBlock { Foreground = mutedBrush, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        _romWatchFoldersList = StyledList(surfaceBrush, lineBrush);
+        _romWatchFoldersList.MaxHeight = 135;
+
         _folderCombo = new ComboBox { Width = 320 };
         _folderCombo.SelectionChanged += async (_, _) => await RefreshExclusionsAsync();
         _exclusionInput = new TextBox { Width = 220, PlaceholderText = "*BIOS*, *(Beta)*, saves/*" };
         _exclusionRegex = new CheckBox { Content = "Regex", IsChecked = false };
         _exclusionsList = StyledList(surfaceBrush, lineBrush);
 
+        // --- Review, Save States & Support Matrix ---
         _reviewFilterCombo = new ComboBox
         {
             Width = 220,
@@ -159,9 +314,11 @@ internal sealed class EmulationManagementWindow : Window
         _matrixList = StyledList(surfaceBrush, lineBrush);
 
         _tabs = new TabControl();
+        _tabs.Items.Add(BuildEmulatorsCrudTab(mutedBrush, surfaceBrush, lineBrush));
         _tabs.Items.Add(BuildBiosAndLayersTab(mutedBrush));
         _tabs.Items.Add(BuildOfficialInstallerTab(mutedBrush));
         _tabs.Items.Add(BuildConfigSyncTab(mutedBrush));
+        _tabs.Items.Add(BuildRetroAchievementsLinkTab(mutedBrush));
         _tabs.Items.Add(BuildDatAndMameTab(mutedBrush));
         _tabs.Items.Add(BuildFolderExclusionsTab(mutedBrush));
         _tabs.Items.Add(BuildRetroReviewTab(mutedBrush));
@@ -183,13 +340,33 @@ internal sealed class EmulationManagementWindow : Window
         Content = root;
         PopulateSupportMatrix();
         PopulateInstallPlans();
+        UpdateEmulatorPreview();
         Opened += async (_, _) => await RefreshAllAsync();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _closed = true;
+        if (_romWatch is not null)
+        {
+            _romWatch.DirtyFoldersChanged -= OnRomWatchDirtyChanged;
+            if (_ownsRomWatch) _romWatch.Dispose();
+        }
+        _raHttp.Dispose();
+        base.OnClosed(e);
     }
 
     internal async Task RefreshAllAsync()
     {
         _profiles = await _store.GetEmulatorProfilesAsync();
         _folders = await _store.GetRomScanFoldersAsync();
+        var games = await _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId);
+
+        _emuProfilesList.ItemsSource = _profiles.Select(p =>
+            $"{(p.IsEnabled ? "●" : "○")} {p.Name} [{(string.IsNullOrWhiteSpace(p.SystemKey) ? "multi" : p.SystemKey)}] · {p.PresetKey}").ToArray();
+        if (_profiles.Count > 0 && _emuProfilesList.SelectedIndex < 0)
+            _emuProfilesList.SelectedIndex = 0;
+
         _cfgProfileCombo.ItemsSource = _profiles.Select(p => p.Name).ToArray();
         if (_profiles.Count > 0 && _cfgProfileCombo.SelectedIndex < 0) _cfgProfileCombo.SelectedIndex = 0;
         _cfgRaAutoBacklog.IsChecked = await _raBacklogSync.IsEnabledAsync();
@@ -197,12 +374,82 @@ internal sealed class EmulationManagementWindow : Window
         _folderCombo.ItemsSource = _folders.Select(f => $"[{f.SystemKey}] {f.FolderPath}").ToArray();
         if (_folders.Count > 0 && _folderCombo.SelectedIndex < 0) _folderCombo.SelectedIndex = 0;
 
+        PopulateDynamicLayerSelectors(games);
+        await RefreshRomWatchStateAsync();
         await RefreshBiosAsync();
         await RefreshLayeredConfigAsync();
+        await RefreshRetroAchievementsLinksAsync(games);
         await RefreshDatSourcesAsync();
         await RefreshExclusionsAsync();
         await RefreshRetroReviewAsync();
         await RefreshSaveStatesAsync();
+    }
+
+    private void PopulateDynamicLayerSelectors(IReadOnlyList<Game> games)
+    {
+        _syncingLayerSelectors = true;
+        try
+        {
+            var profileChoices = _profiles
+                .Select(p => new LayerTargetChoice(
+                    string.IsNullOrWhiteSpace(p.PresetKey) ? p.Name.ToLowerInvariant() : p.PresetKey.ToLowerInvariant(),
+                    $"{p.Name} ({(string.IsNullOrWhiteSpace(p.PresetKey) ? "custom" : p.PresetKey)})"))
+                .DistinctBy(c => c.Key, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (profileChoices.Count == 0)
+                profileChoices.Add(new LayerTargetChoice("", "(No emulator profiles)"));
+            _layerProfileCombo.ItemsSource = profileChoices;
+            if (_layerProfileCombo.SelectedIndex < 0 || _layerProfileCombo.SelectedIndex >= profileChoices.Count)
+                _layerProfileCombo.SelectedIndex = 0;
+
+            var activeSystems = _folders.Select(f => f.SystemKey)
+                .Concat(_profiles.Select(p => p.SystemKey))
+                .Where(k => !string.IsNullOrWhiteSpace(k))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var systemChoices = EmulationSystemCatalog.All
+                .OrderByDescending(s => activeSystems.Contains(s.Key))
+                .ThenBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .Select(s => new LayerTargetChoice(s.Key, $"{s.Key} · {s.DisplayName}"))
+                .ToArray();
+            _layerSystemCombo.ItemsSource = systemChoices;
+            if (_layerSystemCombo.SelectedIndex < 0 || _layerSystemCombo.SelectedIndex >= systemChoices.Length)
+                _layerSystemCombo.SelectedIndex = 0;
+
+            var emulatedGames = games
+                .Where(g => g.SourceCopies.Any(c => !c.IsRetired && c.Store == "Emulador"))
+                .OrderBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase)
+                .Select(g => new LayerTargetChoice($"game:{g.Id}", $"{g.Title} (#{g.Id})"))
+                .ToList();
+            if (emulatedGames.Count == 0)
+                emulatedGames.Add(new LayerTargetChoice("", "(No emulated games)"));
+            _layerGameCombo.ItemsSource = emulatedGames;
+            if (_layerGameCombo.SelectedIndex < 0 || _layerGameCombo.SelectedIndex >= emulatedGames.Count)
+                _layerGameCombo.SelectedIndex = 0;
+
+            SyncLayerScopeKeyFromSelectors();
+        }
+        finally { _syncingLayerSelectors = false; }
+    }
+
+    private void SyncLayerScopeKeyFromSelectors()
+    {
+        var key = _layerScopeCombo.SelectedIndex switch
+        {
+            1 => (_layerSystemCombo.SelectedItem as LayerTargetChoice)?.Key ?? "",
+            2 => (_layerGameCombo.SelectedItem as LayerTargetChoice)?.Key ?? "",
+            _ => (_layerProfileCombo.SelectedItem as LayerTargetChoice)?.Key ?? ""
+        };
+        if (!string.IsNullOrWhiteSpace(key))
+            _layerScopeKeyBox.Text = key;
+    }
+
+    private async Task OnLayerContextChangedAsync()
+    {
+        if (_syncingLayerSelectors || _closed) return;
+        SyncLayerScopeKeyFromSelectors();
+        await RefreshLayeredConfigAsync();
     }
 
     internal void SelectReviewFilter(RetroScrapingReviewFilter filter)
@@ -256,9 +503,291 @@ internal sealed class EmulationManagementWindow : Window
         base.OnKeyDown(e);
     }
 
+    private TabItem BuildEmulatorsCrudTab(IBrush muted, IBrush surface, IBrush line)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("34*,66*"), ColumnSpacing = 14, Margin = new Thickness(0, 8, 0, 0) };
+
+        var left = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 8 };
+        left.Children.Add(new TextBlock { Text = "Configured emulator profiles", FontWeight = FontWeight.SemiBold, Foreground = muted });
+        Grid.SetRow(_emuProfilesList, 1);
+        left.Children.Add(_emuProfilesList);
+        var leftActions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
+        var newBtn = new Button { Content = "New profile" };
+        newBtn.Click += (_, _) => StartNewEmulatorProfile();
+        var dupBtn = new Button { Content = "Duplicate" };
+        dupBtn.Click += async (_, _) => await DuplicateSelectedEmulatorAsync();
+        var delBtn = new Button { Content = "Remove" };
+        delBtn.Click += async (_, _) => await DeleteSelectedEmulatorAsync();
+        leftActions.Children.Add(newBtn);
+        leftActions.Children.Add(dupBtn);
+        leftActions.Children.Add(delBtn);
+        Grid.SetRow(leftActions, 2);
+        left.Children.Add(leftActions);
+        grid.Children.Add(left);
+
+        var editorStack = new StackPanel { Spacing = 8 };
+        editorStack.Children.Add(new TextBlock { Text = "Profile details & launch preview", FontWeight = FontWeight.SemiBold });
+
+        editorStack.Children.Add(LabeledRow("Preset:", _emuPresetCombo));
+        editorStack.Children.Add(LabeledRow("Name:", _emuNameBox));
+        editorStack.Children.Add(LabeledRow("System:", _emuSystemCombo));
+
+        var exeGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
+        exeGrid.Children.Add(_emuExeBox);
+        var browseExe = new Button { Content = "Browse" };
+        browseExe.Click += async (_, _) => await BrowseEmulatorFileAsync(_emuExeBox, "Select emulator executable");
+        Grid.SetColumn(browseExe, 1);
+        exeGrid.Children.Add(browseExe);
+        editorStack.Children.Add(LabeledRow("Executable:", exeGrid));
+
+        editorStack.Children.Add(LabeledRow("Arguments:", _emuArgsBox));
+
+        var dirGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
+        dirGrid.Children.Add(_emuWorkDirBox);
+        var browseDir = new Button { Content = "Browse" };
+        browseDir.Click += async (_, _) => await BrowseFolderIntoAsync(_emuWorkDirBox, "Select emulator working directory");
+        Grid.SetColumn(browseDir, 1);
+        dirGrid.Children.Add(browseDir);
+        editorStack.Children.Add(LabeledRow("Working dir:", dirGrid));
+
+        var coreGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
+        coreGrid.Children.Add(_emuCoreBox);
+        var browseCore = new Button { Content = "Browse" };
+        browseCore.Click += async (_, _) => await BrowseEmulatorFileAsync(_emuCoreBox, "Select RetroArch core (.so)");
+        Grid.SetColumn(browseCore, 1);
+        coreGrid.Children.Add(browseCore);
+        editorStack.Children.Add(LabeledRow("Core path:", coreGrid));
+
+        editorStack.Children.Add(_emuEnabledBox);
+
+        var previewCard = new Border
+        {
+            Background = surface,
+            BorderBrush = line,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10),
+            Child = new StackPanel
+            {
+                Spacing = 6,
+                Children =
+                {
+                    new TextBlock { Text = "ROM extensions & launch command preview", FontWeight = FontWeight.SemiBold, FontSize = 12 },
+                    _emuExtensionsPreview,
+                    _emuCommandPreview
+                }
+            }
+        };
+        editorStack.Children.Add(previewCard);
+
+        var saveBtn = new Button { Content = "Save emulator profile", Classes = { "accent" }, HorizontalAlignment = HorizontalAlignment.Right };
+        saveBtn.Click += async (_, _) => await SaveEmulatorProfileAsync();
+        editorStack.Children.Add(saveBtn);
+
+        var rightScroll = new ScrollViewer { Content = editorStack };
+        Grid.SetColumn(rightScroll, 1);
+        grid.Children.Add(rightScroll);
+
+        return new TabItem { Header = "Emulators", Content = grid };
+    }
+
+    private static Grid LabeledRow(string label, Control control)
+    {
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("96,*"), ColumnSpacing = 8 };
+        row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+        Grid.SetColumn(control, 1);
+        row.Children.Add(control);
+        return row;
+    }
+
+    private void LoadSelectedEmulatorIntoEditor()
+    {
+        if (_emuProfilesList.SelectedIndex < 0 || _emuProfilesList.SelectedIndex >= _profiles.Count) return;
+        var profile = _profiles[_emuProfilesList.SelectedIndex];
+        _syncingEmuEditor = true;
+        try
+        {
+            _editingProfileId = profile.Id;
+            _emuNameBox.Text = profile.Name;
+            _emuExeBox.Text = profile.ExecutablePath;
+            _emuArgsBox.Text = profile.ArgumentsTemplate;
+            _emuWorkDirBox.Text = profile.WorkingDirectory;
+            _emuCoreBox.Text = profile.RetroArchCorePath;
+            _emuEnabledBox.IsChecked = profile.IsEnabled;
+
+            var presetIdx = 0;
+            for (var i = 0; i < EmulatorPresetCatalog.Presets.Count; i++)
+            {
+                if (EmulatorPresetCatalog.Presets[i].PresetKey.Equals(profile.PresetKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    presetIdx = i + 1;
+                    break;
+                }
+            }
+            _emuPresetCombo.SelectedIndex = presetIdx;
+
+            var sysIdx = 0;
+            for (var i = 0; i < EmulationSystemCatalog.All.Count; i++)
+            {
+                if (EmulationSystemCatalog.All[i].Key.Equals(profile.SystemKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    sysIdx = i + 1;
+                    break;
+                }
+            }
+            _emuSystemCombo.SelectedIndex = sysIdx;
+        }
+        finally { _syncingEmuEditor = false; }
+        UpdateEmulatorPreview();
+    }
+
+    private void StartNewEmulatorProfile()
+    {
+        _syncingEmuEditor = true;
+        try
+        {
+            _editingProfileId = 0;
+            _emuProfilesList.SelectedIndex = -1;
+            _emuPresetCombo.SelectedIndex = 0;
+            _emuNameBox.Text = "";
+            _emuSystemCombo.SelectedIndex = 0;
+            _emuExeBox.Text = "";
+            _emuArgsBox.Text = "\"{rom}\"";
+            _emuWorkDirBox.Text = "";
+            _emuCoreBox.Text = "";
+            _emuEnabledBox.IsChecked = true;
+        }
+        finally { _syncingEmuEditor = false; }
+        UpdateEmulatorPreview();
+        _emuNameBox.Focus();
+    }
+
+    private void OnEmulatorPresetChanged()
+    {
+        if (_syncingEmuEditor || _emuPresetCombo.SelectedIndex <= 0) return;
+        var preset = EmulatorPresetCatalog.Presets[_emuPresetCombo.SelectedIndex - 1];
+        if (_editingProfileId == 0 || string.IsNullOrWhiteSpace(_emuNameBox.Text))
+            _emuNameBox.Text = preset.DisplayName;
+        if (_editingProfileId == 0 || string.IsNullOrWhiteSpace(_emuArgsBox.Text))
+            _emuArgsBox.Text = preset.DefaultArgumentsTemplate;
+        if (!string.IsNullOrWhiteSpace(preset.DefaultSystemKey))
+        {
+            for (var i = 0; i < EmulationSystemCatalog.All.Count; i++)
+            {
+                if (EmulationSystemCatalog.All[i].Key.Equals(preset.DefaultSystemKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    _emuSystemCombo.SelectedIndex = i + 1;
+                    break;
+                }
+            }
+        }
+        UpdateEmulatorPreview();
+    }
+
+    private void UpdateEmulatorPreview()
+    {
+        var sysKey = _emuSystemCombo.SelectedIndex > 0 && _emuSystemCombo.SelectedIndex - 1 < EmulationSystemCatalog.All.Count
+            ? EmulationSystemCatalog.All[_emuSystemCombo.SelectedIndex - 1].Key
+            : "";
+        var sysDef = EmulationSystemCatalog.All.FirstOrDefault(s => s.Key.Equals(sysKey, StringComparison.OrdinalIgnoreCase));
+        var exts = sysDef is not null
+            ? string.Join(", ", sysDef.Extensions)
+            : ".zip, .7z, .iso, .chd, .sfc, .nes, .gba, .cue (multi-system)";
+        _emuExtensionsPreview.Text = $"Supported ROM extensions: {exts}";
+
+        var exe = string.IsNullOrWhiteSpace(_emuExeBox.Text) ? "<emulator-executable>" : _emuExeBox.Text.Trim();
+        var args = string.IsNullOrWhiteSpace(_emuArgsBox.Text) ? "\"{rom}\"" : _emuArgsBox.Text.Trim();
+        var sampleExt = sysDef?.Extensions.FirstOrDefault() ?? ".rom";
+        var sampleRom = $"/home/user/ROMs/{(string.IsNullOrWhiteSpace(sysKey) ? "game" : sysKey)}/SampleGame{sampleExt}";
+        var core = string.IsNullOrWhiteSpace(_emuCoreBox.Text) ? "/usr/lib/libretro/core_libretro.so" : _emuCoreBox.Text.Trim();
+        var renderedArgs = args
+            .Replace("{rom}", sampleRom, StringComparison.OrdinalIgnoreCase)
+            .Replace("<core>", core, StringComparison.OrdinalIgnoreCase)
+            .Replace("{core}", core, StringComparison.OrdinalIgnoreCase)
+            .Replace("{romName}", "SampleGame", StringComparison.OrdinalIgnoreCase)
+            .Replace("{romDir}", Path.GetDirectoryName(sampleRom) ?? "/home/user/ROMs", StringComparison.OrdinalIgnoreCase);
+        _emuCommandPreview.Text = $"{exe} {renderedArgs}";
+    }
+
+    private async Task SaveEmulatorProfileAsync()
+    {
+        try
+        {
+            var presetKey = _emuPresetCombo.SelectedIndex > 0 && _emuPresetCombo.SelectedIndex - 1 < EmulatorPresetCatalog.Presets.Count
+                ? EmulatorPresetCatalog.Presets[_emuPresetCombo.SelectedIndex - 1].PresetKey
+                : "custom";
+            var sysKey = _emuSystemCombo.SelectedIndex > 0 && _emuSystemCombo.SelectedIndex - 1 < EmulationSystemCatalog.All.Count
+                ? EmulationSystemCatalog.All[_emuSystemCombo.SelectedIndex - 1].Key
+                : "";
+            var draft = new EmulatorProfile(
+                _editingProfileId,
+                _emuNameBox.Text?.Trim() ?? "",
+                presetKey,
+                _emuExeBox.Text?.Trim() ?? "",
+                _emuArgsBox.Text?.Trim() ?? "\"{rom}\"",
+                _emuWorkDirBox.Text?.Trim() ?? "",
+                _emuCoreBox.Text?.Trim() ?? "",
+                sysKey,
+                IsAutoDetected: false,
+                IsEnabled: _emuEnabledBox.IsChecked == true,
+                DateTimeOffset.UtcNow);
+            var saved = await _store.SaveEmulatorProfileAsync(draft);
+            _editingProfileId = saved.Id;
+            await RefreshAllAsync();
+            var idx = _profiles.ToList().FindIndex(p => p.Id == saved.Id);
+            if (idx >= 0) _emuProfilesList.SelectedIndex = idx;
+            _statusText.Text = $"Saved emulator profile '{saved.Name}'.";
+        }
+        catch (Exception ex) { _statusText.Text = ex.Message; }
+    }
+
+    private async Task DuplicateSelectedEmulatorAsync()
+    {
+        if (_emuProfilesList.SelectedIndex < 0 || _emuProfilesList.SelectedIndex >= _profiles.Count) return;
+        var src = _profiles[_emuProfilesList.SelectedIndex];
+        try
+        {
+            var copy = src with { Id = 0, Name = $"{src.Name} (Copy)", IsAutoDetected = false, UpdatedAtUtc = DateTimeOffset.UtcNow };
+            var saved = await _store.SaveEmulatorProfileAsync(copy);
+            await RefreshAllAsync();
+            var idx = _profiles.ToList().FindIndex(p => p.Id == saved.Id);
+            if (idx >= 0) _emuProfilesList.SelectedIndex = idx;
+            _statusText.Text = $"Duplicated emulator profile as '{saved.Name}'.";
+        }
+        catch (Exception ex) { _statusText.Text = ex.Message; }
+    }
+
+    private async Task DeleteSelectedEmulatorAsync()
+    {
+        if (_emuProfilesList.SelectedIndex < 0 || _emuProfilesList.SelectedIndex >= _profiles.Count) return;
+        var target = _profiles[_emuProfilesList.SelectedIndex];
+        if (!await ConfirmDialog.ShowAsync(this, "Remove emulator profile",
+                $"Remove emulator profile '{target.Name}'? Your ROM files will not be deleted.",
+                "Remove", "Cancel", isDestructive: true))
+            return;
+        await _store.DeleteEmulatorProfileAsync(target.Id);
+        _editingProfileId = 0;
+        await RefreshAllAsync();
+        _statusText.Text = $"Removed emulator profile '{target.Name}'.";
+    }
+
+    private async Task BrowseEmulatorFileAsync(TextBox target, string title)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = false });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path)) target.Text = path;
+    }
+
+    private async Task BrowseFolderIntoAsync(TextBox target, string title)
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+        var path = folders.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path)) target.Text = path;
+    }
+
     private TabItem BuildBiosAndLayersTab(IBrush muted)
     {
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto,*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto,Auto,*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
         var topBar = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
         var checkBios = new Button { Content = "Check local BIOS (MD5 / SHA-1)", Classes = { "accent" } };
         checkBios.Click += async (_, _) => await RefreshBiosAsync();
@@ -270,9 +799,19 @@ internal sealed class EmulationManagementWindow : Window
         Grid.SetRow(_biosList, 1);
         grid.Children.Add(_biosList);
 
-        var layerHeader = new TextBlock { Text = "Layered config (Profile → System → Game)", FontWeight = FontWeight.SemiBold, Foreground = muted };
+        var layerHeader = new TextBlock { Text = "Layered config resolution (Profile → System → Game)", FontWeight = FontWeight.SemiBold, Foreground = muted };
         Grid.SetRow(layerHeader, 2);
         grid.Children.Add(layerHeader);
+
+        var contextBar = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
+        contextBar.Children.Add(new TextBlock { Text = "Emulator:", VerticalAlignment = VerticalAlignment.Center });
+        contextBar.Children.Add(_layerProfileCombo);
+        contextBar.Children.Add(new TextBlock { Text = "System:", VerticalAlignment = VerticalAlignment.Center });
+        contextBar.Children.Add(_layerSystemCombo);
+        contextBar.Children.Add(new TextBlock { Text = "Game:", VerticalAlignment = VerticalAlignment.Center });
+        contextBar.Children.Add(_layerGameCombo);
+        Grid.SetRow(contextBar, 3);
+        grid.Children.Add(contextBar);
 
         var layerBar = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
         layerBar.Children.Add(_layerScopeCombo);
@@ -303,10 +842,10 @@ internal sealed class EmulationManagementWindow : Window
         };
         layerBar.Children.Add(saveLayer);
         layerBar.Children.Add(revertLayer);
-        Grid.SetRow(layerBar, 3);
+        Grid.SetRow(layerBar, 4);
         grid.Children.Add(layerBar);
 
-        Grid.SetRow(_layerResolvedList, 4);
+        Grid.SetRow(_layerResolvedList, 5);
         grid.Children.Add(_layerResolvedList);
         return new TabItem { Header = "BIOS & Layers", Content = grid };
     }
@@ -376,6 +915,198 @@ internal sealed class EmulationManagementWindow : Window
         return new TabItem { Header = "Config & RA", Content = scroll };
     }
 
+    private TabItem BuildRetroAchievementsLinkTab(IBrush muted)
+    {
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 10, Margin = new Thickness(0, 8, 0, 0) };
+        grid.Children.Add(_raAccountStatus);
+
+        var split = new Grid { ColumnDefinitions = new ColumnDefinitions("44*,56*"), ColumnSpacing = 12 };
+        var left = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), RowSpacing = 6 };
+        left.Children.Add(new TextBlock { Text = "Emulated ROMs in library", FontWeight = FontWeight.SemiBold, Foreground = muted });
+        Grid.SetRow(_raRomList, 1);
+        left.Children.Add(_raRomList);
+        split.Children.Add(left);
+
+        var right = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 8 };
+        right.Children.Add(new TextBlock { Text = "RetroAchievements catalog search & manual link", FontWeight = FontWeight.SemiBold, Foreground = muted });
+        var searchBar = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
+        searchBar.Children.Add(_raConsoleCombo);
+        searchBar.Children.Add(_raSearchBox);
+        var searchBtn = new Button { Content = "Search catalog", Classes = { "accent" } };
+        searchBtn.Click += async (_, _) => await SearchRetroAchievementsCatalogAsync();
+        searchBar.Children.Add(searchBtn);
+        Grid.SetRow(searchBar, 1);
+        right.Children.Add(searchBar);
+
+        Grid.SetRow(_raCatalogList, 2);
+        right.Children.Add(_raCatalogList);
+        Grid.SetColumn(right, 1);
+        split.Children.Add(right);
+
+        Grid.SetRow(split, 1);
+        grid.Children.Add(split);
+
+        var footerBar = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
+        footerBar.Children.Add(_raManualIdBox);
+        var linkBtn = new Button { Content = "Link ROM to RA Game ID", Classes = { "accent" } };
+        linkBtn.Click += async (_, _) => await LinkSelectedRomToRaAsync();
+        var unlinkBtn = new Button { Content = "Unlink selected ROM" };
+        unlinkBtn.Click += async (_, _) => await UnlinkSelectedRomFromRaAsync();
+        var autoIndexBtn = new Button { Content = "Auto-index consoles & match ROM hashes" };
+        autoIndexBtn.Click += async (_, _) => await AutoIndexAndMatchRetroAchievementsAsync();
+        footerBar.Children.Add(linkBtn);
+        footerBar.Children.Add(unlinkBtn);
+        footerBar.Children.Add(autoIndexBtn);
+        Grid.SetRow(footerBar, 2);
+        grid.Children.Add(footerBar);
+
+        return new TabItem { Header = "RA ROM Link", Content = grid };
+    }
+
+    private CrossPlatformRetroAchievementsService? CreateRetroAchievementsService()
+    {
+        var protector = _secrets ?? (OperatingSystem.IsLinux() ? new LinuxSecretProtector(XdgPlatformPaths.Resolve()) : null);
+        return protector is not null ? new CrossPlatformRetroAchievementsService(_raHttp, _store, protector) : null;
+    }
+
+    private async Task RefreshRetroAchievementsLinksAsync(IReadOnlyList<Game> games)
+    {
+        var ra = CreateRetroAchievementsService();
+        var account = ra is not null ? await ra.GetSavedAccountAsync() : null;
+        _raAccountStatus.Text = account is not null
+            ? $"Connected to RetroAchievements as {account.DisplayName} ({account.ExternalAccountId}). Select a ROM and search or enter a Game ID to link."
+            : "RetroAchievements account not connected. You can still search cached catalogs or enter a manual RA Game ID; connect in Connections to fetch online indexes.";
+
+        var rows = new List<EmulatedRomLinkRow>();
+        foreach (var game in games)
+        {
+            foreach (var copy in game.SourceCopies.Where(c => !c.IsRetired && c.Store == "Emulador"))
+            {
+                var romMeta = await _store.GetRomCopyMetadataAsync(copy.Id);
+                var target = await _store.GetRetroAchievementsTargetForCopyAsync(copy.Id);
+                var sysKey = !string.IsNullOrWhiteSpace(romMeta?.SystemKey) ? romMeta.SystemKey : game.Platform;
+                var raConsoleId = romMeta?.RaConsoleId > 0
+                    ? romMeta.RaConsoleId
+                    : EmulationSystemCatalog.All.FirstOrDefault(s => s.Key.Equals(sysKey, StringComparison.OrdinalIgnoreCase))?.RaConsoleId ?? 0;
+                rows.Add(new EmulatedRomLinkRow(
+                    game.Id, copy.Id, game.Title, copy.ExternalId, sysKey, raConsoleId,
+                    romMeta?.RomHash, target?.ExternalTitleId ?? romMeta?.RaGameId, target?.Title ?? romMeta?.RaMatchedTitle));
+            }
+        }
+        _raRomRows = rows.OrderBy(r => r.GameTitle, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        _raRomList.ItemsSource = _raRomRows;
+        if (_raRomRows.Count > 0 && _raRomList.SelectedIndex < 0)
+            _raRomList.SelectedIndex = 0;
+    }
+
+    private void OnSelectedRaRomChanged()
+    {
+        if (_raRomList.SelectedItem is not EmulatedRomLinkRow row) return;
+        _raSearchBox.Text = row.GameTitle;
+        _raManualIdBox.Text = row.LinkedRaGameId ?? "";
+        if (row.RaConsoleId > 0 && _raConsoleCombo.ItemsSource is LayerTargetChoice[] consoles)
+        {
+            var match = Array.FindIndex(consoles, c => c.Key == row.RaConsoleId.ToString(CultureInfo.InvariantCulture));
+            if (match >= 0) _raConsoleCombo.SelectedIndex = match;
+        }
+    }
+
+    private async Task SearchRetroAchievementsCatalogAsync()
+    {
+        try
+        {
+            var consoleId = _raConsoleCombo.SelectedItem is LayerTargetChoice choice
+                && int.TryParse(choice.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+                ? parsed : 0;
+            var query = _raSearchBox.Text?.Trim() ?? "";
+            _statusText.Text = "Searching RetroAchievements catalog…";
+            var ra = CreateRetroAchievementsService();
+            if (ra is null) { _statusText.Text = "Secret protector unavailable in this environment."; return; }
+            _raCatalogResults = await ra.SearchGamesInConsoleIndexAsync(consoleId, query, limit: 50);
+            _raCatalogList.ItemsSource = _raCatalogResults.Select(g =>
+                $"#{g.RaGameId} · {g.Title} ({g.NumAchievements} achievements · {g.Points} pts)").ToArray();
+            _statusText.Text = $"Found {_raCatalogResults.Count} RetroAchievements game(s).";
+        }
+        catch (Exception ex) { _statusText.Text = $"RetroAchievements search failed: {ex.Message}"; }
+    }
+
+    private async Task LinkSelectedRomToRaAsync()
+    {
+        if (_raRomList.SelectedItem is not EmulatedRomLinkRow row)
+        {
+            _statusText.Text = "Select an emulated ROM first.";
+            return;
+        }
+        if (!int.TryParse(_raManualIdBox.Text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var raGameId) || raGameId <= 0)
+        {
+            _statusText.Text = "Select a game from search results or enter a valid numeric RetroAchievements Game ID.";
+            return;
+        }
+        try
+        {
+            var ra = CreateRetroAchievementsService();
+            if (ra is null) { _statusText.Text = "Secret protector unavailable in this environment."; return; }
+            await ra.LinkCopyToRetroAchievementsGameAsync(row.CopyId, raGameId, matchedHash: null);
+            var games = await _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId);
+            await RefreshRetroAchievementsLinksAsync(games);
+            _statusText.Text = $"Linked '{row.GameTitle}' to RetroAchievements Game #{raGameId}.";
+        }
+        catch (Exception ex) { _statusText.Text = $"Could not link ROM: {ex.Message}"; }
+    }
+
+    private async Task UnlinkSelectedRomFromRaAsync()
+    {
+        if (_raRomList.SelectedItem is not EmulatedRomLinkRow row) return;
+        try
+        {
+            var ra = CreateRetroAchievementsService();
+            if (ra is null) { _statusText.Text = "Secret protector unavailable in this environment."; return; }
+            await ra.UnlinkCopyAsync(row.CopyId);
+            var games = await _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId);
+            await RefreshRetroAchievementsLinksAsync(games);
+            _statusText.Text = $"Unlinked '{row.GameTitle}' from RetroAchievements.";
+        }
+        catch (Exception ex) { _statusText.Text = $"Could not unlink ROM: {ex.Message}"; }
+    }
+
+    private async Task AutoIndexAndMatchRetroAchievementsAsync()
+    {
+        try
+        {
+            var ra = CreateRetroAchievementsService();
+            if (ra is null) { _statusText.Text = "Secret protector unavailable in this environment."; return; }
+            var consoles = _folders.Select(f => f.RaConsoleId)
+                .Concat(_raRomRows.Select(r => r.RaConsoleId))
+                .Where(id => id > 0)
+                .Distinct()
+                .ToArray();
+            if (consoles.Length == 0)
+            {
+                _statusText.Text = "No RetroAchievements-compatible ROM consoles found in your configured folders.";
+                return;
+            }
+            _statusText.Text = $"Indexing RetroAchievements hashes for {consoles.Length} console(s)…";
+            var totalIndexed = 0;
+            foreach (var consoleId in consoles)
+                totalIndexed += await ra.EnsureConsoleIndexCachedAsync(consoleId, forceRefresh: false);
+
+            var matched = 0;
+            foreach (var rom in _raRomRows.Where(r => string.IsNullOrWhiteSpace(r.LinkedRaGameId) && r.RaConsoleId > 0 && !string.IsNullOrWhiteSpace(r.RomHash)))
+            {
+                var hits = await ra.LookupByHashAsync(rom.RaConsoleId, rom.RomHash!);
+                if (hits.Count > 0 && int.TryParse(hits[0].RaGameId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var raId) && raId > 0)
+                {
+                    await ra.LinkCopyToRetroAchievementsGameAsync(rom.CopyId, raId, rom.RomHash);
+                    matched++;
+                }
+            }
+            var games = await _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId);
+            await RefreshRetroAchievementsLinksAsync(games);
+            _statusText.Text = $"Auto-index complete: {totalIndexed:N0} hashes refreshed, {matched} ROM(s) automatically linked.";
+        }
+        catch (Exception ex) { _statusText.Text = $"RetroAchievements auto-index failed: {ex.Message}"; }
+    }
+
     private TabItem BuildDatAndMameTab(IBrush muted)
     {
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
@@ -411,13 +1142,32 @@ internal sealed class EmulationManagementWindow : Window
 
     private TabItem BuildFolderExclusionsTab(IBrush muted)
     {
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-        grid.Children.Add(new TextBlock
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto,*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+
+        // ROM Folder Watch panel
+        var watchHeader = new WrapPanel { ItemSpacing = 10, LineSpacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        watchHeader.Children.Add(_romWatchEnabledBox);
+        var refreshWatchBtn = new Button { Content = "Refresh watchers" };
+        refreshWatchBtn.Click += async (_, _) => await RefreshRomWatchStateAsync();
+        var clearDirtyBtn = new Button { Content = "Clear dirty flags" };
+        clearDirtyBtn.Click += (_, _) => { _romWatch?.ClearAllDirty(); UpdateRomWatchDisplay(); };
+        watchHeader.Children.Add(refreshWatchBtn);
+        watchHeader.Children.Add(clearDirtyBtn);
+        grid.Children.Add(watchHeader);
+
+        var watchBox = new StackPanel { Spacing = 4, Children = { _romWatchStatusText, _romWatchFoldersList } };
+        Grid.SetRow(watchBox, 1);
+        grid.Children.Add(watchBox);
+
+        var exclHint = new TextBlock
         {
             Text = "Exclude BIOS files, prototypes, saves, or custom glob/regex patterns per configured ROM folder.",
             Foreground = muted,
             TextWrapping = TextWrapping.Wrap
-        });
+        };
+        Grid.SetRow(exclHint, 2);
+        grid.Children.Add(exclHint);
+
         var row1 = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
         row1.Children.Add(_folderCombo);
         row1.Children.Add(_exclusionInput);
@@ -428,7 +1178,7 @@ internal sealed class EmulationManagementWindow : Window
         delBtn.Click += async (_, _) => await DeleteSelectedExclusionAsync();
         row1.Children.Add(addBtn);
         row1.Children.Add(delBtn);
-        Grid.SetRow(row1, 1);
+        Grid.SetRow(row1, 3);
         grid.Children.Add(row1);
 
         var presets = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
@@ -439,12 +1189,60 @@ internal sealed class EmulationManagementWindow : Window
             btn.Click += async (_, _) => await AddPresetExclusionAsync(pattern);
             presets.Children.Add(btn);
         }
-        Grid.SetRow(presets, 2);
+        Grid.SetRow(presets, 4);
         grid.Children.Add(presets);
 
-        Grid.SetRow(_exclusionsList, 3);
+        Grid.SetRow(_exclusionsList, 5);
         grid.Children.Add(_exclusionsList);
-        return new TabItem { Header = "Exclusions", Content = grid };
+        return new TabItem { Header = "ROM Watch & Exclusions", Content = grid };
+    }
+
+    private async Task RefreshRomWatchStateAsync()
+    {
+        var pref = await _store.GetPreferenceAsync(RomWatchEnabledPreference);
+        var enabled = !string.Equals(pref, "false", StringComparison.OrdinalIgnoreCase);
+        _romWatchEnabledBox.IsChecked = enabled;
+        _romWatch?.UpdateWatchedFolders(enabled ? _folders : []);
+        UpdateRomWatchDisplay();
+    }
+
+    private async Task ToggleRomFolderWatchAsync()
+    {
+        if (_closed) return;
+        var enabled = _romWatchEnabledBox.IsChecked == true;
+        await _store.SetPreferenceAsync(RomWatchEnabledPreference, enabled ? "true" : "false");
+        _romWatch?.UpdateWatchedFolders(enabled ? _folders : []);
+        UpdateRomWatchDisplay();
+        _statusText.Text = enabled ? "ROM folder watching enabled." : "ROM folder watching paused.";
+    }
+
+    private void OnRomWatchDirtyChanged() => Dispatcher.UIThread.Post(() =>
+    {
+        if (!_closed) UpdateRomWatchDisplay();
+    });
+
+    private void UpdateRomWatchDisplay()
+    {
+        var enabled = _romWatchEnabledBox.IsChecked == true;
+        var dirtyCount = _romWatch?.DirtyFolderIds.Count ?? 0;
+        var mode = _romWatch is null
+            ? "Unavailable on non-Linux host"
+            : !enabled
+                ? "Paused"
+                : _romWatch.IsWatcherDegraded
+                    ? "Active (inotify + polling fallback for nested/limit folders)"
+                    : "Active (native inotify)";
+        _romWatchStatusText.Text = $"ROM Folder Watch: {mode} · {_folders.Count(f => f.IsEnabled)} enabled folder(s) · {dirtyCount} pending change(s).";
+        _romWatchFoldersList.ItemsSource = _folders.Select(f =>
+        {
+            var exists = Directory.Exists(f.FolderPath);
+            var status = _romWatch is null || !enabled || !f.IsEnabled ? "Disabled"
+                : !exists ? "Missing"
+                : _romWatch.IsFolderDirty(f.Id) ? "Changed (rescan needed)"
+                : _romWatch.IsFolderPollingFallback(f.Id) ? "Watching (polling fallback)"
+                : "Watching (inotify)";
+            return $"[{f.SystemKey}] {f.FolderPath} · {status}";
+        }).ToArray();
     }
 
     private TabItem BuildRetroReviewTab(IBrush muted)
@@ -730,10 +1528,14 @@ internal sealed class EmulationManagementWindow : Window
         _biosList.ItemsSource = rows;
     }
 
+    // Phase 0 Fix: Dynamically resolve emulator profile, system, and game key from live selections instead of hardcoded values.
     private async Task RefreshLayeredConfigAsync()
     {
         var doc = await EmulatorLayeredConfigService.LoadAsync(_store);
-        var resolved = EmulatorLayeredConfigService.Resolve(doc, "retroarch", "snes", "game:1");
+        var profileKey = (_layerProfileCombo.SelectedItem as LayerTargetChoice)?.Key ?? "";
+        var systemKey = (_layerSystemCombo.SelectedItem as LayerTargetChoice)?.Key ?? "";
+        var gameKey = (_layerGameCombo.SelectedItem as LayerTargetChoice)?.Key ?? "";
+        var resolved = EmulatorLayeredConfigService.Resolve(doc, profileKey, systemKey, gameKey);
         _layerResolvedList.ItemsSource = resolved.Settings
             .Select(s => $"{s.DisplayName}: {s.EffectiveValue ?? "(default)"} · {s.InheritanceLabel}")
             .ToArray();

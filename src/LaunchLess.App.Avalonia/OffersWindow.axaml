@@ -2,40 +2,111 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:LaunchLess.App.Avalonia"
         x:Class="LaunchLess.App.Avalonia.OffersWindow"
-        Title="{app:Loc UiOffersTitle, Fallback='Offers and wishlist'}" Width="940" Height="620" MinWidth="620" MinHeight="420"
+        Title="{app:Loc UiOffersTitle, Fallback='Offers and wishlist'}" Width="1040" Height="700" MinWidth="680" MinHeight="480"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" WindowStartupLocation="CenterOwner">
-  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
-    <TextBlock Text="{app:Loc UiOffersTitle, Fallback='Offers and wishlist'}" FontSize="26" FontWeight="SemiBold" />
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="10">
-      <ComboBox x:Name="FilterBox" AutomationProperties.Name="Offer type" SelectionChanged="FilterChanged" MinWidth="138" />
-      <ComboBox x:Name="StoreFilterBox" Grid.Column="1" AutomationProperties.Name="Store filter" SelectionChanged="StoreFilterChanged" MinWidth="148" />
-      <TextBox x:Name="SearchBox" Grid.Column="2" PlaceholderText="{app:Loc UiOffersSearch, Fallback='Search offers'}" TextChanged="SearchChanged" />
-      <ComboBox x:Name="CurrencyBox" Grid.Column="3" AutomationProperties.Name="Offer currency" SelectionChanged="CurrencyChanged" MinWidth="136" />
-      <TextBox x:Name="CountryBox" Grid.Column="4" AutomationProperties.Name="Store country code"
-               PlaceholderText="{app:Loc UiOffersCountry, Fallback='Country'}" Width="76" MaxLength="2" />
-      <Button x:Name="RefreshButton" Grid.Column="5" Content="{app:Loc UiRefresh, Fallback='Refresh'}" Click="RefreshClicked" />
+  <Grid Margin="20" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="12">
+    <!-- Header + Quick Tabs -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <TextBlock Text="{app:Loc UiOffersTitle, Fallback='Offers and wishlist'}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Button x:Name="TabAllButton" Content="All offers" Click="QuickTabClicked" Tag="0" />
+        <Button x:Name="TabDiscountsButton" Content="Discounts" Click="QuickTabClicked" Tag="1" />
+        <Button x:Name="TabFreeButton" Content="Free" Click="QuickTabClicked" Tag="2" />
+        <Button x:Name="TabComingSoonButton" Content="Upcoming" Click="QuickTabClicked" Tag="3" />
+        <Button x:Name="TabWishlistButton" Content="Wishlist" Click="QuickTabClicked" Tag="4" />
+      </StackPanel>
     </Grid>
-    <ListBox x:Name="OffersList" Grid.Row="2" Background="{DynamicResource SurfaceBrush}" SelectionChanged="SelectionChanged" DoubleTapped="OfferDoubleTapped">
+
+    <!-- Filter & Search Bar -->
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+      <ComboBox x:Name="FilterBox" AutomationProperties.Name="Offer type" SelectionChanged="FilterChanged" MinWidth="130" />
+      <ComboBox x:Name="StoreFilterBox" Grid.Column="1" AutomationProperties.Name="Store filter" SelectionChanged="StoreFilterChanged" MinWidth="138" />
+      <TextBox x:Name="SearchBox" Grid.Column="2" PlaceholderText="{app:Loc UiOffersSearch, Fallback='Search offers'}" TextChanged="SearchChanged" />
+      <ComboBox x:Name="CurrencyBox" Grid.Column="3" AutomationProperties.Name="Offer currency" SelectionChanged="CurrencyChanged" MinWidth="130" />
+      <TextBox x:Name="CountryBox" Grid.Column="4" AutomationProperties.Name="Store country code"
+               PlaceholderText="{app:Loc UiOffersCountry, Fallback='Country'}" Width="68" MaxLength="2" />
+      <Button x:Name="CheckAlertsButton" Grid.Column="5" Content="Check alerts" Click="CheckAlertsClicked" />
+      <Button x:Name="RefreshButton" Grid.Column="6" Content="{app:Loc UiRefresh, Fallback='Refresh'}" Classes="accent" Click="RefreshClicked" />
+    </Grid>
+
+    <!-- Featured / Editorial Strip (OfferEditorialSelector) -->
+    <Border x:Name="FeaturedSection" Grid.Row="2" Classes="card" Padding="12" IsVisible="False">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock x:Name="FeaturedHeading" Text="Featured &amp; editorial picks" FontWeight="SemiBold" FontSize="14" />
+          <TextBlock x:Name="FeaturedSubtitle" Grid.Column="1" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+        </Grid>
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="FeaturedStrip" Orientation="Horizontal" Spacing="10" />
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
+
+    <!-- Visual Offer Cards List -->
+    <ListBox x:Name="OffersList" Grid.Row="3" Background="{DynamicResource SurfaceBrush}" SelectionChanged="SelectionChanged" DoubleTapped="OfferDoubleTapped">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="app:OfferRow">
-          <Grid Margin="6,7" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <StackPanel Spacing="4">
-              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding Store}" Foreground="{DynamicResource MutedBrush}" />
-            </StackPanel>
-            <TextBlock Grid.Column="1" Text="{Binding Price}" VerticalAlignment="Center" />
-          </Grid>
+          <Border Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                  CornerRadius="10" Padding="10" Margin="2,4">
+            <Grid ColumnDefinitions="132,*,Auto" ColumnSpacing="14">
+              <Border Width="132" Height="68" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource RaisedBrush}">
+                <Grid>
+                  <TextBlock Text="{Binding StoreBadge}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                             FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"
+                             IsVisible="{Binding HasNoImage}" />
+                  <Image Source="{Binding CoverBitmap}" Stretch="UniformToFill" />
+                </Grid>
+              </Border>
+              <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" />
+                <WrapPanel ItemSpacing="6" LineSpacing="4">
+                  <Border Classes="pill" Padding="8,2">
+                    <TextBlock Text="{Binding StoreBadge}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                  </Border>
+                  <Border Background="{DynamicResource AccentBrush}" CornerRadius="999" Padding="8,2" IsVisible="{Binding HasDiscountBadge}">
+                    <TextBlock Text="{Binding DiscountBadge}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" />
+                  </Border>
+                  <Border Classes="pill" Padding="8,2" IsVisible="{Binding IsWishlisted}">
+                    <TextBlock Text="★ Wishlist" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                  </Border>
+                  <Border Classes="pill" Padding="8,2" IsVisible="{Binding HasTargetPrice}">
+                    <TextBlock Text="{Binding TargetPriceBadge}" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
+                  </Border>
+                  <TextBlock Text="{Binding HistoricalLowText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                             IsVisible="{Binding HasHistoricalLow}" />
+                </WrapPanel>
+              </StackPanel>
+              <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="2">
+                <TextBlock Text="{Binding OriginalPrice}" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                           TextDecorations="Strikethrough" HorizontalAlignment="Right" IsVisible="{Binding HasOriginalPrice}" />
+                <TextBlock Text="{Binding Price}" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Right" />
+              </StackPanel>
+            </Grid>
+          </Border>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <Grid Grid.Row="3" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
-      <TextBlock x:Name="OfferStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-      <StackPanel Grid.Row="1" Spacing="8" Orientation="Horizontal" HorizontalAlignment="Right">
+
+    <!-- Bottom Controls: Price Watch + Actions + ITAD Key -->
+    <Grid Grid.Row="4" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+      <Border x:Name="PriceWatchBar" Classes="card" Padding="10">
+        <WrapPanel ItemSpacing="10" LineSpacing="6" VerticalAlignment="Center">
+          <TextBlock Text="Price Watch alert:" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBox x:Name="TargetPriceBox" Width="120" PlaceholderText="Target price" AutomationProperties.Name="Target alert price" />
+          <CheckBox x:Name="AlertEnabledBox" Content="Notify when price drops below target" IsChecked="True" VerticalAlignment="Center" />
+          <Button x:Name="SaveTargetButton" Content="Save price alert" Click="SaveTargetClicked" IsEnabled="False" />
+        </WrapPanel>
+      </Border>
+
+      <TextBlock Grid.Row="1" x:Name="OfferStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+
+      <StackPanel Grid.Row="2" Spacing="8" Orientation="Horizontal" HorizontalAlignment="Right">
         <Button x:Name="WishlistButton" Content="{app:Loc UiOffersAddWishlist, Fallback='Add to wishlist'}" Click="WishlistClicked" IsEnabled="False" />
-        <Button x:Name="OpenButton" Content="{app:Loc UiOffersOpenStore, Fallback='Open store page'}" Click="OpenClicked" IsEnabled="False" />
+        <Button x:Name="OpenButton" Content="{app:Loc UiOffersOpenStore, Fallback='Open store page'}" Classes="accent" Click="OpenClicked" IsEnabled="False" />
         <Button Content="{app:Loc UiClose, Fallback='Close'}" Click="CloseClicked" />
       </StackPanel>
-      <Expander x:Name="CredentialsPanel" Grid.Row="2" Header="IsThereAnyDeal API key" IsVisible="False">
+
+      <Expander x:Name="CredentialsPanel" Grid.Row="3" Header="IsThereAnyDeal API key (enables Price Watch alerts)" IsVisible="False">
         <StackPanel Spacing="8">
           <TextBlock x:Name="KeyStatus" TextWrapping="Wrap" />
           <TextBox x:Name="ApiKeyBox" PlaceholderText="Enter API key" PasswordChar="●" MaxLength="1024" />

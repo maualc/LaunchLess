@@ -23,7 +23,12 @@ public sealed partial class LibraryWindow
         {
             await using var catalog = new PersonalMediaCatalogService(session.Store,
                 () => LinuxCaptureFolders.Discover(session.Steam), PersonalCapturesWindow.ReadImageSize);
-            var dialog = new PersonalCapturesWindow(catalog, gameId, title);
+            var gameOptions = _entries
+                .Where(e => e.GameId is > 0)
+                .DistinctBy(e => e.GameId!.Value)
+                .Select(e => new PersonalMediaGameOption(e.GameId!.Value, e.Title, e.SteamAppId))
+                .ToArray();
+            var dialog = new PersonalCapturesWindow(catalog, gameId, title, gameOptions);
             _capturesDialog = dialog;
             UpdateConsoleMusic();
             _gamepadBaseline = true;

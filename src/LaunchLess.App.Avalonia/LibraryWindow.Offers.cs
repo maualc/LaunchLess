@@ -1,4 +1,5 @@
 using Avalonia.Interactivity;
+using LaunchLess.Core.Services.Offers;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Services.Offers;
 
@@ -16,12 +17,16 @@ public sealed partial class LibraryWindow
             var profileDirectory = Path.GetDirectoryName(Path.GetFullPath(session.Store.DatabasePath))!;
             var cache = new OffersCacheStore(Path.Combine(profileDirectory, "offers.db"));
             var credentials = _secrets is { } protector ? new ProtectedOfferApiKey(session.Store, protector) : null;
+            var itadProvider = new IsThereAnyDealOffersProvider();
             using var catalog = new OffersCatalogService(cache, credentials, new GamerPowerOffersProvider(),
-                new IsThereAnyDealOffersProvider(), new GogOffersProvider(), new PartnerCatalogOffersProvider("gmg"),
+                itadProvider, new GogOffersProvider(), new PartnerCatalogOffersProvider("gmg"),
                 new PartnerCatalogOffersProvider("humble"), new SteamStoreOffersProvider(), new EpicStoreOffersProvider(),
                 new EpicPromotionsOffersProvider(), new XboxStoreOffersProvider(), new XboxGamePassOffersProvider(),
                 new PlayStationStoreOffersProvider(), new SteamComingSoonOffersProvider());
-            var dialog = new OffersWindow(session.Store, catalog, credentials);
+            using var priceWatch = credentials is not null
+                ? new CoreOfferPriceWatchService(session.Store, cache, credentials, itadProvider, ownsProvider: false)
+                : null;
+            var dialog = new OffersWindow(session.Store, catalog, credentials, priceWatch);
             _offersDialog = dialog;
             _gamepadBaseline = true;
             try { await dialog.ShowDialog(this); }

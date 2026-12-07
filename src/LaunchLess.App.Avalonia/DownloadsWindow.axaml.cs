@@ -1,9 +1,12 @@
+using System.Globalization;
 using System.Runtime.Versioning;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Services.Downloads;
 using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.App.Avalonia;
@@ -11,10 +14,26 @@ namespace LaunchLess.App.Avalonia;
 [SupportedOSPlatform("linux")]
 internal sealed partial class DownloadsWindow : Window
 {
+    private sealed record PriorityChoice(DownloadPriority Priority, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private static readonly PriorityChoice[] PriorityChoices =
+    [
+        new(DownloadPriority.High, "Priority: High"),
+        new(DownloadPriority.Normal, "Priority: Normal"),
+        new(DownloadPriority.Low, "Priority: Low")
+    ];
+
     private readonly LinuxDownloadQueue _downloads;
+    private readonly LibraryStore? _store;
     private readonly CancellationTokenSource _closing = new();
     private readonly ListBox _jobs;
     private readonly Button[] _actions;
+    private readonly ComboBox _priorityBox;
+    private readonly TextBox _speedLimitBox;
+    private readonly Button _queueToggle;
     private readonly TextBlock _status;
     private readonly DownloadActivityChart _chart;
     private readonly LinuxDownloadTelemetry _telemetry = new();
@@ -23,31 +42,58 @@ internal sealed partial class DownloadsWindow : Window
     private DownloadScheduleWindow? _schedule;
     private bool _refreshing;
     private bool _refreshPending;
+    private bool _syncingPriority;
     private bool _busy;
     private bool _closed;
 
     internal bool IsInteractionActive => IsActive || _schedule?.IsActive == true;
 
-    public DownloadsWindow(LinuxDownloadQueue downloads)
+    public DownloadsWindow(LinuxDownloadQueue downloads, LibraryStore? store = null)
     {
         _downloads = downloads;
+        _store = store;
         AvaloniaXamlLoader.Load(this);
         _jobs = Find<ListBox>("JobsList");
         _status = Find<TextBlock>("StatusText");
         _chart = Find<DownloadActivityChart>("ActivityChart");
+        _priorityBox = Find<ComboBox>("PriorityBox");
+        _speedLimitBox = Find<TextBox>("SpeedLimitBox");
+        _queueToggle = Find<Button>("QueueToggleButton");
+        _priorityBox.ItemsSource = PriorityChoices;
+        _priorityBox.SelectedIndex = 1;
         _sampleTimer.Tick += (_, _) => DrawActivity();
-        _actions = new[] { "PauseButton", "ResumeButton", "ScheduleButton", "UnscheduleButton", "CancelButton", "CloseButton" }
-            .Select(Find<Button>).ToArray();
+        _actions = new[]
+        {
+            "MoveUpButton", "MoveDownButton", "DownloadNextButton",
+            "PauseButton", "ResumeButton", "ScheduleButton", "UnscheduleButton",
+            "CancelButton", "RemoveButton", "CloseButton"
+        }.Select(Find<Button>).ToArray();
         _downloads.Changed += QueueChanged;
         UpdateButtons();
         Opened += async (_, _) =>
         {
+            await LoadSpeedLimitAsync();
             await RefreshAsync();
             if (_closed) return;
             DrawActivity();
             _sampleTimer.Start();
             _jobs.Focus();
         };
+    }
+
+    private async Task LoadSpeedLimitAsync()
+    {
+        long bps = _downloads.MaxDownloadBytesPerSecond;
+        if (bps <= 0 && _store is not null)
+        {
+            var raw = await _store.GetPreferenceAsync(LinuxDownloadQueue.SpeedLimitPreferenceKey, _closing.Token);
+            if (string.IsNullOrWhiteSpace(raw))
+                raw = await _store.GetPreferenceAsync(LinuxDownloadQueue.MaxDownloadSpeedPreferenceKey, _closing.Token);
+            if (long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed >= 0)
+                bps = parsed;
+        }
+        if (!_closed)
+            _speedLimitBox.Text = bps > 0 ? (bps / (1024d * 1024d)).ToString("0.##", CultureInfo.InvariantCulture) : "0";
     }
 
     protected override void OnClosed(EventArgs e)
@@ -123,11 +169,35 @@ internal sealed partial class DownloadsWindow : Window
     private void UpdateButtons()
     {
         var job = _jobs.SelectedItem as DownloadJob;
-        _actions[0].IsEnabled = !_busy && job?.CanPause == true;
-        _actions[1].IsEnabled = !_busy && (job?.CanResume == true || job?.CanRetry == true);
-        _actions[2].IsEnabled = !_busy && job?.CanChangePriority == true;
-        _actions[3].IsEnabled = !_busy && job?.CanChangePriority == true && job.ScheduledForUtc is not null;
-        _actions[4].IsEnabled = !_busy && job?.CanCancel == true;
+        var canReorder = !_busy && job?.CanReorder == true;
+        var canPriority = !_busy && job?.CanChangePriority == true;
+
+        Find<Button>("MoveUpButton").IsEnabled = canReorder;
+        Find<Button>("MoveDownButton").IsEnabled = canReorder;
+        Find<Button>("DownloadNextButton").IsEnabled = canPriority;
+        _priorityBox.IsEnabled = canPriority;
+        if (job is not null)
+        {
+            _syncingPriority = true;
+            try
+            {
+                _priorityBox.SelectedItem = PriorityChoices.FirstOrDefault(c => c.Priority == job.Priority) ?? PriorityChoices[1];
+            }
+            finally { _syncingPriority = false; }
+        }
+
+        Find<Button>("PauseButton").IsEnabled = !_busy && job?.CanPause == true;
+        var resumeBtn = Find<Button>("ResumeButton");
+        resumeBtn.IsEnabled = !_busy && (job?.CanResume == true || job?.CanRetry == true);
+        resumeBtn.Content = job?.CanRetry == true ? "Retry" : "Resume";
+        Find<Button>("ScheduleButton").IsEnabled = canPriority;
+        Find<Button>("UnscheduleButton").IsEnabled = canPriority && job?.ScheduledForUtc is not null;
+        Find<Button>("CancelButton").IsEnabled = !_busy && job?.CanCancel == true;
+        Find<Button>("RemoveButton").IsEnabled = !_busy && job?.CanRemoveHistory == true;
+
+        _queueToggle.IsEnabled = !_busy;
+        _queueToggle.Content = _downloads.IsQueuePaused ? "Resume queue" : "Pause queue";
+        Find<Button>("ApplySpeedButton").IsEnabled = !_busy;
     }
 
     private async Task ApplyAsync(Func<string, CancellationToken, Task> action)
@@ -137,14 +207,88 @@ internal sealed partial class DownloadsWindow : Window
         UpdateButtons();
         try { await action(job.Id, _closing.Token); }
         catch (OperationCanceledException) when (_closed) { }
-        catch (Exception) { if (!_closed) _status.Text = "The download could not be changed."; }
+        catch (Exception ex) { if (!_closed) _status.Text = ex is InvalidOperationException ? ex.Message : "The download could not be changed."; }
         finally { _busy = false; if (!_closed) UpdateButtons(); }
     }
 
     private void SelectionChanged(object? sender, SelectionChangedEventArgs e) { if (_jobs is not null) UpdateButtons(); }
+    private async void MoveUpClicked(object? sender, RoutedEventArgs e) => await ApplyAsync((id, ct) => _downloads.MoveQueuedAsync(id, -1, ct));
+    private async void MoveDownClicked(object? sender, RoutedEventArgs e) => await ApplyAsync((id, ct) => _downloads.MoveQueuedAsync(id, +1, ct));
+    private async void DownloadNextClicked(object? sender, RoutedEventArgs e) => await ApplyAsync(_downloads.DownloadNextAsync);
+
+    private async void PriorityChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingPriority || _busy || _closed || _priorityBox?.SelectedItem is not PriorityChoice choice) return;
+        if (_jobs?.SelectedItem is not DownloadJob job || job.Priority == choice.Priority || !job.CanChangePriority) return;
+        await ApplyAsync((id, ct) => _downloads.SetPriorityAsync(id, choice.Priority, ct));
+    }
+
+    private async void ApplySpeedClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_busy || _closed) return;
+        if (!double.TryParse(_speedLimitBox.Text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var mbPerSec) || mbPerSec < 0)
+        {
+            _status.Text = "Enter a valid non-negative speed in MB/s (0 = unlimited).";
+            return;
+        }
+        _busy = true;
+        UpdateButtons();
+        try
+        {
+            var bps = (long)Math.Round(mbPerSec * 1024d * 1024d);
+            await _downloads.SetMaxDownloadBytesPerSecondAsync(bps, _closing.Token);
+            _status.Text = bps == 0 ? "Download speed limit disabled (unlimited)." : $"Download speed limit set to {mbPerSec:0.##} MB/s.";
+        }
+        catch (OperationCanceledException) when (_closed) { }
+        catch (Exception ex) { if (!_closed) _status.Text = ex.Message; }
+        finally { _busy = false; if (!_closed) UpdateButtons(); }
+    }
+
+    private async void QueueToggleClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_busy || _closed) return;
+        _busy = true;
+        UpdateButtons();
+        try
+        {
+            var nextPaused = !_downloads.IsQueuePaused;
+            await _downloads.SetQueuePausedAsync(nextPaused, _closing.Token);
+            _status.Text = nextPaused ? "Download queue paused." : "Download queue resumed.";
+        }
+        catch (OperationCanceledException) when (_closed) { }
+        catch (Exception ex) { if (!_closed) _status.Text = ex.Message; }
+        finally { _busy = false; if (!_closed) UpdateButtons(); }
+    }
+
     private async void PauseClicked(object? sender, RoutedEventArgs e) => await ApplyAsync(_downloads.PauseAsync);
-    private async void ResumeClicked(object? sender, RoutedEventArgs e) => await ApplyAsync(_downloads.ResumeAsync);
+
+    private async void ResumeClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_jobs.SelectedItem is DownloadJob { CanRetry: true })
+            await ApplyAsync(_downloads.RetryAsync);
+        else
+            await ApplyAsync(_downloads.ResumeAsync);
+    }
+
     private async void CancelClicked(object? sender, RoutedEventArgs e) => await ApplyAsync(_downloads.CancelAsync);
+
+    private async void RemoveClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_jobs.SelectedItem is not DownloadJob job || !job.CanRemoveHistory) return;
+        var deletePartial = false;
+        if (job.CanDeletePartial)
+        {
+            deletePartial = await ConfirmDialog.ShowAsync(
+                this,
+                "Remove download",
+                $"Remove '{job.Title}' from history and also delete any partial downloaded files?",
+                "Remove & delete files",
+                "Keep files",
+                isDestructive: true);
+        }
+        await ApplyAsync((id, ct) => _downloads.RemoveFromHistoryAsync(id, deletePartial, ct));
+    }
+
     private async void ScheduleClicked(object? sender, RoutedEventArgs e)
     {
         if (_busy || _closed || _schedule is not null || _jobs.SelectedItem is not DownloadJob job) return;
@@ -165,6 +309,7 @@ internal sealed partial class DownloadsWindow : Window
             if (!_closed) _jobs.Focus();
         }
     }
+
     private async void UnscheduleClicked(object? sender, RoutedEventArgs e) => await ApplyAsync((id, ct) => _downloads.ScheduleAsync(id, null, ct));
     private void CloseClicked(object? sender, RoutedEventArgs e) => Close();
     private T Find<T>(string name) where T : Control => this.FindControl<T>(name)!;
