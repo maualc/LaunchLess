@@ -68,8 +68,15 @@ internal sealed partial class QuickMenuWindow : Window
             Find<TextBlock>("MenuTitle").Text = Title;
             Topmost = true;
             _performanceTimer.Tick += (_, _) => UpdatePerformance();
+            InitializeRetroArchOverlay(game);
         }
-        _gamepadStops = [Find<Button>("PauseGameButton"), Find<Button>("VolumeDown"), Find<Button>("VolumeUp"), Find<Button>("MuteButton"),
+        _gamepadStops = [Find<Button>("PauseGameButton"),
+            Find<Button>("RetroArchPauseButton"), Find<Button>("RetroArchMenuButton"),
+            Find<Button>("RetroArchDiscEjectButton"), Find<Button>("RetroArchDiscNextButton"),
+            Find<Button>("RetroArchScreenshotButton"), Find<Button>("RetroArchResetButton"),
+            Find<ComboBox>("RetroArchShaderBox"), Find<Button>("RetroArchApplyShaderButton"),
+            Find<Button>("RetroArchSaveShaderButton"), Find<Button>("RetroArchRevertShaderButton"),
+            Find<Button>("VolumeDown"), Find<Button>("VolumeUp"), Find<Button>("MuteButton"),
             Find<ComboBox>("AudioOutputBox"), Find<Button>("ApplyAudioOutputButton"),
             Find<CheckBox>("AmbientMusicEnabled"), Find<CheckBox>("AmbientMusicMuted"), Find<ComboBox>("AmbientMusicTrack"),
             Find<Slider>("AmbientMusicVolume"), Find<Button>("SaveMusicButton"),

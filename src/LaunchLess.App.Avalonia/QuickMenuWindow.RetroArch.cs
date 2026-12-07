@@ -1,0 +1,187 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using LaunchLess.Desktop.Services.Emulation;
+using LaunchLess.Platform.Linux;
+
+namespace LaunchLess.App.Avalonia;
+
+internal sealed partial class QuickMenuWindow
+{
+    private LinuxRetroArchOverlaySession? _retroArchSession;
+    private int _retroArchPort;
+    private bool _retroArchBusy;
+    private string? _initialRetroArchShaderPath;
+    private string? _retroArchOverrideFingerprint;
+    private IReadOnlyList<RetroArchShaderPreset> _retroArchShaders = [];
+
+    private void InitializeRetroArchOverlay(LinuxGameSession game)
+    {
+        _retroArchSession = game.TryCreateRetroArchOverlaySession();
+        if (_retroArchSession is null) return;
+
+        Find<StackPanel>("RetroArchOverlayPanel").IsVisible = true;
+        Find<WrapPanel>("RetroArchActionsPanel").IsEnabled = false;
+        _ = LoadRetroArchOverlayAsync();
+    }
+
+    private async Task LoadRetroArchOverlayAsync()
+    {
+        if (_retroArchSession is not { } session) return;
+        try
+        {
+            var ct = _closing.Token;
+            var hardcore = await Task.Run(session.ReadHardcoreMode, ct);
+            var existing = await Task.Run(session.ReadActiveShaderOverride, ct);
+            _initialRetroArchShaderPath = existing?.ShaderPresetPath;
+            _retroArchOverrideFingerprint = existing?.FileFingerprint;
+
+            var hardcoreLabel = hardcore switch
+            {
+                RetroArchHardcoreMode.Enabled => "RetroAchievements (engine): Hardcore active · quick states are blocked.",
+                RetroArchHardcoreMode.Disabled => "RetroAchievements (engine): Softcore / disabled.",
+                _ => "RetroAchievements (engine): mode unconfirmed · check RetroArch Quick Menu before loading states."
+            };
+
+            var port = await Task.Run(session.ReadCommandPort, ct);
+            var shaders = await Task.Run(session.DiscoverShaders, ct);
+            RetroArchSessionStatus? status = port > 0 ? await session.ReadStatusAsync(port, ct) : null;
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_closed) return;
+                Find<TextBlock>("RetroArchHardcoreText").Text = hardcoreLabel;
+                _retroArchPort = port;
+                if (port == 0)
+                {
+                    Find<TextBlock>("RetroArchStatusText").Text = "Enable RetroArch network commands (network_cmd_enable = true) in retroarch.cfg to send live overlay actions.";
+                }
+                else if (status is null)
+                {
+                    Find<TextBlock>("RetroArchStatusText").Text = "RetroArch did not confirm the active game on the localhost UDP socket.";
+                }
+                else
+                {
+                    Find<WrapPanel>("RetroArchActionsPanel").IsEnabled = true;
+                    Find<Button>("RetroArchDiscEjectButton").IsVisible = session.HasDiscPlaylist;
+                    Find<Button>("RetroArchDiscNextButton").IsVisible = session.HasDiscPlaylist;
+                    Find<TextBlock>("RetroArchStatusText").Text = $"Connected to RetroArch ({status.SystemId}) · {session.ContentName}";
+                }
+
+                if (shaders.Count > 0)
+                {
+                    _retroArchShaders = shaders;
+                    var combo = Find<ComboBox>("RetroArchShaderBox");
+                    combo.ItemsSource = shaders.Select(s => $"{s.DisplayName} ({s.Category})").ToArray();
+                    combo.SelectedIndex = 0;
+                    Find<StackPanel>("RetroArchShaderPanel").IsVisible = true;
+                    Find<Button>("RetroArchSaveShaderButton").IsEnabled = session.CoreFolderName is not null;
+                    Find<Button>("RetroArchApplyShaderButton").IsEnabled = status is not null;
+                }
+            });
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_closed) Find<TextBlock>("RetroArchStatusText").Text = error.Message;
+            });
+        }
+    }
+
+    private async void RetroArchCommandClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_retroArchBusy || _retroArchSession is not { } session || _retroArchPort == 0
+            || sender is not Button { Tag: string cmdName }
+            || !Enum.TryParse<RetroArchUdpCommand>(cmdName, ignoreCase: true, out var command))
+            return;
+
+        _retroArchBusy = true;
+        try
+        {
+            var result = await session.SendAsync(_retroArchPort, command, _closing.Token);
+            if (!_closed) Find<TextBlock>("RetroArchStatusText").Text = result.Message;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            if (!_closed) Find<TextBlock>("RetroArchStatusText").Text = error.Message;
+        }
+        finally { _retroArchBusy = false; }
+    }
+
+    private async void RetroArchApplyShaderClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_retroArchBusy || _retroArchSession is not { } session || _retroArchPort == 0) return;
+        var idx = Find<ComboBox>("RetroArchShaderBox").SelectedIndex;
+        if (idx < 0 || idx >= _retroArchShaders.Count) return;
+
+        _retroArchBusy = true;
+        try
+        {
+            var result = await session.ApplyShaderAsync(_retroArchPort, _retroArchShaders[idx], _closing.Token);
+            if (!_closed) Find<TextBlock>("RetroArchStatusText").Text = result.Message;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            if (!_closed) Find<TextBlock>("RetroArchStatusText").Text = error.Message;
+        }
+        finally { _retroArchBusy = false; }
+    }
+
+    private async void RetroArchSaveShaderClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_retroArchBusy || _retroArchSession is not { } session) return;
+        var idx = Find<ComboBox>("RetroArchShaderBox").SelectedIndex;
+        if (idx < 0 || idx >= _retroArchShaders.Count) return;
+
+        _retroArchBusy = true;
+        try
+        {
+            var written = await session.SaveReversibleShaderOverrideAsync(_retroArchShaders[idx], _retroArchOverrideFingerprint, _closing.Token);
+            var updated = await Task.Run(session.ReadActiveShaderOverride, _closing.Token);
+            _retroArchOverrideFingerprint = updated?.FileFingerprint;
+            if (!_closed)
+            {
+                Find<TextBlock>("RetroArchStatusText").Text = written is not null
+                    ? "Saved reversible shader override for this core and game."
+                    : "Could not identify the active core to save a per-game override.";
+            }
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            if (!_closed) Find<TextBlock>("RetroArchStatusText").Text = error.Message;
+        }
+        finally { _retroArchBusy = false; }
+    }
+
+    private async void RetroArchRevertShaderClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_retroArchBusy || _retroArchSession is not { } session) return;
+        _retroArchBusy = true;
+        try
+        {
+            var fileReverted = await session.RevertSavedShaderOverrideAsync(_retroArchOverrideFingerprint, _closing.Token);
+            var updated = await Task.Run(session.ReadActiveShaderOverride, _closing.Token);
+            _retroArchOverrideFingerprint = updated?.FileFingerprint;
+            if (_retroArchPort > 0)
+            {
+                var live = await session.RevertShaderAsync(_retroArchPort, _initialRetroArchShaderPath, _closing.Token);
+                if (!_closed)
+                    Find<TextBlock>("RetroArchStatusText").Text = fileReverted
+                        ? "Reverted live shader and restored per-game override."
+                        : live.Message;
+            }
+            else if (!_closed)
+            {
+                Find<TextBlock>("RetroArchStatusText").Text = fileReverted
+                    ? "Restored per-game shader override for next launch."
+                    : "No saved shader override to revert.";
+            }
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            if (!_closed) Find<TextBlock>("RetroArchStatusText").Text = error.Message;
+        }
+        finally { _retroArchBusy = false; }
+    }
+}

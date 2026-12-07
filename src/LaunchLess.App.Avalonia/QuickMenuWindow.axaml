@@ -10,6 +10,27 @@
     <TextBlock x:Name="ControllerBatteryText" IsVisible="False" />
     <TextBlock x:Name="PerformanceText" IsVisible="False" TextWrapping="Wrap" />
     <Button x:Name="PauseGameButton" Content="Pause game" IsVisible="False" Click="PauseGameClicked" />
+    <StackPanel x:Name="RetroArchOverlayPanel" Spacing="8" IsVisible="False">
+      <TextBlock Text="RetroArch in-game controls" FontWeight="SemiBold" />
+      <TextBlock x:Name="RetroArchHardcoreText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+      <WrapPanel x:Name="RetroArchActionsPanel" ItemSpacing="8" LineSpacing="8">
+        <Button x:Name="RetroArchPauseButton" Content="Pause / Resume" Tag="PauseToggle" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchMenuButton" Content="Quick Menu" Tag="MenuToggle" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchDiscEjectButton" Content="Eject / Insert disc" Tag="DiskEjectToggle" IsVisible="False" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchDiscNextButton" Content="Next disc" Tag="DiskNext" IsVisible="False" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchShotButton" Content="Screenshot" Tag="Screenshot" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchResetButton" Content="Reset" Tag="Reset" Click="RetroArchCommandClicked" />
+      </WrapPanel>
+      <StackPanel x:Name="RetroArchShaderPanel" Spacing="6" IsVisible="False">
+        <ComboBox x:Name="RetroArchShaderBox" AutomationProperties.Name="RetroArch shader" HorizontalAlignment="Stretch" />
+        <WrapPanel ItemSpacing="8" LineSpacing="8">
+          <Button x:Name="RetroArchApplyShaderButton" Content="Try shader live" Classes="accent" Click="RetroArchApplyShaderClicked" />
+          <Button x:Name="RetroArchSaveShaderButton" Content="Save for game" Click="RetroArchSaveShaderClicked" />
+          <Button x:Name="RetroArchRevertShaderButton" Content="Revert shader" Click="RetroArchRevertShaderClicked" />
+        </WrapPanel>
+      </StackPanel>
+      <TextBlock x:Name="RetroArchStatusText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+    </StackPanel>
     <StackPanel Spacing="8">
       <TextBlock x:Name="VolumeText" Text="System volume" />
       <StackPanel Orientation="Horizontal" Spacing="8">

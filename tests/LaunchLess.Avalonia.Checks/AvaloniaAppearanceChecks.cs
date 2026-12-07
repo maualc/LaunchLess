@@ -15,6 +15,7 @@ using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Presentation;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Media;
+using LaunchLess.Platform.Linux;
 using Microsoft.Data.Sqlite;
 using Path = System.IO.Path;
 
@@ -274,16 +275,83 @@ internal static class AvaloniaAppearanceChecks
         var store = new LibraryStore(Path.Combine(dataRoot, "library.db"));
         await store.InitializeAsync();
 
-        // Seed a pending metadata batch checkpoint so MetadataSourcesWindow surfaces it
+        var fakeEmu = Path.Combine(dataRoot, "retroarch.exe");
+        var fakeChronoRom = Path.Combine(dataRoot, "Chrono Trigger.sfc");
+        var fakeMetroidRom = Path.Combine(dataRoot, "Super Metroid.sfc");
+        await File.WriteAllBytesAsync(fakeEmu, []);
+        await File.WriteAllBytesAsync(fakeChronoRom, []);
+        await File.WriteAllBytesAsync(fakeMetroidRom, []);
+
+        var chronoId = await store.SaveGameAsync(new GameDraft(
+            "Chrono Trigger", "SNES", fakeEmu, "", dataRoot, null, "", "", IsEmulated: true, RomPath: fakeChronoRom));
+        var metroidId = await store.SaveGameAsync(new GameDraft(
+            "Super Metroid", "SNES", fakeEmu, "", dataRoot, null, "", "", IsEmulated: true, RomPath: fakeMetroidRom));
+
+        // Approve ScreenScraper association on Super Metroid alongside its manual override
+        var manualEdit = new GameMetadataEdit(
+            metroidId,
+            new Dictionary<GameMetadataField, MetadataFieldEdit>
+            {
+                [GameMetadataField.Description] = new(MetadataChangeAction.Set, "Mi nota manual", MetadataFieldSource.Manual, null)
+            },
+            new Dictionary<MetadataImageRole, MetadataImageEdit>(),
+            ApproveAssociation: true,
+            AssociatedProvider: "ScreenScraper",
+            AssociatedExternalId: "ss-102");
+        var manualPreview = await store.CreateMetadataPreviewAsync([manualEdit]);
+        await store.SaveMetadataPreviewItemAsync(
+            manualPreview.Items[0],
+            manualPreview.LibraryIdentity,
+            new Dictionary<MetadataImageRole, LaunchLess.Desktop.Services.Metadata.PreparedMetadataImage>());
+
+        // Approve ScreenScraper association on Chrono Trigger (without fields yet) so batch/resume can fill it
+        var assocOnlyEdit = new GameMetadataEdit(
+            chronoId,
+            new Dictionary<GameMetadataField, MetadataFieldEdit>(),
+            new Dictionary<MetadataImageRole, MetadataImageEdit>(),
+            ApproveAssociation: true,
+            AssociatedProvider: "ScreenScraper",
+            AssociatedExternalId: "ss-101");
+        var assocPreview = await store.CreateMetadataPreviewAsync([assocOnlyEdit]);
+        await store.SaveMetadataPreviewItemAsync(
+            assocPreview.Items[0],
+            assocPreview.LibraryIdentity,
+            new Dictionary<MetadataImageRole, LaunchLess.Desktop.Services.Metadata.PreparedMetadataImage>());
+
+        // Seed a pending metadata batch checkpoint for Chrono Trigger so ResumePendingBatchAsync can resume it
         await LaunchLess.Desktop.Services.Metadata.MetadataBatchCheckpointService.SaveAsync(
             store,
             new LaunchLess.Desktop.Services.Metadata.MetadataBatchCheckpoint(
-                "linbatch1", [1, 2], ["Description"], true, 0, 2, ["ScreenScraper"], DateTimeOffset.UtcNow));
+                "linbatch1", [chronoId], ["Description", "Genres"], true, 0, 1, ["ScreenScraper"], DateTimeOffset.UtcNow));
 
         var latte = AppearancePaletteCore.Resolve("theme:catppuccin-latte", "theme:catppuccin-latte", [], false);
         AvaloniaAppearanceService.ApplyToApplication(latte);
 
-        var metaWindow = new MetadataSourcesWindow(store, latte);
+        var stubScreenScraper = new StubMetadataProvider(
+            "ScreenScraper",
+            new Dictionary<string, MetadataCandidate>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Chrono Trigger"] = new MetadataCandidate(
+                    "ScreenScraper", "ss-101", "Chrono Trigger", ["SNES"],
+                    new DateTimeOffset(1995, 3, 11, 0, 0, 0, TimeSpan.Zero),
+                    new Dictionary<GameMetadataField, string?>
+                    {
+                        [GameMetadataField.Description] = "Time-traveling RPG classic.",
+                        [GameMetadataField.Genres] = "RPG"
+                    },
+                    new Dictionary<MetadataImageRole, string?>()),
+                ["Super Metroid"] = new MetadataCandidate(
+                    "ScreenScraper", "ss-102", "Super Metroid", ["SNES"],
+                    new DateTimeOffset(1994, 3, 19, 0, 0, 0, TimeSpan.Zero),
+                    new Dictionary<GameMetadataField, string?>
+                    {
+                        [GameMetadataField.Description] = "Provider text that must NOT overwrite manual.",
+                        [GameMetadataField.Genres] = "Action-Adventure"
+                    },
+                    new Dictionary<MetadataImageRole, string?>())
+            });
+
+        var metaWindow = new MetadataSourcesWindow(store, latte, providersOverride: [stubScreenScraper]);
         try
         {
             metaWindow.Show();
@@ -292,8 +360,98 @@ internal static class AvaloniaAppearanceChecks
             await metaWindow.SaveCurrentSlotAsync(resetToDefault: false);
             var reloaded = await store.GetMetadataSourceRulesAsync();
             Check(reloaded.Pc.Count > 0, "Linux MetadataSourcesWindow persists reordered per-field metadata priorities.");
+
+            // 1) Resume pending interrupted batch checkpoint
+            await metaWindow.ResumePendingBatchAsync();
+            Check(metaWindow.PreviewRowCount > 0, "Linux MetadataSourcesWindow resumes pending interrupted batch into preview.");
+            var resumeReport = await metaWindow.ApplyActivePreviewAsync();
+            Check(resumeReport is { Applied: 1 } && metaWindow.CanUndoLastBatch,
+                "Linux MetadataSourcesWindow applies resumed batch and enables transactional undo.");
+            var chronoSnap = await store.GetMetadataSnapshotAsync(chronoId);
+            Check(chronoSnap.GetValue(GameMetadataField.Description) == "Time-traveling RPG classic."
+                  && string.Equals(chronoSnap.Fields[GameMetadataField.Description].SourceLabel, "ScreenScraper", StringComparison.OrdinalIgnoreCase),
+                "Applied Linux metadata persists value and provider provenance.");
+
+            // 2) Transactional batch undo restores prior state cleanly
+            var undoResume = await metaWindow.UndoLastBatchAsync();
+            Check(undoResume is { Applied: 1 }, "Linux MetadataSourcesWindow transactional undo restores previous metadata state.");
+            chronoSnap = await store.GetMetadataSnapshotAsync(chronoId);
+            Check(string.IsNullOrEmpty(chronoSnap.GetValue(GameMetadataField.Description)),
+                "Undone batch cleanly removes newly written description.");
+
+            // 3) Full batch preview + apply protects manual overrides
+            await metaWindow.PrepareBatchPreviewAsync(fillOnly: true);
+            var batchReport = await metaWindow.ApplyActivePreviewAsync();
+            Check(batchReport is { Applied: 2 }, "Linux batch metadata apply updates both games.");
+            var metroidSnap = await store.GetMetadataSnapshotAsync(metroidId);
+            Check(metroidSnap.GetValue(GameMetadataField.Description) == "Mi nota manual",
+                "Linux batch metadata apply respects manual override protection.");
+            Check(metroidSnap.GetDisplayValue(GameMetadataField.Genres) == "Action-Adventure",
+                "Linux batch metadata apply fills empty non-manual fields.");
+            await metaWindow.UndoLastBatchAsync();
+
+            // 4) Interactive single-game search -> preview candidate -> apply
+            await metaWindow.SearchSelectedGameAsync();
+            await metaWindow.PreviewSelectedCandidateAsync();
+            var singleReport = await metaWindow.ApplyActivePreviewAsync();
+            Check(singleReport is { Applied: 1 }, "Linux single-candidate search, preview and apply persists selected candidate.");
         }
         finally { metaWindow.Close(); }
+
+        // 5) Linux RetroArch procfs UDP overlay parser + Hardcore detection + reversible shaders
+        string[] procNetUdpLines =
+        [
+            "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode ref pointer drops",
+            "   0: 0100007F:D83B 00000000:0000 07 00000000:00000000 00:00000000 00000000  1000        0 42001 2 0 0",
+            "   1: 00000000:D83B 00000000:0000 07 00000000:00000000 00:00000000 00000000  1000        0 42002 2 0 0",
+            "   2: 0A000001:D83B 00000000:0000 07 00000000:00000000 00:00000000 00000000  1000        0 42003 2 0 0",
+            "   3: 0100007F:1234 00000000:0000 07 00000000:00000000 00:00000000 00000000  1000        0 42004 2 0 0"
+        ];
+        var matchedInodes = LinuxRetroArchOverlaySession.ParseProcNetUdpInodes(procNetUdpLines, 55355);
+        Check(matchedInodes.SetEquals(["42001", "42002"]),
+            "LinuxRetroArchOverlaySession parses /proc/net/udp loopback & wildcard sockets and rejects non-local/wrong-port sockets.");
+
+        var raHome = Path.Combine(root, "ra-home");
+        var raCfgDir = Path.Combine(raHome, ".config", "retroarch");
+        var raShaderDir = Path.Combine(raCfgDir, "shaders", "shaders_slang", "crt");
+        Directory.CreateDirectory(raShaderDir);
+        var raCfgPath = Path.Combine(raCfgDir, "retroarch.cfg");
+        await File.WriteAllTextAsync(raCfgPath,
+            "network_cmd_enable = \"true\"\nnetwork_cmd_port = \"55355\"\ncheevos_enable = \"true\"\ncheevos_hardcore_mode_enable = \"true\"\n");
+        var shaderPresetPath = Path.Combine(raShaderDir, "crt-lottes.slangp");
+        await File.WriteAllTextAsync(shaderPresetPath, "shaders = 1\nshader0 = crt-lottes.slang\n");
+
+        var raLaunch = new LinuxEmulatedLaunchContext(
+            ExecutablePath: "/usr/bin/retroarch",
+            Arguments: ["-L", "/usr/lib/libretro/snes9x_libretro.so", "/roms/snes/Chrono Trigger.sfc"],
+            WorkingDirectory: raCfgDir,
+            ContentPath: "/roms/snes/Chrono Trigger.sfc",
+            RootProcessId: 99999,
+            IsIsolated: true);
+        var raSession = new LinuxRetroArchOverlaySession(raLaunch, () => true, raHome);
+        Check(LinuxRetroArchOverlaySession.IsRetroArchLaunch(raLaunch.ExecutablePath, raLaunch.Arguments),
+            "LinuxRetroArchOverlaySession detects native and Flatpak RetroArch launches.");
+        Check(raSession.ReadCommandPort() == 55355,
+            "LinuxRetroArchOverlaySession reads network_cmd_port from Linux retroarch.cfg.");
+        Check(raSession.ReadHardcoreMode() == LaunchLess.Desktop.Services.Emulation.RetroArchHardcoreMode.Enabled,
+            "LinuxRetroArchOverlaySession detects RetroAchievements Hardcore mode from retroarch.cfg.");
+        var discoveredShaders = raSession.DiscoverShaders();
+        var crtShader = discoveredShaders.FirstOrDefault(s => s.DisplayName.Contains("crt-lottes", StringComparison.OrdinalIgnoreCase));
+        Check(crtShader is not null,
+            "LinuxRetroArchOverlaySession discovers Linux RetroArch shader presets.");
+        var savedOverridePath = await raSession.SaveReversibleShaderOverrideAsync(crtShader!, null, CancellationToken.None);
+        Check(!string.IsNullOrWhiteSpace(savedOverridePath) && File.Exists(savedOverridePath),
+            "LinuxRetroArchOverlaySession writes reversible per-game shader override.");
+        var activeOverride = raSession.ReadActiveShaderOverride();
+        Check(activeOverride is not null && activeOverride.ShaderPresetPath is not null,
+            "LinuxRetroArchOverlaySession reads back active per-game shader override.");
+        var reverted = await raSession.RevertSavedShaderOverrideAsync(activeOverride!.FileFingerprint, CancellationToken.None);
+        Check(reverted && !File.Exists(savedOverridePath!),
+            "LinuxRetroArchOverlaySession reverts newly created per-game shader override cleanly.");
+        var linuxRaSupport = LaunchLess.Desktop.Services.Emulation.EmulationSupportMatrix.Entries
+            .Single(e => e.OperatingSystem == "Linux" && e.EmulatorKey == "retroarch");
+        Check(linuxRaSupport.LiveOverlayActions,
+            "EmulationSupportMatrix marks RetroArch (Linux) as supporting LiveOverlayActions.");
 
         var emuWindow = new EmulationManagementWindow(store, latte);
         try
@@ -548,6 +706,30 @@ internal static class AvaloniaAppearanceChecks
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+
+    private sealed class StubMetadataProvider(
+        string name,
+        IReadOnlyDictionary<string, MetadataCandidate> byTitle) : LaunchLess.Desktop.Services.Metadata.IGameMetadataProvider
+    {
+        public string Name => name;
+
+        public Task<IReadOnlyList<MetadataCandidate>> SearchAsync(MetadataSearchQuery query, CancellationToken cancellationToken = default)
+        {
+            var matches = byTitle.Values
+                .Where(c => c.Title.Contains(query.Title, StringComparison.OrdinalIgnoreCase)
+                            || query.Title.Contains(c.Title, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            return Task.FromResult<IReadOnlyList<MetadataCandidate>>(matches);
+        }
+
+        public Task<MetadataCandidate> GetDetailsAsync(string externalId, CancellationToken cancellationToken = default)
+        {
+            var found = byTitle.Values.FirstOrDefault(c => string.Equals(c.ExternalId, externalId, StringComparison.OrdinalIgnoreCase))
+                ?? throw new LaunchLess.Desktop.Services.Metadata.MetadataProviderException(
+                    LaunchLess.Desktop.Services.Metadata.MetadataProviderFailure.NotFound, "Not found");
+            return Task.FromResult(found);
         }
     }
 

@@ -22,10 +22,11 @@ public sealed class LinuxGameSession : IAsyncDisposable
     private Process? _guard;
     private int _disposing;
 
-    private LinuxGameSession(Process process, bool isolated, LibraryStore store, long sessionId)
+    private LinuxGameSession(Process process, bool isolated, LibraryStore store, long sessionId, LinuxEmulatedLaunchContext? emulation)
     {
         _process = process;
         _isolated = isolated;
+        Emulation = emulation;
         LauncherExited = process.WaitForExitAsync();
         Completion = ObserveAsync(store, sessionId, _tracking.Token);
     }
@@ -34,17 +35,31 @@ public sealed class LinuxGameSession : IAsyncDisposable
     internal Task LauncherExited { get; }
     public bool CanPause => _isolated && !Completion.IsCompleted;
     public bool IsPaused => Volatile.Read(ref _guard) is not null;
+    public LinuxEmulatedLaunchContext? Emulation { get; }
+
+    public LinuxRetroArchOverlaySession? TryCreateRetroArchOverlaySession()
+    {
+        if (Emulation is not { } emu || !LinuxRetroArchOverlaySession.IsRetroArchLaunch(emu.ExecutablePath, emu.Arguments))
+            return null;
+        return new LinuxRetroArchOverlaySession(emu, () => !Completion.IsCompleted && !_process.HasExited);
+    }
 
     public static async Task<LinuxGameSession> StartAsync(LibraryStore store, GameCopy copy, ProcessStartInfo launch,
         CancellationToken cancellationToken = default)
     {
+        var originalExe = launch.FileName;
+        var originalArgs = launch.ArgumentList.ToArray();
+        var originalWorkDir = launch.WorkingDirectory;
         var isolated = IsolateProcess(launch);
         var sessionId = await store.StartSessionAsync(copy.GameId, copy.Id, cancellationToken).ConfigureAwait(false);
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             var process = Process.Start(launch) ?? throw new InvalidOperationException("The game did not start.");
-            return new(process, isolated, store, sessionId);
+            LinuxEmulatedLaunchContext? emuContext = string.Equals(copy.Store, "Emulador", StringComparison.OrdinalIgnoreCase)
+                ? new LinuxEmulatedLaunchContext(originalExe, originalArgs, originalWorkDir, copy.ExternalId, process.Id, isolated)
+                : null;
+            return new(process, isolated, store, sessionId, emuContext);
         }
         catch
         {

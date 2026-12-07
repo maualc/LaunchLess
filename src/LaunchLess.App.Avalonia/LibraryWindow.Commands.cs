@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.Metadata;
 
 namespace LaunchLess.App.Avalonia;
 
@@ -13,7 +14,16 @@ public sealed partial class LibraryWindow
     private async Task ShowMetadataSourcesAsync()
     {
         if (_session is not { } session || _closed || _metadataSourcesDialog is not null) return;
-        var dialog = new MetadataSourcesWindow(session.Store);
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        List<IGameMetadataProvider> providers = [];
+        if (_secrets is { } protector)
+        {
+            var creds = new RetroScraperCredentialStore(session.Store, protector);
+            providers.Add(new ScreenScraperMetadataProvider(http, creds));
+            providers.Add(new TheGamesDbMetadataProvider(http, creds));
+        }
+
+        var dialog = new MetadataSourcesWindow(session.Store, providersOverride: providers);
         _metadataSourcesDialog = dialog;
         _gamepadBaseline = true;
         try { await dialog.ShowDialog(this); }
