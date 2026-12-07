@@ -137,6 +137,9 @@ public sealed partial class LinuxDownloadQueue
         }, ct).ConfigureAwait(false);
     }
 
+    public Task<AccountLibraryReport> SyncGogAsync(CancellationToken ct = default) =>
+        SyncStoreAsync("GOG", ct);
+
     public async Task<AccountLibraryReport> SyncStoreAsync(string store, CancellationToken ct = default)
     {
         var engine = StoreEngine(store);
@@ -236,9 +239,14 @@ public sealed partial class LinuxDownloadQueue
         }).ConfigureAwait(false);
 
         // Optional remote playtime/last-played enrichment; degrades gracefully if profile stats are private or unavailable.
-        if (!string.IsNullOrWhiteSpace(username) && games.Length > 0)
+        var statsUsername = !string.IsNullOrWhiteSpace(username)
+            ? username
+            : !string.Equals(displayName, "GOG account", StringComparison.OrdinalIgnoreCase)
+                ? displayName
+                : null;
+        if (!string.IsNullOrWhiteSpace(statsUsername) && games.Length > 0)
         {
-            var stats = await TryReadGogPlaytimeStatsAsync(username, account, access, ct).ConfigureAwait(false);
+            var stats = await TryReadGogPlaytimeStatsAsync(statsUsername, account, access, ct).ConfigureAwait(false);
             if (stats.Count > 0)
             {
                 for (var i = 0; i < games.Length; i++)

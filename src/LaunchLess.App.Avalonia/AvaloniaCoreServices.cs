@@ -1,5 +1,8 @@
+using System.Net;
+using System.Net.Http.Headers;
 using System.Reflection;
 using System.Runtime.Versioning;
+using System.Text.Json;
 using Avalonia.Threading;
 using LaunchLess.Core.Platform;
 using LaunchLess.Core.Services.Achievements;
@@ -38,6 +41,9 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
     private readonly EpicApiClient _epicApi;
     private readonly EpicSessionManager _epicSessions;
     private readonly CoreGogAchievementProvider _gogAchievementProvider;
+    private readonly CoreXboxAchievementProvider _xboxAchievementProvider;
+    private readonly CoreEaAchievementProvider _eaAchievementProvider;
+    private readonly CoreUbisoftAchievementProvider _ubisoftAchievementProvider;
     private readonly IGameMetadataProvider[] _builtInMetadataProviders;
     private readonly AvaloniaUiDispatcher _uiDispatcher;
     private readonly List<string> _registeredPluginSyncHooks = [];
@@ -80,9 +86,19 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         SteamWebApi = new CoreSteamWebApiClient();
         SteamIntegration = new CoreSteamIntegrationService(store, SteamWebApi, SteamCredentials);
 
+        Xbox = new LinuxXboxAccountClient(_sharedHttp, store, secrets);
+        StorefrontWebCapture = new CefStorefrontWebCapture(store, secrets);
+        FriendCredentials = new CoreFriendCredentialStore(store, secrets);
+
         AchievementIcons = new AchievementIconCache(Path.Combine(profileRoot, "Media", "Achievements"));
         RetroAchievements = new CrossPlatformRetroAchievementsService(_sharedHttp, store, secrets);
         _gogAchievementProvider = new CoreGogAchievementProvider(ReadGogWebAccessAsync, _sharedHttp);
+        _xboxAchievementProvider = new CoreXboxAchievementProvider(ReadXboxSessionAsync, _sharedHttp);
+        _eaAchievementProvider = new CoreEaAchievementProvider(ReadEaWebAccessAsync, _sharedHttp);
+        _ubisoftAchievementProvider = new CoreUbisoftAchievementProvider(
+            ReadUbisoftWebSessionAsync,
+            _sharedHttp,
+            SaveUbisoftWebSessionAsync);
 
         AchievementSync = new CoreAchievementSyncService(
             store,
@@ -90,7 +106,10 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
             [
                 new CoreSteamAchievementProvider(SteamIntegration, SteamCredentials, new CoreSteamCommunityAchievementClient()),
                 new CoreEpicAchievementProvider(_epicApi, _epicSessions),
-                _gogAchievementProvider
+                _gogAchievementProvider,
+                _xboxAchievementProvider,
+                _eaAchievementProvider,
+                _ubisoftAchievementProvider
             ],
             iconCache: AchievementIcons,
             targetProviders:
@@ -105,10 +124,16 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
             [
                 new CoreSteamFriendSource(SteamWebApi, SteamCredentials),
                 new CoreEpicFriendSource(_epicApi, _epicSessions),
-                new CoreGogFriendSource(ReadGogWebAccessAsync, _sharedHttp)
+                new CoreGogFriendSource(ReadGogWebAccessAsync, _sharedHttp),
+                new CoreXboxFriendSource(ReadXboxSessionAsync, _sharedHttp),
+                new CoreEaFriendSource(ReadEaWebAccessAsync, _sharedHttp),
+                new CoreUbisoftFriendSource(ReadUbisoftWebSessionAsync, _sharedHttp, SaveUbisoftWebSessionAsync),
+                new CoreRockstarFriendSource(FriendCredentials, _sharedHttp, ReadRockstarBearerTokenAsync),
+                new CorePlayStationFriendSource(FriendCredentials, _sharedHttp)
             ],
             avatars: FriendAvatars,
             dispatcher: _uiDispatcher);
+        SteamComparison = new CoreSteamLibraryComparisonService(store, SteamWebApi, SteamCredentials, Friends);
 
         MetadataImages = new CoreMetadataImageStore(profileRoot, platform.ImageCodec);
         IgdbCredentials = new CoreIgdbCredentialStore(store, secrets);
@@ -133,8 +158,6 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
             new IsThereAnyDealOffersProvider(),
             ownsProvider: true);
 
-        Xbox = new LinuxXboxAccountClient(_sharedHttp, store, secrets);
-        StorefrontWebCapture = new CefStorefrontWebCapture(store, secrets);
         LaunchToolRunner = new LinuxGameLaunchToolRunner(store);
         DisplayProfiles = platform.DisplayProfiles as LinuxDisplayProfileBackend
             ?? new LinuxDisplayProfileBackend(LinuxGameLauncher.CreateFor(
@@ -163,6 +186,8 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
     public CoreSteamCredentialStore SteamCredentials { get; }
     public CoreSteamWebApiClient SteamWebApi { get; }
     public CoreSteamIntegrationService SteamIntegration { get; }
+    public CoreSteamLibraryComparisonService SteamComparison { get; }
+    public CoreFriendCredentialStore FriendCredentials { get; }
     public AchievementIconCache AchievementIcons { get; }
     public CrossPlatformRetroAchievementsService RetroAchievements { get; }
     public CoreAchievementSyncService AchievementSync { get; }
@@ -335,6 +360,9 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         AchievementSync.Dispose();
         AchievementIcons.Dispose();
         _gogAchievementProvider.Dispose();
+        _xboxAchievementProvider.Dispose();
+        _eaAchievementProvider.Dispose();
+        _ubisoftAchievementProvider.Dispose();
         IgdbEnrichment.Dispose();
         IgdbProvider.Dispose();
         MetadataImages.Dispose();
@@ -533,6 +561,119 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         var account = await Session.Store.GetStorefrontAccountAsync("GOG", ct).ConfigureAwait(false);
         if (account is null) return null;
         return null;
+    }
+
+    private async Task<CoreXboxSession?> ReadXboxSessionAsync(CancellationToken ct)
+    {
+        var saved = await Xbox.GetSavedSessionAsync(ct).ConfigureAwait(false);
+        if (saved is null) return null;
+
+        try
+        {
+            var refreshed = await Xbox.RefreshSessionAsync(saved.RefreshToken, ct).ConfigureAwait(false);
+            if (!string.Equals(refreshed.RefreshToken, saved.RefreshToken, StringComparison.Ordinal)
+                || !string.Equals(refreshed.Gamertag, saved.Gamertag, StringComparison.Ordinal))
+            {
+                await Xbox.SaveSessionAsync(refreshed, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            return new CoreXboxSession(
+                refreshed.Xuid,
+                refreshed.Gamertag,
+                refreshed.UserHash,
+                refreshed.XstsToken,
+                refreshed.XstsExpiresAtUtc,
+                refreshed.RefreshToken);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new UnauthorizedAccessException(ex.Message, ex);
+        }
+    }
+
+    private async Task<CoreEaWebAccess?> ReadEaWebAccessAsync(CancellationToken ct)
+    {
+        var saved = await StorefrontWebCapture.GetSavedEaSessionAsync(ct).ConfigureAwait(false);
+        if (saved is null || saved.Cookies.Count == 0) return null;
+
+        var cookies = new CookieContainer();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var cookie in saved.Cookies)
+        {
+            if (string.IsNullOrWhiteSpace(cookie.Name) || (cookie.ExpiresUtc is { } exp && exp <= now))
+                continue;
+            try
+            {
+                cookies.Add(new Cookie(
+                    cookie.Name,
+                    cookie.Value,
+                    string.IsNullOrWhiteSpace(cookie.Path) ? "/" : cookie.Path,
+                    cookie.Domain));
+            }
+            catch (CookieException) { }
+        }
+
+        using var handler = new HttpClientHandler { CookieContainer = cookies, UseCookies = true };
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            "https://accounts.ea.com/connect/auth?client_id=ORIGIN_JS_SDK&response_type=token&redirect_uri=nucleus:rest&prompt=none");
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            throw new UnauthorizedAccessException("The EA session expired. Reconnect EA.");
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"EA returned HTTP {(int)response.StatusCode}.", null, response.StatusCode);
+
+        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var document = await JsonDocument.ParseAsync(stream, new JsonDocumentOptions { MaxDepth = 32 }, ct).ConfigureAwait(false);
+        var root = document.RootElement;
+        var token = root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty("access_token", out var tokenEl)
+            && tokenEl.ValueKind == JsonValueKind.String
+            ? tokenEl.GetString() ?? string.Empty
+            : string.Empty;
+        if (string.IsNullOrWhiteSpace(token))
+            throw new UnauthorizedAccessException("The EA session expired. Reconnect EA.");
+
+        var expiresIn = root.TryGetProperty("expires_in", out var expEl) && expEl.TryGetInt64(out var seconds) && seconds > 0
+            ? Math.Clamp(seconds, 60, 3600)
+            : 1800;
+        return new CoreEaWebAccess(saved.AccountId, token, DateTimeOffset.UtcNow.AddSeconds(expiresIn));
+    }
+
+    private async Task<CoreUbisoftWebSession?> ReadUbisoftWebSessionAsync(CancellationToken ct)
+    {
+        var saved = await StorefrontWebCapture.GetSavedUbisoftSessionAsync(ct).ConfigureAwait(false);
+        if (saved is null) return null;
+        return new CoreUbisoftWebSession(
+            saved.UserId,
+            saved.Name,
+            saved.Ticket,
+            saved.SessionId,
+            saved.RememberMeTicket,
+            saved.ExpiresAtUtc);
+    }
+
+    private Task SaveUbisoftWebSessionAsync(CoreUbisoftWebSession updated, CancellationToken ct) =>
+        StorefrontWebCapture.SaveUbisoftSessionAsync(
+            new LinuxUbisoftWebSession(
+                updated.UserId,
+                updated.Name,
+                updated.Ticket,
+                updated.SessionId,
+                updated.RememberMeTicket,
+                updated.ExpiresAtUtc),
+            ct);
+
+    private async Task<string?> ReadRockstarBearerTokenAsync(bool forceRefresh, CancellationToken ct)
+    {
+        var saved = await StorefrontWebCapture.GetSavedRockstarSessionAsync(ct).ConfigureAwait(false);
+        if (saved is null || string.IsNullOrWhiteSpace(saved.BearerToken))
+            return null;
+        if (saved.ExpiresAtUtc is { } exp && exp <= DateTimeOffset.UtcNow.AddMinutes(1))
+            return null;
+        return saved.BearerToken;
     }
 
     private static bool SafeSyncCheck(Func<bool> probe)
