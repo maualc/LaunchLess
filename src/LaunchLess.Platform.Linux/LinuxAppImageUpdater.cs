@@ -98,6 +98,12 @@ public sealed class LinuxAppImageUpdater : IDisposable
             if (!original.Exists || original.LinkTarget is not null || original.Length != originalLength || original.LastWriteTimeUtc != originalWriteTime)
                 throw new IOException("The installed AppImage changed while the update was downloading.");
             ct.ThrowIfCancellationRequested();
+            var backupPath = original.FullName + ".bak";
+            try
+            {
+                File.Copy(original.FullName, backupPath, overwrite: true);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
             File.Move(temporary, original.FullName, overwrite: true);
         }
         finally
@@ -105,6 +111,19 @@ public sealed class LinuxAppImageUpdater : IDisposable
             try { File.Delete(temporary); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    public static bool TryRelaunch(string imagePath, IReadOnlyList<string>? arguments = null)
+    {
+        if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath)) return false;
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(imagePath) { UseShellExecute = false };
+            if (arguments is not null)
+                foreach (var arg in arguments) start.ArgumentList.Add(arg);
+            return System.Diagnostics.Process.Start(start) is not null;
+        }
+        catch { return false; }
     }
 
     private async Task<HttpResponseMessage> OpenDownloadAsync(string address, CancellationToken ct)
@@ -126,9 +145,17 @@ public sealed class LinuxAppImageUpdater : IDisposable
         throw new HttpRequestException("The AppImage download redirected too many times.");
     }
 
-    private static bool IsAppImage(ReadOnlySpan<byte> header) => header[..6].SequenceEqual(new byte[] { 0x7f, (byte)'E', (byte)'L', (byte)'F', 2, 1 })
-        && header.Slice(8, 3).SequenceEqual(new byte[] { (byte)'A', (byte)'I', 2 })
-        && BinaryPrimitives.ReadUInt16LittleEndian(header[18..]) == 62;
+    private static bool IsAppImage(ReadOnlySpan<byte> header)
+    {
+        var expectedMachine = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture switch
+        {
+            System.Runtime.InteropServices.Architecture.Arm64 => (ushort)183,
+            _ => (ushort)62
+        };
+        return header[..6].SequenceEqual(new byte[] { 0x7f, (byte)'E', (byte)'L', (byte)'F', 2, 1 })
+            && header.Slice(8, 3).SequenceEqual(new byte[] { (byte)'A', (byte)'I', 2 })
+            && BinaryPrimitives.ReadUInt16LittleEndian(header[18..]) == expectedMachine;
+    }
 
     public void Dispose()
     {

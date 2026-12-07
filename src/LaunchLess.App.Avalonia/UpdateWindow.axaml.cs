@@ -32,12 +32,12 @@ internal sealed partial class UpdateWindow : Window
         _progress = this.FindControl<ProgressBar>("DownloadProgress")!;
         _check = this.FindControl<Button>("CheckButton")!;
         _update = this.FindControl<Button>("UpdateButton")!;
-        _check.IsVisible = _channel is AppUpdateChannel.AppImage or AppUpdateChannel.LinuxPortable;
+        _check.IsVisible = true;
         _update.Content = _channel == AppUpdateChannel.AppImage ? "Install AppImage update" : "Open release downloads";
         _status.Text = _channel switch
         {
-            AppUpdateChannel.Flatpak => "Update this installation through Flatpak or your software center.",
-            AppUpdateChannel.LinuxSystemPackage => "Update this installation through your package source.",
+            AppUpdateChannel.Flatpak => "Check for newer releases here, then update via Discover, GNOME Software, or 'flatpak update'.",
+            AppUpdateChannel.LinuxSystemPackage => "Check for newer releases here, then update through your distribution package manager.",
             AppUpdateChannel.LinuxPortable => "Portable updates are available as separate archives.",
             _ => "Check GitHub Releases for a newer AppImage."
         };
@@ -89,6 +89,13 @@ internal sealed partial class UpdateWindow : Window
             _status.Text = $"LaunchLess {available.Version} is available. The release needs a SHA-256 digest for installation here.";
             return;
         }
+        if (_channel is AppUpdateChannel.Flatpak or AppUpdateChannel.LinuxSystemPackage)
+        {
+            _status.Text = _channel == AppUpdateChannel.Flatpak
+                ? $"LaunchLess {available.Version} is available. Run 'flatpak update io.github.maualc.LaunchLess' or update via Discover / GNOME Software."
+                : $"LaunchLess {available.Version} is available. Update LaunchLess using your distribution package manager.";
+            return;
+        }
         _release = available;
         _update.IsVisible = true;
         _status.Text = $"LaunchLess {available.Version} is available.";
@@ -120,7 +127,15 @@ internal sealed partial class UpdateWindow : Window
         if (_closed) return;
         _currentImageReplaced = true;
         _update.IsVisible = false;
-        _status.Text = "Update installed. Close and reopen LaunchLess to use it.";
+        if (LinuxAppImageUpdater.TryRelaunch(image))
+        {
+            _status.Text = "Update installed (backup saved as .bak). Relaunching LaunchLess…";
+            Close();
+        }
+        else
+        {
+            _status.Text = "Update installed (backup saved as .bak). Close and reopen LaunchLess to use it.";
+        }
     });
 
     private async Task RunAsync(Func<CancellationToken, Task> operation)

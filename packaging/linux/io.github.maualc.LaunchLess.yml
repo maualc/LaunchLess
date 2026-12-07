@@ -17,7 +17,13 @@ finish-args:
   - --filesystem=~/.steam:ro
   - --filesystem=~/.var/app/com.valvesoftware.Steam:ro
   - --filesystem=~/snap/steam:ro
+  - --filesystem=~/.config/heroic:ro
+  - --filesystem=~/.local/share/lutris:ro
+  - --filesystem=~/.config/itch:ro
   - --filesystem=xdg-run/discord-ipc-0
+  - --filesystem=xdg-run/discord-ipc-1
+  - --filesystem=xdg-run/discord-ipc-2
+  - --filesystem=xdg-run/snap.discord
   - --filesystem=xdg-run/app/com.discordapp.Discord:create
   - --filesystem=xdg-run/app/dev.vencord.Vesktop:create
   - --talk-name=org.freedesktop.Flatpak
@@ -46,6 +52,24 @@ add-extensions:
     download-if: active-gl-driver
     enable-if: active-gl-driver
     autoprune-unless: active-gl-driver
+  org.freedesktop.Platform.ffmpeg-full:
+    directory: lib/ffmpeg
+    version: '25.08'
+    add-ld-path: .
+    no-autodownload: false
+    autodelete: false
+  org.freedesktop.Platform.VulkanLayer.MangoHud:
+    directory: extensions/VulkanLayer/MangoHud
+    version: '25.08'
+    subdirectories: true
+    no-autodownload: true
+    autodelete: false
+  org.freedesktop.Platform.VulkanLayer.gamescope:
+    directory: extensions/VulkanLayer/gamescope
+    version: '25.08'
+    subdirectories: true
+    no-autodownload: true
+    autodelete: false
 cleanup:
   - /include
   - /lib/pkgconfig
@@ -100,7 +124,7 @@ modules:
     build-commands:
       - install -Dm755 umu-run /app/bin/umu-run
       - install -Dm644 LICENSE /app/share/licenses/umu-launcher/LICENSE
-      - mkdir -p /app/lib/i386-linux-gnu/GL
+      - mkdir -p /app/lib/i386-linux-gnu/GL /app/lib/ffmpeg /app/extensions/VulkanLayer/MangoHud /app/extensions/VulkanLayer/gamescope
     sources:
       - type: archive
         url: https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher-1.4.4-zipapp.tar

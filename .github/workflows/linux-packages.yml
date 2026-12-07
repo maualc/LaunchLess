@@ -26,6 +26,7 @@ jobs:
         run: |
           appstreamcli validate --no-net packaging/linux/io.github.maualc.LaunchLess.metainfo.xml
           desktop-file-validate packaging/linux/io.github.maualc.LaunchLess.desktop packaging/linux/io.github.maualc.LaunchLess.Gamescope.desktop
+          export LAUNCHLESS_REQUIRE_BUNDLED_TOOLS=1
           bash packaging/linux/build-engines-linux.sh
           bash packaging/linux/build-sdl-linux.sh
           bash packaging/linux/publish-portable.sh

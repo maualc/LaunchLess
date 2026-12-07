@@ -1,0 +1,34 @@
+# Maintainer: LaunchLess <https://github.com/maualc/LaunchLess>
+pkgname=launchless-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Local-first game library with Desktop, Console, Proton/umu, and Gamescope support"
+arch=('x86_64')
+url="https://github.com/maualc/LaunchLess"
+license=('MIT')
+depends=('glibc' 'gcc-libs' 'icu' 'openssl' 'fontconfig' 'libglvnd' 'libx11')
+optdepends=(
+    'mpv: embedded video trailers and local clips (libmpv)'
+    'umu-launcher: Proton runtime execution for non-Steam Windows games'
+    'gamemode: automatic CPU governor optimization'
+    'mangohud: in-game performance HUD'
+    'gamescope: dedicated Gaming Mode session and embedded microcompositor'
+    'yt-dlp: YouTube trailer stream playback'
+    'ddcutil: external monitor brightness control'
+)
+options=('!strip')
+source=("LaunchLess-${pkgver}-linux-x64.tar.gz::https://github.com/maualc/LaunchLess/releases/download/v${pkgver}/LaunchLess-${pkgver}-linux-x64.tar.gz")
+sha256sums=('@SHA256@')
+
+package() {
+    install -d "${pkgdir}/opt/launchless" "${pkgdir}/usr/bin"
+    cp -a "${srcdir}/LaunchLess/." "${pkgdir}/opt/launchless/"
+    rm -f "${pkgdir}/opt/launchless/portable.marker"
+
+    printf '#!/usr/bin/env bash\nexec /opt/launchless/LaunchLess.App.Avalonia "$@"\n' > "${pkgdir}/usr/bin/launchless"
+    chmod 0755 "${pkgdir}/usr/bin/launchless"
+
+    if [[ -f "${pkgdir}/opt/launchless/launchless-gamescope-session" ]]; then
+        install -Dm755 "${pkgdir}/opt/launchless/launchless-gamescope-session" "${pkgdir}/usr/bin/launchless-gamescope-session"
+    fi
+}

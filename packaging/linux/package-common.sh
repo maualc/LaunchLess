@@ -21,19 +21,28 @@ package_setup() {
 
 publish_linux() {
     local payload="$1"
-    dotnet publish "$project" --configuration Release --runtime linux-x64 --self-contained true \
+    local rid="${LAUNCHLESS_RID:-linux-x64}"
+    dotnet publish "$project" --configuration Release --runtime "$rid" --self-contained true \
         --output "$payload" -p:DebugType=None -p:DebugSymbols=false
     cp -- "$repo_root/LICENSE" "$repo_root/THIRD-PARTY-NOTICES.md" "$payload/"
-    local engines="$repo_root/artifacts/linux-engines/linux-x64"
+    local engines="$repo_root/artifacts/linux-engines/$rid"
     if [[ -d "$engines" ]]; then
         (cd -- "$engines" && sha256sum --check --strict SHA256SUMS)
-        mkdir -p -- "$payload/engines/linux-x64"
-        cp -a -- "$engines/." "$payload/engines/linux-x64/"
+        mkdir -p -- "$payload/engines/$rid"
+        cp -a -- "$engines/." "$payload/engines/$rid/"
+    elif [[ "${LAUNCHLESS_REQUIRE_BUNDLED_TOOLS:-0}" == "1" ]]; then
+        printf 'Missing prebuilt download engines under %s\n' "$engines" >&2
+        exit 1
     fi
-    local native="$repo_root/artifacts/linux-native/linux-x64"
-    if [[ "${2:-bundle-native}" == bundle-native && -f "$native/libSDL3.so.0" ]]; then
-        (cd -- "$native" && sha256sum --check --strict SHA256SUMS)
-        install -m644 -- "$native/libSDL3.so.0" "$native/SDL3-LICENSE.txt" "$payload/"
+    local native="$repo_root/artifacts/linux-native/$rid"
+    if [[ "${2:-bundle-native}" == bundle-native ]]; then
+        if [[ -f "$native/libSDL3.so.0" ]]; then
+            (cd -- "$native" && sha256sum --check --strict SHA256SUMS)
+            install -m644 -- "$native/libSDL3.so.0" "$native/SDL3-LICENSE.txt" "$payload/"
+        elif [[ "${LAUNCHLESS_REQUIRE_BUNDLED_TOOLS:-0}" == "1" ]]; then
+            printf 'Missing prebuilt libSDL3.so.0 under %s\n' "$native" >&2
+            exit 1
+        fi
     fi
 }
 
