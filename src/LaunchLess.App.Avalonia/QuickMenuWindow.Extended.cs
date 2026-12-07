@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using LaunchLess.App.Avalonia.Overlay;
 using LaunchLess.Core.Platform;
 
 namespace LaunchLess.App.Avalonia;
@@ -9,11 +10,49 @@ internal sealed partial class QuickMenuWindow
 {
     private IReadOnlyList<WifiNetworkInfo> _wifiNetworks = [];
     private IReadOnlyList<BluetoothDeviceInfo> _btDevices = [];
+    private OverlayQuickResumePanel? _quickResumePanel;
+    private OverlayHotkeyPicker? _overlayHotkeyPicker;
     private bool _syncingGamescope;
     private bool _usingExternalBrightness;
 
+    private void DisposeExtendedControls()
+    {
+        _quickResumePanel?.Detach();
+    }
+
     private async Task LoadExtendedControlsAsync()
     {
+        // Multi-Game Quick Resume with Anti-Cheat Filter
+        if (_game is not null || (_sessionRegistry?.ActiveSessions.Count ?? 0) > 0)
+        {
+            _quickResumePanel = new OverlayQuickResumePanel(this, _store, _game, _sessionRegistry);
+            _quickResumePanel.StatusChanged += msg =>
+            {
+                if (!_closed) Find<TextBlock>("StatusText").Text = msg;
+            };
+            _quickResumePanel.SessionStateChanged += () =>
+            {
+                if (!_closed) UpdateDisplay();
+            };
+            Find<ContentControl>("QuickResumeHost").Content = _quickResumePanel;
+            Find<StackPanel>("QuickResumePanel").IsVisible = true;
+            await _quickResumePanel.RefreshAsync();
+        }
+
+        // Configurable Overlay Hotkey (overlay.hotkey)
+        if (_store is not null)
+        {
+            _overlayHotkeyPicker = new OverlayHotkeyPicker(_store, compact: true);
+            _overlayHotkeyPicker.StatusChanged += msg =>
+            {
+                if (!_closed) Find<TextBlock>("StatusText").Text = msg;
+            };
+            Find<ContentControl>("OverlayHotkeyHost").Content = _overlayHotkeyPicker;
+            Find<StackPanel>("OverlayHotkeyPanel").IsVisible = true;
+            try { await _overlayHotkeyPicker.LoadAsync(_closing.Token); }
+            catch (OperationCanceledException) { }
+        }
+
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LAUNCHLESS_GAMESCOPE_SESSION")))
         {
             _syncingGamescope = true;

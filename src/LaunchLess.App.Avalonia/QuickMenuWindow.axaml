@@ -11,6 +11,10 @@
     <TextBlock x:Name="ControllerBatteryText" IsVisible="False" />
     <TextBlock x:Name="PerformanceText" IsVisible="False" TextWrapping="Wrap" />
     <Button x:Name="PauseGameButton" Content="{app:Loc UiPauseGame, Fallback='Pause game'}" IsVisible="False" Click="PauseGameClicked" />
+    <TextBlock x:Name="AntiCheatWarningText" IsVisible="False" TextWrapping="Wrap" Foreground="#F59E0B" FontSize="12" />
+    <StackPanel x:Name="QuickResumePanel" Spacing="8" IsVisible="False">
+      <ContentControl x:Name="QuickResumeHost" />
+    </StackPanel>
     <StackPanel x:Name="RetroArchOverlayPanel" Spacing="8" IsVisible="False">
       <TextBlock Text="RetroArch in-game controls" FontWeight="SemiBold" />
       <TextBlock x:Name="RetroArchHardcoreText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
@@ -25,8 +29,8 @@
       <WrapPanel x:Name="RetroArchStateActionsPanel" ItemSpacing="8" LineSpacing="8" IsEnabled="False">
         <Button x:Name="RetroArchSaveStateButton" Content="Save state" Tag="SaveState" Click="RetroArchCommandClicked" />
         <Button x:Name="RetroArchLoadStateButton" Content="Load state" Tag="LoadState" Click="RetroArchCommandClicked" />
-        <Button x:Name="RetroArchSlotPrevButton" Content="Slot −" Tag="StateSlotDecrease" Click="RetroArchCommandClicked" />
-        <Button x:Name="RetroArchSlotNextButton" Content="Slot +" Tag="StateSlotIncrease" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchSlotPrevButton" Content="Slot −" Tag="StateSlotMinus" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchSlotNextButton" Content="Slot +" Tag="StateSlotPlus" Click="RetroArchCommandClicked" />
       </WrapPanel>
       <StackPanel x:Name="RetroArchShaderPanel" Spacing="6" IsVisible="False">
         <ComboBox x:Name="RetroArchShaderBox" AutomationProperties.Name="RetroArch shader" HorizontalAlignment="Stretch" />
@@ -34,7 +38,7 @@
           <Button x:Name="RetroArchApplyShaderButton" Content="Try shader live" Classes="accent" Click="RetroArchApplyShaderClicked" />
           <Button x:Name="RetroArchSaveShaderButton" Content="Save for game" Click="RetroArchSaveShaderClicked" />
           <Button x:Name="RetroArchSaveSystemShaderButton" Content="Save for system" Click="RetroArchSaveSystemShaderClicked" />
-          <Button x:Name="RetroArchRevertShaderButton" Content="Revert shader" Click="RetroArchRevertShaderClicked" />
+          <Button x:Name="RetroArchRevertShaderButton" Content="Revert shaders (game + system)" Click="RetroArchRevertShaderClicked" />
         </WrapPanel>
       </StackPanel>
       <StackPanel x:Name="RetroArchBezelPanel" Spacing="6" IsVisible="False">
@@ -125,6 +129,10 @@
       </WrapPanel>
       <CheckBox x:Name="DiscordPresenceBox" Content="Show my game on Discord" IsVisible="False" Click="DiscordPresenceClicked" />
       <CheckBox x:Name="AutostartBox" Content="Start LaunchLess on login" IsVisible="False" Click="AutostartClicked" />
+    </StackPanel>
+    <StackPanel x:Name="OverlayHotkeyPanel" Spacing="6" IsVisible="False">
+      <TextBlock Text="In-game overlay shortcut" FontWeight="SemiBold" />
+      <ContentControl x:Name="OverlayHotkeyHost" />
     </StackPanel>
     <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
     <StackPanel x:Name="PowerPanel" Spacing="8" IsVisible="False">

@@ -254,22 +254,60 @@ internal sealed partial class QuickMenuWindow
         _retroArchBusy = true;
         try
         {
-            var fileReverted = await session.RevertSavedShaderOverrideAsync(_retroArchOverrideFingerprint, _closing.Token);
+            var gameReverted = false;
+            var systemReverted = false;
+            string? gameError = null;
+            string? systemError = null;
+
+            try
+            {
+                gameReverted = await session.RevertSavedShaderOverrideAsync(_retroArchOverrideFingerprint, _closing.Token);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                gameError = ex.Message;
+            }
+
+            try
+            {
+                systemReverted = await session.RevertSystemShaderOverrideAsync(_closing.Token);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                systemError = ex.Message;
+            }
+
             var updated = await Task.Run(session.ReadActiveShaderOverride, _closing.Token);
             _retroArchOverrideFingerprint = updated?.FileFingerprint;
+
+            string? liveMessage = null;
             if (_retroArchPort > 0)
             {
                 var live = await session.RevertShaderAsync(_retroArchPort, _initialRetroArchShaderPath, _closing.Token);
-                if (!_closed)
-                    Find<TextBlock>("RetroArchStatusText").Text = fileReverted
-                        ? "Reverted live shader and restored per-game override."
-                        : live.Message;
+                liveMessage = live.Message;
             }
-            else if (!_closed)
+
+            if (_closed) return;
+
+            var revertedParts = new List<string>(3);
+            if (gameReverted) revertedParts.Add("per-game override");
+            if (systemReverted) revertedParts.Add("system/core override");
+            if (!string.IsNullOrWhiteSpace(liveMessage)) revertedParts.Add("live session");
+
+            if (revertedParts.Count > 0)
             {
-                Find<TextBlock>("RetroArchStatusText").Text = fileReverted
-                    ? "Restored per-game shader override for next launch."
-                    : "No saved shader override to revert.";
+                var summary = $"Reverted shaders: {string.Join(" + ", revertedParts)}.";
+                if (gameError is not null || systemError is not null)
+                    summary += $" ({string.Join("; ", new[] { gameError, systemError }.Where(x => x is not null))})";
+                Find<TextBlock>("RetroArchStatusText").Text = summary;
+            }
+            else if (gameError is not null || systemError is not null)
+            {
+                Find<TextBlock>("RetroArchStatusText").Text = $"Shader revert warning: {gameError ?? systemError}";
+            }
+            else
+            {
+                Find<TextBlock>("RetroArchStatusText").Text = "No saved per-game or system shader overrides to revert.";
             }
         }
         catch (Exception error) when (error is not OperationCanceledException)

@@ -28,6 +28,7 @@ internal sealed partial class QuickMenuWindow : Window
     private readonly LinuxQuickControls _controls;
     private readonly LibraryStore? _store;
     private readonly LinuxGameSession? _game;
+    private readonly LinuxGameSessionRegistry? _sessionRegistry;
     private readonly Action<ConsoleMusicSettings>? _applyMusic;
     private readonly Action<bool>? _applyDiscordPresence;
     private readonly XdgPlatformPaths? _paths;
@@ -43,11 +44,12 @@ internal sealed partial class QuickMenuWindow : Window
     public QuickMenuWindow(LinuxQuickControls controls, LibraryStore? store, LinuxGameSession? game = null,
         ConsoleMusicSettings? music = null, Action<ConsoleMusicSettings>? applyMusic = null, bool consoleMode = false,
         int? controllerBattery = null, bool discordPresenceEnabled = false, Action<bool>? applyDiscordPresence = null,
-        XdgPlatformPaths? paths = null)
+        XdgPlatformPaths? paths = null, LinuxGameSessionRegistry? sessionRegistry = null)
     {
         _controls = controls;
         _store = store;
         _game = game;
+        _sessionRegistry = sessionRegistry;
         _applyMusic = applyMusic;
         _applyDiscordPresence = applyDiscordPresence;
         _paths = paths;
@@ -130,6 +132,7 @@ internal sealed partial class QuickMenuWindow : Window
     {
         _closed = true;
         _performanceTimer.Stop();
+        DisposeExtendedControls();
         _closing.Cancel();
         _closing.Dispose();
         base.OnClosed(e);
@@ -301,8 +304,23 @@ internal sealed partial class QuickMenuWindow : Window
     private void UpdateDisplay()
     {
         var pause = Find<Button>("PauseGameButton");
-        pause.IsVisible = _game is { CanPause: true } or { IsPaused: true };
-        pause.Content = _game?.IsPaused == true ? "Resume game" : "Pause game";
+        var antiCheatText = Find<TextBlock>("AntiCheatWarningText");
+        var acBlocked = false;
+        string? acName = null;
+        if (_game is { IsPaused: false })
+        {
+            try { acBlocked = _game.IsQuickResumeBlockedByAntiCheat(out acName); }
+            catch { acBlocked = false; }
+        }
+        pause.IsVisible = _game is { CanPause: true } or { IsPaused: true } || acBlocked;
+        pause.IsEnabled = _game is not null && (_game.IsPaused || (_game.CanPause && !acBlocked));
+        pause.Content = acBlocked
+            ? $"Pause blocked · Anti-Cheat ({acName})"
+            : _game?.IsPaused == true ? "Resume game" : "Pause game";
+        antiCheatText.IsVisible = acBlocked;
+        if (acBlocked)
+            antiCheatText.Text = $"Anti-Cheat Protected ({acName}): suspension is disabled while anti-cheat is active to prevent account bans.";
+        _quickResumePanel?.RenderSessions();
         var audio = _state?.Audio;
         var battery = _state?.BatteryPercentage;
         Find<TextBlock>("BatteryText").IsVisible = battery.HasValue;
@@ -440,7 +458,21 @@ internal sealed partial class QuickMenuWindow : Window
 
     private async void PauseGameClicked(object? sender, RoutedEventArgs e)
     {
-        if (_game is { } game) await RefreshAsync(ct => game.SetPausedAsync(!game.IsPaused, ct));
+        if (_game is not { } game) return;
+        if (!game.IsPaused)
+        {
+            try
+            {
+                if (game.IsQuickResumeBlockedByAntiCheat(out var acName))
+                {
+                    Find<TextBlock>("StatusText").Text = $"Quick Resume blocked while anti-cheat ({acName}) is running.";
+                    UpdateDisplay();
+                    return;
+                }
+            }
+            catch { }
+        }
+        await RefreshAsync(ct => game.SetPausedAsync(!game.IsPaused, ct));
     }
 
     private void CloseClicked(object? sender, RoutedEventArgs e) => Close();

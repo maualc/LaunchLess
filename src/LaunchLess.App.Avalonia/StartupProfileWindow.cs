@@ -1,8 +1,11 @@
 using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
+using LaunchLess.App.Avalonia.ConsoleMode;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Platform.Linux;
 
@@ -13,23 +16,38 @@ public sealed class StartupProfileWindow : Window
 {
     private readonly ListBox _list;
     private readonly IReadOnlyList<LocalProfileInfo> _profiles;
+    private readonly bool _consoleMode;
+    private readonly DispatcherTimer _gamepadTimer = new() { Interval = TimeSpan.FromMilliseconds(20) };
+    private ConsoleMultiGamepadPoller? _gamepad;
+    private bool _gamepadBaseline = true;
 
     public LocalProfileInfo? SelectedProfile { get; private set; }
 
-    public StartupProfileWindow(IReadOnlyList<LocalProfileInfo> profiles, string activeProfileId)
+    public StartupProfileWindow(IReadOnlyList<LocalProfileInfo> profiles, string activeProfileId, bool consoleMode = false)
     {
         _profiles = profiles;
+        _consoleMode = consoleMode;
         Title = "Choose Profile";
-        Width = 520;
-        SizeToContent = SizeToContent.Height;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        this[!BackgroundProperty] = this.GetResourceObservable("CanvasBrush").ToBinding();
-        this[!ForegroundProperty] = this.GetResourceObservable("TextBrush").ToBinding();
+        AvaloniaAppearanceService.ApplyToWindow(this, AvaloniaAppearanceService.Current);
+
+        if (consoleMode)
+        {
+            WindowState = WindowState.FullScreen;
+            Width = 1280;
+            Height = 720;
+        }
+        else
+        {
+            Width = 520;
+            SizeToContent = SizeToContent.Height;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
 
         _list = new ListBox
         {
             ItemsSource = profiles.Select(p => $"{p.Name}{(p.Id == activeProfileId ? " (Last used)" : "")}").ToArray(),
-            MinHeight = 160
+            MinHeight = consoleMode ? 240 : 160,
+            FontSize = consoleMode ? 18 : 14
         };
         var activeIdx = 0;
         for (var i = 0; i < profiles.Count; i++)
@@ -37,20 +55,126 @@ public sealed class StartupProfileWindow : Window
         _list.SelectedIndex = activeIdx;
         _list.DoubleTapped += (_, _) => ConfirmSelection();
 
-        var openBtn = new Button { Content = "Continue", Classes = { "accent" }, IsDefault = true };
+        var openBtn = new Button
+        {
+            Content = consoleMode ? "Enter Console Mode" : "Continue",
+            Classes = { "accent" },
+            IsDefault = true,
+            Padding = consoleMode ? new Thickness(20, 10) : new Thickness(14, 7),
+            FontSize = consoleMode ? 16 : 14
+        };
         openBtn.Click += (_, _) => ConfirmSelection();
 
-        Content = new StackPanel
+        var cardContent = new StackPanel
         {
-            Margin = new Thickness(24),
-            Spacing = 14,
+            Spacing = consoleMode ? 18 : 14,
             Children =
             {
-                new TextBlock { Text = "Who is playing?", FontSize = 24, FontWeight = FontWeight.SemiBold },
+                new TextBlock
+                {
+                    Text = "Who is playing?",
+                    FontSize = consoleMode ? 34 : 24,
+                    FontWeight = FontWeight.SemiBold,
+                    HorizontalAlignment = consoleMode ? HorizontalAlignment.Center : HorizontalAlignment.Left
+                },
+                new TextBlock
+                {
+                    Text = consoleMode ? "Select a local profile to launch LaunchLess Console" : "Select your local LaunchLess profile",
+                    FontSize = consoleMode ? 15 : 13,
+                    Opacity = 0.78,
+                    HorizontalAlignment = consoleMode ? HorizontalAlignment.Center : HorizontalAlignment.Left
+                },
                 _list,
-                new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { openBtn } }
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 12,
+                    Children = { openBtn }
+                }
             }
         };
+
+        if (consoleMode)
+        {
+            var glyphHints = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 18,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 6, 0, 0),
+                Children =
+                {
+                    ConsoleGamepadGlyphs.CreateHintItem(GamepadGlyphFamily.Xbox, ConsoleGlyphButton.Confirm, "Continue"),
+                    ConsoleGamepadGlyphs.CreateHintItem(GamepadGlyphFamily.Xbox, ConsoleGlyphButton.Back, "Use Last Profile")
+                }
+            };
+            cardContent.Children.Add(glyphHints);
+
+            Content = new Grid
+            {
+                Children =
+                {
+                    new Border
+                    {
+                        MaxWidth = 640,
+                        MinWidth = 480,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        CornerRadius = new CornerRadius(16),
+                        Padding = new Thickness(34, 30),
+                        Classes = { "card" },
+                        Child = cardContent
+                    }
+                }
+            };
+        }
+        else
+        {
+            cardContent.Margin = new Thickness(24);
+            Content = cardContent;
+        }
+
+        KeyDown += OnPickerKeyDown;
+        _gamepadTimer.Tick += PollGamepad;
+    }
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        _list.Focus();
+        if (_consoleMode)
+        {
+            _gamepad = ConsoleMultiGamepadPoller.TryOpen();
+            if (_gamepad is not null) _gamepadTimer.Start();
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _gamepadTimer.Stop();
+        _gamepad?.Dispose();
+        _gamepad = null;
+        base.OnClosed(e);
+    }
+
+    private void PollGamepad(object? sender, EventArgs e)
+    {
+        if (!IsActive || _gamepad is null) return;
+        var action = _gamepad.Poll(_gamepadBaseline);
+        _gamepadBaseline = false;
+        if (action is { } input) HandleGamepad(input);
+    }
+
+    private void OnPickerKeyDown(object? sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Up: HandleGamepad(GamepadNavigationAction.Up); e.Handled = true; break;
+            case Key.Down: HandleGamepad(GamepadNavigationAction.Down); e.Handled = true; break;
+            case Key.Enter: HandleGamepad(GamepadNavigationAction.Play); e.Handled = true; break;
+            case Key.Escape: HandleGamepad(GamepadNavigationAction.Back); e.Handled = true; break;
+        }
     }
 
     private void ConfirmSelection()

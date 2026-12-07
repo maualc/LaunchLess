@@ -1,6 +1,7 @@
 using Avalonia;
 using LaunchLess.Desktop.Services.Plugins.Host;
 using LaunchLess.Platform.Linux;
+using LaunchLess.Platform.Linux.Cef;
 
 namespace LaunchLess.App.Avalonia;
 
@@ -14,6 +15,9 @@ internal static class Program
             Console.Error.WriteLine("This LaunchLess executable targets Linux.");
             return 2;
         }
+
+        if (CefRuntimeInstaller.TryRunSubprocess(args, out var cefExit))
+            return cefExit;
 
         if (args is [LinuxSuspensionGuard.Command])
             return LinuxSuspensionGuard.Run(Console.OpenStandardInput(), Console.OpenStandardOutput());
