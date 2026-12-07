@@ -134,7 +134,7 @@ public sealed class LinuxGameLauncher
     private string FindExecutable(string name) => LocateExecutable(name)
         ?? throw new FileNotFoundException($"The executable '{name}' is unavailable on PATH.", name);
 
-    internal string? LocateExecutable(string name)
+    public string? LocateExecutable(string name)
     {
         foreach (var directory in _searchDirectories)
         {

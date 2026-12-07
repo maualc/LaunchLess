@@ -20,6 +20,11 @@
         <StackPanel Spacing="4">
           <TextBlock Text="Wine prefix" />
           <TextBox x:Name="PrefixBox" PlaceholderText="Use this game's prefix" AutomationProperties.Name="Wine prefix" />
+          <WrapPanel ItemSpacing="8" LineSpacing="8">
+            <Button x:Name="OpenPrefixButton" Content="Open drive_c" Click="OpenPrefixClicked" />
+            <Button x:Name="WinecfgButton" Content="Run winecfg" Click="WinecfgClicked" />
+            <Button x:Name="WinetricksButton" Content="Run winetricks" Click="WinetricksClicked" />
+          </WrapPanel>
         </StackPanel>
         <CheckBox x:Name="GameModeBox" Content="GameMode" />
         <ComboBox x:Name="MangoHudBox" AutomationProperties.Name="MangoHud" />

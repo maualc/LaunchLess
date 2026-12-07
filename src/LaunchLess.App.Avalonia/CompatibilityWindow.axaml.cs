@@ -66,6 +66,33 @@ internal sealed partial class CompatibilityWindow : Window
         Opened += (_, _) => runtime.Focus();
     }
 
+    private void OpenPrefixClicked(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var prefix = _resolvePrefix(Control<TextBox>("PrefixBox").Text?.Trim());
+            var mgr = new WinePrefixManager(new LinuxGameLauncher());
+            if (!mgr.OpenDriveC(prefix))
+                Control<TextBlock>("ErrorText").Text = "Prefix folder does not exist yet (launch the game once to create it).";
+        }
+        catch (Exception ex) { Control<TextBlock>("ErrorText").Text = ex.Message; }
+    }
+
+    private void WinecfgClicked(object? sender, RoutedEventArgs e) => LaunchPrefixTool("winecfg");
+    private void WinetricksClicked(object? sender, RoutedEventArgs e) => LaunchPrefixTool("winetricks");
+
+    private void LaunchPrefixTool(string tool)
+    {
+        try
+        {
+            var prefix = _resolvePrefix(Control<TextBox>("PrefixBox").Text?.Trim());
+            var mgr = new WinePrefixManager(new LinuxGameLauncher());
+            var start = mgr.PreparePrefixTool(prefix, tool);
+            System.Diagnostics.Process.Start(start);
+        }
+        catch (Exception ex) { Control<TextBlock>("ErrorText").Text = ex.Message; }
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;

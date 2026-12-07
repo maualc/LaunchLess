@@ -46,10 +46,15 @@
         </StackPanel>
         <WrapPanel Grid.Row="1" Grid.ColumnSpan="3" ItemSpacing="8" LineSpacing="8" VerticalAlignment="Center">
           <Button x:Name="RefreshButton" Content="Refresh" Click="RefreshClicked" />
+          <Button x:Name="SidebarToggleButton" Content="Sidebar" Click="ToggleSidebarClicked" />
+          <Button x:Name="ViewModeButton" Content="View: List" Click="CycleViewModeClicked" />
           <Button x:Name="FiltersButton" Content="Filters" Click="FiltersClicked" />
+          <Button x:Name="BulkEditButton" Content="Bulk edit" Click="BulkEditClicked" />
           <Button x:Name="SurpriseButton" Content="Surprise me" Click="SurpriseClicked" IsEnabled="False" />
-          <Button x:Name="AddButton" Content="Add local game" Click="AddGameClicked" />
+          <Button x:Name="AddButton" Content="Add local game" Click="AddGameDialogClicked" />
           <Button x:Name="ImportRomsButton" Content="Import ROMs" Click="ImportRomsClicked" />
+          <Button x:Name="EmulationManagerButton" Content="Emulation" Click="EmulationManagerClicked" />
+          <Button x:Name="MetadataSourcesButton" Content="Metadata" Click="MetadataSourcesClicked" />
           <Button x:Name="ExternalImportButton" Content="Import / Diagnostics" Click="ExternalImportClicked" IsEnabled="False" />
           <Button x:Name="ConnectionsButton" Content="Connections" Click="ConnectionsClicked" />
           <Button x:Name="EpicButton" Content="Epic" Click="EpicConnectionClicked" />
@@ -57,19 +62,43 @@
           <Button x:Name="AmazonButton" Content="Amazon" Tag="Amazon" Click="StoreConnectionClicked" />
           <Button x:Name="DownloadsButton" Content="Downloads" Click="DownloadsClicked" />
           <Button x:Name="ProfilesButton" Content="Profiles" Click="ProfilesClicked" />
+          <Button x:Name="FriendsButton" Content="Friends &amp; Achievements" Click="FriendsClicked" />
           <Button x:Name="ActivityButton" Content="Activity" Click="ActivityClicked" />
           <Button x:Name="NewsButton" Content="News" Click="NewsClicked" />
           <Button x:Name="OffersButton" Content="Offers" Click="OffersClicked" />
           <Button x:Name="PluginsButton" Content="Plugins" Click="PluginsClicked" IsEnabled="False" />
           <Button x:Name="CapturesButton" Content="Captures" Click="CapturesClicked" />
+          <Button x:Name="YouTubeButton" Content="YouTube" Click="YouTubeClicked" />
+          <Button x:Name="SettingsButton" Content="Settings" Click="SettingsClicked" />
           <Button Classes="consoleSearch" Content="Keyboard" Click="ConsoleSearchClicked" />
           <Button x:Name="QuickMenuButton" Content="Quick menu" Click="QuickMenuClicked" />
+          <Button x:Name="TrayMinimizeButton" Content="Tray" Click="MinimizeToTrayClicked" />
           <Button x:Name="UpdatesButton" Content="Updates" Click="UpdatesClicked" />
         </WrapPanel>
       </Grid>
     </Border>
-    <Grid x:Name="LibraryWorkspace" Grid.Row="1" Classes="workspace" Margin="24,22" ColumnDefinitions="36*,64*" ColumnSpacing="20">
-      <Grid RowDefinitions="Auto,*" RowSpacing="12">
+    <Grid x:Name="LibraryWorkspace" Grid.Row="1" Classes="workspace" Margin="24,22" ColumnDefinitions="Auto,36*,64*" ColumnSpacing="16">
+      <Border x:Name="DesktopSidebar" Grid.Column="0" Width="190" Background="{DynamicResource SidebarBrush}"
+              BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="12" IsVisible="False">
+        <ScrollViewer>
+          <StackPanel Spacing="6">
+            <TextBlock Text="Library" Classes="caption" FontWeight="SemiBold" Margin="4,0,0,4" />
+            <Button Content="All games" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="all" />
+            <Button Content="Favorites" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="favorites" />
+            <Button Content="Installed" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="installed" />
+            <Button Content="Emulation" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="emulated" />
+            <TextBlock Text="Hubs" Classes="caption" FontWeight="SemiBold" Margin="4,10,0,4" />
+            <Button Content="Connections" HorizontalAlignment="Stretch" Click="ConnectionsClicked" />
+            <Button Content="Downloads" HorizontalAlignment="Stretch" Click="DownloadsClicked" />
+            <Button Content="Offers" HorizontalAlignment="Stretch" Click="OffersClicked" />
+            <Button Content="Friends &amp; Trophies" HorizontalAlignment="Stretch" Click="FriendsClicked" />
+            <Button Content="Emulation Hub" HorizontalAlignment="Stretch" Click="EmulationManagerClicked" />
+            <Button Content="Metadata Rules" HorizontalAlignment="Stretch" Click="MetadataSourcesClicked" />
+            <Button Content="Settings" HorizontalAlignment="Stretch" Click="SettingsClicked" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="12">
         <TextBlock Text="Library" FontSize="24" FontWeight="SemiBold" />
         <ListBox x:Name="GamesList" Grid.Row="1" SelectionChanged="SelectionChanged" DoubleTapped="GameDoubleTapped"
                  Background="{DynamicResource SurfaceBrush}" AutomationProperties.Name="Games" Focusable="True">
@@ -82,8 +111,13 @@
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
+        <ScrollViewer x:Name="CoverGridScroll" Grid.Row="1" IsVisible="False">
+          <ContentControl x:Name="CoverGridHost" />
+        </ScrollViewer>
+        <ListBox x:Name="TableViewList" Grid.Row="1" IsVisible="False" Background="{DynamicResource SurfaceBrush}"
+                 SelectionChanged="TableSelectionChanged" DoubleTapped="GameDoubleTapped" />
       </Grid>
-      <Border x:Name="GameDetailsCard" Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="26">
+      <Border x:Name="GameDetailsCard" Grid.Column="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="26">
         <StackPanel Spacing="16" VerticalAlignment="Center">
           <TextBlock x:Name="GameSource" FontSize="16" Foreground="{DynamicResource MutedBrush}" />
           <TextBlock x:Name="GameTitle" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -102,12 +136,19 @@
             <Button x:Name="GameCapturesButton" Content="Captures" IsVisible="False" Click="GameCapturesClicked" />
             <Button x:Name="FavoriteButton" Content="Favorite" IsVisible="False" Click="FavoriteClicked" />
             <Button x:Name="EditGameButton" Content="Edit game" IsVisible="False" Click="EditGameClicked" />
+            <Button x:Name="UninstallButton" Content="Uninstall" IsVisible="False" Click="UninstallClicked" />
           </WrapPanel>
         </StackPanel>
       </Border>
     </Grid>
-    <Border x:Name="StatusFooter" Grid.Row="2" Padding="24,12" Background="{DynamicResource SurfaceBrush}">
-      <TextBlock x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+    <Border x:Name="StatusFooter" Grid.Row="2" Padding="24,10" Background="{DynamicResource SurfaceBrush}">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+        <TextBlock x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <TextBlock x:Name="ConnectivityBadge" Grid.Column="1" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+        <StackPanel x:Name="DesktopMusicBar" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button x:Name="MusicToggleButton" Content="♪ Music" Padding="8,4" FontSize="12" Click="DesktopMusicToggleClicked" />
+        </StackPanel>
+      </Grid>
     </Border>
     <app:ConsoleSearchPanel x:Name="ConsoleSearch" Grid.RowSpan="3" IsVisible="False" />
   </Grid>
