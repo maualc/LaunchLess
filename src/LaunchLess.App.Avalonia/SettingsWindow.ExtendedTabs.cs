@@ -150,10 +150,15 @@ public sealed partial class SettingsWindow
             MinWidth = 260
         };
 
-        var resetCategoryBtn = new Button { Content = "Reset selected category" };
+        var resetCategoryBtn = LocButton("UiSettingsResetCategory", "Reset selected category");
         resetCategoryBtn.Click += async (_, _) => await ResetSelectedCategoryAsync();
 
-        var resetAllBtn = new Button { Content = $"Complete settings reset ({CoreSettingsResetService.Catalog.Count} preferences)" };
+        var resetAllBtn = new Button
+        {
+            Content = Loc.F("UiSettingsResetAll", "Complete settings reset ({0} preferences)", CoreSettingsResetService.Catalog.Count)
+        };
+        _localizationUpdaters.Add(() =>
+            resetAllBtn.Content = Loc.F("UiSettingsResetAll", "Complete settings reset ({0} preferences)", CoreSettingsResetService.Catalog.Count));
         resetAllBtn.Click += async (_, _) => await ResetAllPreferencesAsync();
 
         return new StackPanel
@@ -162,7 +167,7 @@ public sealed partial class SettingsWindow
             Margin = new Thickness(0, 8, 0, 0),
             Children =
             {
-                new TextBlock { Text = "Settings Reset (games, saves & credentials are never deleted)", FontWeight = FontWeight.SemiBold },
+                LocHeading("UiSettingsResetHeading", "Settings Reset (games, saves & credentials are never deleted)"),
                 new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _resetCategoryBox, resetCategoryBtn, resetAllBtn } }
             }
         };
@@ -170,14 +175,14 @@ public sealed partial class SettingsWindow
 
     private Control BuildPortableExportSection()
     {
-        _portableIncludeMediaBox = new CheckBox { Content = "Include media cache (covers, artwork & thumbnails)", IsChecked = true };
-        _portableIncludePluginsBox = new CheckBox { Content = "Include plugin manifests (excludes plugin secrets)", IsChecked = true };
-        _portableIncludeSavesBox = new CheckBox { Content = "Include game save backups", IsChecked = false };
+        _portableIncludeMediaBox = LocCheck("UiSettingsPortableIncludeMedia", "Include media cache (covers, artwork & thumbnails)", isChecked: true);
+        _portableIncludePluginsBox = LocCheck("UiSettingsPortableIncludePlugins", "Include plugin manifests (excludes plugin secrets)", isChecked: true);
+        _portableIncludeSavesBox = LocCheck("UiSettingsPortableIncludeSaves", "Include game save backups", isChecked: false);
 
-        _exportPortableFolderBtn = new Button { Content = "Export Portable Copy (Folder)…", Classes = { "accent" } };
+        _exportPortableFolderBtn = LocButton("UiSettingsExportPortableFolder", "Export Portable Copy (Folder)…", accent: true);
         _exportPortableFolderBtn.Click += async (_, _) => await ExportPortableFolderAsync();
 
-        _exportPortableZipBtn = new Button { Content = "Export Portable Archive (.zip)…", Classes = { "accent" } };
+        _exportPortableZipBtn = LocButton("UiSettingsExportPortableZip", "Export Portable Archive (.zip)…", accent: true);
         _exportPortableZipBtn.Click += async (_, _) => await ExportPortableZipAsync();
 
         return new StackPanel
@@ -186,13 +191,11 @@ public sealed partial class SettingsWindow
             Margin = new Thickness(0, 8, 0, 0),
             Children =
             {
-                new TextBlock { Text = "Portable Library Export (sanitized SQLite snapshot + preferences)", FontWeight = FontWeight.SemiBold },
-                new TextBlock
-                {
-                    Text = "Creates a clean, self-contained portable copy or .zip archive with a live SQLite backup, stripping machine-bound tokens and transient lock/cache files.",
-                    TextWrapping = TextWrapping.Wrap,
-                    Opacity = 0.82
-                },
+                LocHeading("UiSettingsPortableExportHeading", "Portable Library Export (sanitized SQLite snapshot + preferences)"),
+                LocText("UiSettingsPortableExportDesc",
+                    "Creates a clean, self-contained portable copy or .zip archive with a live SQLite backup, stripping machine-bound tokens and transient lock/cache files.",
+                    wrap: true,
+                    opacity: 0.82),
                 _portableIncludeMediaBox,
                 _portableIncludePluginsBox,
                 _portableIncludeSavesBox,
@@ -214,10 +217,10 @@ public sealed partial class SettingsWindow
 
     private void BuildSyncTab()
     {
-        _syncEnabledBox = new CheckBox { Content = "Enable automatic background synchronization" };
-        _syncPausedBox = new CheckBox { Content = "Pause all automatic sync temporarily" };
-        _syncPauseDuringGameBox = new CheckBox { Content = "Pause automatic sync while a game is running" };
-        _syncOfflineModeBox = new CheckBox { Content = "Prefer offline mode (skip background network probes)" };
+        _syncEnabledBox = LocCheck("UiSettingsSyncEnabled", "Enable automatic background synchronization");
+        _syncPausedBox = LocCheck("UiSettingsSyncPaused", "Pause all automatic sync temporarily");
+        _syncPauseDuringGameBox = LocCheck("UiSettingsSyncPauseDuringGame", "Pause automatic sync while a game is running");
+        _syncOfflineModeBox = LocCheck("UiSettingsSyncOfflineMode", "Prefer offline mode (skip background network probes)");
         _syncCadenceMinutesBox = new TextBox { Width = 140, PlaceholderText = "240" };
         _syncMeteredBox = new ComboBox
         {
@@ -225,34 +228,30 @@ public sealed partial class SettingsWindow
             MinWidth = 320
         };
 
-        var saveSyncBtn = new Button { Content = "Save sync settings", Classes = { "accent" } };
+        var saveSyncBtn = LocButton("UiSettingsSaveSync", "Save sync settings", accent: true);
         saveSyncBtn.Click += async (_, _) => await SaveSyncSettingsAsync();
 
-        _syncTab = new TabItem
+        _syncTab = LocTab("UiSettingsTabSync", "Auto-Sync", new ScrollViewer
         {
-            Header = "Auto-Sync",
-            Content = new ScrollViewer
+            Content = new StackPanel
             {
-                Content = new StackPanel
+                Spacing = 10,
+                Margin = new Thickness(12),
+                Children =
                 {
-                    Spacing = 10,
-                    Margin = new Thickness(12),
-                    Children =
-                    {
-                        new TextBlock { Text = "Background synchronization", FontWeight = FontWeight.SemiBold },
-                        _syncEnabledBox,
-                        _syncPausedBox,
-                        _syncPauseDuringGameBox,
-                        new TextBlock { Text = "Sync cadence (minutes, 15–1440)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        _syncCadenceMinutesBox,
-                        new TextBlock { Text = "Metered & offline connectivity behavior", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        _syncMeteredBox,
-                        _syncOfflineModeBox,
-                        saveSyncBtn
-                    }
+                    LocHeading("UiSettingsSyncHeading", "Background synchronization"),
+                    _syncEnabledBox,
+                    _syncPausedBox,
+                    _syncPauseDuringGameBox,
+                    LocHeading("UiSettingsSyncCadenceHeading", "Sync cadence (minutes, 15–1440)", new Thickness(0, 6, 0, 0)),
+                    _syncCadenceMinutesBox,
+                    LocHeading("UiSettingsSyncMeteredHeading", "Metered & offline connectivity behavior", new Thickness(0, 6, 0, 0)),
+                    _syncMeteredBox,
+                    _syncOfflineModeBox,
+                    saveSyncBtn
                 }
             }
-        };
+        });
     }
 
     // ==================== 8. Offers & Price Watch ====================
@@ -262,7 +261,7 @@ public sealed partial class SettingsWindow
         _offerCurrencyBox = new ComboBox { ItemsSource = OfferCurrencyCodes, MinWidth = 140 };
         _offerCountryBox = new ComboBox { ItemsSource = OfferCountryCodes, MinWidth = 140 };
         _offerRefreshMinutesBox = new TextBox { Width = 140, PlaceholderText = "240" };
-        _offerPriceAlertsBox = new CheckBox { Content = "Enable target-price drop alert notifications" };
+        _offerPriceAlertsBox = LocCheck("UiSettingsOffersPriceAlerts", "Enable target-price drop alert notifications");
 
         var storesWrap = new WrapPanel { ItemSpacing = 14, LineSpacing = 6 };
         _offerStoreBoxes.Clear();
@@ -273,41 +272,37 @@ public sealed partial class SettingsWindow
             storesWrap.Children.Add(cb);
         }
 
-        var saveOffersBtn = new Button { Content = "Save offers & price watch settings", Classes = { "accent" } };
+        var saveOffersBtn = LocButton("UiSettingsSaveOffers", "Save offers & price watch settings", accent: true);
         saveOffersBtn.Click += async (_, _) => await SaveOffersSettingsAsync();
 
-        _offersTab = new TabItem
+        _offersTab = LocTab("UiSettingsTabOffers", "Offers & Prices", new ScrollViewer
         {
-            Header = "Offers & Prices",
-            Content = new ScrollViewer
+            Content = new StackPanel
             {
-                Content = new StackPanel
+                Spacing = 10,
+                Margin = new Thickness(12),
+                Children =
                 {
-                    Spacing = 10,
-                    Margin = new Thickness(12),
-                    Children =
+                    LocHeading("UiSettingsOffersRegionHeading", "Currency & Storefront Region"),
+                    new WrapPanel
                     {
-                        new TextBlock { Text = "Currency & Storefront Region", FontWeight = FontWeight.SemiBold },
-                        new WrapPanel
+                        ItemSpacing = 12,
+                        LineSpacing = 8,
+                        Children =
                         {
-                            ItemSpacing = 12,
-                            LineSpacing = 8,
-                            Children =
-                            {
-                                new StackPanel { Spacing = 4, Children = { new TextBlock { Text = "Default currency" }, _offerCurrencyBox } },
-                                new StackPanel { Spacing = 4, Children = { new TextBlock { Text = "Default country" }, _offerCountryBox } }
-                            }
-                        },
-                        new TextBlock { Text = "Enabled offer stores", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        storesWrap,
-                        new TextBlock { Text = "Auto-refresh interval (minutes, 30–1440)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        _offerRefreshMinutesBox,
-                        _offerPriceAlertsBox,
-                        saveOffersBtn
-                    }
+                            new StackPanel { Spacing = 4, Children = { LocText("UiSettingsOffersCurrency", "Default currency"), _offerCurrencyBox } },
+                            new StackPanel { Spacing = 4, Children = { LocText("UiSettingsOffersCountry", "Default country"), _offerCountryBox } }
+                        }
+                    },
+                    LocHeading("UiSettingsOffersStoresHeading", "Enabled offer stores", new Thickness(0, 6, 0, 0)),
+                    storesWrap,
+                    LocHeading("UiSettingsOffersRefreshHeading", "Auto-refresh interval (minutes, 30–1440)", new Thickness(0, 6, 0, 0)),
+                    _offerRefreshMinutesBox,
+                    _offerPriceAlertsBox,
+                    saveOffersBtn
                 }
             }
-        };
+        });
     }
 
     // ==================== 9. Media Policy & Cache Inventory ====================
@@ -316,33 +311,33 @@ public sealed partial class SettingsWindow
     {
         var modeLabels = MediaNetworkModeChoices.Select(c => c.Label).ToArray();
         _mediaImagesModeBox = new ComboBox { ItemsSource = modeLabels, MinWidth = 220 };
-        _mediaImagesStreamBox = new CheckBox { Content = "Stream remote covers & screenshots" };
-        _mediaImagesDownloadBox = new CheckBox { Content = "Persist covers & screenshots locally" };
+        _mediaImagesStreamBox = LocCheck("UiSettingsMediaImagesStream", "Stream remote covers & screenshots");
+        _mediaImagesDownloadBox = LocCheck("UiSettingsMediaImagesDownload", "Persist covers & screenshots locally");
 
         _mediaTrailersModeBox = new ComboBox { ItemsSource = modeLabels, MinWidth = 220 };
-        _mediaTrailersStreamBox = new CheckBox { Content = "Stream remote trailers" };
-        _mediaTrailersDownloadBox = new CheckBox { Content = "Cache trailers persistently" };
+        _mediaTrailersStreamBox = LocCheck("UiSettingsMediaTrailersStream", "Stream remote trailers");
+        _mediaTrailersDownloadBox = LocCheck("UiSettingsMediaTrailersDownload", "Cache trailers persistently");
 
         _mediaMusicModeBox = new ComboBox { ItemsSource = modeLabels, MinWidth = 220 };
-        _mediaMusicStreamBox = new CheckBox { Content = "Stream remote music previews" };
-        _mediaMusicDownloadBox = new CheckBox { Content = "Cache music persistently" };
+        _mediaMusicStreamBox = LocCheck("UiSettingsMediaMusicStream", "Stream remote music previews");
+        _mediaMusicDownloadBox = LocCheck("UiSettingsMediaMusicDownload", "Cache music persistently");
 
-        _mediaPauseHeavyBox = new CheckBox { Content = "Pause heavy media downloads while a game is running" };
+        _mediaPauseHeavyBox = LocCheck("UiSettingsMediaPauseHeavy", "Pause heavy media downloads while a game is running");
 
-        var saveMediaBtn = new Button { Content = "Save media policy", Classes = { "accent" } };
+        var saveMediaBtn = LocButton("UiSettingsSaveMedia", "Save media policy", accent: true);
         saveMediaBtn.Click += async (_, _) => await SaveMediaPolicyAsync();
 
         _mediaCacheUsageText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.88 };
         _mediaRootPathBox = new TextBox { PlaceholderText = "Custom media cache root folder" };
-        var browseMediaRootBtn = new Button { Content = "Browse…" };
+        var browseMediaRootBtn = LocButton("UiBrowse", "Browse…");
         browseMediaRootBtn.Click += async (_, _) => await BrowseMediaRootAsync();
-        var applyMediaRootBtn = new Button { Content = "Relocate media cache path" };
+        var applyMediaRootBtn = LocButton("UiSettingsMediaApplyRoot", "Relocate media cache path");
         applyMediaRootBtn.Click += async (_, _) => await SaveMediaRootPathAsync();
-        var resetMediaRootBtn = new Button { Content = "Use default path" };
+        var resetMediaRootBtn = LocButton("UiSettingsMediaDefaultRoot", "Use default path");
         resetMediaRootBtn.Click += async (_, _) => await ResetMediaRootPathAsync();
-        var refreshMediaUsageBtn = new Button { Content = "Recalculate cache size" };
+        var refreshMediaUsageBtn = LocButton("UiSettingsMediaRecalc", "Recalculate cache size");
         refreshMediaUsageBtn.Click += async (_, _) => await RefreshMediaCacheUsageAsync();
-        var clearMediaCacheBtn = new Button { Content = "Clear Media Cache" };
+        var clearMediaCacheBtn = LocButton("UiSettingsMediaClear", "Clear Media Cache");
         clearMediaCacheBtn.Click += async (_, _) => await ClearProfileMediaCacheAsync();
 
         var rootRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
@@ -350,35 +345,31 @@ public sealed partial class SettingsWindow
         Grid.SetColumn(browseMediaRootBtn, 1);
         rootRow.Children.Add(browseMediaRootBtn);
 
-        _mediaTab = new TabItem
+        _mediaTab = LocTab("UiSettingsTabMedia", "Media & Cache", new ScrollViewer
         {
-            Header = "Media & Cache",
-            Content = new ScrollViewer
+            Content = new StackPanel
             {
-                Content = new StackPanel
+                Spacing = 10,
+                Margin = new Thickness(12),
+                Children =
                 {
-                    Spacing = 10,
-                    Margin = new Thickness(12),
-                    Children =
-                    {
-                        new TextBlock { Text = "Covers & Screenshots policy", FontWeight = FontWeight.SemiBold },
-                        new WrapPanel { ItemSpacing = 10, LineSpacing = 6, Children = { _mediaImagesModeBox, _mediaImagesStreamBox, _mediaImagesDownloadBox } },
-                        new TextBlock { Text = "Trailers policy", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 4, 0, 0) },
-                        new WrapPanel { ItemSpacing = 10, LineSpacing = 6, Children = { _mediaTrailersModeBox, _mediaTrailersStreamBox, _mediaTrailersDownloadBox } },
-                        new TextBlock { Text = "Music policy", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 4, 0, 0) },
-                        new WrapPanel { ItemSpacing = 10, LineSpacing = 6, Children = { _mediaMusicModeBox, _mediaMusicStreamBox, _mediaMusicDownloadBox } },
-                        _mediaPauseHeavyBox,
-                        saveMediaBtn,
-                        new TextBlock { Text = "Profile Media Cache Inventory", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) },
-                        _mediaCacheUsageText,
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { refreshMediaUsageBtn, clearMediaCacheBtn } },
-                        new TextBlock { Text = "Relocate Media Cache Folder", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        rootRow,
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { applyMediaRootBtn, resetMediaRootBtn } }
-                    }
+                    LocHeading("UiSettingsMediaImagesHeading", "Covers & Screenshots policy"),
+                    new WrapPanel { ItemSpacing = 10, LineSpacing = 6, Children = { _mediaImagesModeBox, _mediaImagesStreamBox, _mediaImagesDownloadBox } },
+                    LocHeading("UiSettingsMediaTrailersHeading", "Trailers policy", new Thickness(0, 4, 0, 0)),
+                    new WrapPanel { ItemSpacing = 10, LineSpacing = 6, Children = { _mediaTrailersModeBox, _mediaTrailersStreamBox, _mediaTrailersDownloadBox } },
+                    LocHeading("UiSettingsMediaMusicHeading", "Music policy", new Thickness(0, 4, 0, 0)),
+                    new WrapPanel { ItemSpacing = 10, LineSpacing = 6, Children = { _mediaMusicModeBox, _mediaMusicStreamBox, _mediaMusicDownloadBox } },
+                    _mediaPauseHeavyBox,
+                    saveMediaBtn,
+                    LocHeading("UiSettingsMediaInventoryHeading", "Profile Media Cache Inventory", new Thickness(0, 8, 0, 0)),
+                    _mediaCacheUsageText,
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { refreshMediaUsageBtn, clearMediaCacheBtn } },
+                    LocHeading("UiSettingsMediaRelocateHeading", "Relocate Media Cache Folder", new Thickness(0, 6, 0, 0)),
+                    rootRow,
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { applyMediaRootBtn, resetMediaRootBtn } }
                 }
             }
-        };
+        });
     }
 
     // ==================== 10. Friends, Overlay & Notifications ====================
@@ -386,59 +377,55 @@ public sealed partial class SettingsWindow
     private void BuildSocialOverlayTab()
     {
         _friendsRefreshMinutesBox = new TextBox { Width = 140, PlaceholderText = "10" };
-        _friendsNotifyPlayingBox = new CheckBox { Content = "Show toast notification when a friend starts playing" };
+        _friendsNotifyPlayingBox = LocCheck("UiSettingsFriendsNotifyPlaying", "Show toast notification when a friend starts playing");
 
-        _overlayEnabledBox = new CheckBox { Content = "Enable in-game overlay" };
+        _overlayEnabledBox = LocCheck("UiSettingsOverlayEnabled", "Enable in-game overlay");
         _overlayHotkeyPicker = new OverlayHotkeyPicker(_store, compact: false);
         _overlayHotkeyPicker.HotkeyChanged += _ => SettingsChanged?.Invoke();
         _overlayHotkeyPicker.StatusChanged += msg => { if (!_closed) _status.Text = msg; };
 
-        _hudEnabledBox = new CheckBox { Content = "Enable Performance HUD by default" };
-        _hudPositionBox = new ComboBox { ItemsSource = HudPositionChoices.Select(p => p.Label).ToArray(), MinWidth = 180 };
-        _hudDetailBox = new ComboBox { ItemsSource = HudDetailChoices.Select(d => d.Label).ToArray(), MinWidth = 240 };
+        _hudEnabledBox = LocCheck("UiSettingsHudEnabled", "Enable Performance HUD by default");
+        _hudPositionBox = new ComboBox { ItemsSource = GetLocalizedHudPositionLabels(), MinWidth = 180 };
+        _hudDetailBox = new ComboBox { ItemsSource = GetLocalizedHudDetailLabels(), MinWidth = 240 };
 
-        _notifSoundBox = new CheckBox { Content = "Play notification sounds" };
-        _notifSessionSummaryBox = new CheckBox { Content = "Show play-session summary card when a game closes" };
-        _notifReconnectBox = new CheckBox { Content = "Notify when a store account needs reconnection" };
-        _notifDownloadCompleteBox = new CheckBox { Content = "Notify when downloads complete" };
-        _notifDownloadFailedBox = new CheckBox { Content = "Notify when downloads fail" };
+        _notifSoundBox = LocCheck("UiSettingsNotifSound", "Play notification sounds");
+        _notifSessionSummaryBox = LocCheck("UiSettingsNotifSessionSummary", "Show play-session summary card when a game closes");
+        _notifReconnectBox = LocCheck("UiSettingsNotifReconnect", "Notify when a store account needs reconnection");
+        _notifDownloadCompleteBox = LocCheck("UiSettingsNotifDownloadComplete", "Notify when downloads complete");
+        _notifDownloadFailedBox = LocCheck("UiSettingsNotifDownloadFailed", "Notify when downloads fail");
         _notifDurationBox = new TextBox { Width = 120, PlaceholderText = "6" };
 
-        var saveSocialBtn = new Button { Content = "Save friends, overlay & notification settings", Classes = { "accent" } };
+        var saveSocialBtn = LocButton("UiSettingsSaveSocial", "Save friends, overlay & notification settings", accent: true);
         saveSocialBtn.Click += async (_, _) => await SaveSocialOverlaySettingsAsync();
 
-        _socialOverlayTab = new TabItem
+        _socialOverlayTab = LocTab("UiSettingsTabSocialOverlay", "Friends, Overlay & HUD", new ScrollViewer
         {
-            Header = "Friends, Overlay & HUD",
-            Content = new ScrollViewer
+            Content = new StackPanel
             {
-                Content = new StackPanel
+                Spacing = 10,
+                Margin = new Thickness(12),
+                Children =
                 {
-                    Spacing = 10,
-                    Margin = new Thickness(12),
-                    Children =
-                    {
-                        new TextBlock { Text = "Friends Presence", FontWeight = FontWeight.SemiBold },
-                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new TextBlock { Text = "Refresh interval (minutes):", VerticalAlignment = VerticalAlignment.Center }, _friendsRefreshMinutesBox } },
-                        _friendsNotifyPlayingBox,
-                        new TextBlock { Text = "In-Game Overlay & Hotkey", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        _overlayEnabledBox,
-                        _overlayHotkeyPicker,
-                        new TextBlock { Text = "Performance HUD Defaults", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        _hudEnabledBox,
-                        new WrapPanel { ItemSpacing = 10, LineSpacing = 8, Children = { _hudPositionBox, _hudDetailBox } },
-                        new TextBlock { Text = "Notifications", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        _notifSoundBox,
-                        _notifSessionSummaryBox,
-                        _notifReconnectBox,
-                        _notifDownloadCompleteBox,
-                        _notifDownloadFailedBox,
-                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new TextBlock { Text = "Toast duration (seconds, 2–20):", VerticalAlignment = VerticalAlignment.Center }, _notifDurationBox } },
-                        saveSocialBtn
-                    }
+                    LocHeading("UiSettingsFriendsHeading", "Friends Presence"),
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { LocText("UiSettingsFriendsRefresh", "Refresh interval (minutes):", verticalAlignment: VerticalAlignment.Center), _friendsRefreshMinutesBox } },
+                    _friendsNotifyPlayingBox,
+                    LocHeading("UiSettingsOverlayHotkeyHeading", "In-Game Overlay & Hotkey", new Thickness(0, 6, 0, 0)),
+                    _overlayEnabledBox,
+                    _overlayHotkeyPicker,
+                    LocHeading("UiSettingsHudDefaultsHeading", "Performance HUD Defaults", new Thickness(0, 6, 0, 0)),
+                    _hudEnabledBox,
+                    new WrapPanel { ItemSpacing = 10, LineSpacing = 8, Children = { _hudPositionBox, _hudDetailBox } },
+                    LocHeading("UiSettingsNotifHeading", "Notifications", new Thickness(0, 6, 0, 0)),
+                    _notifSoundBox,
+                    _notifSessionSummaryBox,
+                    _notifReconnectBox,
+                    _notifDownloadCompleteBox,
+                    _notifDownloadFailedBox,
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { LocText("UiSettingsNotifDuration", "Toast duration (seconds, 2–20):", verticalAlignment: VerticalAlignment.Center), _notifDurationBox } },
+                    saveSocialBtn
                 }
             }
-        };
+        });
     }
 
     // ==================== 11. Plugins & Multi-Disk Storage Inventory ====================
@@ -446,54 +433,71 @@ public sealed partial class SettingsWindow
     private void BuildPluginsStorageTab()
     {
         _pluginsHostSummaryText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.88 };
-        _pluginsAutoStartBox = new CheckBox { Content = "Start out-of-process PluginHost automatically when enabled plugins exist" };
-        _pluginsAllowNetworkBox = new CheckBox { Content = "Allow granted network permissions for verified plugins" };
+        _pluginsAutoStartBox = LocCheck("UiSettingsPluginsAutoStart", "Start out-of-process PluginHost automatically when enabled plugins exist");
+        _pluginsAllowNetworkBox = LocCheck("UiSettingsPluginsAllowNetwork", "Allow granted network permissions for verified plugins");
         _pluginsSummaryList = new ListBox { MaxHeight = 140 };
         _pluginsSummaryList[!ListBox.BackgroundProperty] = this.GetResourceObservable("SurfaceBrush").ToBinding();
 
-        var savePluginsBtn = new Button { Content = "Save plugin host settings", Classes = { "accent" } };
+        var savePluginsBtn = LocButton("UiSettingsSavePlugins", "Save plugin host settings", accent: true);
         savePluginsBtn.Click += async (_, _) => await SavePluginSettingsAsync();
 
         _multiDiskInventoryList = new ListBox { MaxHeight = 200 };
         _multiDiskInventoryList[!ListBox.BackgroundProperty] = this.GetResourceObservable("SurfaceBrush").ToBinding();
-        var refreshStorageBtn = new Button { Content = "Refresh plugins & multi-disk inventory" };
+        var refreshStorageBtn = LocButton("UiSettingsRefreshPluginsStorage", "Refresh plugins & multi-disk inventory");
         refreshStorageBtn.Click += async (_, _) => await RefreshPluginsAndStorageAsync();
 
-        _pluginsStorageTab = new TabItem
+        _pluginsStorageTab = LocTab("UiSettingsTabPluginsStorage", "Plugins & Storage", new ScrollViewer
         {
-            Header = "Plugins & Storage",
-            Content = new ScrollViewer
+            Content = new StackPanel
             {
-                Content = new StackPanel
+                Spacing = 10,
+                Margin = new Thickness(12),
+                Children =
                 {
-                    Spacing = 10,
-                    Margin = new Thickness(12),
-                    Children =
-                    {
-                        new TextBlock { Text = "Installed Plugins & Host Status", FontWeight = FontWeight.SemiBold },
-                        _pluginsHostSummaryText,
-                        _pluginsAutoStartBox,
-                        _pluginsAllowNetworkBox,
-                        savePluginsBtn,
-                        _pluginsSummaryList,
-                        new TextBlock { Text = "Multi-Disk Storage Inventory (Drives & Installed Games)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) },
-                        _multiDiskInventoryList,
-                        refreshStorageBtn
-                    }
+                    LocHeading("UiSettingsPluginsHeading", "Installed Plugins & Host Status"),
+                    _pluginsHostSummaryText,
+                    _pluginsAutoStartBox,
+                    _pluginsAllowNetworkBox,
+                    savePluginsBtn,
+                    _pluginsSummaryList,
+                    LocHeading("UiSettingsMultiDiskHeading", "Multi-Disk Storage Inventory (Drives & Installed Games)", new Thickness(0, 8, 0, 0)),
+                    _multiDiskInventoryList,
+                    refreshStorageBtn
                 }
             }
-        };
+        });
     }
 
     // ==================== State Loading & Localization ====================
 
-    private void ApplyExtendedTabsLocalization(bool isEs)
+    private static string[] GetLocalizedHudPositionLabels() =>
+    [
+        Loc.T("UiHudPositionTopLeft", "Top-Left"),
+        Loc.T("UiHudPositionTopRight", "Top-Right"),
+        Loc.T("UiHudPositionBottomLeft", "Bottom-Left"),
+        Loc.T("UiHudPositionBottomRight", "Bottom-Right")
+    ];
+
+    private static string[] GetLocalizedHudDetailLabels() =>
+    [
+        Loc.T("UiHudDetailCompactDesc", "Compact (FPS & frame time)"),
+        Loc.T("UiHudDetailFullDesc", "Full (FPS, CPU, GPU, RAM & temps)")
+    ];
+
+    private void ApplyExtendedTabsLocalization()
     {
-        _syncTab.Header = isEs ? "Sincronización" : "Auto-Sync";
-        _offersTab.Header = isEs ? "Ofertas y precios" : "Offers & Prices";
-        _mediaTab.Header = isEs ? "Medios y caché" : "Media & Cache";
-        _socialOverlayTab.Header = isEs ? "Amigos, overlay y HUD" : "Friends, Overlay & HUD";
-        _pluginsStorageTab.Header = isEs ? "Plugins y discos" : "Plugins & Storage";
+        if (_hudPositionBox is not null)
+        {
+            var posIdx = _hudPositionBox.SelectedIndex;
+            _hudPositionBox.ItemsSource = GetLocalizedHudPositionLabels();
+            if (posIdx >= 0) _hudPositionBox.SelectedIndex = Math.Clamp(posIdx, 0, HudPositionChoices.Length - 1);
+        }
+        if (_hudDetailBox is not null)
+        {
+            var detIdx = _hudDetailBox.SelectedIndex;
+            _hudDetailBox.ItemsSource = GetLocalizedHudDetailLabels();
+            if (detIdx >= 0) _hudDetailBox.SelectedIndex = Math.Clamp(detIdx, 0, HudDetailChoices.Length - 1);
+        }
     }
 
     private async Task LoadExtendedTabsStateAsync()

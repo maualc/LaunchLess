@@ -46,9 +46,12 @@ public sealed partial class SettingsWindow : Window
     private bool _closed;
 
     // Footer & Tabs
+    private readonly List<Action> _localizationUpdaters = [];
     private readonly TextBlock _status;
     private readonly Button _closeBtn;
     private readonly TabItem _generalTab;
+    private readonly TabItem _appearanceTab;
+    private readonly AppearancePaletteEditorControl _paletteEditor;
     private readonly TabItem _displayTab;
     private readonly TabItem _compatTab;
     private readonly TabItem _downloadsTab;
@@ -161,33 +164,35 @@ public sealed partial class SettingsWindow : Window
         _steamIdBox = new TextBox { PlaceholderText = "Steam64 ID (steam.id)", Width = 260 };
         _bgImageBox = new TextBox { PlaceholderText = "Console background image path (controller.background.localImage)" };
         _bgVideoBox = new TextBox { PlaceholderText = "Console background video path (controller.background.localVideo)" };
-        var browseBgImgBtn = new Button { Content = "Browse" };
+        var browseBgImgBtn = LocButton("UiBrowse", "Browse…");
         browseBgImgBtn.Click += async (_, _) => await BrowseMediaPathAsync(_bgImageBox, "Select Console background image", ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif"]);
-        var browseBgVidBtn = new Button { Content = "Browse" };
+        var browseBgVidBtn = LocButton("UiBrowse", "Browse…");
         browseBgVidBtn.Click += async (_, _) => await BrowseMediaPathAsync(_bgVideoBox, "Select Console background video", ["*.mp4", "*.webm", "*.mkv"]);
-        var clearBgBtn = new Button { Content = "Clear backgrounds" };
+        var clearBgBtn = LocButton("UiSettingsClearBackgrounds", "Clear backgrounds");
         clearBgBtn.Click += (_, _) => { _bgImageBox.Text = ""; _bgVideoBox.Text = ""; };
 
-        _autostartBox = new CheckBox { Content = "Start LaunchLess on login (Portal / XDG Autostart)" };
-        _trayMinimizeBox = new CheckBox { Content = "Minimize to system tray on close (StatusNotifierItem + low memory trim)" };
-        _profilePickerBox = new CheckBox { Content = "Show profile picker on startup (when multiple profiles exist)" };
-        _highContrastBox = new CheckBox { Content = "High contrast interface" };
-        _reducedMotionBox = new CheckBox { Content = "Reduce motion and transitions" };
-        _textScaleLabel = new TextBlock { Text = "Text scale: 100%" };
+        _autostartBox = LocCheck("UiSettingsAutostart", "Start LaunchLess on login (Portal / XDG Autostart)");
+        _trayMinimizeBox = LocCheck("UiSettingsTrayMinimize", "Minimize to system tray on close (StatusNotifierItem + low memory trim)");
+        _profilePickerBox = LocCheck("UiSettingsProfilePicker", "Show profile picker on startup (when multiple profiles exist)");
+        _highContrastBox = LocCheck("UiSettingsHighContrast", "High contrast interface");
+        _reducedMotionBox = LocCheck("UiSettingsReducedMotion", "Reduce motion and transitions");
+        _textScaleLabel = new TextBlock { Text = Loc.F("UiSettingsTextScale", "Text scale: {0}%", 100) };
         _textScaleSlider = new Slider { Minimum = 85, Maximum = 140, Value = 100, Width = 240 };
         _textScaleSlider.PropertyChanged += (_, args) =>
         {
             if (args.Property == Slider.ValueProperty)
-                _textScaleLabel.Text = $"Text scale: {Math.Round(_textScaleSlider.Value)}%";
+                _textScaleLabel.Text = Loc.F("UiSettingsTextScale", "Text scale: {0}%", Math.Round(_textScaleSlider.Value));
         };
+        _localizationUpdaters.Add(() =>
+            _textScaleLabel.Text = Loc.F("UiSettingsTextScale", "Text scale: {0}%", Math.Round(_textScaleSlider.Value)));
 
-        var saveGeneralBtn = new Button { Content = "Save general settings", Classes = { "accent" } };
+        var saveGeneralBtn = LocButton("UiSettingsSaveGeneral", "Save general settings", accent: true);
         saveGeneralBtn.Click += async (_, _) => await SaveGeneralAsync();
 
         _profilesList = new ListBox { MaxHeight = 130 };
         _profilesList[!ListBox.BackgroundProperty] = this.GetResourceObservable("SurfaceBrush").ToBinding();
         _profilesList.SelectionChanged += (_, _) => UpdateProfileDeleteButton();
-        _deleteProfileBtn = new Button { Content = "Delete selected profile", IsEnabled = false };
+        _deleteProfileBtn = LocButton("UiSettingsDeleteProfile", "Delete selected profile", isEnabled: false);
         _deleteProfileBtn.Click += async (_, _) => await DeleteSelectedProfileAsync();
 
         var bgImgRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
@@ -200,40 +205,66 @@ public sealed partial class SettingsWindow : Window
         Grid.SetColumn(browseBgVidBtn, 1);
         bgVidRow.Children.Add(browseBgVidBtn);
 
-        _generalTab = new TabItem
+        _generalTab = LocTab("UiSettingsTabGeneral", "General & Profiles", new ScrollViewer
         {
-            Header = "General & Profiles",
-            Content = new ScrollViewer
+            Content = new StackPanel
             {
-                Content = new StackPanel
+                Spacing = 10,
+                Margin = new Thickness(12),
+                Children =
                 {
-                    Spacing = 10,
-                    Margin = new Thickness(12),
-                    Children =
-                    {
-                        new TextBlock { Text = "Language (applies live)", FontWeight = FontWeight.SemiBold },
-                        _languageBox,
-                        _autostartBox,
-                        _trayMinimizeBox,
-                        _profilePickerBox,
-                        new TextBlock { Text = "Accessibility", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        _highContrastBox,
-                        _reducedMotionBox,
-                        _textScaleLabel,
-                        _textScaleSlider,
-                        new TextBlock { Text = "Steam ID & Console Background Media", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        _steamIdBox,
-                        bgImgRow,
-                        bgVidRow,
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { saveGeneralBtn, clearBgBtn } },
-                        BuildSettingsResetSection(),
-                        new TextBlock { Text = "Local profiles (non-active profiles can be deleted safely)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) },
-                        _profilesList,
-                        _deleteProfileBtn
-                    }
+                    LocHeading("UiSettingsLanguageHeading", "Language (applies live)"),
+                    _languageBox,
+                    _autostartBox,
+                    _trayMinimizeBox,
+                    _profilePickerBox,
+                    LocHeading("UiSettingsAccessibilityHeading", "Accessibility", new Thickness(0, 6, 0, 0)),
+                    _highContrastBox,
+                    _reducedMotionBox,
+                    _textScaleLabel,
+                    _textScaleSlider,
+                    LocHeading("UiSettingsMediaBgHeading", "Steam ID & Console Background Media", new Thickness(0, 6, 0, 0)),
+                    _steamIdBox,
+                    bgImgRow,
+                    bgVidRow,
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { saveGeneralBtn, clearBgBtn } },
+                    BuildSettingsResetSection(),
+                    LocHeading("UiSettingsProfilesHeading", "Local profiles (non-active profiles can be deleted safely)", new Thickness(0, 10, 0, 0)),
+                    _profilesList,
+                    _deleteProfileBtn
                 }
             }
+        });
+
+        // ==================== 1b. Appearance & 10-Role Palettes ====================
+        _paletteEditor = new AppearancePaletteEditorControl(_store, this);
+        _paletteEditor.PaletteChanged += () =>
+        {
+            AvaloniaAppearanceService.ApplyToWindow(this);
+            SettingsChanged?.Invoke();
         };
+        var openWizardBtn = LocButton("UiPaletteOpenWizard", "Open full Theme & Background Wizard…");
+        openWizardBtn.Click += async (_, _) => await OpenAppearanceWizardAsync();
+
+        _appearanceTab = LocTab("UiAppearanceTab", "Appearance & Palettes", new ScrollViewer
+        {
+            Content = new StackPanel
+            {
+                Spacing = 12,
+                Margin = new Thickness(12),
+                Children =
+                {
+                    _paletteEditor,
+                    new Border
+                    {
+                        Height = 1,
+                        Margin = new Thickness(0, 4, 0, 2),
+                        [!Border.BackgroundProperty] = this.GetResourceObservable("LineBrush").ToBinding()
+                    },
+                    openWizardBtn
+                }
+            }
+        });
 
         // ==================== 2. Display Profiles (Hyprland / KScreen / xrandr) ====================
         _displaysList = new ListBox { MaxHeight = 140 };
@@ -249,70 +280,66 @@ public sealed partial class SettingsWindow : Window
         _savedDisplayProfilesList[!ListBox.BackgroundProperty] = this.GetResourceObservable("SurfaceBrush").ToBinding();
         _displayBaselineText = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.8 };
 
-        var refreshDisplaysBtn = new Button { Content = "Detect displays" };
+        var refreshDisplaysBtn = LocButton("UiSettingsDetectDisplays", "Detect displays");
         refreshDisplaysBtn.Click += async (_, _) => await RefreshDisplaysAsync();
-        var captureDispBtn = new Button { Content = "Save profile" };
+        var captureDispBtn = LocButton("UiSettingsSaveDisplayProfile", "Save profile");
         captureDispBtn.Click += async (_, _) => await SaveDisplayProfileAsync();
-        var applyModeBtn = new Button { Content = "Apply mode now", Classes = { "accent" } };
+        var applyModeBtn = LocButton("UiSettingsApplyModeNow", "Apply mode now", accent: true);
         applyModeBtn.Click += async (_, _) => await ApplyDisplayModeAsync();
-        var applySavedDispBtn = new Button { Content = "Apply selected profile" };
+        var applySavedDispBtn = LocButton("UiSettingsApplyDisplayProfile", "Apply selected profile");
         applySavedDispBtn.Click += async (_, _) => await ApplySelectedSavedDisplayProfileAsync();
-        var revertDispBtn = new Button { Content = "Revert to baseline" };
+        var revertDispBtn = LocButton("UiSettingsRevertBaseline", "Revert to baseline");
         revertDispBtn.Click += async (_, _) => await RevertDisplayBaselineAsync();
-        var deleteSavedDispBtn = new Button { Content = "Delete profile" };
+        var deleteSavedDispBtn = LocButton("UiSettingsDeleteDisplayProfile", "Delete profile");
         deleteSavedDispBtn.Click += async (_, _) => await DeleteSelectedDisplayProfileAsync();
 
-        _displayTab = new TabItem
+        _displayTab = LocTab("UiSettingsTabDisplay", "Display Profiles", new ScrollViewer
         {
-            Header = "Display Profiles",
-            Content = new ScrollViewer
+            Content = new StackPanel
             {
-                Content = new StackPanel
+                Spacing = 10,
+                Margin = new Thickness(12),
+                Children =
                 {
-                    Spacing = 10,
-                    Margin = new Thickness(12),
-                    Children =
-                    {
-                        new TextBlock { Text = "Connected displays (Hyprland / KDE KScreen / xrandr)", FontWeight = FontWeight.SemiBold },
-                        refreshDisplaysBtn,
-                        _displaysList,
-                        _displayBaselineText,
-                        new TextBlock { Text = "Mode configuration & capture", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { _dispProfileNameBox, _dispWidthBox, _dispHeightBox, _dispRefreshBox, _dispHdrBox } },
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { applyModeBtn, captureDispBtn, revertDispBtn } },
-                        new TextBlock { Text = "Saved display profiles (for Console / per-game)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        _savedDisplayProfilesList,
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { applySavedDispBtn, deleteSavedDispBtn } }
-                    }
+                    LocHeading("UiSettingsDisplayConnectedHeading", "Connected displays (Hyprland / KDE KScreen / xrandr)"),
+                    refreshDisplaysBtn,
+                    _displaysList,
+                    _displayBaselineText,
+                    LocHeading("UiSettingsDisplayModeHeading", "Mode configuration & capture", new Thickness(0, 6, 0, 0)),
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { _dispProfileNameBox, _dispWidthBox, _dispHeightBox, _dispRefreshBox, _dispHdrBox } },
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { applyModeBtn, captureDispBtn, revertDispBtn } },
+                    LocHeading("UiSettingsSavedDisplaysHeading", "Saved display profiles (for Console / per-game)", new Thickness(0, 6, 0, 0)),
+                    _savedDisplayProfilesList,
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { applySavedDispBtn, deleteSavedDispBtn } }
                 }
             }
-        };
+        });
 
         // ==================== 3. Linux Compatibility, Proton & CEF Runtime ====================
         _protonDefaultBox = new ComboBox { MinWidth = 280 };
         _geReleaseBox = new ComboBox { MinWidth = 240, PlaceholderText = "Load GE-Proton releases…" };
         _umuStatusText = new TextBlock { TextWrapping = TextWrapping.Wrap };
         _wrapperHintsText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
-        _globalGameModeBox = new CheckBox { Content = "Enable GameMode by default" };
-        _globalMangoHudBox = new CheckBox { Content = "Enable MangoHud by default" };
-        _globalGamescopeBox = new CheckBox { Content = "Enable Gamescope by default" };
-        _globalDgpuBox = new CheckBox { Content = "Prefer dedicated GPU (NVIDIA Optimus / AMD PRIME)" };
+        _globalGameModeBox = LocCheck("UiSettingsWrapperGameMode", "Enable GameMode by default");
+        _globalMangoHudBox = LocCheck("UiSettingsWrapperMangoHud", "Enable MangoHud by default");
+        _globalGamescopeBox = LocCheck("UiSettingsWrapperGamescope", "Enable Gamescope by default");
+        _globalDgpuBox = LocCheck("UiSettingsWrapperDgpu", "Prefer dedicated GPU (NVIDIA Optimus / AMD PRIME)");
         _hidrawDiagText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
 
         _cefStatusText = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        _cefInstallBtn = new Button { Content = "Install / Update CEF OSR runtime", Classes = { "accent" } };
+        _cefInstallBtn = LocButton("UiSettingsCefInstall", "Install / Update CEF OSR runtime", accent: true);
         _cefInstallBtn.Click += async (_, _) => await InstallCefRuntimeAsync();
-        _cefClearCacheBtn = new Button { Content = "Clear CEF browser cache" };
+        _cefClearCacheBtn = LocButton("UiSettingsCefClearCache", "Clear CEF browser cache");
         _cefClearCacheBtn.Click += async (_, _) => await ClearCefCacheAsync();
-        _cefRemoveBtn = new Button { Content = "Remove managed CEF runtime", IsEnabled = false };
+        _cefRemoveBtn = LocButton("UiSettingsCefRemove", "Remove managed CEF runtime", isEnabled: false);
         _cefRemoveBtn.Click += async (_, _) => await RemoveManagedCefRuntimeAsync();
 
-        var saveWrappersBtn = new Button { Content = "Save global wrapper defaults" };
+        var saveWrappersBtn = LocButton("UiSettingsSaveWrappers", "Save global wrapper defaults");
         saveWrappersBtn.Click += async (_, _) => await SaveGlobalWrappersAsync();
-        var checkFlatpakRomBtn = new Button { Content = "Check Flatpak ROM / disk permissions" };
+        var checkFlatpakRomBtn = LocButton("UiSettingsCheckFlatpakRom", "Check Flatpak ROM / disk permissions");
         checkFlatpakRomBtn.Click += async (_, _) => await CheckFlatpakRomAccessAsync();
 
-        var saveProtonBtn = new Button { Content = "Set default Proton" };
+        var saveProtonBtn = LocButton("UiSettingsSetDefaultProton", "Set default Proton");
         saveProtonBtn.Click += async (_, _) =>
         {
             var selected = _protonDefaultBox.SelectedItem as string;
@@ -320,172 +347,156 @@ public sealed partial class SettingsWindow : Window
             _status.Text = $"Saved default Proton: {selected ?? "(Auto)"}.";
             SettingsChanged?.Invoke();
         };
-        var deleteProtonBtn = new Button { Content = "Delete selected managed Proton" };
+        var deleteProtonBtn = LocButton("UiSettingsDeleteProton", "Delete selected managed Proton");
         deleteProtonBtn.Click += async (_, _) => await DeleteSelectedProtonAsync();
 
-        var fetchGeBtn = new Button { Content = "List GE-Proton releases" };
+        var fetchGeBtn = LocButton("UiSettingsListGeProton", "List GE-Proton releases");
         fetchGeBtn.Click += async (_, _) => await LoadGeReleasesAsync();
-        var installGeBtn = new Button { Content = "Install selected / latest GE-Proton", Classes = { "accent" } };
+        var installGeBtn = LocButton("UiSettingsInstallGeProton", "Install selected / latest GE-Proton", accent: true);
         installGeBtn.Click += async (_, _) => await InstallSelectedGeAsync();
-        var installUmuBtn = new Button { Content = "Install verified umu-launcher" };
+        var installUmuBtn = LocButton("UiSettingsInstallUmu", "Install verified umu-launcher");
         installUmuBtn.Click += async (_, _) => await InstallUmuAsync();
 
-        _compatTab = new TabItem
+        _compatTab = LocTab("UiSettingsTabCompat", "Proton, CEF & Linux", new ScrollViewer
         {
-            Header = "Proton, CEF & Linux",
-            Content = new ScrollViewer
+            Content = new StackPanel
             {
-                Content = new StackPanel
+                Spacing = 12,
+                Margin = new Thickness(12),
+                Children =
                 {
-                    Spacing = 12,
-                    Margin = new Thickness(12),
-                    Children =
-                    {
-                        new TextBlock { Text = "Default Proton runtime", FontWeight = FontWeight.SemiBold },
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _protonDefaultBox, saveProtonBtn, deleteProtonBtn } },
-                        new TextBlock { Text = "GE-Proton manager (GloriousEggroll · SHA-512 verified)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _geReleaseBox, fetchGeBtn, installGeBtn } },
-                        new TextBlock { Text = "umu-launcher runtime", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        _umuStatusText,
-                        installUmuBtn,
-                        new TextBlock { Text = "Embedded Browser (CEF OSR runtime)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) },
-                        _cefStatusText,
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _cefInstallBtn, _cefClearCacheBtn, _cefRemoveBtn } },
-                        new TextBlock { Text = "Global wrappers & availability", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        new WrapPanel { ItemSpacing = 12, LineSpacing = 6, Children = { _globalGameModeBox, _globalMangoHudBox, _globalGamescopeBox, _globalDgpuBox } },
-                        saveWrappersBtn,
-                        _wrapperHintsText,
-                        checkFlatpakRomBtn,
-                        new TextBlock { Text = "Controller udev / hidraw diagnostics", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        _hidrawDiagText
-                    }
+                    LocHeading("UiSettingsDefaultProtonHeading", "Default Proton runtime"),
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _protonDefaultBox, saveProtonBtn, deleteProtonBtn } },
+                    LocHeading("UiSettingsGeProtonHeading", "GE-Proton manager (GloriousEggroll · SHA-512 verified)", new Thickness(0, 6, 0, 0)),
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _geReleaseBox, fetchGeBtn, installGeBtn } },
+                    LocHeading("UiSettingsUmuHeading", "umu-launcher runtime", new Thickness(0, 6, 0, 0)),
+                    _umuStatusText,
+                    installUmuBtn,
+                    LocHeading("UiSettingsCefHeading", "Embedded Browser (CEF OSR runtime)", new Thickness(0, 8, 0, 0)),
+                    _cefStatusText,
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _cefInstallBtn, _cefClearCacheBtn, _cefRemoveBtn } },
+                    LocHeading("UiSettingsWrappersHeading", "Global wrappers & availability", new Thickness(0, 6, 0, 0)),
+                    new WrapPanel { ItemSpacing = 12, LineSpacing = 6, Children = { _globalGameModeBox, _globalMangoHudBox, _globalGamescopeBox, _globalDgpuBox } },
+                    saveWrappersBtn,
+                    _wrapperHintsText,
+                    checkFlatpakRomBtn,
+                    LocHeading("UiSettingsHidrawHeading", "Controller udev / hidraw diagnostics", new Thickness(0, 6, 0, 0)),
+                    _hidrawDiagText
                 }
             }
-        };
+        });
 
         // ==================== 4. Downloads, Storage Inventory & Speed Test ====================
         _speedLimitBox = new TextBox { PlaceholderText = "0 = unlimited (MB/s)", Width = 180 };
         _diskSpaceText = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var saveSpeedBtn = new Button { Content = "Apply speed limit", Classes = { "accent" } };
+        var saveSpeedBtn = LocButton("UiSettingsApplySpeedLimit", "Apply speed limit", accent: true);
         saveSpeedBtn.Click += async (_, _) => await SaveSpeedLimitAsync();
 
         _inventoryList = new ListBox { MaxHeight = 190 };
         _inventoryList[!ListBox.BackgroundProperty] = this.GetResourceObservable("SurfaceBrush").ToBinding();
-        var refreshInvBtn = new Button { Content = "Scan disk usage" };
+        var refreshInvBtn = LocButton("UiSettingsScanDiskUsage", "Scan disk usage");
         refreshInvBtn.Click += async (_, _) => await RefreshDiskInventoryAsync();
-        var clearArtworkCacheBtn = new Button { Content = "Clear artwork & thumbnail caches" };
+        var clearArtworkCacheBtn = LocButton("UiSettingsClearArtworkCache", "Clear artwork & thumbnail caches");
         clearArtworkCacheBtn.Click += async (_, _) => await ClearArtworkAndThumbnailCacheAsync();
-        var clearCefCacheInvBtn = new Button { Content = "Clear CEF cache" };
+        var clearCefCacheInvBtn = LocButton("UiSettingsClearCefCacheShort", "Clear CEF cache");
         clearCefCacheInvBtn.Click += async (_, _) => await ClearCefCacheAsync();
 
         _speedTestSummaryText = new TextBlock { Text = "Click 'Run speed test' to measure latency, download, and upload throughput.", TextWrapping = TextWrapping.Wrap };
         _speedTestRatingsText = new TextBlock { FontSize = 12, Opacity = 0.85, TextWrapping = TextWrapping.Wrap };
-        _runSpeedTestBtn = new Button { Content = "Run internet speed test", Classes = { "accent" } };
+        _runSpeedTestBtn = LocButton("UiSettingsRunSpeedTest", "Run internet speed test", accent: true);
         _runSpeedTestBtn.Click += async (_, _) => await RunSpeedTestAsync();
-        _cancelSpeedTestBtn = new Button { Content = "Stop test", IsEnabled = false };
+        _cancelSpeedTestBtn = LocButton("UiSettingsStopSpeedTest", "Stop test", isEnabled: false);
         _cancelSpeedTestBtn.Click += (_, _) => _speedTestCts?.Cancel();
 
-        _downloadsTab = new TabItem
+        _downloadsTab = LocTab("UiSettingsTabDownloads", "Downloads, Storage & Network", new ScrollViewer
         {
-            Header = "Downloads, Storage & Network",
-            Content = new ScrollViewer
+            Content = new StackPanel
             {
-                Content = new StackPanel
+                Spacing = 12,
+                Margin = new Thickness(12),
+                Children =
                 {
-                    Spacing = 12,
-                    Margin = new Thickness(12),
-                    Children =
-                    {
-                        new TextBlock { Text = "Global download speed limit (MB/s, 0 = unlimited)", FontWeight = FontWeight.SemiBold },
-                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _speedLimitBox, saveSpeedBtn } },
-                        new TextBlock { Text = "Mounted storage", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 4, 0, 0) },
-                        _diskSpaceText,
-                        new TextBlock { Text = "Disk & Media Inventory", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                        _inventoryList,
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { refreshInvBtn, clearArtworkCacheBtn, clearCefCacheInvBtn } },
-                        new TextBlock { Text = "Internet Speed Test", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) },
-                        _speedTestSummaryText,
-                        _speedTestRatingsText,
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _runSpeedTestBtn, _cancelSpeedTestBtn } }
-                    }
+                    LocHeading("UiSettingsSpeedLimitHeading", "Global download speed limit (MB/s, 0 = unlimited)"),
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _speedLimitBox, saveSpeedBtn } },
+                    LocHeading("UiSettingsMountedStorageHeading", "Mounted storage", new Thickness(0, 4, 0, 0)),
+                    _diskSpaceText,
+                    LocHeading("UiSettingsDiskInventoryHeading", "Disk & Media Inventory", new Thickness(0, 6, 0, 0)),
+                    _inventoryList,
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { refreshInvBtn, clearArtworkCacheBtn, clearCefCacheInvBtn } },
+                    LocHeading("UiSettingsSpeedTestHeading", "Internet Speed Test", new Thickness(0, 8, 0, 0)),
+                    _speedTestSummaryText,
+                    _speedTestRatingsText,
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _runSpeedTestBtn, _cancelSpeedTestBtn } }
                 }
             }
-        };
+        });
 
         // ==================== 5. Audio & Portable Mode ====================
-        _desktopMusicBox = new CheckBox { Content = "Allow ambient music playback in Desktop mode" };
-        _uiSoundsBox = new CheckBox { Content = "Enable low-latency UI sounds (SDL3 Audio / libmpv)" };
+        _desktopMusicBox = LocCheck("UiSettingsDesktopMusic", "Allow ambient music playback in Desktop mode");
+        _uiSoundsBox = LocCheck("UiSettingsUiSounds", "Enable low-latency UI sounds (SDL3 Audio / libmpv)");
         _audioBackendText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
         _portableStatusText = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var saveAudioBtn = new Button { Content = "Save audio settings", Classes = { "accent" } };
+        var saveAudioBtn = LocButton("UiSettingsSaveAudio", "Save audio settings", accent: true);
         saveAudioBtn.Click += async (_, _) => await SaveAudioAsync();
 
-        _audioPortableTab = new TabItem
+        _audioPortableTab = LocTab("UiSettingsTabAudioPortable", "Audio & Portable", new ScrollViewer
         {
-            Header = "Audio & Portable",
-            Content = new ScrollViewer
+            Content = new StackPanel
             {
-                Content = new StackPanel
+                Spacing = 12,
+                Margin = new Thickness(12),
+                Children =
                 {
-                    Spacing = 12,
-                    Margin = new Thickness(12),
-                    Children =
-                    {
-                        new TextBlock { Text = "Audio playback", FontWeight = FontWeight.SemiBold },
-                        _desktopMusicBox,
-                        _uiSoundsBox,
-                        _audioBackendText,
-                        saveAudioBtn,
-                        new TextBlock { Text = "Portable mode & paths", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) },
-                        _portableStatusText,
-                        BuildPortableExportSection()
-                    }
+                    LocHeading("UiSettingsAudioPlaybackHeading", "Audio playback"),
+                    _desktopMusicBox,
+                    _uiSoundsBox,
+                    _audioBackendText,
+                    saveAudioBtn,
+                    LocHeading("UiSettingsPortableHeading", "Portable mode & paths", new Thickness(0, 10, 0, 0)),
+                    _portableStatusText,
+                    BuildPortableExportSection()
                 }
             }
-        };
+        });
 
         // ==================== 6. Security, Backups & Restore ====================
         _secretStatusText = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        _migrateSecretsBtn = new Button { Content = "Migrate stored secrets to system keyring", Classes = { "accent" }, IsVisible = false };
+        _migrateSecretsBtn = LocButton("UiSettingsMigrateSecrets", "Migrate stored secrets to system keyring", accent: true, isVisible: false);
         _migrateSecretsBtn.Click += async (_, _) => await MigrateSecretsToKeyringAsync();
 
-        var exportBackupBtn = new Button { Content = "Export full backup (.llbackup)", Classes = { "accent" } };
+        var exportBackupBtn = LocButton("UiSettingsExportBackup", "Export full backup (.llbackup)", accent: true);
         exportBackupBtn.Click += async (_, _) => await ExportBackupAsync();
-        var restoreReplaceBtn = new Button { Content = "Restore from .llbackup (Replace)" };
+        var restoreReplaceBtn = LocButton("UiSettingsRestoreReplace", "Restore from .llbackup (Replace)");
         restoreReplaceBtn.Click += async (_, _) => await RestoreBackupAsync(merge: false);
-        var restoreMergeBtn = new Button { Content = "Merge from .llbackup" };
+        var restoreMergeBtn = LocButton("UiSettingsRestoreMerge", "Merge from .llbackup");
         restoreMergeBtn.Click += async (_, _) => await RestoreBackupAsync(merge: true);
-        var exportJsonBtn = new Button { Content = "Export LaunchLess JSON" };
+        var exportJsonBtn = LocButton("UiSettingsExportJson", "Export LaunchLess JSON");
         exportJsonBtn.Click += async (_, _) => await ExportJsonExchangeAsync();
-        var importJsonBtn = new Button { Content = "Import LaunchLess JSON" };
+        var importJsonBtn = LocButton("UiSettingsImportJson", "Import LaunchLess JSON");
         importJsonBtn.Click += async (_, _) => await ImportJsonExchangeAsync();
-        var importPlayniteBtn = new Button { Content = "Import Playnite (.zip)" };
+        var importPlayniteBtn = LocButton("UiSettingsImportPlaynite", "Import Playnite (.zip)");
         importPlayniteBtn.Click += async (_, _) => await ImportPlayniteAsync();
-        var exportDiagBtn = new Button { Content = "Export sanitized diagnostics" };
+        var exportDiagBtn = LocButton("UiSettingsExportDiagnostics", "Export sanitized diagnostics");
         exportDiagBtn.Click += async (_, _) => await ExportDiagnosticsAsync();
 
-        _securityTab = new TabItem
+        _securityTab = LocTab("UiSettingsTabSecurity", "Security & Backups", new ScrollViewer
         {
-            Header = "Security & Backups",
-            Content = new ScrollViewer
+            Content = new StackPanel
             {
-                Content = new StackPanel
+                Spacing = 12,
+                Margin = new Thickness(12),
+                Children =
                 {
-                    Spacing = 12,
-                    Margin = new Thickness(12),
-                    Children =
-                    {
-                        new TextBlock { Text = "Secret storage & Keyring migration", FontWeight = FontWeight.SemiBold },
-                        _secretStatusText,
-                        _migrateSecretsBtn,
-                        new TextBlock { Text = "Library Backup & Restore (.llbackup)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) },
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { exportBackupBtn, restoreReplaceBtn, restoreMergeBtn } },
-                        new TextBlock { Text = "Library Exchange & Diagnostics", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) },
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { exportJsonBtn, importJsonBtn, importPlayniteBtn, exportDiagBtn } }
-                    }
+                    LocHeading("UiSettingsSecretsHeading", "Secret storage & Keyring migration"),
+                    _secretStatusText,
+                    _migrateSecretsBtn,
+                    LocHeading("UiSettingsBackupHeading", "Library Backup & Restore (.llbackup)", new Thickness(0, 8, 0, 0)),
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { exportBackupBtn, restoreReplaceBtn, restoreMergeBtn } },
+                    LocHeading("UiSettingsExchangeHeading", "Library Exchange & Diagnostics", new Thickness(0, 8, 0, 0)),
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { exportJsonBtn, importJsonBtn, importPlayniteBtn, exportDiagBtn } }
                 }
             }
-        };
+        });
 
         InitializeExtendedTabs();
 
@@ -493,7 +504,7 @@ public sealed partial class SettingsWindow : Window
         {
             ItemsSource = new[]
             {
-                _generalTab, _displayTab, _compatTab, _downloadsTab,
+                _generalTab, _appearanceTab, _displayTab, _compatTab, _downloadsTab,
                 _syncTab, _offersTab, _mediaTab, _socialOverlayTab, _pluginsStorageTab,
                 _audioPortableTab, _securityTab
             }
@@ -509,6 +520,95 @@ public sealed partial class SettingsWindow : Window
         root.Children.Add(_status);
         root.Children.Add(_closeBtn);
         Content = root;
+
+        AvaloniaAppearanceService.Changed += OnAppearanceChanged;
+        ApplyLocalization();
+    }
+
+    private void OnAppearanceChanged(object? sender, EventArgs e)
+    {
+        if (_closed) return;
+        if (Dispatcher.UIThread.CheckAccess())
+            AvaloniaAppearanceService.ApplyToWindow(this);
+        else
+            Dispatcher.UIThread.Post(() => { if (!_closed) AvaloniaAppearanceService.ApplyToWindow(this); });
+    }
+
+    private async Task OpenAppearanceWizardAsync()
+    {
+        try
+        {
+            var profiles = _localProfiles.Count > 0 ? _localProfiles : await _store.GetLocalProfilesAsync(_closing.Token);
+            var activeId = !string.IsNullOrWhiteSpace(_activeProfileId) ? _activeProfileId : await _store.GetActiveLocalProfileIdAsync(_closing.Token);
+            var activeProfile = profiles.FirstOrDefault(p => string.Equals(p.Id, activeId, StringComparison.Ordinal)) ?? profiles.FirstOrDefault();
+            var prefs = await _store.GetAllPreferencesAsync(_closing.Token);
+            _paletteEditor.DiscardDraftIfDirty();
+            var wizard = new AppearanceWizardWindow(_store, activeProfile, quickThemeOnly: true, prefs);
+            var result = await wizard.ShowDialog<AppearanceWizardResult?>(this);
+            if (_closed) return;
+            await AvaloniaAppearanceService.LoadAsync(_store, _closing.Token);
+            _paletteEditor.Refresh();
+            if (result?.Saved == true)
+            {
+                AvaloniaAppearanceService.ApplyToWindow(this);
+                SettingsChanged?.Invoke();
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { if (!_closed) _status.Text = ex.Message; }
+    }
+
+    private TextBlock LocHeading(string key, string fallback, Thickness? margin = null)
+    {
+        var block = new TextBlock
+        {
+            Text = Loc.T(key, fallback),
+            FontWeight = FontWeight.SemiBold,
+            Margin = margin ?? default
+        };
+        _localizationUpdaters.Add(() => block.Text = Loc.T(key, fallback));
+        return block;
+    }
+
+    private TextBlock LocText(string key, string fallback, bool wrap = false, double opacity = 1.0, VerticalAlignment verticalAlignment = VerticalAlignment.Stretch)
+    {
+        var block = new TextBlock
+        {
+            Text = Loc.T(key, fallback),
+            TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            Opacity = opacity,
+            VerticalAlignment = verticalAlignment
+        };
+        _localizationUpdaters.Add(() => block.Text = Loc.T(key, fallback));
+        return block;
+    }
+
+    private CheckBox LocCheck(string key, string fallback, bool? isChecked = null)
+    {
+        var check = new CheckBox { Content = Loc.T(key, fallback) };
+        if (isChecked.HasValue) check.IsChecked = isChecked.Value;
+        _localizationUpdaters.Add(() => check.Content = Loc.T(key, fallback));
+        return check;
+    }
+
+    private Button LocButton(string key, string fallback, bool accent = false, bool isEnabled = true, bool isVisible = true)
+    {
+        var button = new Button
+        {
+            Content = Loc.T(key, fallback),
+            IsEnabled = isEnabled,
+            IsVisible = isVisible
+        };
+        if (accent) button.Classes.Add("accent");
+        _localizationUpdaters.Add(() => button.Content = Loc.T(key, fallback));
+        return button;
+    }
+
+    private TabItem LocTab(string key, string fallback, Control content)
+    {
+        var tab = new TabItem { Header = Loc.T(key, fallback), Content = content };
+        _localizationUpdaters.Add(() => tab.Header = Loc.T(key, fallback));
+        return tab;
     }
 
     protected override async void OnOpened(EventArgs e)
@@ -522,6 +622,8 @@ public sealed partial class SettingsWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        AvaloniaAppearanceService.Changed -= OnAppearanceChanged;
+        _paletteEditor.DiscardDraftIfDirty();
         _speedTestCts?.Cancel();
         _speedTestCts?.Dispose();
         _closing.Cancel();
@@ -609,6 +711,8 @@ public sealed partial class SettingsWindow : Window
         }
         catch { _diskSpaceText.Text = $"Data directory: {_paths.DataDirectory}"; }
 
+        await AvaloniaAppearanceService.LoadAsync(_store, _closing.Token);
+        _paletteEditor.Refresh();
         await RefreshDiskInventoryAsync();
         await RefreshSecretStatusAsync();
         await LoadExtendedTabsStateAsync();
@@ -624,25 +728,21 @@ public sealed partial class SettingsWindow : Window
         var langCode = languages[_languageBox.SelectedIndex].Code;
         Loc.SetLanguage(langCode);
         await _store.SetPreferenceAsync(LocalizationService.PreferenceKey, langCode);
-        ApplyLiveLocalizedStrings();
-        _status.Text = string.Equals(langCode, "es-ES", StringComparison.OrdinalIgnoreCase)
-            ? "Idioma aplicado en vivo (Español)."
-            : $"Language applied live ({langCode}).";
+        ApplyLocalization();
+        _status.Text = Loc.F("UiSettingsLanguageApplied", "Language applied live ({0}).", langCode);
         SettingsChanged?.Invoke();
     }
 
+    public void ApplyLocalization() => ApplyLiveLocalizedStrings();
+
     private void ApplyLiveLocalizedStrings()
     {
-        var isEs = string.Equals(LocalizationService.CurrentCode, "es-ES", StringComparison.OrdinalIgnoreCase);
         Title = Loc.T("UiSettings", "Settings");
         _closeBtn.Content = Loc.T("UiClose", "Close");
-        _generalTab.Header = isEs ? "General y perfiles" : "General & Profiles";
-        _displayTab.Header = isEs ? "Perfiles de pantalla" : "Display Profiles";
-        _compatTab.Header = isEs ? "Proton, CEF y Linux" : "Proton, CEF & Linux";
-        _downloadsTab.Header = isEs ? "Descargas, almacenamiento y red" : "Downloads, Storage & Network";
-        _audioPortableTab.Header = isEs ? "Audio y modo portátil" : "Audio & Portable";
-        _securityTab.Header = isEs ? "Seguridad y copias" : "Security & Backups";
-        ApplyExtendedTabsLocalization(isEs);
+        foreach (var update in _localizationUpdaters)
+            update();
+        _paletteEditor.ApplyLocalization();
+        ApplyExtendedTabsLocalization();
     }
 
     // ==================== Local Profile Management ====================
@@ -1091,7 +1191,9 @@ public sealed partial class SettingsWindow : Window
         await _store.SetPreferenceAsync(ConsoleBackgroundVideoPreference, _bgVideoBox.Text?.Trim() ?? "");
         await _store.SetPreferenceAsync("startup.closeToTray", _trayMinimizeBox.IsChecked == true ? "true" : "false");
         await _store.SetPreferenceAsync("startup.profilePicker", _profilePickerBox.IsChecked == true ? "true" : "false");
-        await _store.SetPreferenceAsync("desktop.accessibility.highContrast", _highContrastBox.IsChecked == true ? "true" : "false");
+        var highContrast = _highContrastBox.IsChecked == true;
+        await _store.SetPreferenceAsync("desktop.accessibility.highContrast", highContrast ? "true" : "false");
+        AvaloniaAppearanceService.SetHighContrast(highContrast);
         await _store.SetPreferenceAsync("controller.reducedMotion", _reducedMotionBox.IsChecked == true ? "true" : "false");
         await _store.SetPreferenceAsync("desktop.accessibility.textScale", Math.Round(_textScaleSlider.Value).ToString(CultureInfo.InvariantCulture));
         await LinuxShellIntegration.SetAutostartAsync(_paths, _autostartBox.IsChecked == true);

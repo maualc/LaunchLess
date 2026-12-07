@@ -92,6 +92,33 @@ internal static class AvaloniaAppearanceService
         Changed?.Invoke(null, EventArgs.Empty);
     }
 
+    public static void ApplyExplicitPreview(IReadOnlyList<string> surfaceColors, string accentHex)
+    {
+        if (surfaceColors.Count < AppearancePaletteCore.SurfaceRoles.Count)
+            return;
+        var resolved = AppearancePaletteCore.ResolveExplicit(
+            SurfacePalette,
+            AccentPalette,
+            surfaceColors,
+            accentHex,
+            HighContrast);
+        ApplyToApplication(resolved);
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
+    public static void Refresh()
+    {
+        Current = AppearancePaletteCore.Resolve(SurfacePalette, AccentPalette, UserPalettes, HighContrast);
+        ApplyToApplication(Current);
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
+    public static void SetHighContrast(bool enabled)
+    {
+        HighContrast = enabled;
+        Refresh();
+    }
+
     public static void ApplyToApplication(ResolvedAppearancePalette palette)
     {
         Current = palette;

@@ -33,7 +33,28 @@ public sealed partial class LibraryWindow
             if (_steamVideoBackdrop is not null) _steamVideoBackdrop.IsVisible = false;
             if (_steamVideoScrim is not null) _steamVideoScrim.IsVisible = false;
         });
+        AvaloniaAppearanceService.Changed += OnGlobalAppearanceChanged;
         ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading, _activeSteamBackgroundVideo);
+    }
+
+    private void OnGlobalAppearanceChanged(object? sender, EventArgs e)
+    {
+        if (_closed) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_closed) return;
+            ApplyAppearanceToLibraryWindow(
+                AvaloniaAppearanceService.Current,
+                _activeBackgroundStyle,
+                _activeBackgroundImage,
+                _activeBackgroundShading,
+                _activeSteamBackgroundVideo);
+        });
+    }
+
+    private void DisposeAppearanceSurface()
+    {
+        AvaloniaAppearanceService.Changed -= OnGlobalAppearanceChanged;
     }
 
     private async Task LoadProfileAppearanceAsync(CancellationToken ct)
