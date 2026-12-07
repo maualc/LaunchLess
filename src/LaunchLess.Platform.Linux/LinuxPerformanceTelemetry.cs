@@ -1,13 +1,23 @@
 using System.Globalization;
+using LaunchLess.Core.Platform;
 using LaunchLess.Desktop.Services;
 
 namespace LaunchLess.Platform.Linux;
 
-public sealed record LinuxPerformanceData(double? CpuPercent, double? GpuPercent, double? UsedMemoryGiB, double? TotalMemoryGiB);
+public sealed record LinuxPerformanceData(double? CpuPercent, double? GpuPercent, double? UsedMemoryGiB, double? TotalMemoryGiB,
+    double? CpuTempC = null, double? GpuTempC = null);
 
-public sealed class LinuxPerformanceTelemetry
+public sealed class LinuxPerformanceTelemetry : IPerformanceTelemetryBackend
 {
     private (ulong Total, ulong Idle)? _previousCpu;
+
+    public Task<PerformanceTelemetrySnapshot> ReadSnapshotAsync(CancellationToken ct = default)
+    {
+        var data = Read();
+        return Task.FromResult(new PerformanceTelemetrySnapshot(
+            data.CpuPercent ?? 0, data.GpuPercent, data.UsedMemoryGiB ?? 0, data.TotalMemoryGiB ?? 0,
+            data.CpuTempC, data.GpuTempC));
+    }
 
     public LinuxPerformanceData Read()
     {
@@ -23,9 +33,34 @@ public sealed class LinuxPerformanceTelemetry
         var memory = ReadLines("/proc/meminfo");
         var total = ReadMemory(memory, "MemTotal:");
         var available = ReadMemory(memory, "MemAvailable:");
+        var (cpuTemp, gpuTemp) = ReadHwmonTemperatures();
         const double kibPerGiB = 1024d * 1024;
         return new(usage, ReadGpuUsage(), total.HasValue && available.HasValue ? Math.Max(0, total.Value - available.Value) / kibPerGiB : null,
-            total / kibPerGiB);
+            total / kibPerGiB, cpuTemp, gpuTemp);
+    }
+
+    internal static (double? CpuTempC, double? GpuTempC) ReadHwmonTemperatures(string hwmonRoot = "/sys/class/hwmon")
+    {
+        if (!Directory.Exists(hwmonRoot)) return (null, null);
+        double? cpuTemp = null;
+        double? gpuTemp = null;
+        try
+        {
+            foreach (var dir in Directory.EnumerateDirectories(hwmonRoot, "hwmon*"))
+            {
+                var name = ReadLines(Path.Combine(dir, "name")).FirstOrDefault()?.Trim() ?? "";
+                var raw = ReadLines(Path.Combine(dir, "temp1_input")).FirstOrDefault()?.Trim();
+                if (!long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var milliC) || milliC <= 0 || milliC > 150_000)
+                    continue;
+                var tempC = milliC / 1000d;
+                if (name is "coretemp" or "k10temp" or "zenpower" or "cpu_thermal")
+                    cpuTemp ??= tempC;
+                else if (name is "amdgpu" or "nouveau" or "nvidia" or "xe" or "i915")
+                    gpuTemp ??= tempC;
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        return (cpuTemp, gpuTemp);
     }
 
     internal static string MangoHudConfiguration(PerformanceHudSettings settings)

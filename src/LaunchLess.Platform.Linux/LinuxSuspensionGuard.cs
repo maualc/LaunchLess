@@ -1,9 +1,14 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Text.Json;
+using LaunchLess.Core.Platform;
+using LaunchLess.Desktop.Services;
 using Microsoft.Win32.SafeHandles;
 
 namespace LaunchLess.Platform.Linux;
+
+public sealed record LinuxPausedStateEntry(int Pid, ulong StartTime, string? CgroupDirectory);
 
 [SupportedOSPlatform("linux")]
 public static class LinuxSuspensionGuard
@@ -11,7 +16,106 @@ public static class LinuxSuspensionGuard
     public const string Command = "--launchless-resume-guard";
     private const int SigStop = 19;
     private const int SigCont = 18;
+    private const int SigTerm = 15;
+    private const int SigKill = 9;
     private const int MaximumProcesses = 256;
+
+    private static readonly HashSet<string> DefaultExcludedCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "pipewire", "pipewire-pulse", "wireplumber", "pulseaudio", "dbus-daemon", "systemd"
+    };
+
+    public static bool IsExcludedFromPause(string commandName, bool excludeWineserver = false) =>
+        !string.IsNullOrEmpty(commandName)
+        && (DefaultExcludedCommands.Contains(commandName)
+            || (excludeWineserver && commandName.Equals("wineserver", StringComparison.OrdinalIgnoreCase)));
+
+    public static bool TrySetCgroupFrozen(string? cgroupDirectory, bool frozen)
+    {
+        if (string.IsNullOrWhiteSpace(cgroupDirectory)) return false;
+        var freezeFile = Path.Combine(cgroupDirectory, "cgroup.freeze");
+        if (!File.Exists(freezeFile)) return false;
+        try
+        {
+            File.WriteAllText(freezeFile, frozen ? "1" : "0");
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TrySignalProcess(int pid, ulong expectedStartTime, int signal)
+    {
+        if (pid < 2 || pid == Environment.ProcessId) return false;
+        var fd = OpenPid(pid, 0);
+        if (fd < 0) return false;
+        using var handle = new SafeFileHandle(fd, ownsHandle: true);
+        if (LinuxProcfs.ReadProcess(pid) is { } current && current.StartTime == expectedStartTime)
+            return SendSignal(handle, signal, 0, 0) == 0;
+        return false;
+    }
+
+    internal static void SendTerminateOrKill(IReadOnlyList<LinuxProcessIdentity> processes, bool forceKill)
+    {
+        var sig = forceKill ? SigKill : SigTerm;
+        foreach (var proc in processes)
+            _ = TrySignalProcess(proc.Id, proc.StartTime, sig);
+    }
+
+    public static string GetPausedStateFilePath(string runtimeDirectory) =>
+        Path.Combine(runtimeDirectory, "paused.json");
+
+    public static void SavePausedState(string runtimeDirectory, IReadOnlyList<LinuxPausedStateEntry> entries)
+    {
+        try
+        {
+            FileSystemPaths.EnsurePrivateDirectory(runtimeDirectory);
+            var file = GetPausedStateFilePath(runtimeDirectory);
+            if (entries.Count == 0)
+            {
+                if (File.Exists(file)) File.Delete(file);
+                return;
+            }
+            var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(entries));
+            FileSystemPaths.EnsurePrivateFile(temp);
+            File.Move(temp, file, overwrite: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
+
+    public static int RecoverOrphanedPausedProcesses(string runtimeDirectory)
+    {
+        var file = GetPausedStateFilePath(runtimeDirectory);
+        if (!File.Exists(file)) return 0;
+        var recovered = 0;
+        try
+        {
+            var entries = JsonSerializer.Deserialize<LinuxPausedStateEntry[]>(File.ReadAllText(file)) ?? [];
+            var thawedCgroups = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entry in entries)
+            {
+                if (!string.IsNullOrWhiteSpace(entry.CgroupDirectory) && thawedCgroups.Add(entry.CgroupDirectory))
+                {
+                    if (TrySetCgroupFrozen(entry.CgroupDirectory, frozen: false))
+                        recovered++;
+                }
+                if (entry.Pid > 1 && TrySignalProcess(entry.Pid, entry.StartTime, SigCont))
+                    recovered++;
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            AppDiagnosticsLog.Warning("LinuxSuspensionGuard", "Failed to read paused.json recovery file.", error);
+        }
+        finally
+        {
+            try { File.Delete(file); } catch (IOException) { }
+        }
+        return recovered;
+    }
 
     public static int Run(Stream input, Stream output)
     {
@@ -48,7 +152,9 @@ public static class LinuxSuspensionGuard
 
     internal static async Task<Process> PauseAsync(int session, IReadOnlyList<LinuxProcessIdentity> processes, CancellationToken ct)
     {
-        if (processes.Count is < 1 or > MaximumProcesses) throw new InvalidOperationException("The game process group cannot be paused.");
+        var filtered = processes.Where(p => !IsExcludedFromPause(p.CommandName)).ToArray();
+        if (filtered.Length == 0) filtered = processes.ToArray();
+        if (filtered.Length is < 1 or > MaximumProcesses) throw new InvalidOperationException("The game process group cannot be paused.");
         var executable = Environment.ProcessPath ?? throw new InvalidOperationException("The resume guard executable is unavailable.");
         var command = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true };
         if (Path.GetFileName(executable) == "dotnet")
@@ -64,8 +170,8 @@ public static class LinuxSuspensionGuard
             using (var request = new BinaryWriter(guard.StandardInput.BaseStream, System.Text.Encoding.UTF8, leaveOpen: true))
             {
                 request.Write(session);
-                request.Write(processes.Count);
-                foreach (var process in processes)
+                request.Write(filtered.Length);
+                foreach (var process in filtered)
                 {
                     request.Write(process.Id);
                     request.Write(process.StartTime);
@@ -102,7 +208,8 @@ public static class LinuxSuspensionGuard
         if (fd < 0) return null;
         var handle = new SafeFileHandle(fd, ownsHandle: true);
         if (LinuxProcfs.ReadProcess(id) is { State: not ('T' or 't') } current && current.Session == session
-            && current.StartTime == expectedStart && SendSignal(handle, SigStop, 0, 0) == 0) return handle;
+            && current.StartTime == expectedStart && !IsExcludedFromPause(current.CommandName)
+            && SendSignal(handle, SigStop, 0, 0) == 0) return handle;
         handle.Dispose();
         return null;
     }

@@ -44,6 +44,36 @@ public static class LinuxShellIntegration
     public const string AutostartFileName = "io.github.maualc.LaunchLess.desktop";
     private static readonly TimeSpan DBusTimeout = TimeSpan.FromSeconds(2);
 
+    public static async Task<IAsyncDisposable?> TryAcquireBestSleepInhibitorAsync(string reason, CancellationToken ct = default)
+    {
+        var login1 = await LinuxLogin1Inhibitor.TryAcquireAsync(reason, "sleep:idle", ct).ConfigureAwait(false);
+        var screensaver = await TryAcquireSleepInhibitorAsync(reason, ct).ConfigureAwait(false);
+        if (login1 is null) return screensaver;
+        if (screensaver is null) return login1;
+        return new CompositeAsyncDisposable(login1, screensaver);
+    }
+
+    public static async Task<bool> SetAutostartAsync(XdgPlatformPaths paths, bool enabled, bool startInConsole = false, CancellationToken ct = default)
+    {
+        if (File.Exists("/.flatpak-info"))
+        {
+            var args = startInConsole ? new[] { "launchless", "--console" } : new[] { "launchless" };
+            if (await XdgPortalClient.TryRequestBackgroundAutostartAsync(enabled, args, ct).ConfigureAwait(false))
+                return true;
+        }
+        SetAutostartEnabled(paths, enabled, startInConsole);
+        return true;
+    }
+
+    private sealed class CompositeAsyncDisposable(IAsyncDisposable first, IAsyncDisposable second) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            try { await first.DisposeAsync().ConfigureAwait(false); }
+            finally { await second.DisposeAsync().ConfigureAwait(false); }
+        }
+    }
+
     public static async Task<LinuxSleepInhibitor?> TryAcquireSleepInhibitorAsync(string reason, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS")))

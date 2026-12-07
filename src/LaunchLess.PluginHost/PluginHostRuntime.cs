@@ -94,6 +94,8 @@ internal static partial class PluginHostEntryPoint
             signal.Cancel = true;
             lifetime.Cancel();
         }) : null;
+        if (OperatingSystem.IsLinux())
+            TrySetLinuxParentDeathSignal();
         if (int.TryParse(parentPidText, out var parentPid) && parentPid > 0)
             _ = MonitorParentAsync(parentPid, lifetime);
 
@@ -466,6 +468,18 @@ internal static partial class PluginHostEntryPoint
         try { lifetime.Cancel(); }
         catch (ObjectDisposedException) { Trace.WriteLine("PluginHost lifetime already disposed."); }
     }
+
+    private static void TrySetLinuxParentDeathSignal()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        const int prSetPdeathsig = 1;
+        const int sigTerm = 15;
+        try { _ = Prctl(prSetPdeathsig, sigTerm, 0, 0, 0); }
+        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException) { }
+    }
+
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "prctl", SetLastError = true)]
+    private static extern int Prctl(int option, nint arg2, nint arg3, nint arg4, nint arg5);
 
     private static string? GetArgValue(string[] args, string flag)
     {

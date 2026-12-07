@@ -44,6 +44,8 @@ public static class LinuxDiagnosticsExporter
             sb.AppendLine($"  ProtonInstallations: {compatibility.FindProtonInstallations().Count}");
 
         sb.AppendLine($"  ControllerHidrawAccess: {CheckHidrawAccess(devDirectory)}");
+        var localSecretKey = Path.Combine(paths.StateDirectory, "secrets", "master-key");
+        sb.AppendLine($"  SecretStorage: {(File.Exists(localSecretKey) ? "Local 0600 AES fallback present (migrate to Secret Service when keyring is unlocked)" : "Secret Service (org.freedesktop.secrets)")}");
         return sb.ToString();
     }
 

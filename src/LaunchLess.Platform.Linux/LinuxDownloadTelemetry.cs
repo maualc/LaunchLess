@@ -16,6 +16,7 @@ public sealed class LinuxDownloadTelemetry
     private string? _device;
     private long _previousTime;
     private (ulong Read, ulong Write)? _previousDisk;
+    private ulong? _previousNetRxBytes;
 
     public string? Volume { get; private set; }
 
@@ -27,22 +28,61 @@ public sealed class LinuxDownloadTelemetry
             _job = job?.Id;
             _device = null;
             _previousDisk = null;
+            _previousNetRxBytes = null;
             Volume = null;
             if (job is not null) FindMount(job.InstallPath);
         }
         if (job is null) return new(timestamp, null, null, null);
-        var rate = job.ProgressPhase == "Downloading" ? Math.Max(0, job.SpeedBytesPerSecond) / MiB : (double?)null;
         var previous = _previousDisk;
+        var previousNet = _previousNetRxBytes;
         var previousTime = _previousTime;
         _previousDisk = ReadDisk();
+        _previousNetRxBytes = ReadProcNetDevRxBytes();
         _previousTime = Stopwatch.GetTimestamp();
-        if (previous is not { } old || _previousDisk is not { } current || current.Read < old.Read || current.Write < old.Write)
+
+        var seconds = previousTime == 0 ? 0d : Stopwatch.GetElapsedTime(previousTime, _previousTime).TotalSeconds;
+        double? rate = job.ProgressPhase == "Downloading" && job.SpeedBytesPerSecond > 0
+            ? job.SpeedBytesPerSecond / MiB
+            : (seconds > 0 && previousNet is { } oldNet && _previousNetRxBytes is { } curNet && curNet >= oldNet
+                ? (curNet - oldNet) / MiB / seconds
+                : (job.ProgressPhase == "Downloading" ? 0d : null));
+
+        if (previous is not { } old || _previousDisk is not { } current || current.Read < old.Read || current.Write < old.Write || seconds <= 0)
             return new(timestamp, rate, null, null);
-        var seconds = Stopwatch.GetElapsedTime(previousTime, _previousTime).TotalSeconds;
-        if (seconds <= 0) return new(timestamp, rate, null, null);
         // The kernel reports both counters in 512-byte sectors.
         return new(timestamp, rate, (current.Read - old.Read) * 512d / MiB / seconds,
             (current.Write - old.Write) * 512d / MiB / seconds);
+    }
+
+    internal static ulong? ReadProcNetDevRxBytes(string path = "/proc/net/dev")
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            return ParseProcNetDevRxBytes(File.ReadLines(path));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    internal static ulong? ParseProcNetDevRxBytes(IEnumerable<string> lines)
+    {
+        ulong total = 0;
+        var found = false;
+        foreach (var line in lines)
+        {
+            var colon = line.IndexOf(':');
+            if (colon <= 0) continue;
+            var iface = line[..colon].Trim();
+            if (iface is "lo" or "" || iface.StartsWith("docker", StringComparison.Ordinal) || iface.StartsWith("veth", StringComparison.Ordinal))
+                continue;
+            var fields = line[(colon + 1)..].Split(Separators, StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length > 0 && ulong.TryParse(fields[0], NumberStyles.None, CultureInfo.InvariantCulture, out var rx))
+            {
+                total += rx;
+                found = true;
+            }
+        }
+        return found ? total : null;
     }
 
     private void FindMount(string path)

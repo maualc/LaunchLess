@@ -85,6 +85,7 @@ static async Task RunAsync()
         await CheckDiscordPresenceAsync(root.FullName);
         await CheckExternalImportAndDiagnosticsAsync(root.FullName, paths);
         await CheckShellIntegrationAsync(root.FullName, paths);
+        LaunchLess.Linux.Checks.ExtendedPlatformChecks.Run(root.FullName, paths, Check);
         Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, captures, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume, Discord IPC, Heroic/Lutris import, diagnostics and shell integration checks.");
     }
     finally

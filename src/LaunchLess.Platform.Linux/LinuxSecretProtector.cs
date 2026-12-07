@@ -18,6 +18,33 @@ public sealed class LinuxSecretProtector : ISecretProtector
     private const UnixFileMode PrivateDirectory = PrivateFile | UnixFileMode.UserExecute;
     private readonly string _keyDirectory;
     private readonly LinuxSecretService? _keyring;
+    private volatile bool _lastUsedLocalFallback;
+
+    public bool LastProtectionUsedLocalFallback => _lastUsedLocalFallback;
+    public bool HasLocalFallbackKey => File.Exists(Path.Combine(_keyDirectory, "master-key"));
+
+    public static bool IsProtectedWithLocalFallback(ReadOnlySpan<byte> ciphertext) =>
+        ciphertext.Length >= HeaderSize + NonceSize + TagSize
+        && ciphertext[..4].SequenceEqual("LLS1"u8)
+        && ciphertext[4] == LocalFile;
+
+    public async Task<bool> IsKeyringAvailableAsync(CancellationToken ct = default) =>
+        await GetOrCreateKeyringKeyAsync(ct).ConfigureAwait(false) is not null;
+
+    public async Task<byte[]?> TryMigrateToKeyringAsync(ReadOnlyMemory<byte> ciphertext, string scope, CancellationToken ct = default)
+    {
+        if (!IsProtectedWithLocalFallback(ciphertext.Span)) return null;
+        var keyringKey = await GetOrCreateKeyringKeyAsync(ct).ConfigureAwait(false);
+        if (keyringKey is null) return null;
+        CryptographicOperations.ZeroMemory(keyringKey);
+        var plain = await UnprotectAsync(ciphertext, scope, ct).ConfigureAwait(false);
+        try
+        {
+            var reprotected = await ProtectAsync(plain, scope, ct).ConfigureAwait(false);
+            return reprotected.Length >= HeaderSize && reprotected[4] == Keyring ? reprotected : null;
+        }
+        finally { CryptographicOperations.ZeroMemory(plain); }
+    }
 
     public LinuxSecretProtector(XdgPlatformPaths paths) : this(Path.Combine(paths.StateDirectory, "secrets"), new LinuxSecretService()) { }
 
@@ -32,6 +59,7 @@ public sealed class LinuxSecretProtector : ISecretProtector
         ArgumentException.ThrowIfNullOrWhiteSpace(scope);
         var masterKey = await GetOrCreateKeyringKeyAsync(ct).ConfigureAwait(false);
         var origin = masterKey is null ? LocalFile : Keyring;
+        _lastUsedLocalFallback = origin == LocalFile;
         masterKey ??= await ReadLocalKeyAsync(create: true, ct).ConfigureAwait(false);
         var scopedKey = DeriveKey(masterKey, scope);
         try
