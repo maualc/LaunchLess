@@ -38,6 +38,8 @@ The Flatpak also includes [umu-launcher 1.4.4](https://github.com/Open-Wine-Comp
 - **Ludusavi** — MIT License, Copyright (c) 2020 Matthew T. Kennerly. https://github.com/mtkennerly/ludusavi — downloaded on demand from a verified release for save-game discovery and local backups.
 - **Inno Setup 6** — used only at build time (`build-installer.ps1`) to package the Windows installer. https://jrsoftware.org/isinfo.php
 
+- **Optional external tools (invoked only if present on the user's system):** `yt-dlp` (Unlicense), `ffmpeg` (LGPL/GPL), `ddcutil` (GPL-2.0), `grim`/`scrot`, `gamemode`, `mangohud`, `gamescope`, `ludusavi` (MIT), `appimagetool` (MIT).
+
 ## Color themes and Console wallpapers
 
 The 18 named color themes in `AppearanceThemeCatalog` follow open-source color schemes (adjusted where needed to satisfy WCAG contrast checks) and the theme collection of [Omarchy](https://github.com/omacom/omarchy) (see [`src/LaunchLess.Desktop/Assets/Themes/THIRD_PARTY.md`](src/LaunchLess.Desktop/Assets/Themes/THIRD_PARTY.md)):

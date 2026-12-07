@@ -32,6 +32,11 @@ jobs:
           bash packaging/linux/publish-portable.sh
           bash packaging/linux/publish-appimage.sh
           bash packaging/linux/publish-flatpak.sh
+          bash packaging/linux/distro-packages/deb/build-deb.sh
+          version=$(dotnet msbuild src/LaunchLess.App.Avalonia/LaunchLess.App.Avalonia.csproj -getProperty:Version -nologo)
+          tarball_sha=$(awk '{print $1}' "artifacts/installer/LaunchLess-$version-linux-x64.tar.gz.sha256")
+          sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$tarball_sha/g" \
+            packaging/linux/distro-packages/aur/PKGBUILD.template > artifacts/installer/PKGBUILD
           cd artifacts/installer
           for manifest in *.sha256; do sha256sum --check "$manifest"; done
       - name: Test Desktop and Console startup from the packages
@@ -100,6 +105,8 @@ jobs:
             artifacts/installer/*.tar.gz
             artifacts/installer/*.AppImage
             artifacts/installer/*.flatpak
+            artifacts/installer/*.deb
+            artifacts/installer/PKGBUILD
             artifacts/installer/*.sha256
 
   distro-boot:

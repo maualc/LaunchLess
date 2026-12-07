@@ -1,6 +1,6 @@
 ---
 name: LaunchLess
-description: A native Windows game library with familiar Steam organization.
+description: A native Windows (WPF) and Linux (Avalonia/Skia) local-first game library with Desktop, Console, and Overlay modes.
 colors:
   dark-canvas: "#101010"
   dark-sidebar: "#151515"

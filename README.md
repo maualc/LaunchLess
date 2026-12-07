@@ -33,16 +33,15 @@
 
 ## Install
 
-1. Download the Windows installer from the [latest GitHub release](https://github.com/maualc/LaunchLess/releases/latest) with your repository account.
-2. Run the per-user installer (no administrator privileges required). Upgrades back up your local database automatically; uninstalling keeps your library in `%LocalAppData%\LaunchLess`. Built-in GitHub Releases update checks let you download and install new versions directly from **Settings → General** or the update notification.
-3. Open **Connections** to link your storefronts.
-4. To import local ROMs, open **Emulation** in the desktop sidebar. Set up a local emulator under **Configure emulators**, add your ROM folder under **ROM folders → Manage folders**, then select **Scan ROMs**.
+- **Windows 10 (22H2+) / Windows 11 (x64):** Download the per-user installer from the [latest GitHub release](https://github.com/maualc/LaunchLess/releases/latest) (no administrator privileges required). Upgrades back up your local database automatically and keep your library in `%LocalAppData%\LaunchLess`.
+- **Linux x64 (Ubuntu 24.04+, Fedora 41/42 & Atomic/Bazzite, CachyOS/Arch):** Download the universal **Flatpak**, **AppImage**, or portable **`.tar.gz`** (plus optional `.deb`, `.rpm`, and AUR `PKGBUILD` builders under `packaging/linux/distro-packages/`). See [Linux (Ubuntu, Fedora, and CachyOS)](#linux-ubuntu-fedora-and-cachyos) below.
+- Open **Connections** to link your storefronts, or open **Emulation** to configure local emulators and scan ROM folders.
 
-**Requirements:** Windows 10 (22H2+) or Windows 11 (x64), Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 systems), and an optional controller for Console mode and the in-game overlay.
+**Requirements:** Windows 10/11 x64 (with Microsoft Edge WebView2 Runtime) or Linux x64 (Wayland or X11, PipeWire/PulseAudio, optional `libmpv`, `umu-launcher`, `gamemode`, `mangohud`, and `gamescope`), plus an optional controller for Console mode and the in-game overlay.
 
-**Portable edition.** In the installed app, open **Settings → Storage → Create portable copy** and choose a destination on your PC or a removable drive. You can include your library, artwork and settings, and choose to save the copy as a ZIP. Open `LaunchLess.exe` from the portable folder or extract the ZIP first. LaunchLess stores its data in the adjacent `Data` folder. Close LaunchLess before moving or syncing the folder and reconnect your storefronts on the destination PC.
+**Portable edition.** Create a portable copy from Settings (Windows) or place a `portable.marker` file next to `LaunchLess.exe` / the `.AppImage` (or pass `--portable` on Linux). LaunchLess stores library data in the adjacent `Data` folder and preserves Windows and Linux copy paths independently.
 
-**Privacy & local control:** LaunchLess requires no account and collects no telemetry. Your library lives locally in SQLite, and store sessions or optional API keys are encrypted for your Windows user with DPAPI.
+**Privacy & local control:** LaunchLess requires no account and collects no telemetry. Your library lives locally in SQLite, and store sessions or optional API keys are encrypted with Windows DPAPI or Linux Secret Service (`org.freedesktop.secrets`, with a `0600` AES-256-GCM fallback in minimal/Gamescope sessions).
 
 > **Heads up:** The installer is not code-signed yet, so Windows SmartScreen may show an unknown-publisher notice when downloading or running it.
 
@@ -111,9 +110,9 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 
 - **10-foot controller UI:** Fullscreen home rail with recent games and live backdrops, adaptive compatible-game library, inline search, and an on-screen virtual keyboard.
 - **Built-in browser & storefronts:** Up to 8 browser tabs plus persistent Steam, Epic Games, GOG, PlayStation Store, Xbox, and Amazon Games web sessions, navigated with a virtual stick pointer and scroll.
-- **Quick Menu & ambience:** Ambient or personal music player, Windows audio output switcher, power actions, gaming/esports/official RSS news feeds, achievements, trophies, and a captures/clip viewer.
-- **In-game overlay:** Opens over games launched from LaunchLess or externally while LaunchLess is running, using a configurable controller or desktop shortcut; includes a per-app audio mixer, per-game notes with checklists, session timer, friends list, Steam Chat, browser, virtual keyboard, and close/minimize controls.
-- **Quick Resume:** Enable game pause under **Settings → In-game overlay** on Windows 11. Pause a compatible offline single-player game from the overlay and resume it from the game's page, Console Quick Menu, or system tray. The game stays in memory while paused.
+- **Quick Menu & ambience:** Ambient or personal music player, system audio output switcher (WASAPI on Windows / PipeWire on Linux), power actions, gaming/esports/official RSS news feeds, achievements, trophies, and a captures/clip viewer.
+- **In-game overlay:** Opens over games while LaunchLess is running, using a controller Guide button or desktop shortcut; includes a per-app audio mixer, per-game notes with checklists, session timer, achievements, telemetry, and safe force-quit controls.
+- **Quick Resume:** Pause a compatible offline single-player game in memory from the overlay or Console Quick Menu (`NtSuspendProcess` on Windows 11, `cgroup.freeze` / `SIGSTOP` with crash recovery on Linux) and resume it on demand.
 
 ## Support
 
@@ -142,8 +141,8 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 
 ### Deals, feeds, controllers & languages
 
-- **Offers & giveaways:** Steam (Featured & Recommended, sales, coming soon), Epic Games (sales & free games), GOG, PlayStation Store, Xbox Store, GamerPower, Green Man Gaming, Humble Bundle, and optional IsThereAnyDeal integration (user-supplied API key, DPAPI-encrypted) with multi-shop comparison and price-target alerts.
-- **Controllers & input:** Powered by **SDL3** (`SDL3.dll`) with Xbox, PlayStation (DualSense / DualShock with automatic PlayStation button glyphs), and standard SDL3 gamepads, alongside full keyboard and mouse navigation.
+- **Offers & giveaways:** Steam (Featured & Recommended, sales, coming soon), Epic Games (sales & free games), GOG, PlayStation Store, Xbox Store, GamerPower, Green Man Gaming, Humble Bundle, and optional IsThereAnyDeal integration (user-supplied API key, encrypted locally with DPAPI / Secret Service) with multi-shop comparison and price-target alerts.
+- **Controllers & input:** Powered by **SDL3** (`SDL3.dll` on Windows / `libSDL3.so.0` on Linux) with Xbox, PlayStation (DualSense / DualShock), Nintendo, and Steam Deck automatic button glyphs, alongside full keyboard and mouse navigation.
 - **News feeds:** Curated English and Spanish gaming media, esports, and official platform RSS feeds (PC Gamer, IGN, Rock Paper Shotgun, HobbyConsolas, Vandal, Sheep Esports, Dexerto, Movistar eSports, PlayStation Blog, Xbox Wire, Nintendo, Steam).
 - **Languages:** English (default) and Spanish (`en-US`, `es-ES`). Store country and currency formatting remain independent of the UI language.
 

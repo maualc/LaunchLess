@@ -31,4 +31,8 @@ package() {
     if [[ -f "${pkgdir}/opt/launchless/launchless-gamescope-session" ]]; then
         install -Dm755 "${pkgdir}/opt/launchless/launchless-gamescope-session" "${pkgdir}/usr/bin/launchless-gamescope-session"
     fi
+    if [[ -d "${pkgdir}/opt/launchless/share" ]]; then
+        install -d "${pkgdir}/usr/share"
+        cp -a "${pkgdir}/opt/launchless/share/." "${pkgdir}/usr/share/"
+    fi
 }
