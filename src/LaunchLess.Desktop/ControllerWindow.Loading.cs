@@ -310,6 +310,7 @@ public sealed partial class ControllerWindow
         _ambientIntensity = savedIntensity is "subtle" or "intense" ? savedIntensity : "normal";
         _backgroundShading = NormalizeBackgroundShading(await ReadPreferenceAsync("controller.background.shading"));
         _localBackgroundPath = await ReadPreferenceAsync("controller.background.localImage") ?? "";
+        _localBackgroundVideoPath = await ReadPreferenceAsync(ProfileLook.LocalVideoPreferenceKey) ?? "";
         _localBackgroundZoom = NormalizeBackgroundZoom(await ReadPreferenceAsync("controller.background.localZoom"));
         _localBackgroundX = NormalizeBackgroundOffset(await ReadPreferenceAsync("controller.background.localX"));
         _localBackgroundY = NormalizeBackgroundOffset(await ReadPreferenceAsync("controller.background.localY"));

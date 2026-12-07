@@ -11,9 +11,12 @@
     <EmbeddedResource Include="Resources/LocalizationTemplates.json" />
     <InternalsVisibleTo Include="LaunchLess" />
     <InternalsVisibleTo Include="LaunchLess.Checks" />
+    <InternalsVisibleTo Include="LaunchLess.Core.Checks" />
     <InternalsVisibleTo Include="LaunchLess.Platform.Linux" />
+    <InternalsVisibleTo Include="LaunchLess.App.Avalonia" />
     <InternalsVisibleTo Include="LaunchLess.PluginHost" />
     <InternalsVisibleTo Include="LaunchLess.Linux.Checks" />
+    <InternalsVisibleTo Include="LaunchLess.Avalonia.Checks" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="HtmlAgilityPack" />
     <ProjectReference Include="../LaunchLess.PluginSdk/LaunchLess.PluginSdk.csproj" />

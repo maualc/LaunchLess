@@ -79,10 +79,13 @@ public sealed partial class ControllerWindow : Window
     private readonly Image _outgoingGameBackground = new CenteredCropImage { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     private readonly Image _background = new CenteredCropImage { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly Image _localBackground = new CenteredCropImage { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    private readonly MediaElement _steamVideoBackground = new() { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Stop, IsMuted = true, Volume = 0, Stretch = Stretch.UniformToFill, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    private string _localBackgroundVideoPath = "";
+    private string? _activeVideoBackgroundSource;
     private readonly Canvas _ambientBackground = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
     private readonly Border _scrim = new() { IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(190, 0, 0, 0), 0), new(Color.FromArgb(100, 0, 0, 0), .5), new(Color.FromArgb(15, 0, 0, 0), 1) }, new Point(0, 1), new Point(1, 0)) };
     private readonly Border _artworkScrim = new() { IsHitTestVisible = false, Background = Brushes.Black };
-    private readonly TextBlock _clock = new() { Foreground = Brushes.White, FontSize = 21, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 24, 12) };
+    private readonly TextBlock _clock = new() { FontSize = 21, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 24, 12) };
     internal string? PreferredMonitorDeviceName { get; set; }
     internal bool EnableAutoHdrOnConsole { get; set; }
     private IDisposable? _consoleHdrScope;
@@ -183,12 +186,27 @@ public sealed partial class ControllerWindow : Window
         }), true);
         AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true), true);
         _background.ImageFailed += BackgroundImageFailed;
-        _root.Children.Add(_outgoingGameBackground); _root.Children.Add(_background); _root.Children.Add(_localBackground); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_artworkScrim); _root.Children.Add(_gamePageScrim); _root.Children.Add(_shell);
+        _steamVideoBackground.MediaEnded += (_, _) =>
+        {
+            if (!_closed && _steamVideoBackground.Visibility == Visibility.Visible)
+            {
+                _steamVideoBackground.Position = TimeSpan.Zero;
+                _steamVideoBackground.Play();
+            }
+        };
+        _steamVideoBackground.MediaFailed += (_, _) =>
+        {
+            _steamVideoBackground.Visibility = Visibility.Collapsed;
+            _activeVideoBackgroundSource = null;
+        };
+        _root.Children.Add(_outgoingGameBackground); _root.Children.Add(_background); _root.Children.Add(_localBackground); _root.Children.Add(_steamVideoBackground); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_artworkScrim); _root.Children.Add(_gamePageScrim); _root.Children.Add(_shell);
         InitializeAmbientBackground();
         InitializeConsolePresentation();
         Panel.SetZIndex(_screenTransitionGhost, 90);
         _root.Children.Add(_screenTransitionGhost);
         InitializeNotifications();
+        _clock.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        _notice.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         _footerSeparator.SetResourceReference(Border.BackgroundProperty, "LineBrush");
         var footer = new StackPanel(); footer.Children.Add(_footerSeparator); footer.Children.Add(_notice); footer.Children.Add(_hints);
         DockPanel.SetDock(footer, Dock.Bottom); _shell.Children.Add(footer);
@@ -331,7 +349,6 @@ public sealed partial class ControllerWindow : Window
             FastHorizontalNavigation = () => _modal is null && _screen == "Inicio" && _detail is null
                 && IsHomeRailItem(System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)
         };
-        _notice.Foreground = Brushes.White;
         UpdateControllerHints();
         InitializeInputMode();
         _input.BackgroundReturnRequested += BringLauncherToFront;
@@ -441,6 +458,10 @@ public sealed partial class ControllerWindow : Window
         _notice.Text = LocalizationService.Translate(error.Message);
         PlayConsoleSound(Services.Media.UiSound.Alert);
     }
+    private bool IsLightConsoleTheme =>
+        !(_accessibilitySettings.HighContrast || SystemParameters.HighContrast)
+        && Resources["IsLightTheme"] is true;
+
     private void ApplyConsolePalette()
     {
         if (!_consolePaletteLinked)
@@ -448,27 +469,33 @@ public sealed partial class ControllerWindow : Window
             AppearancePaletteService.Apply(Resources, _accessibilitySettings.HighContrast || SystemParameters.HighContrast, _consoleSurfacePalette, _consoleAccentPalette);
             ApplyConsoleIconColor();
             _ambientVisual.RefreshTheme();
+            UpdateAdaptiveScrimBrush();
             return;
         }
         foreach (var key in new[]
         {
             "CanvasBrush", "SidebarBrush", "SurfaceBrush", "DetailSurfaceBrush", "RaisedBrush", "LineBrush",
             "TextBrush", "MutedBrush", "AccentBrush", "AccentTextBrush", "PlayBrush", "PlayTextBrush",
-            "ErrorBrush", "HoverBrush", "SelectedBrush", "DownloadReadBrush", "DownloadWriteBrush"
+            "ErrorBrush", "HoverBrush", "SelectedBrush", "DownloadReadBrush", "DownloadWriteBrush", "IsLightTheme",
+            ConsoleAmbientBackground.ThemeStyleResourceKey
         })
-            Resources[key] = Application.Current.Resources[key];
+            if (Application.Current.Resources.Contains(key))
+                Resources[key] = Application.Current.Resources[key];
         ApplyConsoleIconColor();
         _ambientVisual.RefreshTheme();
+        UpdateAdaptiveScrimBrush();
     }
 
     private static string NormalizeConsoleIconColor(string? value) => value is "accent" or "gray" or "blue" or "violet" or "green" or "amber" or "red" or "windows" ? value : "white";
 
     private void ApplyConsoleIconColor()
     {
-        if (_accessibilitySettings.HighContrast || SystemParameters.HighContrast || _consoleIconColor == "white")
+        if (_accessibilitySettings.HighContrast || SystemParameters.HighContrast)
             Resources["ConsoleIconBrush"] = Brushes.White;
+        else if (_consoleIconColor == "white")
+            Resources["ConsoleIconBrush"] = Resources["TextBrush"] as Brush ?? Brushes.White;
         else if (_consoleIconColor == "gray")
-            Resources["ConsoleIconBrush"] = Brushes.Silver;
+            Resources["ConsoleIconBrush"] = Resources["MutedBrush"] as Brush ?? Brushes.Silver;
         else if (_consoleIconColor == "accent")
             Resources["ConsoleIconBrush"] = Resources["AccentBrush"];
         else

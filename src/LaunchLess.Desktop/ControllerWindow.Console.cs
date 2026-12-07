@@ -9,6 +9,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using LaunchLess.Desktop.Models;
@@ -32,7 +33,9 @@ public sealed partial class ControllerWindow
         ? ConsoleFocusBrushes[ConsoleFocusColor.White]
         : _accessibilitySettings.FocusColor == ConsoleFocusColor.Accent
             ? Resources["AccentBrush"] as SolidColorBrush ?? ConsoleFocusBrushes[ConsoleFocusColor.White]
-            : ConsoleFocusBrushes[_accessibilitySettings.FocusColor];
+            : _accessibilitySettings.FocusColor == ConsoleFocusColor.White && IsLightConsoleTheme
+                ? Resources["TextBrush"] as SolidColorBrush ?? ConsoleFocusBrushes[ConsoleFocusColor.White]
+                : ConsoleFocusBrushes[_accessibilitySettings.FocusColor];
 
     private static SolidColorBrush FreezeBrush(Color color)
     {
@@ -215,6 +218,7 @@ public sealed partial class ControllerWindow
             _background.Visibility = Visibility.Collapsed;
             _background.Opacity = 0;
             _localBackground.Visibility = Visibility.Collapsed;
+            StopSteamVideoBackground();
             _scrim.Opacity = 0;
             _artworkScrim.Opacity = 0;
             _ambientBackground.Visibility = Visibility.Collapsed;
@@ -247,15 +251,38 @@ public sealed partial class ControllerWindow
         {
             // a screenshot is busy: behind the grid of Captures it only glows
             _background.Opacity = _detail is not null ? .96 : _screen == "Capturas" ? _captureHeroOpacity : 1;
-            _scrim.Opacity = ApplyBackgroundShading(gameDetail ? .55 : 1);
+            var screenScale = gameDetail ? .72 : 1.0;
+            _scrim.Opacity = ResolveAdaptiveScrimOpacity(_background.Source as BitmapSource, screenScale);
             _artworkScrim.Opacity = _previewArtworkPresentation.Scrim;
         }
         var showLocalArtwork = !coveredByBrowser && !showArtwork && showingLocalArtwork;
         _localBackground.Visibility = showLocalArtwork ? Visibility.Visible : Visibility.Collapsed;
+        var allowVideoBg = showLocalArtwork
+            && !string.IsNullOrWhiteSpace(_localBackgroundVideoPath)
+            && File.Exists(_localBackgroundVideoPath)
+            && MotionEnabled && _accessibilitySettings.AnimateBackground
+            && _mediaPolicySettings.Images.NetworkMode != Services.Media.MediaNetworkMode.Off
+            && IsActive && WindowState != WindowState.Minimized;
+        if (allowVideoBg)
+        {
+            _steamVideoBackground.Opacity = _detail is not null ? .96 : 1;
+            _steamVideoBackground.Visibility = Visibility.Visible;
+            if (!string.Equals(_activeVideoBackgroundSource, _localBackgroundVideoPath, StringComparison.OrdinalIgnoreCase))
+            {
+                _activeVideoBackgroundSource = _localBackgroundVideoPath;
+                _steamVideoBackground.Source = new Uri(_localBackgroundVideoPath, UriKind.Absolute);
+            }
+            _steamVideoBackground.Play();
+        }
+        else
+        {
+            StopSteamVideoBackground();
+        }
         if (showLocalArtwork)
         {
             _localBackground.Opacity = _detail is not null ? .96 : 1;
-            _scrim.Opacity = ApplyBackgroundShading(_detail is not null ? .55 : .42);
+            var screenScale = _detail is not null ? .78 : .85;
+            _scrim.Opacity = ResolveAdaptiveScrimOpacity(_localBackground.Source as BitmapSource, screenScale);
             _artworkScrim.Opacity = 0;
             ApplyLocalBackgroundFraming();
         }
@@ -266,13 +293,46 @@ public sealed partial class ControllerWindow
             && !_accessibilitySettings.HighContrast && !SystemParameters.HighContrast && IsActive && WindowState != WindowState.Minimized);
     }
 
-    private double BackgroundShadingMultiplier => _backgroundShading switch
+    private int _adaptiveScrimGeneration;
+    private bool? _appliedScrimIsLight;
+    private Color _appliedScrimCanvasColor;
+
+    private void UpdateAdaptiveScrimBrush()
     {
-        "none" => 0,
-        "soft" => .5,
-        "strong" => 1.35,
-        _ => 1
-    };
+        var isLight = IsLightConsoleTheme;
+        var canvasColor = (Resources["CanvasBrush"] as SolidColorBrush)?.Color ?? Color.FromRgb(248, 248, 248);
+        if (_appliedScrimIsLight == isLight && (!isLight || _appliedScrimCanvasColor == canvasColor)) return;
+        _appliedScrimIsLight = isLight;
+        _appliedScrimCanvasColor = canvasColor;
+        _scrim.Background = AdaptiveContrastService.CreateScrimBrush(isLight, canvasColor);
+    }
+
+    private double ResolveAdaptiveScrimOpacity(BitmapSource? source, double screenScale)
+    {
+        UpdateAdaptiveScrimBrush();
+        if (_backgroundShading == "none") return 0;
+        var isLight = IsLightConsoleTheme;
+        if (source is not null && AdaptiveContrastService.TryGetCached(source, isLight, out var cached))
+            return AdaptiveContrastService.ApplyShading(cached.RecommendedScrimOpacity, _backgroundShading, screenScale);
+
+        if (source is not null)
+        {
+            var generation = ++_adaptiveScrimGeneration;
+            _ = Safe(async () =>
+            {
+                var measured = await AdaptiveContrastService.MeasureBitmapAsync(source, isLight);
+                if (_closed || generation != _adaptiveScrimGeneration) return;
+                if (ReferenceEquals(_background.Source, source) && _background.Visibility == Visibility.Visible
+                    || ReferenceEquals(_localBackground.Source, source) && _localBackground.Visibility == Visibility.Visible)
+                {
+                    _scrim.Opacity = AdaptiveContrastService.ApplyShading(measured.RecommendedScrimOpacity, _backgroundShading, screenScale);
+                }
+            });
+        }
+        return AdaptiveContrastService.ApplyShading(AdaptiveContrastService.DefaultScrimOpacity, _backgroundShading, screenScale);
+    }
+
+    private double BackgroundShadingMultiplier => AdaptiveContrastService.ShadingPercentage(_backgroundShading);
 
     private double ApplyBackgroundShading(double opacity) => Math.Clamp(opacity * BackgroundShadingMultiplier, 0, 1);
 
@@ -289,7 +349,20 @@ public sealed partial class ControllerWindow
         _localBackground.RenderTransform = transform;
     }
 
-    private void StopAmbientBackground() => _ambientVisual.Dispose();
+    private void StopSteamVideoBackground()
+    {
+        if (_steamVideoBackground.Visibility != Visibility.Collapsed)
+        {
+            _steamVideoBackground.Stop();
+            _steamVideoBackground.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void StopAmbientBackground()
+    {
+        StopSteamVideoBackground();
+        _ambientVisual.Dispose();
+    }
 
     private void MoveConsoleFocus(FrameworkElement button)
     {

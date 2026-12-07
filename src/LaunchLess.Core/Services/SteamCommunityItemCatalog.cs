@@ -7,28 +7,43 @@ using System.Text.RegularExpressions;
 
 namespace LaunchLess.Desktop.Services;
 
-/// <summary>An avatar (or frame) that Steam sells with points for a game, shown as a picture for a local profile.</summary>
-public sealed record SteamAvatarItem(uint AppId, string DefinitionId, string Title, string? SmallImage, string? LargeImage, bool Animated)
+/// <summary>An avatar, frame, or profile background that Steam sells with points for a game.</summary>
+public sealed record SteamAvatarItem(
+    uint AppId,
+    string DefinitionId,
+    string Title,
+    string? SmallImage,
+    string? LargeImage,
+    bool Animated,
+    string? MovieMp4 = null,
+    string? MovieMp4Small = null,
+    string? MovieWebm = null,
+    string? MovieWebmSmall = null)
 {
     /// <summary>The file shown while browsing: the still picture when there is one.</summary>
     public string? PreviewFile => LargeImage ?? SmallImage;
     /// <summary>The animated GIF file name when the item exposes one in either small or large slot.</summary>
     public string? GifFile => IsGifFile(SmallImage) ? SmallImage : IsGifFile(LargeImage) ? LargeImage : null;
+    /// <summary>Best looping video file for an animated Steam profile background (prefers <c>_small</c> at 1080p when requested).</summary>
+    public string? PreferredVideoFile(bool preferSmall = true) => preferSmall
+        ? MovieMp4Small ?? MovieMp4 ?? MovieWebmSmall ?? MovieWebm
+        : MovieMp4 ?? MovieMp4Small ?? MovieWebm ?? MovieWebmSmall;
+    public bool HasVideo => MovieMp4 is not null || MovieMp4Small is not null || MovieWebm is not null || MovieWebmSmall is not null;
     private static bool IsGifFile(string? file) => file is not null && file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed record SteamCommunityItemPage(IReadOnlyList<SteamAvatarItem> Items, string? NextCursor, int Total);
 
-/// <summary>What a Steam account wears on its profile: the avatar that moves and the frame around it, when it has them.</summary>
-public sealed record SteamEquippedItems(SteamAvatarItem? AnimatedAvatar, SteamAvatarItem? AvatarFrame);
+/// <summary>What a Steam account wears on its profile: animated avatar, frame, and profile background when equipped.</summary>
+public sealed record SteamEquippedItems(SteamAvatarItem? AnimatedAvatar, SteamAvatarItem? AvatarFrame, SteamAvatarItem? ProfileBackground = null);
 
 public static partial class SteamCommunityItemParser
 {
     /// <summary>The <c>community_item_class</c> values of the points shop that matter here.</summary>
-    public const int AnimatedAvatarClass = 15, AvatarFrameClass = 14;
+    public const int ProfileBackgroundClass = 3, AnimatedProfileBackgroundClass = 13, AvatarFrameClass = 14, AnimatedAvatarClass = 15;
 
     // Steam names these files after a 40-character hash
-    [GeneratedRegex("^[0-9a-f]{40}\\.(gif|jpg|jpeg|png|webp)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[0-9a-f]{40}\\.(gif|jpg|jpeg|png|webp|mp4|webm)$", RegexOptions.CultureInvariant)]
     private static partial Regex FileNamePattern();
 
     private static readonly string[] Hosts = ["shared.akamai.steamstatic.com", "shared.fastly.steamstatic.com", "cdn.akamai.steamstatic.com", "cdn.fastly.steamstatic.com"];
@@ -76,14 +91,17 @@ public static partial class SteamCommunityItemParser
                     if (!TryReadUInt(definition, "appid", out var appId) || appId == 0) continue;
                     var defId = ReadScalar(definition, "defid");
                     if (defId is null || !definition.TryGetProperty("community_item_data", out var data) || data.ValueKind != JsonValueKind.Object) continue;
-                    var small = ReadString(data, "item_image_small");
-                    var large = ReadString(data, "item_image_large");
-                    if (!IsValidFileName(small)) small = null;
-                    if (!IsValidFileName(large)) large = null;
-                    if (small is null && large is null) continue;
+                    var small = NormalizeFileName(ReadString(data, "item_image_small"), appId);
+                    var large = NormalizeFileName(ReadString(data, "item_image_large"), appId);
+                    var mp4 = NormalizeFileName(ReadString(data, "item_movie_mp4"), appId);
+                    var mp4Small = NormalizeFileName(ReadString(data, "item_movie_mp4_small"), appId);
+                    var webm = NormalizeFileName(ReadString(data, "item_movie_webm"), appId);
+                    var webmSmall = NormalizeFileName(ReadString(data, "item_movie_webm_small"), appId);
+                    if (small is null && large is null && mp4 is null && mp4Small is null && webm is null && webmSmall is null) continue;
                     var title = ReadString(data, "item_title") ?? ReadString(data, "item_name") ?? defId;
-                    var animated = data.TryGetProperty("animated", out var flag) && flag.ValueKind == JsonValueKind.True;
-                    items.Add(new SteamAvatarItem(appId, defId, title.Length > 120 ? title[..120] : title, small, large, animated));
+                    var animated = (data.TryGetProperty("animated", out var flag) && flag.ValueKind == JsonValueKind.True)
+                        || mp4 is not null || mp4Small is not null || webm is not null || webmSmall is not null;
+                    items.Add(new SteamAvatarItem(appId, defId, title.Length > 120 ? title[..120] : title, small, large, animated, mp4, mp4Small, webm, webmSmall));
                 }
             }
             var cursor = ReadString(response, "next_cursor");
@@ -100,7 +118,10 @@ public static partial class SteamCommunityItemParser
         {
             using var document = JsonDocument.Parse(json.ToArray());
             if (!document.RootElement.TryGetProperty("response", out var response) || response.ValueKind != JsonValueKind.Object) return null;
-            return new SteamEquippedItems(ReadEquipped(response, "animated_avatar"), ReadEquipped(response, "avatar_frame"));
+            return new SteamEquippedItems(
+                ReadEquipped(response, "animated_avatar"),
+                ReadEquipped(response, "avatar_frame"),
+                ReadEquipped(response, "profile_background"));
         }
         catch (JsonException) { return null; }
     }
@@ -112,10 +133,14 @@ public static partial class SteamCommunityItemParser
         if (!TryReadUInt(item, "appid", out var appId) || appId == 0) return null;
         var small = NormalizeFileName(ReadString(item, "image_small"), appId);
         var large = NormalizeFileName(ReadString(item, "image_large"), appId);
-        if (small is null && large is null) return null;
+        var mp4 = NormalizeFileName(ReadString(item, "movie_mp4"), appId);
+        var mp4Small = NormalizeFileName(ReadString(item, "movie_mp4_small"), appId);
+        var webm = NormalizeFileName(ReadString(item, "movie_webm"), appId);
+        var webmSmall = NormalizeFileName(ReadString(item, "movie_webm_small"), appId);
+        if (small is null && large is null && mp4 is null && mp4Small is null && webm is null && webmSmall is null) return null;
         var id = ReadScalar(item, "communityitemid") ?? ReadScalar(item, "defid") ?? "equipped";
         var title = ReadString(item, "item_title") ?? ReadString(item, "name") ?? id;
-        return new SteamAvatarItem(appId, id, title, small, large, true);
+        return new SteamAvatarItem(appId, id, title, small, large, true, mp4, mp4Small, webm, webmSmall);
     }
 
     private static string? ReadString(JsonElement parent, string property) =>
@@ -145,7 +170,7 @@ public sealed class SteamCommunityItemCatalog : IDisposable
     private const string Endpoint = "https://api.steampowered.com/ILoyaltyRewardsService/QueryRewardItems/v1/";
     private const string EquippedEndpoint = "https://api.steampowered.com/IPlayerService/GetProfileItemsEquipped/v1/";
     private const int AppsPerRequest = 20, PageSize = 100, MaximumPagesPerRequest = 5;
-    private const long MaximumGifBytes = 8L * 1024 * 1024, MaximumStillBytes = 2L * 1024 * 1024;
+    private const long MaximumGifBytes = 8L * 1024 * 1024, MaximumStillBytes = 2L * 1024 * 1024, MaximumVideoBytes = 24L * 1024 * 1024;
     private static readonly TimeSpan CacheLifetime = TimeSpan.FromDays(7);
 
     private readonly HttpClient _http;
@@ -246,10 +271,22 @@ public sealed class SteamCommunityItemCatalog : IDisposable
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException && !cancellationToken.IsCancellationRequested) { return null; }
     }
 
+    /// <summary>Downloads the looping video file (MP4/WebM) of an animated Steam profile background.</summary>
+    public Task<string?> DownloadVideoAsync(SteamAvatarItem item, bool preferSmall = true, CancellationToken cancellationToken = default)
+    {
+        var file = item.PreferredVideoFile(preferSmall);
+        return DownloadFileAsync(item, file, cancellationToken);
+    }
+
     /// <summary>The path of the item picture on disk, downloaded when it is not there yet; null when it cannot be had.</summary>
-    public async Task<string?> DownloadAsync(SteamAvatarItem item, bool animated, CancellationToken cancellationToken = default)
+    public Task<string?> DownloadAsync(SteamAvatarItem item, bool animated, CancellationToken cancellationToken = default)
     {
         var file = animated ? (item.GifFile ?? item.SmallImage) : item.PreviewFile;
+        return DownloadFileAsync(item, file, cancellationToken);
+    }
+
+    private async Task<string?> DownloadFileAsync(SteamAvatarItem item, string? file, CancellationToken cancellationToken)
+    {
         if (file is null || !SteamCommunityItemParser.IsValidFileName(file) || Volatile.Read(ref _disposed) != 0) return null;
         var path = Path.Combine(_cacheRoot, "files", item.AppId.ToString(CultureInfo.InvariantCulture), file);
         try { if (File.Exists(path) && new FileInfo(path).Length > 0) return path; }
@@ -264,7 +301,9 @@ public sealed class SteamCommunityItemCatalog : IDisposable
     private async Task<string?> FetchAsync(SteamAvatarItem item, string file, string path)
     {
         var cancellationToken = _lifetime.Token;
-        var limit = file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) ? MaximumGifBytes : MaximumStillBytes;
+        var limit = file.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".webm", StringComparison.OrdinalIgnoreCase)
+            ? MaximumVideoBytes
+            : file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) ? MaximumGifBytes : MaximumStillBytes;
         try
         {
             await _downloads.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -296,12 +335,14 @@ public sealed class SteamCommunityItemCatalog : IDisposable
         catch (Exception error) when (error is HttpRequestException or IOException or UnauthorizedAccessException or TaskCanceledException or OperationCanceledException) { return null; }
     }
 
-    /// <summary>Whether the bytes are the kind of picture the name says they are.</summary>
+    /// <summary>Whether the bytes are the kind of picture or video the name says they are.</summary>
     public static bool LooksLike(string file, ReadOnlySpan<byte> bytes)
     {
         if (file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)) return bytes.Length > 6 && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == '8';
         if (file.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)) return bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8;
         if (file.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) return bytes.Length > 8 && bytes[0] == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G';
+        if (file.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)) return bytes.Length > 12 && bytes[4] == 'f' && bytes[5] == 't' && bytes[6] == 'y' && bytes[7] == 'p';
+        if (file.EndsWith(".webm", StringComparison.OrdinalIgnoreCase)) return bytes.Length > 4 && bytes[0] == 0x1A && bytes[1] == 0x45 && bytes[2] == 0xDF && bytes[3] == 0xA3;
         return bytes.Length > 12 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F';
     }
 

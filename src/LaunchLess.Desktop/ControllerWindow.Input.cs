@@ -92,7 +92,7 @@ public sealed partial class ControllerWindow
     private void Back()
     {
         PlayConsoleSound(Services.Media.UiSound.Back);
-        if (_modal?.Tag is string modalTag && modalTag is "console-quick-menu" or "console-profile-switcher")
+        if (_modal?.Tag is string modalTag && modalTag is "console-quick-menu" or "console-profile-switcher" or "quick-theme-changer")
         { BackQuickMenu(); return; }
         if (_modal?.Tag is "rare-trophy-detail") { CloseRareTrophy(); return; }
         if (_modal?.Tag is OfferCurrencyPicker) { CloseControllerOfferCurrencyPicker(); return; }
@@ -349,6 +349,16 @@ public sealed partial class ControllerWindow
             if (_modal is null && _screen != "Capturas") Go("Capturas");
             return;
         }
+        if (action == ControllerAction.Context && _quickProfileCreationLayer is not null)
+        {
+            _profileEntryContextAction?.Invoke(currentFocus as FrameworkElement);
+            return;
+        }
+        if (action == ControllerAction.Menu && _quickProfileCreationLayer is not null && _profileLookBack is null)
+        {
+            _quickProfileCreateButton?.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            return;
+        }
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
         if (action == ControllerAction.Context && _modal is null)
         {
@@ -451,6 +461,7 @@ public sealed partial class ControllerWindow
         if (action == ControllerAction.Up && _modal is null && focused is not null && IsInside(focused, _contentHost)
             && (next is null || !IsInside(next, _contentHost))) { FocusCurrentSection(); return; }
         if (_modal is not null && !Equals(_quickProfileCreationLayer?.Tag, "quick-profile-create")
+            && !Equals(_quickProfileCreationLayer?.Tag, "quick-theme-changer")
             && action is ControllerAction.Up or ControllerAction.Down)
         {
             var controls = Descendants(_modal).OfType<Control>().Where(c => c.Focusable && c.IsEnabled && c.IsVisible && c is ButtonBase or ComboBox or TextBox or Slider or ListBox).ToList();

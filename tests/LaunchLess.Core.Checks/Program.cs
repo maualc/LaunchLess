@@ -7,6 +7,7 @@ internal static partial class Program
         try
         {
             RunLocalizationChecks();
+            RunAppearanceCoreChecks();
             await CheckDatabaseMigrationsAsync();
             Console.WriteLine($"PASS: {_checks} core checks.");
             return 0;

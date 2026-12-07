@@ -248,7 +248,7 @@ public sealed partial class ControllerWindow
             HorizontalAlignment = HorizontalAlignment.Left,
             MaxWidth = Math.Max(480, Width - 120)
         };
-        _homeTilePanel.SetValue(TextElement.ForegroundProperty, Brushes.White);
+        _homeTilePanel.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
         return _homeTilePanel;
     }
 

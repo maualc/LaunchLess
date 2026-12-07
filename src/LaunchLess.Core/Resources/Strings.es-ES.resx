@@ -6542,4 +6542,45 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="GameOverlayHintResizeHeight" xml:space="preserve"><value>Alto (LT/RT)</value></data>
   <data name="ProfileHeatmapNoSessionsShort" xml:space="preserve"><value>Sin sesiones registradas</value></data>
   <data name="ProfileHeatmapDayPlayedShort" xml:space="preserve"><value>Total: {0} ({1} sesión/es)</value></data>
+  <data name="QuickChangeTheme" xml:space="preserve"><value>Cambiar tema</value></data>
+  <data name="SettingsOpenAppearanceWizardTitle" xml:space="preserve"><value>Cambiar tema y fondo</value></data>
+  <data name="SettingsOpenAppearanceWizardDescription" xml:space="preserve"><value>Abre el selector visual de temas, paletas personalizadas y galería de fondos con vista previa de Inicio.</value></data>
+  <data name="ConsoleBackdropThemeGradient" xml:space="preserve"><value>Degradado del tema</value></data>
+  <data name="ConsoleBackdropThemeDots" xml:space="preserve"><value>Puntos del tema</value></data>
+  <data name="ConsoleBackdropThemeGrid" xml:space="preserve"><value>Retícula del tema</value></data>
+  <data name="ConsoleBackdropThemeDiagonals" xml:space="preserve"><value>Diagonales del tema</value></data>
+  <data name="ConsoleBackdropThemeWaves" xml:space="preserve"><value>Ondas suaves</value></data>
+  <data name="ConsoleBackdropThemeGlow" xml:space="preserve"><value>Resplandor del tema</value></data>
+  <data name="ImageBrowserUpFolder" xml:space="preserve"><value>Subir carpeta</value></data>
+  <data name="ImageBrowserUseFolder" xml:space="preserve"><value>Usar esta carpeta</value></data>
+  <data name="ImageBrowserEmpty" xml:space="preserve"><value>No hay imágenes compatibles en esta carpeta.</value></data>
+  <data name="ImageBrowserRootPictures" xml:space="preserve"><value>Imágenes</value></data>
+  <data name="ImageBrowserRootDesktop" xml:space="preserve"><value>Escritorio</value></data>
+  <data name="ImageBrowserRootDownloads" xml:space="preserve"><value>Descargas</value></data>
+  <data name="ProfileLookYourBackgrounds" xml:space="preserve"><value>Tus fondos</value></data>
+  <data name="ProfileLookYourBackgroundsEmpty" xml:space="preserve"><value>Aún no hay imágenes en esta carpeta. Copia fondos aquí o elige otra carpeta.</value></data>
+  <data name="ProfileLookCategoryIncluded" xml:space="preserve"><value>Incluidos</value></data>
+  <data name="ProfileLookCategoryGenerated" xml:space="preserve"><value>Generados</value></data>
+  <data name="ProfileLookCategorySteam" xml:space="preserve"><value>De tus juegos de Steam</value></data>
+  <data name="ProfileLookBrowseImage" xml:space="preserve"><value>Elegir imagen</value></data>
+  <data name="ProfileLookChangeFolder" xml:space="preserve"><value>Cambiar carpeta</value></data>
+  <data name="ProfileLookSteamBackgroundsEmpty" xml:space="preserve"><value>No se encontraron fondos de perfil para los juegos de Steam de tu biblioteca.</value></data>
+  <data name="ProfileLookPaletteCustom" xml:space="preserve"><value>Personalizado</value></data>
+  <data name="ProfileLookPaletteCustomTitle" xml:space="preserve"><value>Paleta personalizada</value></data>
+  <data name="ProfileLookPaletteCustomApply" xml:space="preserve"><value>Aplicar paleta</value></data>
+  <data name="ProfileEditorBackgroundHeading" xml:space="preserve"><value>Fondo de Console</value></data>
+  <data name="ConsoleUserAvatarSelectedHint" xml:space="preserve"><value>{0} · Pulsa X o Supr para borrar de Tus imágenes</value></data>
+  <data name="ConsoleUserAvatarInUse" xml:space="preserve"><value>No se puede borrar: está en uso por el perfil “{0}”.</value></data>
+  <data name="ConsoleUserAvatarDeleteTitle" xml:space="preserve"><value>Borrar imagen guardada</value></data>
+  <data name="ConsoleUserAvatarDeletePrompt" xml:space="preserve"><value>¿Quieres borrar “{0}” de Tus imágenes?</value></data>
+  <data name="ConsoleUserAvatarDeleteConfirm" xml:space="preserve"><value>Borrar imagen</value></data>
+  <data name="ConsoleUserAvatarDeleted" xml:space="preserve"><value>Imagen eliminada de Tus imágenes.</value></data>
+  <data name="ConsoleFollowSteamAvatarLabel" xml:space="preserve"><value>Seguir mi avatar de Steam</value></data>
+  <data name="ConsoleFollowSteamAvatarOn" xml:space="preserve"><value>Seguir mi avatar de Steam: Sí</value></data>
+  <data name="ConsoleFollowSteamAvatarOff" xml:space="preserve"><value>Seguir mi avatar de Steam: No</value></data>
+  <data name="ConsoleSteamAvatarFrameNone" xml:space="preserve"><value>Marco de Steam: Ninguno</value></data>
+  <data name="ConsoleSteamAvatarFrameActive" xml:space="preserve"><value>Marco de Steam: Activo</value></data>
+  <data name="ConsoleSteamAvatarFrameTitle" xml:space="preserve"><value>Marco de avatar de Steam</value></data>
+  <data name="ConsoleSteamAvatarFrameClear" xml:space="preserve"><value>Sin marco</value></data>
+  <data name="ConsoleSteamAvatarFrameEmpty" xml:space="preserve"><value>No hay marcos de avatar disponibles para tu cuenta o tus juegos de Steam.</value></data>
 </root>

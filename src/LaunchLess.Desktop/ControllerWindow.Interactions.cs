@@ -259,7 +259,9 @@ public sealed partial class ControllerWindow
         var key = ConsoleButtonGlyphs.Keycap(LocalizationService.TranslateKey("ConsoleKeyDelete"));
         key.VerticalAlignment = VerticalAlignment.Center;
         group.Children.Add(key);
-        group.Children.Add(new TextBlock { Text = label, FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0) });
+        var forgetText = new TextBlock { Text = label, FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0) };
+        forgetText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        group.Children.Add(forgetText);
         AutomationProperties.SetName(group, label);
         group.MouseLeftButtonUp += (_, e) => { e.Handled = true; overlay.ForgetFocused(); };
         return group;

@@ -73,6 +73,10 @@ public sealed class LocalProfilesWindow : Window
         switchProfile.Name = "SwitchProfileButton";
         switchProfile.Click += async (_, _) => await SwitchSelectedAsync();
         profileActions.Children.Add(switchProfile);
+        var editProfile = CreateButton(LocalizationService.TranslateKey("ConsoleEditProfile"), "SecondaryButton");
+        editProfile.Name = "EditProfileButton";
+        editProfile.Click += async (_, _) => await EditSelectedAsync();
+        profileActions.Children.Add(editProfile);
         var deleteProfile = CreateButton("Eliminar perfil", "SecondaryButton");
         deleteProfile.Name = "DeleteProfileButton";
         deleteProfile.Click += async (_, _) => await DeleteSelectedAsync();
@@ -189,6 +193,19 @@ public sealed class LocalProfilesWindow : Window
         catch (Exception error) { ShowError(error); }
     }
 
+    private async Task EditSelectedAsync()
+    {
+        if (_profiles.SelectedItem is not ProfileItem item) return;
+        try
+        {
+            var editor = new StartupProfileWindow(_store, this, editTargetProfile: item.Profile);
+            editor.ShowDialog();
+            if (editor.OpenProfileEdited) ProfileChanged = true;
+            await ReloadAsync(item.Profile.Id);
+        }
+        catch (Exception error) { ShowError(error); }
+    }
+
     private async Task DeleteSelectedAsync()
     {
         if (_profiles.SelectedItem is not ProfileItem item) return;
@@ -232,6 +249,8 @@ public sealed class LocalProfilesWindow : Window
         var selected = _profiles.SelectedItem as ProfileItem;
         if (actions.Children.OfType<Button>().FirstOrDefault(button => button.Name == "SwitchProfileButton") is { } switchButton)
             switchButton.IsEnabled = selected is not null && !string.Equals(selected.Profile.Id, _activeProfileId, StringComparison.Ordinal);
+        if (actions.Children.OfType<Button>().FirstOrDefault(button => button.Name == "EditProfileButton") is { } editButton)
+            editButton.IsEnabled = selected is not null;
         if (actions.Children.OfType<Button>().FirstOrDefault(button => button.Name == "DeleteProfileButton") is { } deleteButton)
             deleteButton.IsEnabled = selected is not null && _profiles.Items.Count > 1;
     }

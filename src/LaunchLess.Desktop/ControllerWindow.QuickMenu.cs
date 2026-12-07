@@ -92,7 +92,7 @@ public sealed partial class ControllerWindow
         var railRight = Math.Max(18, _root.ActualWidth - menuButtonBounds.Left - menuButtonBounds.Width / 2 - railWidth / 2);
         var gameRunning = _vm.GameLauncher.ActiveGameLaunch is { Process.WindowHandle: not 0 };
         var railHeight = Math.Max(1, _root.ActualHeight - railTop - railBottom);
-        var itemHeight = railHeight / (gameRunning ? 12 : 10);
+        var itemHeight = railHeight / (gameRunning ? 13 : 11);
         var rail = new StackPanel
         {
             Orientation = Orientation.Vertical,
@@ -113,6 +113,7 @@ public sealed partial class ControllerWindow
         }
         AddRailButton("QuickProfile", "Perfil", () => NavigateFromQuickMenu("Perfil"));
         AddRailButton("ConsoleEditProfile", "Editar", () => _ = Safe(EditActiveProfileFromQuickMenuAsync));
+        AddRailButton("QuickChangeTheme", "Palette", () => _ = Safe(OpenQuickChangeThemeAsync));
         AddRailButton("QuickSwitchProfile", "Switch Profile", () => _ = Safe(() => OpenQuickProfileSelectorAsync()));
         AddRailButton("QuickConnections", "Conexiones", () => NavigateFromQuickMenu(ConnectionsScreen));
         AddRailButton("QuickSettings", "Ajustes", () => NavigateFromQuickMenu("Ajustes"));
@@ -268,7 +269,7 @@ public sealed partial class ControllerWindow
         if (selected)
         {
             ring.SetResourceReference(Border.BorderBrushProperty, "TextBrush");
-            ring.Background = new SolidColorBrush(Color.FromArgb(34, 255, 255, 255));
+            ring.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
             caption.Visibility = Visibility.Visible;
             caption.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(130))
             { EasingFunction = new ExponentialEase { Exponent = 4, EasingMode = EasingMode.EaseOut } });
@@ -646,6 +647,55 @@ public sealed partial class ControllerWindow
             ShowQuickProfileCreationDialog(profile);
     }
 
+    private async Task OpenQuickChangeThemeAsync()
+    {
+        var profile = await _store.GetActiveLocalProfileAsync();
+        if (_closed) return;
+        DismissAllModals();
+
+        var overlay = new Grid { Tag = "quick-theme-changer", Background = Brushes.Transparent };
+        overlay.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
+        var stars = new ConsoleAmbientBackground { StyleId = "black-stars", ParticleDensity = 1, IsHitTestVisible = false };
+        overlay.Children.Add(stars);
+        overlay.Unloaded += (_, _) => stars.Dispose();
+        stars.SetPlaybackEnabled(_accessibilitySettings.AnimateBackground && MotionEnabled && !IsLightConsoleTheme);
+
+        var panel = new Border
+        {
+            Padding = new Thickness(44, 28, 44, 28),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Background = Brushes.Transparent
+        };
+        overlay.Children.Add(panel);
+
+        _quickMenuOverlay = null;
+        _quickMenuPopup = null;
+        _quickMenuPanel = null;
+        _quickProfileCreationLayer = overlay;
+        _modal = overlay;
+        _root.Children.Add(overlay);
+        _shell.IsEnabled = false;
+        KeyboardNavigation.SetTabNavigation(overlay, KeyboardNavigationMode.Cycle);
+        KeyboardNavigation.SetDirectionalNavigation(overlay, KeyboardNavigationMode.Cycle);
+
+        await ShowProfileLookStepAsync(panel, firstStep: null, returnFocus: null, editing: profile, showProgressDots: false,
+            save: async (initial, look) =>
+            {
+                await SaveProfileLookAsync(profile.Id, initial, look, newProfile: false);
+                _profileLookBack = null;
+                _quickProfileCreationLayer = null;
+                PlayConsoleSound(Services.Media.UiSound.Success);
+                Dismiss();
+            },
+            onCancelDirect: () =>
+            {
+                _profileLookBack = null;
+                _quickProfileCreationLayer = null;
+                Dismiss();
+            });
+    }
+
     private async Task OpenQuickProfileSelectorAsync(CancellationToken cancellationToken = default)
     {
         var returnFocus = _quickMenuButton;
@@ -788,7 +838,23 @@ public sealed partial class ControllerWindow
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var avatar = (FrameworkElement)CreateQuickProfileAvatar(profile, 142);
         avatar.Tag = "console-profile-avatar";
-        stack.Children.Add(avatar);
+        var avatarHost = new Grid { Width = 142, Height = 142, ClipToBounds = false };
+        avatarHost.Children.Add(avatar);
+        _ = Safe(async () =>
+        {
+            var framePath = await SteamAvatarSyncService.GetAvatarFramePathAsync(_store, profile.Id);
+            if (_closed || string.IsNullOrWhiteSpace(framePath)) return;
+            if (ProfileAvatarFrame.DecodeFrame(framePath, 220) is not { } frameBmp) return;
+            var frameSize = 142 * 1.22;
+            var overlay = new Image
+            {
+                Source = frameBmp, Width = frameSize, Height = frameSize, Stretch = Stretch.Uniform,
+                IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness((142 - frameSize) / 2)
+            };
+            avatarHost.Children.Add(overlay);
+        });
+        stack.Children.Add(avatarHost);
         var name = QuickMenuText(profile.Name, 24);
         name.TextAlignment = TextAlignment.Center;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -961,8 +1027,11 @@ public sealed partial class ControllerWindow
         layout.Children.Add(right);
         var title = QuickMenuText(LocalizationService.TranslateKey(editing is null ? "QuickAddProfileHeading" : "ConsoleEditProfileHeading"), 30);
         title.FontWeight = FontWeights.SemiBold;
-        title.Margin = new Thickness(0, 0, 0, 18);
+        title.Margin = new Thickness(0, 0, 0, 8);
         content.Children.Add(title);
+        var progressDots = BuildProfileWizardProgressDots(activeStep: 0, totalSteps: 2);
+        progressDots.Margin = new Thickness(0, 0, 0, 14);
+        content.Children.Add(progressDots);
         content.Children.Add(QuickMenuText(LocalizationService.TranslateKey("QuickProfileName"), 18));
         _quickProfileNameInput = new TextBox { MaxLength = 32, MinHeight = 54, Margin = new Thickness(0, 8, 0, 14) };
         ConsoleComponents.StyleTextBox(_quickProfileNameInput, modern: true);
@@ -1003,7 +1072,7 @@ public sealed partial class ControllerWindow
             next.IsEnabled = false;
             try
             {
-                await ShowProfileLookStepAsync(panel, layout, next, editing, async (initial, look) =>
+                await ShowProfileLookStepAsync(panel, layout, next, editing, showProgressDots: true, save: async (initial, look) =>
                 {
                     var profile = editing ?? await _store.CreateLocalProfileAsync(name);
                     try

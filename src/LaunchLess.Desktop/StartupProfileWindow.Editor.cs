@@ -71,6 +71,9 @@ internal sealed partial class StartupProfileWindow
         var editing = profile;
         BitmapSource? picture = null;
         string? animatedPicture = null;
+        string? selectedUserAvatarHash = null;
+        var followSteamAvatar = profile is not null && await SteamAvatarSyncService.IsFollowingSteamAvatarAsync(_store, profile.Id);
+        var backgroundPicker = await DesktopProfileBackgroundPicker.CreateAsync(this, _store, profile);
         var avatarRequest = 0;
         var avatarLoading = false;
 
@@ -149,7 +152,7 @@ internal sealed partial class StartupProfileWindow
         hideEmptyStatus.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed));
         pictureStatus.Style = new Style(typeof(TextBlock)) { Triggers = { hideEmptyStatus } };
         pictureStatus.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        choose.Click += (_, _) =>
+        choose.Click += async (_, _) =>
         {
             if (_busy) return;
             var dialog = new Microsoft.Win32.OpenFileDialog
@@ -165,6 +168,11 @@ internal sealed partial class StartupProfileWindow
                     AvatarGifCropper.TryDeleteTempFile(animatedPicture);
                 picture = cropped.PreviewBitmap;
                 animatedPicture = cropped.CroppedGifPath;
+                followSteamAvatar = false;
+                var savedEntry = animatedPicture is not null
+                    ? await UserAvatarLibraryService.AddFileAsync(_store.AppDataRoot, animatedPicture, System.IO.Path.GetFileName(dialog.FileName))
+                    : await UserAvatarLibraryService.AddStillBitmapAsync(_store.AppDataRoot, picture, System.IO.Path.GetFileName(dialog.FileName));
+                selectedUserAvatarHash = savedEntry.Hash;
                 avatarRequest++;
                 avatarLoading = false;
                 ShowPicture(picture, animatedPicture);
@@ -177,7 +185,43 @@ internal sealed partial class StartupProfileWindow
             }
         };
         left.Children.Add(choose);
+        var followSteamCheck = new CheckBox
+        {
+            Content = LocalizationService.TranslateKey("ConsoleFollowSteamAvatarLabel"),
+            IsChecked = followSteamAvatar,
+            FontSize = 12.5,
+            Margin = new Thickness(0, 14, 0, 4)
+        };
+        followSteamCheck.Checked += (_, _) => followSteamAvatar = true;
+        followSteamCheck.Unchecked += (_, _) => followSteamAvatar = false;
         left.Children.Add(pictureStatus);
+
+        // "Tus imágenes" (reusable deduplicated user avatars, newest first).
+        foreach (var userEntry in UserAvatarLibraryService.List(_store.AppDataRoot))
+        {
+            var option = CreateAvatarOption(userEntry.OriginalName, out var face);
+            if (userEntry.IsAnimated)
+                AnimatedAvatar.Fill(face, userEntry.FullPath, 96, () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
+            else if (AnimatedAvatar.CreateBrush(userEntry.FullPath, 96, animate: false) is { } brush)
+                face.Fill = brush;
+            option.Click += (_, _) =>
+            {
+                if (_busy) return;
+                var bmp = DecodeAvatarOption(userEntry.FullPath);
+                if (bmp is null) return;
+                avatarRequest++;
+                avatarLoading = false;
+                picture = bmp;
+                animatedPicture = userEntry.IsAnimated ? ControllerWindow.AnimatedAvatarFile(userEntry.FullPath) : null;
+                selectedUserAvatarHash = userEntry.Hash;
+                followSteamAvatar = false;
+                followSteamCheck.IsChecked = false;
+                ShowPicture(bmp, animatedPicture);
+                MarkAvatar(option);
+                pictureStatus.Text = userEntry.OriginalName;
+            };
+            builtIns.Children.Add(option);
+        }
         var avatarNumber = 0;
         foreach (var seed in ControllerWindow.ConsoleAvatarSeeds)
         {
@@ -475,6 +519,8 @@ internal sealed partial class StartupProfileWindow
         right.Children.Add(hint);
         var palettes = new WrapPanel();
         right.Children.Add(palettes);
+        right.Children.Add(backgroundPicker.Root);
+        right.Children.Add(followSteamCheck);
         var paletteScroll = new ScrollViewer
         {
             Content = right,
@@ -551,16 +597,21 @@ internal sealed partial class StartupProfileWindow
                     else await LocalProfileAvatarWriter.SaveStillAsync(_store, target, text, picture);
                 }
                 else if (!created && text != target.Name) await _store.UpdateLocalProfileIdentityAsync(target.Id, text, null);
+                var extraPrefs = new Dictionary<string, string>(backgroundPicker.BuildChangedPreferences(created), StringComparer.Ordinal)
+                {
+                    [SteamAvatarSyncService.FollowSteamAvatarKey] = followSteamAvatar ? "true" : "false"
+                };
+                if (selectedUserAvatarHash is not null)
+                    extraPrefs[UserAvatarLibraryService.SourceHashPreferenceKey] = selectedUserAvatarHash;
                 if (created ? chosen.Key != DesktopPaletteCatalog.Default.Key
                     : chosen.Surface != surface || chosen.Accent != accent)
                 {
-                    await _store.SetLocalProfilePreferencesAsync(target.Id, new Dictionary<string, string>
-                    {
-                        [AppearancePaletteService.SurfaceKey] = chosen.Surface,
-                        [AppearancePaletteService.AccentKey] = chosen.Accent
-                    });
+                    extraPrefs[AppearancePaletteService.SurfaceKey] = chosen.Surface;
+                    extraPrefs[AppearancePaletteService.AccentKey] = chosen.Accent;
                     surface = chosen.Surface; accent = chosen.Accent;
                 }
+                if (extraPrefs.Count > 0)
+                    await _store.SetLocalProfilePreferencesAsync(target.Id, extraPrefs);
                 if (open)
                 {
                     OpenProfileEdited = true;

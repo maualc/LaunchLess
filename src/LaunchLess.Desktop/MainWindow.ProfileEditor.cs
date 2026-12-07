@@ -63,6 +63,9 @@ public partial class MainWindow
 
         BitmapSource? picture = null;
         string? animatedPicture = null;
+        string? selectedUserAvatarHash = null;
+        var followSteamAvatar = await SteamAvatarSyncService.IsFollowingSteamAvatarAsync(_store, profile.Id, _exitCancellation.Token);
+        var backgroundPicker = await DesktopProfileBackgroundPicker.CreateAsync(this, _store, profile, _exitCancellation.Token);
         var avatarRequest = 0;
         var avatarLoading = false;
         XboxGamerpicCatalog? xboxCatalog = null;
@@ -189,6 +192,16 @@ public partial class MainWindow
             Margin = new Thickness(0, 8, 0, 0)
         };
         pictureStatus.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var followSteamCheck = new CheckBox
+        {
+            Content = LocalizationService.TranslateKey("ConsoleFollowSteamAvatarLabel"),
+            IsChecked = followSteamAvatar,
+            FontSize = 12.5,
+            Margin = new Thickness(0, 6, 0, 0)
+        };
+        followSteamCheck.Checked += (_, _) => followSteamAvatar = true;
+        followSteamCheck.Unchecked += (_, _) => followSteamAvatar = false;
+        avatarMeta.Children.Add(followSteamCheck);
         avatarMeta.Children.Add(pictureStatus);
         avatarTop.Children.Add(avatarMeta);
         Grid.SetRow(avatarTop, 1);
@@ -236,7 +249,7 @@ public partial class MainWindow
             avatarFrame.Child = preview;
         }
 
-        choose.Click += (_, _) =>
+        choose.Click += async (_, _) =>
         {
             if (_inlineProfileEditorBusy) return;
             var dialog = new Microsoft.Win32.OpenFileDialog
@@ -253,6 +266,12 @@ public partial class MainWindow
                     AvatarGifCropper.TryDeleteTempFile(animatedPicture);
                 picture = cropped.PreviewBitmap;
                 animatedPicture = cropped.CroppedGifPath;
+                followSteamAvatar = false;
+                followSteamCheck.IsChecked = false;
+                var savedEntry = animatedPicture is not null
+                    ? await UserAvatarLibraryService.AddFileAsync(_store.AppDataRoot, animatedPicture, System.IO.Path.GetFileName(dialog.FileName))
+                    : await UserAvatarLibraryService.AddStillBitmapAsync(_store.AppDataRoot, picture, System.IO.Path.GetFileName(dialog.FileName));
+                selectedUserAvatarHash = savedEntry.Hash;
                 avatarRequest++;
                 avatarLoading = false;
                 ShowPicture(picture, animatedPicture);
@@ -264,6 +283,32 @@ public partial class MainWindow
                 pictureStatus.Text = LocalizationService.Translate(error.Message);
             }
         };
+
+        foreach (var userEntry in UserAvatarLibraryService.List(_store.AppDataRoot))
+        {
+            var option = CreateInlineAvatarOption(userEntry.OriginalName, out var face);
+            if (userEntry.IsAnimated)
+                AnimatedAvatar.Fill(face, userEntry.FullPath, 96, () => !AppearancePaletteService.HighContrast && !SystemParameters.HighContrast);
+            else if (AnimatedAvatar.CreateBrush(userEntry.FullPath, 96, animate: false) is { } brush)
+                face.Fill = brush;
+            option.Click += (_, _) =>
+            {
+                if (_inlineProfileEditorBusy) return;
+                var bmp = DecodeInlineAvatarOption(userEntry.FullPath);
+                if (bmp is null) return;
+                avatarRequest++;
+                avatarLoading = false;
+                picture = bmp;
+                animatedPicture = userEntry.IsAnimated ? ControllerWindow.AnimatedAvatarFile(userEntry.FullPath) : null;
+                selectedUserAvatarHash = userEntry.Hash;
+                followSteamAvatar = false;
+                followSteamCheck.IsChecked = false;
+                ShowPicture(bmp, animatedPicture);
+                MarkAvatar(option);
+                pictureStatus.Text = userEntry.OriginalName;
+            };
+            builtIns.Children.Add(option);
+        }
 
         var avatarNumber = 0;
         foreach (var seed in ControllerWindow.ConsoleAvatarSeeds)
@@ -429,6 +474,7 @@ public partial class MainWindow
 
         var palettes = new WrapPanel();
         paletteContent.Children.Add(palettes);
+        paletteContent.Children.Add(backgroundPicker.Root);
         paletteCard.Child = paletteContent;
         rightStack.Children.Add(paletteCard);
 
@@ -492,15 +538,22 @@ public partial class MainWindow
                 {
                     await _store.UpdateLocalProfileIdentityAsync(profile.Id, text, null);
                 }
-                if (chosen.Surface != surface || chosen.Accent != accent)
+                var extraPrefs = new Dictionary<string, string>(backgroundPicker.BuildChangedPreferences(newProfile: false), StringComparer.Ordinal)
                 {
-                    await _store.SetLocalProfilePreferencesAsync(profile.Id, new Dictionary<string, string>
-                    {
-                        [AppearancePaletteService.SurfaceKey] = chosen.Surface,
-                        [AppearancePaletteService.AccentKey] = chosen.Accent
-                    });
-                    await AppearancePaletteService.LoadAsync(_store);
+                    [SteamAvatarSyncService.FollowSteamAvatarKey] = followSteamAvatar ? "true" : "false"
+                };
+                if (selectedUserAvatarHash is not null)
+                    extraPrefs[UserAvatarLibraryService.SourceHashPreferenceKey] = selectedUserAvatarHash;
+                var paletteChanged = chosen.Surface != surface || chosen.Accent != accent;
+                if (paletteChanged)
+                {
+                    extraPrefs[AppearancePaletteService.SurfaceKey] = chosen.Surface;
+                    extraPrefs[AppearancePaletteService.AccentKey] = chosen.Accent;
                 }
+                if (extraPrefs.Count > 0)
+                    await _store.SetLocalProfilePreferencesAsync(profile.Id, extraPrefs);
+                if (paletteChanged)
+                    await AppearancePaletteService.LoadAsync(_store);
                 await _viewModel.RefreshActiveProfileIdentityAsync(_exitCancellation.Token);
                 await LoadSettingsControlsAsync();
                 _inlineProfileEditorBusy = false;

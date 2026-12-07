@@ -223,7 +223,9 @@ public sealed partial class ControllerWindow
         };
         glyph.VerticalAlignment = VerticalAlignment.Center;
         group.Children.Add(glyph);
-        group.Children.Add(new TextBlock { Text = hint.Label, FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0) });
+        var hintText = new TextBlock { Text = hint.Label, FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0) };
+        hintText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        group.Children.Add(hintText);
         var name = ConsoleButtonGlyphs.Label(hint.Control, _inputMode.Mode, ControllerFamilyInUse);
         AutomationProperties.SetName(group, $"{hint.Label} ({name})");
         var action = ConsoleButtonGlyphs.ToAction(hint.Control);
@@ -239,8 +241,12 @@ public sealed partial class ControllerWindow
     private static StackPanel CreateTextActionHint(string control, string action)
     {
         var group = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 5) };
-        group.Children.Add(new TextBlock { Text = control, FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brushes.White, MinWidth = 30, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
-        group.Children.Add(new TextBlock { Text = LocalizationService.Translate(action), FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
+        var controlText = new TextBlock { Text = control, FontSize = 17, FontWeight = FontWeights.Bold, MinWidth = 30, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        controlText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        group.Children.Add(controlText);
+        var actionText = new TextBlock { Text = LocalizationService.Translate(action), FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        actionText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        group.Children.Add(actionText);
         return group;
     }
 }

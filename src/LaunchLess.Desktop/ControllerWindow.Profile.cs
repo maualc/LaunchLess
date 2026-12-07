@@ -336,7 +336,8 @@ public sealed partial class ControllerWindow
                     AnimatedAvatar.StopImageAnimation(avatar);
                     if (AnimatedGifDecoder.IsGif(imagePath) && AnimatedGifDecoder.Decode(imagePath, 256) is { Count: > 1 } gifFrames)
                     {
-                        AnimatedAvatar.AnimateImage(avatar, gifFrames, () => !_reducedMotion && !SystemParameters.HighContrast);
+                        AnimatedAvatar.AnimateImage(avatar, gifFrames, () => !_reducedMotion && !SystemParameters.HighContrast,
+                            AvatarCropMetadata.LoadSidecar(imagePath));
                     }
                     else
                     {
@@ -1391,16 +1392,15 @@ public sealed partial class ControllerWindow
 
     private void ChooseProfileAvatar(Image avatar, TextBlock initials, Button removeAvatar)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = LocalizationService.Translate("Elige una imagen desde este PC"),
-            Filter = LocalizationService.Translate("Imágenes") + " (*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif",
-            CheckFileExists = true,
-            Multiselect = false
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        try { ShowProfileAvatarCrop(DecodeProfileImage(dialog.FileName), AnimatedAvatarSourceFile(dialog.FileName), avatar, initials, removeAvatar); }
-        catch (Exception error) { Fail(error); }
+        ShowConsoleImageBrowserModal(
+            LocalizationService.Translate("Elige una imagen desde este PC"),
+            includeGif: true,
+            selectFolder: false,
+            filePath =>
+            {
+                try { ShowProfileAvatarCrop(DecodeProfileImage(filePath), AnimatedAvatarSourceFile(filePath), avatar, initials, removeAvatar); }
+                catch (Exception error) { Fail(error); }
+            });
     }
 
     private Slider? _avatarCropZoomSlider;
@@ -1650,8 +1650,38 @@ public sealed partial class ControllerWindow
         _avatarCropZoomBar = zoomBar;
         SetAvatarCropZoomEditing(false);
         slider.LostKeyboardFocus += (_, _) => SetAvatarCropZoomEditing(false);
+
+        var lastSampleUtc = DateTime.UtcNow;
+        void CropSampled(ControllerSample sample)
+        {
+            if (_closed || !panel.IsVisible || !IsActive) return;
+            var now = DateTime.UtcNow;
+            var dt = Math.Clamp((now - lastSampleUtc).TotalSeconds, 0.001, 0.08);
+            lastSampleUtc = now;
+
+            var panX = BrowserAxis(sample.LeftX);
+            var panY = BrowserAxis(sample.LeftY);
+            var zoomInTrigger = sample.RightTrigger > 4000 ? sample.RightTrigger / 32767.0 : 0.0;
+            var zoomOutTrigger = sample.LeftTrigger > 4000 ? sample.LeftTrigger / 32767.0 : 0.0;
+            var zoomDelta = (zoomInTrigger - zoomOutTrigger) * 1.4 * dt;
+
+            if (panX != 0 || panY != 0 || Math.Abs(zoomDelta) > 0.0001)
+            {
+                _ = Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closed || !panel.IsLoaded) return;
+                    if (Math.Abs(zoomDelta) > 0.0001)
+                        slider.Value = Math.Clamp(slider.Value + zoomDelta, slider.Minimum, slider.Maximum);
+                    if (panX != 0 || panY != 0)
+                        MoveCrop(-panX * 260 * dt, -panY * 260 * dt);
+                }));
+            }
+        }
+        _input.Sampled += CropSampled;
+
         panel.Unloaded += (_, _) =>
         {
+            _input.Sampled -= CropSampled;
             AnimatedAvatar.StopImageAnimation(image);
             if (!ReferenceEquals(_avatarCropZoomSlider, slider)) return;
             SetAvatarCropZoomEditing(false);
@@ -1707,11 +1737,26 @@ public sealed partial class ControllerWindow
         try
         {
             var cropRect = readCrop();
+            AvatarCropMetadata? gifCrop = null;
+            string? sourceHash = null;
             if (isAnimated)
             {
-                croppedGifTemp = AvatarGifCropper.CropGifToTempFile(sourceGifPath!, cropRect, AvatarCropViewport);
-                File.Move(croppedGifTemp, temp, overwrite: true);
-                croppedGifTemp = null;
+                gifCrop = AvatarCropMetadataWpf.FromCropRect(cropRect, AvatarCropViewport);
+                var sourceInfo = new FileInfo(sourceGifPath!);
+                if (sourceInfo.Exists && sourceInfo.Length <= AnimatedAvatarLimitBytes)
+                {
+                    // Preserve original GIF untouched and apply crop metadata at render time without re-encoding.
+                    File.Copy(sourceGifPath!, temp, overwrite: true);
+                }
+                else
+                {
+                    croppedGifTemp = AvatarGifCropper.CropGifToTempFile(sourceGifPath!, cropRect, AvatarCropViewport);
+                    File.Move(croppedGifTemp, temp, overwrite: true);
+                    croppedGifTemp = null;
+                    gifCrop = null;
+                }
+                var libraryEntry = await UserAvatarLibraryService.AddFileAsync(_store.AppDataRoot, temp, Path.GetFileName(sourceGifPath!));
+                sourceHash = libraryEntry.Hash;
             }
             else
             {
@@ -1720,17 +1765,26 @@ public sealed partial class ControllerWindow
                 encoder.Frames.Add(BitmapFrame.Create(bitmap));
                 await using var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true);
                 encoder.Save(output);
+                var libraryEntry = await UserAvatarLibraryService.AddStillBitmapAsync(_store.AppDataRoot, bitmap, "avatar.png");
+                sourceHash = libraryEntry.Hash;
             }
             var avatarSource = DecodeProfileImage(temp);
 
             if (hadPrevious) File.Copy(target, previous, overwrite: true);
             File.Move(temp, target, overwrite: true);
+            AvatarCropMetadata.SaveSidecar(target, isAnimated ? gifCrop : null);
             await _store.SetPreferenceAsync(ProfileAvatarKey, relativePath);
+            if (sourceHash is not null)
+                await _store.SetLocalProfilePreferencesAsync(profile.Id, new Dictionary<string, string>
+                {
+                    [UserAvatarLibraryService.SourceHashPreferenceKey] = sourceHash,
+                    [SteamAvatarSyncService.FollowSteamAvatarKey] = "false"
+                });
             LocalProfileAvatarStorage.DeleteOtherFormat(_store.AppDataRoot, profile, relativePath);
             AnimatedAvatar.StopImageAnimation(avatar);
             if (isAnimated && AnimatedGifDecoder.Decode(target, 256) is { Count: > 1 } gifFrames)
             {
-                AnimatedAvatar.AnimateImage(avatar, gifFrames, () => !_reducedMotion && !SystemParameters.HighContrast);
+                AnimatedAvatar.AnimateImage(avatar, gifFrames, () => !_reducedMotion && !SystemParameters.HighContrast, gifCrop);
             }
             else
             {

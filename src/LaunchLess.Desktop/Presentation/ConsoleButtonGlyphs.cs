@@ -120,8 +120,10 @@ internal static class ConsoleButtonGlyphs
                 shape.Margin = new Thickness(size * .09);
                 return shape;
             }
-            return Ring(new TextBlock { Text = label, FontSize = size * .62, FontWeight = FontWeights.Bold, Foreground = Brushes.White,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, size);
+            var faceText = new TextBlock { Text = label, FontSize = size * .62, FontWeight = FontWeights.Bold,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            faceText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            return Ring(faceText, size);
         }
         if (control == ConsoleControl.Menu && !playStation) return Ring(Symbol(MenuLines, size * .5), size);
         if (control == ConsoleControl.View && !playStation) return Ring(Symbol(ViewSquares, size * .5), size);
@@ -135,50 +137,74 @@ internal static class ConsoleButtonGlyphs
         if (control == ConsoleControl.Confirm)
         {
             var canvas = new Canvas { Width = 24, Height = 24 };
-            canvas.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse(MouseLeftButton), Fill = Brushes.White });
-            canvas.Children.Add(new System.Windows.Shapes.Path
+            var leftClick = new System.Windows.Shapes.Path { Data = Geometry.Parse(MouseLeftButton) };
+            leftClick.SetResourceReference(Shape.FillProperty, "TextBrush");
+            canvas.Children.Add(leftClick);
+            var mouseBody = new System.Windows.Shapes.Path
             {
                 Data = Geometry.Parse(MouseBody),
-                Stroke = Brushes.White,
                 StrokeThickness = 1.8,
                 StrokeLineJoin = PenLineJoin.Round,
                 StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round
-            });
+            };
+            mouseBody.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+            canvas.Children.Add(mouseBody);
             return new Viewbox { Width = size, Height = size, Stretch = Stretch.Uniform, Child = canvas };
         }
         if (control == ConsoleControl.RightStick)
         {
             var wheel = new Grid { Width = size, Height = size };
             wheel.Children.Add(Symbol(MouseBody, size));
-            wheel.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse(WheelArrows), Fill = Brushes.White, Stretch = Stretch.Uniform, Margin = new Thickness(size * .3, size * .1, size * .3, size * .55) });
+            var arrows = new System.Windows.Shapes.Path { Data = Geometry.Parse(WheelArrows), Stretch = Stretch.Uniform, Margin = new Thickness(size * .3, size * .1, size * .3, size * .55) };
+            arrows.SetResourceReference(Shape.FillProperty, "TextBrush");
+            wheel.Children.Add(arrows);
             return wheel;
         }
         if (control == ConsoleControl.Search) return Ring(Symbol("M16,9 A7,7 0 1 1 2,9 A7,7 0 1 1 16,9 M14,14 L22,22", size * .5), size);
         if (control == ConsoleControl.Menu) return Ring(Symbol(MenuLines, size * .5), size);
-        return Ring(new TextBlock { Text = label, FontSize = size * .7, FontWeight = FontWeights.Bold, Foreground = Brushes.White,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, size * .08) }, size);
+        var mouseLabel = new TextBlock { Text = label, FontSize = size * .7, FontWeight = FontWeights.Bold,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, size * .08) };
+        mouseLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        return Ring(mouseLabel, size);
     }
 
-    private static Border Ring(UIElement content, double size) => new()
+    private static Border Ring(UIElement content, double size)
     {
-        Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), BorderBrush = Brushes.White, BorderThickness = new Thickness(1.8),
-        Child = content
-    };
+        var border = new Border
+        {
+            Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), BorderThickness = new Thickness(1.8),
+            Child = content
+        };
+        border.SetResourceReference(Border.BorderBrushProperty, "TextBrush");
+        return border;
+    }
 
-    private static Border Pill(string text, double size, bool rounded) => new()
+    private static Border Pill(string text, double size, bool rounded)
     {
-        MinWidth = size, Height = size * .88, Padding = new Thickness(size * .26, 0, size * .26, 0),
-        CornerRadius = new CornerRadius(rounded ? size * .44 : 5), BorderBrush = Brushes.White, BorderThickness = new Thickness(1.6),
-        Child = new TextBlock { Text = text, FontSize = size * .5, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
-    };
+        var caption = new TextBlock { Text = text, FontSize = size * .5, FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        caption.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        var border = new Border
+        {
+            MinWidth = size, Height = size * .88, Padding = new Thickness(size * .26, 0, size * .26, 0),
+            CornerRadius = new CornerRadius(rounded ? size * .44 : 5), BorderThickness = new Thickness(1.6),
+            Child = caption
+        };
+        border.SetResourceReference(Border.BorderBrushProperty, "TextBrush");
+        return border;
+    }
 
-    private static System.Windows.Shapes.Path Symbol(string data, double size) => new()
+    private static System.Windows.Shapes.Path Symbol(string data, double size)
     {
-        Width = size, Height = size, Stretch = Stretch.Uniform, Stroke = Brushes.White, StrokeThickness = 1.8,
-        StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-        Data = Geometry.Parse(data)
-    };
+        var path = new System.Windows.Shapes.Path
+        {
+            Width = size, Height = size, Stretch = Stretch.Uniform, StrokeThickness = 1.8,
+            StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Data = Geometry.Parse(data)
+        };
+        path.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+        return path;
+    }
 }

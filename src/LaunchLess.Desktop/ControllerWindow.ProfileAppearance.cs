@@ -19,10 +19,19 @@ namespace LaunchLess.Desktop;
 /// The second step of making or editing a profile: its background on the left, its colour palette below, and on the right a
 /// picture of Home drawn with what is chosen. Nothing is applied to the app until the profile is saved.
 /// </summary>
-internal sealed record ProfileLook(string Theme, string Style, string Kind, string LocalPath, bool GameArt, string ScreensMode, bool Mixed = false)
+internal sealed record ProfileLook(
+    string Theme,
+    string Style,
+    string Kind,
+    string LocalPath,
+    bool GameArt,
+    string ScreensMode,
+    bool Mixed = false,
+    string LocalVideoPath = "")
 {
     public const string DefaultTheme = "default";
     public const string CustomPrefix = "custom:";
+    public const string LocalVideoPreferenceKey = "controller.background.localVideo";
 
     public static ProfileLook NewProfile { get; } =
         new(DefaultTheme, ConsoleAmbientBackground.ThemeDefaultStyle, "ambient", "", GameArt: true, ScreensMode: "game");
@@ -50,14 +59,16 @@ internal sealed record ProfileLook(string Theme, string Style, string Kind, stri
         var kind = home != "game" ? home : screens != "game" ? screens : "ambient";
         // the game's art is the base: a profile that shows it anywhere counts as showing it, and saving puts it everywhere
         return new(theme, ConsoleAmbientBackground.NormalizeStyle(read(ConsoleAmbientBackground.PreferenceKey)), kind,
-            read("controller.background.localImage") ?? "", home == "game" || screens == "game", screens, Mixed: (home == "game") != (screens == "game"));
+            read("controller.background.localImage") ?? "", home == "game" || screens == "game", screens,
+            Mixed: (home == "game") != (screens == "game"),
+            LocalVideoPath: read(LocalVideoPreferenceKey) ?? "");
     }
 
     /// <summary>The settings to store for this look: all of them for a new profile, only what changed for an existing one.</summary>
     public IReadOnlyDictionary<string, string> ToPreferences(ProfileLook initial, bool newProfile)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (!IsCustomTheme && (newProfile ? Theme != DefaultTheme : Theme != initial.Theme))
+        if (newProfile ? Theme != DefaultTheme : Theme != initial.Theme)
         {
             var (surface, accent) = Palettes;
             values["controller.appearance.linked"] = "false";
@@ -82,6 +93,8 @@ internal sealed record ProfileLook(string Theme, string Style, string Kind, stri
             if (!GameArt) values["controller.background.homeMode"] = Kind;
         }
         if (Kind == "local" && LocalPath != initial.LocalPath) values["controller.background.localImage"] = LocalPath;
+        if (Kind == "local" && LocalVideoPath != initial.LocalVideoPath) values[LocalVideoPreferenceKey] = LocalVideoPath;
+        else if (Kind != "local" && !string.IsNullOrEmpty(initial.LocalVideoPath)) values[LocalVideoPreferenceKey] = "";
         return values;
     }
 
@@ -108,7 +121,77 @@ public sealed partial class ControllerWindow
 
     private static string ProfileLookBackgroundLabel(string style) => ConsoleWallpapers.IsWallpaperStyle(style)
         ? ConsoleWallpapers.Name(style)
-        : LocalizationService.TranslateKey(ProfileLookBackgroundLabels.GetValueOrDefault(style, "ProfileLookBackgroundStars"));
+        : ConsoleThemeBackdrop.IsGeneratedStyle(style)
+            ? LocalizationService.TranslateKey(ConsoleThemeBackdrop.ResourceKey(style))
+            : LocalizationService.TranslateKey(ProfileLookBackgroundLabels.GetValueOrDefault(style, "ProfileLookBackgroundStars"));
+
+    private static StackPanel BuildProfileWizardProgressDots(int activeStep, int totalSteps)
+    {
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Tag = "profile-wizard-progress"
+        };
+        for (var i = 0; i < totalSteps; i++)
+        {
+            var isActive = i == activeStep;
+            var dot = new Border
+            {
+                Width = isActive ? 28 : 10,
+                Height = 10,
+                CornerRadius = new CornerRadius(5),
+                Margin = new Thickness(0, 0, 8, 0),
+                Opacity = isActive ? 1.0 : 0.45
+            };
+            dot.SetResourceReference(Border.BackgroundProperty, isActive ? "AccentBrush" : "MutedBrush");
+            row.Children.Add(dot);
+        }
+        return row;
+    }
+
+    private void TransitionWizardPanel(Border panel, UIElement nextChild, bool forward)
+    {
+        if (!MotionEnabled || panel.Child is not FrameworkElement previous || previous.ActualWidth <= 0 || previous.ActualHeight <= 0)
+        {
+            panel.Child = nextChild;
+            return;
+        }
+        var snapshot = SnapshotPreview(previous);
+        if (snapshot is null)
+        {
+            panel.Child = nextChild;
+            return;
+        }
+        var host = new Grid { ClipToBounds = true };
+        var ghost = new Image { Source = snapshot, Stretch = Stretch.Fill, IsHitTestVisible = false };
+        var outgoingShift = new TranslateTransform();
+        ghost.RenderTransform = outgoingShift;
+
+        var incomingHost = new Grid();
+        incomingHost.Children.Add(nextChild);
+        var incomingShift = new TranslateTransform(forward ? 56 : -56, 0);
+        incomingHost.RenderTransform = incomingShift;
+        incomingHost.Opacity = 0;
+
+        host.Children.Add(incomingHost);
+        host.Children.Add(ghost);
+        panel.Child = host;
+
+        var duration = TimeSpan.FromMilliseconds(220);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fadeOut = new DoubleAnimation(1, 0, duration) { EasingFunction = ease };
+        fadeOut.Completed += (_, _) =>
+        {
+            if (!ReferenceEquals(panel.Child, host)) return;
+            incomingHost.Children.Remove(nextChild);
+            panel.Child = nextChild;
+        };
+        ghost.BeginAnimation(UIElement.OpacityProperty, fadeOut);
+        outgoingShift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, forward ? -56 : 56, duration) { EasingFunction = ease });
+        incomingHost.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
+        incomingShift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(forward ? 56 : -56, 0, duration) { EasingFunction = ease });
+    }
 
     // the page is laid out for this size and scaled to the screen as a whole
     private const double ProfileLookPageWidth = 1832, ProfileLookPageHeight = 1000;
@@ -126,31 +209,35 @@ public sealed partial class ControllerWindow
         [
             "controller.appearance.linked", AppearancePaletteService.SurfaceKey, AppearancePaletteService.AccentKey,
             "controller.appearance.surface", "controller.appearance.accent", ConsoleAmbientBackground.PreferenceKey,
-            "controller.background.mode", HomeBackgroundPreferenceKey, "controller.background.localImage"
+            "controller.background.mode", HomeBackgroundPreferenceKey, "controller.background.localImage",
+            ProfileLook.LocalVideoPreferenceKey
         ];
         var values = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var key in keys) values[key] = await _store.GetLocalProfilePreferenceAsync(profile.Id, key);
         return ProfileLook.FromPreferences(key => values.GetValueOrDefault(key));
     }
 
+    private enum PreviewDebounceKind { Immediate, Theme, Background }
+
     /// <summary>
     /// Replaces the name and avatar page of the profile dialog with the look page: the backgrounds and below them the palettes on the
     /// left, Home as it would look on the right. The last background card opens every background with a large preview.
     /// <paramref name="save"/> stores the profile with the look; B or Back returns to the first page with everything kept.
     /// </summary>
-    private async Task ShowProfileLookStepAsync(Border panel, UIElement firstStep, Button returnFocus, LocalProfileInfo? editing,
-        Func<ProfileLook, ProfileLook, Task> save)
+    private async Task ShowProfileLookStepAsync(Border panel, UIElement? firstStep, Button? returnFocus, LocalProfileInfo? editing,
+        Func<ProfileLook, ProfileLook, Task> save, bool showProgressDots = true, Action? onCancelDirect = null)
     {
         var initial = await ReadProfileLookAsync(editing);
         if (_closed || _quickProfileCreationLayer is null) return;
         var look = initial;
         string? previewTheme = null, previewBackground = null;
-        // the picture a profile already has stays on offer; a new one is chosen in the settings
+        string? previewLocalPath = null;
         ImageSource? localImage = initial.Kind == "local" && !string.IsNullOrWhiteSpace(initial.LocalPath)
             ? await LoadConsoleBackgroundImageAsync(initial.LocalPath) : null;
+        ImageSource? previewLocalImage = null;
         if (_closed || _quickProfileCreationLayer is null) return;
 
-        var previewQueued = false;
+        var previewDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         var paletteTiles = new List<(string Theme, Button Button, Border Face)>();
         var backgroundTiles = new List<(string Style, Button Button, Polygon Outline)>();
         var thumbnails = new List<(FrameworkElement Host, ConsoleAmbientBackground? Ambient)>();
@@ -174,11 +261,20 @@ public sealed partial class ControllerWindow
         page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(790) });
         page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
+        var titleBar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 14) };
         var title = QuickMenuText(LocalizationService.TranslateKey("ProfileLookTitle"), 30);
         title.FontWeight = FontWeights.SemiBold;
-        title.Margin = new Thickness(0, 0, 0, 16);
-        Grid.SetColumnSpan(title, 2);
-        page.Children.Add(title);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        titleBar.Children.Add(title);
+        if (showProgressDots)
+        {
+            var dots = BuildProfileWizardProgressDots(activeStep: 1, totalSteps: 2);
+            dots.VerticalAlignment = VerticalAlignment.Center;
+            dots.Margin = new Thickness(20, 4, 0, 0);
+            titleBar.Children.Add(dots);
+        }
+        Grid.SetColumnSpan(titleBar, 2);
+        page.Children.Add(titleBar);
 
         // ---- left: the backgrounds (the pictures, then the animated ones, the plain colour and more), then the colour palettes ----
         var left = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
@@ -200,7 +296,15 @@ public sealed partial class ControllerWindow
 
         left.Children.Add(SectionLabel("ProfileLookPalettes", top: 14));
         var palettes = new UniformGrid { Columns = 5, HorizontalAlignment = HorizontalAlignment.Left };
-        left.Children.Add(palettes);
+        var paletteScroll = new ScrollViewer
+        {
+            Content = palettes,
+            MaxHeight = 360,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false
+        };
+        left.Children.Add(paletteScroll);
         var paletteChoices = new List<(string Theme, string Name, string[] Colors, string Accent)>();
         if (initial.IsCustomTheme)
         {
@@ -220,6 +324,16 @@ public sealed partial class ControllerWindow
                 Grid.SetColumn(stripe, column++);
                 swatches.Children.Add(stripe);
             }
+            // Subtle fade from left theme canvas so "Aa" stays crisp against the swatches.
+            var textVeil = new Border
+            {
+                Background = new LinearGradientBrush(
+                    [new GradientStop((Color)ColorConverter.ConvertFromString(colors[0]), 0),
+                     new GradientStop(Color.FromArgb(0, 0, 0, 0), 0.72)],
+                    new Point(0, 0.5), new Point(1, 0.5))
+            };
+            Grid.SetColumnSpan(textVeil, 2);
+            swatches.Children.Add(textVeil);
             var sample = new TextBlock
             {
                 Text = "Aa", FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Frozen(colors[5]),
@@ -244,11 +358,131 @@ public sealed partial class ControllerWindow
             tile.Content = content;
             tile.MinHeight = 0; tile.Padding = new Thickness(5); tile.Margin = new Thickness(3);
             tile.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
-            tile.Click += (_, _) => { look = look with { Theme = theme }; RefreshSelection(); SchedulePreview(); };
-            tile.GotKeyboardFocus += (_, _) => { previewTheme = theme; SchedulePreview(); };
-            tile.LostKeyboardFocus += (_, _) => { if (previewTheme == theme) { previewTheme = null; SchedulePreview(); } };
+            tile.Click += (_, _) => { look = look with { Theme = theme }; RefreshSelection(); SchedulePreview(PreviewDebounceKind.Immediate); };
+            tile.GotKeyboardFocus += (_, _) => { previewTheme = theme; SchedulePreview(PreviewDebounceKind.Theme); };
+            tile.LostKeyboardFocus += (_, _) => { if (previewTheme == theme) { previewTheme = null; SchedulePreview(PreviewDebounceKind.Theme); } };
             paletteTiles.Add((theme, tile, face));
             palettes.Children.Add(tile);
+        }
+
+        // Last tile in the palette grid: "Personalizado" (opens surface + accent selector right inside the wizard).
+        {
+            var customLabel = LocalizationService.TranslateKey("ProfileLookPaletteCustom");
+            var customSwatches = new Grid { Height = 40, Width = 134 };
+            customSwatches.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
+            var customIcon = ControllerIcons.Create("Palette", 20);
+            customIcon.HorizontalAlignment = HorizontalAlignment.Center;
+            customIcon.VerticalAlignment = VerticalAlignment.Center;
+            customIcon.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+            customSwatches.Children.Add(customIcon);
+            var customFace = new Border { CornerRadius = new CornerRadius(6), ClipToBounds = true, Child = customSwatches, BorderThickness = new Thickness(0) };
+            var customCaption = QuickMenuText(customLabel, 13);
+            customCaption.HorizontalAlignment = HorizontalAlignment.Center;
+            customCaption.TextTrimming = TextTrimming.CharacterEllipsis;
+            customCaption.MaxWidth = 134;
+            customCaption.Margin = new Thickness(0, 4, 0, 0);
+            var customContent = new StackPanel();
+            customContent.Children.Add(customFace);
+            customContent.Children.Add(customCaption);
+            var customTile = RawButton(customLabel, () => OpenCustomPalettePicker());
+            customTile.Tag = "profile-look-palette:custom-editor";
+            customTile.Content = customContent;
+            customTile.MinHeight = 0; customTile.Padding = new Thickness(5); customTile.Margin = new Thickness(3);
+            customTile.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
+            paletteTiles.Add(("__custom__", customTile, customFace));
+            palettes.Children.Add(customTile);
+        }
+
+        void OpenCustomPalettePicker()
+        {
+            var (curSurface, curAccent) = look.Palettes;
+            var modalPanel = new StackPanel { Tag = "profile-look-custom-palette-modal" };
+            modalPanel.Children.Add(QuickMenuText(LocalizationService.TranslateKey("ProfileLookPaletteCustomTitle"), 26));
+
+            var surfaceLabel = QuickMenuText(LocalizationService.Translate("Superficies de Console"), 17);
+            surfaceLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            surfaceLabel.Margin = new Thickness(0, 14, 0, 8);
+            modalPanel.Children.Add(surfaceLabel);
+            var surfaceWrap = new WrapPanel();
+            (string Id, string Name)[] surfaces =
+            [
+                ("charcoal", "Carbón"), ("oled", "Negro"), ("soft", "Gris oscuro"),
+                ("midnight", "Azul noche"), ("warm", "Carbón cálido"),
+                .. AppearanceThemeCatalog.All.Select(t => (t.Key, t.Name))
+            ];
+            var surfaceButtons = new List<(string Id, Button Button)>();
+            var accentButtons = new List<(string Id, Button Button)>();
+            foreach (var (id, sName) in surfaces)
+            {
+                var btn = RawButton(LocalizationService.Translate(sName), () =>
+                {
+                    curSurface = id;
+                    HighlightChoices();
+                });
+                btn.MinHeight = 40; btn.FontSize = 15; btn.Padding = new Thickness(12, 6, 12, 6); btn.Margin = new Thickness(0, 0, 6, 6);
+                btn.SetResourceReference(StyleProperty, "ConsoleKeyboardKey");
+                surfaceButtons.Add((id, btn));
+                surfaceWrap.Children.Add(btn);
+            }
+            modalPanel.Children.Add(new ScrollViewer { Content = surfaceWrap, MaxHeight = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+
+            var accentLabel = QuickMenuText(LocalizationService.Translate("Color de énfasis"), 17);
+            accentLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            accentLabel.Margin = new Thickness(0, 14, 0, 8);
+            modalPanel.Children.Add(accentLabel);
+            var accentWrap = new WrapPanel();
+            (string Id, string Name)[] accents =
+            [
+                ("neutral", "Gris"), ("blue", "Azul"), ("violet", "Violeta"),
+                ("green", "Verde"), ("amber", "Ámbar"), ("red", "Rojo"), ("windows", "Color de Windows"),
+                .. AppearanceThemeCatalog.All.Select(t => (t.Key, t.Name))
+            ];
+            foreach (var (id, aName) in accents)
+            {
+                var btn = RawButton(LocalizationService.Translate(aName), () =>
+                {
+                    curAccent = id;
+                    HighlightChoices();
+                });
+                btn.MinHeight = 40; btn.FontSize = 15; btn.Padding = new Thickness(12, 6, 12, 6); btn.Margin = new Thickness(0, 0, 6, 6);
+                btn.SetResourceReference(StyleProperty, "ConsoleKeyboardKey");
+                accentButtons.Add((id, btn));
+                accentWrap.Children.Add(btn);
+            }
+            modalPanel.Children.Add(new ScrollViewer { Content = accentWrap, MaxHeight = 150, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+
+            void HighlightChoices()
+            {
+                foreach (var (id, b) in surfaceButtons)
+                {
+                    b.BorderThickness = new Thickness(id == curSurface ? 2 : 1);
+                    b.SetResourceReference(BorderBrushProperty, id == curSurface ? "AccentBrush" : "LineBrush");
+                }
+                foreach (var (id, b) in accentButtons)
+                {
+                    b.BorderThickness = new Thickness(id == curAccent ? 2 : 1);
+                    b.SetResourceReference(BorderBrushProperty, id == curAccent ? "AccentBrush" : "LineBrush");
+                }
+            }
+            HighlightChoices();
+
+            var modalFooter = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+            var cancelCustom = RawButton(LocalizationService.TranslateKey("QuickCancel"), Dismiss);
+            cancelCustom.MinHeight = 46; cancelCustom.Margin = new Thickness(0, 0, 10, 0);
+            var applyCustom = RawButton(LocalizationService.TranslateKey("ProfileLookPaletteCustomApply"), () =>
+            {
+                var customKey = $"{ProfileLook.CustomPrefix}{curSurface}|{curAccent}";
+                paletteLabels[customKey] = LocalizationService.TranslateKey("ProfileLookPaletteCustom");
+                look = look with { Theme = customKey };
+                Dismiss();
+                RefreshSelection();
+                SchedulePreview(PreviewDebounceKind.Immediate);
+            });
+            applyCustom.MinHeight = 46;
+            applyCustom.SetResourceReference(StyleProperty, "PrimaryButton");
+            modalFooter.Children.Add(cancelCustom);
+            modalFooter.Children.Add(applyCustom);
+            ShowModal(modalPanel, pushCurrentModal: _modal is not null, backRow: false, width: 780, footer: modalFooter);
         }
 
         // ---- right: Home as it would look ----
@@ -281,7 +515,7 @@ public sealed partial class ControllerWindow
             choice.MinHeight = 0; choice.Width = 260; choice.Padding = new Thickness(4); choice.Margin = new Thickness(0, 0, 12, 0);
             choice.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             choice.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
-            choice.Click += (_, _) => { look = look with { GameArt = gameArt }; RefreshSelection(); SchedulePreview(); };
+            choice.Click += (_, _) => { look = look with { GameArt = gameArt }; RefreshSelection(); SchedulePreview(PreviewDebounceKind.Immediate); };
             choice.GotKeyboardFocus += (_, _) => RefreshSelection();
             choice.LostKeyboardFocus += (_, _) => RefreshSelection();
             gameBackgroundChoices.Add((gameArt, choice, face));
@@ -316,20 +550,47 @@ public sealed partial class ControllerWindow
         finish.Tag = "profile-look-save";
         footer.Children.Add(FooterButtons("profile-look-back", finish));
 
+        var previousContextAction = _profileEntryContextAction;
+        _profileEntryContextAction = _ =>
+        {
+            look = look with { GameArt = !look.GameArt };
+            RefreshSelection();
+            SchedulePreview(PreviewDebounceKind.Immediate);
+        };
+
         lookRoot.Child = page;
         page.Unloaded += (_, _) =>
         {
             if (lookRoot.IsDescendantOf(panel)) return;
             if (panel.Child is Viewbox { Tag: "profile-look-more" }) return;
+            previewDebounceTimer.Stop();
+            _profileEntryContextAction = previousContextAction;
             preview.Ambient.Dispose();
             foreach (var (_, ambient) in thumbnails) ambient?.Dispose();
         };
-        panel.Child = lookRoot;
+        if (firstStep is not null) TransitionWizardPanel(panel, lookRoot, forward: true);
+        else panel.Child = lookRoot;
         _profileLookBack = () =>
         {
+            previewDebounceTimer.Stop();
             _profileLookBack = null;
-            panel.Child = firstStep;
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => returnFocus.Focus()));
+            _profileEntryContextAction = previousContextAction;
+            if (onCancelDirect is not null)
+            {
+                onCancelDirect();
+                return;
+            }
+            if (firstStep is not null)
+            {
+                TransitionWizardPanel(panel, firstStep, forward: false);
+                if (returnFocus is not null)
+                    Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => returnFocus.Focus()));
+            }
+        };
+        previewDebounceTimer.Tick += (_, _) =>
+        {
+            previewDebounceTimer.Stop();
+            if (!_closed) { RefreshSelection(); RenderPreview(); }
         };
         RefreshSelection();
         RenderPreview();
@@ -460,8 +721,8 @@ public sealed partial class ControllerWindow
             var tile = SlantedButton(card, outline, cardLabel, "profile-look-background:" + style, scale, showCaption);
             AutomationProperties.SetName(tile, fullLabel);
             tile.Click += (_, _) => ChooseBackground(style);
-            tile.GotKeyboardFocus += (_, _) => { previewBackground = style; RefreshSelection(); SchedulePreview(); };
-            tile.LostKeyboardFocus += (_, _) => { if (!keepPreviewOnBlur && previewBackground == style) previewBackground = null; RefreshSelection(); SchedulePreview(); };
+            tile.GotKeyboardFocus += (_, _) => { previewBackground = style; previewLocalPath = null; previewLocalImage = null; RefreshSelection(); SchedulePreview(PreviewDebounceKind.Background); };
+            tile.LostKeyboardFocus += (_, _) => { if (!keepPreviewOnBlur && previewBackground == style) previewBackground = null; RefreshSelection(); SchedulePreview(PreviewDebounceKind.Background); };
             list.Add((style, tile, outline));
             return tile;
         }
@@ -489,6 +750,7 @@ public sealed partial class ControllerWindow
         {
             if (_closed || !lookRoot.IsDescendantOf(panel)) return;
             var stripTiles = new List<(string Style, Button Button, Polygon Outline)>();
+            var generatedTiles = new List<(string Style, Button Button, Polygon Outline)>();
             var moreRoot = new Viewbox { Stretch = Stretch.Uniform, Tag = "profile-look-more" };
             var previousBack = _profileLookBack;
             var bigPreview = BuildProfileLookPreview();
@@ -499,22 +761,36 @@ public sealed partial class ControllerWindow
             more.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(640) });
             more.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
+            var headerRow = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
             var heading = QuickMenuText(LocalizationService.TranslateKey("ProfileLookMoreBackgrounds"), 30);
             heading.FontWeight = FontWeights.SemiBold;
-            heading.Margin = new Thickness(0, 0, 0, 16);
-            Grid.SetColumnSpan(heading, 2);
-            more.Children.Add(heading);
+            heading.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(heading, Dock.Left);
+            headerRow.Children.Add(heading);
 
+            // Category filter tabs: Included (default, preserves existing navigation), Generated, Your Backgrounds, Steam Games.
+            var categoryBar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            var activeCategory = "included";
+            var categoryButtons = new List<(string Id, Button Button)>();
+            var personalPanel = new StackPanel { Visibility = Visibility.Collapsed };
+            var generatedPanel = new StackPanel { Visibility = Visibility.Collapsed };
+            var steamBgPanel = new StackPanel { Visibility = Visibility.Collapsed };
+            var personalLoaded = false;
+            var steamBgLoaded = false;
+            string? lastFocused = null;
+            var backgroundTitle = QuickMenuText("", 26);
             var rowsPanel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(4, 6, 4, 10), Tag = "profile-look-more-grid" };
             var gridScroll = new ScrollViewer
             {
                 Content = rowsPanel, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
                 Focusable = false, Padding = new Thickness(0)
             };
+            var generatedScroll = new ScrollViewer { Content = generatedPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Visibility = Visibility.Collapsed };
+            var personalScroll = new ScrollViewer { Content = personalPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Visibility = Visibility.Collapsed };
+            var steamBgScroll = new ScrollViewer { Content = steamBgPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Visibility = Visibility.Collapsed };
             var scrollCueChevron = new System.Windows.Shapes.Path
             {
                 Data = Geometry.Parse("M 0,0 L 8,7 L 16,0"),
-                Stroke = Brushes.White,
                 StrokeThickness = 2.4,
                 StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round,
@@ -522,14 +798,13 @@ public sealed partial class ControllerWindow
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            scrollCueChevron.SetResourceReference(Shape.StrokeProperty, "TextBrush");
             var scrollCue = new Border
             {
                 Child = scrollCueChevron,
                 Width = 44,
                 Height = 26,
                 CornerRadius = new CornerRadius(13),
-                Background = new SolidColorBrush(Color.FromArgb(0xC8, 0x0A, 0x0C, 0x10)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x44, 0xFF, 0xFF, 0xFF)),
                 BorderThickness = new Thickness(1),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Bottom,
@@ -538,6 +813,27 @@ public sealed partial class ControllerWindow
                 Focusable = false,
                 Tag = "profile-look-more-scroll-cue"
             };
+            scrollCue.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+            scrollCue.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+
+            void AddCategoryTab(string id, string key)
+            {
+                var btn = RawButton(LocalizationService.TranslateKey(key), () => SwitchCategory(id));
+                btn.Tag = "profile-look-more-category:" + id;
+                btn.MinHeight = 42; btn.FontSize = 15; btn.Padding = new Thickness(14, 6, 14, 6); btn.Margin = new Thickness(6, 0, 0, 0);
+                btn.SetResourceReference(StyleProperty, "ConsoleKeyboardKey");
+                categoryButtons.Add((id, btn));
+                categoryBar.Children.Add(btn);
+            }
+            AddCategoryTab("included", "ProfileLookCategoryIncluded");
+            AddCategoryTab("generated", "ProfileLookCategoryGenerated");
+            AddCategoryTab("personal", "ProfileLookYourBackgrounds");
+            AddCategoryTab("steam", "ProfileLookCategorySteam");
+            DockPanel.SetDock(categoryBar, Dock.Right);
+            headerRow.Children.Add(categoryBar);
+            Grid.SetColumnSpan(headerRow, 2);
+            more.Children.Add(headerRow);
+
             void UpdateScrollCue()
             {
                 var hasMoreBelow = gridScroll.ScrollableHeight > 6 && gridScroll.VerticalOffset < gridScroll.ScrollableHeight - 6;
@@ -557,9 +853,297 @@ public sealed partial class ControllerWindow
             var gridContainer = new Grid();
             gridContainer.Children.Add(gridScroll);
             gridContainer.Children.Add(scrollCue);
+            gridContainer.Children.Add(generatedScroll);
+            gridContainer.Children.Add(personalScroll);
+            gridContainer.Children.Add(steamBgScroll);
             Grid.SetRow(gridContainer, 1);
             Grid.SetColumn(gridContainer, 0);
             more.Children.Add(gridContainer);
+
+            // Build "Generados" category once (all 6 theme-reactive generated motifs).
+            {
+                var genWrap = new WrapPanel { Margin = new Thickness(4) };
+                foreach (var genStyle in ConsoleThemeBackdrop.All)
+                {
+                    var genTile = BackgroundTile(genStyle, 0.94, generatedTiles, showCaption: true, keepPreviewOnBlur: true);
+                    genTile.Margin = new Thickness(0, 0, 10, 12);
+                    genTile.GotKeyboardFocus += (_, _) => { lastFocused = genStyle; ShowMoreTitle(genStyle); };
+                    genTile.Click += (_, _) => Close(focusMore: true);
+                    genWrap.Children.Add(genTile);
+                }
+                generatedPanel.Children.Add(genWrap);
+            }
+            backgroundTiles.AddRange(generatedTiles);
+
+            // Category switching logic ("Incluidos", "Generados", "Tus fondos", "De tus juegos de Steam").
+            void SwitchCategory(string id)
+            {
+                activeCategory = id;
+                foreach (var (cid, btn) in categoryButtons)
+                {
+                    btn.BorderThickness = new Thickness(cid == id ? 2 : 1);
+                    btn.SetResourceReference(BorderBrushProperty, cid == id ? "AccentBrush" : "LineBrush");
+                }
+                gridScroll.Visibility = id == "included" ? Visibility.Visible : Visibility.Collapsed;
+                scrollCue.Visibility = id == "included" ? scrollCue.Visibility : Visibility.Collapsed;
+                generatedScroll.Visibility = id == "generated" ? Visibility.Visible : Visibility.Collapsed;
+                personalScroll.Visibility = id == "personal" ? Visibility.Visible : Visibility.Collapsed;
+                steamBgScroll.Visibility = id == "steam" ? Visibility.Visible : Visibility.Collapsed;
+                if (id == "included") UpdateScrollCue();
+                else if (id == "personal" && !personalLoaded) { personalLoaded = true; _ = Safe(LoadPersonalBackgroundsAsync); }
+                else if (id == "steam" && !steamBgLoaded) { steamBgLoaded = true; _ = Safe(LoadSteamProfileBackgroundsAsync); }
+            }
+
+            async Task LoadPersonalBackgroundsAsync()
+            {
+                personalPanel.Children.Clear();
+                var configuredFolder = editing is not null
+                    ? await _store.GetLocalProfilePreferenceAsync(editing.Id, PersonalBackgroundCatalogService.FolderPreferenceKey)
+                    : await _store.GetPreferenceAsync(PersonalBackgroundCatalogService.FolderPreferenceKey);
+                var folder = PersonalBackgroundCatalogService.ResolveFolder(_store.AppDataRoot, configuredFolder);
+                try { Directory.CreateDirectory(folder); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+
+                var actionsRow = new WrapPanel { Margin = new Thickness(4, 4, 4, 10) };
+                var browseFileBtn = RawButton(LocalizationService.TranslateKey("ProfileLookBrowseImage"), () =>
+                {
+                    ShowConsoleImageBrowserModal(
+                        LocalizationService.Translate("Seleccionar imagen de fondo"),
+                        includeGif: false,
+                        selectFolder: false,
+                        chosenPath => _ = Safe(async () =>
+                        {
+                            var loaded = await LoadConsoleBackgroundImageAsync(chosenPath);
+                            if (loaded is null || _closed) return;
+                            localImage = loaded;
+                            look = look with { Kind = "local", LocalPath = System.IO.Path.GetFullPath(chosenPath), LocalVideoPath = "" };
+                            previewBackground = "local";
+                            previewLocalPath = null;
+                            previewLocalImage = null;
+                            Close(focusMore: true);
+                        }),
+                        initialDirectory: folder);
+                });
+                browseFileBtn.MinHeight = 42; browseFileBtn.FontSize = 15; browseFileBtn.Padding = new Thickness(12, 6, 12, 6); browseFileBtn.Margin = new Thickness(0, 0, 8, 6);
+                browseFileBtn.SetResourceReference(StyleProperty, "ConsoleKeyboardKey");
+                actionsRow.Children.Add(browseFileBtn);
+
+                var changeFolderBtn = RawButton(LocalizationService.TranslateKey("ProfileLookChangeFolder"), () =>
+                {
+                    ShowConsoleImageBrowserModal(
+                        LocalizationService.TranslateKey("ProfileLookChangeFolder"),
+                        includeGif: false,
+                        selectFolder: true,
+                        chosenFolder => _ = Safe(async () =>
+                        {
+                            if (editing is not null)
+                                await _store.SetLocalProfilePreferencesAsync(editing.Id, new Dictionary<string, string> { [PersonalBackgroundCatalogService.FolderPreferenceKey] = chosenFolder });
+                            else
+                                await _store.SetPreferenceAsync(PersonalBackgroundCatalogService.FolderPreferenceKey, chosenFolder);
+                            await LoadPersonalBackgroundsAsync();
+                        }),
+                        initialDirectory: folder);
+                });
+                changeFolderBtn.MinHeight = 42; changeFolderBtn.FontSize = 15; changeFolderBtn.Padding = new Thickness(12, 6, 12, 6); changeFolderBtn.Margin = new Thickness(0, 0, 0, 6);
+                changeFolderBtn.SetResourceReference(StyleProperty, "ConsoleKeyboardKey");
+                actionsRow.Children.Add(changeFolderBtn);
+                personalPanel.Children.Add(actionsRow);
+
+                var folderInfo = QuickMenuText(folder, 13);
+                folderInfo.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                folderInfo.TextTrimming = TextTrimming.CharacterEllipsis;
+                folderInfo.Margin = new Thickness(6, 0, 6, 10);
+                personalPanel.Children.Add(folderInfo);
+
+                var scanned = await PersonalBackgroundCatalogService.ScanAsync(folder);
+                if (_closed || !moreRoot.IsDescendantOf(panel)) return;
+
+                if (scanned.Count == 0)
+                {
+                    var empty = QuickMenuText(LocalizationService.TranslateKey("ProfileLookYourBackgroundsEmpty"), 16);
+                    empty.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                    empty.TextWrapping = TextWrapping.Wrap;
+                    empty.Margin = new Thickness(6, 12, 6, 12);
+                    personalPanel.Children.Add(empty);
+                    return;
+                }
+
+                var wrap = new WrapPanel { Margin = new Thickness(4) };
+                var pendingPersonal = new List<(Image Img, string Path)>();
+                foreach (var item in scanned)
+                {
+                    var img = new Image { Width = 140, Height = 84, Stretch = Stretch.UniformToFill };
+                    var box = new Border { Width = 140, Height = 84, CornerRadius = new CornerRadius(6), ClipToBounds = true, BorderThickness = new Thickness(1), Child = img };
+                    box.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+                    box.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+                    var cap = QuickMenuText(item.DisplayName, 12);
+                    cap.MaxWidth = 140; cap.TextTrimming = TextTrimming.CharacterEllipsis; cap.HorizontalAlignment = HorizontalAlignment.Center; cap.Margin = new Thickness(0, 4, 0, 0);
+                    var cardStack = new StackPanel();
+                    cardStack.Children.Add(box); cardStack.Children.Add(cap);
+                    var tile = RawButton(item.DisplayName, () => _ = Safe(async () =>
+                    {
+                        var full = await LoadConsoleBackgroundImageAsync(item.FullPath);
+                        if (full is null || _closed) return;
+                        localImage = full;
+                        look = look with { Kind = "local", LocalPath = item.FullPath, LocalVideoPath = "" };
+                        previewBackground = "local";
+                        previewLocalPath = null;
+                        previewLocalImage = null;
+                        Close(focusMore: true);
+                    }));
+                    tile.Tag = "profile-look-personal:" + item.FullPath;
+                    tile.Content = cardStack;
+                    tile.MinHeight = 0; tile.Padding = new Thickness(4); tile.Margin = new Thickness(3);
+                    tile.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
+                    tile.GotKeyboardFocus += (_, _) =>
+                    {
+                        backgroundTitle.Text = string.IsNullOrEmpty(item.FolderLabel) ? item.DisplayName : $"{item.FolderLabel} · {item.DisplayName}";
+                        previewLocalPath = item.FullPath;
+                        previewBackground = "local";
+                        _ = Safe(async () =>
+                        {
+                            var full = await LoadConsoleBackgroundImageAsync(item.FullPath);
+                            if (_closed || previewLocalPath != item.FullPath) return;
+                            previewLocalImage = full;
+                            SchedulePreview(PreviewDebounceKind.Background);
+                        });
+                    };
+                    wrap.Children.Add(tile);
+                    pendingPersonal.Add((img, item.FullPath));
+                }
+                personalPanel.Children.Add(wrap);
+
+                var loadingPersonal = false;
+                async Task LoadVisiblePersonalAsync()
+                {
+                    if (loadingPersonal || personalScroll.ViewportHeight <= 0) return;
+                    loadingPersonal = true;
+                    try
+                    {
+                        while (!_closed && personalScroll.Visibility == Visibility.Visible && pendingPersonal.Count > 0)
+                        {
+                            var found = -1;
+                            for (var i = 0; i < pendingPersonal.Count; i++)
+                            {
+                                try
+                                {
+                                    var y = pendingPersonal[i].Img.TranslatePoint(new Point(0, 0), personalScroll).Y;
+                                    if (y + 100 >= -personalScroll.ViewportHeight && y <= personalScroll.ViewportHeight * 2) { found = i; break; }
+                                }
+                                catch (InvalidOperationException) { }
+                            }
+                            if (found < 0) break;
+                            var (targetImg, path) = pendingPersonal[found];
+                            pendingPersonal.RemoveAt(found);
+                            var thumb = await PersonalBackgroundCatalogService.LoadThumbnailAsync(path, 220);
+                            if (_closed) return;
+                            if (thumb is not null) targetImg.Source = thumb;
+                        }
+                    }
+                    finally { loadingPersonal = false; }
+                }
+                personalScroll.ScrollChanged += (_, _) => _ = LoadVisiblePersonalAsync();
+                _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => _ = LoadVisiblePersonalAsync()));
+            }
+
+            async Task LoadSteamProfileBackgroundsAsync()
+            {
+                steamBgPanel.Children.Clear();
+                var images = _mediaPolicySettings.Images;
+                if (images.NetworkMode == LaunchLess.Desktop.Services.Media.MediaNetworkMode.Off || !images.AllowPersistentDownloads)
+                {
+                    var offline = QuickMenuText(LocalizationService.TranslateKey("ConsoleSteamAvatarsOffline"), 16);
+                    offline.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                    offline.Margin = new Thickness(6, 12, 6, 12);
+                    steamBgPanel.Children.Add(offline);
+                    return;
+                }
+                var loadingLabel = QuickMenuText(LocalizationService.TranslateKey("ConsoleSteamAvatarsDownloading"), 16);
+                loadingLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                loadingLabel.Margin = new Thickness(6, 12, 6, 12);
+                steamBgPanel.Children.Add(loadingLabel);
+
+                var catalog = _steamAvatarCatalog ??= new SteamCommunityItemCatalog(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_store.DatabasePath))!);
+                var apps = _games.Where(g => !g.IsHidden).OrderByDescending(g => g.PlaytimeSeconds)
+                    .SelectMany(g => g.SourceCopies.Where(c => c.Store == "Steam" && uint.TryParse(c.ExternalId, out _)).Select(c => uint.Parse(c.ExternalId)))
+                    .Distinct().Take(60).ToList();
+                var items = new List<SteamAvatarItem>();
+                if (apps.Count > 0)
+                {
+                    var animatedBgs = await catalog.GetItemsAsync(apps, LocalizationService.SteamLanguage, itemClass: SteamCommunityItemParser.AnimatedProfileBackgroundClass);
+                    var staticBgs = await catalog.GetItemsAsync(apps, LocalizationService.SteamLanguage, itemClass: SteamCommunityItemParser.ProfileBackgroundClass);
+                    items.AddRange(animatedBgs.Concat(staticBgs).DistinctBy(i => (i.AppId, i.DefinitionId)).Take(48));
+                }
+                if (_closed || !moreRoot.IsDescendantOf(panel)) return;
+                steamBgPanel.Children.Clear();
+                if (items.Count == 0)
+                {
+                    var empty = QuickMenuText(LocalizationService.TranslateKey("ProfileLookSteamBackgroundsEmpty"), 16);
+                    empty.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                    empty.Margin = new Thickness(6, 12, 6, 12);
+                    steamBgPanel.Children.Add(empty);
+                    return;
+                }
+
+                var wrap = new WrapPanel { Margin = new Thickness(4) };
+                foreach (var item in items)
+                {
+                    var img = new Image { Width = 140, Height = 84, Stretch = Stretch.UniformToFill };
+                    var box = new Border { Width = 140, Height = 84, CornerRadius = new CornerRadius(6), ClipToBounds = true, BorderThickness = new Thickness(1), Child = img };
+                    box.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+                    box.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+                    var cap = QuickMenuText(item.Title, 12);
+                    cap.MaxWidth = 140; cap.TextTrimming = TextTrimming.CharacterEllipsis; cap.HorizontalAlignment = HorizontalAlignment.Center; cap.Margin = new Thickness(0, 4, 0, 0);
+                    var cardStack = new StackPanel();
+                    cardStack.Children.Add(box); cardStack.Children.Add(cap);
+                    var tile = RawButton(item.Title, () => _ = Safe(async () =>
+                    {
+                        var stillPath = await catalog.DownloadAsync(item, animated: false);
+                        var allowVideo = MotionEnabled && _accessibilitySettings.AnimateBackground
+                            && _mediaPolicySettings.Images.NetworkMode != LaunchLess.Desktop.Services.Media.MediaNetworkMode.Off;
+                        var videoPath = allowVideo && item.HasVideo
+                            ? await catalog.DownloadVideoAsync(item, preferSmall: true)
+                            : null;
+                        if (stillPath is null || _closed) return;
+                        var full = await LoadConsoleBackgroundImageAsync(stillPath);
+                        if (full is null || _closed) return;
+                        localImage = full;
+                        look = look with { Kind = "local", LocalPath = stillPath, LocalVideoPath = videoPath ?? "" };
+                        previewBackground = "local";
+                        previewLocalPath = null;
+                        previewLocalImage = null;
+                        Close(focusMore: true);
+                    }));
+                    tile.Tag = $"profile-look-steam-bg:{item.AppId}:{item.DefinitionId}";
+                    tile.Content = cardStack;
+                    tile.MinHeight = 0; tile.Padding = new Thickness(4); tile.Margin = new Thickness(3);
+                    tile.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
+                    tile.GotKeyboardFocus += (_, _) =>
+                    {
+                        backgroundTitle.Text = item.Title;
+                        _ = Safe(async () =>
+                        {
+                            var stillPath = await catalog.DownloadAsync(item, animated: false);
+                            if (stillPath is null || _closed) return;
+                            previewLocalPath = stillPath;
+                            previewBackground = "local";
+                            var full = await LoadConsoleBackgroundImageAsync(stillPath);
+                            if (_closed || previewLocalPath != stillPath) return;
+                            previewLocalImage = full;
+                            SchedulePreview(PreviewDebounceKind.Background);
+                        });
+                    };
+                    wrap.Children.Add(tile);
+                    _ = Safe(async () =>
+                    {
+                        var file = await catalog.DownloadAsync(item, animated: false);
+                        if (file is null || _closed) return;
+                        var thumb = await PersonalBackgroundCatalogService.LoadThumbnailAsync(file, 220);
+                        if (thumb is not null && !_closed) img.Source = thumb;
+                    });
+                }
+                steamBgPanel.Children.Add(wrap);
+            }
+            SwitchCategory("included");
 
             var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(44, 0, 0, 0) };
             Grid.SetRow(right, 1);
@@ -571,7 +1155,6 @@ public sealed partial class ControllerWindow
             frame.HorizontalAlignment = HorizontalAlignment.Center;
             right.Children.Add(frame);
 
-            var backgroundTitle = QuickMenuText("", 26);
             backgroundTitle.FontWeight = FontWeights.SemiBold;
             backgroundTitle.HorizontalAlignment = HorizontalAlignment.Center;
             backgroundTitle.TextAlignment = TextAlignment.Center;
@@ -600,7 +1183,6 @@ public sealed partial class ControllerWindow
             const double rowStep = LookTileHeight * gridScale + rowSpacing;
             var lastRowStart = styles.Count > 0 ? ((styles.Count - 1) / columnsPerRow) * columnsPerRow : 0;
             var pendingRows = new List<Queue<(string Style, Image Thumbnail)>>();
-            string? lastFocused = null;
             for (var startIndex = 0; startIndex < styles.Count; startIndex += columnsPerRow)
             {
                 var pendingWallpapers = new Queue<(string Style, Image Thumbnail)>();
@@ -698,6 +1280,7 @@ public sealed partial class ControllerWindow
 
             bool HandleMoreDirection(ControllerAction action, FrameworkElement? focused)
             {
+                if (activeCategory != "included") return false;
                 if (action is not (ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right))
                     return false;
                 if (stripTiles.Count == 0) return false;
@@ -767,12 +1350,13 @@ public sealed partial class ControllerWindow
                 var start = initialEntry.Button ?? stripTiles[0].Button;
                 start.Focus();
             }));
-            use.GotKeyboardFocus += (_, _) => { if (lastFocused is not null) { previewBackground = lastFocused; SchedulePreview(); } };
+            use.GotKeyboardFocus += (_, _) => { if (lastFocused is not null) { previewBackground = lastFocused; SchedulePreview(PreviewDebounceKind.Background); } };
 
             void Close(bool focusMore)
             {
                 if (!moreRoot.IsDescendantOf(panel)) return;
                 foreach (var entry in stripTiles) backgroundTiles.Remove(entry);
+                foreach (var entry in generatedTiles) backgroundTiles.Remove(entry);
                 thumbnails.RemoveAll(item =>
                 {
                     if (!item.Host.IsDescendantOf(moreRoot)) return false;
@@ -799,12 +1383,12 @@ public sealed partial class ControllerWindow
             look = style switch
             {
                 "local" => look with { Kind = "local" },
-                "solid" => look with { Kind = "solid" },
-                _ => look with { Kind = "ambient", Style = style }
+                "solid" => look with { Kind = "solid", LocalVideoPath = "" },
+                _ => look with { Kind = "ambient", Style = style, LocalVideoPath = "" }
             };
             status.Text = "";
             RefreshSelection();
-            SchedulePreview();
+            SchedulePreview(PreviewDebounceKind.Immediate);
         }
 
         void RefreshSelection()
@@ -813,7 +1397,8 @@ public sealed partial class ControllerWindow
             foreach (var (style, button, outline) in backgroundTiles) Outline(outline, button.IsKeyboardFocused, style == background);
             // the plus stands for the chosen background when it is not one of the cards on this page
             if (moreTile is not null && moreOutline is not null) Outline(moreOutline, moreTile.IsKeyboardFocused, !mainStyles.Contains(background));
-            foreach (var (theme, _, face) in paletteTiles) MarkSelected(face, theme == look.Theme);
+            foreach (var (theme, _, face) in paletteTiles)
+                MarkSelected(face, theme == look.Theme || (theme == "__custom__" && look.IsCustomTheme && paletteTiles.All(p => p.Theme != look.Theme)));
             foreach (var (gameArt, button, face) in gameBackgroundChoices)
             {
                 var showBorder = gameArt == look.GameArt && !button.IsKeyboardFocused;
@@ -833,7 +1418,7 @@ public sealed partial class ControllerWindow
         {
             if (focused)
             {
-                outline.Stroke = Brushes.White;
+                outline.SetResourceReference(Shape.StrokeProperty, "TextBrush");
                 outline.StrokeThickness = 4;
             }
             else if (selected)
@@ -844,16 +1429,22 @@ public sealed partial class ControllerWindow
             else outline.StrokeThickness = 0;
         }
 
-        void SchedulePreview()
+        void SchedulePreview(PreviewDebounceKind kind = PreviewDebounceKind.Immediate)
         {
-            if (previewQueued) return;
-            previewQueued = true;
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { previewQueued = false; if (!_closed) { RefreshSelection(); RenderPreview(); } }));
+            previewDebounceTimer.Stop();
+            if (kind == PreviewDebounceKind.Immediate)
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { if (!_closed) { RefreshSelection(); RenderPreview(); } }));
+                return;
+            }
+            previewDebounceTimer.Interval = TimeSpan.FromMilliseconds(kind == PreviewDebounceKind.Theme ? 120 : 450);
+            previewDebounceTimer.Start();
         }
 
         void RenderPreview()
         {
             var shown = look with { Theme = previewTheme ?? look.Theme };
+            var shownLocalImage = previewLocalImage ?? localImage;
             if (previewBackground is { } hovered)
                 shown = hovered switch
                 {
@@ -863,7 +1454,7 @@ public sealed partial class ControllerWindow
                 };
             var animate = animatePreview;
             var before = animate is null ? null : SnapshotPreview(activePreview.Stage);
-            if (activePreview.Show(shown, localImage, MotionEnabled && _accessibilitySettings.AnimateBackground) && before is not null) animate!(before);
+            if (activePreview.Show(shown, shownLocalImage, MotionEnabled && _accessibilitySettings.AnimateBackground) && before is not null) animate!(before);
             ShowPaletteStrip(shown.Theme);
         }
 
@@ -957,7 +1548,7 @@ public sealed partial class ControllerWindow
         public required ConsoleAmbientBackground Ambient { get; init; }
         public required Image Wallpaper { get; init; }
         public required Image Art { get; init; }
-        public required UIElement ArtScrim { get; init; }
+        public required Border ArtScrim { get; init; }
         private string? _shownKey;
 
         /// <summary>Draws the look; false when it was already the one shown.</summary>
@@ -977,6 +1568,17 @@ public sealed partial class ControllerWindow
             var local = !art && look.Kind == "local" && localImage is not null;
             Art.Visibility = art ? Visibility.Visible : Visibility.Collapsed;
             ArtScrim.Visibility = art || local ? Visibility.Visible : Visibility.Collapsed;
+            if (art || local)
+            {
+                var isLight = Stage.Resources["IsLightTheme"] is true;
+                var canvasColor = (Stage.Resources["CanvasBrush"] as SolidColorBrush)?.Color ?? Color.FromRgb(248, 248, 248);
+                ArtScrim.Background = AdaptiveContrastService.CreateScrimBrush(isLight, canvasColor);
+                var activeBitmap = (art ? Art.Source : localImage) as BitmapSource;
+                var measured = activeBitmap is not null
+                    ? AdaptiveContrastService.MeasureBitmap(activeBitmap, isLight).RecommendedScrimOpacity
+                    : AdaptiveContrastService.DefaultScrimOpacity;
+                ArtScrim.Opacity = measured;
+            }
             Wallpaper.Source = localImage;
             Wallpaper.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
             Ambient.Visibility = !art && !local && look.Kind != "solid" ? Visibility.Visible : Visibility.Collapsed;
@@ -1006,20 +1608,12 @@ public sealed partial class ControllerWindow
             Source = featured?.HeroArtworkSource is { } hero ? ResolveArtwork(hero, 1280) : null
         };
         stage.Children.Add(art);
-        // the shading Home lays over a picture: from the left, where the words are, and from the bottom
-        var scrim = new Grid { Visibility = Visibility.Collapsed };
-        scrim.Children.Add(new Border
+        // Adaptive contrast veil over game art or local wallpaper (adapts dark vs light automatically).
+        var scrim = new Border
         {
-            Background = new LinearGradientBrush(
-                [new GradientStop(Color.FromArgb(220, 0, 0, 0), 0), new GradientStop(Color.FromArgb(150, 0, 0, 0), .4), new GradientStop(Color.FromArgb(0, 0, 0, 0), .8)],
-                new Point(0, .5), new Point(1, .5))
-        });
-        scrim.Children.Add(new Border
-        {
-            Background = new LinearGradientBrush(
-                [new GradientStop(Color.FromArgb(0, 0, 0, 0), .5), new GradientStop(Color.FromArgb(200, 0, 0, 0), 1)],
-                new Point(.5, 0), new Point(.5, 1))
-        });
+            Visibility = Visibility.Collapsed,
+            Background = AdaptiveContrastService.CreateScrimBrush(isLight: false)
+        };
         stage.Children.Add(scrim);
 
         var canvas = new Canvas { Width = width, Height = height };
@@ -1106,17 +1700,18 @@ public sealed partial class ControllerWindow
 
         // the game in focus: its title picture (or name), where it comes from and the time played, Play, more and favourite
         var info = new StackPanel { MaxWidth = 620 };
-        info.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, Brushes.White);
+        info.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "TextBrush");
         if (featured?.LogoSource is { } logoPath && ResolveArtwork(logoPath, 600) is { } logo)
             info.Children.Add(new Image { Source = logo, Height = 84, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 0, 8) });
         else
         {
-            var name = new TextBlock { Text = featured?.Title ?? "LaunchLess", FontSize = 42, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 12) };
+            var name = new TextBlock { Text = featured?.Title ?? "LaunchLess", FontSize = 42, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 12) };
+            name.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
             info.Children.Add(name);
         }
         if (featured is not null && HomeSourceAndPlaytime(featured) is TextBlock source2)
         {
-            source2.Foreground = Brushes.White;
+            source2.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
             source2.FontSize = 20;
             source2.Margin = new Thickness(0, 0, 0, 12);
             info.Children.Add(source2);
@@ -1214,6 +1809,8 @@ public sealed partial class ControllerWindow
             LocalBackgroundPath = Value("controller.background.localImage", current.LocalBackgroundPath)
         };
         var newImage = updated.LocalBackgroundPath != current.LocalBackgroundPath;
+        if (values.TryGetValue(ProfileLook.LocalVideoPreferenceKey, out var newVideo))
+            _localBackgroundVideoPath = newVideo;
         ApplyControllerAppearancePreferences(updated, newImage ? await LoadConsoleBackgroundImageAsync(updated.LocalBackgroundPath) : null, updateLocalImage: newImage);
         UpdateAmbientBackground();
     }

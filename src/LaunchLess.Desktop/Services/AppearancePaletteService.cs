@@ -5,28 +5,18 @@ using System.Windows.Media;
 
 namespace LaunchLess.Desktop.Services;
 
-/// <summary>
-/// A palette the user made: the nine surface and text colours (in the order of <see cref="AppearancePaletteService.SurfaceRoles"/>)
-/// and the accent. It is stored with the profile's settings and chosen as <c>user:&lt;id&gt;</c> for both the surface and the accent.
-/// </summary>
-internal sealed record UserPalette(string Id, string Name, string[] Surface, string Accent)
-{
-    public string Key => AppearancePaletteService.UserPrefix + Id;
-}
-
 /// <summary>Applies the user's saved native application palette to WPF resources.</summary>
 internal static partial class AppearancePaletteService
 {
-    public const string SurfaceKey = "appearance.surfacePalette";
-    public const string AccentKey = "appearance.accentPalette";
-    public const string UserPalettesKey = "appearance.userPalettes";
-    public const string UserPrefix = "user:";
-    public const int MaximumUserPalettes = 24;
+    public const string SurfaceKey = AppearancePaletteCore.SurfaceKey;
+    public const string AccentKey = AppearancePaletteCore.AccentKey;
+    public const string UserPalettesKey = AppearancePaletteCore.UserPalettesKey;
+    public const string UserPrefix = AppearancePaletteCore.UserPrefix;
+    public const int MaximumUserPalettes = AppearancePaletteCore.MaximumUserPalettes;
     public static event EventHandler? Changed;
 
     /// <summary>The resource each surface colour paints, in the order the palettes list them.</summary>
-    public static IReadOnlyList<string> SurfaceRoles { get; } =
-        ["CanvasBrush", "SidebarBrush", "SurfaceBrush", "RaisedBrush", "LineBrush", "TextBrush", "MutedBrush", "HoverBrush", "SelectedBrush"];
+    public static IReadOnlyList<string> SurfaceRoles => AppearancePaletteCore.SurfaceRoles;
 
     public static string SurfacePalette { get; private set; } = "charcoal";
     public static string AccentPalette { get; private set; } = "neutral";
@@ -178,9 +168,21 @@ internal static partial class AppearancePaletteService
             AppearanceThemeCatalog.Find(surfaceKey)?.Backdrop);
     }
 
+    /// <summary>True when the given surface palette is a light theme (canvas luminance above threshold).</summary>
+    public static bool IsLightSurface(string? surface, IReadOnlyList<UserPalette>? userPalettes = null)
+    {
+        var colors = SurfaceColors(surface, userPalettes);
+        return IsLightColors(colors);
+    }
+
+    /// <summary>True when the first colour (canvas) of a surface colour array is light.</summary>
+    public static bool IsLightColors(IReadOnlyList<string> colors) =>
+        colors.Count > 0 && NormalizeHex(colors[0]) is { } hex && AppearanceThemeCatalog.IsLightColor(hex);
+
     /// <summary>Paints the resources with explicit colours (a palette being edited, or one of another profile).</summary>
     public static void ApplyColors(ResourceDictionary resources, bool highContrast, IReadOnlyList<string> colors, string accent, string? backdrop = null)
     {
+        var isLight = !highContrast && IsLightColors(colors);
         var accentText = ContrastText(accent);
         var selected = new Dictionary<string, string>
         {
@@ -188,8 +190,11 @@ internal static partial class AppearancePaletteService
             ["DetailSurfaceBrush"] = colors[2], ["RaisedBrush"] = colors[3], ["LineBrush"] = colors[4],
             ["TextBrush"] = colors[5], ["MutedBrush"] = colors[6], ["HoverBrush"] = colors[7],
             ["SelectedBrush"] = colors[8], ["AccentBrush"] = accent, ["AccentTextBrush"] = accentText,
-            ["PlayBrush"] = "#E6E6E6", ["PlayTextBrush"] = "#101010", ["ErrorBrush"] = "#D0D0D0",
-            ["DownloadReadBrush"] = colors[6], ["DownloadWriteBrush"] = "#777777"
+            ["PlayBrush"] = isLight ? "#181818" : "#E6E6E6",
+            ["PlayTextBrush"] = isLight ? "#FFFFFF" : "#101010",
+            ["ErrorBrush"] = isLight ? "#B91C1C" : "#D0D0D0",
+            ["DownloadReadBrush"] = colors[6],
+            ["DownloadWriteBrush"] = isLight ? "#595959" : "#777777"
         };
         if (highContrast)
         {
@@ -203,6 +208,7 @@ internal static partial class AppearancePaletteService
             brush.Freeze();
             resources[key] = brush;
         }
+        resources["IsLightTheme"] = isLight;
         // the generated background the theme proposes, for a Console background that follows the theme
         resources[Presentation.ConsoleAmbientBackground.ThemeStyleResourceKey] = backdrop ?? Presentation.ConsoleAmbientBackground.DefaultStyle;
     }

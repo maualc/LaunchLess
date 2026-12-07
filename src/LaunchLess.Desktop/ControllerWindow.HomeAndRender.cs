@@ -317,7 +317,7 @@ public sealed partial class ControllerWindow
             _homeInfo.Margin = new Thickness(22, HomeInfoResolvedTopMargin, 0, 0);
             _homeInfo.MaxWidth = Math.Max(400, Width * .48);
             _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
-            _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
+            _homeInfo.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
             _homeInfo.RenderTransform = _homeLowerShift;
             _body.Children.Add(_homeInfo);
             _homeScreenshotsRoot = CreateHomeScreenshotsPanel();

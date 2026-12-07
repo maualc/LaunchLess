@@ -76,6 +76,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     }
 
     public static string NormalizeStyle(string? value) => value is "black-waves" or "blue-waves" or "pink-waves" or "red-waves" or "black-stars" or ThemeDefaultStyle
+        || ConsoleThemeBackdrop.IsGeneratedStyle(value)
         || ConsoleWallpapers.IsWallpaperStyle(value) ? value! : DefaultStyle;
 
     /// <summary>The style actually drawn: the theme's own background for <see cref="ThemeDefaultStyle"/>, else the style itself.</summary>
@@ -140,9 +141,10 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private void UpdatePlayback()
     {
         if (_disposed) return;
-        // a picture does not move, so it is drawn once (including when ThemeDefaultStyle resolves to a wallpaper)
+        // a picture or generated theme backdrop does not move, so it is drawn once
         var resolved = ResolveStyle(_styleId, TryFindResource(ThemeStyleResourceKey) as string);
-        if (_playbackEnabled && IsVisible && IsLoaded && IsHostWindowDrawable() && !ConsoleWallpapers.IsWallpaperStyle(resolved))
+        var isStatic = ConsoleWallpapers.IsWallpaperStyle(resolved) || ConsoleThemeBackdrop.IsGeneratedStyle(resolved);
+        if (_playbackEnabled && IsVisible && IsLoaded && IsHostWindowDrawable() && !isStatic)
         {
             _clock.Start();
             if (!_renderingSubscribed)
@@ -197,6 +199,11 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         if (ConsoleWallpapers.IsWallpaperStyle(_drawStyle))
         {
             DrawWallpaper(dc);
+            return;
+        }
+        if (ConsoleThemeBackdrop.IsGeneratedStyle(_drawStyle))
+        {
+            ConsoleThemeBackdrop.Draw(dc, RenderSize, _drawStyle, this);
             return;
         }
         var stars = _drawStyle == "black-stars";

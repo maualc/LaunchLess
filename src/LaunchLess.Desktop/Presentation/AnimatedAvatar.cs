@@ -227,11 +227,13 @@ internal static class AnimatedAvatar
     public static bool IsManaged(DependencyObject target) => ActiveStates.TryGetValue(target, out _);
 
     /// <summary>A brush for a round avatar: the still picture, or the GIF playing via WPF keyframe animation (Selene pattern).</summary>
-    public static ImageBrush? CreateBrush(string path, int size, bool animate)
+    public static ImageBrush? CreateBrush(string path, int size, bool animate, AvatarCropMetadata? crop = null)
     {
+        crop ??= AvatarCropMetadata.LoadSidecar(path);
         if (AnimatedGifDecoder.IsGif(path) && AnimatedGifDecoder.Decode(path, size) is { Count: > 0 } frames)
         {
             var brush = new ImageBrush(frames[0].Image) { Stretch = Stretch.UniformToFill };
+            ApplyCrop(brush, crop);
             if (animate && frames.Count > 1)
                 brush.BeginAnimation(ImageBrush.ImageSourceProperty, Animation(frames));
             return brush;
@@ -246,10 +248,20 @@ internal static class AnimatedAvatar
             bitmap.StreamSource = input;
             bitmap.EndInit();
             bitmap.Freeze();
-            return new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
+            var brush = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
+            ApplyCrop(brush, crop);
+            return brush;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or System.IO.FileFormatException
             or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException) { return null; }
+    }
+
+    internal static void ApplyCrop(ImageBrush brush, AvatarCropMetadata? crop)
+    {
+        if (crop is null || crop.IsIdentity) return;
+        brush.ViewboxUnits = BrushMappingMode.RelativeToBoundingBox;
+        brush.Viewbox = crop.ToViewbox();
+        brush.Stretch = Stretch.UniformToFill;
     }
 
     public static ObjectAnimationUsingKeyFrames Animation(IReadOnlyList<AnimatedFrame> frames)
@@ -273,28 +285,48 @@ internal static class AnimatedAvatar
     }
 
     /// <summary>Plays a decoded GIF on an <see cref="Image"/> control via WPF keyframe animation.</summary>
-    public static void AnimateImage(Image image, IReadOnlyList<AnimatedFrame> frames, Func<bool> animationAllowed)
+    public static void AnimateImage(Image image, IReadOnlyList<AnimatedFrame> frames, Func<bool> animationAllowed, AvatarCropMetadata? crop = null)
     {
         StopImageAnimation(image);
         if (frames.Count == 0) return;
         image.CacheMode = null;
         image.SnapsToDevicePixels = false;
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-        image.Source = frames[0].Image;
-        if (frames.Count < 2) return;
+        var displayFrames = crop is not null && !crop.IsIdentity ? CropFrames(frames, crop) : frames;
+        image.Source = displayFrames[0].Image;
+        if (displayFrames.Count < 2) return;
 
-        var state = new PaletteAnimationState(frames, animationAllowed, brush: null);
+        var state = new PaletteAnimationState(displayFrames, animationAllowed, brush: null);
         AttachPaletteWatcher(image, state);
         state.Apply(image);
+    }
+
+    private static IReadOnlyList<AnimatedFrame> CropFrames(IReadOnlyList<AnimatedFrame> frames, AvatarCropMetadata crop)
+    {
+        var box = crop.ToViewbox();
+        var cropped = new List<AnimatedFrame>(frames.Count);
+        foreach (var frame in frames)
+        {
+            var img = frame.Image;
+            var x = Math.Clamp((int)Math.Round(box.X * img.PixelWidth), 0, Math.Max(0, img.PixelWidth - 1));
+            var y = Math.Clamp((int)Math.Round(box.Y * img.PixelHeight), 0, Math.Max(0, img.PixelHeight - 1));
+            var w = Math.Clamp((int)Math.Round(box.Width * img.PixelWidth), 1, Math.Max(1, img.PixelWidth - x));
+            var h = Math.Clamp((int)Math.Round(box.Height * img.PixelHeight), 1, Math.Max(1, img.PixelHeight - y));
+            var slice = new CroppedBitmap(img, new Int32Rect(x, y, w, h));
+            slice.Freeze();
+            cropped.Add(new AnimatedFrame(slice, frame.Delay));
+        }
+        return cropped;
     }
 
     /// <summary>
     /// Fills a shape with the avatar using Selene's native WPF keyframe animation on <see cref="ImageBrush.ImageSourceProperty"/>.
     /// Starts immediately when motion is allowed so it plays reliably inside buttons, borders, tab pages, viewboxes, and modal dialogs.
     /// </summary>
-    public static void Fill(Shape shape, string path, int size, Func<bool> animationAllowed)
+    public static void Fill(Shape shape, string path, int size, Func<bool> animationAllowed, AvatarCropMetadata? crop = null)
     {
         DetachPaletteWatcher(shape);
+        crop ??= AvatarCropMetadata.LoadSidecar(path);
         var isGif = AnimatedGifDecoder.IsGif(path);
         var frames = isGif ? AnimatedGifDecoder.Decode(path, size) : null;
         if (frames is { Count: > 1 })
@@ -303,6 +335,7 @@ internal static class AnimatedAvatar
             shape.SnapsToDevicePixels = false;
             RenderOptions.SetBitmapScalingMode(shape, BitmapScalingMode.HighQuality);
             var brush = new ImageBrush(frames[0].Image) { Stretch = Stretch.UniformToFill };
+            ApplyCrop(brush, crop);
             shape.Fill = brush;
 
             var state = new PaletteAnimationState(frames, animationAllowed, brush);
@@ -311,7 +344,7 @@ internal static class AnimatedAvatar
             return;
         }
 
-        var stillBrush = CreateBrush(path, size, animate: false);
+        var stillBrush = CreateBrush(path, size, animate: false, crop);
         if (stillBrush is not null) shape.Fill = stillBrush;
     }
 

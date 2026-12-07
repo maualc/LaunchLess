@@ -452,6 +452,11 @@ public sealed partial class ControllerWindow
     private void BuildPersonalizationSettings(Panel page)
     {
         var current = EnsureControllerAppearanceDraft().Current;
+        AddSettingsRow(page, "personalization-appearance-wizard",
+            LocalizationService.TranslateKey("SettingsOpenAppearanceWizardTitle"),
+            LocalizationService.TranslateKey("SettingsOpenAppearanceWizardDescription"),
+            "Palette", null, null,
+            () => _ = Safe(OpenQuickChangeThemeAsync));
         AddSettingsRow(page, "personalization-save", "Guardar personalización",
             "Guarda en este perfil todos los cambios de apariencia que estás previsualizando.", "Save", null, null,
             () => _ = Safe(SaveControllerAppearanceDraftAsync));
@@ -506,9 +511,10 @@ public sealed partial class ControllerWindow
             "Selecciona el diseño animado que se usa cuando no hay una imagen del juego o local.",
             LocalizationService.Translate(BackgroundStyleLabel(current.BackgroundStyle)),
             "Waves", [
+                (ConsoleAmbientBackground.ThemeDefaultStyle, "Fondo del tema"),
+                .. ConsoleThemeBackdrop.All.Select(style => (style, LocalizationService.TranslateKey(ConsoleThemeBackdrop.ResourceKey(style)))),
                 ("black-stars", "Negro estelar"), ("black-waves", "Ondas negras"),
                 ("blue-waves", "Ondas azules"), ("pink-waves", "Ondas rosas"), ("red-waves", "Ondas rojas"),
-                (ConsoleAmbientBackground.ThemeDefaultStyle, "Fondo del tema"),
                 .. ConsoleWallpapers.All.Select(id => (ConsoleWallpapers.Style(id), ConsoleWallpapers.Name(ConsoleWallpapers.Style(id))))],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { BackgroundStyle = value })),
             selectedId: current.BackgroundStyle);
@@ -644,6 +650,7 @@ public sealed partial class ControllerWindow
     private static string BackgroundStyleLabel(string value) => value switch
     {
         _ when ConsoleWallpapers.IsWallpaperStyle(value) => ConsoleWallpapers.Name(value),
+        _ when ConsoleThemeBackdrop.IsGeneratedStyle(value) => LocalizationService.TranslateKey(ConsoleThemeBackdrop.ResourceKey(value)),
         "blue-waves" => "Ondas azules", "pink-waves" => "Ondas rosas",
         "red-waves" => "Ondas rojas", "black-stars" => "Negro estelar",
         ConsoleAmbientBackground.ThemeDefaultStyle => "Fondo del tema",
@@ -782,33 +789,35 @@ public sealed partial class ControllerWindow
         _appearanceOriginalLocalImage = null;
     }
 
-    private async Task ChooseLocalConsoleBackgroundAsync()
+    private Task ChooseLocalConsoleBackgroundAsync()
     {
-        var picker = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = LocalizationService.Translate("Seleccionar imagen de fondo"),
-            Filter = "Imágenes (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp",
-            CheckFileExists = true,
-            Multiselect = false
-        };
-        if (picker.ShowDialog(this) != true) return;
-        var image = await LoadConsoleBackgroundImageAsync(picker.FileName);
-        if (image is null)
-        {
-            Fail(new InvalidOperationException("No se pudo abrir la imagen. Usa un PNG, JPG o BMP de menos de 64 MB y 100 megapíxeles."));
-            return;
-        }
-        var path = System.IO.Path.GetFullPath(picker.FileName);
-        StageControllerAppearance(draft => draft with { LocalBackgroundPath = path, BackgroundMode = "local" }, image, replaceLocalImage: true);
-        StoreSettingsPagePosition();
-        Render();
-        FocusSettingsElement("personalization-image");
+        var initialDir = string.IsNullOrWhiteSpace(_localBackgroundPath) ? null : System.IO.Path.GetDirectoryName(_localBackgroundPath);
+        ShowConsoleImageBrowserModal(
+            LocalizationService.Translate("Seleccionar imagen de fondo"),
+            includeGif: false,
+            selectFolder: false,
+            filePath => _ = Safe(async () =>
+            {
+                var image = await LoadConsoleBackgroundImageAsync(filePath);
+                if (image is null)
+                {
+                    Fail(new InvalidOperationException("No se pudo abrir la imagen. Usa un PNG, JPG o BMP de menos de 64 MB y 100 megapíxeles."));
+                    return;
+                }
+                var path = System.IO.Path.GetFullPath(filePath);
+                StageControllerAppearance(draft => draft with { LocalBackgroundPath = path, BackgroundMode = "local" }, image, replaceLocalImage: true);
+                StoreSettingsPagePosition();
+                Render();
+                FocusSettingsElement("personalization-image");
+            }),
+            initialDirectory: initialDir);
+        return Task.CompletedTask;
     }
 
     private static async Task<ImageSource?> LoadConsoleBackgroundImageAsync(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
-        return await Task.Run(() => DecodeConsoleBackgroundImage(path));
+        return await PersonalBackgroundCatalogService.LoadFullImageAsync(path);
     }
 
     private static ImageSource? DecodeConsoleBackgroundImage(string path)

@@ -167,6 +167,11 @@ internal static partial class Program
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
         if (args.Contains("--console-profile-avatars")) return RunConsoleProfileAvatarChecks();
+        if (args.Contains("--profile-wizard")) return RunProfileWizardChecks();
+        if (args.Contains("--appearance-themes")) return RunIsolatedCheckGroup("appearance themes", RunAppearanceThemesChecksAsync);
+        if (args.Contains("--console-backgrounds")) return RunIsolatedCheckGroup("console backgrounds", RunConsoleBackgroundsChecksAsync);
+        if (args.Contains("--adaptive-contrast")) return RunIsolatedCheckGroup("adaptive contrast", RunAdaptiveContrastChecksAsync);
+        if (args.Contains("--avatar-library")) return RunIsolatedCheckGroup("avatar library", RunAvatarLibraryChecksAsync);
         if (args.Contains("--console-game-news")) return RunConsoleGameNewsChecks();
         if (args.Contains("--steam-community-items")) return RunIsolatedCheckGroup("Steam community items", RunSteamCommunityItemChecksAsync);
         if (args.Contains("--steam-game-news")) return RunIsolatedCheckGroup("Steam game news", RunSteamGameNewsChecksAsync);
