@@ -1494,14 +1494,24 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                     : totalOwnership > 0 ? (activeProviders.Contains(storeName) ? "OtherAccount" : "Disconnected")
                     : "Local";
 
+                var rawExternalId = copiesReader.GetString(3);
+                var rawLaunchTarget = copiesReader.GetString(4);
+                var rawWorkingDir = copiesReader.GetString(6);
+                if (storeName == "Emulador")
+                {
+                    rawExternalId = ResolvePortableStoredPath(rawExternalId);
+                    rawLaunchTarget = ResolvePortableStoredPath(rawLaunchTarget);
+                    rawWorkingDir = ResolvePortableStoredPath(rawWorkingDir);
+                }
+
                 copiesByGame[copiesReader.GetInt64(1)].Add(new GameCopy(
                     copiesReader.GetInt64(0),
                     copiesReader.GetInt64(1),
                     storeName,
-                    copiesReader.GetString(3),
-                    copiesReader.GetString(4),
+                    rawExternalId,
+                    rawLaunchTarget,
                     copiesReader.GetString(5),
-                    copiesReader.GetString(6),
+                    rawWorkingDir,
                     copiesReader.GetInt64(7),
                     lastPlayed,
                     copiesReader.IsDBNull(9) ? null : copiesReader.GetString(9),

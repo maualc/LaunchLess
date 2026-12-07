@@ -12,7 +12,8 @@ public sealed record EmulatorConfigSyncOptions(
     string? AspectRatioMode = null, // "4:3", "16:9", "core"
     string? UnifiedSavesDirectory = null,
     bool? EnableRetroArchLocalhostUdp = null,
-    int RetroArchUdpPort = 55355);
+    int RetroArchUdpPort = 55355,
+    bool? EnableCleanExitHotkey = null);
 
 /// <summary>
 /// Non-destructive, opt-in configuration synchronizer for RetroArch, DuckStation, PCSX2, Dolphin, and PPSSPP.
@@ -26,11 +27,21 @@ public sealed class EmulatorConfigSyncService
         var key = (profile.PresetKey ?? "").ToLowerInvariant();
         var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+        string? FirstExisting(params string[] candidates) => candidates.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p));
 
         if (key == "retroarch" || Path.GetFileNameWithoutExtension(profile.ExecutablePath).Equals("retroarch", StringComparison.OrdinalIgnoreCase))
         {
             var portable = Path.Combine(exeDir, "retroarch.cfg");
             if (File.Exists(portable)) return portable;
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                var found = FirstExisting(
+                    Path.Combine(home, ".config", "retroarch", "retroarch.cfg"),
+                    Path.Combine(home, ".var", "app", "org.libretro.RetroArch", "config", "retroarch", "retroarch.cfg"));
+                return found ?? Path.Combine(home, ".config", "retroarch", "retroarch.cfg");
+            }
             if (!string.IsNullOrWhiteSpace(appData))
             {
                 var roaming = Path.Combine(appData, "RetroArch", "retroarch.cfg");
@@ -43,6 +54,14 @@ public sealed class EmulatorConfigSyncService
         {
             var portable = Path.Combine(exeDir, "settings.ini");
             if (File.Exists(portable)) return portable;
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                var found = FirstExisting(
+                    Path.Combine(home, ".local", "share", "duckstation", "settings.ini"),
+                    Path.Combine(home, ".config", "duckstation", "settings.ini"),
+                    Path.Combine(home, ".var", "app", "org.duckstation.DuckStation", "config", "duckstation", "settings.ini"));
+                return found ?? Path.Combine(home, ".local", "share", "duckstation", "settings.ini");
+            }
             return string.IsNullOrWhiteSpace(docs) ? portable : Path.Combine(docs, "DuckStation", "settings.ini");
         }
 
@@ -50,6 +69,13 @@ public sealed class EmulatorConfigSyncService
         {
             var portable = Path.Combine(exeDir, "inis", "PCSX2.ini");
             if (File.Exists(portable)) return portable;
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                var found = FirstExisting(
+                    Path.Combine(home, ".config", "PCSX2", "inis", "PCSX2.ini"),
+                    Path.Combine(home, ".var", "app", "net.pcsx2.PCSX2", "config", "PCSX2", "inis", "PCSX2.ini"));
+                return found ?? Path.Combine(home, ".config", "PCSX2", "inis", "PCSX2.ini");
+            }
             return string.IsNullOrWhiteSpace(docs) ? portable : Path.Combine(docs, "PCSX2", "inis", "PCSX2.ini");
         }
 
@@ -57,6 +83,13 @@ public sealed class EmulatorConfigSyncService
         {
             var portable = Path.Combine(exeDir, "User", "Config", "RetroAchievements.ini");
             if (File.Exists(portable)) return portable;
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                var found = FirstExisting(
+                    Path.Combine(home, ".config", "dolphin-emu", "RetroAchievements.ini"),
+                    Path.Combine(home, ".var", "app", "org.DolphinEmu.dolphin-emu", "config", "dolphin-emu", "RetroAchievements.ini"));
+                return found ?? Path.Combine(home, ".config", "dolphin-emu", "RetroAchievements.ini");
+            }
             return string.IsNullOrWhiteSpace(docs) ? portable : Path.Combine(docs, "Dolphin Emulator", "Config", "RetroAchievements.ini");
         }
 
@@ -64,6 +97,13 @@ public sealed class EmulatorConfigSyncService
         {
             var portable = Path.Combine(exeDir, "memstick", "PSP", "SYSTEM", "ppsspp.ini");
             if (File.Exists(portable)) return portable;
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                var found = FirstExisting(
+                    Path.Combine(home, ".config", "ppsspp", "PSP", "SYSTEM", "ppsspp.ini"),
+                    Path.Combine(home, ".var", "app", "org.ppsspp.PPSSPP", "config", "ppsspp", "PSP", "SYSTEM", "ppsspp.ini"));
+                return found ?? Path.Combine(home, ".config", "ppsspp", "PSP", "SYSTEM", "ppsspp.ini");
+            }
             return string.IsNullOrWhiteSpace(docs) ? portable : Path.Combine(docs, "PPSSPP", "PSP", "SYSTEM", "ppsspp.ini");
         }
 
@@ -209,6 +249,12 @@ public sealed class EmulatorConfigSyncService
             list.Add(("", "network_cmd_enable", udp ? "true" : "false", false));
             list.Add(("", "network_cmd_port", Math.Clamp(opt.RetroArchUdpPort, 1024, 65535).ToString(), false));
         }
+        if (opt.EnableCleanExitHotkey == true)
+        {
+            list.Add(("", "input_exit_emulator", "escape", false));
+            list.Add(("", "input_quit_gamepad_combo", "4", false)); // Start + Select
+            list.Add(("", "quit_press_twice", "false", false));
+        }
         return list;
     }
 
@@ -228,6 +274,12 @@ public sealed class EmulatorConfigSyncService
                 list.Add(("Cheevos", "ChallengeMode", hc ? "true" : "false", false));
             if (opt.EnableFullscreen is { } fs)
                 list.Add(("Main", "StartFullscreen", fs ? "true" : "false", false));
+            if (!string.IsNullOrWhiteSpace(opt.AspectRatioMode) && opt.AspectRatioMode is "4:3" or "16:9")
+                list.Add((presetKey == "duckstation" ? "Display" : "EmuCore/GS", "AspectRatio", opt.AspectRatioMode, false));
+            if (!string.IsNullOrWhiteSpace(opt.UnifiedSavesDirectory))
+                list.Add((presetKey == "duckstation" ? "MemoryCards" : "Folders", presetKey == "duckstation" ? "Directory" : "MemoryCards", opt.UnifiedSavesDirectory.Trim(), false));
+            if (opt.EnableCleanExitHotkey == true)
+                list.Add(("Main", presetKey == "duckstation" ? "ConfirmPowerOff" : "ConfirmShutdown", "false", false));
         }
         else if (presetKey == "dolphin")
         {
@@ -240,6 +292,10 @@ public sealed class EmulatorConfigSyncService
                 list.Add(("Achievements", "ApiToken", opt.RetroAchievementsToken.Trim(), true));
             if (opt.RetroAchievementsHardcore is { } hc)
                 list.Add(("Achievements", "HardcoreEnabled", hc ? "True" : "False", false));
+            if (!string.IsNullOrWhiteSpace(opt.UnifiedSavesDirectory))
+                list.Add(("General", "GCPath", opt.UnifiedSavesDirectory.Trim(), false));
+            if (opt.EnableCleanExitHotkey == true)
+                list.Add(("Interface", "ConfirmStop", "False", false));
         }
         else if (presetKey == "ppsspp")
         {
@@ -248,10 +304,16 @@ public sealed class EmulatorConfigSyncService
                 list.Add(("Achievements", "AchievementsEnable", "True", false));
                 list.Add(("Achievements", "AchievementsUserName", opt.RetroAchievementsUsername.Trim(), false));
             }
+            if (!string.IsNullOrWhiteSpace(opt.RetroAchievementsToken))
+                list.Add(("Achievements", "AchievementsToken", opt.RetroAchievementsToken.Trim(), true));
             if (opt.RetroAchievementsHardcore is { } hc)
                 list.Add(("Achievements", "AchievementsChallengeMode", hc ? "True" : "False", false));
             if (opt.EnableFullscreen is { } fs)
                 list.Add(("Graphics", "FullScreen", fs ? "True" : "False", false));
+            if (!string.IsNullOrWhiteSpace(opt.UnifiedSavesDirectory))
+                list.Add(("General", "CurrentDirectory", opt.UnifiedSavesDirectory.Trim(), false));
+            if (opt.EnableCleanExitHotkey == true)
+                list.Add(("General", "PauseOnLostFocus", "False", false));
         }
         return list;
     }

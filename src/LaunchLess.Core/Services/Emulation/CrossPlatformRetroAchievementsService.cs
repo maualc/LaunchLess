@@ -132,6 +132,19 @@ public sealed class CrossPlatformRetroAchievementsService(HttpClient http, Libra
         }
 
         var mode = await GetPreferredModeAsync(ct).ConfigureAwait(false);
+        var backlogSync = new RetroAchievementsBacklogSyncService(store);
+        if (await backlogSync.IsEnabledAsync(ct).ConfigureAwait(false))
+        {
+            var boundTargets = await store.GetBoundRetroAchievementsTargetsAsync(ct).ConfigureAwait(false);
+            foreach (var target in boundTargets)
+            {
+                try { await backlogSync.ApplyIfEnabledForCopyIdAsync(target.GameId, target.GameCopyId, ct).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    AppDiagnosticsLog.Warning("CrossPlatformRetroAchievements", $"Auto-backlog check skipped for RA target {target.ExternalTitleId}.", ex);
+                }
+            }
+        }
         return new RetroAchievementsSyncSummary(saved.DisplayName, saved.ExternalAccountId, mode, recentCount, indexed);
     }
 

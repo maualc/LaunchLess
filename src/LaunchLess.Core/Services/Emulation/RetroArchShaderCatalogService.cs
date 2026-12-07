@@ -8,6 +8,12 @@ public sealed record RetroArchShaderPreset(
     string Category,
     string FullPath);
 
+public sealed record RetroArchBezelOption(
+    string DisplayName,
+    string SourceLabel,
+    string FullPath,
+    bool IsBuiltInCc0);
+
 public sealed record RetroArchShaderOverrideSnapshot(
     string ConfigPath,
     string? ShaderPresetPath,
@@ -76,9 +82,88 @@ public static class RetroArchShaderCatalogService
         return Path.Combine(raDir, "config", safeCore, safeRom + ".cfg");
     }
 
-    public static RetroArchShaderOverrideSnapshot ReadGameOverride(string retroArchExePath, string coreFolderName, string romFileStem)
+    public static string ResolveSystemOverridePath(string retroArchExePath, string coreFolderName)
     {
-        var cfgPath = ResolveGameOverridePath(retroArchExePath, coreFolderName, romFileStem);
+        var raDir = Path.GetDirectoryName(Path.GetFullPath(retroArchExePath))
+            ?? throw new InvalidOperationException("Ruta de RetroArch no válida.");
+        var safeCore = SanitizeSegment(coreFolderName);
+        return Path.Combine(raDir, "config", safeCore, safeCore + ".cfg");
+    }
+
+    public static RetroArchShaderOverrideSnapshot ReadSystemOverride(string retroArchExePath, string coreFolderName) =>
+        ReadOverrideFile(ResolveSystemOverridePath(retroArchExePath, coreFolderName));
+
+    public static Task<string> WriteSystemOverrideAsync(
+        string retroArchExePath,
+        string coreFolderName,
+        string? shaderPresetPath = null,
+        string? bezelOverlayPath = null,
+        CancellationToken ct = default,
+        string? expectedFingerprint = null) =>
+        WriteOverrideFileAsync(ResolveSystemOverridePath(retroArchExePath, coreFolderName), shaderPresetPath, bezelOverlayPath, ct, expectedFingerprint);
+
+    public static Task<bool> RevertSystemOverrideAsync(
+        string retroArchExePath,
+        string coreFolderName,
+        string? expectedFingerprint = null,
+        CancellationToken ct = default) =>
+        RevertOverrideFileAsync(ResolveSystemOverridePath(retroArchExePath, coreFolderName), expectedFingerprint, ct);
+
+    public static IReadOnlyList<RetroArchBezelOption> DiscoverAvailableBezels(string? appBaseDir = null, string? userBezelsDir = null)
+    {
+        var list = new List<RetroArchBezelOption>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Scan(string? dir, string sourceLabel, bool builtIn)
+        {
+            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return;
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.TopDirectoryOnly))
+                {
+                    var ext = Path.GetExtension(file);
+                    if (!ext.Equals(".cfg", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".png", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (ext.Equals(".png", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.ChangeExtension(file, ".cfg")))
+                        continue;
+                    var full = Path.GetFullPath(file);
+                    if (!seen.Add(full)) continue;
+                    var name = Path.GetFileNameWithoutExtension(file).Replace('-', ' ').Replace('_', ' ');
+                    list.Add(new RetroArchBezelOption(name, sourceLabel, full, builtIn));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                AppDiagnosticsLog.Warning("RetroArchBezels", $"Could not scan bezels in '{dir}'", ex);
+            }
+        }
+
+        var root = string.IsNullOrWhiteSpace(appBaseDir) ? AppContext.BaseDirectory : appBaseDir;
+        Scan(Path.Combine(root, "Assets", "Bezels"), "LaunchLess CC0", builtIn: true);
+        Scan(userBezelsDir, "Local", builtIn: false);
+        return list.OrderByDescending(b => b.IsBuiltInCc0).ThenBy(b => b.DisplayName, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    /// <summary>Ensures a RetroArch overlay .cfg exists for a plain local PNG bezel (non-destructive wrapper in cacheDir).</summary>
+    public static async Task<string> EnsureBezelOverlayCfgAsync(string pngOrCfgPath, string cacheDir, CancellationToken ct = default)
+    {
+        var full = Path.GetFullPath(pngOrCfgPath);
+        if (!File.Exists(full)) throw new FileNotFoundException("No se encontró el archivo de marco/bezel.", full);
+        if (full.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase)) return full;
+
+        Directory.CreateDirectory(cacheDir);
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(full.ToLowerInvariant())))[..12].ToLowerInvariant();
+        var cfgPath = Path.Combine(cacheDir, $"bezel-{key}.cfg");
+        var content = $"overlays = 1\noverlay0_overlay = \"{full.Replace('\\', '/')}\"\noverlay0_full_screen = true\noverlay0_descs = 0\n";
+        await File.WriteAllTextAsync(cfgPath, content, new UTF8Encoding(false), ct).ConfigureAwait(false);
+        return cfgPath;
+    }
+
+    public static RetroArchShaderOverrideSnapshot ReadGameOverride(string retroArchExePath, string coreFolderName, string romFileStem) =>
+        ReadOverrideFile(ResolveGameOverridePath(retroArchExePath, coreFolderName, romFileStem));
+
+    private static RetroArchShaderOverrideSnapshot ReadOverrideFile(string cfgPath)
+    {
         var hasBackup = File.Exists(cfgPath + ".launchless.bak");
         if (!File.Exists(cfgPath))
             return new RetroArchShaderOverrideSnapshot(cfgPath, null, null, null, false, hasBackup);
@@ -93,16 +178,23 @@ public static class RetroArchShaderCatalogService
         return new RetroArchShaderOverrideSnapshot(cfgPath, shader, bezel, fingerprint, true, hasBackup);
     }
 
-    public static async Task<string> WriteGameOverrideAsync(
+    public static Task<string> WriteGameOverrideAsync(
         string retroArchExePath,
         string coreFolderName,
         string romFileStem,
         string? shaderPresetPath = null,
         string? bezelOverlayPath = null,
         CancellationToken ct = default,
+        string? expectedFingerprint = null) =>
+        WriteOverrideFileAsync(ResolveGameOverridePath(retroArchExePath, coreFolderName, romFileStem), shaderPresetPath, bezelOverlayPath, ct, expectedFingerprint);
+
+    private static async Task<string> WriteOverrideFileAsync(
+        string cfgPath,
+        string? shaderPresetPath = null,
+        string? bezelOverlayPath = null,
+        CancellationToken ct = default,
         string? expectedFingerprint = null)
     {
-        var cfgPath = ResolveGameOverridePath(retroArchExePath, coreFolderName, romFileStem);
         Directory.CreateDirectory(Path.GetDirectoryName(cfgPath)!);
 
         var lines = new List<string>();
@@ -153,14 +245,19 @@ public static class RetroArchShaderCatalogService
     /// Reverts LaunchLess shader/bezel changes for a core+ROM override: restores <c>.launchless.bak</c> when present,
     /// otherwise strips only the shader/bezel keys while keeping all unrelated user settings intact.
     /// </summary>
-    public static async Task<bool> RevertGameOverrideAsync(
+    public static Task<bool> RevertGameOverrideAsync(
         string retroArchExePath,
         string coreFolderName,
         string romFileStem,
         string? expectedFingerprint = null,
+        CancellationToken ct = default) =>
+        RevertOverrideFileAsync(ResolveGameOverridePath(retroArchExePath, coreFolderName, romFileStem), expectedFingerprint, ct);
+
+    private static async Task<bool> RevertOverrideFileAsync(
+        string cfgPath,
+        string? expectedFingerprint = null,
         CancellationToken ct = default)
     {
-        var cfgPath = ResolveGameOverridePath(retroArchExePath, coreFolderName, romFileStem);
         var backupPath = cfgPath + ".launchless.bak";
         if (expectedFingerprint is not null)
         {

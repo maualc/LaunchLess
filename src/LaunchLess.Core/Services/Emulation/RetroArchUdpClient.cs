@@ -131,11 +131,19 @@ public sealed class RetroArchUdpClient(int port = 55355)
     }
 
     public async Task<RetroArchUdpResult> SendSessionCommandAsync(RetroArchUdpCommand command, string contentPath,
-        Func<bool> ownsEndpoint, CancellationToken ct = default)
+        Func<bool> ownsEndpoint, CancellationToken ct = default, RetroArchHardcoreMode hardcoreMode = RetroArchHardcoreMode.Unknown)
     {
-        // The network status has no Hardcore flag. Let the emulator enforce its active mode in Quick Menu.
-        if (IsBlockedInHardcore(command) || command is RetroArchUdpCommand.StateSlotMinus or RetroArchUdpCommand.StateSlotPlus)
-            return new(false, false, "Abre Menú rápido en RetroArch para gestionar los estados según el modo activo.");
+        if (IsBlockedInHardcore(command))
+        {
+            if (hardcoreMode == RetroArchHardcoreMode.Enabled)
+                return new(false, true, "RetroAchievements Hardcore está activo: los estados rápidos están bloqueados para proteger tus logros.");
+            if (hardcoreMode != RetroArchHardcoreMode.Disabled)
+                return new(false, false, "Abre Menú rápido en RetroArch para gestionar los estados según el modo activo.");
+        }
+        else if (command is RetroArchUdpCommand.StateSlotMinus or RetroArchUdpCommand.StateSlotPlus && hardcoreMode != RetroArchHardcoreMode.Disabled)
+        {
+            return new(false, hardcoreMode == RetroArchHardcoreMode.Enabled, "Abre Menú rápido en RetroArch para gestionar los slots según el modo activo.");
+        }
         if (!ownsEndpoint()) return new(false, false, "El puerto de RetroArch no pertenece a esta partida.");
         if (command is RetroArchUdpCommand.DiskEjectToggle or RetroArchUdpCommand.DiskNext or RetroArchUdpCommand.DiskPrev
             && !Path.GetExtension(contentPath).Equals(".m3u", StringComparison.OrdinalIgnoreCase))

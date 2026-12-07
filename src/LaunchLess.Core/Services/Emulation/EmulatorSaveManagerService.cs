@@ -58,31 +58,58 @@ public sealed partial class EmulatorSaveManagerService
         var key = (profile.PresetKey ?? "").ToLowerInvariant();
         var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
         if (key == "retroarch")
         {
             AddIfExists(Path.Combine(exeDir, "saves"));
             if (!string.IsNullOrWhiteSpace(appData)) AddIfExists(Path.Combine(appData, "RetroArch", "saves"));
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                AddIfExists(Path.Combine(home, ".config", "retroarch", "saves"));
+                AddIfExists(Path.Combine(home, ".var", "app", "org.libretro.RetroArch", "config", "retroarch", "saves"));
+            }
         }
         else if (key == "duckstation")
         {
             AddIfExists(Path.Combine(exeDir, "memcards"));
             if (!string.IsNullOrWhiteSpace(docs)) AddIfExists(Path.Combine(docs, "DuckStation", "memcards"));
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                AddIfExists(Path.Combine(home, ".local", "share", "duckstation", "memcards"));
+                AddIfExists(Path.Combine(home, ".config", "duckstation", "memcards"));
+                AddIfExists(Path.Combine(home, ".var", "app", "org.duckstation.DuckStation", "config", "duckstation", "memcards"));
+            }
         }
         else if (key == "pcsx2")
         {
             AddIfExists(Path.Combine(exeDir, "memcards"));
             if (!string.IsNullOrWhiteSpace(docs)) AddIfExists(Path.Combine(docs, "PCSX2", "memcards"));
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                AddIfExists(Path.Combine(home, ".config", "PCSX2", "memcards"));
+                AddIfExists(Path.Combine(home, ".var", "app", "net.pcsx2.PCSX2", "config", "PCSX2", "memcards"));
+            }
         }
         else if (key == "dolphin")
         {
             AddIfExists(Path.Combine(exeDir, "User", "GC"));
             if (!string.IsNullOrWhiteSpace(docs)) AddIfExists(Path.Combine(docs, "Dolphin Emulator", "GC"));
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                AddIfExists(Path.Combine(home, ".local", "share", "dolphin-emu", "GC"));
+                AddIfExists(Path.Combine(home, ".var", "app", "org.DolphinEmu.dolphin-emu", "data", "dolphin-emu", "GC"));
+            }
         }
         else if (key == "ppsspp")
         {
             AddIfExists(Path.Combine(exeDir, "memstick", "PSP", "SAVEDATA"));
             if (!string.IsNullOrWhiteSpace(docs)) AddIfExists(Path.Combine(docs, "PPSSPP", "PSP", "SAVEDATA"));
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                AddIfExists(Path.Combine(home, ".config", "ppsspp", "PSP", "SAVEDATA"));
+                AddIfExists(Path.Combine(home, ".var", "app", "org.ppsspp.PPSSPP", "config", "ppsspp", "PSP", "SAVEDATA"));
+            }
         }
         else
         {
@@ -115,31 +142,58 @@ public sealed partial class EmulatorSaveManagerService
         var key = (profile.PresetKey ?? "").ToLowerInvariant();
         var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
         if (key == "retroarch")
         {
             AddIfExists(Path.Combine(exeDir, "states"));
             if (!string.IsNullOrWhiteSpace(appData)) AddIfExists(Path.Combine(appData, "RetroArch", "states"));
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                AddIfExists(Path.Combine(home, ".config", "retroarch", "states"));
+                AddIfExists(Path.Combine(home, ".var", "app", "org.libretro.RetroArch", "config", "retroarch", "states"));
+            }
         }
         else if (key == "duckstation")
         {
             AddIfExists(Path.Combine(exeDir, "savestates"));
             if (!string.IsNullOrWhiteSpace(docs)) AddIfExists(Path.Combine(docs, "DuckStation", "savestates"));
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                AddIfExists(Path.Combine(home, ".local", "share", "duckstation", "savestates"));
+                AddIfExists(Path.Combine(home, ".config", "duckstation", "savestates"));
+                AddIfExists(Path.Combine(home, ".var", "app", "org.duckstation.DuckStation", "config", "duckstation", "savestates"));
+            }
         }
         else if (key == "pcsx2")
         {
             AddIfExists(Path.Combine(exeDir, "sstates"));
             if (!string.IsNullOrWhiteSpace(docs)) AddIfExists(Path.Combine(docs, "PCSX2", "sstates"));
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                AddIfExists(Path.Combine(home, ".config", "PCSX2", "sstates"));
+                AddIfExists(Path.Combine(home, ".var", "app", "net.pcsx2.PCSX2", "config", "PCSX2", "sstates"));
+            }
         }
         else if (key == "dolphin")
         {
             AddIfExists(Path.Combine(exeDir, "User", "StateSaves"));
             if (!string.IsNullOrWhiteSpace(docs)) AddIfExists(Path.Combine(docs, "Dolphin Emulator", "StateSaves"));
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                AddIfExists(Path.Combine(home, ".local", "share", "dolphin-emu", "StateSaves"));
+                AddIfExists(Path.Combine(home, ".var", "app", "org.DolphinEmu.dolphin-emu", "data", "dolphin-emu", "StateSaves"));
+            }
         }
         else if (key == "ppsspp")
         {
             AddIfExists(Path.Combine(exeDir, "memstick", "PSP", "PPSSPP_STATE"));
             if (!string.IsNullOrWhiteSpace(docs)) AddIfExists(Path.Combine(docs, "PPSSPP", "PSP", "PPSSPP_STATE"));
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(home))
+            {
+                AddIfExists(Path.Combine(home, ".config", "ppsspp", "PSP", "PPSSPP_STATE"));
+                AddIfExists(Path.Combine(home, ".var", "app", "org.ppsspp.PPSSPP", "config", "ppsspp", "PSP", "PPSSPP_STATE"));
+            }
         }
         else
         {

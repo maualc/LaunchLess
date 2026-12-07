@@ -50,6 +50,24 @@ public sealed class RetroAchievementsBacklogSyncService(LibraryStore store)
         return desiredStatus;
     }
 
+    /// <summary>
+    /// Evaluates and promotes a game's backlog status after an RA sync when auto-backlog is enabled.
+    /// Safe to call from any sync pipeline; no-ops if disabled or if the copy is not an emulated title.
+    /// </summary>
+    public async Task<string?> ApplyIfEnabledForCopyIdAsync(long? gameId, long? gameCopyId, CancellationToken ct = default)
+    {
+        if (gameId is null || gameCopyId is null) return null;
+        if (!await IsEnabledAsync(ct).ConfigureAwait(false)) return null;
+
+        var games = await store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId, ct).ConfigureAwait(false);
+        var game = games.FirstOrDefault(g => g.Id == gameId.Value);
+        if (game is null) return null;
+        var copy = game.Copies.FirstOrDefault(c => c.Id == gameCopyId.Value);
+        if (copy is null || copy.Store != "Emulador") return null;
+
+        return await ApplyForCopyAsync(game, copy, ct).ConfigureAwait(false);
+    }
+
     private static bool ShouldPromote(string? current, string desired)
     {
         var cur = GameCompletionStatus.Normalize(current);

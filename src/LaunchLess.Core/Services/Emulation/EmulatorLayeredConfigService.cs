@@ -197,5 +197,98 @@ public static class EmulatorLayeredConfigService
         };
     }
 
+    /// <summary>
+    /// Applies resolved layered overrides (<c>Profile -&gt; System -&gt; Game</c>) to a launch argument vector
+    /// non-destructively (using temporary <c>--appendconfig</c> files for RetroArch and safe CLI flags for standalones).
+    /// </summary>
+    public static IReadOnlyList<string> ApplyToLaunchArguments(
+        EmulatorProfile profile,
+        ResolvedEmulatorLayerConfiguration resolved,
+        string tempConfigDirectory,
+        IReadOnlyList<string> baseArgs,
+        string? bezelOverlayCfgPath = null)
+    {
+        var args = new List<string>(baseArgs);
+        var key = (profile.PresetKey ?? "").ToLowerInvariant();
+        var eff = resolved.Effective;
+
+        if (key == "retroarch")
+        {
+            // Core override: replace existing -L <core> or insert before ROM argument
+            if (!string.IsNullOrWhiteSpace(eff.CorePath))
+            {
+                var idx = args.FindIndex(a => string.Equals(a, "-L", StringComparison.OrdinalIgnoreCase));
+                if (idx >= 0 && idx + 1 < args.Count)
+                    args[idx + 1] = eff.CorePath;
+                else
+                {
+                    var insertAt = Math.Max(0, args.Count - 1);
+                    args.Insert(insertAt, "-L");
+                    args.Insert(insertAt + 1, eff.CorePath);
+                }
+            }
+
+            if (eff.EnableFullscreen == true && !args.Any(a => a is "-f" or "--fullscreen"))
+                args.Insert(0, "-f");
+            else if (eff.EnableFullscreen == false)
+                args.RemoveAll(a => a is "-f" or "--fullscreen");
+
+            var appendLines = new List<string>();
+            if (!string.IsNullOrWhiteSpace(eff.AspectRatioMode))
+            {
+                var ratioIndex = eff.AspectRatioMode.ToLowerInvariant() switch
+                {
+                    "4:3" => "0",
+                    "16:9" => "1",
+                    "integer" => "22",
+                    _ => "22"
+                };
+                appendLines.Add($"aspect_ratio_index = \"{ratioIndex}\"");
+            }
+            if (!string.IsNullOrWhiteSpace(eff.ShaderPresetPath))
+            {
+                appendLines.Add("video_shader_enable = \"true\"");
+                appendLines.Add($"video_shader = \"{eff.ShaderPresetPath.Replace('\\', '/')}\"");
+            }
+            if (!string.IsNullOrWhiteSpace(bezelOverlayCfgPath))
+            {
+                appendLines.Add("input_overlay_enable = \"true\"");
+                appendLines.Add($"input_overlay = \"{bezelOverlayCfgPath.Replace('\\', '/')}\"");
+                appendLines.Add("input_overlay_opacity = \"1.000000\"");
+            }
+
+            if (appendLines.Count > 0)
+            {
+                Directory.CreateDirectory(tempConfigDirectory);
+                var appendFile = Path.Combine(tempConfigDirectory, $"layered-{Guid.NewGuid():N}.cfg");
+                File.WriteAllLines(appendFile, appendLines, new System.Text.UTF8Encoding(false));
+                var insertAt = Math.Max(0, args.Count - 1);
+                args.Insert(insertAt, "--appendconfig");
+                args.Insert(insertAt + 1, appendFile);
+            }
+
+            return args;
+        }
+
+        if (eff.EnableFullscreen == true)
+        {
+            var flag = key switch
+            {
+                "duckstation" or "pcsx2" => "-fullscreen",
+                "ppsspp" => "--fullscreen",
+                _ => null
+            };
+            if (flag is not null && !args.Contains(flag, StringComparer.OrdinalIgnoreCase))
+                args.Insert(0, flag);
+        }
+        else if (eff.EnableFullscreen == false)
+        {
+            args.RemoveAll(a => a.Equals("-fullscreen", StringComparison.OrdinalIgnoreCase)
+                || a.Equals("--fullscreen", StringComparison.OrdinalIgnoreCase));
+        }
+
+        return args;
+    }
+
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

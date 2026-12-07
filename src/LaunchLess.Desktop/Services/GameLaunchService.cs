@@ -630,6 +630,9 @@ public sealed partial class GameLaunchService(LibraryStore store)
         var effectiveWorkingDir = copy.WorkingDirectory;
         var effectiveRomPath = copy.ExternalId;
         long? effectiveEmulatorProfileId = null;
+        Models.Emulation.EmulatorProfile? effectiveEmulatorProfile = null;
+        string? effectiveSystemKey = null;
+        Models.Emulation.RomGameExtras? effectiveRomExtras = null;
 
         if (copy.Store == "Emulador")
         {
@@ -639,6 +642,9 @@ public sealed partial class GameLaunchService(LibraryStore store)
             effectiveArgumentsTemplate = emulated.Arguments;
             effectiveWorkingDir = emulated.WorkingDirectory;
             effectiveEmulatorProfileId = profile?.Id;
+            effectiveEmulatorProfile = profile;
+            effectiveSystemKey = system;
+            effectiveRomExtras = await store.GetRomGameExtrasAsync(copy.Id, cancellationToken);
 
             if (!File.Exists(effectiveRomPath))
                 throw new FileNotFoundException("No encuentro la ROM. Edita el juego para seleccionar su ubicación actual.", effectiveRomPath);
@@ -649,6 +655,11 @@ public sealed partial class GameLaunchService(LibraryStore store)
                 var extractor = new Services.Emulation.RomArchiveExtractorService();
                 var extracted = await extractor.ExtractPrimaryRomAsync(effectiveRomPath, system, cancellationToken);
                 effectiveRomPath = extracted.ExtractedFilePath;
+            }
+            if (profile is not null)
+            {
+                try { await Services.Emulation.EmulatorSaveManagerService.RegisterEmulatorSaveTargetsForGameAsync(store, game.Id, profile, cancellationToken); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { AppDiagnosticsLog.Warning("GameLaunchService", "Save target auto-registration skipped.", ex); }
             }
         }
 
@@ -679,7 +690,35 @@ public sealed partial class GameLaunchService(LibraryStore store)
             {
                 var extra = LaunchArguments.Tokenize(startInfo.Arguments);
                 startInfo.Arguments = "";
-                foreach (var argument in LaunchArguments.ForRom(effectiveArgumentsTemplate, effectiveRomPath).Concat(extra))
+                IReadOnlyList<string> launchArgs = LaunchArguments.ForRom(effectiveArgumentsTemplate, effectiveRomPath).Concat(extra).ToArray();
+                if (effectiveEmulatorProfile is not null)
+                {
+                    var layerDoc = await Services.Emulation.EmulatorLayeredConfigService.LoadAsync(store, cancellationToken);
+                    var resolvedLayers = Services.Emulation.EmulatorLayeredConfigService.Resolve(
+                        layerDoc,
+                        effectiveEmulatorProfile.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        effectiveSystemKey,
+                        copy.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    if (!string.IsNullOrWhiteSpace(effectiveRomExtras?.ShaderPresetPath)
+                        && string.IsNullOrWhiteSpace(resolvedLayers.Effective.ShaderPresetPath))
+                    {
+                        resolvedLayers = resolvedLayers with
+                        {
+                            Effective = resolvedLayers.Effective with { ShaderPresetPath = effectiveRomExtras.ShaderPresetPath }
+                        };
+                    }
+                    string? bezelCfg = null;
+                    if (!string.IsNullOrWhiteSpace(effectiveRomExtras?.BezelPath) && File.Exists(effectiveRomExtras.BezelPath))
+                    {
+                        var bezelDir = Path.Combine(Path.GetTempPath(), "LaunchLess", "Bezels");
+                        bezelCfg = await Services.Emulation.RetroArchShaderCatalogService
+                            .EnsureBezelOverlayCfgAsync(effectiveRomExtras.BezelPath, bezelDir, cancellationToken);
+                    }
+                    var tempCfgDir = Path.Combine(Path.GetTempPath(), "LaunchLess", "LayeredConfigs");
+                    launchArgs = Services.Emulation.EmulatorLayeredConfigService.ApplyToLaunchArguments(
+                        effectiveEmulatorProfile, resolvedLayers, tempCfgDir, launchArgs, bezelCfg);
+                }
+                foreach (var argument in launchArgs)
                     startInfo.ArgumentList.Add(argument);
             }
             process = Process.Start(startInfo);

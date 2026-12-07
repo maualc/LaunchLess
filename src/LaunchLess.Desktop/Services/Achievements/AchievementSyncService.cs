@@ -283,6 +283,18 @@ public sealed class AchievementSyncService
                     var snapshot = new AchievementSyncSnapshot(catalog, progress, context.Target, context.ConnectionRevision);
                     var summary = await store.SaveAchievementSnapshotAsync(snapshot, ct);
                     await MarkCatalogLanguageAsync(snapshot, summary, ct);
+                    if (string.Equals(context.Target.Provider, "RetroAchievements", StringComparison.Ordinal))
+                    {
+                        try
+                        {
+                            var backlogSync = new LaunchLess.Desktop.Services.Emulation.RetroAchievementsBacklogSyncService(store);
+                            await backlogSync.ApplyIfEnabledForCopyIdAsync(context.Target.GameId, context.Target.GameCopyId, ct);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            AppDiagnosticsLog.Warning("RetroAchievementsBacklogSync", "Auto-backlog update skipped after RA sync.", ex);
+                        }
+                    }
                     return summary;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

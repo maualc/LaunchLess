@@ -8,10 +8,27 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public sealed partial class LibraryStore
 {
+    private static string ToPortableStoredPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        var trimmed = path.Trim();
+        if (AppDataPaths.IsPortable && !string.IsNullOrWhiteSpace(AppDataPaths.PortablePackageRoot))
+            return LaunchLess.Desktop.Services.Emulation.EmulatorSaveManagerService.ToPortablePath(trimmed, AppDataPaths.PortablePackageRoot);
+        return trimmed;
+    }
+
+    private static string ResolvePortableStoredPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        if (!string.IsNullOrWhiteSpace(AppDataPaths.PortablePackageRoot))
+            return LaunchLess.Desktop.Services.Emulation.EmulatorSaveManagerService.ResolvePortablePath(path, AppDataPaths.PortablePackageRoot);
+        return path;
+    }
+
     public static string NormalizeRomPath(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return "";
-        var normalized = path.Trim();
+        var normalized = ResolvePortableStoredPath(path).Trim();
         try
         {
             if (Path.IsPathFullyQualified(normalized) || OperatingSystem.IsWindows()) normalized = Path.GetFullPath(normalized);
@@ -38,10 +55,10 @@ public sealed partial class LibraryStore
                 reader.GetInt64(0),
                 reader.GetString(1),
                 reader.GetString(2),
-                reader.GetString(3),
+                ResolvePortableStoredPath(reader.GetString(3)),
                 reader.GetString(4),
-                reader.GetString(5),
-                reader.GetString(6),
+                ResolvePortableStoredPath(reader.GetString(5)),
+                ResolvePortableStoredPath(reader.GetString(6)),
                 reader.GetString(7),
                 reader.GetInt64(8) != 0,
                 reader.GetInt64(9) != 0,
@@ -62,6 +79,7 @@ public sealed partial class LibraryStore
         var workingDir = string.IsNullOrWhiteSpace(profile.WorkingDirectory)
             ? (Path.GetDirectoryName(executable) ?? "")
             : profile.WorkingDirectory.Trim();
+        var corePath = profile.RetroArchCorePath?.Trim() ?? "";
         var args = string.IsNullOrWhiteSpace(profile.ArgumentsTemplate) ? "\"{rom}\"" : profile.ArgumentsTemplate.Trim();
 
         await using var connection = await OpenAsync(ct);
@@ -91,10 +109,10 @@ public sealed partial class LibraryStore
         }
         command.Parameters.AddWithValue("$name", profile.Name.Trim());
         command.Parameters.AddWithValue("$preset", string.IsNullOrWhiteSpace(profile.PresetKey) ? "custom" : profile.PresetKey.Trim());
-        command.Parameters.AddWithValue("$exe", executable);
+        command.Parameters.AddWithValue("$exe", ToPortableStoredPath(executable));
         command.Parameters.AddWithValue("$args", args);
-        command.Parameters.AddWithValue("$dir", workingDir);
-        command.Parameters.AddWithValue("$core", profile.RetroArchCorePath?.Trim() ?? "");
+        command.Parameters.AddWithValue("$dir", ToPortableStoredPath(workingDir));
+        command.Parameters.AddWithValue("$core", ToPortableStoredPath(corePath));
         command.Parameters.AddWithValue("$sys", profile.SystemKey?.Trim() ?? "");
         command.Parameters.AddWithValue("$auto", profile.IsAutoDetected ? 1 : 0);
         command.Parameters.AddWithValue("$enabled", profile.IsEnabled ? 1 : 0);
@@ -105,10 +123,10 @@ public sealed partial class LibraryStore
         {
             Id = id,
             Name = profile.Name.Trim(),
-            ExecutablePath = executable,
+            ExecutablePath = ResolvePortableStoredPath(executable),
             ArgumentsTemplate = args,
-            WorkingDirectory = workingDir,
-            RetroArchCorePath = profile.RetroArchCorePath?.Trim() ?? "",
+            WorkingDirectory = ResolvePortableStoredPath(workingDir),
+            RetroArchCorePath = ResolvePortableStoredPath(corePath),
             SystemKey = profile.SystemKey?.Trim() ?? "",
             UpdatedAtUtc = ParseDate(now) ?? DateTimeOffset.UtcNow
         };
@@ -139,7 +157,7 @@ public sealed partial class LibraryStore
         {
             list.Add(new RomScanFolder(
                 reader.GetInt64(0),
-                reader.GetString(1),
+                ResolvePortableStoredPath(reader.GetString(1)),
                 reader.GetString(2),
                 reader.GetInt32(3),
                 reader.IsDBNull(4) ? null : reader.GetInt64(4),
@@ -158,7 +176,8 @@ public sealed partial class LibraryStore
         if (string.IsNullOrWhiteSpace(folder.SystemKey))
             throw new ArgumentException("Selecciona una consola o sistema.", nameof(folder));
 
-        var path = Path.GetFullPath(folder.FolderPath.Trim());
+        var resolvedPath = Path.GetFullPath(ResolvePortableStoredPath(folder.FolderPath.Trim()));
+        var storedPath = ToPortableStoredPath(resolvedPath);
         var systemKey = folder.SystemKey.Trim();
         var extOverride = folder.ExtensionsOverride?.Trim() ?? "";
 
@@ -191,7 +210,7 @@ public sealed partial class LibraryStore
                 """;
             command.Parameters.AddWithValue("$id", folder.Id);
         }
-        command.Parameters.AddWithValue("$path", path);
+        command.Parameters.AddWithValue("$path", storedPath);
         command.Parameters.AddWithValue("$sys", systemKey);
         command.Parameters.AddWithValue("$console", folder.RaConsoleId);
         command.Parameters.AddWithValue("$emu", (object?)folder.EmulatorProfileId ?? DBNull.Value);
@@ -201,7 +220,7 @@ public sealed partial class LibraryStore
         command.Parameters.AddWithValue("$scanned", (object?)Format(folder.LastScannedAtUtc) ?? DBNull.Value);
 
         var id = Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
-        return folder with { Id = id, FolderPath = path, SystemKey = systemKey, ExtensionsOverride = extOverride };
+        return folder with { Id = id, FolderPath = resolvedPath, SystemKey = systemKey, ExtensionsOverride = extOverride };
     }
 
     public async Task DeleteRomScanFolderAsync(long folderId, CancellationToken ct = default)
@@ -485,7 +504,7 @@ public sealed partial class LibraryStore
             {
                 var copyId = reader.GetInt64(0);
                 var gameId = reader.GetInt64(1);
-                var extId = reader.GetString(2);
+                var extId = ResolvePortableStoredPath(reader.GetString(2));
                 var normPath = NormalizeRomPath(extId);
                 var scanFolderId = reader.IsDBNull(3) ? (long?)null : reader.GetInt64(3);
                 var emulatorProfileId = reader.IsDBNull(4) ? (long?)null : reader.GetInt64(4);
@@ -495,9 +514,9 @@ public sealed partial class LibraryStore
                 var raMatch = reader.IsDBNull(8) ? null : reader.GetString(8);
                 var raGameId = reader.IsDBNull(9) ? null : reader.GetString(9);
                 var installState = reader.GetString(10);
-                var launchTarget = reader.GetString(11);
+                var launchTarget = ResolvePortableStoredPath(reader.GetString(11));
                 var launchArgs = reader.GetString(12);
-                var workingDir = reader.GetString(13);
+                var workingDir = ResolvePortableStoredPath(reader.GetString(13));
                 var fileSize = reader.GetInt64(14);
                 var fileModified = reader.IsDBNull(15) ? null : ParseDate(reader.GetString(15));
 
@@ -517,6 +536,7 @@ public sealed partial class LibraryStore
         }
 
         var seenCopyIds = new HashSet<long>();
+        var importedGameIds = new HashSet<long>();
         var execDir = string.IsNullOrWhiteSpace(emulator.WorkingDirectory)
             ? (Path.GetDirectoryName(emulator.ExecutablePath) ?? "")
             : emulator.WorkingDirectory;
@@ -608,9 +628,9 @@ public sealed partial class LibraryStore
                         """;
                     insertGame.Parameters.AddWithValue("$title", title);
                     insertGame.Parameters.AddWithValue("$platform", candidate.PlatformDisplayName);
-                    insertGame.Parameters.AddWithValue("$exe", emulator.ExecutablePath);
+                    insertGame.Parameters.AddWithValue("$exe", ToPortableStoredPath(emulator.ExecutablePath));
                     insertGame.Parameters.AddWithValue("$args", emulator.ArgumentsTemplate);
-                    insertGame.Parameters.AddWithValue("$dir", execDir);
+                    insertGame.Parameters.AddWithValue("$dir", ToPortableStoredPath(execDir));
                     insertGame.Parameters.AddWithValue("$now", now);
                     gameId = Convert.ToInt64(await insertGame.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
                 }
@@ -626,10 +646,10 @@ public sealed partial class LibraryStore
                         SELECT last_insert_rowid();
                         """;
                     insertCopy.Parameters.AddWithValue("$game", gameId);
-                    insertCopy.Parameters.AddWithValue("$rom", candidate.RomPath);
-                    insertCopy.Parameters.AddWithValue("$emu", emulator.ExecutablePath);
+                    insertCopy.Parameters.AddWithValue("$rom", ToPortableStoredPath(candidate.RomPath));
+                    insertCopy.Parameters.AddWithValue("$emu", ToPortableStoredPath(emulator.ExecutablePath));
                     insertCopy.Parameters.AddWithValue("$args", emulator.ArgumentsTemplate);
-                    insertCopy.Parameters.AddWithValue("$dir", execDir);
+                    insertCopy.Parameters.AddWithValue("$dir", ToPortableStoredPath(execDir));
                     insertCopy.Parameters.AddWithValue("$now", now);
                     insertCopy.Parameters.AddWithValue("$title", candidate.DisplayTitle);
                     insertCopy.Parameters.AddWithValue("$cover", (object?)SafeHttpsUrl(candidate.RaCoverUrl) ?? DBNull.Value);
@@ -637,8 +657,11 @@ public sealed partial class LibraryStore
                 }
 
                 seenCopyIds.Add(copyId);
+                importedGameIds.Add(gameId);
                 added++;
             }
+
+            importedGameIds.Add(gameId);
 
             // Respect existing UserConfirmed RA match!
             var preserveUserMatch = string.Equals(existingRaMatch, RomRaMatchStates.UserConfirmed, StringComparison.Ordinal);
@@ -721,6 +744,25 @@ public sealed partial class LibraryStore
         }
 
         await transaction.CommitAsync(ct);
+
+        // Best-effort automatic registration of emulator save directories for transactional snapshots & BYO cloud sync
+        if (importedGameIds.Count > 0)
+        {
+            foreach (var importedGameId in importedGameIds)
+            {
+                try
+                {
+                    await LaunchLess.Desktop.Services.Emulation.EmulatorSaveManagerService
+                        .RegisterEmulatorSaveTargetsForGameAsync(this, importedGameId, emulator, ct)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    AppDiagnosticsLog.Warning("EmulatorSaveManager", $"Could not auto-register emulator save folder for game {importedGameId}.", ex);
+                }
+            }
+        }
+
         MarkLibraryChanged();
         return new RomImportReport(added, updated, relocated, markedMissing, skippedRetired, raLinked, candidates.Count, unchanged, multiDiscGrouped);
     }
@@ -916,10 +958,10 @@ public sealed partial class LibraryStore
             WHERE Id=$copy;
             """;
         update.Parameters.AddWithValue("$copy", copyId);
-        update.Parameters.AddWithValue("$rom", candidate.RomPath);
-        update.Parameters.AddWithValue("$emu", emulator.ExecutablePath);
+        update.Parameters.AddWithValue("$rom", ToPortableStoredPath(candidate.RomPath));
+        update.Parameters.AddWithValue("$emu", ToPortableStoredPath(emulator.ExecutablePath));
         update.Parameters.AddWithValue("$args", emulator.ArgumentsTemplate);
-        update.Parameters.AddWithValue("$dir", execDir);
+        update.Parameters.AddWithValue("$dir", ToPortableStoredPath(execDir));
         update.Parameters.AddWithValue("$now", now);
         update.Parameters.AddWithValue("$cover", (object?)SafeHttpsUrl(candidate.RaCoverUrl) ?? DBNull.Value);
         await update.ExecuteNonQueryAsync(ct);
