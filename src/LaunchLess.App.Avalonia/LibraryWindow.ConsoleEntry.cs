@@ -70,7 +70,9 @@ public sealed partial class LibraryWindow
             _downloads,
             _quickControls,
             session,
-            _compatibility);
+            _compatibility,
+            _notifications,
+            () => _notificationSoundEnabled);
         _activeConsoleShell = shell;
 
         shell.PlayGameRequested += game =>

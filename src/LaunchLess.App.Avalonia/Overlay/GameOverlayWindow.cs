@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using LaunchLess.Core.Platform;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Services;
 using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.App.Avalonia.Overlay;
@@ -32,6 +33,9 @@ public sealed class GameOverlayWindow : Window
     private readonly LinuxGameSession? _session;
     private readonly Game? _game;
     private readonly AvaloniaCoreServices? _coreServices;
+    private readonly Action<PerformanceHudSettings>? _onHudSettingsChanged;
+    private readonly LinuxExternalGameMatch? _externalGame;
+    private readonly DateTimeOffset _externalDetectedUtc;
     private readonly LinuxPerformanceTelemetry _telemetry = new();
     private readonly LinuxGameOverlayHost _overlayHost = new();
     private readonly DispatcherTimer _tickTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -58,6 +62,9 @@ public sealed class GameOverlayWindow : Window
     private readonly TextBlock _statusText;
     private readonly Button _pauseButton;
     private readonly ToggleSwitch _pinTelemetryToggle;
+    private readonly ToggleSwitch _nativeHudToggle;
+    private readonly ComboBox _nativeHudPositionBox;
+    private readonly ComboBox _nativeHudDetailBox;
     private readonly ToggleSwitch _pinNoteToggle;
     private readonly StackPanel _streamsPanel;
     private readonly TextBox _notesBox;
@@ -77,6 +84,7 @@ public sealed class GameOverlayWindow : Window
     private bool _compactHudMode;
     private bool _retroArchInitialized;
     private bool _friendsInitialized;
+    private bool _loadingHudSettings;
     private IReadOnlyList<GameAchievement> _pinnedAchievements = [];
 
     public GameOverlayWindow(
@@ -84,15 +92,26 @@ public sealed class GameOverlayWindow : Window
         LinuxQuickControls controls,
         Game? game = null,
         LinuxGameSession? session = null,
-        AvaloniaCoreServices? coreServices = null)
+        AvaloniaCoreServices? coreServices = null,
+        Action<PerformanceHudSettings>? onHudSettingsChanged = null,
+        LinuxExternalGameMatch? externalGame = null,
+        DateTimeOffset? externalDetectedUtc = null)
     {
         _store = store;
         _controls = controls;
         _game = game;
         _session = session;
         _coreServices = coreServices;
+        _onHudSettingsChanged = onHudSettingsChanged;
+        _externalGame = externalGame;
+        _externalDetectedUtc = externalDetectedUtc ?? DateTimeOffset.UtcNow;
 
-        Title = game is null ? "LaunchLess Game Overlay" : $"Game Overlay · {game.Title}";
+        var overlayTitle = game?.Title ?? externalGame?.Title;
+        Title = string.IsNullOrWhiteSpace(overlayTitle)
+            ? Loc.T("UiOverlayTitle", "LaunchLess Game Overlay")
+            : externalGame is not null && session is null
+                ? Loc.F("UiOverlayTitleExternal", "Game Overlay · {0} (External)", overlayTitle)
+                : Loc.F("UiOverlayTitleGame", "Game Overlay · {0}", overlayTitle);
         Width = ExpandedWidth;
         Height = ExpandedHeight;
         MinWidth = 560;
@@ -128,10 +147,10 @@ public sealed class GameOverlayWindow : Window
         hotkeyBadge[!Border.BackgroundProperty] = this.GetResourceObservable("SurfaceBrush").ToBinding();
         hotkeyBadge[!Border.BorderBrushProperty] = this.GetResourceObservable("LineBrush").ToBinding();
 
-        _compactModeBtn = new Button { Content = "Compact Pinned HUD", Padding = new Thickness(10, 5) };
+        _compactModeBtn = new Button { Content = Loc.T("UiOverlayCompactHud", "Compact Pinned HUD"), Padding = new Thickness(10, 5) };
         _compactModeBtn.Click += (_, _) => ToggleCompactHudMode();
 
-        var closeBtn = new Button { Content = "Return to game", IsCancel = true };
+        var closeBtn = new Button { Content = Loc.T("UiOverlayReturnToGame", "Return to game"), IsCancel = true };
         closeBtn.Click += (_, _) => Close();
 
         // Pinned HUD Bar pills
@@ -165,17 +184,19 @@ public sealed class GameOverlayWindow : Window
         _pauseButton = new Button
         {
             Content = antiCheatBlocked
-                ? $"Pause Blocked ({antiCheatName})"
-                : session?.IsPaused == true ? "Resume game" : "Pause game (Quick Resume)",
+                ? Loc.F("UiOverlayPauseBlocked", "Pause Blocked ({0})", antiCheatName ?? "")
+                : session?.IsPaused == true
+                    ? Loc.T("UiOverlayResumeGame", "Resume game")
+                    : Loc.T("UiOverlayPauseGame", "Pause game (Quick Resume)"),
             Classes = { "accent" },
             IsEnabled = session is not null && (session.IsPaused || (session.CanPause && !antiCheatBlocked))
         };
         _pauseButton.Click += async (_, _) => await TogglePauseAsync();
 
-        var screenshotBtn = new Button { Content = "Quick screenshot" };
+        var screenshotBtn = new Button { Content = Loc.T("UiOverlayQuickScreenshot", "Quick screenshot") };
         screenshotBtn.Click += async (_, _) => await CaptureQuickScreenshotAsync();
 
-        var forceQuitBtn = new Button { Content = "Force quit game safely", IsEnabled = session is not null };
+        var forceQuitBtn = new Button { Content = Loc.T("UiOverlayForceQuit", "Force quit game safely"), IsEnabled = session is not null || externalGame is not null };
         forceQuitBtn[!ForegroundProperty] = this.GetResourceObservable("ErrorBrush").ToBinding();
         forceQuitBtn.Click += async (_, _) => await ForceQuitAsync();
 
@@ -186,6 +207,46 @@ public sealed class GameOverlayWindow : Window
             IsChecked = true
         };
         _pinTelemetryToggle.IsCheckedChanged += (_, _) => UpdatePinnedHudVisibility();
+
+        // Live Native Performance HUD Controls
+        _nativeHudToggle = new ToggleSwitch
+        {
+            OnContent = Loc.T("UiHudNativeOn", "Floating HUD On"),
+            OffContent = Loc.T("UiHudNativeOff", "Floating HUD Off"),
+            IsChecked = false
+        };
+        _nativeHudPositionBox = new ComboBox
+        {
+            MinWidth = 170,
+            ItemsSource = new[]
+            {
+                Loc.T("UiHudPositionTopLeft", "Top-Left"),
+                Loc.T("UiHudPositionTopRight", "Top-Right"),
+                Loc.T("UiHudPositionBottomLeft", "Bottom-Left"),
+                Loc.T("UiHudPositionBottomRight", "Bottom-Right")
+            },
+            SelectedIndex = (int)PerformanceHudSettings.Default.Position
+        };
+        _nativeHudDetailBox = new ComboBox
+        {
+            MinWidth = 150,
+            ItemsSource = new[]
+            {
+                Loc.T("UiHudDetailCompact", "Compact"),
+                Loc.T("UiHudDetailFull", "Full")
+            },
+            SelectedIndex = (int)PerformanceHudSettings.Default.Detail
+        };
+        _nativeHudToggle.IsCheckedChanged += async (_, _) => await PersistAndEmitNativeHudSettingsAsync();
+        _nativeHudPositionBox.SelectionChanged += async (_, _) => await PersistAndEmitNativeHudSettingsAsync();
+        _nativeHudDetailBox.SelectionChanged += async (_, _) => await PersistAndEmitNativeHudSettingsAsync();
+
+        var nativeHudBody = new WrapPanel
+        {
+            ItemSpacing = 10,
+            LineSpacing = 8,
+            Children = { _nativeHudToggle, _nativeHudPositionBox, _nativeHudDetailBox }
+        };
 
         // Multi-Game Quick Resume Panel
         _quickResumePanel = new OverlayQuickResumePanel(
@@ -208,12 +269,12 @@ public sealed class GameOverlayWindow : Window
 
         // Tab 0: Session, Multi-Game Quick Resume, PipeWire Audio Mixer & Hotkey
         _streamsPanel = new StackPanel { Spacing = 8 };
-        var refreshStreamsBtn = new Button { Content = "Refresh game audio streams" };
+        var refreshStreamsBtn = new Button { Content = Loc.T("UiOverlayRefreshStreams", "Refresh game audio streams") };
         refreshStreamsBtn.Click += async (_, _) => await RefreshAudioStreamsAsync();
 
         var sessionTab = new TabItem
         {
-            Header = "Session & Audio",
+            Header = Loc.T("UiOverlayTabSession", "Session & Audio"),
             Content = new ScrollViewer
             {
                 Content = new StackPanel
@@ -231,13 +292,14 @@ public sealed class GameOverlayWindow : Window
                         _perfText,
                         _envText,
                         new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _pauseButton, screenshotBtn, forceQuitBtn } },
-                        BuildCard("Multi-Game Quick Resume & Anti-Cheat Filter", _quickResumePanel),
-                        BuildCard("Per-game PipeWire / PulseAudio Mixer", new StackPanel
+                        BuildCard(Loc.T("UiOverlayNativeHudCard", "Native Performance HUD (Live)"), nativeHudBody),
+                        BuildCard(Loc.T("UiOverlayQuickResumeCard", "Multi-Game Quick Resume & Anti-Cheat Filter"), _quickResumePanel),
+                        BuildCard(Loc.T("UiOverlayAudioMixerCard", "Per-game PipeWire / PulseAudio Mixer"), new StackPanel
                         {
                             Spacing = 8,
                             Children = { refreshStreamsBtn, _streamsPanel }
                         }),
-                        BuildCard("Overlay Shortcut Hotkey", _hotkeyPicker)
+                        BuildCard(Loc.T("UiOverlayHotkeyCard", "Overlay Shortcut Hotkey"), _hotkeyPicker)
                     }
                 }
             }
@@ -272,7 +334,7 @@ public sealed class GameOverlayWindow : Window
 
         var notesTab = new TabItem
         {
-            Header = "Notes & Checklists",
+            Header = Loc.T("UiOverlayTabNotes", "Notes & Checklists"),
             Content = new StackPanel
             {
                 Spacing = 10,
@@ -295,7 +357,7 @@ public sealed class GameOverlayWindow : Window
         };
         var achievementsTab = new TabItem
         {
-            Header = "Achievements",
+            Header = Loc.T("UiOverlayTabAchievements", "Achievements"),
             Content = _achievementsPanel
         };
 
@@ -305,7 +367,7 @@ public sealed class GameOverlayWindow : Window
         _timerPanel.PinStateChanged += _ => UpdatePinnedHudVisibility();
         var timerTab = new TabItem
         {
-            Header = "Timer & Alarm",
+            Header = Loc.T("UiOverlayTabTimer", "Timer & Alarm"),
             Content = _timerPanel
         };
 
@@ -314,7 +376,7 @@ public sealed class GameOverlayWindow : Window
         _friendsPanel.StatusChanged += msg => _statusText.Text = msg;
         var friendsTab = new TabItem
         {
-            Header = "Friends & Chat",
+            Header = Loc.T("UiOverlayTabFriends", "Friends & Chat"),
             Content = _friendsPanel
         };
 
@@ -322,16 +384,17 @@ public sealed class GameOverlayWindow : Window
         _browserPanel = new OverlayBrowserPanel(_game, _coreServices);
         var browserTab = new TabItem
         {
-            Header = "Browser",
+            Header = Loc.T("UiOverlayTabBrowser", "Browser & Guides"),
             Content = _browserPanel
         };
 
         // Tab 6: Live RetroArch Controls, System+Game Shader Revert & RetroAchievements
         _retroArchPanel = new OverlayRetroArchPanel(_store, _game, _session, _coreServices);
         _retroArchPanel.StatusChanged += msg => _statusText.Text = msg;
+        var retroArchLabel = Loc.T("UiOverlayTabRetroArch", "RetroArch");
         var retroArchTab = new TabItem
         {
-            Header = _retroArchPanel.HasActiveRetroArchSession ? "RetroArch ●" : "RetroArch",
+            Header = _retroArchPanel.HasActiveRetroArchSession ? $"{retroArchLabel} ●" : retroArchLabel,
             Content = _retroArchPanel
         };
 
@@ -408,6 +471,7 @@ public sealed class GameOverlayWindow : Window
         _activeHotkey = _hotkeyPicker.CurrentHotkey;
         _hotkeyBadgeText.Text = _activeHotkey;
 
+        await LoadNativeHudSettingsAsync();
         await _quickResumePanel.RefreshAsync();
         await RefreshAudioStreamsAsync();
         await LoadNotesAndAchievementsAsync();
@@ -506,9 +570,53 @@ public sealed class GameOverlayWindow : Window
         _compactHudMode = !_compactHudMode;
         _tabs.IsVisible = !_compactHudMode;
         _statusText.IsVisible = !_compactHudMode;
-        _compactModeBtn.Content = _compactHudMode ? "Expand Panel Dock" : "Compact Pinned HUD";
+        _compactModeBtn.Content = _compactHudMode
+            ? Loc.T("UiOverlayExpandDock", "Expand Panel Dock")
+            : Loc.T("UiOverlayCompactHud", "Compact Pinned HUD");
         Height = _compactHudMode ? CompactHudHeight : ExpandedHeight;
         UpdatePinnedHudVisibility();
+    }
+
+    private async Task LoadNativeHudSettingsAsync()
+    {
+        _loadingHudSettings = true;
+        try
+        {
+            var prefs = await _store.GetAllPreferencesAsync();
+            var settings = PerformanceHudSettings.FromPreferences(prefs);
+            _nativeHudToggle.IsChecked = settings.Enabled;
+            _nativeHudPositionBox.SelectedIndex = (int)settings.Position;
+            _nativeHudDetailBox.SelectedIndex = (int)settings.Detail;
+        }
+        catch { }
+        finally
+        {
+            _loadingHudSettings = false;
+        }
+    }
+
+    private async Task PersistAndEmitNativeHudSettingsAsync()
+    {
+        if (_loadingHudSettings) return;
+        var enabled = _nativeHudToggle.IsChecked == true;
+        var position = (PerformanceHudPosition)Math.Clamp(_nativeHudPositionBox.SelectedIndex, 0, 3);
+        var detail = (PerformanceHudDetail)Math.Clamp(_nativeHudDetailBox.SelectedIndex, 0, 1);
+        var settings = new PerformanceHudSettings(enabled, position, detail);
+        try
+        {
+            await _store.SetPreferencesAsync(new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [PerformanceHudSettings.EnabledPreferenceKey] = enabled ? "true" : "false",
+                [PerformanceHudSettings.PositionPreferenceKey] = PerformanceHudSettings.ToPreferenceValue(position),
+                [PerformanceHudSettings.DetailPreferenceKey] = PerformanceHudSettings.ToPreferenceValue(detail)
+            });
+            _onHudSettingsChanged?.Invoke(settings);
+            _statusText.Text = Loc.T("UiHudAppliedLive", "Performance HUD updated live.");
+        }
+        catch (Exception ex)
+        {
+            _statusText.Text = ex.Message;
+        }
     }
 
     private void UpdatePinnedHudVisibility()
@@ -594,6 +702,13 @@ public sealed class GameOverlayWindow : Window
             var elapsed = _session.ElapsedPlayed;
             _timerText.Text = $"Session: {(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}{(_session.IsPaused ? " (PAUSED)" : "")}";
         }
+        else if (_externalGame is { } ext)
+        {
+            var elapsed = DateTimeOffset.UtcNow - _externalDetectedUtc;
+            if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
+            var extLabel = Loc.T("UiExternalGameLabel", "External");
+            _timerText.Text = $"{extLabel} (PID {ext.Pid}): {(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+        }
 
         _timerPanel.Tick();
         if (_timerPanel.IsPinned)
@@ -629,8 +744,10 @@ public sealed class GameOverlayWindow : Window
         var acBlocked = !_session.IsPaused && CheckSessionAntiCheatSafe(_session, out acName);
         _pauseButton.IsEnabled = _session.IsPaused || (_session.CanPause && !acBlocked);
         _pauseButton.Content = acBlocked
-            ? $"Pause Blocked ({acName})"
-            : _session.IsPaused ? "Resume game" : "Pause game (Quick Resume)";
+            ? Loc.F("UiOverlayPauseBlocked", "Pause Blocked ({0})", acName ?? "")
+            : _session.IsPaused
+                ? Loc.T("UiOverlayResumeGame", "Resume game")
+                : Loc.T("UiOverlayPauseGame", "Pause game (Quick Resume)");
     }
 
     private static bool CheckSessionAntiCheatSafe(LinuxGameSession? session, out string? antiCheatName)
@@ -663,11 +780,21 @@ public sealed class GameOverlayWindow : Window
 
     private async Task ForceQuitAsync()
     {
-        if (_session is null) return;
+        if (_session is null && _externalGame is null) return;
         if (!await ConfirmDialog.ShowAsync(this, "Force quit game", "Send SIGTERM to the running game session (escalating to SIGKILL if unresponsive)? Unsaved progress will be lost.", "Force quit", "Cancel", isDestructive: true))
             return;
         _statusText.Text = "Terminating game session…";
-        await _session.ForceQuitAsync();
+        if (_session is not null)
+        {
+            await _session.ForceQuitAsync();
+        }
+        else if (_externalGame is { } ext)
+        {
+            _ = LinuxExternalGameDetector.TryRequestClose(ext);
+            await Task.Delay(1500);
+            if (LinuxExternalGameDetector.IsMatchAlive(ext))
+                _ = LinuxExternalGameDetector.TryForceClose(ext);
+        }
         _statusText.Text = "Game session terminated.";
         Close();
     }
@@ -675,7 +802,8 @@ public sealed class GameOverlayWindow : Window
     private async Task RefreshAudioStreamsAsync()
     {
         _streamsPanel.Children.Clear();
-        var pids = _session?.GetTrackedProcessIds() ?? [];
+        IReadOnlyList<int> pids = _session?.GetTrackedProcessIds()
+            ?? (_externalGame is { } ext ? [ext.Pid] : []);
         var streams = await _controls.ListProcessStreamsAsync(pids);
         if (streams.Count == 0)
         {

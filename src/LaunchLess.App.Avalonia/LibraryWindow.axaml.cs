@@ -75,6 +75,7 @@ public sealed partial class LibraryWindow : Window
         _gamepadTimer.Tick += PollGamepad;
         Activated += (_, _) => _gamepadBaseline = true;
         InitializeAppearanceSurface();
+        InitializeBlock4NotificationHost();
         InitializeSortAndGroupControls();
         InitializeInlineEditControls();
         SetConsoleMode(startupRequest.ConsoleMode == true);
@@ -121,6 +122,7 @@ public sealed partial class LibraryWindow : Window
             await RefreshLibraryAsync();
             await RefreshSidebarFacetsAsync();
             await RefreshConnectivityAndPreferencesAsync();
+            StartBlock4PlatformServices();
             await MaybePromptStartupProfileAsync();
             await CompletePendingConsoleStartupAsync();
             if (!_closed && _activeConsoleShell is null && Classes.Contains("console") && !_consoleSearch.IsVisible) _gamesView.Focus();
@@ -277,6 +279,8 @@ public sealed partial class LibraryWindow : Window
         _closed = true;
         _activeConsoleShell?.Close();
         _activeConsoleShell = null;
+        DisposeAppearanceSurface();
+        DisposeBlock4Resources();
         _toastTimer?.Stop();
         _audioFocusTimer?.Stop();
         _inlineNotesDebounceTimer?.Stop();
@@ -430,6 +434,7 @@ public sealed partial class LibraryWindow : Window
         entries.AddRange(steam.Values);
         _entries = entries.OrderBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
         FilterGames();
+        UpdateTrayRecentGames();
         _status.Text = _entries.Length == 0 ? "Add a local game or install a game in Steam to get started."
             : $"{_visibleEntries.Length.ToString("N0", CultureInfo.CurrentCulture)} games";
     }
@@ -788,6 +793,7 @@ public sealed partial class LibraryWindow : Window
             _activeLaunchId = launchId;
             _coreServices?.SyncCoordinator.NotifyGameStarted(launchId);
             BeginDiscordActivity(entry);
+            AttachPerformanceHud(entry.Title, DateTimeOffset.UtcNow);
             _status.Text = $"Started {entry.Title}.";
             _ = ShowSessionEndAsync(session, entry, launchId);
         }
@@ -851,9 +857,10 @@ public sealed partial class LibraryWindow : Window
     private async Task ShowSessionEndAsync(LinuxGameSession session, LibraryEntry entry, string launchId)
     {
         var title = entry.Title;
+        LinuxGameSessionResult? result = null;
         try
         {
-            var result = await session.Completion;
+            result = await session.Completion;
             if (!_closed)
                 _status.Text = result.State == "Failed" ? $"{title} exited during startup." : $"Finished {title}.";
         }
@@ -866,6 +873,7 @@ public sealed partial class LibraryWindow : Window
                 _gameSession = null;
                 _activeLaunchId = null;
                 ClearDiscordActivity();
+                DetachPerformanceHud();
             }
 
             if (_coreServices is { } core)
@@ -873,6 +881,14 @@ public sealed partial class LibraryWindow : Window
                 try { await core.LaunchToolRunner.CompleteSessionAsync(launchId, runPostExit: true, _closing.Token); }
                 catch (Exception ex) { AppDiagnosticsLog.Warning("LaunchTools", "Post-exit launch tools warning.", ex); }
                 core.SyncCoordinator.NotifyGameStopped(launchId);
+            }
+
+            if (!_closed && result is not null)
+            {
+                if (result.State == "Failed")
+                    EnqueueWarning($"launch-failed:{title}", title, $"{title} exited during startup.");
+                else
+                    EnqueueSessionSummary(entry, result.DurationSeconds);
             }
 
             if (!_closed && entry.Game is { } finishedGame && _session is { } library)
@@ -884,6 +900,7 @@ public sealed partial class LibraryWindow : Window
             {
                 UpdateConsoleMusic();
                 UpdateSelection();
+                UpdateTrayRecentGames();
             }
         }
     }
@@ -1193,7 +1210,7 @@ public sealed partial class LibraryWindow : Window
         if (_quickMenu is not null || _closed) return;
         var menu = new QuickMenuWindow(new LinuxQuickControls(_launcher), _session?.Store, _gameSession,
             _musicSettings, SetConsoleMusic, Classes.Contains("console"), _gamepad?.BatteryPercentage(),
-            _discordEnabled, SetDiscordPresenceEnabled, _paths);
+            _discordEnabled, SetDiscordPresenceEnabled, _paths, _coreServices?.Platform.SessionRegistry, ApplyPerformanceHudLive);
         _quickMenu = menu;
         _gamepadBaseline = true;
         QuickMenuResult result;
@@ -1388,6 +1405,8 @@ public sealed partial class LibraryWindow : Window
     private void DownloadInstalled() => Dispatcher.UIThread.Post(async () =>
     {
         if (_closed || _finishingBeforeClose) return;
+        if (_notificationDownloadCompleteEnabled)
+            EnqueueNotice("download-installed", Loc.T("UiDownloads", "Downloads"), Loc.T("UiDownloadCompletedMessage", "A game installation completed."));
         if (_busy) _pendingInstallationRefresh = true;
         else await RunLibraryOperationAsync(RefreshLibraryAsync);
     });
@@ -1486,22 +1505,7 @@ public sealed partial class LibraryWindow : Window
     private void QuickMenuClicked(object? sender, RoutedEventArgs e) => ShowQuickMenu();
     private void CompatibilityClicked(object? sender, RoutedEventArgs e) => ShowCompatibility();
     private void VideoClicked(object? sender, RoutedEventArgs e) => ShowVideo();
-    private async void UpdatesClicked(object? sender, RoutedEventArgs e)
-    {
-        if (_session is not { } session || _gameSession is not null) return;
-        await RunLibraryOperationAsync(async () =>
-        {
-            var dialog = new UpdateWindow(session.DataRoot);
-            _updateDialog = dialog;
-            _gamepadBaseline = true;
-            try { await dialog.ShowDialog(this); }
-            finally
-            {
-                _updateDialog = null;
-                if (!_closed) _gamesView.Focus();
-            }
-        });
-    }
+    private async void UpdatesClicked(object? sender, RoutedEventArgs e) => await OpenUpdatesDialogAsync();
     private void PlayClicked(object? sender, RoutedEventArgs e) => PlayGame();
     private void GameDoubleTapped(object? sender, TappedEventArgs e) => PlayGame();
 }

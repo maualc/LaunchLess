@@ -18,11 +18,11 @@ internal sealed partial class QuickMenuWindow : Window
         public override string ToString() => Title;
     }
 
-    private static readonly PowerOption[] PowerOptions =
+    private static PowerOption[] GetLocalizedPowerOptions() =>
     [
-        new(LinuxPowerAction.Suspend, "Suspend"),
-        new(LinuxPowerAction.Reboot, "Restart"),
-        new(LinuxPowerAction.PowerOff, "Shut down")
+        new(LinuxPowerAction.Suspend, Loc.T("UiQuickMenuSuspend", "Suspend")),
+        new(LinuxPowerAction.Reboot, Loc.T("UiQuickMenuRestart", "Restart")),
+        new(LinuxPowerAction.PowerOff, Loc.T("UiQuickMenuShutDown", "Shut down"))
     ];
 
     private readonly LinuxQuickControls _controls;
@@ -31,6 +31,7 @@ internal sealed partial class QuickMenuWindow : Window
     private readonly LinuxGameSessionRegistry? _sessionRegistry;
     private readonly Action<ConsoleMusicSettings>? _applyMusic;
     private readonly Action<bool>? _applyDiscordPresence;
+    private readonly Action<PerformanceHudSettings>? _applyHud;
     private readonly XdgPlatformPaths? _paths;
     private readonly LinuxPerformanceTelemetry _telemetry = new();
     private readonly DispatcherTimer _performanceTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -44,7 +45,8 @@ internal sealed partial class QuickMenuWindow : Window
     public QuickMenuWindow(LinuxQuickControls controls, LibraryStore? store, LinuxGameSession? game = null,
         ConsoleMusicSettings? music = null, Action<ConsoleMusicSettings>? applyMusic = null, bool consoleMode = false,
         int? controllerBattery = null, bool discordPresenceEnabled = false, Action<bool>? applyDiscordPresence = null,
-        XdgPlatformPaths? paths = null, LinuxGameSessionRegistry? sessionRegistry = null)
+        XdgPlatformPaths? paths = null, LinuxGameSessionRegistry? sessionRegistry = null,
+        Action<PerformanceHudSettings>? applyHud = null)
     {
         _controls = controls;
         _store = store;
@@ -52,9 +54,12 @@ internal sealed partial class QuickMenuWindow : Window
         _sessionRegistry = sessionRegistry;
         _applyMusic = applyMusic;
         _applyDiscordPresence = applyDiscordPresence;
+        _applyHud = applyHud;
         _paths = paths;
         AvaloniaXamlLoader.Load(this);
         AvaloniaAppearanceService.ApplyToWindow(this);
+        Title = Loc.T("UiQuickMenu", "Quick menu");
+        Find<TextBlock>("MenuTitle").Text = Title;
         Find<Button>("ChangeThemeButton").Content = LocalizationService.TranslateKey("ConsoleQuickChangeTheme");
         Find<Button>("ChangeThemeButton").IsVisible = _store is not null;
         Find<Button>("DesktopButton").IsVisible = consoleMode;
@@ -66,7 +71,7 @@ internal sealed partial class QuickMenuWindow : Window
         }
         if (game is not null)
         {
-            Title = "Game overlay";
+            Title = Loc.T("UiQuickMenuGameOverlay", "Game overlay");
             Find<TextBlock>("MenuTitle").Text = Title;
             Topmost = true;
             _performanceTimer.Tick += (_, _) => UpdatePerformance();
@@ -103,8 +108,21 @@ internal sealed partial class QuickMenuWindow : Window
             autostart.IsChecked = LinuxShellIntegration.IsAutostartEnabled(_paths);
             autostart.IsVisible = true;
         }
-        Find<ComboBox>("HudPositionBox").ItemsSource = new[] { "Top left", "Top right", "Bottom left", "Bottom right" };
-        Find<ComboBox>("HudDetailBox").ItemsSource = new[] { "Compact", "Full" };
+        Find<CheckBox>("HudEnabledBox").Content = Loc.T("UiHudMangoLabel", "Performance HUD / MangoHud");
+        Find<ComboBox>("HudPositionBox").ItemsSource = new[]
+        {
+            Loc.T("UiHudPositionTopLeft", "Top-Left"),
+            Loc.T("UiHudPositionTopRight", "Top-Right"),
+            Loc.T("UiHudPositionBottomLeft", "Bottom-Left"),
+            Loc.T("UiHudPositionBottomRight", "Bottom-Right")
+        };
+        Find<ComboBox>("HudDetailBox").ItemsSource = new[]
+        {
+            Loc.T("UiHudDetailCompact", "Compact"),
+            Loc.T("UiHudDetailFull", "Full")
+        };
+        Find<Button>("SaveHudButton").Content = Loc.T("UiHudSaveButton", "Save HUD");
+        Find<Button>("PowerActionButton").Content = Loc.T("UiQuickMenuContinue", "Continue");
         if (music is not null && _store is not null && _applyMusic is not null)
         {
             Find<CheckBox>("AmbientMusicEnabled").IsChecked = music.Enabled;
@@ -213,8 +231,9 @@ internal sealed partial class QuickMenuWindow : Window
     {
         if (_store is null || _closed || _busy) return;
         var enabled = Find<CheckBox>("HudEnabledBox").IsChecked == true;
-        var position = (PerformanceHudPosition)Find<ComboBox>("HudPositionBox").SelectedIndex;
-        var detail = (PerformanceHudDetail)Find<ComboBox>("HudDetailBox").SelectedIndex;
+        var position = (PerformanceHudPosition)Math.Clamp(Find<ComboBox>("HudPositionBox").SelectedIndex, 0, 3);
+        var detail = (PerformanceHudDetail)Math.Clamp(Find<ComboBox>("HudDetailBox").SelectedIndex, 0, 1);
+        var settings = new PerformanceHudSettings(enabled, position, detail);
         var preferences = new Dictionary<string, string>
         {
             [PerformanceHudSettings.EnabledPreferenceKey] = enabled ? "true" : "false",
@@ -224,7 +243,11 @@ internal sealed partial class QuickMenuWindow : Window
         await RefreshAsync(async ct =>
         {
             await _store.SetPreferencesAsync(preferences, ct);
-            if (!_closed) Find<TextBlock>("StatusText").Text = "HUD settings saved for the next local game launch.";
+            if (_closed) return;
+            _applyHud?.Invoke(settings);
+            Find<TextBlock>("StatusText").Text = _applyHud is not null
+                ? Loc.T("UiHudAppliedLive", "Performance HUD updated live.")
+                : Loc.T("UiHudSavedNextLaunch", "HUD settings saved.");
         });
     }
 
@@ -315,8 +338,10 @@ internal sealed partial class QuickMenuWindow : Window
         pause.IsVisible = _game is { CanPause: true } or { IsPaused: true } || acBlocked;
         pause.IsEnabled = _game is not null && (_game.IsPaused || (_game.CanPause && !acBlocked));
         pause.Content = acBlocked
-            ? $"Pause blocked · Anti-Cheat ({acName})"
-            : _game?.IsPaused == true ? "Resume game" : "Pause game";
+            ? Loc.F("UiOverlayPauseBlocked", "Pause Blocked ({0})", acName ?? "")
+            : _game?.IsPaused == true
+                ? Loc.T("UiQuickMenuResumeGame", "Resume game")
+                : Loc.T("UiPauseGame", "Pause game");
         antiCheatText.IsVisible = acBlocked;
         if (acBlocked)
             antiCheatText.Text = $"Anti-Cheat Protected ({acName}): suspension is disabled while anti-cheat is active to prevent account bans.";
@@ -357,9 +382,9 @@ internal sealed partial class QuickMenuWindow : Window
         Find<StackPanel>("BluetoothPanel").IsVisible = adapterOptions.Count > 0;
         var actions = Find<ComboBox>("PowerActionBox");
         var previousAction = actions.SelectedItem as PowerOption;
-        var availableActions = PowerOptions.Where(option => _state?.PowerActions.Contains(option.Action) == true).ToArray();
+        var availableActions = GetLocalizedPowerOptions().Where(option => _state?.PowerActions.Contains(option.Action) == true).ToArray();
         actions.ItemsSource = availableActions;
-        actions.SelectedItem = availableActions.FirstOrDefault(option => option == previousAction) ?? availableActions.FirstOrDefault();
+        actions.SelectedItem = availableActions.FirstOrDefault(option => option.Action == previousAction?.Action) ?? availableActions.FirstOrDefault();
         Find<StackPanel>("PowerPanel").IsVisible = availableActions.Length > 0;
     }
 
@@ -434,7 +459,7 @@ internal sealed partial class QuickMenuWindow : Window
     {
         _pendingPowerAction = null;
         if (Find<TextBlock>("PowerConfirmation") is { } prompt) prompt.IsVisible = false;
-        if (Find<Button>("PowerActionButton") is { } button) button.Content = "Continue";
+        if (Find<Button>("PowerActionButton") is { } button) button.Content = Loc.T("UiQuickMenuContinue", "Continue");
     }
 
     private void PowerActionChanged(object? sender, SelectionChangedEventArgs e) => ClearPowerConfirmation();
@@ -442,7 +467,7 @@ internal sealed partial class QuickMenuWindow : Window
     private async void PowerActionClicked(object? sender, RoutedEventArgs e)
     {
         if (_busy || Find<ComboBox>("PowerActionBox").SelectedItem is not PowerOption option) return;
-        if (_pendingPowerAction == option)
+        if (_pendingPowerAction?.Action == option.Action)
         {
             ClearPowerConfirmation();
             await RefreshAsync(ct => _controls.PerformPowerActionAsync(option.Action, ct));
@@ -450,8 +475,9 @@ internal sealed partial class QuickMenuWindow : Window
         }
         _pendingPowerAction = option;
         var prompt = Find<TextBlock>("PowerConfirmation");
-        prompt.Text = option.Action == LinuxPowerAction.Suspend ? "Suspend this device?"
-            : $"{option.Title} this device? Save work in any open applications first.";
+        prompt.Text = option.Action == LinuxPowerAction.Suspend
+            ? Loc.T("UiQuickMenuConfirmSuspend", "Suspend this device?")
+            : Loc.F("UiQuickMenuConfirmPower", "{0} this device? Save work in any open applications first.", option.Title);
         prompt.IsVisible = true;
         Find<Button>("PowerActionButton").Content = option.Title;
     }

@@ -82,6 +82,8 @@ public sealed partial class ConsoleShellWindow : Window
     private readonly LinuxLibrarySession? _librarySession;
     private readonly LinuxGameCompatibility? _compatibility;
     private readonly LinuxUiSoundPlayer _uiSounds;
+    private readonly InAppNotificationCenter? _notificationCenter;
+    private readonly AvaloniaInAppNotificationHost? _notificationHost;
     private readonly ConsoleAmbientMusic _ambientMusic = new();
     private readonly CoreLocalMusicLibraryService _localMusicLibrary;
     private readonly LocalMusicPlayerService _localMusicPlayer;
@@ -184,9 +186,19 @@ public sealed partial class ConsoleShellWindow : Window
     public bool IsIdleActive => _idleScreen.IsVisible;
     public bool IsLaunchSceneActive => _launchScene.IsVisible;
     public ConsoleAccessibilitySettings Accessibility => _accessibility;
+    public bool CanPresentInAppNotification =>
+        !_closed
+        && IsVisible
+        && !_idleScreen.IsVisible
+        && !_launchScene.IsVisible
+        && !_globalSearch.IsVisible
+        && !_virtualKeyboard.IsVisible
+        && !_quickMusicOverlay.IsVisible
+        && !_lightboxOverlay.IsVisible;
+    internal void RefreshNotificationHost() => _notificationHost?.RefreshNow();
 
     public ConsoleShellWindow(LibraryStore store, XdgPlatformPaths paths)
-        : this(store, paths, coreServices: null, downloads: null, quickControls: null, librarySession: null, compatibility: null)
+        : this(store, paths, coreServices: null, downloads: null, quickControls: null, librarySession: null, compatibility: null, notificationCenter: null, notificationSoundEnabled: null)
     {
     }
 
@@ -197,7 +209,9 @@ public sealed partial class ConsoleShellWindow : Window
         LinuxDownloadQueue? downloads = null,
         LinuxQuickControls? quickControls = null,
         LinuxLibrarySession? librarySession = null,
-        LinuxGameCompatibility? compatibility = null)
+        LinuxGameCompatibility? compatibility = null,
+        InAppNotificationCenter? notificationCenter = null,
+        Func<bool>? notificationSoundEnabled = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
@@ -207,6 +221,7 @@ public sealed partial class ConsoleShellWindow : Window
         _librarySession = librarySession;
         _compatibility = compatibility;
         _uiSounds = new LinuxUiSoundPlayer(paths.CacheDirectory);
+        _notificationCenter = notificationCenter;
 
         Title = "LaunchLess Console";
         Width = 1280;
@@ -499,6 +514,18 @@ public sealed partial class ConsoleShellWindow : Window
         root.Children.Add(_launchScene);
         root.Children.Add(_idleScreen);
         root.Children.Add(_entryBanner);
+        if (_notificationCenter is not null)
+        {
+            _notificationHost = new AvaloniaInAppNotificationHost(
+                _notificationCenter,
+                topOffset: 76,
+                canShow: () => CanPresentInAppNotification,
+                findGame: id => _games.FirstOrDefault(g => g.Id == id),
+                motionEnabled: () => !_accessibility.ReducedMotion,
+                soundEnabled: notificationSoundEnabled ?? (() => true),
+                playSound: kind => _uiSounds.Play(kind == InAppNotificationKind.Warning ? UiSound.Back : UiSound.Confirm));
+            root.Children.Add(_notificationHost);
+        }
         root.Children.Add(_virtualPointer);
         Content = root;
 

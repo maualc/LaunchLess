@@ -1624,7 +1624,13 @@ public sealed partial class LibraryWindow
 
     internal void ShowToast(string message)
     {
-        if (_closed || this.FindControl<Border>("ToastBanner") is not { } banner
+        if (_closed || string.IsNullOrWhiteSpace(message)) return;
+        if (_notificationHost is not null)
+        {
+            EnqueueNotice($"toast:{message}", message);
+            return;
+        }
+        if (this.FindControl<Border>("ToastBanner") is not { } banner
             || this.FindControl<TextBlock>("ToastBannerText") is not { } text)
             return;
         text.Text = message;
@@ -1668,6 +1674,7 @@ public sealed partial class LibraryWindow
             var prefs = await session.Store.GetAllPreferencesAsync(_closing.Token);
             _closeToTrayEnabled = string.Equals(prefs.GetValueOrDefault("startup.closeToTray"), "true", StringComparison.OrdinalIgnoreCase);
             ApplyAccessibilityPreferences(prefs);
+            ApplyBlock4Preferences(prefs);
         }
         if (_quickControls is { } controls && this.FindControl<TextBlock>("ConnectivityBadge") is { } badge)
         {
@@ -1749,15 +1756,28 @@ public sealed partial class LibraryWindow
     private async void ShowGameOverlayOrQuickMenu()
     {
         if (_closed) return;
-        if (_gameSession is { } session && _session is { } library && _quickControls is { } controls)
+        if (_session is { } library && _quickControls is { } controls
+            && (_gameSession is not null || _detectedExternalGame is not null))
         {
             if (_gameOverlayDialog is not null)
             {
                 _gameOverlayDialog.Close();
                 return;
             }
-            var selectedGame = (_gamesView.SelectedItem as LibraryEntry)?.Game;
-            var overlay = new GameOverlayWindow(library.Store, controls, selectedGame, session, _coreServices);
+            var session = _gameSession;
+            var external = session is null ? _detectedExternalGame : null;
+            var matchedGame = session is not null
+                ? (_entries.FirstOrDefault(e => e.GameId == session.GameId)?.Game ?? (_gamesView.SelectedItem as LibraryEntry)?.Game)
+                : (external?.GameId is { } extGameId ? FindCachedGameById(extGameId) : null);
+            var overlay = new GameOverlayWindow(
+                library.Store,
+                controls,
+                matchedGame,
+                session,
+                _coreServices,
+                ApplyPerformanceHudLive,
+                external,
+                external is not null ? _detectedExternalGameUtc : null);
             _gameOverlayDialog = overlay;
             try { await overlay.ShowDialog(this); }
             finally { if (ReferenceEquals(_gameOverlayDialog, overlay)) _gameOverlayDialog = null; }
@@ -1866,12 +1886,23 @@ public sealed partial class LibraryWindow
                 _tray?.SetMinimizedToTray(false);
                 _ = EnterUnifiedConsoleModeAsync();
             });
+            _tray.RecentGameLaunchRequested += gameId => Dispatcher.UIThread.Post(() => LaunchRecentGameFromTray(gameId));
+            _tray.CheckUpdatesRequested += () => Dispatcher.UIThread.Post(() =>
+            {
+                if (_closed) return;
+                _tray?.SetMinimizedToTray(false);
+                WindowState = WindowState.Normal;
+                Show();
+                Activate();
+                _ = OpenUpdatesDialogAsync();
+            });
             _tray.QuitRequested += () => Dispatcher.UIThread.Post(() =>
             {
                 _forceExitRequested = true;
                 Close();
             });
         }
+        UpdateTrayRecentGames();
         var registered = await _tray.TryRegisterAsync();
         _tray.SetMinimizedToTray(true);
         if (_coreServices is { } core)
