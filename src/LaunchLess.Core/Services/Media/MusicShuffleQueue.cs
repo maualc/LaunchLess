@@ -4,7 +4,8 @@ namespace LaunchLess.Desktop.Services.Media;
 
 internal sealed class MusicShuffleQueue
 {
-    private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
+    public const int MaximumMusicTracks = 250;
+    private static readonly StringComparer Paths = LaunchLess.Core.Platform.FileSystemPaths.Comparer;
     private readonly HashSet<string> _members = new(Paths);
     private readonly List<string> _pending = [];
     private readonly List<string> _history = [];
@@ -42,7 +43,7 @@ internal sealed class MusicShuffleQueue
         _history.RemoveRange(_position + 1, _history.Count - _position - 1);
         _history.Add(next);
         _position++;
-        if (_history.Count > 2 * AudioPlaybackCoordinator.MaximumMusicTracks)
+        if (_history.Count > 2 * MaximumMusicTracks)
         {
             _history.RemoveAt(0);
             _position--;

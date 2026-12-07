@@ -10,7 +10,7 @@ public sealed partial class LibraryStore
         {
             var data = Path.GetDirectoryName(Path.GetFullPath(DatabasePath))!;
             var runtime = AppDataPaths.MachineRuntimeFor(data);
-            return string.Equals(runtime, data, StringComparison.OrdinalIgnoreCase) ? null : Path.Combine(runtime, "credentials.db");
+            return string.Equals(runtime, data, LaunchLess.Core.Platform.FileSystemPaths.Comparison) ? null : Path.Combine(runtime, "credentials.db");
         }
     }
 
@@ -26,7 +26,7 @@ public sealed partial class LibraryStore
     {
         if (PortableCredentialsPath is not { } path) return await OpenAsync(ct);
 
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        LaunchLess.Core.Platform.FileSystemPaths.EnsurePrivateDirectory(Path.GetDirectoryName(path)!);
         // A pooled connection can retain its attached database. Keep these connections independent of library readers.
         var options = new SqliteConnectionStringBuilder(_connectionString) { Pooling = false };
         var connection = new SqliteConnection(options.ToString());
@@ -51,6 +51,7 @@ public sealed partial class LibraryStore
                     Engine TEXT PRIMARY KEY, ProtectedPayload BLOB NOT NULL, UpdatedAtUtc TEXT NOT NULL, AccountExternalId TEXT);
                 """;
             await schema.ExecuteNonQueryAsync(ct);
+            LaunchLess.Core.Platform.FileSystemPaths.EnsurePrivateFile(path);
             return connection;
         }
         catch

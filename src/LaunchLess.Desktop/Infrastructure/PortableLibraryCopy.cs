@@ -401,7 +401,7 @@ internal static class PortableLibraryCopy
     private static bool ContainsPath(string root, string candidate)
     {
         var relative = Path.GetRelativePath(root, candidate);
-        return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith("..\\", StringComparison.Ordinal);
+        return !LaunchLess.Core.Platform.FileSystemPaths.IsOutsideRoot(relative);
     }
 
     private static bool IsLink(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;

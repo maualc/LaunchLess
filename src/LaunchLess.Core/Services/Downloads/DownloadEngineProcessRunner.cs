@@ -142,6 +142,7 @@ internal sealed partial class DownloadEngineProcessRunner(string? engineDirector
         };
         var executable = Path.Combine(_engineDirectory, OperatingSystem.IsWindows() ? executableName + ".exe" : executableName);
         if (!File.Exists(executable)) throw new FileNotFoundException("A bundled download engine is missing.", executable);
+        LaunchLess.Core.Platform.FileSystemPaths.EnsureExecutable(executable);
         var start = new ProcessStartInfo(executable) { WorkingDirectory = profileDirectory, UseShellExecute = false, CreateNoWindow = true };
         if (engine == "Legendary")
         {

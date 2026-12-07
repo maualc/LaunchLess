@@ -126,6 +126,23 @@ public sealed class LudusaviToolService : IDisposable
     public bool IsInstalled => File.Exists(ExecutablePath);
     public bool HasManifest => File.Exists(Path.Combine(_configRoot, "manifest.yaml"));
 
+    public static string? FindSystemExecutable(string? pathVariable = null)
+    {
+        if (!OperatingSystem.IsLinux()) return null;
+        var pathEnv = pathVariable ?? Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrWhiteSpace(pathEnv)) return null;
+        foreach (var entry in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var candidate = Path.Combine(entry, "ludusavi");
+            if (File.Exists(candidate) && LaunchLess.Core.Platform.FileSystemPaths.HasExecuteBits(candidate))
+                return candidate;
+        }
+        return null;
+    }
+
+    public string ResolvePreferredExecutable(bool allowSystemFallback = false) =>
+        File.Exists(ExecutablePath) ? ExecutablePath : (allowSystemFallback ? FindSystemExecutable() ?? ExecutablePath : ExecutablePath);
+
     public async Task<string> InstallPinnedVersionAsync(CancellationToken cancellationToken = default)
     {
         PrepareToolDirectories();

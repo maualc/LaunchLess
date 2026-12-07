@@ -66,6 +66,7 @@ internal static class GogAuthorization
             }
         };
         await File.WriteAllBytesAsync(authConfigPath, JsonSerializer.SerializeToUtf8Bytes(config), ct);
+        LaunchLess.Core.Platform.FileSystemPaths.EnsurePrivateFile(authConfigPath);
         return accountId;
     }
 

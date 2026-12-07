@@ -25,8 +25,15 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
     private readonly Dictionary<long, CancellationTokenSource> _pendingScans = [];
     private readonly Dictionary<long, int> _partialScanRetries = [];
     private readonly CancellationTokenSource _lifetime = new();
+    private Timer? _degradedRescanTimer;
+    private bool _watcherDegraded;
     private bool _initialized;
     private bool _disposed;
+
+    public bool IsWatcherDegraded
+    {
+        get { lock (_watchLock) return _watcherDegraded; }
+    }
 
     public PersonalMediaCatalogService(LibraryStore store, Func<IEnumerable<string>> discoverDefaults,
         Func<Stream, (int Width, int Height)?> readImageSize, Func<string, DateTime, string?>? readFileIdentity = null)
@@ -142,7 +149,12 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
             if (!Directory.Exists(folder.Path)) continue;
             lock (_watchLock)
             {
-                if (_watchers.ContainsKey(folder.Id) || (OperatingSystem.IsLinux() && _watchers.Count >= LinuxWatchLimit)) continue;
+                if (_watchers.ContainsKey(folder.Id)) continue;
+                if (OperatingSystem.IsLinux() && _watchers.Count >= LinuxWatchLimit)
+                {
+                    MarkWatcherDegradedUnderLock($"Reached Linux watcher limit ({LinuxWatchLimit}); using periodic rescan fallback.");
+                    continue;
+                }
                 FileSystemWatcher? watcher = null;
                 try
                 {
@@ -164,6 +176,7 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
                 {
                     watcher?.Dispose();
+                    MarkWatcherDegradedUnderLock($"Directory watcher unavailable for '{folder.Path}' ({error.GetType().Name}); falling back to periodic rescan.", error);
                 }
             }
         }
@@ -419,6 +432,24 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
     }
     private void ThrowIfDisposed() { if (_disposed) throw new ObjectDisposedException(nameof(PersonalMediaCatalogService)); }
 
+    private void MarkWatcherDegradedUnderLock(string message, Exception? error = null)
+    {
+        if (!_watcherDegraded)
+        {
+            _watcherDegraded = true;
+            AppDiagnosticsLog.Warning("PersonalMediaCatalog", message, error);
+            _degradedRescanTimer ??= new Timer(_ => _ = RunDegradedRescanAsync(), null, TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(3));
+        }
+    }
+
+    private async Task RunDegradedRescanAsync()
+    {
+        if (_disposed || _lifetime.IsCancellationRequested) return;
+        try { await ScanAllAsync(_lifetime.Token, removeDeletedClips: false); }
+        catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException) { }
+        catch (Exception error) { AppDiagnosticsLog.Warning("PersonalMediaCatalog", "Periodic degraded rescan failed.", error); }
+    }
+
     public ValueTask DisposeAsync()
     {
         lock (_watchLock)
@@ -426,6 +457,8 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
             if (_disposed) return ValueTask.CompletedTask;
             _disposed = true;
             _lifetime.Cancel();
+            _degradedRescanTimer?.Dispose();
+            _degradedRescanTimer = null;
             foreach (var id in _watchers.Keys.ToArray()) RemoveWatcherUnderLock(id);
         }
         return ValueTask.CompletedTask;

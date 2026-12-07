@@ -12,6 +12,7 @@
     <InternalsVisibleTo Include="LaunchLess" />
     <InternalsVisibleTo Include="LaunchLess.Checks" />
     <InternalsVisibleTo Include="LaunchLess.Core.Checks" />
+    <InternalsVisibleTo Include="LaunchLess.Platform.Windows" />
     <InternalsVisibleTo Include="LaunchLess.Platform.Linux" />
     <InternalsVisibleTo Include="LaunchLess.App.Avalonia" />
     <InternalsVisibleTo Include="LaunchLess.PluginHost" />
@@ -20,6 +21,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="HtmlAgilityPack" />
     <PackageReference Include="SharpCompress" />
+    <PackageReference Include="SkiaSharp" />
     <ProjectReference Include="../LaunchLess.PluginSdk/LaunchLess.PluginSdk.csproj" />
   </ItemGroup>
 </Project>

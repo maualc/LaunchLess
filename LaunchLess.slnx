@@ -10,7 +10,9 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/LaunchLess.Avalonia.Checks/LaunchLess.Avalonia.Checks.csproj" />
+    <Project Path="tests/LaunchLess.Checks/LaunchLess.Checks.csproj" />
     <Project Path="tests/LaunchLess.Core.Checks/LaunchLess.Core.Checks.csproj" />
     <Project Path="tests/LaunchLess.Linux.Checks/LaunchLess.Linux.Checks.csproj" />
+    <Project Path="tests/LaunchLess.SamplePlugin/LaunchLess.SamplePlugin.csproj" />
   </Folder>
 </Solution>

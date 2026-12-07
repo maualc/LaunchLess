@@ -25,6 +25,8 @@ public static class SavePathSafety
     {
         for (var current = Path.GetFullPath(path); current is not null; current = Path.GetDirectoryName(current))
         {
+            if (LaunchLess.Core.Platform.FileSystemPaths.IsLinuxSystemRootAlias(current))
+                continue;
             try
             {
                 if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)

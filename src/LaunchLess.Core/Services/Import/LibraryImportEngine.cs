@@ -85,7 +85,7 @@ public sealed class LibraryImportEngine(LibraryStore store)
         {
             var existingLinks = new Dictionary<string, (long GameId, long? CopyId)>(StringComparer.OrdinalIgnoreCase);
             var existingCopiesByStoreExt = new Dictionary<(string Store, string Ext), (long GameId, long CopyId)>();
-            var existingByExecutable = new Dictionary<string, (long GameId, long CopyId)>(StringComparer.OrdinalIgnoreCase);
+            var existingByExecutable = new Dictionary<string, (long GameId, long CopyId)>(LaunchLess.Core.Platform.FileSystemPaths.Comparer);
             var existingByNormalizedTitle = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
 
             await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = store.DatabasePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString()))

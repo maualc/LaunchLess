@@ -38,14 +38,16 @@ public sealed class PluginSecretStore(string secretsRoot, ISecretProtector prote
                 return;
             }
 
-            Directory.CreateDirectory(_secretsRoot);
+            FileSystemPaths.EnsurePrivateDirectory(_secretsRoot);
             var plain = JsonSerializer.SerializeToUtf8Bytes(dict);
             var temp = $"{path}.{Guid.NewGuid():N}.tmp";
             try
             {
                 var encrypted = await protector.ProtectAsync(plain, $"plugin:{pluginId}", ct).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(temp, encrypted, ct).ConfigureAwait(false);
+                FileSystemPaths.EnsurePrivateFile(temp);
                 File.Move(temp, path, overwrite: true);
+                FileSystemPaths.EnsurePrivateFile(path);
             }
             finally
             {

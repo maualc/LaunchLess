@@ -19,6 +19,7 @@ public sealed record BackupMergePreview(int IncomingGames, int NewGames, int Mat
 public sealed class LibraryBackupService(LibraryStore store)
 {
     private const long MaxExpandedLength = 2L * 1024 * 1024 * 1024;
+    private const long MaxMetadataImageBytes = 20L * 1024 * 1024;
     private const long MaxProfileAvatarLength = 20L * 1024 * 1024;
     private const string ProfileAvatarPreference = "profile.avatarPath";
     private const string ProfileAvatarRelativePath = "profile/avatar.png";
@@ -606,7 +607,6 @@ public sealed class LibraryBackupService(LibraryStore store)
 
     private async Task RewriteBackupMetadataMediaAsync(ZipArchive archive, string database, string tempRoot, List<string> createdMediaFiles, CancellationToken ct)
     {
-        using var imageStore = new MetadataImageStore(DataRoot);
         var metadataRoot = Path.Combine(DataRoot, "Media", "Metadata");
         Directory.CreateDirectory(metadataRoot);
         var incoming = new List<(long GameId, string Role, string Marker)>();
@@ -626,7 +626,7 @@ public sealed class LibraryBackupService(LibraryStore store)
             if (!string.Equals(name, Path.GetFileName(name), StringComparison.Ordinal) || extension is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif"))
                 throw new InvalidDataException("Nombre de imagen de metadatos no válido.");
             var entry = archive.GetEntry("metadata/" + name);
-            if (entry is null || entry.Length <= 0 || entry.Length > MetadataImageStore.MaximumFileBytes)
+            if (entry is null || entry.Length <= 0 || entry.Length > MaxMetadataImageBytes)
             {
                 await using var remove = db.CreateCommand(); remove.CommandText = "DELETE FROM GameMetadataMedia WHERE GameId=$game AND Role=$role AND LocalPath=$marker;";
                 remove.Parameters.AddWithValue("$game", gameId); remove.Parameters.AddWithValue("$role", role); remove.Parameters.AddWithValue("$marker", marker);
@@ -636,15 +636,28 @@ public sealed class LibraryBackupService(LibraryStore store)
             var stagingPath = Path.Combine(tempRoot, "metadata-" + Guid.NewGuid().ToString("N") + extension);
             await using (var input = entry.Open())
             await using (var output = new FileStream(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
-                await CopyArchiveEntryBoundedAsync(input, output, MetadataImageStore.MaximumFileBytes, ct);
-            if (!Enum.TryParse<MetadataImageRole>(role, ignoreCase: false, out var imageRole))
+                await CopyArchiveEntryBoundedAsync(input, output, MaxMetadataImageBytes, ct);
+            if (!Enum.TryParse<MetadataImageRole>(role, ignoreCase: false, out _))
                 throw new InvalidDataException("Rol de imagen de metadatos no válido.");
-            var prepared = await imageStore.PrepareAsync(imageRole,
-                new MetadataImageEdit(MetadataChangeAction.Set, LocalPath: stagingPath, Source: MetadataFieldSource.Manual), ct);
-            if (!string.IsNullOrWhiteSpace(prepared.LocalPath)) createdMediaFiles.Add(prepared.LocalPath);
+            var inspected = LaunchLess.Core.Platform.SkiaImageCodecService.Shared.InspectFile(stagingPath)
+                ?? throw new InvalidDataException("La imagen de metadatos no es válida.");
+            var normalizedExtension = inspected.Format switch { "png" => ".png", "jpeg" => ".jpg", "bmp" => ".bmp", "gif" => ".gif", _ => throw new InvalidDataException("El formato de imagen no está permitido.") };
+            string contentHash;
+            await using (var staged = new FileStream(stagingPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                contentHash = Convert.ToHexString(await SHA256.HashDataAsync(staged, ct)).ToLowerInvariant();
+            var finalPath = Path.Combine(metadataRoot, contentHash + normalizedExtension);
+            if (!File.Exists(finalPath))
+            {
+                File.Move(stagingPath, finalPath, overwrite: false);
+                createdMediaFiles.Add(finalPath);
+            }
+            else
+            {
+                File.Delete(stagingPath);
+            }
             await using var update = db.CreateCommand();
             update.CommandText = "UPDATE GameMetadataMedia SET LocalPath=$path WHERE GameId=$game AND Role=$role AND LocalPath=$marker;";
-            update.Parameters.AddWithValue("$path", prepared.LocalPath); update.Parameters.AddWithValue("$game", gameId); update.Parameters.AddWithValue("$role", role); update.Parameters.AddWithValue("$marker", marker);
+            update.Parameters.AddWithValue("$path", finalPath); update.Parameters.AddWithValue("$game", gameId); update.Parameters.AddWithValue("$role", role); update.Parameters.AddWithValue("$marker", marker);
             await update.ExecuteNonQueryAsync(ct);
         }
     }
@@ -987,17 +1000,17 @@ public sealed class LibraryBackupService(LibraryStore store)
                 var name = incomingPath[markerPrefix.Length..];
                 if (name.Length == 0 || !string.Equals(name, Path.GetFileName(name), StringComparison.Ordinal)) return false;
                 incomingEntry = archive.GetEntry("metadata/" + name);
-                if (incomingEntry is null || incomingEntry.Length <= 0 || incomingEntry.Length > MetadataImageStore.MaximumFileBytes) return false;
+                if (incomingEntry is null || incomingEntry.Length <= 0 || incomingEntry.Length > MaxMetadataImageBytes) return false;
             }
             else
             {
                 incomingFilePath = Path.GetFullPath(incomingPath);
-                if (string.Equals(incomingFilePath, Path.GetFullPath(localPath), StringComparison.OrdinalIgnoreCase)) return true;
+                if (string.Equals(incomingFilePath, Path.GetFullPath(localPath), LaunchLess.Core.Platform.FileSystemPaths.Comparison)) return true;
             }
 
             var local = new FileInfo(localPath);
             var incomingLength = incomingEntry?.Length ?? new FileInfo(incomingFilePath!).Length;
-            if (!local.Exists || incomingLength <= 0 || incomingLength != local.Length || incomingLength > MetadataImageStore.MaximumFileBytes) return false;
+            if (!local.Exists || incomingLength <= 0 || incomingLength != local.Length || incomingLength > MaxMetadataImageBytes) return false;
             await using var incomingStream = incomingEntry is not null
                 ? incomingEntry.Open()
                 : new FileStream(incomingFilePath!, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
