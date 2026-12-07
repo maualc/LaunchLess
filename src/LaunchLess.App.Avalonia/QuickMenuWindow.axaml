@@ -81,6 +81,12 @@
       </StackPanel>
     </StackPanel>
     <Button x:Name="WifiButton" Content="Wi-Fi" Click="WifiClicked" />
+    <StackPanel x:Name="WifiNetworksPanel" Spacing="6" IsVisible="False">
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <ComboBox x:Name="WifiNetworkBox" MinWidth="220" AutomationProperties.Name="Wi-Fi network" />
+        <Button x:Name="WifiConnectButton" Content="Connect" Click="WifiConnectClicked" />
+      </WrapPanel>
+    </StackPanel>
     <StackPanel x:Name="BrightnessPanel" Spacing="8" IsVisible="False">
       <TextBlock Text="Display brightness" />
       <WrapPanel ItemSpacing="8" LineSpacing="8">
@@ -94,6 +100,17 @@
       <WrapPanel ItemSpacing="8" LineSpacing="8">
         <ComboBox x:Name="BluetoothAdapterBox" AutomationProperties.Name="Bluetooth adapter" SelectionChanged="BluetoothAdapterChanged" />
         <Button x:Name="BluetoothButton" Content="Bluetooth" Click="BluetoothClicked" />
+      </WrapPanel>
+      <WrapPanel x:Name="BluetoothDevicesPanel" ItemSpacing="8" LineSpacing="8" IsVisible="False">
+        <ComboBox x:Name="BluetoothDeviceBox" MinWidth="220" AutomationProperties.Name="Bluetooth device" />
+        <Button x:Name="BluetoothDeviceConnectButton" Content="Toggle connect" Click="BluetoothDeviceConnectClicked" />
+      </WrapPanel>
+    </StackPanel>
+    <StackPanel x:Name="GamescopePanel" Spacing="8" IsVisible="False">
+      <TextBlock Text="Gamescope session controls" FontWeight="SemiBold" />
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <ComboBox x:Name="GamescopeFpsBox" MinWidth="150" AutomationProperties.Name="FPS limit" />
+        <CheckBox x:Name="GamescopeFsrBox" Content="FSR scaling" />
       </WrapPanel>
     </StackPanel>
     <StackPanel x:Name="HudSettingsPanel" Spacing="8" IsVisible="False">

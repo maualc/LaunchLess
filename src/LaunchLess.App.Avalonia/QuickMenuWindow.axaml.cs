@@ -73,7 +73,7 @@ internal sealed partial class QuickMenuWindow : Window
         _gamepadStops = [Find<Button>("PauseGameButton"),
             Find<Button>("RetroArchPauseButton"), Find<Button>("RetroArchMenuButton"),
             Find<Button>("RetroArchDiscEjectButton"), Find<Button>("RetroArchDiscNextButton"),
-            Find<Button>("RetroArchScreenshotButton"), Find<Button>("RetroArchResetButton"),
+            Find<Button>("RetroArchShotButton"), Find<Button>("RetroArchResetButton"),
             Find<ComboBox>("RetroArchShaderBox"), Find<Button>("RetroArchApplyShaderButton"),
             Find<Button>("RetroArchSaveShaderButton"), Find<Button>("RetroArchRevertShaderButton"),
             Find<Button>("VolumeDown"), Find<Button>("VolumeUp"), Find<Button>("MuteButton"),
@@ -119,6 +119,7 @@ internal sealed partial class QuickMenuWindow : Window
                 _performanceTimer.Start();
             }
             await RefreshAsync(LoadHudAsync);
+            await LoadExtendedControlsAsync();
             if (!_closed) _gamepadStops.First(control => control.IsEnabled && control.IsEffectivelyVisible).Focus();
         };
     }
