@@ -3,29 +3,61 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using LaunchLess.Desktop.Infrastructure;
+using LaunchLess.Desktop.Services;
 using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.App.Avalonia;
 
-internal sealed record ProfileSelection(string? Id = null, string? NewName = null);
+internal sealed record ProfileSelection(
+    string? Id = null,
+    string? NewName = null,
+    string? EditProfileId = null,
+    bool CustomizeNew = false);
 
 internal sealed partial class ProfileWindow : Window
 {
     private readonly ComboBox _profiles;
     private readonly TextBox _name;
     private readonly ConsoleSearchPanel _keyboard;
+    private readonly ContentControl _avatarHost;
+    private readonly string? _appDataRoot;
+    private readonly IReadOnlyDictionary<string, string?> _framePaths;
     private readonly Control[] _gamepadStops;
 
-    public ProfileWindow(IReadOnlyList<LocalProfileInfo> available, string current)
+    public ProfileWindow(
+        IReadOnlyList<LocalProfileInfo> available,
+        string current,
+        string? appDataRoot = null,
+        IReadOnlyDictionary<string, string?>? framePaths = null)
     {
+        _appDataRoot = appDataRoot;
+        _framePaths = framePaths ?? new Dictionary<string, string?>();
         AvaloniaXamlLoader.Load(this);
+        AvaloniaAppearanceService.ApplyToWindow(this);
         _profiles = this.FindControl<ComboBox>("ProfilesBox")!;
         _name = this.FindControl<TextBox>("NameBox")!;
         _keyboard = this.FindControl<ConsoleSearchPanel>("ProfileKeyboard")!;
-        _gamepadStops = [_profiles, this.FindControl<Button>("OpenButton")!, _name,
-            this.FindControl<Button>("CreateButton")!, this.FindControl<Button>("CloseButton")!];
+        _avatarHost = this.FindControl<ContentControl>("SelectedAvatarHost")!;
+
+        var editBtn = this.FindControl<Button>("EditProfileButton")!;
+        editBtn.Content = LocalizationService.TranslateKey("LocalProfilesEditButton");
+        var customizeNewBtn = this.FindControl<Button>("CustomizeNewButton")!;
+        customizeNewBtn.Content = LocalizationService.TranslateKey("ConsoleWizardLookStep");
+
+        _gamepadStops =
+        [
+            _profiles,
+            this.FindControl<Button>("OpenButton")!,
+            _name,
+            this.FindControl<Button>("CreateButton")!,
+            editBtn,
+            customizeNewBtn,
+            this.FindControl<Button>("CloseButton")!
+        ];
+
         _profiles.ItemsSource = available;
         _profiles.SelectedItem = available.FirstOrDefault(profile => profile.Id == current) ?? available.FirstOrDefault();
+        RefreshSelectedAvatar();
         _keyboard.Closed += text =>
         {
             _keyboard.IsVisible = false;
@@ -81,6 +113,20 @@ internal sealed partial class ProfileWindow : Window
         }
     }
 
+    private void ProfileSelectionChanged(object? sender, SelectionChangedEventArgs e) => RefreshSelectedAvatar();
+
+    private void RefreshSelectedAvatar()
+    {
+        if (_profiles.SelectedItem is not LocalProfileInfo profile)
+        {
+            _avatarHost.Content = null;
+            return;
+        }
+        _framePaths.TryGetValue(profile.Id, out var framePath);
+        _avatarHost.Content = AvaloniaAvatarHelper.BuildAvatarControl(
+            _appDataRoot, profile, framePath, 52, AvaloniaAppearanceService.Current);
+    }
+
     private void OpenProfileClicked(object? sender, RoutedEventArgs e)
     {
         if (_profiles.SelectedItem is LocalProfileInfo profile) Close(new ProfileSelection(Id: profile.Id));
@@ -96,6 +142,15 @@ internal sealed partial class ProfileWindow : Window
         this.FindControl<TextBlock>("ProfileStatus")!.Text = "Enter a profile name.";
         _name.Focus();
     }
+
+    private void EditProfileClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_profiles.SelectedItem is LocalProfileInfo profile)
+            Close(new ProfileSelection(EditProfileId: profile.Id));
+    }
+
+    private void CustomizeNewClicked(object? sender, RoutedEventArgs e) =>
+        Close(new ProfileSelection(CustomizeNew: true));
 
     private void CloseClicked(object? sender, RoutedEventArgs e) => Close();
 }

@@ -70,6 +70,7 @@ public sealed partial class LibraryWindow : Window
         _consoleSearch.Closed += CloseConsoleSearch;
         _gamepadTimer.Tick += PollGamepad;
         Activated += (_, _) => _gamepadBaseline = true;
+        InitializeAppearanceSurface();
         SetConsoleMode(startupRequest.ConsoleMode == true);
         UpdateSelection();
     }
@@ -104,6 +105,7 @@ public sealed partial class LibraryWindow : Window
             await OpenPluginsAsync();
             await OpenDiscordPresenceAsync();
             await LoadConsoleMusicAsync();
+            await LoadProfileAppearanceAsync(_closing.Token);
             if (_startupRequest.Game is { } game && string.IsNullOrEmpty(Control<TextBox>("SearchBox").Text))
                 Control<TextBox>("SearchBox").Text = game;
             await RefreshLibraryAsync();
@@ -280,6 +282,7 @@ public sealed partial class LibraryWindow : Window
             (Width, Height, MinWidth, MinHeight) = _desktopBounds;
         }
         Classes.Set("console", enabled);
+        ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading);
         UpdateConsoleMusic();
         WindowState = enabled ? WindowState.FullScreen : WindowState.Normal;
         Control<Button>("ModeButton").Content = enabled ? "Desktop" : "Console";
@@ -296,7 +299,8 @@ public sealed partial class LibraryWindow : Window
             || _storeDialog?.IsActive == true || _cloudSaveDialog?.IsActive == true || _filterDialog?.IsActive == true || _gameEditor?.IsActive == true
             || _insightsDialog?.IsActive == true || _capturesDialog?.IsInteractionActive == true
             || _offersDialog?.IsActive == true || _pluginsDialog?.IsInteractionActive == true
-            || _surpriseDialog?.IsActive == true || _externalImportDialog?.IsActive == true;
+            || _surpriseDialog?.IsActive == true || _externalImportDialog?.IsActive == true
+            || _appearanceDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -306,6 +310,7 @@ public sealed partial class LibraryWindow : Window
 
     internal void HandleGamepad(GamepadNavigationAction action)
     {
+        if (_appearanceDialog is { } appearance) { appearance.HandleGamepad(action); return; }
         if (_externalImportDialog is { } externalImport) { externalImport.HandleGamepad(action); return; }
         if (_surpriseDialog is { } surprise) { surprise.HandleGamepad(action); return; }
         if (_pluginsDialog is { } plugins) { plugins.HandleGamepad(action); return; }
@@ -726,6 +731,7 @@ public sealed partial class LibraryWindow : Window
         if (result == QuickMenuResult.Exit || (result == QuickMenuResult.Desktop
             && Environment.GetEnvironmentVariable("LAUNCHLESS_GAMESCOPE_SESSION") == "1")) Close();
         else if (result == QuickMenuResult.Desktop) SetConsoleMode(false);
+        else if (result == QuickMenuResult.ChangeTheme) await OpenQuickChangeThemeAsync();
     }
 
     private async void AddGameClicked(object? sender, RoutedEventArgs e)
@@ -844,8 +850,11 @@ public sealed partial class LibraryWindow : Window
             var ct = _closing.Token;
             var current = await session.Store.GetActiveLocalProfileIdAsync(ct);
             var available = await session.Store.GetLocalProfilesAsync(ct);
+            var framePaths = new Dictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var p in available)
+                framePaths[p.Id] = await SteamAvatarSyncCore.GetAvatarFramePathAsync(session.Store, p.Id, ct);
             if (_closed) return;
-            var dialog = new ProfileWindow(available, current);
+            var dialog = new ProfileWindow(available, current, session.Store.AppDataRoot, framePaths);
             _profileDialog = dialog;
             _gamepadBaseline = true;
             ProfileSelection? selection;
@@ -856,29 +865,22 @@ public sealed partial class LibraryWindow : Window
                 if (!_closed) _gamesView.Focus();
             }
             if (selection is null || _closed) return;
+            if (selection.CustomizeNew)
+            {
+                await OpenAppearanceWizardAsync(null, quickThemeOnly: false);
+                return;
+            }
+            if (selection.EditProfileId is { } editId)
+            {
+                var target = available.FirstOrDefault(p => p.Id == editId);
+                if (target is not null)
+                    await OpenAppearanceWizardAsync(target, quickThemeOnly: false);
+                return;
+            }
             var next = selection.Id;
             if (selection.NewName is { } name) next = (await session.Store.CreateLocalProfileAsync(name, ct)).Id;
             if (next is null || next == current) return;
-            _musicSettings = null;
-            UpdateConsoleMusic();
-            await CloseDownloadsAsync();
-            await ClosePluginsAsync();
-            try { await session.SwitchProfileAsync(next, ct); }
-            finally
-            {
-                if (!_closed && !_finishingBeforeClose)
-                {
-                    await OpenDownloadsAsync(session.Store);
-                    await OpenPluginsAsync();
-                    await LoadConsoleMusicAsync();
-                }
-            }
-            _entries = [];
-            _activeFilter = null;
-            Control<Button>("FiltersButton").Content = "Filters";
-            Control<TextBox>("SearchBox").Text = "";
-            FilterGames();
-            await RefreshLibraryAsync();
+            await SwitchToProfileAsync(session, next, ct);
         });
     }
 

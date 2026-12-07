@@ -44,4 +44,16 @@ public sealed class LinuxSteamInstallation(XdgPlatformPaths paths)
 
     public IReadOnlyList<SteamInstalledGame> ReadInstalledGames(LinuxSteamClient client) =>
         SteamInstallationScanner.ReadInstalledGames(client.Root);
+
+    /// <summary>Finds the local Steam <c>config/avatarcache/&lt;steamId&gt;.png</c> picture across native, Flatpak, and Snap Steam installs.</summary>
+    public string? FindAccountAvatarCache(string? steamId)
+    {
+        if (string.IsNullOrWhiteSpace(steamId)) return null;
+        foreach (var client in FindClients())
+        {
+            if (SteamInstallationScanner.AccountAvatarCache(steamId, client.Root) is { } found)
+                return found;
+        }
+        return null;
+    }
 }

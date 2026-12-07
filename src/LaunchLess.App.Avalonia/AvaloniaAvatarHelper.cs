@@ -1,0 +1,159 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using LaunchLess.Desktop.Infrastructure;
+using LaunchLess.Desktop.Presentation;
+using LaunchLess.Desktop.Services;
+
+namespace LaunchLess.App.Avalonia;
+
+/// <summary>
+/// Cross-platform Avalonia avatar loader, crop renderer (applying non-destructive <see cref="AvatarCropMetadata"/>
+/// via <see cref="RelativeRect"/>), Steam avatar frame overlay helper, and built-in avatar asset loader.
+/// </summary>
+internal static class AvaloniaAvatarHelper
+{
+    public static Uri BuiltInAvatarUri(string seed) =>
+        new($"avares://LaunchLess.App.Avalonia/Assets/Avatars/{ConsoleBackgroundCatalogCore.BuiltInAvatarStyle}-{seed}.png");
+
+    public static byte[]? LoadBuiltInAvatarBytes(string seed)
+    {
+        try
+        {
+            using var stream = AssetLoader.Open(BuiltInAvatarUri(seed));
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            return ms.ToArray();
+        }
+        catch (Exception error) when (error is IOException or NotSupportedException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    public static Bitmap? LoadBuiltInAvatarBitmap(string seed, int decodeWidth = 128)
+    {
+        try
+        {
+            using var stream = AssetLoader.Open(BuiltInAvatarUri(seed));
+            return Bitmap.DecodeToWidth(stream, decodeWidth);
+        }
+        catch (Exception error) when (error is IOException or NotSupportedException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    public static Bitmap? LoadFileBitmap(string? path, int decodeWidth = 256)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return decodeWidth > 0 ? Bitmap.DecodeToWidth(stream, decodeWidth) : new Bitmap(stream);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    public static ImageBrush CreateCroppedBrush(Bitmap bitmap, AvatarCropMetadata? crop = null)
+    {
+        var brush = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
+        if (crop is not null && !crop.IsIdentity)
+        {
+            var (x, y, w, h) = crop.ToClampedBounds();
+            brush.SourceRect = new RelativeRect(x, y, w, h, RelativeUnit.Relative);
+        }
+        return brush;
+    }
+
+    /// <summary>Creates a circular profile avatar control with optional Steam frame overlay and initials fallback.</summary>
+    public static Control BuildAvatarControl(
+        string? appDataRoot,
+        LocalProfileInfo? profile,
+        string? frameFullPath,
+        double size,
+        ResolvedAppearancePalette palette,
+        Bitmap? overrideBitmap = null,
+        AvatarCropMetadata? overrideCrop = null)
+    {
+        var host = new Grid { Width = size, Height = size };
+
+        Bitmap? bitmap = overrideBitmap;
+        AvatarCropMetadata? crop = overrideCrop;
+        if (bitmap is null && !string.IsNullOrWhiteSpace(appDataRoot) && profile is not null
+            && LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
+        {
+            try
+            {
+                var fullPath = LocalProfileAvatarStorage.GetFullPath(appDataRoot, profile);
+                bitmap = LoadFileBitmap(fullPath, (int)Math.Ceiling(size * 2));
+                crop ??= AvatarCropMetadata.LoadSidecar(fullPath);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+        }
+
+        if (bitmap is not null)
+        {
+            host.Children.Add(new Ellipse
+            {
+                Width = size,
+                Height = size,
+                Fill = CreateCroppedBrush(bitmap, crop)
+            });
+        }
+        else
+        {
+            var initials = ProfileInitials(profile?.Name ?? "?");
+            host.Children.Add(new Border
+            {
+                Width = size,
+                Height = size,
+                CornerRadius = new CornerRadius(size / 2.0),
+                Background = AvaloniaAppearanceService.Brush(palette, "RaisedBrush", "#282828"),
+                BorderBrush = AvaloniaAppearanceService.Brush(palette, "LineBrush", "#454545"),
+                BorderThickness = new Thickness(1),
+                Child = new TextBlock
+                {
+                    Text = initials,
+                    FontSize = Math.Max(11, size * 0.38),
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = AvaloniaAppearanceService.Brush(palette, "TextBrush", "#F2F4F7"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(frameFullPath) && LoadFileBitmap(frameFullPath, (int)Math.Ceiling(size * 2.4)) is { } frameBmp)
+        {
+            var frameSize = size * 1.24;
+            host.Children.Add(new Image
+            {
+                Source = frameBmp,
+                Width = frameSize,
+                Height = frameSize,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
+            });
+        }
+
+        return host;
+    }
+
+    public static string ProfileInitials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0) return "?";
+        if (parts.Length == 1) return parts[0][..Math.Min(2, parts[0].Length)].ToUpperInvariant();
+        return $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[1][0])}";
+    }
+}

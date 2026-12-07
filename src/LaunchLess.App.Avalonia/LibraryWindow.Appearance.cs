@@ -1,0 +1,250 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
+using LaunchLess.Desktop.Infrastructure;
+using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.Media;
+using LaunchLess.Platform.Linux;
+
+namespace LaunchLess.App.Avalonia;
+
+public sealed partial class LibraryWindow
+{
+    private AvaloniaConsoleBackdrop? _consoleBackdrop;
+    private AppearanceWizardWindow? _appearanceDialog;
+    private string _activeBackgroundStyle = ConsoleBackgroundCatalogCore.ThemeDefaultStyle;
+    private string? _activeBackgroundImage;
+    private string _activeBackgroundShading = "normal";
+
+    private void InitializeAppearanceSurface()
+    {
+        _consoleBackdrop = Control<AvaloniaConsoleBackdrop>("ConsoleBackdrop");
+        ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading);
+    }
+
+    private async Task LoadProfileAppearanceAsync(CancellationToken ct)
+    {
+        if (_session is not { } session) return;
+        await AvaloniaAppearanceService.LoadAsync(session.Store, ct);
+        var style = await session.Store.GetPreferenceAsync(ConsoleBackgroundCatalogCore.PreferenceKey, ct);
+        var image = await session.Store.GetPreferenceAsync(ConsoleBackgroundCatalogCore.ImagePreferenceKey, ct);
+        var shading = await session.Store.GetPreferenceAsync(ConsoleBackgroundCatalogCore.ShadingPreferenceKey, ct);
+
+        _activeBackgroundStyle = ConsoleBackgroundCatalogCore.NormalizeStyle(style);
+        _activeBackgroundImage = string.IsNullOrWhiteSpace(image) ? null : image;
+        _activeBackgroundShading = ConsoleBackgroundCatalogCore.NormalizeShading(shading);
+
+        ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading);
+        await RefreshActiveProfileAvatarAsync(ct);
+        _ = RunSteamAvatarAutoSyncAsync(session, ct);
+    }
+
+    private async Task RefreshActiveProfileAvatarAsync(CancellationToken ct)
+    {
+        if (_session is not { } session || _closed) return;
+        var activeId = await session.Store.GetActiveLocalProfileIdAsync(ct);
+        var profiles = await session.Store.GetLocalProfilesAsync(ct);
+        var active = profiles.FirstOrDefault(p => p.Id == activeId);
+        var avatarBtn = Control<Button>("ActiveProfileButton");
+        var avatarHost = Control<ContentControl>("ActiveProfileAvatar");
+        if (active is null)
+        {
+            avatarBtn.IsVisible = false;
+            avatarHost.Content = null;
+            return;
+        }
+        var framePath = await SteamAvatarSyncCore.GetAvatarFramePathAsync(session.Store, active.Id, ct);
+        avatarHost.Content = AvaloniaAvatarHelper.BuildAvatarControl(
+            session.Store.AppDataRoot, active, framePath, 34, AvaloniaAppearanceService.Current);
+        ToolTip.SetTip(avatarBtn, active.Name);
+        avatarBtn.IsVisible = true;
+    }
+
+    private async Task RunSteamAvatarAutoSyncAsync(LinuxLibrarySession session, CancellationToken ct)
+    {
+        try
+        {
+            var activeId = await session.Store.GetActiveLocalProfileIdAsync(ct);
+            var profiles = await session.Store.GetLocalProfilesAsync(ct);
+            var active = profiles.FirstOrDefault(p => p.Id == activeId);
+            if (active is null) return;
+            var policy = await new MediaPolicyService(session.Store).LoadAsync(ct);
+            var updated = await SteamAvatarSyncCore.SyncIfDueAsync(
+                session.Store,
+                active,
+                policy,
+                token => SteamAvatarSyncCore.ResolveBasicSteamIdAsync(session.Store, token),
+                steamId => session.Steam.FindAccountAvatarCache(steamId),
+                gif => SteamAvatarSyncCore.SaveAnimatedAvatarFileAsync(session.Store, active, active.Name, gif, null, ct),
+                async bytes =>
+                {
+                    await SteamAvatarSyncCore.SaveStillAvatarFileAsync(session.Store, active, active.Name, bytes, null, ct);
+                    return true;
+                },
+                ct: ct);
+            if (updated && !_closed)
+                Dispatcher.UIThread.Post(() => _ = RefreshActiveProfileAvatarAsync(_closing.Token));
+        }
+        catch (Exception error) when (error is not OperationCanceledException) { }
+    }
+
+    internal void ApplyAppearanceToLibraryWindow(
+        ResolvedAppearancePalette palette,
+        string backgroundStyle,
+        string? backgroundImage,
+        string shading)
+    {
+        AvaloniaAppearanceService.ApplyToWindow(this, palette);
+        var isConsole = Classes.Contains("console");
+        var surfaceColor = AvaloniaAppearanceService.ParseColor(palette.Brushes["SurfaceBrush"], "#1E2127");
+        var sidebarColor = AvaloniaAppearanceService.ParseColor(palette.Brushes["SidebarBrush"], "#151515");
+        var cardAlpha = isConsole ? (byte)(palette.IsLight ? 214 : 204) : (byte)255;
+        var chromeAlpha = isConsole ? (byte)(palette.IsLight ? 222 : 212) : (byte)255;
+
+        var surfaceBrush = new SolidColorBrush(Color.FromArgb(cardAlpha, surfaceColor.R, surfaceColor.G, surfaceColor.B));
+        var chromeBrush = new SolidColorBrush(Color.FromArgb(chromeAlpha, sidebarColor.R, sidebarColor.G, sidebarColor.B));
+        var borderBrush = AvaloniaAppearanceService.Brush(palette, "LineBrush", "#343A46");
+        var textBrush = AvaloniaAppearanceService.Brush(palette, "TextBrush", "#F2F4F7");
+        var mutedBrush = AvaloniaAppearanceService.Brush(palette, "MutedBrush", "#B4BED0");
+        var playBrush = AvaloniaAppearanceService.Brush(palette, "PlayBrush", "#E6E6E6");
+        var playTextBrush = AvaloniaAppearanceService.Brush(palette, "PlayTextBrush", "#101010");
+
+        Control<Border>("LibraryHeader").Background = chromeBrush;
+        Control<Border>("StatusFooter").Background = chromeBrush;
+        Control<Border>("GameDetailsCard").Background = surfaceBrush;
+        Control<Border>("GameDetailsCard").BorderBrush = borderBrush;
+        _gamesView.Background = surfaceBrush;
+        Control<TextBlock>("GameSource").Foreground = mutedBrush;
+        Control<TextBlock>("GameTitle").Foreground = textBrush;
+        Control<TextBlock>("GameDetails").Foreground = mutedBrush;
+        _status.Foreground = mutedBrush;
+        _play.Background = playBrush;
+        _play.Foreground = playTextBrush;
+
+        if (_consoleBackdrop is not null)
+        {
+            _consoleBackdrop.IsVisible = true;
+            _ = _consoleBackdrop.ConfigureAsync(palette, backgroundStyle, backgroundImage, shading, _closing.Token);
+        }
+    }
+
+    private async Task OpenQuickChangeThemeAsync()
+    {
+        if (_session is not { } session || _closed) return;
+        var activeId = await session.Store.GetActiveLocalProfileIdAsync(_closing.Token);
+        var profiles = await session.Store.GetLocalProfilesAsync(_closing.Token);
+        var active = profiles.FirstOrDefault(p => p.Id == activeId);
+        await OpenAppearanceWizardAsync(active, quickThemeOnly: true);
+    }
+
+    private async void ActiveProfileAvatarClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_session is not { } session || _closed) return;
+        await RunLibraryOperationAsync(async () =>
+        {
+            var activeId = await session.Store.GetActiveLocalProfileIdAsync(_closing.Token);
+            var profiles = await session.Store.GetLocalProfilesAsync(_closing.Token);
+            var active = profiles.FirstOrDefault(p => p.Id == activeId);
+            await OpenAppearanceWizardAsync(active, quickThemeOnly: false);
+        });
+    }
+
+    private async Task OpenAppearanceWizardAsync(LocalProfileInfo? profile, bool quickThemeOnly)
+    {
+        if (_session is not { } session || _closed || _appearanceDialog is not null) return;
+        var ct = _closing.Token;
+        var initialPrefs = await ReadAppearancePreferencesAsync(session.Store, profile?.Id, ct);
+        var wizard = new AppearanceWizardWindow(
+            session.Store,
+            profile,
+            quickThemeOnly,
+            initialPrefs,
+            steamId => session.Steam.FindAccountAvatarCache(steamId),
+            (previewPalette, bgStyle, bgImage, bgShading) =>
+                ApplyAppearanceToLibraryWindow(previewPalette, bgStyle, bgImage, bgShading));
+        _appearanceDialog = wizard;
+        _gamepadBaseline = true;
+        AppearanceWizardResult? result;
+        try { result = await wizard.ShowDialog<AppearanceWizardResult?>(this); }
+        finally
+        {
+            _appearanceDialog = null;
+            if (!_closed) _gamesView.Focus();
+        }
+        if (_closed) return;
+
+        if (result is { Saved: true })
+        {
+            var activeId = await session.Store.GetActiveLocalProfileIdAsync(ct);
+            if (!string.Equals(activeId, result.ProfileId, StringComparison.Ordinal) && profile is null)
+            {
+                await SwitchToProfileAsync(session, result.ProfileId, ct);
+            }
+            else
+            {
+                await LoadProfileAppearanceAsync(ct);
+            }
+        }
+        else
+        {
+            await LoadProfileAppearanceAsync(ct);
+        }
+    }
+
+    private static async Task<Dictionary<string, string>> ReadAppearancePreferencesAsync(
+        LibraryStore store,
+        string? profileId,
+        CancellationToken ct)
+    {
+        string[] keys =
+        [
+            AppearancePaletteCore.SurfaceKey,
+            AppearancePaletteCore.AccentKey,
+            AppearancePaletteCore.UserPalettesKey,
+            ConsoleBackgroundCatalogCore.PreferenceKey,
+            ConsoleBackgroundCatalogCore.ImagePreferenceKey,
+            ConsoleBackgroundCatalogCore.ShadingPreferenceKey,
+            ConsoleBackgroundCatalogCore.SteamVideoPreferenceKey,
+            ConsoleBackgroundCatalogCore.GameArtPreferenceKey,
+            PersonalBackgroundScannerCore.FolderPreferenceKey,
+            SteamAvatarSyncCore.FollowSteamAvatarKey,
+            SteamAvatarSyncCore.AvatarFrameKey,
+            UserAvatarLibraryCore.SourceHashPreferenceKey
+        ];
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var key in keys)
+        {
+            var value = profileId is not null
+                ? await store.GetLocalProfilePreferenceAsync(profileId, key, ct)
+                : await store.GetPreferenceAsync(key, ct);
+            if (value is not null) result[key] = value;
+        }
+        return result;
+    }
+
+    private async Task SwitchToProfileAsync(LinuxLibrarySession session, string nextProfileId, CancellationToken ct)
+    {
+        _musicSettings = null;
+        UpdateConsoleMusic();
+        await CloseDownloadsAsync();
+        await ClosePluginsAsync();
+        try { await session.SwitchProfileAsync(nextProfileId, ct); }
+        finally
+        {
+            if (!_closed && !_finishingBeforeClose)
+            {
+                await OpenDownloadsAsync(session.Store);
+                await OpenPluginsAsync();
+                await LoadConsoleMusicAsync();
+                await LoadProfileAppearanceAsync(ct);
+            }
+        }
+        _entries = [];
+        _activeFilter = null;
+        Control<Button>("FiltersButton").Content = "Filters";
+        Control<TextBox>("SearchBox").Text = "";
+        FilterGames();
+        await RefreshLibraryAsync();
+    }
+}

@@ -52,6 +52,9 @@ internal sealed partial class QuickMenuWindow : Window
         _applyDiscordPresence = applyDiscordPresence;
         _paths = paths;
         AvaloniaXamlLoader.Load(this);
+        AvaloniaAppearanceService.ApplyToWindow(this);
+        Find<Button>("ChangeThemeButton").Content = LocalizationService.TranslateKey("ConsoleQuickChangeTheme");
+        Find<Button>("ChangeThemeButton").IsVisible = _store is not null;
         Find<Button>("DesktopButton").IsVisible = consoleMode;
         if (controllerBattery is { } battery)
         {
@@ -76,7 +79,7 @@ internal sealed partial class QuickMenuWindow : Window
             Find<CheckBox>("HudEnabledBox"), Find<ComboBox>("HudPositionBox"), Find<ComboBox>("HudDetailBox"),
             Find<Button>("SaveHudButton"), Find<CheckBox>("DiscordPresenceBox"), Find<CheckBox>("AutostartBox"),
             Find<ComboBox>("PowerActionBox"), Find<Button>("PowerActionButton"),
-            Find<Button>("DesktopButton"), Find<Button>("ExitButton"), Find<Button>("CloseButton")];
+            Find<Button>("ChangeThemeButton"), Find<Button>("DesktopButton"), Find<Button>("ExitButton"), Find<Button>("CloseButton")];
         if (_store is not null && _applyDiscordPresence is not null)
         {
             var discord = Find<CheckBox>("DiscordPresenceBox");
@@ -425,9 +428,10 @@ internal sealed partial class QuickMenuWindow : Window
     }
 
     private void CloseClicked(object? sender, RoutedEventArgs e) => Close();
+    private void ChangeThemeClicked(object? sender, RoutedEventArgs e) => Close(QuickMenuResult.ChangeTheme);
     private void DesktopClicked(object? sender, RoutedEventArgs e) => Close(QuickMenuResult.Desktop);
     private void ExitClicked(object? sender, RoutedEventArgs e) => Close(QuickMenuResult.Exit);
     private T Find<T>(string name) where T : Control => this.FindControl<T>(name)!;
 }
 
-internal enum QuickMenuResult { Close, Desktop, Exit }
+internal enum QuickMenuResult { Close, Desktop, Exit, ChangeTheme }

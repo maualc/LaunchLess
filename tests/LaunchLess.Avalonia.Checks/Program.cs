@@ -5,10 +5,14 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using LaunchLess.App.Avalonia;
+using LaunchLess.Avalonia.Checks;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Offers;
 using LaunchLess.Platform.Linux;
 using Microsoft.Data.Sqlite;
+
+if (args is ["--appearance-checks"])
+    return await AvaloniaAppearanceChecks.RunAsync();
 
 if (!OperatingSystem.IsLinux())
 {

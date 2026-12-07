@@ -1,0 +1,133 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Styling;
+using LaunchLess.Desktop.Infrastructure;
+using LaunchLess.Desktop.Services;
+
+namespace LaunchLess.App.Avalonia;
+
+/// <summary>
+/// Loads, previews, applies, and persists the active profile's appearance palette across Avalonia windows
+/// (both dark and light themes plus custom user palettes).
+/// </summary>
+internal static class AvaloniaAppearanceService
+{
+    public static string SurfacePalette { get; private set; } = "charcoal";
+    public static string AccentPalette { get; private set; } = "neutral";
+    public static bool HighContrast { get; private set; }
+    public static IReadOnlyList<UserPalette> UserPalettes { get; private set; } = [];
+    public static ResolvedAppearancePalette Current { get; private set; } =
+        AppearancePaletteCore.Resolve("charcoal", "neutral", [], false);
+
+    public static event EventHandler? Changed;
+
+    public static async Task LoadAsync(LibraryStore store, CancellationToken ct = default)
+    {
+        UserPalettes = AppearancePaletteCore.ParseUserPalettes(
+            await store.GetPreferenceAsync(AppearancePaletteCore.UserPalettesKey, ct));
+        SurfacePalette = AppearancePaletteCore.NormalizeSurface(
+            await store.GetPreferenceAsync(AppearancePaletteCore.SurfaceKey, ct), UserPalettes);
+        AccentPalette = AppearancePaletteCore.NormalizeAccent(
+            await store.GetPreferenceAsync(AppearancePaletteCore.AccentKey, ct), UserPalettes);
+        HighContrast = string.Equals(
+            await store.GetPreferenceAsync(AppearancePaletteCore.HighContrastKey, ct),
+            "true", StringComparison.OrdinalIgnoreCase);
+
+        Current = AppearancePaletteCore.Resolve(SurfacePalette, AccentPalette, UserPalettes, HighContrast);
+        ApplyToApplication(Current);
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
+    public static void LoadFromPreferences(IReadOnlyDictionary<string, string> preferences)
+    {
+        UserPalettes = AppearancePaletteCore.ParseUserPalettes(
+            preferences.GetValueOrDefault(AppearancePaletteCore.UserPalettesKey));
+        SurfacePalette = AppearancePaletteCore.NormalizeSurface(
+            preferences.GetValueOrDefault(AppearancePaletteCore.SurfaceKey), UserPalettes);
+        AccentPalette = AppearancePaletteCore.NormalizeAccent(
+            preferences.GetValueOrDefault(AppearancePaletteCore.AccentKey), UserPalettes);
+        HighContrast = string.Equals(
+            preferences.GetValueOrDefault(AppearancePaletteCore.HighContrastKey),
+            "true", StringComparison.OrdinalIgnoreCase);
+
+        Current = AppearancePaletteCore.Resolve(SurfacePalette, AccentPalette, UserPalettes, HighContrast);
+        ApplyToApplication(Current);
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
+    public static void ApplyInMemory(string surface, string accent, bool highContrast, IReadOnlyList<UserPalette>? userPalettes = null)
+    {
+        if (userPalettes is not null) UserPalettes = userPalettes;
+        SurfacePalette = AppearancePaletteCore.NormalizeSurface(surface, UserPalettes);
+        AccentPalette = AppearancePaletteCore.NormalizeAccent(accent, UserPalettes);
+        HighContrast = highContrast;
+        Current = AppearancePaletteCore.Resolve(SurfacePalette, AccentPalette, UserPalettes, HighContrast);
+        ApplyToApplication(Current);
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
+    public static async Task SetPaletteAsync(LibraryStore store, string surface, string accent, CancellationToken ct = default)
+    {
+        var normalizedSurface = AppearancePaletteCore.NormalizeSurface(surface, UserPalettes);
+        var normalizedAccent = AppearancePaletteCore.NormalizeAccent(accent, UserPalettes);
+        await store.SetPreferenceAsync(AppearancePaletteCore.SurfaceKey, normalizedSurface, ct);
+        await store.SetPreferenceAsync(AppearancePaletteCore.AccentKey, normalizedAccent, ct);
+        SurfacePalette = normalizedSurface;
+        AccentPalette = normalizedAccent;
+        Current = AppearancePaletteCore.Resolve(SurfacePalette, AccentPalette, UserPalettes, HighContrast);
+        ApplyToApplication(Current);
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
+    public static async Task SaveUserPalettesAsync(LibraryStore store, IReadOnlyList<UserPalette> palettes, CancellationToken ct = default)
+    {
+        var valid = palettes.Where(AppearancePaletteCore.IsValid).Take(AppearancePaletteCore.MaximumUserPalettes).ToArray();
+        await store.SetPreferenceAsync(AppearancePaletteCore.UserPalettesKey, AppearancePaletteCore.SerializeUserPalettes(valid), ct);
+        UserPalettes = valid;
+        SurfacePalette = AppearancePaletteCore.NormalizeSurface(SurfacePalette, UserPalettes);
+        AccentPalette = AppearancePaletteCore.NormalizeAccent(AccentPalette, UserPalettes);
+        Current = AppearancePaletteCore.Resolve(SurfacePalette, AccentPalette, UserPalettes, HighContrast);
+        ApplyToApplication(Current);
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
+    public static void ApplyToApplication(ResolvedAppearancePalette palette)
+    {
+        if (Application.Current is not { } app) return;
+        app.RequestedThemeVariant = palette.IsLight ? ThemeVariant.Light : ThemeVariant.Dark;
+        ApplyResources(app.Resources, palette);
+    }
+
+    public static void ApplyToWindow(Window window, ResolvedAppearancePalette? palette = null)
+    {
+        var active = palette ?? Current;
+        window.RequestedThemeVariant = active.IsLight ? ThemeVariant.Light : ThemeVariant.Dark;
+        ApplyResources(window.Resources, active);
+        window.Background = Brush(active, "CanvasBrush");
+        window.Foreground = Brush(active, "TextBrush");
+    }
+
+    public static void ApplyResources(IResourceDictionary resources, ResolvedAppearancePalette palette)
+    {
+        foreach (var (key, hex) in palette.Brushes)
+        {
+            if (Color.TryParse(hex, out var color))
+                resources[key] = new SolidColorBrush(color);
+        }
+        resources["IsLightTheme"] = palette.IsLight;
+        resources[ConsoleBackgroundCatalogCore.ThemeStyleResourceKey] = palette.Backdrop;
+        if (Color.TryParse(palette.Brushes["AccentBrush"], out var accent))
+            resources["SystemAccentColor"] = accent;
+    }
+
+    public static SolidColorBrush Brush(ResolvedAppearancePalette palette, string key, string fallbackHex = "#14161A") =>
+        new(ParseColor(palette.Brushes.GetValueOrDefault(key, fallbackHex), fallbackHex));
+
+    public static Color ParseColor(string? hex, string fallbackHex = "#14161A")
+    {
+        if (!string.IsNullOrWhiteSpace(hex) && Color.TryParse(hex, out var parsed))
+            return parsed;
+        return Color.Parse(fallbackHex);
+    }
+}

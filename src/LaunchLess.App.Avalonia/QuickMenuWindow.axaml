@@ -78,6 +78,7 @@
       <TextBlock x:Name="PowerConfirmation" TextWrapping="Wrap" IsVisible="False" />
     </StackPanel>
     <WrapPanel ItemSpacing="8" LineSpacing="8">
+      <Button x:Name="ChangeThemeButton" Content="Change theme" Click="ChangeThemeClicked" />
       <Button x:Name="DesktopButton" Content="Return to Desktop" IsVisible="False" Click="DesktopClicked" />
       <Button x:Name="ExitButton" Content="Exit LaunchLess" Click="ExitClicked" />
     </WrapPanel>
