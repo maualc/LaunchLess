@@ -31,6 +31,19 @@
         <CheckBox x:Name="DedicatedGpuBox" Content="Use the dedicated GPU" />
         <CheckBox x:Name="GamescopeBox" Content="Gamescope" />
         <TextBox x:Name="GamescopeArgsBox" PlaceholderText="Gamescope options" AutomationProperties.Name="Gamescope options" />
+        <StackPanel Spacing="6">
+          <TextBlock Text="Proton / DXVK quick flags" FontWeight="SemiBold" />
+          <WrapPanel ItemSpacing="12" LineSpacing="6">
+            <CheckBox x:Name="ProtonWaylandBox" Content="PROTON_ENABLE_WAYLAND" />
+            <CheckBox x:Name="ProtonNvapiBox" Content="PROTON_ENABLE_NVAPI" />
+            <CheckBox x:Name="ProtonHdrBox" Content="PROTON_ENABLE_HDR" />
+            <CheckBox x:Name="DxvkAsyncBox" Content="DXVK_ASYNC" />
+            <CheckBox x:Name="DxvkHudBox" Content="DXVK_HUD=fps" />
+            <CheckBox x:Name="ProtonNoEsyncBox" Content="PROTON_NO_ESYNC" />
+            <CheckBox x:Name="ProtonNoFsyncBox" Content="PROTON_NO_FSYNC" />
+            <CheckBox x:Name="ProtonNoNtsyncBox" Content="PROTON_NO_NTSYNC" />
+          </WrapPanel>
+        </StackPanel>
         <StackPanel Spacing="4">
           <TextBlock Text="Environment overrides" />
           <TextBox x:Name="EnvironmentBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64"

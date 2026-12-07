@@ -21,6 +21,7 @@ internal sealed partial class CompatibilityWindow : Window
 
     private readonly Func<string?, string> _resolvePrefix;
     private readonly ProtonReleaseInstaller _installer;
+    private readonly IReadOnlyList<ProtonInstallation> _protonInstallations;
     private readonly ComboBox _versions;
     private readonly List<Choice<string?>> _protonChoices;
     private readonly Control[] _gamepadStops;
@@ -33,6 +34,7 @@ internal sealed partial class CompatibilityWindow : Window
     {
         _resolvePrefix = resolvePrefix;
         _installer = installer;
+        _protonInstallations = proton;
         AvaloniaXamlLoader.Load(this);
         Choice<LinuxRuntimeKind>[] modes =
         [
@@ -59,7 +61,22 @@ internal sealed partial class CompatibilityWindow : Window
         Control<CheckBox>("DedicatedGpuBox").IsChecked = current.PreferDedicatedGpu == true;
         Control<CheckBox>("GamescopeBox").IsChecked = current.UseGamescope == true;
         Control<TextBox>("GamescopeArgsBox").Text = current.GamescopeArgs;
-        Control<TextBox>("EnvironmentBox").Text = string.Join('\n', (current.EnvironmentOverrides ?? []).Select(entry => $"{entry.Key}={entry.Value}"));
+        var overrides = current.EnvironmentOverrides ?? [];
+        bool HasEnv(string key) => overrides.Any(e => e.Key.Equals(key, StringComparison.OrdinalIgnoreCase) && !string.Equals(e.Value, "0", StringComparison.Ordinal));
+        Control<CheckBox>("ProtonWaylandBox").IsChecked = HasEnv("PROTON_ENABLE_WAYLAND");
+        Control<CheckBox>("ProtonNvapiBox").IsChecked = HasEnv("PROTON_ENABLE_NVAPI");
+        Control<CheckBox>("ProtonHdrBox").IsChecked = HasEnv("PROTON_ENABLE_HDR");
+        Control<CheckBox>("DxvkAsyncBox").IsChecked = HasEnv("DXVK_ASYNC");
+        Control<CheckBox>("DxvkHudBox").IsChecked = HasEnv("DXVK_HUD");
+        Control<CheckBox>("ProtonNoEsyncBox").IsChecked = HasEnv("PROTON_NO_ESYNC");
+        Control<CheckBox>("ProtonNoFsyncBox").IsChecked = HasEnv("PROTON_NO_FSYNC");
+        Control<CheckBox>("ProtonNoNtsyncBox").IsChecked = HasEnv("PROTON_NO_NTSYNC");
+        var quickKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "PROTON_ENABLE_WAYLAND", "PROTON_ENABLE_NVAPI", "PROTON_ENABLE_HDR",
+            "DXVK_ASYNC", "DXVK_HUD", "PROTON_NO_ESYNC", "PROTON_NO_FSYNC", "PROTON_NO_NTSYNC"
+        };
+        Control<TextBox>("EnvironmentBox").Text = string.Join('\n', overrides.Where(e => !quickKeys.Contains(e.Key)).Select(entry => $"{entry.Key}={entry.Value}"));
         _gamepadStops = [runtime, _versions, Control<CheckBox>("DefaultProtonBox"), Control<Button>("InstallProtonButton"),
             Control<CheckBox>("GameModeBox"), mangoHud,
             Control<CheckBox>("DedicatedGpuBox"), Control<CheckBox>("GamescopeBox"), Control<Button>("SaveButton"), Control<Button>("CancelButton")];
@@ -86,8 +103,10 @@ internal sealed partial class CompatibilityWindow : Window
         try
         {
             var prefix = _resolvePrefix(Control<TextBox>("PrefixBox").Text?.Trim());
+            var selectedId = (_versions.SelectedItem as Choice<string?>)?.Value;
+            var protonDir = _protonInstallations.FirstOrDefault(p => string.Equals(p.Id, selectedId, StringComparison.Ordinal))?.Directory;
             var mgr = new WinePrefixManager(new LinuxGameLauncher());
-            var start = mgr.PreparePrefixTool(prefix, tool);
+            var start = mgr.PreparePrefixTool(prefix, tool, protonDir);
             System.Diagnostics.Process.Start(start);
         }
         catch (Exception ex) { Control<TextBlock>("ErrorText").Text = ex.Message; }
@@ -144,11 +163,26 @@ internal sealed partial class CompatibilityWindow : Window
             if (LaunchArguments.Tokenize(args).Contains("--", StringComparer.Ordinal))
                 throw new ArgumentException("Gamescope options cannot set a separate command.");
 
+            var envEntries = ReadEnvironment(Control<TextBox>("EnvironmentBox").Text ?? "");
+            void AddFlag(string controlName, string key, string value = "1")
+            {
+                if (Control<CheckBox>(controlName).IsChecked == true && !envEntries.Any(entry => entry.Key.Equals(key, StringComparison.OrdinalIgnoreCase)))
+                    envEntries.Add(new(key, value));
+            }
+            AddFlag("ProtonWaylandBox", "PROTON_ENABLE_WAYLAND");
+            AddFlag("ProtonNvapiBox", "PROTON_ENABLE_NVAPI");
+            AddFlag("ProtonHdrBox", "PROTON_ENABLE_HDR");
+            AddFlag("DxvkAsyncBox", "DXVK_ASYNC");
+            AddFlag("DxvkHudBox", "DXVK_HUD", "fps");
+            AddFlag("ProtonNoEsyncBox", "PROTON_NO_ESYNC");
+            AddFlag("ProtonNoFsyncBox", "PROTON_NO_FSYNC");
+            AddFlag("ProtonNoNtsyncBox", "PROTON_NO_NTSYNC");
+
             var mangoHud = ((Choice<bool?>)Control<ComboBox>("MangoHudBox").SelectedItem!).Value;
             var configuration = new LinuxGameRuntime(kind, proton, prefix,
                 Control<CheckBox>("GameModeBox").IsChecked, mangoHud,
                 Control<CheckBox>("GamescopeBox").IsChecked, args, Control<CheckBox>("DedicatedGpuBox").IsChecked,
-                ReadEnvironment(Control<TextBox>("EnvironmentBox").Text ?? ""));
+                envEntries);
             configuration.GetValidatedEnvironment();
             Close(new CompatibilitySelection(configuration, Control<CheckBox>("DefaultProtonBox").IsChecked == true));
         }

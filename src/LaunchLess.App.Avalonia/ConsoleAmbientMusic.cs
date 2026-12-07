@@ -47,9 +47,9 @@ internal sealed class ConsoleAmbientMusic : IDisposable
 
     public ConsoleAmbientMusic() => _timer.Tick += (_, _) => Run(Update);
 
-    public void Apply(ConsoleMusicSettings? settings, bool inConsole, bool paused)
+    public void Apply(ConsoleMusicSettings? settings, bool inConsole, bool paused, bool allowInDesktop = false)
     {
-        var track = settings is { Enabled: true } && inConsole ? settings.Track : null;
+        var track = settings is { Enabled: true } && (inConsole || allowInDesktop) ? settings.Track : null;
         if (_track != track)
         {
             Stop();

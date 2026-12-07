@@ -143,21 +143,20 @@ internal sealed partial class PluginsWindow : Window
                 await _host.SyncEnabledCodePluginsAsync(ct);
             });
         }
-        else if (_approval == item)
-        {
-            _approval = null;
-            await StartAsync(async ct =>
-            {
-                await _manager.ApproveAndEnableAsync(item.Id, ct);
-                await _host.SyncEnabledCodePluginsAsync(ct);
-            });
-        }
         else
         {
-            _approval = item;
-            _removing = null;
-            Find<TextBlock>("StatusText").Text = "Review the plugin and its permissions before enabling it.";
-            UpdateSelection();
+            var permSummary = DescribePermissions(item.Manifest);
+            var perms = string.IsNullOrWhiteSpace(permSummary) ? Array.Empty<string>() : permSummary.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var dialog = new PluginPermissionDialog(item.Manifest.Name, item.Id, perms);
+            var approved = await dialog.ShowDialog<bool>(this);
+            if (approved && !_closed)
+            {
+                await StartAsync(async ct =>
+                {
+                    await _manager.ApproveAndEnableAsync(item.Id, ct);
+                    await _host.SyncEnabledCodePluginsAsync(ct);
+                });
+            }
         }
     }
 

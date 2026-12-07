@@ -17,6 +17,8 @@ public sealed class FriendsAndAchievementsWindow : Window
     private readonly ListBox _achievementsList;
     private readonly TextBlock _steamAccountText;
     private readonly TextBlock _status;
+    private readonly TextBlock _compareText;
+    private readonly TextBlock _raritySummaryText;
 
     public FriendsAndAchievementsWindow(LibraryStore store)
     {
@@ -35,6 +37,10 @@ public sealed class FriendsAndAchievementsWindow : Window
 
         var steamSignInBtn = new Button { Content = "Sign in to Steam (OpenID loopback)", Classes = { "accent" } };
         steamSignInBtn.Click += async (_, _) => await SignInSteamAsync();
+        var toggleFriendsBtn = new Button { Content = "Collapse / Expand friends list" };
+        toggleFriendsBtn.Click += (_, _) => _friendsList.IsVisible = !_friendsList.IsVisible;
+        var compareText = new TextBlock { Text = "Steam library comparator ready after signing in or syncing friends.", TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
+        var raritySummaryText = new TextBlock { Text = "Rarity summary: —", TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
         var closeBtn = new Button { Content = "Close", IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
         closeBtn.Click += (_, _) => Close();
 
@@ -48,7 +54,8 @@ public sealed class FriendsAndAchievementsWindow : Window
                 Children =
                 {
                     _steamAccountText,
-                    steamSignInBtn,
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { steamSignInBtn, toggleFriendsBtn } },
+                    compareText,
                     new TextBlock { Text = "Saved friends & activity", FontWeight = FontWeight.SemiBold },
                     _friendsList
                 }
@@ -65,10 +72,14 @@ public sealed class FriendsAndAchievementsWindow : Window
                 Children =
                 {
                     new TextBlock { Text = "Unlocked & tracked achievements across your library", FontWeight = FontWeight.SemiBold },
+                    raritySummaryText,
                     _achievementsList
                 }
             }
         };
+
+        _compareText = compareText;
+        _raritySummaryText = raritySummaryText;
 
         var tabs = new TabControl { ItemsSource = new[] { friendsTab, achievementsTab } };
         var root = new Grid { RowDefinitions = new RowDefinitions("*,Auto,Auto"), RowSpacing = 10, Margin = new Thickness(16) };
@@ -109,11 +120,25 @@ public sealed class FriendsAndAchievementsWindow : Window
         var games = await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
         var summaries = await _store.GetAchievementCardSummariesAsync();
         var rows = new List<string>();
+        var totalUnlocked = 0;
+        var totalAchievements = 0;
+        var completedGames = 0;
         foreach (var game in games)
         {
             if (summaries.TryGetValue(game.Id, out var summary) && summary.Total > 0)
-                rows.Add($"{game.Title} — {summary.Unlocked}/{summary.Total} ({summary.Percent:0}%)");
+            {
+                totalUnlocked += summary.Unlocked;
+                totalAchievements += summary.Total;
+                if (summary.Unlocked >= summary.Total) completedGames++;
+                var badge = summary.Percent >= 100 ? "🏆 100%" : (summary.Percent < 15 ? "◆ Rare progress" : $"{summary.Percent:0}%");
+                rows.Add($"{game.Title} — {summary.Unlocked}/{summary.Total} ({badge})");
+            }
         }
+        var steamOwned = games.Count(g => g.SourceCopies.Any(c => !c.IsRetired && c.Store == "Steam"));
+        _compareText.Text = $"Library comparator: {steamOwned} Steam game(s) in your library · {friends.Count} cached friend(s).";
+        _raritySummaryText.Text = totalAchievements == 0
+            ? "Rarity & completion summary: no synced achievements yet."
+            : $"Total unlocked: {totalUnlocked}/{totalAchievements} ({totalUnlocked * 100d / totalAchievements:0.0}%) · {completedGames} completed game(s).";
         _achievementsList.ItemsSource = rows.Count == 0
             ? new[] { "No synced achievement summaries yet." }
             : rows.ToArray();

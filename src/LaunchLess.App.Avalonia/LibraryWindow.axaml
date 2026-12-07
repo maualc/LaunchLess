@@ -87,7 +87,12 @@
             <Button Content="Favorites" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="favorites" />
             <Button Content="Installed" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="installed" />
             <Button Content="Emulation" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="emulated" />
+            <TextBlock Text="Stores" Classes="caption" FontWeight="SemiBold" Margin="4,8,0,2" />
+            <StackPanel x:Name="SidebarStoresPanel" Spacing="4" />
+            <TextBlock Text="Collections" Classes="caption" FontWeight="SemiBold" Margin="4,8,0,2" />
+            <StackPanel x:Name="SidebarCollectionsPanel" Spacing="4" />
             <TextBlock Text="Hubs" Classes="caption" FontWeight="SemiBold" Margin="4,10,0,4" />
+            <Button x:Name="ConsoleShellButton" Content="Console Shell" HorizontalAlignment="Stretch" Click="OpenConsoleShellClicked" />
             <Button Content="Connections" HorizontalAlignment="Stretch" Click="ConnectionsClicked" />
             <Button Content="Downloads" HorizontalAlignment="Stretch" Click="DownloadsClicked" />
             <Button Content="Offers" HorizontalAlignment="Stretch" Click="OffersClicked" />
@@ -114,39 +119,69 @@
         <ScrollViewer x:Name="CoverGridScroll" Grid.Row="1" IsVisible="False">
           <ContentControl x:Name="CoverGridHost" />
         </ScrollViewer>
-        <ListBox x:Name="TableViewList" Grid.Row="1" IsVisible="False" Background="{DynamicResource SurfaceBrush}"
-                 SelectionChanged="TableSelectionChanged" DoubleTapped="GameDoubleTapped" />
+        <Grid x:Name="TableViewContainer" Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="6" IsVisible="False">
+          <WrapPanel x:Name="TableColumnToggles" ItemSpacing="6" LineSpacing="4">
+            <CheckBox x:Name="ColSourceCheck" Content="Source" IsChecked="True" IsCheckedChanged="TableColumnsChanged" />
+            <CheckBox x:Name="ColHoursCheck" Content="Hours" IsChecked="True" IsCheckedChanged="TableColumnsChanged" />
+            <CheckBox x:Name="ColStatusCheck" Content="Status" IsChecked="True" IsCheckedChanged="TableColumnsChanged" />
+            <CheckBox x:Name="ColOsCheck" Content="Install / OS" IsChecked="True" IsCheckedChanged="TableColumnsChanged" />
+          </WrapPanel>
+          <ListBox x:Name="TableViewList" Grid.Row="1" Background="{DynamicResource SurfaceBrush}"
+                   SelectionChanged="TableSelectionChanged" DoubleTapped="GameDoubleTapped" />
+        </Grid>
       </Grid>
       <Border x:Name="GameDetailsCard" Grid.Column="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="26">
-        <StackPanel Spacing="16" VerticalAlignment="Center">
-          <TextBlock x:Name="GameSource" FontSize="16" Foreground="{DynamicResource MutedBrush}" />
-          <TextBlock x:Name="GameTitle" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" />
-          <TextBlock x:Name="GameDetails" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-          <WrapPanel ItemSpacing="8" LineSpacing="8">
-            <Button x:Name="PlayButton" Content="Play" Classes="accent" IsEnabled="False"
-                    MinWidth="120" Click="PlayClicked" />
-            <Button x:Name="InstallButton" Content="Install" IsVisible="False" Click="InstallClicked" />
-            <Button x:Name="CompatibilityButton" Content="Compatibility" IsEnabled="False"
-                    Click="CompatibilityClicked" />
-            <Button x:Name="VideoButton" Content="Video" IsEnabled="False" Click="VideoClicked" />
-            <Button x:Name="SaveBackupButton" Content="Back up saves" IsEnabled="False" Click="SaveBackupClicked" />
-            <Button x:Name="CloudSavesButton" Content="Cloud saves" IsVisible="False" Click="CloudSavesClicked" />
-            <Button x:Name="AchievementsButton" Content="Achievements" IsVisible="False" Click="AchievementsClicked" />
-            <Button x:Name="GameNewsButton" Content="Game news" IsVisible="False" Click="GameNewsClicked" />
-            <Button x:Name="GameCapturesButton" Content="Captures" IsVisible="False" Click="GameCapturesClicked" />
-            <Button x:Name="FavoriteButton" Content="Favorite" IsVisible="False" Click="FavoriteClicked" />
-            <Button x:Name="EditGameButton" Content="Edit game" IsVisible="False" Click="EditGameClicked" />
-            <Button x:Name="UninstallButton" Content="Uninstall" IsVisible="False" Click="UninstallClicked" />
-          </WrapPanel>
-        </StackPanel>
+        <ScrollViewer>
+          <StackPanel Spacing="14" VerticalAlignment="Center">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+              <Border x:Name="GameCoverFrame" Width="108" Height="152" CornerRadius="8" ClipToBounds="True"
+                      Background="{DynamicResource CanvasBrush}" IsVisible="False">
+                <Image x:Name="GameCoverImage" Stretch="UniformToFill" />
+              </Border>
+              <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                <TextBlock x:Name="GameSource" FontSize="15" Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock x:Name="GameTitle" FontSize="32" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock x:Name="GameMetaSummary" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" IsVisible="False" />
+              </StackPanel>
+            </Grid>
+            <TextBlock x:Name="GameDetails" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+            <TextBlock x:Name="GameDescriptionText" Foreground="{DynamicResource TextBrush}" Opacity="0.88" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" IsVisible="False" />
+            <Border x:Name="HoverPreviewBanner" Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,6" IsVisible="False">
+              <TextBlock x:Name="HoverPreviewText" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+            </Border>
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+              <Button x:Name="PlayButton" Content="Play" Classes="accent" IsEnabled="False"
+                      MinWidth="120" Click="PlayClicked" />
+              <Button x:Name="InstallButton" Content="Install" IsVisible="False" Click="InstallClicked" />
+              <Button x:Name="CompatibilityButton" Content="Compatibility" IsEnabled="False"
+                      Click="CompatibilityClicked" />
+              <Button x:Name="VideoButton" Content="Video" IsEnabled="False" Click="VideoClicked" />
+              <Button x:Name="SaveBackupButton" Content="Back up saves" IsEnabled="False" Click="SaveBackupClicked" />
+              <Button x:Name="CloudSavesButton" Content="Cloud saves" IsVisible="False" Click="CloudSavesClicked" />
+              <Button x:Name="AchievementsButton" Content="Achievements" IsVisible="False" Click="AchievementsClicked" />
+              <Button x:Name="GameNewsButton" Content="Game news" IsVisible="False" Click="GameNewsClicked" />
+              <Button x:Name="GameCapturesButton" Content="Captures" IsVisible="False" Click="GameCapturesClicked" />
+              <Button x:Name="PcGamingWikiButton" Content="PCGamingWiki" IsVisible="False" Click="PcGamingWikiClicked" />
+              <Button x:Name="FavoriteButton" Content="Favorite" IsVisible="False" Click="FavoriteClicked" />
+              <Button x:Name="EditGameButton" Content="Edit game" IsVisible="False" Click="EditGameClicked" />
+              <Button x:Name="UninstallButton" Content="Uninstall" IsVisible="False" Click="UninstallClicked" />
+            </WrapPanel>
+          </StackPanel>
+        </ScrollViewer>
       </Border>
     </Grid>
+    <Border x:Name="ToastBanner" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="28"
+            Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
+            CornerRadius="8" Padding="14,8" IsVisible="False">
+      <TextBlock x:Name="ToastBannerText" FontSize="13" />
+    </Border>
     <Border x:Name="StatusFooter" Grid.Row="2" Padding="24,10" Background="{DynamicResource SurfaceBrush}">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
         <TextBlock x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
         <TextBlock x:Name="ConnectivityBadge" Grid.Column="1" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
         <StackPanel x:Name="DesktopMusicBar" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <Button x:Name="MusicToggleButton" Content="♪ Music" Padding="8,4" FontSize="12" Click="DesktopMusicToggleClicked" />
+          <Slider x:Name="DesktopMusicVolumeSlider" Width="76" Minimum="0" Maximum="100" Value="50" VerticalAlignment="Center" ValueChanged="DesktopMusicVolumeChanged" />
         </StackPanel>
       </Grid>
     </Border>

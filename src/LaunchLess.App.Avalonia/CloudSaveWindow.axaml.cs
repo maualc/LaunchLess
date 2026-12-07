@@ -10,6 +10,7 @@ using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.App.Avalonia;
 
+[System.Runtime.Versioning.SupportedOSPlatform("linux")]
 internal sealed partial class CloudSaveWindow : Window
 {
     private readonly CloudSaveSyncCoordinator _cloud;
@@ -83,9 +84,13 @@ internal sealed partial class CloudSaveWindow : Window
 
     private async void BrowseClicked(object? sender, RoutedEventArgs e) => await RunAsync(async ct =>
     {
-        var windowsRoot = _prefix is null ? null : Path.Combine(_prefix, "drive_c", "users");
         var existing = Find<TextBox>("SaveFolder").Text;
-        var start = Directory.Exists(existing) ? existing : windowsRoot;
+        var resolvedPrefixSave = _prefix is not null && !string.IsNullOrWhiteSpace(existing)
+            ? WinePrefixManager.ResolveWindowsSavePathInPrefix(_prefix, existing)
+            : (_prefix is not null ? WinePrefixManager.ResolveWindowsSavePathInPrefix(_prefix, @"%USERPROFILE%\Saved Games") : null);
+        var windowsRoot = _prefix is null ? null : Path.Combine(WinePrefixManager.GetDriveCDirectory(_prefix), "users");
+        var start = Directory.Exists(existing) ? existing
+            : (resolvedPrefixSave is not null && Directory.Exists(resolvedPrefixSave) ? resolvedPrefixSave : windowsRoot);
         var initial = start is not null && Directory.Exists(start)
             ? await StorageProvider.TryGetFolderFromPathAsync(start) : null;
         var folders = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Choose the game's save folder", SuggestedStartLocation = initial });

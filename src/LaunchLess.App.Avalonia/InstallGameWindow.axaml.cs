@@ -49,7 +49,24 @@ internal sealed partial class InstallGameWindow : Window
         _operation.SelectedIndex = 0;
         _queue = this.FindControl<Button>("QueueButton")!;
         _close = this.FindControl<Button>("CloseButton")!;
+        _folder.TextChanged += (_, _) => UpdateFreeSpaceHint();
+        UpdateFreeSpaceHint();
         Opened += (_, _) => _queue.Focus();
+    }
+
+    private void UpdateFreeSpaceHint()
+    {
+        try
+        {
+            var target = _folder.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(target)) return;
+            var root = Path.GetPathRoot(target);
+            if (string.IsNullOrWhiteSpace(root)) return;
+            var drive = new DriveInfo(root);
+            if (this.FindControl<TextBlock>("StatusText") is { } status)
+                status.Text = $"Target drive ({drive.Name}): {drive.AvailableFreeSpace / (1024d * 1024 * 1024):0.1} GiB free of {drive.TotalSize / (1024d * 1024 * 1024):0.1} GiB.";
+        }
+        catch { }
     }
 
     private sealed record LanguageChoice(string Code, string Label)

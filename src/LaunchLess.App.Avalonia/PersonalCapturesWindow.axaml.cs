@@ -19,6 +19,7 @@ internal sealed record CaptureRow(PersonalMediaCatalogEntry Entry)
         .Where(value => !string.IsNullOrEmpty(value)));
 }
 
+[System.Runtime.Versioning.SupportedOSPlatform("linux")]
 internal sealed partial class PersonalCapturesWindow : Window
 {
     private const int PageSize = 100;
@@ -125,16 +126,29 @@ internal sealed partial class PersonalCapturesWindow : Window
         _status.Text = _total == 0 ? "No captures found. Add a folder to scan." : $"{_offset + 1:N0}–{_offset + rows.Length:N0} of {_total:N0}";
     }
 
-    private void SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private async void SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_list is null || _closed) return;
         ClearPreview();
         UpdateButtons();
         var row = _list.SelectedItem as CaptureRow;
         Find<TextBlock>("CaptureTitle").Text = row?.Title ?? "";
-        if (row?.Entry.Asset is not { Kind: GameMediaKind.PersonalScreenshot, LocalPath: { } path }) return;
+        if (row?.Entry.Asset is not { LocalPath: { } path } asset || !File.Exists(path)) return;
         try
         {
+            if (asset.Kind == GameMediaKind.PersonalClip)
+            {
+                var cache = new LinuxMediaThumbnailCache(XdgPlatformPaths.Resolve().CacheDirectory);
+                var thumb = await cache.GetOrCreateThumbnailAsync(path, 640, 360, CancellationToken.None);
+                if (!_closed && thumb is not null && File.Exists(thumb))
+                {
+                    using var thumbStream = File.OpenRead(thumb);
+                    _preview = Bitmap.DecodeToWidth(thumbStream, 640);
+                    Find<Image>("Preview").Source = _preview;
+                }
+                return;
+            }
+            if (asset.Kind != GameMediaKind.PersonalScreenshot) return;
             using var stream = File.OpenRead(path);
             if (stream.Length > 64L * 1024 * 1024 || ReadImageSize(stream) is not { Width: > 0, Height: > 0 } size
                 || (long)size.Width * size.Height > 40_000_000) return;
@@ -142,9 +156,9 @@ internal sealed partial class PersonalCapturesWindow : Window
             _preview = Bitmap.DecodeToWidth(stream, Math.Min(size.Width, 960));
             Find<Image>("Preview").Source = _preview;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or OperationCanceledException)
         {
-            AppDiagnosticsLog.Warning("Personal captures", "The image preview could not be decoded.", error);
+            AppDiagnosticsLog.Warning("Personal captures", "The capture preview could not be decoded.", error);
         }
     }
 

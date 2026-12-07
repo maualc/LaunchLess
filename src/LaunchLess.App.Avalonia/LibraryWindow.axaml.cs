@@ -101,6 +101,7 @@ public sealed partial class LibraryWindow : Window
             _compatibility = new LinuxGameCompatibility(session.DataRoot, session.Steam, _launcher);
             _emulators = new LinuxEmulatorDiscovery(paths, _launcher);
             _secrets = new LinuxSecretProtector(paths);
+            InitializePlatformAndOverlayHooks();
             await OpenDownloadsAsync(session.Store);
             await OpenPluginsAsync();
             await OpenDiscordPresenceAsync();
@@ -109,6 +110,9 @@ public sealed partial class LibraryWindow : Window
             if (_startupRequest.Game is { } game && string.IsNullOrEmpty(Control<TextBox>("SearchBox").Text))
                 Control<TextBox>("SearchBox").Text = game;
             await RefreshLibraryAsync();
+            await RefreshSidebarFacetsAsync();
+            await RefreshConnectivityAndPreferencesAsync();
+            await MaybePromptStartupProfileAsync();
             if (!_closed && Classes.Contains("console") && !_consoleSearch.IsVisible) _gamesView.Focus();
         });
     }
@@ -125,12 +129,20 @@ public sealed partial class LibraryWindow : Window
     protected override async void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
+        if (!e.Cancel && _closeToTrayEnabled && !_forceExitRequested && _gameSession is null)
+        {
+            e.Cancel = true;
+            await MinimizeToTrayAsync();
+            return;
+        }
         if (e.Cancel || (_gameSession is null && _downloads is null && _pluginHost is null && _discordPresence is null)) return;
         e.Cancel = true;
         if (_finishingBeforeClose) return;
         _finishingBeforeClose = true;
         if (_gameSession is { } playing) await StopTrackingAsync(playing);
         _gameSession = null;
+        if (_platform is { } platform) await platform.GameOverlay.UnregisterGlobalShortcutsAsync();
+        if (_tray is { } tray) await tray.DisposeAsync();
         await CloseDiscordPresenceAsync();
         await CloseDownloadsAsync();
         await ClosePluginsAsync();
@@ -140,6 +152,10 @@ public sealed partial class LibraryWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        _toastTimer?.Stop();
+        _audioFocusTimer?.Stop();
+        _detailCoverBitmap?.Dispose();
+        _detailCoverBitmap = null;
         _ambientMusic.Dispose();
         _gamepadTimer.Stop();
         _gamepad?.Dispose();
@@ -261,9 +277,11 @@ public sealed partial class LibraryWindow : Window
     {
         var search = Control<TextBox>("SearchBox").Text?.Trim();
         var previous = (_gamesView.SelectedItem as LibraryEntry)?.Key;
-        var matches = FilterLibraryEntries(search);
+        var matches = ApplySidebarFilter(FilterLibraryEntries(search));
+        _visibleEntries = matches;
         _gamesView.ItemsSource = matches;
         _gamesView.SelectedItem = matches.FirstOrDefault(entry => entry.Key == previous) ?? matches.FirstOrDefault();
+        if (_viewMode != LibraryViewMode.List) ApplyViewMode();
         UpdateSelection();
     }
 
@@ -305,12 +323,13 @@ public sealed partial class LibraryWindow : Window
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
-        if (action == GamepadNavigationAction.Overlay && _gameSession is not null && _quickMenu is null) ShowQuickMenu();
+        if (action == GamepadNavigationAction.Overlay && _gameSession is not null && _gameOverlayDialog is null) ShowGameOverlayOrQuickMenu();
         else if (foreground && action is { } input) HandleGamepad(input);
     }
 
     internal void HandleGamepad(GamepadNavigationAction action)
     {
+        if (_gameOverlayDialog is { } gameOverlay) { gameOverlay.HandleGamepad(action); return; }
         if (_appearanceDialog is { } appearance) { appearance.HandleGamepad(action); return; }
         if (_metadataSourcesDialog is { } metadataSources) { metadataSources.HandleGamepad(action); return; }
         if (_emulationDialog is { } emulation) { emulation.HandleGamepad(action); return; }
@@ -450,9 +469,11 @@ public sealed partial class LibraryWindow : Window
                 "Emulador local · {0} · {1}", Path.GetFileNameWithoutExtension(rom.LaunchTarget), Path.GetFileName(rom.ExternalId)),
             { LocalCopy: not null } => "Launch on this computer using the selected compatibility settings.",
             { DownloadCopy: { } copy } => $"Available to download from {GameCopy.StoreLabel(copy.Store)}.",
+            not null when HasWindowsOnlyCopy(entry) => "Installed on another OS (Windows path preserved; portable database untouched).",
             not null => "No supported local installation is available for this game.",
             _ => null
         };
+        UpdateRichDetailPanel(entry);
         _play.IsEnabled = !_busy && _gameSession is null && entry?.CanPlay == true;
         var install = Control<Button>("InstallButton");
         install.Content = entry?.ManagedInstallation is null ? "Install" : "Manage installation";
@@ -522,7 +543,7 @@ public sealed partial class LibraryWindow : Window
             var command = await PrepareLocalLaunchAsync(copy, cancellationToken);
             var session = entry.ManagedInstallation is not null
                 ? await _downloads!.LaunchManagedAsync(copy, command, cancellationToken)
-                : await LinuxGameSession.StartAsync(_session!.Store, copy, command, cancellationToken);
+                : await LinuxGameSession.StartAsync(_session!.Store, copy, command, cancellationToken, _paths?.RuntimeDirectory);
             if (_closed)
             {
                 await StopTrackingAsync(session);
@@ -597,9 +618,18 @@ public sealed partial class LibraryWindow : Window
                 catch (Exception ex) when (ex is not OperationCanceledException) { AppDiagnosticsLog.Warning("LinuxLaunch", "Save target auto-registration skipped.", ex); }
             }
         }
-        var defaultProton = await store.GetPreferenceAsync(LinuxGameCompatibility.DefaultProtonPreference, cancellationToken);
-        var hud = PerformanceHudSettings.FromPreferences(await store.GetAllPreferencesAsync(cancellationToken));
-        var startInfo = _compatibility!.PrepareLaunch(copy, configuration ?? new(), defaultProton, hud: hud);
+        var allPrefs = await store.GetAllPreferencesAsync(cancellationToken);
+        var defaultProton = allPrefs.GetValueOrDefault(LinuxGameCompatibility.DefaultProtonPreference);
+        var hud = PerformanceHudSettings.FromPreferences(allPrefs);
+        var globalDefaults = new LinuxGameRuntime(
+            LinuxRuntimeKind.Auto, null, null,
+            UseGameMode: string.Equals(allPrefs.GetValueOrDefault("linux.wrappers.gamemode"), "true", StringComparison.OrdinalIgnoreCase),
+            UseMangoHud: string.Equals(allPrefs.GetValueOrDefault("linux.wrappers.mangohud"), "true", StringComparison.OrdinalIgnoreCase),
+            UseGamescope: string.Equals(allPrefs.GetValueOrDefault("linux.wrappers.gamescope"), "true", StringComparison.OrdinalIgnoreCase),
+            GamescopeArgs: allPrefs.GetValueOrDefault("linux.wrappers.gamescopeArgs") ?? "",
+            PreferDedicatedGpu: string.Equals(allPrefs.GetValueOrDefault("linux.wrappers.dgpu"), "true", StringComparison.OrdinalIgnoreCase),
+            EnvironmentOverrides: null);
+        var startInfo = _compatibility!.PrepareLaunch(copy, configuration ?? new(), defaultProton, defaults: globalDefaults, hud: hud);
 
         if (copy.Store == "Emulador" && emulatorProfile is not null)
         {
