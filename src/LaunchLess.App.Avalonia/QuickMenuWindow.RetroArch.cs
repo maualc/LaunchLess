@@ -16,6 +16,7 @@ internal sealed partial class QuickMenuWindow
     private string? _retroArchOverrideFingerprint;
     private IReadOnlyList<RetroArchShaderPreset> _retroArchShaders = [];
     private IReadOnlyList<RetroArchBezelOption> _retroArchBezels = [];
+    private string? _retroArchManualPdfPath;
 
     private void InitializeRetroArchOverlay(LinuxGameSession game)
     {
@@ -52,11 +53,14 @@ internal sealed partial class QuickMenuWindow
             var guessedSys = EmulationSystemCatalog.GuessSystemForFile(session.ContentName)?.Key ?? "snes";
             var map = ConsoleControllerMapCatalog.GetForSystem(guessedSys);
             var mapSummary = "Controls: " + string.Join(" · ", map.Bindings.Take(6).Select(b => $"{b.ClassicButton}→{b.XboxLabel}"));
+            var manualPdf = RomManualService.FindLocalManualPdf(session.ContentPath, session.RomStem);
 
             Dispatcher.UIThread.Post(() =>
             {
                 if (_closed) return;
                 _retroArchHardcoreMode = hardcore;
+                _retroArchManualPdfPath = manualPdf;
+                Find<Button>("RetroArchManualButton").IsVisible = !string.IsNullOrWhiteSpace(manualPdf) && File.Exists(manualPdf);
                 Find<TextBlock>("RetroArchHardcoreText").Text = hardcoreLabel;
                 var mapText = Find<TextBlock>("RetroArchControllerMapText");
                 mapText.Text = mapSummary;
@@ -223,6 +227,25 @@ internal sealed partial class QuickMenuWindow
             if (!_closed) Find<TextBlock>("RetroArchStatusText").Text = error.Message;
         }
         finally { _retroArchBusy = false; }
+    }
+
+    private void RetroArchOpenManualClicked(object? sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_retroArchManualPdfPath) || !File.Exists(_retroArchManualPdfPath)) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                OperatingSystem.IsLinux() ? "xdg-open" : _retroArchManualPdfPath)
+            {
+                Arguments = OperatingSystem.IsLinux() ? _retroArchManualPdfPath : "",
+                UseShellExecute = !OperatingSystem.IsLinux()
+            })?.Dispose();
+            Find<TextBlock>("RetroArchStatusText").Text = $"Opened manual: {Path.GetFileName(_retroArchManualPdfPath)}";
+        }
+        catch (Exception error)
+        {
+            Find<TextBlock>("RetroArchStatusText").Text = error.Message;
+        }
     }
 
     private async void RetroArchRevertShaderClicked(object? sender, RoutedEventArgs e)

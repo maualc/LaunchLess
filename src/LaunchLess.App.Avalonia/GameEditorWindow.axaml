@@ -20,6 +20,37 @@
           <TextBlock Text="Working directory" />
           <TextBox x:Name="DirectoryBox" AutomationProperties.Name="Working directory" />
         </StackPanel>
+        <StackPanel x:Name="EmulationExtrasFields" Spacing="8" IsVisible="False">
+          <TextBlock Text="Emulation preferences" FontWeight="SemiBold" />
+          <TextBlock Text="Emulator profile override" />
+          <ComboBox x:Name="EmuProfileBox" HorizontalAlignment="Stretch" />
+          <TextBlock Text="Custom launch arguments (optional, uses {rom})" />
+          <TextBox x:Name="EmuOverrideArgsBox" />
+          <StackPanel x:Name="EmuDiscPanel" Spacing="6" IsVisible="False">
+            <TextBlock Text="Preferred disc for next launch" />
+            <WrapPanel ItemSpacing="8" LineSpacing="6">
+              <ComboBox x:Name="EmuDiscBox" MinWidth="260" />
+              <Button x:Name="EmuGenerateM3uButton" Content="Generate .m3u playlist" Click="GenerateM3uClicked" />
+            </WrapPanel>
+          </StackPanel>
+          <TextBlock Text="Local manual PDF (optional)" />
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+            <TextBox x:Name="EmuManualPdfBox" />
+            <Button Grid.Column="1" Content="Browse…" Click="BrowseManualPdfClicked" />
+            <Button Grid.Column="2" Content="Open manual" Click="OpenManualPdfClicked" />
+          </Grid>
+          <TextBlock Text="Local Video Snap (.mp4/.webm, optional)" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <TextBox x:Name="EmuVideoSnapBox" />
+            <Button Grid.Column="1" Content="Browse…" Click="BrowseVideoSnapClicked" />
+          </Grid>
+          <TextBlock Text="Bezel / overlay (.cfg/.png, optional)" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <TextBox x:Name="EmuBezelBox" />
+            <Button Grid.Column="1" Content="Browse…" Click="BrowseBezelClicked" />
+          </Grid>
+          <WrapPanel x:Name="EmuBezelPresetsPanel" ItemSpacing="6" LineSpacing="6" />
+        </StackPanel>
         <CheckBox x:Name="HiddenBox" Content="Hide from the library" />
         <TextBlock Text="Notes" />
         <TextBox x:Name="NotesBox" MinHeight="96" AcceptsReturn="True" TextWrapping="Wrap" AutomationProperties.Name="Game notes" />

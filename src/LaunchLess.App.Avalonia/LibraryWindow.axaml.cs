@@ -857,8 +857,9 @@ public sealed partial class LibraryWindow : Window
             var note = await library.Store.GetGameNoteAsync(game.Id, ct);
             if (_closed) return;
             var local = entry.LocalCopy is { Store: "Equipo" } copy ? copy : null;
+            var emulated = entry.LocalCopy is { Store: "Emulador" } emuCopy ? emuCopy : null;
             var collections = _collectionsById.Where(collection => collection.Value.Contains(game.Id)).Select(collection => collection.Key).ToArray();
-            var dialog = new GameEditorWindow(game, note, local, collections);
+            var dialog = new GameEditorWindow(game, note, local, collections, library.Store, emulated);
             _gameEditor = dialog;
             _gamepadBaseline = true;
             try

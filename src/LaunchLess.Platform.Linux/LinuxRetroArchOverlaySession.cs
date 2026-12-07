@@ -37,6 +37,7 @@ public sealed class LinuxRetroArchOverlaySession
     }
 
     public bool HasDiscPlaylist => Path.GetExtension(_launch.ContentPath).Equals(".m3u", StringComparison.OrdinalIgnoreCase);
+    public string ContentPath => _launch.ContentPath;
     public string ContentName => Path.GetFileName(_launch.ContentPath);
     public string RomStem => Path.GetFileNameWithoutExtension(_launch.ContentPath);
     public string? CoreFolderName => ResolveCoreFolderName();

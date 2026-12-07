@@ -44,6 +44,7 @@
         </WrapPanel>
       </StackPanel>
       <TextBlock x:Name="RetroArchControllerMapText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" IsVisible="False" />
+      <Button x:Name="RetroArchManualButton" Content="Open local manual PDF" IsVisible="False" Click="RetroArchOpenManualClicked" />
       <TextBlock x:Name="RetroArchStatusText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
     </StackPanel>
     <StackPanel Spacing="8">
