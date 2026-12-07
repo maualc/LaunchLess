@@ -81,8 +81,10 @@ internal sealed partial class QuickMenuWindow : Window
             Find<CheckBox>("AmbientMusicEnabled"), Find<CheckBox>("AmbientMusicMuted"), Find<ComboBox>("AmbientMusicTrack"),
             Find<Slider>("AmbientMusicVolume"), Find<Button>("SaveMusicButton"),
             Find<ComboBox>("PowerProfileBox"), Find<Button>("ApplyProfileButton"), Find<Button>("WifiButton"),
+            Find<ComboBox>("WifiNetworkBox"), Find<Button>("WifiConnectButton"),
             Find<Slider>("BrightnessSlider"), Find<Button>("ApplyBrightnessButton"), Find<ComboBox>("BluetoothAdapterBox"),
-            Find<Button>("BluetoothButton"),
+            Find<Button>("BluetoothButton"), Find<ComboBox>("BluetoothDeviceBox"), Find<Button>("BluetoothDevicePairButton"), Find<Button>("BluetoothDeviceConnectButton"),
+            Find<ComboBox>("GamescopeFpsBox"), Find<CheckBox>("GamescopeFsrBox"),
             Find<CheckBox>("HudEnabledBox"), Find<ComboBox>("HudPositionBox"), Find<ComboBox>("HudDetailBox"),
             Find<Button>("SaveHudButton"), Find<CheckBox>("DiscordPresenceBox"), Find<CheckBox>("AutostartBox"),
             Find<ComboBox>("PowerActionBox"), Find<Button>("PowerActionButton"),
@@ -385,8 +387,14 @@ internal sealed partial class QuickMenuWindow : Window
 
     private async void ApplyBrightnessClicked(object? sender, RoutedEventArgs e)
     {
+        var value = Find<Slider>("BrightnessSlider").Value;
         if (_state?.Brightness is { } brightness)
-            await RefreshAsync(ct => _controls.SetBrightnessAsync(brightness, Find<Slider>("BrightnessSlider").Value / 100, ct));
+            await RefreshAsync(ct => _controls.SetBrightnessAsync(brightness, value / 100, ct));
+        else if (_usingExternalBrightness)
+        {
+            var ok = await _controls.SetBrightnessPercentAsync((int)Math.Round(value), _closing.Token);
+            Find<TextBlock>("StatusText").Text = ok ? $"External display brightness set to {Math.Round(value)}%." : "Could not adjust external display brightness (ddcutil).";
+        }
     }
 
     private void BluetoothAdapterChanged(object? sender, SelectionChangedEventArgs e)

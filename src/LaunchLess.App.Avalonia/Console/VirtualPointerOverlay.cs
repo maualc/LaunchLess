@@ -1,12 +1,17 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 
 namespace LaunchLess.App.Avalonia.ConsoleMode;
 
 /// <summary>
-/// Stick-driven virtual pointer overlay for Console Mode forms, auth pages, and game options.
+/// Stick-driven virtual pointer overlay for Console Mode forms, auth pages, and game options,
+/// supporting visual hit-testing and click dispatch onto interactive Avalonia controls.
 /// </summary>
 public sealed class VirtualPointerOverlay : Canvas
 {
@@ -44,6 +49,35 @@ public sealed class VirtualPointerOverlay : Canvas
             Math.Clamp(_position.X + dx, 8, maxW - 8),
             Math.Clamp(_position.Y + dy, 8, maxH - 8));
         UpdateVisual();
+    }
+
+    public bool TryClickUnderPointer(InputElement root)
+    {
+        if (!IsVisible) return false;
+        var hit = root.InputHitTest(_position) as Visual;
+        while (hit is not null)
+        {
+            switch (hit)
+            {
+                case CheckBox check when check.IsEnabled:
+                    check.IsChecked = check.IsChecked != true;
+                    check.Focus();
+                    return true;
+                case Button button when button.IsEnabled:
+                    button.Focus();
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    return true;
+                case ListBoxItem item when item.IsEnabled:
+                    item.IsSelected = true;
+                    item.Focus();
+                    return true;
+                case TextBox textBox when textBox.IsEnabled:
+                    textBox.Focus();
+                    return true;
+            }
+            hit = hit.GetVisualParent();
+        }
+        return false;
     }
 
     public void Hide() => IsVisible = false;

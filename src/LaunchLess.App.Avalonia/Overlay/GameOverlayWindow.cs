@@ -34,6 +34,8 @@ public sealed class GameOverlayWindow : Window
     private readonly StackPanel _streamsPanel;
     private readonly TextBox _notesBox;
     private readonly ListBox _achievementsList;
+    private readonly TabControl _tabs;
+    private readonly Button[] _gamepadButtons;
 
     public GameOverlayWindow(LibraryStore store, LinuxQuickControls controls, Game? game = null, LinuxGameSession? session = null)
     {
@@ -64,6 +66,9 @@ public sealed class GameOverlayWindow : Window
         };
         _pauseButton.Click += async (_, _) => await TogglePauseAsync();
 
+        var screenshotBtn = new Button { Content = "Quick screenshot" };
+        screenshotBtn.Click += async (_, _) => await CaptureQuickScreenshotAsync();
+
         var forceQuitBtn = new Button { Content = "Force quit game safely", IsEnabled = session is not null };
         forceQuitBtn[!ForegroundProperty] = this.GetResourceObservable("ErrorBrush").ToBinding();
         forceQuitBtn.Click += async (_, _) => await ForceQuitAsync();
@@ -90,7 +95,7 @@ public sealed class GameOverlayWindow : Window
                         _timerText,
                         _perfText,
                         _envText,
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _pauseButton, forceQuitBtn } },
+                        new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _pauseButton, screenshotBtn, forceQuitBtn } },
                         new TextBlock { Text = "Per-game PipeWire audio mixer", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) },
                         refreshStreamsBtn,
                         _streamsPanel
@@ -153,17 +158,17 @@ public sealed class GameOverlayWindow : Window
             }
         };
 
-        var tabs = new TabControl { ItemsSource = new[] { sessionTab, notesTab, achievementsTab } };
+        _tabs = new TabControl { ItemsSource = new[] { sessionTab, notesTab, achievementsTab } };
+        _gamepadButtons = [_pauseButton, screenshotBtn, forceQuitBtn, refreshStreamsBtn, saveNotesBtn, closeBtn];
         var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto"), RowSpacing = 10, Margin = new Thickness(16) };
-        Grid.SetRow(new TextBlock { Text = Title, Classes = { "h2" } }, 0);
         var titleBlock = new TextBlock { Text = Title, Classes = { "h2" } };
         Grid.SetRow(titleBlock, 0);
-        Grid.SetRow(tabs, 1);
+        Grid.SetRow(_tabs, 1);
         Grid.SetRow(_statusText, 2);
         Grid.SetRow(closeBtn, 3);
         closeBtn.HorizontalAlignment = HorizontalAlignment.Right;
         root.Children.Add(titleBlock);
-        root.Children.Add(tabs);
+        root.Children.Add(_tabs);
         root.Children.Add(_statusText);
         root.Children.Add(closeBtn);
         Content = root;
@@ -174,8 +179,16 @@ public sealed class GameOverlayWindow : Window
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+        var env = _overlayHost.DetectEnvironment();
         if (TryGetPlatformHandle()?.Handle is { } handle && handle != 0)
-            _ = LinuxGameOverlayHost.TryApplyGamescopeOverlayHint(handle, enabled: true);
+        {
+            if (env.SessionKind == "Gamescope")
+                _ = LinuxGameOverlayHost.TryApplyGamescopeOverlayHint(handle, enabled: true);
+            else if (env.SessionKind == "X11")
+                _ = LinuxGameOverlayHost.TryApplyX11TopmostHint(handle, topmost: true);
+        }
+        if (env.SessionKind == "Wayland-wlroots")
+            _ = _overlayHost.TryApplyWlrootsOverlayRuleAsync(Title ?? "LaunchLess Game Overlay");
 
         RefreshLiveStats();
         _tickTimer.Start();
@@ -187,14 +200,68 @@ public sealed class GameOverlayWindow : Window
     {
         _tickTimer.Stop();
         if (TryGetPlatformHandle()?.Handle is { } handle && handle != 0)
+        {
             _ = LinuxGameOverlayHost.TryApplyGamescopeOverlayHint(handle, enabled: false);
+            _ = LinuxGameOverlayHost.TryApplyX11TopmostHint(handle, topmost: false);
+        }
         base.OnClosed(e);
     }
 
+    public int ActiveTabIndex => _tabs.SelectedIndex;
+
     public void HandleGamepad(GamepadNavigationAction action)
     {
-        if (action is GamepadNavigationAction.Back or GamepadNavigationAction.Overlay)
-            Close();
+        switch (action)
+        {
+            case GamepadNavigationAction.Back or GamepadNavigationAction.Overlay:
+                Close();
+                return;
+            case GamepadNavigationAction.NextTab:
+                _tabs.SelectedIndex = (_tabs.SelectedIndex + 1) % 3;
+                return;
+            case GamepadNavigationAction.PrevTab:
+                _tabs.SelectedIndex = (_tabs.SelectedIndex + 2) % 3;
+                return;
+            case GamepadNavigationAction.Up or GamepadNavigationAction.Left:
+            case GamepadNavigationAction.Down or GamepadNavigationAction.Right:
+                var enabled = _gamepadButtons.Where(b => b.IsEnabled && b.IsEffectivelyVisible).ToArray();
+                if (enabled.Length == 0) return;
+                var idx = Array.FindIndex(enabled, b => b.IsFocused);
+                var delta = action is GamepadNavigationAction.Up or GamepadNavigationAction.Left ? -1 : 1;
+                enabled[Math.Clamp((idx < 0 ? 0 : idx) + delta, 0, enabled.Length - 1)].Focus();
+                return;
+            case GamepadNavigationAction.Play:
+                var focused = _gamepadButtons.FirstOrDefault(b => b.IsFocused && b.IsEnabled);
+                focused?.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                return;
+        }
+    }
+
+    private async Task CaptureQuickScreenshotAsync()
+    {
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
+            Directory.CreateDirectory(dir);
+            var safeTitle = string.Concat((_game?.Title ?? "game").Where(c => char.IsLetterOrDigit(c) || c is '-' or '_'));
+            if (string.IsNullOrWhiteSpace(safeTitle)) safeTitle = "game";
+            var output = Path.Combine(dir, $"launchless-{safeTitle}-{DateTime.Now:yyyyMMdd-HHmmss}.png");
+            var launcher = new LinuxGameLauncher();
+            string? tool = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"))
+                ? launcher.LocateExecutable("grim")
+                : launcher.LocateExecutable("scrot") ?? launcher.LocateExecutable("grim");
+            if (tool is null)
+            {
+                _statusText.Text = "Install 'grim' (Wayland) or 'scrot' (X11) for quick overlay screenshots.";
+                return;
+            }
+            var start = new System.Diagnostics.ProcessStartInfo(tool) { UseShellExecute = false };
+            start.ArgumentList.Add(output);
+            using var proc = System.Diagnostics.Process.Start(start);
+            if (proc is not null) await proc.WaitForExitAsync();
+            _statusText.Text = File.Exists(output) ? $"Screenshot saved: {Path.GetFileName(output)}" : "Screenshot command did not produce an image.";
+        }
+        catch (Exception ex) { _statusText.Text = $"Screenshot failed: {ex.Message}"; }
     }
 
     private void RefreshLiveStats()

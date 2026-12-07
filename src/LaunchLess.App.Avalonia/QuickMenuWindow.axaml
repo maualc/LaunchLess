@@ -83,7 +83,8 @@
     <Button x:Name="WifiButton" Content="Wi-Fi" Click="WifiClicked" />
     <StackPanel x:Name="WifiNetworksPanel" Spacing="6" IsVisible="False">
       <WrapPanel ItemSpacing="8" LineSpacing="8">
-        <ComboBox x:Name="WifiNetworkBox" MinWidth="220" AutomationProperties.Name="Wi-Fi network" />
+        <ComboBox x:Name="WifiNetworkBox" MinWidth="200" AutomationProperties.Name="Wi-Fi network" />
+        <TextBox x:Name="WifiPasswordBox" Width="150" PasswordChar="•" PlaceholderText="Password (if secured)" AutomationProperties.Name="Wi-Fi password" />
         <Button x:Name="WifiConnectButton" Content="Connect" Click="WifiConnectClicked" />
       </WrapPanel>
     </StackPanel>
@@ -102,15 +103,16 @@
         <Button x:Name="BluetoothButton" Content="Bluetooth" Click="BluetoothClicked" />
       </WrapPanel>
       <WrapPanel x:Name="BluetoothDevicesPanel" ItemSpacing="8" LineSpacing="8" IsVisible="False">
-        <ComboBox x:Name="BluetoothDeviceBox" MinWidth="220" AutomationProperties.Name="Bluetooth device" />
+        <ComboBox x:Name="BluetoothDeviceBox" MinWidth="200" AutomationProperties.Name="Bluetooth device" />
+        <Button x:Name="BluetoothDevicePairButton" Content="Pair" Click="BluetoothDevicePairClicked" />
         <Button x:Name="BluetoothDeviceConnectButton" Content="Toggle connect" Click="BluetoothDeviceConnectClicked" />
       </WrapPanel>
     </StackPanel>
     <StackPanel x:Name="GamescopePanel" Spacing="8" IsVisible="False">
       <TextBlock Text="Gamescope session controls" FontWeight="SemiBold" />
       <WrapPanel ItemSpacing="8" LineSpacing="8">
-        <ComboBox x:Name="GamescopeFpsBox" MinWidth="150" AutomationProperties.Name="FPS limit" />
-        <CheckBox x:Name="GamescopeFsrBox" Content="FSR scaling" />
+        <ComboBox x:Name="GamescopeFpsBox" MinWidth="150" AutomationProperties.Name="FPS limit" SelectionChanged="GamescopeSettingChanged" />
+        <CheckBox x:Name="GamescopeFsrBox" Content="FSR scaling" IsCheckedChanged="GamescopeSettingChanged" />
       </WrapPanel>
     </StackPanel>
     <StackPanel x:Name="HudSettingsPanel" Spacing="8" IsVisible="False">

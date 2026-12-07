@@ -62,13 +62,23 @@ internal static class ExtendedAvaloniaChecks
             consoleShell.HandleGamepad(GamepadNavigationAction.Play);
             check(!consoleShell.IsIdleActive, "Any gamepad input must dismiss ConsoleIdleScreen.");
             consoleShell.MoveVirtualPointer(0.8f, 0.5f);
+            consoleShell.ApplyAccessibility(new ConsoleAccessibilitySettings(1.15, HighContrast: true, ReducedMotion: true));
+            check(consoleShell.Accessibility is { HighContrast: true, ReducedMotion: true }, "ConsoleShellWindow must apply ConsoleAccessibilitySettings.");
+            consoleShell.HandleGamepad(GamepadNavigationAction.NextTab);
+            check(consoleShell.ActiveSection == ConsoleShellWindow.ConsoleSection.Trophies, "NextTab from GamePage must reach Trophies.");
+            for (var s = 0; s < 6; s++) consoleShell.HandleGamepad(GamepadNavigationAction.NextTab);
+            check(consoleShell.ActiveSection == ConsoleShellWindow.ConsoleSection.Settings, "NextTab must navigate cleanly through Offers, Downloads, Connections, Captures, Profile, and Settings.");
             consoleShell.Close();
 
-            // 4. GameOverlayWindow
+            // 4. GameOverlayWindow (tabs + gamepad navigation + close)
             var launcher = new LinuxGameLauncher();
             var quickControls = new LinuxQuickControls(launcher);
             var overlay = new GameOverlayWindow(store, quickControls, games[0]);
             overlay.Show();
+            overlay.HandleGamepad(GamepadNavigationAction.NextTab);
+            check(overlay.ActiveTabIndex == 1, "GameOverlayWindow NextTab must switch to Notes & Checklists tab.");
+            overlay.HandleGamepad(GamepadNavigationAction.NextTab);
+            check(overlay.ActiveTabIndex == 2, "GameOverlayWindow second NextTab must switch to Achievements tab.");
             overlay.HandleGamepad(GamepadNavigationAction.Overlay);
 
             // 5. Desktop Parity Dialogs (Settings, BulkEdit, AddGame, FriendsAndAchievements, StartupProfile, PluginPermission, ConfirmDialog, YouTube)
