@@ -21,14 +21,29 @@
         <Button x:Name="RetroArchShotButton" Content="Screenshot" Tag="Screenshot" Click="RetroArchCommandClicked" />
         <Button x:Name="RetroArchResetButton" Content="Reset" Tag="Reset" Click="RetroArchCommandClicked" />
       </WrapPanel>
+      <WrapPanel x:Name="RetroArchStateActionsPanel" ItemSpacing="8" LineSpacing="8" IsEnabled="False">
+        <Button x:Name="RetroArchSaveStateButton" Content="Save state" Tag="SaveState" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchLoadStateButton" Content="Load state" Tag="LoadState" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchSlotPrevButton" Content="Slot −" Tag="StateSlotDecrease" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchSlotNextButton" Content="Slot +" Tag="StateSlotIncrease" Click="RetroArchCommandClicked" />
+      </WrapPanel>
       <StackPanel x:Name="RetroArchShaderPanel" Spacing="6" IsVisible="False">
         <ComboBox x:Name="RetroArchShaderBox" AutomationProperties.Name="RetroArch shader" HorizontalAlignment="Stretch" />
         <WrapPanel ItemSpacing="8" LineSpacing="8">
           <Button x:Name="RetroArchApplyShaderButton" Content="Try shader live" Classes="accent" Click="RetroArchApplyShaderClicked" />
           <Button x:Name="RetroArchSaveShaderButton" Content="Save for game" Click="RetroArchSaveShaderClicked" />
+          <Button x:Name="RetroArchSaveSystemShaderButton" Content="Save for system" Click="RetroArchSaveSystemShaderClicked" />
           <Button x:Name="RetroArchRevertShaderButton" Content="Revert shader" Click="RetroArchRevertShaderClicked" />
         </WrapPanel>
       </StackPanel>
+      <StackPanel x:Name="RetroArchBezelPanel" Spacing="6" IsVisible="False">
+        <ComboBox x:Name="RetroArchBezelBox" AutomationProperties.Name="RetroArch bezel" HorizontalAlignment="Stretch" />
+        <WrapPanel ItemSpacing="8" LineSpacing="8">
+          <Button x:Name="RetroArchSaveBezelGameButton" Content="Apply bezel (game)" Click="RetroArchSaveBezelGameClicked" />
+          <Button x:Name="RetroArchSaveBezelSystemButton" Content="Apply bezel (system)" Click="RetroArchSaveBezelSystemClicked" />
+        </WrapPanel>
+      </StackPanel>
+      <TextBlock x:Name="RetroArchControllerMapText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" IsVisible="False" />
       <TextBlock x:Name="RetroArchStatusText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
     </StackPanel>
     <StackPanel Spacing="8">

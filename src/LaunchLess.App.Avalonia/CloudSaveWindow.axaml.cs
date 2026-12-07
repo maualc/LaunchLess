@@ -102,7 +102,12 @@ internal sealed partial class CloudSaveWindow : Window
         var slot = _copy.Store == "GOG" ? Find<TextBox>("RemoteSlot").Text?.Trim() ?? "" : "";
         if (slot.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('_' or '-')))
             throw new ArgumentException("Use letters, numbers, hyphens or underscores for the GOG slot.");
-        var provider = _copy.Store == "Epic" ? CloudSaveProviderKind.EpicLegendary : CloudSaveProviderKind.GogGogdl;
+        var provider = _copy.Store switch
+        {
+            "Epic" => CloudSaveProviderKind.EpicLegendary,
+            "GOG" => CloudSaveProviderKind.GogGogdl,
+            _ => CloudSaveProviderKind.LocalFolder
+        };
         var config = await _cloud.GetConfigAsync(_game.Id, ct);
         if (config.Provider == provider && config.LocalPathOverride == folder && config.RemoteSlotName == slot) return;
         await _cloud.SaveConfigAsync(new(_game.Id, provider, RemoteSlotName: slot, LocalPathOverride: folder), ct);

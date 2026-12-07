@@ -70,6 +70,37 @@ public sealed class LinuxRetroArchOverlaySession
         return [];
     }
 
+    public IReadOnlyList<RetroArchBezelOption> DiscoverBezels() =>
+        RetroArchShaderCatalogService.DiscoverAvailableBezels(
+            appBaseDir: AppContext.BaseDirectory,
+            userBezelsDir: Path.Combine(Path.GetDirectoryName(ResolveConfigBaseExecutable()) ?? "", "overlays"));
+
+    public async Task<string?> SaveSystemShaderOverrideAsync(RetroArchShaderPreset shader, CancellationToken ct)
+    {
+        if (CoreFolderName is not { } core) return null;
+        return await RetroArchShaderCatalogService.WriteSystemOverrideAsync(
+            ResolveConfigBaseExecutable(), core, shader.FullPath, null, ct).ConfigureAwait(false);
+    }
+
+    public async Task<bool> RevertSystemShaderOverrideAsync(CancellationToken ct)
+    {
+        if (CoreFolderName is not { } core) return false;
+        return await RetroArchShaderCatalogService.RevertSystemOverrideAsync(
+            ResolveConfigBaseExecutable(), core, expectedFingerprint: null, ct: ct).ConfigureAwait(false);
+    }
+
+    public async Task<string?> SaveBezelOverrideAsync(RetroArchBezelOption bezel, bool perSystem, CancellationToken ct)
+    {
+        if (CoreFolderName is not { } core) return null;
+        var cfgDir = Path.Combine(Path.GetTempPath(), "LaunchLess", "Bezels");
+        var cfgPath = await RetroArchShaderCatalogService.EnsureBezelOverlayCfgAsync(bezel.FullPath, cfgDir, ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(cfgPath)) return null;
+
+        return perSystem
+            ? await RetroArchShaderCatalogService.WriteSystemOverrideAsync(ResolveConfigBaseExecutable(), core, null, cfgPath, ct).ConfigureAwait(false)
+            : await RetroArchShaderCatalogService.WriteGameOverrideAsync(ResolveConfigBaseExecutable(), core, RomStem, null, cfgPath, ct).ConfigureAwait(false);
+    }
+
     public string? ResolveConfigPath()
     {
         var args = _launch.Arguments;
@@ -143,8 +174,9 @@ public sealed class LinuxRetroArchOverlaySession
         new RetroArchUdpClient(port).ReadSessionStatusAsync(_launch.ContentPath, () => OwnsEndpoint(port), ct);
 
     [SupportedOSPlatform("linux")]
-    public Task<RetroArchUdpResult> SendAsync(int port, RetroArchUdpCommand command, CancellationToken ct) =>
-        new RetroArchUdpClient(port).SendSessionCommandAsync(command, _launch.ContentPath, () => OwnsEndpoint(port), ct);
+    public Task<RetroArchUdpResult> SendAsync(int port, RetroArchUdpCommand command, CancellationToken ct,
+        RetroArchHardcoreMode hardcoreMode = RetroArchHardcoreMode.Unknown) =>
+        new RetroArchUdpClient(port).SendSessionCommandAsync(command, _launch.ContentPath, () => OwnsEndpoint(port), ct, hardcoreMode);
 
     [SupportedOSPlatform("linux")]
     public Task<RetroArchUdpResult> ApplyShaderAsync(int port, RetroArchShaderPreset shader, CancellationToken ct) =>

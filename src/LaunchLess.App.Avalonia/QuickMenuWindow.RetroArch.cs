@@ -11,9 +11,11 @@ internal sealed partial class QuickMenuWindow
     private LinuxRetroArchOverlaySession? _retroArchSession;
     private int _retroArchPort;
     private bool _retroArchBusy;
+    private RetroArchHardcoreMode _retroArchHardcoreMode = RetroArchHardcoreMode.Unknown;
     private string? _initialRetroArchShaderPath;
     private string? _retroArchOverrideFingerprint;
     private IReadOnlyList<RetroArchShaderPreset> _retroArchShaders = [];
+    private IReadOnlyList<RetroArchBezelOption> _retroArchBezels = [];
 
     private void InitializeRetroArchOverlay(LinuxGameSession game)
     {
@@ -45,12 +47,20 @@ internal sealed partial class QuickMenuWindow
 
             var port = await Task.Run(session.ReadCommandPort, ct);
             var shaders = await Task.Run(session.DiscoverShaders, ct);
+            var bezels = await Task.Run(session.DiscoverBezels, ct);
             RetroArchSessionStatus? status = port > 0 ? await session.ReadStatusAsync(port, ct) : null;
+            var guessedSys = EmulationSystemCatalog.GuessSystemForFile(session.ContentName)?.Key ?? "snes";
+            var map = ConsoleControllerMapCatalog.GetForSystem(guessedSys);
+            var mapSummary = "Controls: " + string.Join(" · ", map.Bindings.Take(6).Select(b => $"{b.ClassicButton}→{b.XboxLabel}"));
 
             Dispatcher.UIThread.Post(() =>
             {
                 if (_closed) return;
+                _retroArchHardcoreMode = hardcore;
                 Find<TextBlock>("RetroArchHardcoreText").Text = hardcoreLabel;
+                var mapText = Find<TextBlock>("RetroArchControllerMapText");
+                mapText.Text = mapSummary;
+                mapText.IsVisible = true;
                 _retroArchPort = port;
                 if (port == 0)
                 {
@@ -63,6 +73,7 @@ internal sealed partial class QuickMenuWindow
                 else
                 {
                     Find<WrapPanel>("RetroArchActionsPanel").IsEnabled = true;
+                    Find<WrapPanel>("RetroArchStateActionsPanel").IsEnabled = hardcore == RetroArchHardcoreMode.Disabled;
                     Find<Button>("RetroArchDiscEjectButton").IsVisible = session.HasDiscPlaylist;
                     Find<Button>("RetroArchDiscNextButton").IsVisible = session.HasDiscPlaylist;
                     Find<TextBlock>("RetroArchStatusText").Text = $"Connected to RetroArch ({status.SystemId}) · {session.ContentName}";
@@ -76,7 +87,19 @@ internal sealed partial class QuickMenuWindow
                     combo.SelectedIndex = 0;
                     Find<StackPanel>("RetroArchShaderPanel").IsVisible = true;
                     Find<Button>("RetroArchSaveShaderButton").IsEnabled = session.CoreFolderName is not null;
+                    Find<Button>("RetroArchSaveSystemShaderButton").IsEnabled = session.CoreFolderName is not null;
                     Find<Button>("RetroArchApplyShaderButton").IsEnabled = status is not null;
+                }
+
+                if (bezels.Count > 0)
+                {
+                    _retroArchBezels = bezels;
+                    var bezelBox = Find<ComboBox>("RetroArchBezelBox");
+                    bezelBox.ItemsSource = bezels.Select(b => $"{b.DisplayName} ({b.SourceLabel})").ToArray();
+                    bezelBox.SelectedIndex = 0;
+                    Find<StackPanel>("RetroArchBezelPanel").IsVisible = true;
+                    Find<Button>("RetroArchSaveBezelGameButton").IsEnabled = session.CoreFolderName is not null;
+                    Find<Button>("RetroArchSaveBezelSystemButton").IsEnabled = session.CoreFolderName is not null;
                 }
             });
         }
@@ -99,7 +122,7 @@ internal sealed partial class QuickMenuWindow
         _retroArchBusy = true;
         try
         {
-            var result = await session.SendAsync(_retroArchPort, command, _closing.Token);
+            var result = await session.SendAsync(_retroArchPort, command, _closing.Token, _retroArchHardcoreMode);
             if (!_closed) Find<TextBlock>("RetroArchStatusText").Text = result.Message;
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -146,6 +169,54 @@ internal sealed partial class QuickMenuWindow
                     ? "Saved reversible shader override for this core and game."
                     : "Could not identify the active core to save a per-game override.";
             }
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            if (!_closed) Find<TextBlock>("RetroArchStatusText").Text = error.Message;
+        }
+        finally { _retroArchBusy = false; }
+    }
+
+    private async void RetroArchSaveSystemShaderClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_retroArchBusy || _retroArchSession is not { } session) return;
+        var idx = Find<ComboBox>("RetroArchShaderBox").SelectedIndex;
+        if (idx < 0 || idx >= _retroArchShaders.Count) return;
+
+        _retroArchBusy = true;
+        try
+        {
+            var written = await session.SaveSystemShaderOverrideAsync(_retroArchShaders[idx], _closing.Token);
+            if (!_closed)
+                Find<TextBlock>("RetroArchStatusText").Text = written is not null
+                    ? $"Saved reversible system/core shader override ({session.CoreFolderName})."
+                    : "Could not identify the active core to save a system override.";
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            if (!_closed) Find<TextBlock>("RetroArchStatusText").Text = error.Message;
+        }
+        finally { _retroArchBusy = false; }
+    }
+
+    private void RetroArchSaveBezelGameClicked(object? sender, RoutedEventArgs e) => _ = SaveRetroArchBezelAsync(perSystem: false);
+    private void RetroArchSaveBezelSystemClicked(object? sender, RoutedEventArgs e) => _ = SaveRetroArchBezelAsync(perSystem: true);
+
+    private async Task SaveRetroArchBezelAsync(bool perSystem)
+    {
+        if (_retroArchBusy || _retroArchSession is not { } session) return;
+        var idx = Find<ComboBox>("RetroArchBezelBox").SelectedIndex;
+        if (idx < 0 || idx >= _retroArchBezels.Count) return;
+
+        _retroArchBusy = true;
+        try
+        {
+            var bezel = _retroArchBezels[idx];
+            var written = await session.SaveBezelOverrideAsync(bezel, perSystem, _closing.Token);
+            if (!_closed)
+                Find<TextBlock>("RetroArchStatusText").Text = written is not null
+                    ? $"Saved bezel «{bezel.DisplayName}» for {(perSystem ? "system" : "game")}."
+                    : "Could not identify the active core to save a bezel override.";
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

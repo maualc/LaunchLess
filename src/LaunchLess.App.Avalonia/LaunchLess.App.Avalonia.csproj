@@ -14,6 +14,7 @@
     <PackageReference Include="Avalonia.Wayland" />
     <Content Include="../LaunchLess.Desktop/native/HtmlAgilityPack-LICENSE.txt" Link="HtmlAgilityPack-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../LaunchLess.Desktop/Assets/Audio/Ambient/*.mp3" Link="Assets/Audio/Ambient/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../LaunchLess.Desktop/Assets/Bezels/*" Link="Assets/Bezels/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../LaunchLess.Desktop/Assets/Audio/THIRD_PARTY.md" Link="AUDIO-THIRD-PARTY.md" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../LaunchLess.Desktop/Assets/Themes/THIRD_PARTY.md" Link="THEMES-THIRD-PARTY.md" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../LaunchLess.Desktop/Assets/Avatars/THIRD_PARTY.md" Link="AVATARS-THIRD-PARTY.md" CopyToPublishDirectory="PreserveNewest" />

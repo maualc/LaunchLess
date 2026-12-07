@@ -482,8 +482,9 @@ public sealed partial class LibraryWindow : Window
             && (entry.SteamAppId is not null || entry.SteamMediaId is not null || entry.GameId.HasValue);
         Control<Button>("SaveBackupButton").IsEnabled = !_busy && _gameSession is null && entry is { CanPlay: true, GameId: > 0 };
         var cloud = Control<Button>("CloudSavesButton");
-        cloud.IsVisible = entry is { Game: not null, LocalCopy.Store: "Epic" or "GOG",
-            ManagedInstallation.TargetPlatform: DownloadTargetPlatform.LinuxProton };
+        cloud.IsVisible = entry is { Game: not null, LocalCopy.Store: "Emulador" }
+            || entry is { Game: not null, LocalCopy.Store: "Epic" or "GOG",
+                ManagedInstallation.TargetPlatform: DownloadTargetPlatform.LinuxProton };
         cloud.IsEnabled = cloud.IsVisible && !_busy && _gameSession is null;
         var favorite = Control<Button>("FavoriteButton");
         favorite.IsVisible = entry?.Game is not null;
@@ -570,11 +571,67 @@ public sealed partial class LibraryWindow : Window
         var store = _session!.Store;
         var configuration = copy.StableId is { Length: > 0 } id
             ? await store.GetLinuxRuntimeAsync(id, cancellationToken) : null;
+        LaunchLess.Desktop.Models.Emulation.EmulatorProfile? emulatorProfile = null;
+        string? systemKey = null;
+        LaunchLess.Desktop.Models.Emulation.RomGameExtras? romExtras = null;
         if (copy.Store == "Emulador")
-            copy = (await store.ResolveEmulatedCopyAsync(copy, cancellationToken)).Copy;
+        {
+            var resolved = await store.ResolveEmulatedCopyAsync(copy, cancellationToken);
+            copy = resolved.Copy;
+            emulatorProfile = resolved.Profile;
+            systemKey = resolved.SystemKey;
+            romExtras = await store.GetRomGameExtrasAsync(copy.Id, cancellationToken);
+
+            var activePresetKey = LaunchLess.Desktop.Services.Emulation.EmulatorPresetCatalog
+                .MatchPresetByExecutable(copy.LaunchTarget)?.PresetKey ?? emulatorProfile?.PresetKey;
+            if (File.Exists(copy.ExternalId)
+                && LaunchLess.Desktop.Services.Emulation.RomArchiveExtractorService.ShouldExtractBeforeLaunch(copy.ExternalId, activePresetKey))
+            {
+                var extractor = new LaunchLess.Desktop.Services.Emulation.RomArchiveExtractorService();
+                var extracted = await extractor.ExtractPrimaryRomAsync(copy.ExternalId, systemKey, cancellationToken);
+                copy = copy with { ExternalId = extracted.ExtractedFilePath };
+            }
+            if (emulatorProfile is not null)
+            {
+                try { await LaunchLess.Desktop.Services.Emulation.EmulatorSaveManagerService.RegisterEmulatorSaveTargetsForGameAsync(store, copy.GameId, emulatorProfile, cancellationToken); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { AppDiagnosticsLog.Warning("LinuxLaunch", "Save target auto-registration skipped.", ex); }
+            }
+        }
         var defaultProton = await store.GetPreferenceAsync(LinuxGameCompatibility.DefaultProtonPreference, cancellationToken);
         var hud = PerformanceHudSettings.FromPreferences(await store.GetAllPreferencesAsync(cancellationToken));
-        return _compatibility!.PrepareLaunch(copy, configuration ?? new(), defaultProton, hud: hud);
+        var startInfo = _compatibility!.PrepareLaunch(copy, configuration ?? new(), defaultProton, hud: hud);
+
+        if (copy.Store == "Emulador" && emulatorProfile is not null)
+        {
+            var layerDoc = await LaunchLess.Desktop.Services.Emulation.EmulatorLayeredConfigService.LoadAsync(store, cancellationToken);
+            var resolvedLayers = LaunchLess.Desktop.Services.Emulation.EmulatorLayeredConfigService.Resolve(
+                layerDoc,
+                emulatorProfile.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                systemKey,
+                copy.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (!string.IsNullOrWhiteSpace(romExtras?.ShaderPresetPath)
+                && string.IsNullOrWhiteSpace(resolvedLayers.Effective.ShaderPresetPath))
+            {
+                resolvedLayers = resolvedLayers with
+                {
+                    Effective = resolvedLayers.Effective with { ShaderPresetPath = romExtras.ShaderPresetPath }
+                };
+            }
+            string? bezelCfg = null;
+            if (!string.IsNullOrWhiteSpace(romExtras?.BezelPath) && File.Exists(romExtras.BezelPath))
+            {
+                var bezelDir = Path.Combine(Path.GetTempPath(), "LaunchLess", "Bezels");
+                bezelCfg = await LaunchLess.Desktop.Services.Emulation.RetroArchShaderCatalogService
+                    .EnsureBezelOverlayCfgAsync(romExtras.BezelPath, bezelDir, cancellationToken);
+            }
+            var tempCfgDir = Path.Combine(Path.GetTempPath(), "LaunchLess", "LayeredConfigs");
+            var layeredArgs = LaunchLess.Desktop.Services.Emulation.EmulatorLayeredConfigService.ApplyToLaunchArguments(
+                emulatorProfile, resolvedLayers, tempCfgDir, startInfo.ArgumentList.ToArray(), bezelCfg);
+            startInfo.ArgumentList.Clear();
+            foreach (var arg in layeredArgs) startInfo.ArgumentList.Add(arg);
+        }
+
+        return startInfo;
     }
 
     private async void SaveBackupClicked(object? sender, RoutedEventArgs e)
@@ -609,17 +666,31 @@ public sealed partial class LibraryWindow : Window
     private async void CloudSavesClicked(object? sender, RoutedEventArgs e)
     {
         if (_session is not { } library || _downloads is not { } downloads || _gameSession is not null
-            || _gamesView.SelectedItem is not LibraryEntry { Game: { } game, LocalCopy: { StableId: { } stableId } copy,
-                ManagedInstallation.TargetPlatform: DownloadTargetPlatform.LinuxProton }
-            || copy.Store is not ("Epic" or "GOG")) return;
+            || _gamesView.SelectedItem is not LibraryEntry { Game: { } game, LocalCopy: { } copy } entry) return;
+        var isEmulated = copy.Store == "Emulador";
+        var isProtonCloud = copy.Store is ("Epic" or "GOG")
+            && entry.ManagedInstallation?.TargetPlatform == DownloadTargetPlatform.LinuxProton;
+        if (!isEmulated && !isProtonCloud) return;
         await RunLibraryOperationAsync(async () =>
         {
             var ct = _closing.Token;
-            var runtime = await library.Store.GetLinuxRuntimeAsync(stableId, ct);
-            var prefix = _compatibility!.ResolvePrefix(copy, runtime?.WinePrefixPath);
+            string? prefix = null;
+            if (!isEmulated && !string.IsNullOrWhiteSpace(copy.StableId))
+            {
+                var runtime = await library.Store.GetLinuxRuntimeAsync(copy.StableId, ct);
+                prefix = _compatibility!.ResolvePrefix(copy, runtime?.WinePrefixPath);
+            }
+            else if (isEmulated)
+            {
+                var (_, profile, _) = await library.Store.ResolveEmulatedCopyAsync(copy, ct);
+                if (profile is not null)
+                    prefix = LaunchLess.Desktop.Services.Emulation.EmulatorSaveManagerService.DiscoverEmulatorSaveDirectories(profile).FirstOrDefault();
+            }
             var snapshots = new GameSaveSnapshotService(library.Store, _ => _gameSession is not null);
             var cloud = downloads.CreateCloudSaveSync(snapshots, _ => _gameSession is not null);
             var config = await cloud.GetConfigAsync(game.Id, ct);
+            if (isEmulated && string.IsNullOrWhiteSpace(config.LocalPathOverride) && !string.IsNullOrWhiteSpace(prefix))
+                config = config with { LocalPathOverride = prefix };
             if (_closed) return;
             var dialog = new CloudSaveWindow(cloud, snapshots, game, copy, prefix, config);
             _cloudSaveDialog = dialog;
@@ -667,6 +738,21 @@ public sealed partial class LibraryWindow : Window
             var source = media.Select(item => item.Asset).FirstOrDefault(asset =>
                 (asset.Kind is GameMediaKind.Trailer or GameMediaKind.PersonalClip) && asset.LocalPath is { } path
                 && Path.IsPathFullyQualified(path) && File.Exists(path) && IsVideoFile(path))?.LocalPath;
+            if (source is null && entry.LocalCopy is { Store: "Emulador" } emuCopy)
+            {
+                var extras = await library.Store.GetRomGameExtrasAsync(emuCopy.Id, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(extras?.VideoSnapPath) && File.Exists(extras.VideoSnapPath) && IsVideoFile(extras.VideoSnapPath))
+                    source = extras.VideoSnapPath;
+                else
+                {
+                    var links = await LaunchLess.Desktop.Services.Emulation.RetroScrapingReviewService.LoadLocalMediaLinksAsync(library.Store, cancellationToken);
+                    if (links.TryGetValue(emuCopy.ExternalId, out var link)
+                        && !string.IsNullOrWhiteSpace(link.LocalSnapMediaPath)
+                        && File.Exists(link.LocalSnapMediaPath)
+                        && IsVideoFile(link.LocalSnapMediaPath))
+                        source = link.LocalSnapMediaPath;
+                }
+            }
             if (source is null && (entry.SteamAppId ?? entry.SteamMediaId) is { } appId)
             {
                 var policy = new MediaPolicyService(library.Store);
