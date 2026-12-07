@@ -17,7 +17,7 @@ using LaunchLess.Platform.Linux.Cef;
 namespace LaunchLess.App.Avalonia;
 
 [SupportedOSPlatform("linux")]
-public sealed class SettingsWindow : Window
+public sealed partial class SettingsWindow : Window
 {
     private const string SteamIdPreference = "steam.id";
     private const string ConsoleBackgroundImagePreference = "controller.background.localImage";
@@ -140,8 +140,8 @@ public sealed class SettingsWindow : Window
         _umuInstaller = new UmuRuntimeInstaller(paths.DataDirectory);
 
         Title = Loc.T("UiSettings", "Settings");
-        Width = 920;
-        Height = 690;
+        Width = 980;
+        Height = 720;
         MinWidth = 720;
         MinHeight = 540;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -183,8 +183,6 @@ public sealed class SettingsWindow : Window
 
         var saveGeneralBtn = new Button { Content = "Save general settings", Classes = { "accent" } };
         saveGeneralBtn.Click += async (_, _) => await SaveGeneralAsync();
-        var resetBtn = new Button { Content = "Reset preferences to defaults" };
-        resetBtn.Click += async (_, _) => await ResetPreferencesAsync();
 
         _profilesList = new ListBox { MaxHeight = 130 };
         _profilesList[!ListBox.BackgroundProperty] = this.GetResourceObservable("SurfaceBrush").ToBinding();
@@ -227,7 +225,8 @@ public sealed class SettingsWindow : Window
                         _steamIdBox,
                         bgImgRow,
                         bgVidRow,
-                        new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { saveGeneralBtn, clearBgBtn, resetBtn } },
+                        new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { saveGeneralBtn, clearBgBtn } },
+                        BuildSettingsResetSection(),
                         new TextBlock { Text = "Local profiles (non-active profiles can be deleted safely)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) },
                         _profilesList,
                         _deleteProfileBtn
@@ -424,19 +423,23 @@ public sealed class SettingsWindow : Window
         _audioPortableTab = new TabItem
         {
             Header = "Audio & Portable",
-            Content = new StackPanel
+            Content = new ScrollViewer
             {
-                Spacing = 12,
-                Margin = new Thickness(12),
-                Children =
+                Content = new StackPanel
                 {
-                    new TextBlock { Text = "Audio playback", FontWeight = FontWeight.SemiBold },
-                    _desktopMusicBox,
-                    _uiSoundsBox,
-                    _audioBackendText,
-                    saveAudioBtn,
-                    new TextBlock { Text = "Portable mode & paths", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) },
-                    _portableStatusText
+                    Spacing = 12,
+                    Margin = new Thickness(12),
+                    Children =
+                    {
+                        new TextBlock { Text = "Audio playback", FontWeight = FontWeight.SemiBold },
+                        _desktopMusicBox,
+                        _uiSoundsBox,
+                        _audioBackendText,
+                        saveAudioBtn,
+                        new TextBlock { Text = "Portable mode & paths", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) },
+                        _portableStatusText,
+                        BuildPortableExportSection()
+                    }
                 }
             }
         };
@@ -484,9 +487,16 @@ public sealed class SettingsWindow : Window
             }
         };
 
+        InitializeExtendedTabs();
+
         var tabs = new TabControl
         {
-            ItemsSource = new[] { _generalTab, _displayTab, _compatTab, _downloadsTab, _audioPortableTab, _securityTab }
+            ItemsSource = new[]
+            {
+                _generalTab, _displayTab, _compatTab, _downloadsTab,
+                _syncTab, _offersTab, _mediaTab, _socialOverlayTab, _pluginsStorageTab,
+                _audioPortableTab, _securityTab
+            }
         };
         _closeBtn = new Button { Content = Loc.T("UiClose", "Close"), IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 96 };
         _closeBtn.Click += (_, _) => Close();
@@ -601,6 +611,7 @@ public sealed class SettingsWindow : Window
 
         await RefreshDiskInventoryAsync();
         await RefreshSecretStatusAsync();
+        await LoadExtendedTabsStateAsync();
     }
 
     // ==================== Live Language Switch ====================
@@ -631,6 +642,7 @@ public sealed class SettingsWindow : Window
         _downloadsTab.Header = isEs ? "Descargas, almacenamiento y red" : "Downloads, Storage & Network";
         _audioPortableTab.Header = isEs ? "Audio y modo portátil" : "Audio & Portable";
         _securityTab.Header = isEs ? "Seguridad y copias" : "Security & Backups";
+        ApplyExtendedTabsLocalization(isEs);
     }
 
     // ==================== Local Profile Management ====================
@@ -1087,20 +1099,7 @@ public sealed class SettingsWindow : Window
         SettingsChanged?.Invoke();
     }
 
-    private async Task ResetPreferencesAsync()
-    {
-        if (!await ConfirmDialog.ShowAsync(this, "Reset preferences", "Reset interface, accessibility, and Linux launcher preferences to defaults? Your games and saves will not be deleted.", "Reset", "Cancel", isDestructive: true))
-            return;
-        await _store.DeletePreferencesAsync([
-            LocalizationService.PreferenceKey, "startup.closeToTray", "desktop.accessibility.highContrast",
-            "desktop.accessibility.textScale", "controller.reducedMotion", LinuxGameCompatibility.DefaultProtonPreference,
-            LinuxDownloadQueue.SpeedLimitPreferenceKey, LinuxDownloadQueue.MaxDownloadSpeedPreferenceKey,
-            ConsoleBackgroundImagePreference, ConsoleBackgroundVideoPreference
-        ]);
-        _status.Text = "Preferences reset to defaults.";
-        await LoadStateAsync();
-        SettingsChanged?.Invoke();
-    }
+    private Task ResetPreferencesAsync() => ResetAllPreferencesAsync();
 
     private async Task LoadGeReleasesAsync()
     {
