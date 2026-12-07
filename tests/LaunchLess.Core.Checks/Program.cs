@@ -12,6 +12,7 @@ internal static partial class Program
             await RunEmulationFullPlanChecksAsync();
             await CheckDatabaseMigrationsAsync();
             await RunCorePortabilityAndServicesChecksAsync();
+            await RunMigratedCoreServicesChecksAsync();
             Console.WriteLine($"PASS: {_checks} core checks.");
             return 0;
         }

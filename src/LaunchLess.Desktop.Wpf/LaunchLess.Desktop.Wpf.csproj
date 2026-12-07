@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <StartupObject>LaunchLess.Desktop.Program</StartupObject>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>../LaunchLess.Core/Assets/Brand/launchless.ico</ApplicationIcon>
+    <AssemblyName>LaunchLess</AssemblyName>
+    <RootNamespace>LaunchLess.Desktop</RootNamespace>
+    <Version>$(LaunchLessVersion)</Version>
+    <InformationalVersion>$(Version)</InformationalVersion>
+    <Authors>LaunchLess</Authors>
+    <Description>Tu biblioteca de juegos, en un solo lugar.</Description>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <NeutralLanguage>en-US</NeutralLanguage>
+    <SatelliteResourceLanguages>es-ES</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="../LaunchLess.Core/Assets/Avatars/pixel-art-*.png" Link="Assets/Avatars/%(Filename)%(Extension)" />
+    <Resource Include="../LaunchLess.Core/Assets/Wallpapers/*.jpg" Link="Assets/Wallpapers/%(Filename)%(Extension)" />
+    <Resource Include="../LaunchLess.Core/Assets/Connections/*.svg" Link="Assets/Connections/%(Filename)%(Extension)" />
+    <Resource Include="../LaunchLess.Core/Assets/Connections/amazon-games.png" Link="Assets/Connections/amazon-games.png" />
+    <Resource Include="../LaunchLess.Core/Assets/Brand/launchless-logo.png" Link="Assets/Brand/launchless-logo.png" />
+    <Resource Include="../LaunchLess.Core/Assets/Brand/youtube-logo-white.png" Link="Assets/Brand/youtube-logo-white.png" />
+    <Resource Include="../LaunchLess.Core/Assets/Brand/launchless.ico" Link="Assets/Brand/launchless.ico" />
+    <Resource Include="../LaunchLess.Core/Assets/Brand/platinum-trophy.png" Link="Assets/Brand/platinum-trophy.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../LaunchLess.Core/Assets/Avatars/THIRD_PARTY.md" Link="AVATARS-THIRD-PARTY.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../LaunchLess.Core/Assets/Themes/THIRD_PARTY.md" Link="THEMES-THIRD-PARTY.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../LaunchLess.Core/Assets/Audio/THIRD_PARTY.md" Link="AUDIO-THIRD-PARTY.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../LaunchLess.Core/Assets/Audio/Ambient/*.mp3" Link="Assets/Audio/Ambient/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../LaunchLess.Core/Assets/Bezels/*" Link="Assets/Bezels/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../LaunchLess.Core/Assets/VideoPlayer/*" Link="Assets/VideoPlayer/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../LaunchLess.Core/LaunchLess.Core.csproj" />
+    <ProjectReference Include="../LaunchLess.Platform.Windows/LaunchLess.Platform.Windows.csproj" />
+    <ProjectReference Include="..\LaunchLess.PluginSdk\LaunchLess.PluginSdk.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Microsoft.Web.WebView2" />
+    <PackageReference Include="HtmlAgilityPack" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Content Include="../../native/win-x64/SDL3.dll" Link="SDL3.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../native/win-x64/SDL3-LICENSE.txt" Link="SDL3-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../native/win-x64/HtmlAgilityPack-LICENSE.txt" Link="HtmlAgilityPack-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../engines/win-x64/legendary.exe" Link="engines/legendary.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../engines/win-x64/gogdl.exe" Link="engines/gogdl.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../engines/win-x64/nile.exe" Link="engines/nile.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../engines/win-x64/NILE-GPL-3.0.txt" Link="engines/NILE-GPL-3.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../engines/win-x64/LEGENDARY-GPL-3.0.txt" Link="engines/LEGENDARY-GPL-3.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../engines/win-x64/GOGDL-GPL-3.0.txt" Link="engines/GOGDL-GPL-3.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../engines/THIRD_PARTY.md" Link="engines/THIRD_PARTY.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../../engines/sources/*.zip" Link="engines/sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+</Project>

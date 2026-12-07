@@ -40,7 +40,7 @@ internal static partial class Program
         var repoRoot = FindRepoRoot();
         if (repoRoot is not null)
         {
-            var bezelsDir = Path.Combine(repoRoot, "src", "LaunchLess.Desktop", "Assets", "Bezels");
+            var bezelsDir = Path.Combine(repoRoot, "src", "LaunchLess.Core", "Assets", "Bezels");
             Check(File.Exists(Path.Combine(bezelsDir, "neutral-4x3.png"))
                 && File.Exists(Path.Combine(bezelsDir, "neutral-handheld.png"))
                 && File.Exists(Path.Combine(bezelsDir, "neutral-arcade.png"))
@@ -48,7 +48,7 @@ internal static partial class Program
                 "All 3 CC0 neutral minimalist bezels and THIRD_PARTY.md exist.");
 
             var emulationAssetFiles = Directory.EnumerateFiles(bezelsDir, "*", SearchOption.AllDirectories).ToList();
-            var emulationDir = Path.Combine(repoRoot, "src", "LaunchLess.Desktop", "Assets", "Emulation");
+            var emulationDir = Path.Combine(repoRoot, "src", "LaunchLess.Core", "Assets", "Emulation");
             if (Directory.Exists(emulationDir))
                 emulationAssetFiles.AddRange(Directory.EnumerateFiles(emulationDir, "*", SearchOption.AllDirectories));
 

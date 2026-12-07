@@ -5,7 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="LaunchLess" />
-    <InternalsVisibleTo Include="LaunchLess.Checks" />
+    <InternalsVisibleTo Include="LaunchLess.Desktop.Wpf.Checks" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <ProjectReference Include="../LaunchLess.Core/LaunchLess.Core.csproj" />
   </ItemGroup>

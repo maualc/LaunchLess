@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')]
     [string]$OutputDirectoryName = 'installer',
@@ -8,7 +8,8 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = $PSScriptRoot
-$projectPath = Join-Path $repositoryRoot 'src\LaunchLess.Desktop\LaunchLess.Desktop.csproj'
+$projectPath = Join-Path $repositoryRoot 'src\LaunchLess.Desktop.Wpf\LaunchLess.Desktop.Wpf.csproj'
+$pluginHostProjectPath = Join-Path $repositoryRoot 'src\LaunchLess.PluginHost\LaunchLess.PluginHost.csproj'
 $installerScript = Join-Path $repositoryRoot 'packaging\LaunchLess.iss'
 $dotnetLocal = Join-Path $repositoryRoot '.tools\dotnet\dotnet.exe'
 $artifactsRoot = [IO.Path]::GetFullPath((Join-Path $repositoryRoot 'artifacts'))
@@ -37,6 +38,7 @@ function Assert-PlainFileOrMissing([string]$PathToCheck) {
 function Assert-PublishPayload([string]$PublishPath) {
     $requiredFiles = @(
         'LaunchLess.exe',
+        'LaunchLess.PluginHost.exe',
         'SDL3.dll',
         'SDL3-LICENSE.txt',
         'HtmlAgilityPack-LICENSE.txt',
@@ -144,6 +146,14 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "La publicación de LaunchLess terminó con el código $LASTEXITCODE."
     }
+    $pluginHostStage = Join-Path $stagingRoot 'plugin-host'
+    New-Item -ItemType Directory -Path $pluginHostStage | Out-Null
+    & $dotnet publish $pluginHostProjectPath --configuration Release --runtime win-x64 --self-contained true --output $pluginHostStage `
+        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugSymbols=false -p:DebugType=None "-p:Version=$version"
+    if ($LASTEXITCODE -ne 0) {
+        throw "La publicación de LaunchLess.PluginHost terminó con el código $LASTEXITCODE."
+    }
+    Copy-Item -LiteralPath (Join-Path $pluginHostStage 'LaunchLess.PluginHost.exe') -Destination (Join-Path $publishDirectory 'LaunchLess.PluginHost.exe') -Force
     Remove-Item -LiteralPath (Join-Path $publishDirectory 'LaunchLess.pdb') -Force -ErrorAction SilentlyContinue
     if ($Portable) {
         Set-Content -LiteralPath (Join-Path $publishDirectory 'portable.marker') -Value 'LaunchLess Portable' -Encoding ASCII

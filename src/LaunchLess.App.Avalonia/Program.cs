@@ -18,7 +18,7 @@ internal static class Program
         if (args is [LinuxSuspensionGuard.Command])
             return LinuxSuspensionGuard.Run(Console.OpenStandardInput(), Console.OpenStandardOutput());
         if (args.FirstOrDefault() == "--plugin-host")
-            return PluginHostEntryPoint.Run(args);
+            return PluginHostClient.ForwardToStandaloneHost(args);
 
         if (args.Contains("--gamescope", StringComparer.Ordinal))
             Environment.SetEnvironmentVariable("LAUNCHLESS_GAMESCOPE_SESSION", "1");

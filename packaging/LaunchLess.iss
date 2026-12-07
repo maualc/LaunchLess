@@ -49,7 +49,7 @@ Type: files; Name: "{autodesktop}\LauncherLess.lnk"
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\src\LaunchLess.Desktop\Assets\Brand\launchless.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\src\LaunchLess.Core\Assets\Brand\launchless.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "LaunchLess"; Flags: uninsdeletevalue

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../src/LaunchLess.Desktop.Wpf/LaunchLess.Desktop.Wpf.csproj" /></ItemGroup>
+  <ItemGroup><Compile Include="../LaunchLess.Core.Checks/LocalizationChecks.cs" Link="LocalizationChecks.cs" /></ItemGroup>
+  <ItemGroup>
+    <Content Include="Fixtures/*.sql" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../LaunchLess.Core.Checks/Fixtures/v2.sql" Link="Fixtures/v2.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup><Content Include="Fixtures/Video/*.b64" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+</Project>

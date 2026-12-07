@@ -9,8 +9,9 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Resources/LocalizationTemplates.json" />
+    <EmbeddedResource Include="Data/OfferPopularity.json" LogicalName="LaunchLess.Desktop.Data.OfferPopularity.json" />
     <InternalsVisibleTo Include="LaunchLess" />
-    <InternalsVisibleTo Include="LaunchLess.Checks" />
+    <InternalsVisibleTo Include="LaunchLess.Desktop.Wpf.Checks" />
     <InternalsVisibleTo Include="LaunchLess.Core.Checks" />
     <InternalsVisibleTo Include="LaunchLess.Platform.Windows" />
     <InternalsVisibleTo Include="LaunchLess.Platform.Linux" />
