@@ -1,16 +1,79 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="LaunchLess.App.Avalonia.LibraryFiltersWindow"
-        Title="Library filters" Width="470" Height="390" MinWidth="390" MinHeight="330"
+        Title="Library filters" Width="820" Height="560" MinWidth="560" MinHeight="420"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
-  <Grid Margin="24" RowDefinitions="*,Auto,Auto,Auto" RowSpacing="10">
-    <ListBox x:Name="PresetsList" AutomationProperties.Name="Saved filters" Background="{DynamicResource SurfaceBrush}" />
-    <TextBox Grid.Row="1" x:Name="NameBox" MaxLength="80" PlaceholderText="Name for a new filter"
-             AutomationProperties.Name="New filter name" />
-    <TextBlock Grid.Row="2" x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-    <WrapPanel Grid.Row="3" ItemSpacing="8" LineSpacing="8">
-      <Button Content="Apply filter" Classes="accent" Click="ApplyClicked" />
-      <Button Content="Save as new filter" Click="SaveClicked" />
+  <Grid Margin="20" RowDefinitions="*,Auto,Auto" RowSpacing="10">
+    <Grid ColumnDefinitions="300,*" ColumnSpacing="16">
+      <!-- Left: Saved filters list + management actions -->
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <TextBlock Text="Saved filters" FontWeight="SemiBold" />
+        <ListBox Grid.Row="1" x:Name="PresetsList" AutomationProperties.Name="Saved filters"
+                 Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                 BorderThickness="1" CornerRadius="8" SelectionChanged="PresetSelectionChanged" />
+        <WrapPanel Grid.Row="2" ItemSpacing="6" LineSpacing="6">
+          <Button x:Name="MoveUpButton" Content="↑ Up" Click="MoveUpClicked" />
+          <Button x:Name="MoveDownButton" Content="↓ Down" Click="MoveDownClicked" />
+          <Button x:Name="PinToggleButton" Content="Pin / Unpin" Click="PinToggleClicked" />
+          <Button x:Name="RenameButton" Content="Rename" Click="RenameClicked" />
+          <Button x:Name="DeleteButton" Content="Delete" Click="DeleteClicked" />
+        </WrapPanel>
+      </Grid>
+
+      <!-- Right: Filter criteria editor -->
+      <ScrollViewer Grid.Column="1">
+        <StackPanel Spacing="8" Margin="0,0,6,0">
+          <DockPanel>
+            <TextBlock x:Name="LiveMatchCountText" DockPanel.Dock="Right" Foreground="{DynamicResource AccentBrush}"
+                       FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Text="Filter criteria" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </DockPanel>
+
+          <TextBlock Text="Filter name" />
+          <TextBox x:Name="NameBox" MaxLength="80" PlaceholderText="Name for a new or edited filter"
+                   AutomationProperties.Name="New filter name" />
+
+          <TextBlock Text="Search query" />
+          <TextBox x:Name="QueryBox" MaxLength="120" PlaceholderText="Title, platform, or keyword…"
+                   TextChanged="CriteriaChanged" />
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Store / provider" />
+              <ComboBox x:Name="StoreBox" HorizontalAlignment="Stretch" SelectionChanged="CriteriaSelectionChanged" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="Completion status" />
+              <ComboBox x:Name="StatusBox" HorizontalAlignment="Stretch" SelectionChanged="CriteriaSelectionChanged" />
+            </StackPanel>
+          </Grid>
+
+          <Grid ColumnDefinitions="*,140" ColumnSpacing="10">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Tag filter (comma-separated)" />
+              <TextBox x:Name="TagBox" PlaceholderText="e.g. RPG, Co-op" TextChanged="CriteriaChanged" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="HLTB max hours" />
+              <TextBox x:Name="HltbMaxHoursBox" PlaceholderText="e.g. 10" TextChanged="CriteriaChanged" />
+            </StackPanel>
+          </Grid>
+
+          <WrapPanel ItemSpacing="14" LineSpacing="6" Margin="0,4,0,0">
+            <CheckBox x:Name="InstalledCheck" Content="Installed only" IsCheckedChanged="CriteriaCheckChanged" />
+            <CheckBox x:Name="FavoritesCheck" Content="Favorites only" IsCheckedChanged="CriteriaCheckChanged" />
+            <CheckBox x:Name="PinnedCheck" Content="Pin to Quick Filters" IsChecked="True" />
+          </WrapPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <TextBlock Grid.Row="1" x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+
+    <WrapPanel Grid.Row="2" ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Right">
+      <Button x:Name="ApplyButton" Content="Apply filter" Classes="accent" Click="ApplyClicked" />
+      <Button x:Name="SaveChangesButton" Content="Save changes" Click="SaveChangesClicked" />
+      <Button x:Name="SaveNewButton" Content="Save as new filter" Click="SaveClicked" />
       <Button Content="Close" IsCancel="True" Click="CloseClicked" />
     </WrapPanel>
   </Grid>

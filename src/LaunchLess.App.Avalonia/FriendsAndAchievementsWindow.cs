@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
@@ -9,6 +10,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using LaunchLess.Core.Services.Achievements;
 using LaunchLess.Core.Services.Friends;
+using LaunchLess.Core.Services.Steam;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Achievements;
@@ -51,7 +53,12 @@ public sealed class FriendsAndAchievementsWindow : Window
     private readonly Button _hideBtn;
     private readonly Button _mergeBtn;
     private readonly Button _separateBtn;
+    private readonly Button _compareSteamBtn;
     private readonly Button _restoreHiddenBtn;
+    private readonly TextBlock _playtimeHeader;
+    private readonly ListBox _playtimeHistoryList;
+    private readonly Button _loadPlaytimeBtn;
+    private CancellationTokenSource? _playtimeCts;
 
     // Achievements UI
     private readonly TextBlock _raritySummaryText;
@@ -132,7 +139,11 @@ public sealed class FriendsAndAchievementsWindow : Window
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8)
         };
-        _friendsList.SelectionChanged += (_, _) => UpdateFriendActionButtons();
+        _friendsList.SelectionChanged += (_, _) =>
+        {
+            UpdateFriendActionButtons();
+            _ = LoadSelectedFriendPlaytimeHistoryAsync();
+        };
 
         _favoriteBtn = new Button { Content = "★ Favorite", IsEnabled = false };
         _favoriteBtn.Click += async (_, _) => await ToggleFavoriteSelectedAsync();
@@ -148,6 +159,26 @@ public sealed class FriendsAndAchievementsWindow : Window
 
         _separateBtn = new Button { Content = "Separate", IsEnabled = false };
         _separateBtn.Click += async (_, _) => await SeparateSelectedFriendAsync();
+
+        _compareSteamBtn = new Button { Content = "Compare Steam Library…", Classes = { "accent" } };
+        _compareSteamBtn.Click += async (_, _) => await OpenSteamComparisonAsync();
+
+        _playtimeHeader = new TextBlock
+        {
+            Text = "Select a friend to view Steam playtime history for games in your library.",
+            FontSize = 12,
+            Foreground = mutedBrush,
+            TextWrapping = TextWrapping.Wrap
+        };
+        _playtimeHistoryList = new ListBox
+        {
+            Background = surfaceBrush,
+            BorderBrush = lineBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8)
+        };
+        _loadPlaytimeBtn = new Button { Content = "Refresh Playtime", IsEnabled = false };
+        _loadPlaytimeBtn.Click += async (_, _) => await LoadSelectedFriendPlaytimeHistoryAsync();
 
         var friendsGrid = new Grid
         {
@@ -177,10 +208,43 @@ public sealed class FriendsAndAchievementsWindow : Window
         Grid.SetRow(friendsFilterRow, 2);
         friendsGrid.Children.Add(friendsFilterRow);
 
-        Grid.SetRow(_friendsList, 3);
-        friendsGrid.Children.Add(_friendsList);
+        var friendsSplit = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,310"),
+            ColumnSpacing = 12
+        };
+        Grid.SetColumn(_friendsList, 0);
+        friendsSplit.Children.Add(_friendsList);
+
+        var playtimePanel = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto,Auto,*"),
+            RowSpacing = 6
+        };
+        var playtimeTitleRow = new DockPanel();
+        DockPanel.SetDock(_loadPlaytimeBtn, Dock.Right);
+        playtimeTitleRow.Children.Add(_loadPlaytimeBtn);
+        playtimeTitleRow.Children.Add(new TextBlock
+        {
+            Text = "Friend Playtime History",
+            FontWeight = FontWeight.SemiBold,
+            Foreground = textBrush,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        Grid.SetRow(playtimeTitleRow, 0);
+        Grid.SetRow(_playtimeHeader, 1);
+        Grid.SetRow(_playtimeHistoryList, 2);
+        playtimePanel.Children.Add(playtimeTitleRow);
+        playtimePanel.Children.Add(_playtimeHeader);
+        playtimePanel.Children.Add(_playtimeHistoryList);
+        Grid.SetColumn(playtimePanel, 1);
+        friendsSplit.Children.Add(playtimePanel);
+
+        Grid.SetRow(friendsSplit, 3);
+        friendsGrid.Children.Add(friendsSplit);
 
         var friendActionsRow = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
+        friendActionsRow.Children.Add(_compareSteamBtn);
         friendActionsRow.Children.Add(_favoriteBtn);
         friendActionsRow.Children.Add(_nicknameBtn);
         friendActionsRow.Children.Add(_hideBtn);
@@ -352,6 +416,8 @@ public sealed class FriendsAndAchievementsWindow : Window
             _coreServices.Friends.Changed -= OnCoreFriendsChanged;
             _coreServices.Friends.SetActive(false);
         }
+        try { _playtimeCts?.Cancel(); } catch { }
+        _playtimeCts?.Dispose();
         try { _lifetime.Cancel(); } catch { }
         _lifetime.Dispose();
         foreach (var bmp in _bitmapCache.Values)
@@ -582,6 +648,128 @@ public sealed class FriendsAndAchievementsWindow : Window
         _hideBtn.IsEnabled = hasSelection;
         _mergeBtn.IsEnabled = hasSelection && _allFriendRows.Count >= 2;
         _separateBtn.IsEnabled = hasSelection && selected!.HasSeveralAccounts;
+        _loadPlaytimeBtn.IsEnabled = TryGetSelectedFriendSteamId(selected) is not null;
+    }
+
+    private static string? TryGetSelectedFriendSteamId(FriendRowModel? row)
+    {
+        if (row is null) return null;
+        var liveSteam = row.LiveEntry?.Accounts
+            .FirstOrDefault(a => a.Provider.Equals(CoreFriendProviders.Steam, StringComparison.OrdinalIgnoreCase))?.ExternalId;
+        if (CoreSteamCredentialStore.IsValidSteamId64(liveSteam)) return liveSteam;
+        var storedSteam = row.StoredPerson?.Accounts
+            .FirstOrDefault(a => a.Provider.Equals(CoreFriendProviders.Steam, StringComparison.OrdinalIgnoreCase))?.ExternalId;
+        return CoreSteamCredentialStore.IsValidSteamId64(storedSteam) ? storedSteam : null;
+    }
+
+    private async Task OpenSteamComparisonAsync()
+    {
+        var selected = SelectedFriend;
+        var steamId = TryGetSelectedFriendSteamId(selected);
+        var dialog = new SteamLibraryComparisonWindow(_store, _coreServices, steamId, selected?.DisplayName);
+        await dialog.ShowDialog(this);
+    }
+
+    private async Task LoadSelectedFriendPlaytimeHistoryAsync()
+    {
+        try { _playtimeCts?.Cancel(); } catch { }
+        _playtimeCts?.Dispose();
+        _playtimeCts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var ct = _playtimeCts.Token;
+
+        var selected = SelectedFriend;
+        if (selected is null)
+        {
+            _playtimeHeader.Text = "Select a friend to view Steam playtime history for games in your library.";
+            _playtimeHistoryList.ItemsSource = Array.Empty<string>();
+            return;
+        }
+
+        var steamId = TryGetSelectedFriendSteamId(selected);
+        if (steamId is null)
+        {
+            _playtimeHeader.Text = $"{selected.DisplayName}: No linked Steam account for playtime history.";
+            _playtimeHistoryList.ItemsSource = Array.Empty<string>();
+            return;
+        }
+
+        if (_coreServices is null)
+        {
+            _playtimeHeader.Text = $"{selected.DisplayName} ({steamId}): Connect Steam with Core services to load playtime history.";
+            _playtimeHistoryList.ItemsSource = Array.Empty<string>();
+            return;
+        }
+
+        _playtimeHeader.Text = $"Loading {selected.DisplayName}'s playtime for your library games…";
+        try
+        {
+            var webSession = await _coreServices.SteamCredentials.GetWebSessionAsync(ct);
+            var apiKey = await _coreServices.SteamCredentials.GetApiKeyAsync(ct);
+            if (string.IsNullOrWhiteSpace(webSession?.AuthorizationToken) && string.IsNullOrWhiteSpace(apiKey))
+            {
+                _playtimeHeader.Text = "Connect Steam to view friend playtime history.";
+                _playtimeHistoryList.ItemsSource = Array.Empty<string>();
+                return;
+            }
+
+            var games = await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, ct);
+            var appTitles = new Dictionary<uint, (string Title, double OwnHours)>();
+            foreach (var game in games)
+            {
+                foreach (var copy in game.SourceCopies)
+                {
+                    if (!copy.IsRetired && copy.Store.Equals("Steam", StringComparison.OrdinalIgnoreCase)
+                        && uint.TryParse(copy.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) && appId > 0)
+                    {
+                        appTitles.TryAdd(appId, (game.Title, Math.Max(game.PlaytimeSeconds, copy.PlaytimeSeconds) / 3600d));
+                    }
+                }
+            }
+
+            if (appTitles.Count == 0)
+            {
+                _playtimeHeader.Text = "No Steam games in your local library to compare playtime against.";
+                _playtimeHistoryList.ItemsSource = Array.Empty<string>();
+                return;
+            }
+
+            var minutesByApp = await _coreServices.SteamWebApi.GetFriendPlaytimeAsync(
+                webSession?.AuthorizationToken, apiKey, steamId, appTitles.Keys.ToArray(), ct);
+            if (ct.IsCancellationRequested || _closed) return;
+
+            var entries = minutesByApp
+                .Where(kv => kv.Value > 0 && appTitles.ContainsKey(kv.Key))
+                .OrderByDescending(kv => kv.Value)
+                .Select(kv =>
+                {
+                    var (title, ownHours) = appTitles[kv.Key];
+                    var friendHours = kv.Value / 60d;
+                    return $"{title} — {friendHours:0.#} h (You: {ownHours:0.#} h)";
+                })
+                .ToList();
+
+            var activityPrefix = selected.Availability == FriendAvailability.Playing && !string.IsNullOrWhiteSpace(selected.SecondaryText)
+                ? $"Currently: {selected.SecondaryText} · "
+                : "";
+
+            if (entries.Count == 0)
+            {
+                _playtimeHeader.Text = $"{activityPrefix}No public Steam playtime found for {selected.DisplayName} on games in your library.";
+                _playtimeHistoryList.ItemsSource = Array.Empty<string>();
+            }
+            else
+            {
+                var totalHours = minutesByApp.Values.Sum() / 60d;
+                _playtimeHeader.Text = $"{activityPrefix}{selected.DisplayName}: {entries.Count} shared played game(s) · {totalHours:0.#} h total";
+                _playtimeHistoryList.ItemsSource = entries;
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (!_closed)
+                _playtimeHeader.Text = $"Could not load playtime history: {ex.Message}";
+        }
     }
 
     private async Task RefreshFriendsLiveAsync()

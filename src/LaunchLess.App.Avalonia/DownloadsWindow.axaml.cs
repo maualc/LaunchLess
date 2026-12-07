@@ -64,7 +64,7 @@ internal sealed partial class DownloadsWindow : Window
         _sampleTimer.Tick += (_, _) => DrawActivity();
         _actions = new[]
         {
-            "MoveUpButton", "MoveDownButton", "DownloadNextButton",
+            "BatchInstallButton", "MoveUpButton", "MoveDownButton", "DownloadNextButton",
             "PauseButton", "ResumeButton", "ScheduleButton", "UnscheduleButton",
             "CancelButton", "RemoveButton", "CloseButton"
         }.Select(Find<Button>).ToArray();
@@ -198,6 +198,7 @@ internal sealed partial class DownloadsWindow : Window
         _queueToggle.IsEnabled = !_busy;
         _queueToggle.Content = _downloads.IsQueuePaused ? "Resume queue" : "Pause queue";
         Find<Button>("ApplySpeedButton").IsEnabled = !_busy;
+        Find<Button>("BatchInstallButton").IsEnabled = !_busy && _store is not null;
     }
 
     private async Task ApplyAsync(Func<string, CancellationToken, Task> action)
@@ -306,6 +307,29 @@ internal sealed partial class DownloadsWindow : Window
         finally
         {
             _schedule = null;
+            if (!_closed) _jobs.Focus();
+        }
+    }
+
+    private async void BatchInstallClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_busy || _closed || _store is null) return;
+        var dialog = new DownloadSelectionWindow(_downloads, _store);
+        try
+        {
+            var queued = await dialog.ShowDialog<int>(this);
+            if (!_closed && queued > 0)
+            {
+                _status.Text = $"Queued {queued} game(s) for download.";
+                await RefreshAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!_closed) _status.Text = ex.Message;
+        }
+        finally
+        {
             if (!_closed) _jobs.Focus();
         }
     }

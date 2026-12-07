@@ -1,67 +1,199 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="LaunchLess.App.Avalonia.GameEditorWindow"
-        Title="Edit game" Width="640" Height="680" MinWidth="420" MinHeight="460"
+        Title="Edit game" Width="760" Height="720" MinWidth="500" MinHeight="480"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
-  <Grid Margin="24" RowDefinitions="*,Auto" RowSpacing="12">
-    <ScrollViewer>
-      <StackPanel Spacing="8">
-        <TextBlock Text="Title" />
-        <TextBox x:Name="TitleBox" MaxLength="240" AutomationProperties.Name="Title" />
-        <TextBlock Text="Tags" />
-        <TextBox x:Name="TagsBox" MaxLength="1024" PlaceholderText="Separate tags with commas" AutomationProperties.Name="Tags" />
-        <TextBlock Text="Progress" />
-        <ComboBox x:Name="CompletionBox" AutomationProperties.Name="Game completion status" />
-        <StackPanel x:Name="LocalCopyFields" Spacing="8">
-          <TextBlock Text="Executable" />
-          <TextBox x:Name="ExecutableBox" AutomationProperties.Name="Executable" />
-          <TextBlock Text="Launch arguments" />
-          <TextBox x:Name="ArgumentsBox" AutomationProperties.Name="Launch arguments" />
-          <TextBlock Text="Working directory" />
-          <TextBox x:Name="DirectoryBox" AutomationProperties.Name="Working directory" />
-        </StackPanel>
-        <StackPanel x:Name="EmulationExtrasFields" Spacing="8" IsVisible="False">
-          <TextBlock Text="Emulation preferences" FontWeight="SemiBold" />
-          <TextBlock Text="Emulator profile override" />
-          <ComboBox x:Name="EmuProfileBox" HorizontalAlignment="Stretch" />
-          <TextBlock Text="Custom launch arguments (optional, uses {rom})" />
-          <TextBox x:Name="EmuOverrideArgsBox" />
-          <StackPanel x:Name="EmuDiscPanel" Spacing="6" IsVisible="False">
-            <TextBlock Text="Preferred disc for next launch" />
-            <WrapPanel ItemSpacing="8" LineSpacing="6">
-              <ComboBox x:Name="EmuDiscBox" MinWidth="260" />
-              <Button x:Name="EmuGenerateM3uButton" Content="Generate .m3u playlist" Click="GenerateM3uClicked" />
+  <Grid Margin="20" RowDefinitions="*,Auto,Auto" RowSpacing="10">
+    <TabControl x:Name="EditorTabs">
+      <!-- Tab 1: General & Notes -->
+      <TabItem Header="General &amp; Notes">
+        <ScrollViewer Margin="0,10,0,0">
+          <StackPanel Spacing="8" Margin="0,0,8,0">
+            <Grid ColumnDefinitions="*,220" ColumnSpacing="10">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Title" />
+                <TextBox x:Name="TitleBox" MaxLength="240" AutomationProperties.Name="Title" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Text="Platform" />
+                <TextBox x:Name="PlatformBox" MaxLength="80" AutomationProperties.Name="Platform" />
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Progress" />
+                <ComboBox x:Name="CompletionBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Game completion status" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Bottom" Margin="0,0,0,4">
+                <CheckBox x:Name="FavoriteBox" Content="Favorite" />
+                <CheckBox x:Name="HiddenBox" Content="Hide from the library" />
+              </StackPanel>
+            </Grid>
+
+            <TextBlock Text="Tags" />
+            <TextBox x:Name="TagsBox" MaxLength="1024" PlaceholderText="Separate tags with commas" AutomationProperties.Name="Tags" />
+
+            <StackPanel x:Name="LocalCopyFields" Spacing="8">
+              <TextBlock Text="Executable" />
+              <TextBox x:Name="ExecutableBox" AutomationProperties.Name="Executable" />
+              <TextBlock Text="Launch arguments" />
+              <TextBox x:Name="ArgumentsBox" AutomationProperties.Name="Launch arguments" />
+              <TextBlock Text="Working directory" />
+              <TextBox x:Name="DirectoryBox" AutomationProperties.Name="Working directory" />
+            </StackPanel>
+
+            <StackPanel x:Name="EmulationExtrasFields" Spacing="8" IsVisible="False">
+              <TextBlock Text="Emulation preferences" FontWeight="SemiBold" />
+              <TextBlock Text="Emulator profile override" />
+              <ComboBox x:Name="EmuProfileBox" HorizontalAlignment="Stretch" />
+              <TextBlock Text="Custom launch arguments (optional, uses {rom})" />
+              <TextBox x:Name="EmuOverrideArgsBox" />
+              <StackPanel x:Name="EmuDiscPanel" Spacing="6" IsVisible="False">
+                <TextBlock Text="Preferred disc for next launch" />
+                <WrapPanel ItemSpacing="8" LineSpacing="6">
+                  <ComboBox x:Name="EmuDiscBox" MinWidth="260" />
+                  <Button x:Name="EmuGenerateM3uButton" Content="Generate .m3u playlist" Click="GenerateM3uClicked" />
+                </WrapPanel>
+              </StackPanel>
+              <TextBlock Text="Local manual PDF (optional)" />
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                <TextBox x:Name="EmuManualPdfBox" />
+                <Button Grid.Column="1" Content="Browse…" Click="BrowseManualPdfClicked" />
+                <Button Grid.Column="2" Content="Open manual" Click="OpenManualPdfClicked" />
+              </Grid>
+              <TextBlock Text="Local Video Snap (.mp4/.webm, optional)" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBox x:Name="EmuVideoSnapBox" />
+                <Button Grid.Column="1" Content="Browse…" Click="BrowseVideoSnapClicked" />
+              </Grid>
+              <TextBlock Text="Bezel / overlay (.cfg/.png, optional)" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBox x:Name="EmuBezelBox" />
+                <Button Grid.Column="1" Content="Browse…" Click="BrowseBezelClicked" />
+              </Grid>
+              <WrapPanel x:Name="EmuBezelPresetsPanel" ItemSpacing="6" LineSpacing="6" />
+            </StackPanel>
+
+            <TextBlock Text="Notes" />
+            <TextBox x:Name="NotesBox" MinHeight="104" AcceptsReturn="True" TextWrapping="Wrap" AutomationProperties.Name="Game notes" />
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+              <Button Content="Add checklist item" Click="AddChecklistClicked" />
+              <Button Content="Toggle checklist item" Click="ToggleChecklistClicked" />
             </WrapPanel>
           </StackPanel>
-          <TextBlock Text="Local manual PDF (optional)" />
-          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-            <TextBox x:Name="EmuManualPdfBox" />
-            <Button Grid.Column="1" Content="Browse…" Click="BrowseManualPdfClicked" />
-            <Button Grid.Column="2" Content="Open manual" Click="OpenManualPdfClicked" />
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- Tab 2: Metadata & Artwork -->
+      <TabItem Header="Metadata &amp; Artwork">
+        <ScrollViewer Margin="0,10,0,0">
+          <StackPanel Spacing="12" Margin="0,0,8,0">
+            <Grid ColumnDefinitions="164,*" ColumnSpacing="16">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Cover preview" FontWeight="SemiBold" />
+                <Border Width="156" Height="220" CornerRadius="8" ClipToBounds="True"
+                        Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                  <Grid>
+                    <Image x:Name="CoverPreviewImage" Stretch="UniformToFill" />
+                    <TextBlock x:Name="CoverPreviewPlaceholder" Text="No cover" HorizontalAlignment="Center"
+                               VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                  </Grid>
+                </Border>
+              </StackPanel>
+
+              <StackPanel Grid.Column="1" Spacing="8">
+                <TextBlock Text="Cover artwork path" />
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                  <TextBox x:Name="CoverPathBox" PlaceholderText="Path to local cover image (.png/.jpg/.webp)"
+                           TextChanged="CoverPathChanged" />
+                  <Button Grid.Column="1" Content="Browse…" Click="BrowseCoverClicked" />
+                  <Button Grid.Column="2" Content="Clear" Click="ClearCoverClicked" />
+                </Grid>
+
+                <TextBlock Text="Artwork framing alignment" />
+                <ComboBox x:Name="FramingBox" HorizontalAlignment="Stretch" SelectionChanged="FramingSelectionChanged" />
+
+                <TextBlock Text="Hero / Background artwork path" />
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                  <TextBox x:Name="HeroPathBox" PlaceholderText="Path to local hero/background image" />
+                  <Button Grid.Column="1" Content="Browse…" Click="BrowseHeroClicked" />
+                  <Button Grid.Column="2" Content="Clear" Click="ClearHeroClicked" />
+                </Grid>
+              </StackPanel>
+            </Grid>
+
+            <TextBlock Text="Description" />
+            <TextBox x:Name="DescriptionBox" MinHeight="140" AcceptsReturn="True" TextWrapping="Wrap"
+                     PlaceholderText="Game summary or description…" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- Tab 3: Collections -->
+      <TabItem Header="Collections">
+        <Grid Margin="0,10,0,0" RowDefinitions="Auto,*,Auto" RowSpacing="10">
+          <TextBlock Text="Check the collections that should include this game." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+          <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10">
+            <ScrollViewer>
+              <StackPanel x:Name="CollectionsHost" Spacing="6" />
+            </ScrollViewer>
+          </Border>
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="NewCollectionBox" PlaceholderText="Create and assign a new collection…" MaxLength="80" />
+            <Button Grid.Column="1" x:Name="AddCollectionButton" Content="Add collection" Click="AddCollectionClicked" />
           </Grid>
-          <TextBlock Text="Local Video Snap (.mp4/.webm, optional)" />
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-            <TextBox x:Name="EmuVideoSnapBox" />
-            <Button Grid.Column="1" Content="Browse…" Click="BrowseVideoSnapClicked" />
+        </Grid>
+      </TabItem>
+
+      <!-- Tab 4: Launch Tools -->
+      <TabItem Header="Launch Tools">
+        <Grid Margin="0,10,0,0" ColumnDefinitions="240,*" ColumnSpacing="14">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+            <TextBlock Text="Configured tools" FontWeight="SemiBold" />
+            <ListBox Grid.Row="1" x:Name="ToolsList" Background="{DynamicResource SurfaceBrush}"
+                     BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8"
+                     SelectionChanged="ToolSelectionChanged" />
+            <WrapPanel Grid.Row="2" ItemSpacing="6" LineSpacing="6">
+              <Button x:Name="NewToolButton" Content="New" Click="NewToolClicked" />
+              <Button x:Name="ToggleToolEnabledButton" Content="Toggle" Click="ToggleToolEnabledClicked" />
+              <Button x:Name="DeleteToolButton" Content="Delete" Click="DeleteToolClicked" />
+            </WrapPanel>
           </Grid>
-          <TextBlock Text="Bezel / overlay (.cfg/.png, optional)" />
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-            <TextBox x:Name="EmuBezelBox" />
-            <Button Grid.Column="1" Content="Browse…" Click="BrowseBezelClicked" />
-          </Grid>
-          <WrapPanel x:Name="EmuBezelPresetsPanel" ItemSpacing="6" LineSpacing="6" />
-        </StackPanel>
-        <CheckBox x:Name="HiddenBox" Content="Hide from the library" />
-        <TextBlock Text="Notes" />
-        <TextBox x:Name="NotesBox" MinHeight="96" AcceptsReturn="True" TextWrapping="Wrap" AutomationProperties.Name="Game notes" />
-        <WrapPanel ItemSpacing="8" LineSpacing="8">
-          <Button Content="Add checklist item" Click="AddChecklistClicked" />
-          <Button Content="Toggle checklist item" Click="ToggleChecklistClicked" />
-        </WrapPanel>
-        <TextBlock x:Name="StatusText" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
-      </StackPanel>
-    </ScrollViewer>
-    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+
+          <ScrollViewer Grid.Column="1">
+            <StackPanel Spacing="8" Margin="0,0,6,0">
+              <TextBlock Text="Tool details (persisted per game)" FontWeight="SemiBold" />
+              <TextBlock Text="Name" />
+              <TextBox x:Name="ToolNameBox" PlaceholderText="e.g. MangoHud config, Backup script, Discord bridge" MaxLength="120" />
+              <TextBlock Text="Executable path" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBox x:Name="ToolExecutableBox" PlaceholderText="/usr/bin/..." />
+                <Button Grid.Column="1" Content="Browse…" Click="BrowseToolExecutableClicked" />
+              </Grid>
+              <TextBlock Text="Arguments (supports {gameDir}, {exePath}, {gameTitle})" />
+              <TextBox x:Name="ToolArgumentsBox" PlaceholderText="Optional command-line arguments" />
+              <TextBlock Text="Working directory (optional)" />
+              <TextBox x:Name="ToolWorkingDirBox" PlaceholderText="Defaults to executable folder" />
+              <TextBlock Text="Execution phase / timing" />
+              <ComboBox x:Name="ToolPhaseBox" HorizontalAlignment="Stretch" />
+              <StackPanel Orientation="Horizontal" Spacing="16" Margin="0,4,0,0">
+                <CheckBox x:Name="ToolWaitCheck" Content="Wait for exit" IsChecked="True" />
+                <CheckBox x:Name="ToolEnabledCheck" Content="Enabled" IsChecked="True" />
+              </StackPanel>
+              <WrapPanel ItemSpacing="8" LineSpacing="8" Margin="0,6,0,0">
+                <Button x:Name="SaveToolButton" Content="Save tool" Classes="accent" Click="SaveToolClicked" />
+              </WrapPanel>
+              <TextBlock x:Name="ToolStatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </TabItem>
+    </TabControl>
+
+    <TextBlock Grid.Row="1" x:Name="StatusText" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
       <Button x:Name="SaveButton" Content="Save" Classes="accent" IsDefault="True" Click="SaveClicked" />
       <Button x:Name="CloseButton" Content="Cancel" IsCancel="True" Click="CloseClicked" />
     </StackPanel>

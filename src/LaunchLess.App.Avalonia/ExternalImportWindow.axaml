@@ -2,27 +2,86 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:linux="using:LaunchLess.Platform.Linux"
         x:Class="LaunchLess.App.Avalonia.ExternalImportWindow"
-        Title="Import &amp; Diagnostics" Width="760" Height="560" MinWidth="540" MinHeight="420"
+        Title="Import &amp; Diagnostics" Width="840" Height="640" MinWidth="580" MinHeight="460"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" WindowStartupLocation="CenterOwner">
-  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
-    <TextBlock Text="Import from Heroic &amp; Lutris" FontSize="26" FontWeight="SemiBold" />
-    <TextBlock x:Name="SummaryText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-    <ListBox Grid.Row="2" x:Name="GamesList" Background="{DynamicResource SurfaceBrush}" SelectionChanged="SelectionChanged">
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="linux:LinuxDiscoveredExternalGame">
-          <StackPanel Margin="6" Spacing="3">
-            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource MutedBrush}" FontSize="13" />
+  <Grid Margin="20" RowDefinitions="*,Auto,Auto" RowSpacing="10">
+    <TabControl x:Name="ImportTabs">
+      <!-- Tab 1: Heroic & Lutris -->
+      <TabItem Header="Heroic &amp; Lutris">
+        <Grid Margin="0,10,0,0" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+          <TextBlock Text="Import from Heroic &amp; Lutris" FontSize="22" FontWeight="SemiBold" />
+          <TextBlock Grid.Row="1" x:Name="SummaryText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+          <ListBox Grid.Row="2" x:Name="GamesList" Background="{DynamicResource SurfaceBrush}"
+                   BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8"
+                   SelectionChanged="SelectionChanged">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="linux:LinuxDiscoveredExternalGame">
+                <StackPanel Margin="6" Spacing="3">
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource MutedBrush}" FontSize="13" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <WrapPanel Grid.Row="3" ItemSpacing="8" LineSpacing="8">
+            <Button x:Name="ImportAllButton" Content="Import all" Classes="accent" Click="ImportAllClicked" />
+            <Button x:Name="ImportSelectedButton" Content="Import selected" Click="ImportSelectedClicked" />
+          </WrapPanel>
+        </Grid>
+      </TabItem>
+
+      <!-- Tab 2: Playnite Import -->
+      <TabItem Header="Playnite Import">
+        <Grid Margin="0,10,0,0" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="10">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Import from Playnite (Folder or .zip backup)" FontSize="20" FontWeight="SemiBold" />
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+              <TextBox x:Name="PlaynitePathBox" PlaceholderText="Select Playnite library folder (games.db / library/games) or .zip backup" />
+              <Button Grid.Column="1" x:Name="BrowsePlayniteFolderButton" Content="Folder…" Click="BrowsePlayniteFolderClicked" />
+              <Button Grid.Column="2" x:Name="BrowsePlayniteZipButton" Content=".zip…" Click="BrowsePlayniteZipClicked" />
+              <Button Grid.Column="3" x:Name="AutoDetectPlayniteButton" Content="Auto-Detect" Click="AutoDetectPlayniteClicked" />
+            </Grid>
           </StackPanel>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
-    <TextBlock Grid.Row="3" x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-    <WrapPanel Grid.Row="4" ItemSpacing="8" LineSpacing="8">
-      <Button x:Name="ImportAllButton" Content="Import all" Classes="accent" Click="ImportAllClicked" />
-      <Button x:Name="ImportSelectedButton" Content="Import selected" Click="ImportSelectedClicked" />
-      <Button x:Name="ExportDiagnosticsButton" Content="Export diagnostics" Click="ExportDiagnosticsClicked" />
-      <Button x:Name="CloseButton" Content="Close" IsCancel="True" Click="CloseClicked" />
-    </WrapPanel>
+
+          <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="1" CornerRadius="8" Padding="10">
+            <StackPanel Spacing="6">
+              <TextBlock Text="Fields to import" FontWeight="SemiBold" />
+              <WrapPanel ItemSpacing="14" LineSpacing="6">
+                <CheckBox x:Name="FieldTitleCheck" Content="Title" IsChecked="True" />
+                <CheckBox x:Name="FieldPlaytimeCheck" Content="Playtime" IsChecked="True" />
+                <CheckBox x:Name="FieldFavoritesCheck" Content="Favorites" IsChecked="True" />
+                <CheckBox x:Name="FieldTagsCheck" Content="Tags" IsChecked="True" />
+                <CheckBox x:Name="FieldNotesCheck" Content="Notes" IsChecked="True" />
+                <CheckBox x:Name="FieldHiddenCheck" Content="Hidden" IsChecked="True" />
+                <CheckBox x:Name="FieldCompletionCheck" Content="Completion Status" IsChecked="True" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
+          <TextBlock Grid.Row="2" x:Name="PlayniteSummaryText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                     Text="Select a Playnite library folder or .zip backup, then click Preview or Import." />
+
+          <ListBox Grid.Row="3" x:Name="PlaynitePreviewList" Background="{DynamicResource SurfaceBrush}"
+                   BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" />
+
+          <WrapPanel Grid.Row="4" ItemSpacing="8" LineSpacing="8">
+            <Button x:Name="PreviewPlayniteButton" Content="Preview" Click="PreviewPlayniteClicked" />
+            <Button x:Name="ImportPlayniteButton" Content="Import Playnite library" Classes="accent" Click="ImportPlayniteClicked" />
+          </WrapPanel>
+        </Grid>
+      </TabItem>
+    </TabControl>
+
+    <TextBlock Grid.Row="1" x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+
+    <DockPanel Grid.Row="2">
+      <WrapPanel DockPanel.Dock="Right" ItemSpacing="8" LineSpacing="8">
+        <Button x:Name="RollbackImportButton" Content="Rollback last import" Click="RollbackImportClicked" IsEnabled="False" />
+        <Button x:Name="ExportDiagnosticsButton" Content="Export diagnostics" Click="ExportDiagnosticsClicked" />
+        <Button x:Name="CloseButton" Content="Close" IsCancel="True" Click="CloseClicked" />
+      </WrapPanel>
+      <TextBlock />
+    </DockPanel>
   </Grid>
 </Window>

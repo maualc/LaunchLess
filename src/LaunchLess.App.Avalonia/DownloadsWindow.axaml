@@ -13,6 +13,7 @@
         <TextBox x:Name="SpeedLimitBox" Width="82" PlaceholderText="0" AutomationProperties.Name="Download speed limit in MB/s" />
         <Button x:Name="ApplySpeedButton" Content="Set limit" Click="ApplySpeedClicked" />
         <Button x:Name="QueueToggleButton" Content="Pause queue" Click="QueueToggleClicked" />
+        <Button x:Name="BatchInstallButton" Content="Batch Install…" Classes="accent" Click="BatchInstallClicked" />
       </StackPanel>
     </Grid>
 
