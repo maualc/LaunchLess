@@ -10,6 +10,48 @@ public sealed partial class LibraryWindow
     private CommandPaletteWindow? _commandPalette;
     private MetadataSourcesWindow? _metadataSourcesDialog;
     private EmulationManagementWindow? _emulationDialog;
+    private ConnectionsWindow? _connectionsDialog;
+
+    private void ConnectionsClicked(object? sender, RoutedEventArgs e) => _ = ShowConnectionsAsync();
+
+    private async Task ShowConnectionsAsync()
+    {
+        if (_session is not { } session || _closed || _connectionsDialog is not null) return;
+        var callbacks = new LinuxConnectionsCallbacks(
+            RefreshSteamAsync: () => RunLibraryOperationAsync(RefreshLibraryAsync),
+            OpenEpicAsync: async () =>
+            {
+                if (_downloads is not { } downloads || _closed) return;
+                await new EpicConnectionWindow(session.Store, downloads.EpicConnection).ShowDialog(this);
+                if (!_closed) await RefreshLibraryAsync();
+            },
+            OpenStoreAsync: async store =>
+            {
+                if (_downloads is not { } downloads || _closed) return;
+                var dialog = new StoreConnectionWindow(store, session.Store, downloads);
+                _storeDialog = dialog;
+                _gamepadBaseline = true;
+                try { await dialog.ShowDialog(this); }
+                finally { _storeDialog = null; }
+                if (!_closed) await RefreshLibraryAsync();
+            },
+            OpenExternalImportAsync: () =>
+            {
+                var btn = Control<Button>("ExternalImportButton");
+                if (btn.IsEnabled) btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                return Task.CompletedTask;
+            },
+            OnLibraryChangedAsync: async () =>
+            {
+                if (!_closed) await RefreshLibraryAsync();
+            });
+
+        var dialog = new ConnectionsWindow(session.Store, _secrets, callbacks);
+        _connectionsDialog = dialog;
+        _gamepadBaseline = true;
+        try { await dialog.ShowDialog(this); }
+        finally { _connectionsDialog = null; if (!_closed) _gamesView.Focus(); }
+    }
 
     private async Task ShowMetadataSourcesAsync()
     {
@@ -57,6 +99,7 @@ public sealed partial class LibraryWindow
             ButtonCommand("PluginsButton", "Plugins", "Manage plugin packages and permissions", "extensions, .NET, safe mode"),
             ButtonCommand("ExternalImportButton", "Import Heroic / Lutris & Diagnostics", "Import installed games from Heroic or Lutris, or export sanitized diagnostics", "heroic, lutris, import, diagnostics, logs"),
             ButtonCommand("CapturesButton", "Personal captures", "Browse screenshots and play recorded clips", "screenshots, media, video"),
+            ButtonCommand("ConnectionsButton", "Connections hub (11 cards)", "Manage Steam, Epic, GOG, Amazon, itch.io, RetroAchievements and local launchers", "connections, steam, epic, gog, amazon, itch, retroachievements, battlenet, xbox, ea, ubisoft, rockstar"),
             ButtonCommand("EpicButton", "Epic Games", "Connect or sync an Epic account", "connections, library, accounts"),
             ButtonCommand("GogButton", "GOG", "Connect or sync a GOG account", "connections, library, accounts"),
             ButtonCommand("AmazonButton", "Amazon Games", "Connect or sync an Amazon account", "connections, library, accounts"),

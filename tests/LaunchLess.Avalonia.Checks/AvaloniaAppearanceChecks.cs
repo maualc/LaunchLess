@@ -40,6 +40,7 @@ internal static class AvaloniaAppearanceChecks
                 await CheckAvatarLibraryCropAndSteamSyncAsync(root.FullName);
                 await CheckAnimatedGifAndSteamLibraryCatalogAsync(root.FullName);
                 await CheckLinuxMetadataAndEmulationParityAsync(root.FullName);
+                await CheckLinuxConnectionsParityAsync(root.FullName);
                 await CheckWizardQuickThemeAndBrowserUiAsync(root.FullName);
                 return true;
             }, CancellationToken.None);
@@ -470,6 +471,111 @@ internal static class AvaloniaAppearanceChecks
         finally { emuWindow.Close(); }
     }
 
+    private static async Task CheckLinuxConnectionsParityAsync(string root)
+    {
+        var expectedOrder = new[] { "Steam", "Epic", "GOG", "Amazon", "BattleNet", "Xbox", "EA", "Ubisoft", "Rockstar", "Itch" };
+        var registryOrder = LaunchLess.Desktop.Services.Storefronts.ConnectionProviderRegistry.All
+            .Where(p => !p.Id.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase))
+            .Select(p => p.Id)
+            .ToArray();
+        Check(registryOrder.SequenceEqual(expectedOrder, StringComparer.Ordinal),
+            "ConnectionProviderRegistry exposes all 10 platforms in canonical order with Amazon 4th.");
+        Check(LaunchLess.Desktop.Services.Storefronts.ConnectionProviderRegistry.RetroAchievements.Id == "RetroAchievements",
+            "ConnectionProviderRegistry exposes RetroAchievements as canonical card 11.");
+
+        var dataRoot = Path.Combine(root, "linux-connections");
+        var itchHome = Path.Combine(dataRoot, "home");
+        var itchDbDir = Path.Combine(itchHome, ".config", "itch", "db");
+        var itchInstallLoc = Path.Combine(itchHome, "itch-games");
+        var celesteDir = Path.Combine(itchInstallLoc, "celeste-classic");
+        var assetPackDir = Path.Combine(itchInstallLoc, "asset-pack");
+        Directory.CreateDirectory(itchDbDir);
+        Directory.CreateDirectory(celesteDir);
+        Directory.CreateDirectory(assetPackDir);
+        var celesteExe = Path.Combine(celesteDir, "celeste.x86_64");
+        var assetExe = Path.Combine(assetPackDir, "pack.sh");
+        await File.WriteAllBytesAsync(celesteExe, []);
+        await File.WriteAllBytesAsync(assetExe, []);
+
+        var butlerDbPath = Path.Combine(itchDbDir, "butler.db");
+        await using (var conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = butlerDbPath }.ToString()))
+        {
+            await conn.OpenAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE install_locations(id TEXT PRIMARY KEY, path TEXT NOT NULL);
+                CREATE TABLE games(id INTEGER PRIMARY KEY, title TEXT NOT NULL, classification TEXT, cover_url TEXT, still_cover_url TEXT);
+                CREATE TABLE caves(id TEXT PRIMARY KEY, game_id INTEGER NOT NULL, install_folder_name TEXT, install_location_id TEXT, verdict TEXT);
+                INSERT INTO install_locations VALUES('loc1', $loc);
+                INSERT INTO games VALUES(501, 'Celeste Classic', 'game', 'https://img.itch.zone/celeste.png', NULL);
+                INSERT INTO games VALUES(502, 'Pixel Asset Pack', 'assets', NULL, NULL);
+                INSERT INTO caves VALUES('c1', 501, 'celeste-classic', 'loc1', '{"candidates":[{"path":"celeste.x86_64"}]}');
+                INSERT INTO caves VALUES('c2', 502, 'asset-pack', 'loc1', '{"candidates":[{"path":"pack.sh"}]}');
+                """;
+            cmd.Parameters.AddWithValue("$loc", itchInstallLoc);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        SqliteConnection.ClearAllPools();
+
+        var localItch = LinuxItchInstalledScanner.Scan(itchHome, _ => null);
+        Check(localItch.Count == 1 && localItch[0].Name == "Celeste Classic" && localItch[0].ExternalId == "501",
+            "LinuxItchInstalledScanner reads butler.db read-only, finds verified games, and excludes non-game assets.");
+
+        var store = new LibraryStore(Path.Combine(dataRoot, "library.db"));
+        await store.InitializeAsync();
+        var secrets = new StubSecretProtector();
+        using var http = new HttpClient(new StubConnectionsHttpHandler());
+        var latte = AppearancePaletteCore.Resolve("theme:catppuccin-latte", "theme:catppuccin-latte", [], false);
+        AvaloniaAppearanceService.ApplyToApplication(latte);
+
+        var window = new ConnectionsWindow(store, secrets, palette: latte, httpClientOverride: http, itchHomeOverride: itchHome);
+        try
+        {
+            window.Show();
+            await window.RefreshAsync();
+            Check(window.TotalCardCount == 11 && window.HasRetroAchievementsCard && window.PlatformCardOrder.SequenceEqual(expectedOrder, StringComparer.Ordinal),
+                "Linux ConnectionsWindow renders all 10 platforms in canonical order plus RetroAchievements card 11.");
+
+            // itch.io API connect & sync (filters soundtrack, keeps real game)
+            var itchReport = await window.ConnectItchAsync("valid-itch-api-key-123456");
+            Check(itchReport.Total == 1 && itchReport.Added == 1,
+                "Linux ConnectionsWindow connects itch.io API v2, excludes non-games, and persists library snapshot.");
+            var itchSummary = await store.GetAccountLibrarySummaryAsync("Itch");
+            Check(itchSummary.IsActive && itchSummary.DisplayName == "LinuxIndieFan" && itchSummary.ImportedGameCount == 1,
+                "Persisted itch.io account summary reflects active Linux connection.");
+
+            // Retire imported copies & disconnect cleanly
+            var retired = await window.RetireProviderImportsAsync("Itch");
+            Check(retired == 1, "Linux ConnectionsWindow retires imported provider copies cleanly.");
+            await window.DisconnectItchAsync();
+            var disconnectedItch = await store.GetAccountLibrarySummaryAsync("Itch");
+            Check(!disconnectedItch.IsActive, "Linux ConnectionsWindow disconnects itch.io account cleanly.");
+
+            // Local itch.io butler.db scan & import
+            var localReport = await window.ScanLocalItchAsync();
+            Check(localReport.AddedGames == 1, "Linux ConnectionsWindow imports local butler.db games.");
+
+            // RetroAchievements connect, mode switch, hash index sync, disconnect
+            var raAccount = await window.ConnectRetroAchievementsAsync("RetroLinuxUser", "ra-secret-key-987654");
+            Check(raAccount.ExternalAccountId == "01JRETROULID00000000000001" && raAccount.DisplayName == "RetroLinuxUser",
+                "Linux ConnectionsWindow validates and connects RetroAchievements via Web API.");
+            await window.SetRetroAchievementsModeAsync(LaunchLess.Desktop.Models.Achievements.AchievementMode.Hardcore);
+            var raSync = await window.SyncRetroAchievementsAsync([3]);
+            Check(raSync.Mode == LaunchLess.Desktop.Models.Achievements.AchievementMode.Hardcore
+                  && raSync.RecentGamesCount == 1
+                  && raSync.IndexedHashesCount == 1,
+                "Linux ConnectionsWindow persists Hardcore preference, reads recent activity, and caches SNES ROM hashes.");
+            var cachedHashes = await store.LookupRetroAchievementsByHashAsync(3, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+            Check(cachedHashes.Any(e => e.Title == "Chrono Trigger"),
+                "Cached RetroAchievements hash index resolves ROM hash cleanly on Linux.");
+            await window.DisconnectRetroAchievementsAsync();
+            var raService = new LaunchLess.Desktop.Services.Emulation.CrossPlatformRetroAchievementsService(http, store, secrets);
+            Check(await raService.GetSavedAccountAsync() is null,
+                "Linux ConnectionsWindow disconnects RetroAchievements and clears protected credentials.");
+        }
+        finally { window.Close(); }
+    }
+
     private static async Task CheckWizardQuickThemeAndBrowserUiAsync(string root)
     {
         var dataRoot = Path.Combine(root, "ui-data");
@@ -704,6 +810,65 @@ internal static class AvaloniaAppearanceChecks
                     ? new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, .. pngBytes])
                     : new ByteArrayContent(pngBytes);
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+
+    private sealed class StubSecretProtector : LaunchLess.Core.Platform.ISecretProtector
+    {
+        public Task<byte[]> ProtectAsync(ReadOnlyMemory<byte> plaintext, string purpose, CancellationToken cancellationToken = default)
+        {
+            var copy = plaintext.ToArray();
+            for (var i = 0; i < copy.Length; i++) copy[i] ^= 0x5A;
+            return Task.FromResult(copy);
+        }
+
+        public Task<byte[]> UnprotectAsync(ReadOnlyMemory<byte> ciphertext, string purpose, CancellationToken cancellationToken = default)
+        {
+            var copy = ciphertext.ToArray();
+            for (var i = 0; i < copy.Length; i++) copy[i] ^= 0x5A;
+            return Task.FromResult(copy);
+        }
+    }
+
+    private sealed class StubConnectionsHttpHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri?.AbsoluteUri ?? "";
+            if (url.StartsWith("https://api.itch.io/profile/owned-keys", StringComparison.OrdinalIgnoreCase))
+            {
+                const string json = """
+                {
+                  "per_page": 50,
+                  "owned_keys": [
+                    { "id": 1, "game": { "id": 777, "title": "A Short Hike", "classification": "game", "cover_url": "https://img.itch.zone/hike.png" } },
+                    { "id": 2, "game": { "id": 778, "title": "A Short Hike OST", "classification": "soundtrack" } }
+                  ]
+                }
+                """;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+            }
+            if (url.Equals("https://api.itch.io/profile", StringComparison.OrdinalIgnoreCase))
+            {
+                const string json = """{"user":{"id":42,"display_name":"LinuxIndieFan","username":"linuxindie"}}""";
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+            }
+            if (url.Contains("API_GetUserProfile.php", StringComparison.OrdinalIgnoreCase))
+            {
+                const string json = """{"User":"RetroLinuxUser","ULID":"01JRETROULID00000000000001"}""";
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+            }
+            if (url.Contains("API_GetUserSummary.php", StringComparison.OrdinalIgnoreCase))
+            {
+                const string json = """{"RecentlyPlayed":[{"GameID":228,"Title":"Chrono Trigger","ConsoleID":3}]}""";
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+            }
+            if (url.Contains("API_GetGameList.php", StringComparison.OrdinalIgnoreCase))
+            {
+                const string json = """[{"ID":228,"Title":"Chrono Trigger","NumAchievements":50,"Points":400,"ImageIcon":"/Images/ct.png","Hashes":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}]""";
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
         }
