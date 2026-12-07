@@ -118,6 +118,12 @@ public sealed class BiosVerificationService
         return results;
     }
 
+    public IReadOnlyList<BiosVerificationResult> VerifySystem(string systemKey, IReadOnlyList<EmulatorProfile> profiles)
+    {
+        var dirs = DiscoverBiosSearchDirectories(profiles);
+        return VerifyLocalBiosAsync(dirs, [systemKey]).GetAwaiter().GetResult();
+    }
+
     private static string? LocateBiosFile(IReadOnlyList<string> searchDirectories, BiosFileRequirement req)
     {
         foreach (var root in searchDirectories)

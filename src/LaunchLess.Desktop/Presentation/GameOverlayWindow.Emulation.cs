@@ -23,6 +23,9 @@ internal partial class GameOverlayWindow
     private GameOverlayEmulationContext? _emulationContext;
     private int _retroArchPort;
     private bool _retroArchBusy;
+    private RetroArchHardcoreMode _retroArchHardcoreMode = RetroArchHardcoreMode.Unknown;
+    private string? _initialShaderOverridePath;
+    private string? _shaderOverrideFingerprint;
     private uint _overlayManualPage;
     private uint _overlayManualPageCount;
 
@@ -71,6 +74,19 @@ internal partial class GameOverlayWindow
     private async Task InitializeRetroArchAsync()
     {
         if (_emulationContext?.RetroArch is not { } session) return;
+        _retroArchHardcoreMode = await Task.Run(session.ReadHardcoreMode, _lifetime.Token);
+        OverlayHardcoreBadgeText.Visibility = Visibility.Visible;
+        OverlayHardcoreBadgeText.Text = _retroArchHardcoreMode switch
+        {
+            RetroArchHardcoreMode.Enabled => LocalizationService.Translate("RetroAchievements (motor): Hardcore activo · los estados rápidos están bloqueados."),
+            RetroArchHardcoreMode.Disabled => LocalizationService.Translate("RetroAchievements (motor): Softcore / desactivado."),
+            _ => LocalizationService.Translate("RetroAchievements (motor): modo sin confirmar · revisa el Menú rápido antes de cargar estados.")
+        };
+
+        var existingOverride = await Task.Run(session.ReadActiveShaderOverride, _lifetime.Token);
+        _initialShaderOverridePath = existingOverride?.ShaderPresetPath;
+        _shaderOverrideFingerprint = existingOverride?.FileFingerprint;
+
         _retroArchPort = await Task.Run(session.ReadCommandPort, _lifetime.Token);
         if (_retroArchPort == 0)
         {
@@ -91,6 +107,7 @@ internal partial class GameOverlayWindow
         OverlayShadersGroup.Visibility = Visibility.Visible;
         OverlayShaderCombo.ItemsSource = shaders;
         OverlayShaderCombo.SelectedIndex = 0;
+        OverlaySaveShaderBtn.IsEnabled = session.CoreFolderName is not null;
     }
 
     private async Task LoadOverlayManualAsync()
@@ -147,6 +164,55 @@ internal partial class GameOverlayWindow
         if (_emulationContext?.RetroArch is not { } session || _retroArchPort == 0
             || OverlayShaderCombo.SelectedItem is not RetroArchShaderPreset shader) return;
         RunRetroArchAction(() => session.ApplyShaderAsync(_retroArchPort, shader, _lifetime.Token));
+    }
+
+    private void OverlaySaveShaderOverride_Click(object sender, RoutedEventArgs e)
+    {
+        if (_retroArchBusy || _emulationContext?.RetroArch is not { } session
+            || OverlayShaderCombo.SelectedItem is not RetroArchShaderPreset shader) return;
+        _retroArchBusy = true;
+        _ = AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            try
+            {
+                var written = await session.SaveReversibleShaderOverrideAsync(shader, _shaderOverrideFingerprint, _lifetime.Token);
+                var updated = await Task.Run(session.ReadActiveShaderOverride, _lifetime.Token);
+                _shaderOverrideFingerprint = updated?.FileFingerprint;
+                OverlayEmulationStatusText.Text = written is not null
+                    ? LocalizationService.Translate("Override reversible guardado para este core y juego (se aplicará también en el próximo arranque).")
+                    : LocalizationService.Translate("No se pudo identificar el core activo para guardar el override.");
+            }
+            finally { _retroArchBusy = false; }
+        }, "OverlayRetroArch", msg => OverlayEmulationStatusText.Text = msg, _lifetime.Token);
+    }
+
+    private void OverlayRevertShader_Click(object sender, RoutedEventArgs e)
+    {
+        if (_retroArchBusy || _emulationContext?.RetroArch is not { } session) return;
+        _retroArchBusy = true;
+        _ = AppDiagnosticsLog.RunSafelyAsync(async () =>
+        {
+            try
+            {
+                var fileReverted = await session.RevertSavedShaderOverrideAsync(_shaderOverrideFingerprint, _lifetime.Token);
+                var updated = await Task.Run(session.ReadActiveShaderOverride, _lifetime.Token);
+                _shaderOverrideFingerprint = updated?.FileFingerprint;
+                if (_retroArchPort > 0)
+                {
+                    var live = await session.RevertShaderAsync(_retroArchPort, _initialShaderOverridePath, _lifetime.Token);
+                    OverlayEmulationStatusText.Text = fileReverted
+                        ? LocalizationService.Translate("Shader revertido en partida y override restaurado.")
+                        : LocalizationService.Translate(live.Message);
+                }
+                else
+                {
+                    OverlayEmulationStatusText.Text = fileReverted
+                        ? LocalizationService.Translate("Override de shader restaurado para el próximo arranque.")
+                        : LocalizationService.Translate("No había ningún override de shader pendiente de revertir.");
+                }
+            }
+            finally { _retroArchBusy = false; }
+        }, "OverlayRetroArch", msg => OverlayEmulationStatusText.Text = msg, _lifetime.Token);
     }
 
     private void RunRetroArchAction(Func<Task<RetroArchUdpResult>> execute, bool returnToGame = false)

@@ -1,9 +1,33 @@
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Emulation;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace LaunchLess.Desktop.Services.Emulation;
+
+public enum SaveStateCompatibilityStatus
+{
+    Compatible,
+    BlockedByHardcore,
+    Incompatible,
+    Unverified
+}
+
+public sealed record SaveStateCompatibilityReport(
+    SaveStateCompatibilityStatus Status,
+    string Reason,
+    bool CanDirectResume);
+
+public sealed record SharedSaveTargetNotice(
+    string FilePath,
+    string Kind,
+    string Description);
+
+public sealed record DetailedSaveStateScanResult(
+    IReadOnlyList<EmulatorSaveStateEntry> Assigned,
+    IReadOnlyList<EmulatorSaveStateEntry> UnassignedOrAmbiguous,
+    IReadOnlyList<SharedSaveTargetNotice> SharedTargets);
 
 /// <summary>
 /// Discovers emulator save and save-state directories, indexes local save states with thumbnails,
@@ -188,6 +212,184 @@ public sealed partial class EmulatorSaveManagerService
         }
 
         return results.OrderByDescending(s => s.ModifiedAtUtc).ToArray();
+    }
+
+    /// <summary>
+    /// Scans a profile's save states and save folders for a specific ROM, separating exact-match states
+    /// from ambiguous/unassigned states and flagging shared files (such as PS1/PS2/GC memory cards).
+    /// </summary>
+    public static DetailedSaveStateScanResult ScanSaveStatesDetailed(
+        EmulatorProfile profile,
+        string romPath,
+        IEnumerable<string>? extraStateDirectories = null)
+    {
+        var all = ScanSaveStates([profile], romFileNameFilter: null, extraStateDirectories);
+        var romStem = Path.GetFileNameWithoutExtension(romPath.Trim());
+        var normalizedRom = NormalizeTitleTokens(romStem);
+
+        var assigned = new List<EmulatorSaveStateEntry>();
+        var unassigned = new List<EmulatorSaveStateEntry>();
+        foreach (var entry in all)
+        {
+            var stateStem = Path.GetFileNameWithoutExtension(entry.FileName);
+            if (entry.FileName.EndsWith(".state.auto", StringComparison.OrdinalIgnoreCase))
+                stateStem = Path.GetFileNameWithoutExtension(stateStem);
+
+            if (string.Equals(stateStem, romStem, StringComparison.OrdinalIgnoreCase))
+            {
+                assigned.Add(entry);
+            }
+            else if (!string.IsNullOrEmpty(normalizedRom)
+                && NormalizeTitleTokens(stateStem).Contains(normalizedRom, StringComparison.OrdinalIgnoreCase))
+            {
+                unassigned.Add(entry);
+            }
+        }
+
+        var shared = DiscoverSharedMemoryCards(profile);
+        return new DetailedSaveStateScanResult(assigned, unassigned, shared);
+    }
+
+    public static IReadOnlyList<SharedSaveTargetNotice> DiscoverSharedMemoryCards(EmulatorProfile profile)
+    {
+        var notices = new List<SharedSaveTargetNotice>();
+        foreach (var dir in DiscoverEmulatorSaveDirectories(profile))
+        {
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.TopDirectoryOnly))
+                {
+                    var ext = Path.GetExtension(file).ToLowerInvariant();
+                    var name = Path.GetFileName(file);
+                    if (ext is ".mcd" or ".mcr" or ".srm")
+                    {
+                        if (ext == ".srm" && !name.Contains("shared", StringComparison.OrdinalIgnoreCase)) continue;
+                        notices.Add(new SharedSaveTargetNotice(
+                            file,
+                            "Tarjeta de memoria PS1",
+                            $"{name} se comparte entre varios juegos de PlayStation. Restaurarla puede afectar a otras partidas."));
+                    }
+                    else if (ext == ".ps2")
+                    {
+                        notices.Add(new SharedSaveTargetNotice(
+                            file,
+                            "Tarjeta de memoria PS2",
+                            $"{name} se comparte entre varios juegos de PS2. Revisa la copia antes de restaurar."));
+                    }
+                    else if (ext == ".raw" && name.StartsWith("MemoryCard", StringComparison.OrdinalIgnoreCase))
+                    {
+                        notices.Add(new SharedSaveTargetNotice(
+                            file,
+                            "Tarjeta de memoria GameCube",
+                            $"{name} almacena múltiples partidas de GameCube."));
+                    }
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+        return notices;
+    }
+
+    /// <summary>Evaluates whether a save state can be safely resumed directly for the given ROM, profile, and Hardcore state.</summary>
+    public static SaveStateCompatibilityReport EvaluateCompatibility(
+        EmulatorSaveStateEntry entry,
+        EmulatorProfile profile,
+        string romPath,
+        RetroArchHardcoreMode hardcoreMode = RetroArchHardcoreMode.Disabled)
+    {
+        if (string.IsNullOrWhiteSpace(entry.FilePath) || !File.Exists(entry.FilePath))
+            return new(SaveStateCompatibilityStatus.Incompatible, "El archivo de estado ya no existe en disco (¿unidad desconectada?).", false);
+        if (string.IsNullOrWhiteSpace(romPath) || !File.Exists(romPath))
+            return new(SaveStateCompatibilityStatus.Incompatible, "La ROM asociada no está accesible en disco.", false);
+        if (string.IsNullOrWhiteSpace(profile.ExecutablePath) || !File.Exists(profile.ExecutablePath))
+            return new(SaveStateCompatibilityStatus.Incompatible, "El ejecutable del emulador no está disponible.", false);
+
+        var emuKey = (profile.PresetKey ?? "").ToLowerInvariant();
+        if (!string.Equals(entry.EmulatorKey, emuKey, StringComparison.OrdinalIgnoreCase) && entry.EmulatorKey != "custom")
+            return new(SaveStateCompatibilityStatus.Incompatible, $"El estado pertenece a {entry.EmulatorKey}, distinto del perfil {profile.Name}.", false);
+
+        if (hardcoreMode == RetroArchHardcoreMode.Enabled)
+            return new(SaveStateCompatibilityStatus.BlockedByHardcore,
+                "RetroAchievements Hardcore está activo: no se permite reanudar desde un estado rápido. Usa el guardado normal del juego.", false);
+
+        var romStem = Path.GetFileNameWithoutExtension(romPath);
+        var stateStem = Path.GetFileNameWithoutExtension(entry.FileName);
+        if (entry.FileName.EndsWith(".state.auto", StringComparison.OrdinalIgnoreCase))
+            stateStem = Path.GetFileNameWithoutExtension(stateStem);
+
+        if (emuKey == "retroarch")
+        {
+            if (!string.IsNullOrWhiteSpace(profile.RetroArchCorePath) && !File.Exists(profile.RetroArchCorePath))
+                return new(SaveStateCompatibilityStatus.Incompatible, "El core de RetroArch configurado no existe en disco.", false);
+            if (!string.Equals(stateStem, romStem, StringComparison.OrdinalIgnoreCase))
+                return new(SaveStateCompatibilityStatus.Unverified, "El nombre del estado no coincide exactamente con esta ROM. Revísalo manualmente.", false);
+            var isAutoOrSlotted = entry.FileName.EndsWith(".state.auto", StringComparison.OrdinalIgnoreCase) || entry.SlotNumber is >= 0;
+            return isAutoOrSlotted
+                ? new(SaveStateCompatibilityStatus.Compatible, "Compatible con RetroArch (mismo juego, core presente y modo permitido).", true)
+                : new(SaveStateCompatibilityStatus.Unverified, "Formato de estado sin slot reconocido; cárgalo desde el Menú rápido de RetroArch.", false);
+        }
+
+        if (emuKey == "duckstation")
+        {
+            if (!IsSaveStateFile(entry.FilePath, "duckstation"))
+                return new(SaveStateCompatibilityStatus.Incompatible, "El archivo no tiene cabecera válida de estado de DuckStation (DUCC).", false);
+            return new(SaveStateCompatibilityStatus.Compatible, "Compatible con DuckStation (cabecera DUCC verificada; arranque con -resume-state).", true);
+        }
+
+        return new(SaveStateCompatibilityStatus.Unverified,
+            $"El motor {profile.Name} no ofrece reanudación directa verificada por línea de comandos. Puedes copiarlo y cargarlo dentro del emulador.", false);
+    }
+
+    /// <summary>Builds safe CLI arguments to resume a verified compatible save state without modifying user config files.</summary>
+    public static IReadOnlyList<string>? BuildResumeLaunchArguments(
+        EmulatorProfile profile,
+        string romPath,
+        EmulatorSaveStateEntry entry,
+        string tempConfigDirectory,
+        RetroArchHardcoreMode hardcoreMode = RetroArchHardcoreMode.Disabled)
+    {
+        var report = EvaluateCompatibility(entry, profile, romPath, hardcoreMode);
+        if (!report.CanDirectResume) return null;
+
+        var baseArgs = LaunchArguments.ForRom(profile.ArgumentsTemplate, romPath).ToList();
+        var emuKey = (profile.PresetKey ?? "").ToLowerInvariant();
+        if (emuKey == "duckstation")
+        {
+            // DuckStation supports loading a specific save state file directly via -resume-state
+            var insertAt = Math.Max(0, baseArgs.Count - 1);
+            baseArgs.Insert(insertAt, "-resume-state");
+            baseArgs.Insert(insertAt + 1, entry.FilePath);
+            return baseArgs;
+        }
+
+        if (emuKey == "retroarch")
+        {
+            Directory.CreateDirectory(tempConfigDirectory);
+            var appendPath = Path.Combine(tempConfigDirectory, $"resume-state-{Guid.NewGuid():N}.cfg");
+            var lines = new List<string>
+            {
+                "savestate_auto_load = \"true\""
+            };
+            if (entry.SlotNumber is { } slot)
+                lines.Add($"state_slot = \"{slot}\"");
+            File.WriteAllLines(appendPath, lines, new UTF8Encoding(false));
+            var insertAt = Math.Max(0, baseArgs.Count - 1);
+            baseArgs.Insert(insertAt, "--appendconfig");
+            baseArgs.Insert(insertAt + 1, appendPath);
+            return baseArgs;
+        }
+
+        return null;
+    }
+
+    private static string NormalizeTitleTokens(string name)
+    {
+        var sb = new StringBuilder(name.Length);
+        foreach (var ch in name)
+        {
+            if (char.IsLetterOrDigit(ch)) sb.Append(char.ToLowerInvariant(ch));
+        }
+        return sb.ToString();
     }
 
     public static async Task<int> RegisterEmulatorSaveTargetsForGameAsync(

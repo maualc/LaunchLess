@@ -11,8 +11,70 @@ internal sealed class RetroArchOverlaySession(EmulatedLaunchEvidence launch, Fun
     private const uint InsufficientBuffer = 122;
     public bool HasDiscPlaylist => Path.GetExtension(launch.ContentPath).Equals(".m3u", StringComparison.OrdinalIgnoreCase);
     public string ContentName => Path.GetFileName(launch.ContentPath);
+    public string RomStem => Path.GetFileNameWithoutExtension(launch.ContentPath);
+    public string? CoreFolderName => ResolveCoreFolderName();
     public IReadOnlyList<RetroArchShaderPreset> DiscoverShaders() =>
         RetroArchShaderCatalogService.DiscoverInstalledShaders(launch.ExecutablePath, maxResults: 80);
+
+    public string? ResolveConfigPath()
+    {
+        var args = launch.Arguments;
+        if (args.Any(arg => arg == "--appendconfig" || arg.StartsWith("--appendconfig=", StringComparison.Ordinal)))
+            return null;
+        var path = Path.Combine(Path.GetDirectoryName(launch.ExecutablePath)!, "retroarch.cfg");
+        if (!File.Exists(path))
+            path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RetroArch", "retroarch.cfg");
+        for (var index = 0; index < args.Count; index++)
+        {
+            if (args[index] is ("-c" or "--config") && index + 1 < args.Count)
+                path = Path.GetFullPath(args[++index], launch.WorkingDirectory);
+            else if (args[index].StartsWith("--config=", StringComparison.Ordinal))
+                path = Path.GetFullPath(args[index]["--config=".Length..], launch.WorkingDirectory);
+        }
+        return path;
+    }
+
+    public RetroArchHardcoreMode ReadHardcoreMode() =>
+        RetroArchUdpClient.ReadHardcoreModeFromConfig(ResolveConfigPath());
+
+    public RetroArchShaderOverrideSnapshot? ReadActiveShaderOverride()
+    {
+        if (CoreFolderName is not { } core) return null;
+        return RetroArchShaderCatalogService.ReadGameOverride(launch.ExecutablePath, core, RomStem);
+    }
+
+    public async Task<string?> SaveReversibleShaderOverrideAsync(RetroArchShaderPreset shader, string? expectedFingerprint, CancellationToken ct)
+    {
+        if (CoreFolderName is not { } core) return null;
+        return await RetroArchShaderCatalogService.WriteGameOverrideAsync(
+            launch.ExecutablePath, core, RomStem, shader.FullPath, null, ct, expectedFingerprint).ConfigureAwait(false);
+    }
+
+    public async Task<bool> RevertSavedShaderOverrideAsync(string? expectedFingerprint, CancellationToken ct)
+    {
+        if (CoreFolderName is not { } core) return false;
+        return await RetroArchShaderCatalogService.RevertGameOverrideAsync(
+            launch.ExecutablePath, core, RomStem, expectedFingerprint, ct).ConfigureAwait(false);
+    }
+
+    public Task<RetroArchUdpResult> RevertShaderAsync(int port, string? previousPresetPath, CancellationToken ct) =>
+        new RetroArchUdpClient(port).RevertSessionShaderAsync(previousPresetPath, launch.ContentPath, () => OwnsEndpoint(port), ct);
+
+    private string? ResolveCoreFolderName()
+    {
+        var args = launch.Arguments;
+        for (var i = 0; i < args.Count; i++)
+        {
+            if (args[i] is ("-L" or "--libretro") && i + 1 < args.Count)
+            {
+                var stem = Path.GetFileNameWithoutExtension(args[i + 1]);
+                return stem.EndsWith("_libretro", StringComparison.OrdinalIgnoreCase)
+                    ? stem[..^"_libretro".Length]
+                    : stem;
+            }
+        }
+        return null;
+    }
 
     public static RetroArchOverlaySession? Create(GameLaunchSnapshot launch, GameLaunchService launcher)
     {

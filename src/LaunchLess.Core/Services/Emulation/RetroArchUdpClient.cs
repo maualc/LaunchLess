@@ -24,6 +24,15 @@ public sealed record RetroArchUdpResult(bool Sent, bool BlockedByHardcore, strin
     public bool Confirmed { get; init; }
 }
 
+public enum RetroArchHardcoreMode
+{
+    Unknown,
+    Disabled,
+    Enabled
+}
+
+public sealed record RetroArchHardcoreGuardResult(bool Blocked, bool RequiresWarning, string? Reason);
+
 public sealed record RetroArchSessionStatus(bool IsPaused, string SystemId, string ContentName, string ContentFingerprint);
 
 /// <summary>
@@ -52,6 +61,66 @@ public sealed class RetroArchUdpClient(int port = 55355)
 
     public static bool IsBlockedInHardcore(RetroArchUdpCommand command) =>
         command is RetroArchUdpCommand.SaveState or RetroArchUdpCommand.LoadState;
+
+    /// <summary>Reads the engine's configured RetroAchievements Hardcore mode from a RetroArch <c>.cfg</c> file.</summary>
+    public static RetroArchHardcoreMode ReadHardcoreModeFromConfig(string? cfgPath)
+    {
+        if (string.IsNullOrWhiteSpace(cfgPath) || !File.Exists(cfgPath))
+            return RetroArchHardcoreMode.Unknown;
+        try
+        {
+            var lines = File.ReadAllLines(cfgPath);
+            if (lines.Any(line => line.TrimStart().StartsWith("#include", StringComparison.OrdinalIgnoreCase)))
+                return RetroArchHardcoreMode.Unknown;
+            var enabled = EmulatorConfigSyncService.ReadRetroArchCfgValue(lines, "cheevos_enable");
+            if (string.Equals(enabled, "false", StringComparison.OrdinalIgnoreCase))
+                return RetroArchHardcoreMode.Disabled;
+            if (!string.Equals(enabled, "true", StringComparison.OrdinalIgnoreCase))
+                return RetroArchHardcoreMode.Unknown;
+            var hardcore = EmulatorConfigSyncService.ReadRetroArchCfgValue(lines, "cheevos_hardcore_mode_enable");
+            if (string.Equals(hardcore, "true", StringComparison.OrdinalIgnoreCase))
+                return RetroArchHardcoreMode.Enabled;
+            if (string.Equals(hardcore, "false", StringComparison.OrdinalIgnoreCase))
+                return RetroArchHardcoreMode.Disabled;
+            return RetroArchHardcoreMode.Unknown;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return RetroArchHardcoreMode.Unknown;
+        }
+    }
+
+    public static RetroArchHardcoreGuardResult EvaluateHardcoreRestriction(RetroArchUdpCommand command, RetroArchHardcoreMode mode)
+    {
+        if (!IsBlockedInHardcore(command))
+            return new(false, false, null);
+        return mode switch
+        {
+            RetroArchHardcoreMode.Enabled => new(true, false,
+                "RetroAchievements Hardcore está activo en RetroArch: los estados rápidos están bloqueados para proteger tus logros."),
+            RetroArchHardcoreMode.Unknown => new(false, true,
+                "No se pudo confirmar si RetroAchievements Hardcore está activo. Usar estados podría desactivar Hardcore en esta sesión."),
+            _ => new(false, false, null)
+        };
+    }
+
+    public async Task<RetroArchUdpResult> RevertSessionShaderAsync(string? previousPresetPath, string contentPath, Func<bool> ownsEndpoint,
+        CancellationToken ct = default)
+    {
+        if (!ownsEndpoint()) return new(false, false, "El puerto de RetroArch no pertenece a esta partida.");
+        using var udp = NewSessionClient();
+        if (await QueryStatusAsync(udp, contentPath, ct).ConfigureAwait(false) is null || !ownsEndpoint())
+            return new(false, false, "No se pudo identificar la partida activa en RetroArch.");
+        var payload = !string.IsNullOrWhiteSpace(previousPresetPath) && File.Exists(previousPresetPath)
+            ? $"SET_SHADER {previousPresetPath}\n"
+            : "SET_SHADER \"\"\n";
+        try
+        {
+            await udp.SendAsync(Encoding.UTF8.GetBytes(payload), ct).ConfigureAwait(false);
+            return new(true, false, "Shader restaurado en la sesión actual.");
+        }
+        catch (SocketException) { return new(false, false, "No se pudo restaurar el shader en RetroArch."); }
+    }
 
     public async Task<RetroArchSessionStatus?> ReadSessionStatusAsync(string contentPath, Func<bool> ownsEndpoint,
         CancellationToken ct = default)

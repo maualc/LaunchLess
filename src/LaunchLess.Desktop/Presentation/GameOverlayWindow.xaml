@@ -489,7 +489,9 @@
           <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="10,8,10,10">
             <StackPanel>
               <TextBlock x:Name="EmulationSystemBadgeText" FontSize="12" FontWeight="SemiBold"
-                         Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                         Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+              <TextBlock x:Name="OverlayHardcoreBadgeText" FontSize="11.5" Style="{StaticResource OverlayMutedText}"
+                         Margin="0,0,0,8" Visibility="Collapsed" />
 
               <Border x:Name="OverlayRetroArchControlsGroup" Background="{DynamicResource RaisedBrush}"
                       BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
@@ -518,6 +520,12 @@
                             Content="Probar en partida" Click="OverlayApplyShader_Click" />
                     <ComboBox x:Name="OverlayShaderCombo" DisplayMemberPath="DisplayName" Height="30" />
                   </DockPanel>
+                  <WrapPanel Margin="0,6,0,0">
+                    <Button x:Name="OverlaySaveShaderBtn" Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="0,0,6,4"
+                            Content="Guardar para este juego" Click="OverlaySaveShaderOverride_Click" />
+                    <Button x:Name="OverlayRevertShaderBtn" Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="0,0,0,4"
+                            Content="Revertir shader" Click="OverlayRevertShader_Click" />
+                  </WrapPanel>
                 </StackPanel>
               </Border>
 

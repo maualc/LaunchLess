@@ -3,6 +3,7 @@ using LaunchLess.Desktop.Models.Emulation;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Emulation;
 using Microsoft.Win32;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -12,7 +13,12 @@ namespace LaunchLess.Desktop;
 
 public sealed partial class GameSaveManagerWindow
 {
-    private sealed record RetroStateRow(EmulatorSaveStateEntry Entry, string Label);
+    private sealed record RetroStateRow(
+        EmulatorSaveStateEntry Entry,
+        SaveStateCompatibilityReport Compatibility,
+        EmulatorProfile Profile,
+        string RomPath,
+        string Label);
 
     private UIElement BuildRetroSavePanel()
     {
@@ -29,22 +35,40 @@ public sealed partial class GameSaveManagerWindow
         status.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         panel.Children.Add(status);
+        var sharedNotice = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 4), Visibility = Visibility.Collapsed };
+        sharedNotice.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+        panel.Children.Add(sharedNotice);
         var states = new ListBox { DisplayMemberPath = nameof(RetroStateRow.Label), MaxHeight = 140 };
         AutomationProperties.SetName(states, LocalizationService.Translate("Estados locales del emulador"));
         panel.Children.Add(states);
+        var unassignedText = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+        unassignedText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        panel.Children.Add(unassignedText);
         var thumbnail = new Image { MaxHeight = 100, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
         panel.Children.Add(thumbnail);
+        var actionsRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        var resumeButton = new Button
+        {
+            Content = LocalizationService.Translate("Reanudar desde estado"), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false
+        };
+        resumeButton.SetResourceReference(StyleProperty, "PrimaryButton");
         var copyButton = new Button
         {
-            Content = LocalizationService.Translate("Guardar una copia del estado"), Margin = new Thickness(0, 6, 0, 0), IsEnabled = false
+            Content = LocalizationService.Translate("Guardar una copia del estado"), IsEnabled = false
         };
         copyButton.SetResourceReference(StyleProperty, "SecondaryButton");
-        panel.Children.Add(copyButton);
+        actionsRow.Children.Add(resumeButton);
+        actionsRow.Children.Add(copyButton);
+        panel.Children.Add(actionsRow);
         states.SelectionChanged += (_, _) =>
         {
             thumbnail.Source = null;
-            copyButton.IsEnabled = states.SelectedItem is RetroStateRow;
-            if (states.SelectedItem is RetroStateRow { Entry.ThumbnailPath: { } path })
+            var row = states.SelectedItem as RetroStateRow;
+            copyButton.IsEnabled = row is not null;
+            resumeButton.IsEnabled = row is { Compatibility.CanDirectResume: true };
+            if (row is not null)
+                status.Text = LocalizationService.Translate(row.Compatibility.Reason);
+            if (row is { Entry.ThumbnailPath: { } path })
             {
                 try
                 {
@@ -75,6 +99,10 @@ public sealed partial class GameSaveManagerWindow
         {
             var current = ++generation;
             states.ItemsSource = null;
+            sharedNotice.Visibility = Visibility.Collapsed;
+            unassignedText.Visibility = Visibility.Collapsed;
+            resumeButton.IsEnabled = false;
+            copyButton.IsEnabled = false;
             if (selector.SelectedIndex < 0) return;
             var copy = copies[selector.SelectedIndex];
             var ct = _operationCancellation.Token;
@@ -86,18 +114,76 @@ public sealed partial class GameSaveManagerWindow
                     if (current == generation) status.Text = LocalizationService.Translate("La copia no tiene un perfil de emulador identificado.");
                     return;
                 }
-                var found = await Task.Run(() => EmulatorSaveManagerService.ScanSaveStates([profile], emulated.ExternalId), ct);
+                var detailed = await Task.Run(() => EmulatorSaveManagerService.ScanSaveStatesDetailed(profile, emulated.ExternalId), ct);
+                var cfgPath = EmulatorConfigSyncService.ResolveConfigFilePath(profile);
+                var hardcore = profile.PresetKey.Equals("retroarch", StringComparison.OrdinalIgnoreCase)
+                    ? RetroArchUdpClient.ReadHardcoreModeFromConfig(cfgPath)
+                    : RetroArchHardcoreMode.Disabled;
                 if (_isClosed || current != generation) return;
                 var core = string.IsNullOrEmpty(profile.RetroArchCorePath) ? "" : $" · {Path.GetFileNameWithoutExtension(profile.RetroArchCorePath)}";
-                status.Text = $"{profile.Name}{core} · " + LocalizationService.Translate(found.Count == 0
+                status.Text = $"{profile.Name}{core} · " + LocalizationService.Translate(detailed.Assigned.Count == 0
                     ? "Sin estados con el nombre exacto de esta ROM."
-                    : "Estados posibles por nombre. Confirma la compatibilidad en el emulador antes de cargar.");
-                states.ItemsSource = found.Select(item => new RetroStateRow(item,
-                    $"{item.FileName} · {(item.SlotNumber is { } slot ? $"slot {slot}" : "—")} · {item.ModifiedAtUtc.ToLocalTime():g}")).ToArray();
+                    : "Selecciona un estado para ver compatibilidad, copiarlo o reanudar.");
+                if (detailed.SharedTargets.Count > 0)
+                {
+                    sharedNotice.Text = string.Join(" · ", detailed.SharedTargets.Select(s => s.Description));
+                    sharedNotice.Visibility = Visibility.Visible;
+                }
+                if (detailed.UnassignedOrAmbiguous.Count > 0)
+                {
+                    unassignedText.Text = LocalizationService.Format("Estados ambiguos sin asignar ({0}): {1}",
+                        detailed.UnassignedOrAmbiguous.Count,
+                        string.Join(", ", detailed.UnassignedOrAmbiguous.Take(3).Select(s => s.FileName)));
+                    unassignedText.Visibility = Visibility.Visible;
+                }
+                states.ItemsSource = detailed.Assigned.Select(item =>
+                {
+                    var compat = EmulatorSaveManagerService.EvaluateCompatibility(item, profile, emulated.ExternalId, hardcore);
+                    var badge = compat.Status switch
+                    {
+                        SaveStateCompatibilityStatus.Compatible => "✓ Compatible",
+                        SaveStateCompatibilityStatus.BlockedByHardcore => "Hardcore",
+                        SaveStateCompatibilityStatus.Incompatible => "Incompatible",
+                        _ => "Sin verificar"
+                    };
+                    return new RetroStateRow(item, compat, profile, emulated.ExternalId,
+                        $"{item.FileName} · {(item.SlotNumber is { } slot ? $"slot {slot}" : "—")} · {badge} · {item.ModifiedAtUtc.ToLocalTime():g}");
+                }).ToArray();
             }, "RetroSaves", message => { if (current == generation) status.Text = message; }, ct);
         }
         expander.Expanded += (_, _) => Refresh();
         selector.SelectionChanged += (_, _) => { if (expander.IsExpanded) Refresh(); };
+        resumeButton.Click += (_, _) =>
+        {
+            if (states.SelectedItem is not RetroStateRow row) return;
+            if (_isGameActive())
+            {
+                status.Text = LocalizationService.Translate("Cierra el juego antes de reanudar desde un estado.");
+                return;
+            }
+            var tempDir = Path.Combine(Path.GetTempPath(), "LaunchLess", "ResumeStates");
+            var args = EmulatorSaveManagerService.BuildResumeLaunchArguments(row.Profile, row.RomPath, row.Entry, tempDir);
+            if (args is null)
+            {
+                status.Text = LocalizationService.Translate(row.Compatibility.Reason);
+                return;
+            }
+            try
+            {
+                var psi = new ProcessStartInfo(row.Profile.ExecutablePath)
+                {
+                    WorkingDirectory = Path.GetDirectoryName(row.Profile.ExecutablePath) ?? "",
+                    UseShellExecute = false
+                };
+                foreach (var arg in args) psi.ArgumentList.Add(arg);
+                Process.Start(psi);
+                status.Text = LocalizationService.Translate("Lanzando emulador para reanudar el estado seleccionado.");
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+            {
+                status.Text = LocalizationService.Translate("No se pudo abrir el estado en el emulador: ") + error.Message;
+            }
+        };
         copyButton.Click += (_, _) =>
         {
             if (states.SelectedItem is not RetroStateRow row) return;

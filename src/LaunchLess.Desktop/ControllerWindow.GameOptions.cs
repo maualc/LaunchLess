@@ -151,6 +151,8 @@ public sealed partial class ControllerWindow
     private async Task ShowEmulatedCopyStatusAsync(Game game, FrameworkElement? anchor, int generation)
     {
         var ct = _discoveryCancellation.Token;
+        var layers = await Services.Emulation.EmulatorLayeredConfigService.LoadAsync(_store, ct);
+        var biosVerifier = new Services.Emulation.BiosVerificationService();
         var panel = new StackPanel();
         panel.Children.Add(Text("Estado de emulación", 28));
         foreach (var copy in game.Copies.Where(copy => copy.Store == "Emulador" && !copy.IsRetired))
@@ -161,18 +163,152 @@ public sealed partial class ControllerWindow
             var ready = File.Exists(content) && File.Exists(executable);
             var core = !string.IsNullOrWhiteSpace(profile?.RetroArchCorePath) ? $" · {Path.GetFileNameWithoutExtension(profile.RetroArchCorePath)}" : "";
             var engine = profile?.Name ?? Path.GetFileNameWithoutExtension(executable) ?? "";
-            panel.Children.Add(RawText($"{engine}{core} · {Path.GetFileName(content)}", 16));
+            var discNote = Path.GetExtension(content).Equals(".m3u", StringComparison.OrdinalIgnoreCase)
+                ? " · Multidisco (.m3u)"
+                : "";
+            panel.Children.Add(RawText($"{engine}{core} · {Path.GetFileName(content)}{discNote}", 17));
+
+            if (profile is not null)
+            {
+                var biosResults = biosVerifier.VerifySystem(profile.SystemKey, [profile]);
+                var missingReq = biosResults.Count(b => !b.Requirement.IsOptional && b.Status != Models.Emulation.BiosVerificationStatus.Verified);
+                if (biosResults.Count > 0)
+                {
+                    var biosText = missingReq == 0
+                        ? "BIOS: verificada"
+                        : $"BIOS: faltan {missingReq} archivos requeridos";
+                    var biosLine = RawText(biosText, 15);
+                    biosLine.SetResourceReference(TextBlock.ForegroundProperty, missingReq == 0 ? "MutedBrush" : "ErrorBrush");
+                    panel.Children.Add(biosLine);
+                }
+
+                var resolved = Services.Emulation.EmulatorLayeredConfigService.Resolve(
+                    layers, profile.PresetKey, profile.SystemKey, $"game:{game.Id}");
+                var overridden = resolved.Settings.Where(s => s.EffectiveScope != Services.Emulation.EmulatorConfigLayerScope.Default).ToArray();
+                if (overridden.Length > 0)
+                {
+                    var summary = string.Join(" · ", overridden.Take(3).Select(s => $"{s.DisplayName}: {s.EffectiveValue} ({s.InheritanceLabel})"));
+                    var cfgLine = RawText(summary, 15);
+                    cfgLine.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                    panel.Children.Add(cfgLine);
+                }
+
+                var capturedProfile = profile;
+                var capturedRom = content;
+                panel.Children.Add(CreateConsoleActionButton("emulation-states-" + copy.Id, "Estados del emulador", "Descargas", () =>
+                {
+                    Dismiss();
+                    _ = Safe(() => ShowConsoleEmulatedSaveStatesAsync(game, capturedProfile, capturedRom, anchor, generation));
+                }));
+            }
+
             if (ready)
-                panel.Children.Add(CreateConsoleActionButton("emulation-test-" + copy.Id, "Probar arranque", "Jugar", () =>
+            {
+                panel.Children.Add(CreateConsoleActionButton("emulation-test-" + copy.Id, "Relanzar prueba", "Jugar", () =>
                 {
                     Dismiss();
                     _ = Safe(() => RunPrimaryActionAsync(game, copy));
                 }));
+            }
             else
-                panel.Children.Add(Text("Comprueba la ubicación de la ROM y del emulador en Desktop.", 16));
+            {
+                panel.Children.Add(Text("Falta la ROM o el emulador. Abre el asistente en Escritorio para corregirlo.", 15));
+                panel.Children.Add(CreateConsoleActionButton("emulation-fix-" + copy.Id, "Abrir ajustes en Escritorio", "Ajustes", () =>
+                {
+                    Dismiss();
+                    _desktop(0);
+                }));
+            }
         }
         if (_closed || generation != _detailsRenderGeneration) return;
         panel.Children.Add(CreateConsoleActionButton("emulation-status-close", "Cerrar", "Atrás", Dismiss));
+        ShowSelectorPopup(panel, anchor);
+    }
+
+    private async Task ShowConsoleEmulatedSaveStatesAsync(
+        Game game,
+        Models.Emulation.EmulatorProfile profile,
+        string romPath,
+        FrameworkElement? anchor,
+        int generation)
+    {
+        var ct = _discoveryCancellation.Token;
+        var detailed = await Task.Run(() => Services.Emulation.EmulatorSaveManagerService.ScanSaveStatesDetailed(profile, romPath), ct);
+        if (_closed || generation != _detailsRenderGeneration) return;
+
+        var cfgPath = Services.Emulation.EmulatorConfigSyncService.ResolveConfigFilePath(profile);
+        var hardcore = profile.PresetKey.Equals("retroarch", StringComparison.OrdinalIgnoreCase)
+            ? Services.Emulation.RetroArchUdpClient.ReadHardcoreModeFromConfig(cfgPath)
+            : Services.Emulation.RetroArchHardcoreMode.Disabled;
+
+        var panel = new StackPanel();
+        panel.Children.Add(Text("Estados del emulador", 28));
+        var subtitle = RawText($"{profile.Name} · {Path.GetFileName(romPath)}", 16);
+        subtitle.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        panel.Children.Add(subtitle);
+
+        foreach (var shared in detailed.SharedTargets.Take(2))
+        {
+            var note = RawText("⚠ " + shared.Description, 15);
+            note.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+            note.TextWrapping = TextWrapping.Wrap;
+            panel.Children.Add(note);
+        }
+
+        if (detailed.Assigned.Count == 0)
+        {
+            panel.Children.Add(Text("No hay estados guardados compatibles con esta ROM.", 16));
+        }
+        else
+        {
+            foreach (var state in detailed.Assigned.Take(8))
+            {
+                var compat = Services.Emulation.EmulatorSaveManagerService.EvaluateCompatibility(state, profile, romPath, hardcore);
+                var label = $"{state.FileName} · {(state.SlotNumber is { } slot ? $"slot {slot}" : "—")} · {(compat.CanDirectResume ? "Reanudar" : compat.Status.ToString())}";
+                var capturedState = state;
+                var capturedCompat = compat;
+                panel.Children.Add(CreateConsoleActionButton("retro-state-" + state.FileName, label, compat.CanDirectResume ? "Jugar" : "Ajustes", () =>
+                {
+                    if (!capturedCompat.CanDirectResume)
+                    {
+                        _notice.Text = LocalizationService.Translate(capturedCompat.Reason);
+                        return;
+                    }
+                    var tempDir = Path.Combine(Path.GetTempPath(), "LaunchLess", "ResumeStates");
+                    var args = Services.Emulation.EmulatorSaveManagerService.BuildResumeLaunchArguments(profile, romPath, capturedState, tempDir, hardcore);
+                    if (args is null)
+                    {
+                        _notice.Text = LocalizationService.Translate(capturedCompat.Reason);
+                        return;
+                    }
+                    Dismiss();
+                    try
+                    {
+                        var psi = new System.Diagnostics.ProcessStartInfo(profile.ExecutablePath)
+                        {
+                            WorkingDirectory = Path.GetDirectoryName(profile.ExecutablePath) ?? "",
+                            UseShellExecute = false
+                        };
+                        foreach (var arg in args) psi.ArgumentList.Add(arg);
+                        System.Diagnostics.Process.Start(psi);
+                        _notice.Text = LocalizationService.Translate("Reanudando desde el estado seleccionado.");
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+                    {
+                        _notice.Text = error.Message;
+                    }
+                }));
+            }
+        }
+
+        if (detailed.UnassignedOrAmbiguous.Count > 0)
+        {
+            var amb = RawText($"Estados ambiguos sin asignar: {detailed.UnassignedOrAmbiguous.Count}", 15);
+            amb.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            panel.Children.Add(amb);
+        }
+
+        panel.Children.Add(CreateConsoleActionButton("retro-states-close", "Cerrar", "Atrás", Dismiss));
         ShowSelectorPopup(panel, anchor);
     }
 

@@ -21,9 +21,22 @@ public sealed partial class GameMetadataService
         var notes = new Dictionary<long, string>();
         var candidates = new Dictionary<(string Provider, string Id), (MetadataCandidate? Candidate, bool Unavailable)>();
         var unavailableProviders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var batchId = Guid.NewGuid().ToString("N");
+        var remainingIds = games.Select(g => g.Id).ToList();
+        var completed = 0;
         for (var index = 0; index < games.Count; index++)
         {
-            ct.ThrowIfCancellationRequested();
+            if (ct.IsCancellationRequested)
+            {
+                if (remainingIds.Count > 0)
+                {
+                    await MetadataBatchCheckpointService.SaveAsync(
+                        store,
+                        new MetadataBatchCheckpoint(batchId, remainingIds.ToArray(), slots.ToArray(), fillOnly, completed, games.Count, unavailableProviders.ToArray(), DateTimeOffset.UtcNow),
+                        CancellationToken.None);
+                }
+                ct.ThrowIfCancellationRequested();
+            }
             var game = games[index];
             var snapshot = snapshots[game.Id];
             var emulated = game.Copies.Any(copy => !copy.IsRetired && copy.Store == "Emulador")
@@ -137,6 +150,24 @@ public sealed partial class GameMetadataService
             else if (!snapshot.Associations.Keys.Any(providers.ContainsKey))
                 notes[game.Id] = LocalizationService.Translate("Revisa y confirma una coincidencia en el Gestor.");
             edits.Add(new GameMetadataEdit(game.Id, fields, images) { ExpectedRevision = snapshot.Revision });
+            remainingIds.Remove(game.Id);
+            completed++;
+        }
+
+        if (unavailableProviders.Count > 0)
+        {
+            var pendingGameIds = notes.Keys.ToArray();
+            if (pendingGameIds.Length > 0)
+            {
+                await MetadataBatchCheckpointService.SaveAsync(
+                    store,
+                    new MetadataBatchCheckpoint(batchId, pendingGameIds, slots.ToArray(), fillOnly, games.Count - pendingGameIds.Length, games.Count, unavailableProviders.ToArray(), DateTimeOffset.UtcNow),
+                    ct);
+            }
+        }
+        else
+        {
+            await MetadataBatchCheckpointService.ClearAsync(store, ct);
         }
 
         var preview = await store.CreateMetadataPreviewAsync(edits, ct);
@@ -150,6 +181,24 @@ public sealed partial class GameMetadataService
                 SourcePolicy = stamp, UndoBatchId = undoBatch, ReviewNote = notes.GetValueOrDefault(item.GameId)
             }).ToArray()
         };
+    }
+
+    public async Task<MetadataBatchPreview?> ResumeSourceBatchPreviewAsync(
+        IReadOnlyList<Game> allLibraryGames,
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
+    {
+        var checkpoint = await MetadataBatchCheckpointService.LoadAsync(store, cancellationToken);
+        if (checkpoint is null) return null;
+        var wanted = checkpoint.RemainingGameIds.ToHashSet();
+        var remaining = allLibraryGames.Where(g => wanted.Contains(g.Id)).ToArray();
+        if (remaining.Length == 0)
+        {
+            await MetadataBatchCheckpointService.ClearAsync(store, cancellationToken);
+            return null;
+        }
+        var slotSet = checkpoint.Slots.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return await CreateSourceBatchPreviewAsync(remaining, slotSet, checkpoint.FillOnly, progress, cancellationToken);
     }
 
     public async Task<MetadataApplyReport> UndoSourceBatchAsync(string batchId, string identity, CancellationToken ct)

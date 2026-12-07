@@ -10,7 +10,7 @@ using System.Windows.Controls;
 
 namespace LaunchLess.Desktop;
 
-public enum EmulationToolsPage { Bios, Installation, Configuration, Catalogs, SaveStates }
+public enum EmulationToolsPage { Bios, Installation, Configuration, Catalogs, SaveStates, RetroReview, LayeredConfig }
 
 /// <summary>
 /// Native LaunchLess advanced emulation hub covering:
@@ -20,7 +20,7 @@ public enum EmulationToolsPage { Bios, Installation, Configuration, Catalogs, Sa
 /// 4) Local DAT / MAME -listxml importer &amp; opt-in ScreenScraper / TheGamesDB credentials
 /// 5) Visual Save States browser &amp; emulator save target registration for snapshots/BYO sync.
 /// </summary>
-public sealed class EmulationToolsWindow : Window
+public sealed partial class EmulationToolsWindow : Window
 {
     private readonly LibraryStore _store;
     private readonly EmulatorDetectorService _detector;
@@ -108,7 +108,9 @@ public sealed class EmulationToolsWindow : Window
         tabs.Items.Add(BuildConfigSyncTab());
         tabs.Items.Add(BuildDatAndScrapersTab());
         tabs.Items.Add(BuildSaveStatesTab());
-        tabs.SelectedIndex = (int)initialPage;
+        tabs.Items.Add(BuildRetroReviewTab());
+        tabs.Items.Add(BuildLayeredConfigTab());
+        tabs.SelectedIndex = Math.Clamp((int)initialPage, 0, tabs.Items.Count - 1);
         root.Children.Add(tabs);
         Content = root;
 

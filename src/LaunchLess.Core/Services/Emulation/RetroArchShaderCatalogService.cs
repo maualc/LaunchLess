@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 
 namespace LaunchLess.Desktop.Services.Emulation;
@@ -6,6 +7,14 @@ public sealed record RetroArchShaderPreset(
     string DisplayName,
     string Category,
     string FullPath);
+
+public sealed record RetroArchShaderOverrideSnapshot(
+    string ConfigPath,
+    string? ShaderPresetPath,
+    string? BezelOverlayPath,
+    string? FileFingerprint,
+    bool Exists,
+    bool HasBackup);
 
 /// <summary>
 /// Discovers open-source shader presets already installed inside the user's own RetroArch directory
@@ -58,22 +67,44 @@ public static class RetroArchShaderCatalogService
             .ToArray();
     }
 
+    public static string ResolveGameOverridePath(string retroArchExePath, string coreFolderName, string romFileStem)
+    {
+        var raDir = Path.GetDirectoryName(Path.GetFullPath(retroArchExePath))
+            ?? throw new InvalidOperationException("Ruta de RetroArch no válida.");
+        var safeCore = SanitizeSegment(coreFolderName);
+        var safeRom = SanitizeSegment(romFileStem);
+        return Path.Combine(raDir, "config", safeCore, safeRom + ".cfg");
+    }
+
+    public static RetroArchShaderOverrideSnapshot ReadGameOverride(string retroArchExePath, string coreFolderName, string romFileStem)
+    {
+        var cfgPath = ResolveGameOverridePath(retroArchExePath, coreFolderName, romFileStem);
+        var hasBackup = File.Exists(cfgPath + ".launchless.bak");
+        if (!File.Exists(cfgPath))
+            return new RetroArchShaderOverrideSnapshot(cfgPath, null, null, null, false, hasBackup);
+
+        var bytes = File.ReadAllBytes(cfgPath);
+        var fingerprint = Convert.ToHexString(SHA256.HashData(bytes));
+        var lines = Encoding.UTF8.GetString(bytes).Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
+        var shaderEnabled = string.Equals(EmulatorConfigSyncService.ReadRetroArchCfgValue(lines, "video_shader_enable"), "true", StringComparison.OrdinalIgnoreCase);
+        var shader = shaderEnabled ? EmulatorConfigSyncService.ReadRetroArchCfgValue(lines, "video_shader") : null;
+        var bezelEnabled = string.Equals(EmulatorConfigSyncService.ReadRetroArchCfgValue(lines, "input_overlay_enable"), "true", StringComparison.OrdinalIgnoreCase);
+        var bezel = bezelEnabled ? EmulatorConfigSyncService.ReadRetroArchCfgValue(lines, "input_overlay") : null;
+        return new RetroArchShaderOverrideSnapshot(cfgPath, shader, bezel, fingerprint, true, hasBackup);
+    }
+
     public static async Task<string> WriteGameOverrideAsync(
         string retroArchExePath,
         string coreFolderName,
         string romFileStem,
         string? shaderPresetPath = null,
         string? bezelOverlayPath = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? expectedFingerprint = null)
     {
-        var raDir = Path.GetDirectoryName(Path.GetFullPath(retroArchExePath))
-            ?? throw new InvalidOperationException("Ruta de RetroArch no válida.");
-        var safeCore = SanitizeSegment(coreFolderName);
-        var safeRom = SanitizeSegment(romFileStem);
-        var overrideDir = Path.Combine(raDir, "config", safeCore);
-        Directory.CreateDirectory(overrideDir);
+        var cfgPath = ResolveGameOverridePath(retroArchExePath, coreFolderName, romFileStem);
+        Directory.CreateDirectory(Path.GetDirectoryName(cfgPath)!);
 
-        var cfgPath = Path.Combine(overrideDir, safeRom + ".cfg");
         var lines = new List<string>();
         if (!string.IsNullOrWhiteSpace(shaderPresetPath) && File.Exists(shaderPresetPath))
         {
@@ -88,7 +119,12 @@ public static class RetroArchShaderCatalogService
 
         if (lines.Count == 0) throw new InvalidOperationException("Selecciona un shader o un marco local disponible.");
         var exists = File.Exists(cfgPath);
-        var original = exists ? await File.ReadAllTextAsync(cfgPath, ct).ConfigureAwait(false) : null;
+        var originalBytes = exists ? await File.ReadAllBytesAsync(cfgPath, ct).ConfigureAwait(false) : null;
+        var currentFingerprint = originalBytes is null ? null : Convert.ToHexString(SHA256.HashData(originalBytes));
+        if (expectedFingerprint is not null && !string.Equals(currentFingerprint, expectedFingerprint, StringComparison.Ordinal))
+            throw new InvalidOperationException("El archivo de configuración cambió desde la vista previa. Vuelve a revisar el ajuste.");
+
+        var original = originalBytes is null ? null : Encoding.UTF8.GetString(originalBytes);
         var keys = lines.Select(line => line[..line.IndexOf('=')].Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var preserved = (original ?? "").Split('\n').Select(line => line.TrimEnd('\r')).Where(line =>
         {
@@ -101,15 +137,74 @@ public static class RetroArchShaderCatalogService
             await File.WriteAllLinesAsync(tempPath, preserved.Concat(lines), new UTF8Encoding(false), ct).ConfigureAwait(false);
             if (exists)
             {
-                if (!string.Equals(await File.ReadAllTextAsync(cfgPath, ct).ConfigureAwait(false), original, StringComparison.Ordinal))
+                var latestBytes = await File.ReadAllBytesAsync(cfgPath, ct).ConfigureAwait(false);
+                if (!latestBytes.AsSpan().SequenceEqual(originalBytes))
                     throw new InvalidOperationException("El archivo de configuración cambió. Vuelve a revisar el ajuste.");
                 File.Replace(tempPath, cfgPath, cfgPath + ".launchless.bak");
             }
             else
                 File.Move(tempPath, cfgPath);
         }
-        finally { File.Delete(tempPath); }
+        finally { if (File.Exists(tempPath)) File.Delete(tempPath); }
         return cfgPath;
+    }
+
+    /// <summary>
+    /// Reverts LaunchLess shader/bezel changes for a core+ROM override: restores <c>.launchless.bak</c> when present,
+    /// otherwise strips only the shader/bezel keys while keeping all unrelated user settings intact.
+    /// </summary>
+    public static async Task<bool> RevertGameOverrideAsync(
+        string retroArchExePath,
+        string coreFolderName,
+        string romFileStem,
+        string? expectedFingerprint = null,
+        CancellationToken ct = default)
+    {
+        var cfgPath = ResolveGameOverridePath(retroArchExePath, coreFolderName, romFileStem);
+        var backupPath = cfgPath + ".launchless.bak";
+        if (expectedFingerprint is not null)
+        {
+            var currentFp = File.Exists(cfgPath)
+                ? Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(cfgPath, ct).ConfigureAwait(false)))
+                : null;
+            if (!string.Equals(currentFp, expectedFingerprint, StringComparison.Ordinal))
+                throw new InvalidOperationException("El archivo de configuración cambió externamente. Revisa el archivo antes de revertir.");
+        }
+
+        if (File.Exists(backupPath))
+        {
+            File.Copy(backupPath, cfgPath, overwrite: true);
+            File.Delete(backupPath);
+            return true;
+        }
+
+        if (!File.Exists(cfgPath)) return false;
+
+        var managedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "video_shader_enable", "video_shader", "input_overlay_enable", "input_overlay"
+        };
+        var existingLines = await File.ReadAllLinesAsync(cfgPath, ct).ConfigureAwait(false);
+        var remaining = existingLines.Where(line =>
+        {
+            var sep = line.IndexOf('=');
+            return sep < 0 || !managedKeys.Contains(line[..sep].Trim());
+        }).Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+
+        if (remaining.Length == 0)
+        {
+            File.Delete(cfgPath);
+            return true;
+        }
+
+        var tmp = cfgPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllLinesAsync(tmp, remaining, new UTF8Encoding(false), ct).ConfigureAwait(false);
+            File.Move(tmp, cfgPath, overwrite: true);
+        }
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        return true;
     }
 
     private static string SanitizeSegment(string value)
