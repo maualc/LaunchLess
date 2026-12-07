@@ -10,6 +10,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using LaunchLess.App.Avalonia.Controls;
+using LaunchLess.Core.Services.Media;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Offers;
@@ -82,6 +83,9 @@ public sealed partial class ConsoleShellWindow : Window
     private readonly LinuxGameCompatibility? _compatibility;
     private readonly LinuxUiSoundPlayer _uiSounds;
     private readonly ConsoleAmbientMusic _ambientMusic = new();
+    private readonly CoreLocalMusicLibraryService _localMusicLibrary;
+    private readonly LocalMusicPlayerService _localMusicPlayer;
+    private readonly ConsoleQuickMusicOverlay _quickMusicOverlay;
     private readonly AvaloniaConsoleBackdrop _consoleBackdrop;
     private readonly VideoSurface _videoBackdrop;
     private readonly Border _videoBackdropScrim;
@@ -266,6 +270,10 @@ public sealed partial class ConsoleShellWindow : Window
             Text = DateTime.Now.ToString("HH:mm")
         };
 
+        var musicBtn = new Button { Content = "🎵", Padding = new Thickness(10, 7) };
+        ToolTip.SetTip(musicBtn, "QuickMusic (M)");
+        musicBtn.Click += (_, _) => OpenQuickMusic();
+
         var searchBtn = new Button { Content = "🔍", Padding = new Thickness(10, 7) };
         ToolTip.SetTip(searchBtn, "Global Search (/)");
         searchBtn.Click += (_, _) => OpenGlobalSearch();
@@ -302,7 +310,7 @@ public sealed partial class ConsoleShellWindow : Window
                         Orientation = Orientation.Horizontal,
                         Spacing = 10,
                         VerticalAlignment = VerticalAlignment.Center,
-                        Children = { _headerStatusPill, _headerClockText, searchBtn, quickBtn, desktopBtn }
+                        Children = { _headerStatusPill, _headerClockText, musicBtn, searchBtn, quickBtn, desktopBtn }
                     }
                 }
             }
@@ -369,6 +377,41 @@ public sealed partial class ConsoleShellWindow : Window
         _globalSearch.ConfirmSoundRequested += () => _uiSounds.Play(UiSound.Confirm);
         _globalSearch.ResultActivated += OnGlobalSearchResultActivated;
         _globalSearch.Closed += () => _uiSounds.Play(UiSound.Back);
+
+        _localMusicLibrary = new CoreLocalMusicLibraryService(_store, new CoreMusicArtworkService(paths.CacheDirectory));
+        _localMusicPlayer = new LocalMusicPlayerService(_localMusicLibrary);
+        _localMusicPlayer.StateChanged += () => Dispatcher.UIThread.Post(ApplyConsoleMusic);
+        _quickMusicOverlay = new ConsoleQuickMusicOverlay(
+            _localMusicPlayer,
+            getAmbientState: () =>
+            {
+                var s = _musicSettings ?? new ConsoleMusicSettings(true, AmbientMusicCatalog.Resolve(null), 50, false);
+                return (s.Enabled, s.Track, s.Volume, s.Muted);
+            },
+            selectAmbientTrack: track =>
+            {
+                var current = _musicSettings ?? new ConsoleMusicSettings(true, track, 50, false);
+                _musicSettings = current with { Track = track, Enabled = true };
+                ApplyConsoleMusic();
+                _ = PersistMusicSettingsAsync();
+            },
+            setAmbientEnabled: enabled =>
+            {
+                var current = _musicSettings ?? new ConsoleMusicSettings(enabled, AmbientMusicCatalog.Resolve(null), 50, false);
+                _musicSettings = current with { Enabled = enabled };
+                ApplyConsoleMusic();
+                _ = PersistMusicSettingsAsync();
+            },
+            setSharedVolume: (volume, muted) =>
+            {
+                var current = _musicSettings ?? new ConsoleMusicSettings(true, AmbientMusicCatalog.Resolve(null), volume, muted);
+                _musicSettings = current with { Volume = volume, Muted = muted };
+                ApplyConsoleMusic();
+                _ = PersistMusicSettingsAsync();
+            });
+        _quickMusicOverlay.NavigateSoundRequested += () => _uiSounds.Play(UiSound.Navigate);
+        _quickMusicOverlay.ConfirmSoundRequested += () => _uiSounds.Play(UiSound.Confirm);
+        _quickMusicOverlay.Closed += () => _uiSounds.Play(UiSound.Back);
 
         _idleScreen = new ConsoleIdleScreen();
         _launchScene = new GameLaunchScene();
@@ -450,6 +493,7 @@ public sealed partial class ConsoleShellWindow : Window
         root.Children.Add(_trailerBackdrop);
         root.Children.Add(shellGrid);
         root.Children.Add(_lightboxOverlay);
+        root.Children.Add(_quickMusicOverlay);
         root.Children.Add(_globalSearch);
         root.Children.Add(_virtualKeyboard);
         root.Children.Add(_launchScene);
@@ -511,6 +555,7 @@ public sealed partial class ConsoleShellWindow : Window
         StopGamePageTrailer();
         CloseLightbox();
         DisposeEmbeddedWebViews();
+        _localMusicPlayer.Dispose();
         _ambientMusic.Dispose();
         _gamepad?.Dispose();
         _gamepad = null;
@@ -547,8 +592,11 @@ public sealed partial class ConsoleShellWindow : Window
             if (double.TryParse(prefs.GetValueOrDefault("audio.ui.volume"), NumberStyles.Float, CultureInfo.InvariantCulture, out var uiVol) && double.IsFinite(uiVol))
                 _uiSounds.Volume = Math.Clamp(uiVol > 1.5 ? uiVol / 100d : uiVol, 0.0, 1.0);
 
-            // Ambient Music
+            // Ambient & Local Music
             _musicSettings = ConsoleMusicSettings.FromPreferences(prefs);
+            _localMusicPlayer.Volume = _musicSettings.Volume;
+            _localMusicPlayer.IsMuted = _musicSettings.Muted;
+            _ = _localMusicPlayer.LoadLibraryAndQueueAsync(ct);
             ApplyConsoleMusic();
 
             // Aligned Background Keys: controller.background.localImage / localVideo with legacy fallback
@@ -596,8 +644,25 @@ public sealed partial class ConsoleShellWindow : Window
     private void ApplyConsoleMusic()
     {
         if (_closed) return;
-        var paused = _musicPausedByMedia || _launchScene.IsVisible || _lightboxVideo.IsVisible;
+        var paused = _musicPausedByMedia || _launchScene.IsVisible || _lightboxVideo.IsVisible || _localMusicPlayer.IsPlaying;
         _ambientMusic.Apply(_musicSettings, inConsole: true, paused: paused);
+    }
+
+    public void OpenQuickMusic()
+    {
+        _uiSounds.Play(UiSound.OpenPanel);
+        _quickMusicOverlay.Open(_selectedGame);
+    }
+
+    private async Task PersistMusicSettingsAsync()
+    {
+        if (_closed || _musicSettings is null) return;
+        try
+        {
+            foreach (var (key, value) in _musicSettings.ToPreferences())
+                await _store.SetPreferenceAsync(key, value, _lifetime.Token);
+        }
+        catch { }
     }
 
     private void PlayConsoleEntryAnimation()
@@ -757,6 +822,7 @@ public sealed partial class ConsoleShellWindow : Window
     {
         _glyphs = GamepadGlyphSet.For(family);
         _globalSearch.UpdateGlyphFamily(family);
+        _quickMusicOverlay.UpdateGlyphFamily(family);
         UpdateGlyphBar();
         UpdateHeaderClockAndStatus();
     }
@@ -854,6 +920,11 @@ public sealed partial class ConsoleShellWindow : Window
         if (_globalSearch.IsVisible)
         {
             _globalSearch.HandleGamepad(action);
+            return;
+        }
+        if (_quickMusicOverlay.IsVisible)
+        {
+            _quickMusicOverlay.HandleGamepad(action);
             return;
         }
         if (_virtualKeyboard.IsVisible)
@@ -1563,6 +1634,7 @@ public sealed partial class ConsoleShellWindow : Window
             ("steam-chat", "Open Steam Chat (CEF)", "Embedded Chromium Steam Chat with Virtual Pointer"),
             ("browser", "Open Embedded Storefronts & Browser", "Browse Steam, Epic, GOG, Humble & more inside Console"),
             ("emulation", "Open Emulation Carousel", "Browse retro consoles, ROMs & RetroAchievements"),
+            ("quick-music", "Open QuickMusic", "Control ambient music, local tracks & per-game soundtracks"),
             ("quick-menu", "Open Quick Menu", "Audio, Wi-Fi, Bluetooth, Brightness, Power"),
             ("settings", "Console Settings & Display Profiles", "Audio, backgrounds, themes, displays, CEF & language"),
             ("idle", "Start Idle Slideshow", "Launch ambient Ken Burns gallery & clock"),
@@ -1608,6 +1680,7 @@ public sealed partial class ConsoleShellWindow : Window
                     case "steam-chat": OpenOffersSubTab(2); break;
                     case "browser": OpenOffersSubTab(1); break;
                     case "emulation": NavigateToSection((int)ConsoleSection.Emulation); break;
+                    case "quick-music": OpenQuickMusic(); break;
                     case "quick-menu": QuickMenuRequested?.Invoke(); break;
                     case "settings": NavigateToSection((int)ConsoleSection.Settings); break;
                     case "idle": TriggerIdleScreen(); break;
@@ -1757,6 +1830,11 @@ public sealed partial class ConsoleShellWindow : Window
             if (_globalSearch.HandleKeyDown(e)) e.Handled = true;
             return;
         }
+        if (_quickMusicOverlay.IsVisible)
+        {
+            if (_quickMusicOverlay.HandleKeyDown(e)) e.Handled = true;
+            return;
+        }
         if (FocusManager?.GetFocusedElement() is TextBox or LinuxWebViewControl)
         {
             if (e.Key == Key.Escape)
@@ -1775,6 +1853,10 @@ public sealed partial class ConsoleShellWindow : Window
                 break;
             case Key.OemQuestion: // '/' opens global search
                 OpenGlobalSearch();
+                e.Handled = true;
+                break;
+            case Key.M: // 'M' opens QuickMusic
+                OpenQuickMusic();
                 e.Handled = true;
                 break;
             case Key.Left: HandleGamepad(GamepadNavigationAction.Left); e.Handled = true; break;

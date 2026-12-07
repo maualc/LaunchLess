@@ -14,6 +14,8 @@ internal static partial class Program
             await RunCorePortabilityAndServicesChecksAsync();
             await RunMigratedCoreServicesChecksAsync();
             await RunWave1ACoreServicesChecksAsync();
+            await Option1SocialAndSyncChecks.RunAsync();
+            await Block3MusicChecks.RunAsync();
             Console.WriteLine($"PASS: {_checks} core checks.");
             return 0;
         }
