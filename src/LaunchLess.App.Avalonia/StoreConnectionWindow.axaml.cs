@@ -12,6 +12,7 @@ using LaunchLess.Platform.Linux;
 namespace LaunchLess.App.Avalonia;
 
 [SupportedOSPlatform("linux")]
+[System.Runtime.Versioning.SupportedOSPlatform("linux")]
 internal sealed partial class StoreConnectionWindow : Window
 {
     private readonly string _store;
@@ -113,13 +114,17 @@ internal sealed partial class StoreConnectionWindow : Window
         }
     }
 
-    private void OpenBrowserClicked(object? sender, RoutedEventArgs e)
+    private async void OpenBrowserClicked(object? sender, RoutedEventArgs e)
     {
         _amazonAttempt = _store == "Amazon" ? NileAuthentication.CreateAttempt() : null;
+        var loginUri = _amazonAttempt?.LoginUri ?? LinuxDownloadQueue.GogLoginUri;
         try
         {
-            using var browser = Process.Start(new ProcessStartInfo((_amazonAttempt?.LoginUri ?? LinuxDownloadQueue.GogLoginUri).AbsoluteUri)
-                { UseShellExecute = true });
+            if (!await XdgPortalClient.TryOpenUriAsync(loginUri.AbsoluteUri, _closing.Token))
+            {
+                using var browser = Process.Start(new ProcessStartInfo(loginUri.AbsoluteUri) { UseShellExecute = true });
+            }
+            Find<TextBlock>("StatusText").Text = "Complete sign-in in your browser, then paste the redirected URL below.";
             Find<TextBox>("CallbackBox").Focus();
         }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)

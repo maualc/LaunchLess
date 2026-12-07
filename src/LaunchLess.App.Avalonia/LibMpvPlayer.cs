@@ -78,8 +78,11 @@ internal sealed class LibMpvPlayer : IDisposable
             SetOption("ytdl", "no", optional: true);
             SetOption("autoload-files", "no");
             SetOption("tls-verify", "yes");
-            var remote = Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
-            SetOption("demuxer-lavf-o", remote ? "protocol_whitelist=[https,tls,tcp,crypto]" : "protocol_whitelist=[file,crypto]");
+            var isRemoteHttps = Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
+            var isLocalLoopback = uri is not null && uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback;
+            SetOption("demuxer-lavf-o", isRemoteHttps
+                ? "protocol_whitelist=[https,tls,tcp,crypto]"
+                : (isLocalLoopback ? "protocol_whitelist=[http,tcp,crypto,file]" : "protocol_whitelist=[file,crypto]"));
             configure();
             RequireSuccess(mpv_initialize(_handle));
             load();
@@ -90,7 +93,9 @@ internal sealed class LibMpvPlayer : IDisposable
     public void TogglePause() => Command("cycle", "pause");
 
     public void SetPaused(bool paused) => Command("set", "pause", paused ? "yes" : "no");
+    public void SetMuted(bool muted) => Command("set", "mute", muted ? "yes" : "no");
     public void SetVolume(double volume) => Command("set", "volume", FormatVolume(volume));
+    public void SeekAbsolute(double seconds) => Command("seek", Math.Max(0, seconds).ToString("0.###", CultureInfo.InvariantCulture), "absolute");
     public double? Position => ReadNumber("time-pos");
     public double? Duration => ReadNumber("duration");
     public bool EndReached => mpv_get_property_flag(_handle, "eof-reached", FlagFormat, out var value) >= 0 && value != 0;

@@ -25,11 +25,11 @@ internal static class Program
 
         if (args.Contains("--portable", StringComparer.Ordinal))
         {
-            var marker = Path.Combine(AppContext.BaseDirectory, "portable.marker");
-            if (!File.Exists(marker))
-            {
-                try { File.WriteAllText(marker, "cli-portable\n"); } catch { }
-            }
+            var appImage = Environment.GetEnvironmentVariable("APPIMAGE");
+            var portableDir = !string.IsNullOrWhiteSpace(appImage) && Path.GetDirectoryName(appImage) is { Length: > 0 } dir
+                ? dir
+                : Environment.CurrentDirectory;
+            Environment.SetEnvironmentVariable("LAUNCHLESS_PORTABLE_DIR", portableDir);
         }
 
         LinuxFontShaping.LoadBundledLibrary();

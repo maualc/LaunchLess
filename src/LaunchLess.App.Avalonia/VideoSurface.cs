@@ -34,6 +34,19 @@ public sealed class VideoSurface : OpenGlControlBase
         if (_player is { } player) RunPlaybackAction(player.TogglePause);
     }
 
+    internal double? Position => _player?.Position;
+    internal double? Duration => _player?.Duration;
+
+    internal void Seek(double seconds)
+    {
+        if (_player is { } player) RunPlaybackAction(() => player.SeekAbsolute(seconds));
+    }
+
+    internal void SetVolume(double volumePercent)
+    {
+        if (_player is { } player) RunPlaybackAction(() => player.SetVolume(Math.Clamp(volumePercent, 0, 100)));
+    }
+
     internal void CheckPlaybackError()
     {
         if (_player?.ReadPlaybackError() is { } error) PlaybackFailed?.Invoke(error);

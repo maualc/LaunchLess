@@ -2,16 +2,25 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:LaunchLess.App.Avalonia"
         x:Class="LaunchLess.App.Avalonia.VideoWindow"
-        Width="920" Height="590" MinWidth="480" MinHeight="300" WindowStartupLocation="CenterOwner"
+        Width="960" Height="620" MinWidth="480" MinHeight="320" WindowStartupLocation="CenterOwner"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
-  <Grid RowDefinitions="*,Auto" Margin="16" RowSpacing="12">
-    <Border Background="#08090B">
+  <Grid RowDefinitions="*,Auto,Auto" Margin="16" RowSpacing="10">
+    <Border Background="#08090B" CornerRadius="10" ClipToBounds="True">
       <app:VideoSurface x:Name="Surface" />
     </Border>
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+      <TextBlock x:Name="TimeLabel" Text="0:00 / 0:00" VerticalAlignment="Center" Opacity="0.8" />
+      <Slider x:Name="SeekSlider" Grid.Column="1" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <TextBlock Text="Vol" VerticalAlignment="Center" Opacity="0.8" />
+        <Slider x:Name="VolumeSlider" Width="96" Minimum="0" Maximum="100" Value="85" VerticalAlignment="Center" />
+      </StackPanel>
+    </Grid>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
       <TextBlock x:Name="VideoStatus" VerticalAlignment="Center" TextWrapping="Wrap" />
       <Button x:Name="PauseButton" Grid.Column="1" Content="Pause / resume" Click="PauseClicked" />
-      <Button Grid.Column="2" Content="Close" IsCancel="True" Click="CloseClicked" />
+      <Button x:Name="FullscreenButton" Grid.Column="2" Content="Fullscreen" Click="FullscreenClicked" />
+      <Button Grid.Column="3" Content="Close" IsCancel="True" Click="CloseClicked" />
     </Grid>
   </Grid>
 </Window>

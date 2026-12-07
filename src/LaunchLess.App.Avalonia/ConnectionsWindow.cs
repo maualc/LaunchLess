@@ -379,6 +379,21 @@ internal sealed class ConnectionsWindow : Window
         switch (provider.Id)
         {
             case "Steam":
+                actions.Children.Add(TrackButton("Sign in with Steam (OpenID)", async () =>
+                {
+                    if (!OperatingSystem.IsLinux()) return;
+                    _statusText.Text = "Opening Steam OpenID sign-in in system browser (127.0.0.1 loopback)…";
+                    using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                    var steamId = await new LinuxLoopbackOAuthListener().AuthenticateSteamOpenIdAsync(cts.Token);
+                    if (string.IsNullOrWhiteSpace(steamId))
+                    {
+                        _statusText.Text = "Steam OpenID sign-in was cancelled or timed out.";
+                        return;
+                    }
+                    await _store.SetPreferenceAsync("steam.openid.id", steamId, CancellationToken.None);
+                    _statusText.Text = $"Connected Steam OpenID account {steamId}.";
+                    await RefreshAsync();
+                }, accent: true));
                 actions.Children.Add(TrackButton("Scan local Steam", async () =>
                 {
                     if (_callbacks.RefreshSteamAsync is not null) await _callbacks.RefreshSteamAsync();
@@ -432,10 +447,42 @@ internal sealed class ConnectionsWindow : Window
                 break;
 
             case "BattleNet" or "EA" or "Ubisoft" or "Rockstar":
+                actions.Children.Add(TrackButton("Scan Wine/Proton prefixes", async () =>
+                {
+                    if (!OperatingSystem.IsLinux()) return;
+                    var paths = XdgPlatformPaths.Resolve();
+                    var prefixes = LinuxWineStoreScanner.DiscoverAllKnownPrefixes(paths);
+                    var found = LinuxWineStoreScanner.DiscoverInPrefixes(prefixes)
+                        .Where(g => g.Store.Equals(provider.Name, StringComparison.OrdinalIgnoreCase)
+                            || g.Store.Equals(provider.Id, StringComparison.OrdinalIgnoreCase))
+                        .ToArray();
+                    if (found.Length == 0)
+                    {
+                        _statusText.Text = $"No {provider.Name} installs found across {prefixes.Count} scanned Proton/Wine prefixes.";
+                    }
+                    else
+                    {
+                        var summary = await LinuxExternalLauncherDiscovery.ImportAsync(_store, found);
+                        _statusText.Text = $"Imported {summary.Imported} {provider.Name} game(s) from prefixes ({summary.Skipped} skipped).";
+                    }
+                    await RefreshAsync();
+                }, accent: true));
                 actions.Children.Add(TrackButton("Detect via Lutris / Heroic", async () =>
                 {
                     if (_callbacks.OpenExternalImportAsync is not null) await _callbacks.OpenExternalImportAsync();
                     await RefreshAsync();
+                }));
+                break;
+
+            case "Xbox":
+                actions.Children.Add(TrackButton("Open Xbox Cloud Gaming", async () =>
+                {
+                    if (!OperatingSystem.IsLinux() || !await XdgPortalClient.TryOpenUriAsync("https://www.xbox.com/play"))
+                    {
+                        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://www.xbox.com/play") { UseShellExecute = true }); }
+                        catch { }
+                    }
+                    _statusText.Text = "Opened Xbox Cloud Gaming in your browser.";
                 }));
                 break;
         }
@@ -587,15 +634,15 @@ internal sealed class ConnectionsWindow : Window
         bool hasEpicSession,
         bool hasItchKey) => providerId switch
     {
-        "Steam" => (false, false, "Local Linux Steam detection (native & Flatpak)."),
+        "Steam" => (true, library.IsActive, "Local Linux Steam detection (native, Flatpak, Snap) + Steam OpenID loopback sign-in."),
         "Epic" => (true, hasEpicSession, "Account sync and Legendary download/launch integration on Linux."),
         "GOG" => (true, library.IsActive, "Account sync and Gogdl download/launch integration on Linux."),
         "Amazon" => (true, library.IsActive, "Account sync and Nile download/launch integration on Linux."),
         "Itch" => (true, hasItchKey && library.IsActive, "Linux local butler.db detection + official itch.io API v2 account sync."),
         "BattleNet" or "EA" or "Ubisoft" or "Rockstar" => (false, false,
-            "Direct web-session account sync is Windows-only for now; detect local Proton installs via Lutris or Heroic."),
+            "No native Linux client; scan local Wine/Proton prefixes (Steam compatdata, Bottles, Lutris, Heroic, LaunchLess)."),
         "Xbox" => (false, false,
-            "Xbox / Microsoft Store UWP installations are Windows-only."),
+            "Local Xbox UWP/MSIX installs are Windows-only; use Xbox Cloud Gaming in browser on Linux."),
         _ => (false, false, "Local detection only on Linux.")
     };
 
