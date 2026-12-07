@@ -69,7 +69,11 @@ Offer requests use `Services/Offers/OfferHttp.cs`: 8 MiB response ceiling, no mo
 
 On Windows, the application root is `%LocalAppData%\LaunchLess`. The Linux development build uses `$XDG_DATA_HOME/launchless` by default, with `~/.local/share/launchless` as the fallback. The per-profile database is `library.db`. Metadata images are content-addressed under `Media/Metadata` and achievement icons use `Media/Achievements`. Database backups preserve references needed by media collection. Provider-specific credential storage protects store credentials and engine profiles on Windows.
 
-`DatabaseMigrations` uses SQLite `user_version`, a backup before migration, and a transaction for schema changes. Add a new forward migration for schema changes; do not rewrite earlier migration steps. The offers cache has its own schema version in `OffersCacheStore`.
+`DatabaseMigrations` uses SQLite `user_version` (currently schema v50, including emulation profiles, ROM folders/exclusions, multi-disc entries, DAT catalogs with CRC32/MD5/SHA-1 indexes, BIOS verification cache, and per-game retro extras), a backup before migration, and a transaction for schema changes. Add a new forward migration for schema changes; do not rewrite earlier migration steps. The offers cache has its own schema version in `OffersCacheStore`.
+
+### Emulation services (`Services/Emulation/`)
+
+All core emulation services live in `LaunchLess.Core` so Windows (WPF) and Linux (Avalonia) share identical behavior: pure-C# `rcheevos` hashing (cartridge, handheld, and optical containers including `.7z` via SharpCompress, compressed CHD v5, `.pbp`, `.rvz`/`.wia`, `.wbfs`, and `.3ds`), sandboxed archive extraction with zip-slip and size-bomb guards, offline BIOS MD5/SHA-1/size verification, reversible `.launchless.bak` emulator config and RetroArch per-game/per-system shader & CC0 bezel overrides, Hardcore-guarded RetroArch localhost UDP session commands, layered `Profile → System → Game` launch overrides, and `EmulationCompliancePolicy` enforcement.
 
 ## Build and release
 

@@ -25,6 +25,7 @@ The Flatpak also includes [umu-launcher 1.4.4](https://github.com/Open-Wine-Comp
 - **Flatpak video libraries** — [libmpv 0.41.0](https://github.com/mpv-player/mpv/tree/v0.41.0) (LGPL-2.1-or-later build), [libplacebo 7.349.0](https://github.com/haasn/libplacebo/tree/v7.349.0) (LGPL-2.1-or-later), and [libass 0.17.5](https://github.com/libass/libass/tree/0.17.5) (ISC). Their source revisions are pinned in the Flatpak manifest and the licenses ship in the bundle.
 - **HtmlAgilityPack** (`1.13.1`) — MIT License, Copyright ZZZ Projects Inc. Full license in [`src/LaunchLess.Desktop/native/HtmlAgilityPack-LICENSE.txt`](src/LaunchLess.Desktop/native/HtmlAgilityPack-LICENSE.txt). https://html-agility-pack.net/
 - **Microsoft.Data.Sqlite** (`10.0.14`) — MIT License, Copyright (c) .NET Foundation and Contributors. https://github.com/dotnet/efcore
+- **SharpCompress** (`0.50.12`) — MIT License, Copyright (c) Adam Hathcock. Pure-managed archive reading/decompression (`.7z`, Zstandard) with zero external native binaries. https://github.com/adamhathcock/sharpcompress
 - **Microsoft.Web.WebView2** (`1.0.4314.35`) — Microsoft WebView2 SDK License, Copyright (c) Microsoft Corporation. https://developer.microsoft.com/microsoft-edge/webview2/
 - **dash.js** (`5.3.0`, `src/LaunchLess.Desktop/Assets/VideoPlayer/dash.all.min.js`) — BSD-3-Clause License, Copyright (c) 2015 Dash Industry Forum. Full license in [`src/LaunchLess.Desktop/Assets/VideoPlayer/DASHJS-LICENSE.md`](src/LaunchLess.Desktop/Assets/VideoPlayer/DASHJS-LICENSE.md). Bundled sub-dependency notices (`buffer` MIT, `codem-isoboxer`, `fromcodepoint`, `ieee754` BSD-3-Clause) are in [`src/LaunchLess.Desktop/Assets/VideoPlayer/dash.all.min.js.LICENSE.txt`](src/LaunchLess.Desktop/Assets/VideoPlayer/dash.all.min.js.LICENSE.txt).
 
@@ -90,3 +91,7 @@ All storefront, publisher, and platform names and trademarks belong to their res
 ## LaunchLess brand assets
 
 The **LaunchLess** name and vertical rocket logo (`src/LaunchLess.Desktop/Assets/Brand/launchless-logo.svg`, `.png`, `.ico`) are original project brand assets and are not covered by the MIT code license. Forks and derivative builds are welcome, but please use your own name and logo.
+
+### LaunchLess neutral minimalist bezels
+
+The bundled 4:3, handheld, and arcade geometric bezel frames under `src/LaunchLess.Desktop/Assets/Bezels/` (`neutral-4x3.*`, `neutral-handheld.*`, `neutral-arcade.*`) are original LaunchLess assets released under **CC0 1.0 Universal** (see [`src/LaunchLess.Desktop/Assets/Bezels/THIRD_PARTY.md`](src/LaunchLess.Desktop/Assets/Bezels/THIRD_PARTY.md)). They contain zero third-party console trademarks or copyrighted artwork.

@@ -129,11 +129,16 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 | **EA app** | Yes | Yes | Remote & local | Yes | EA app | Yes | Experimental |
 | **Ubisoft Connect** | Yes | Yes | Remote & local | Yes | Ubisoft Connect client | Yes | Experimental |
 | **Rockstar Games** | Yes | Yes | Local | — | Rockstar Games Launcher | Yes | Experimental |
-| **Local `.exe` & emulators** | — | Manual add | Local | — | Manual | — | — |
+| **Local `.exe` & emulators** | — | Auto-scan & manual | Local | RetroAchievements (`rcheevos`) | Official manager (`winget` / Flathub) & manual | — | — |
 | **PlayStation** | — | — | — | — | — | Yes | Experimental |
 | **Xbox** | — | — | — | — | — | Yes | Experimental |
 
 **Game details** can supplement any Desktop library entry with PCGamingWiki data when a matching article is available, including locally added games and emulator titles.
+
+### Emulation & RetroAchievements
+
+- **Local-only & legal-by-design:** LaunchLess **does not include, host, link, or distribute ROMs, BIOS/firmware, decryption keys, or third-party emulator binaries**. All scanning, hashing (`rcheevos` pure-C# across 50+ systems, including `.zip`/`.7z`, compressed CHD v5, `.pbp`, `.rvz`/`.wia`, `.wbfs`, `.3ds`), BIOS MD5/SHA-1 verification, local DAT / MAME `-listxml` catalog import, and local PDF manual / video snap playback operate strictly on files the user already owns.
+- **Desktop, Console & In-game Pause Screen:** Guided setup wizard, multi-disc `.m3u` management, per-folder exclusions, reversible `.launchless.bak` emulator & RetroAchievements config sync, layered `Profile → System → Game` overrides, visual Save States gallery with pre-overwrite snapshots and Hardcore-safe direct resume, CC0 neutral minimalist bezels + RetroArch CRT shader overrides, first-class 10-foot Console emulation carousel, and Linux/Avalonia parity (including `LocalFolder` BYO save sync and Flatpak/AppImage/EmuDeck/RetroDECK detection).
 
 ### Deals, feeds, controllers & languages
 

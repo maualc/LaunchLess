@@ -28,6 +28,7 @@ LaunchLess brings a player's PC games into one locally controlled library, lets 
 - A game is platinum when one supported storefront's complete achievement set is unlocked. Achievement totals remain separated by store.
 - The first release has one local profile and no LaunchLess account, cloud sync, or public profile.
 - Storefront credentials and local library data remain on the user's PC.
+- Emulation features are strictly local-first: LaunchLess never bundles, hosts, links, or distributes ROMs, BIOS/firmware, encryption keys, DRM-circumvention tools, or third-party emulator binaries. Official open-source emulators are detected locally or installed via OS package managers (`winget` / Flathub) and official HTTPS websites.
 
 ## Brand Commitments
 
