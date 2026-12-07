@@ -97,7 +97,9 @@ static async Task RunAsync()
         await LaunchLess.Linux.Checks.CefAndStorefrontChecks.RunAsync(root.FullName, Check);
         await LaunchLess.Linux.Checks.Phase0ParityChecks.RunPortableAsync(root.FullName, Check);
         await LaunchLess.Linux.Checks.Phase0ParityChecks.RunLinuxAsync(root.FullName, paths, Check);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, captures, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume, Discord IPC, Heroic/Lutris import, diagnostics, shell integration, CEF OSR, storefront capture, and Phase 0 checks.");
+        LaunchLess.Linux.Checks.Block4PlatformChecks.RunPortable(root.FullName, Check);
+        LaunchLess.Linux.Checks.Block4PlatformChecks.RunLinux(root.FullName, Check);
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, captures, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume, Discord IPC, Heroic/Lutris import, diagnostics, shell integration, CEF OSR, storefront capture, Phase 0, and Block 4 checks.");
     }
     finally
     {
@@ -113,6 +115,7 @@ static async Task RunPortableChecksAsync()
     {
         await LaunchLess.Linux.Checks.CefAndStorefrontChecks.RunAsync(root.FullName, Check);
         await LaunchLess.Linux.Checks.Phase0ParityChecks.RunPortableAsync(root.FullName, Check);
+        LaunchLess.Linux.Checks.Block4PlatformChecks.RunPortable(root.FullName, Check);
         Console.WriteLine("PASS: All portable Linux checks passed.");
     }
     finally

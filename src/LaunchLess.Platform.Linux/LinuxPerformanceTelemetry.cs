@@ -4,8 +4,58 @@ using LaunchLess.Desktop.Services;
 
 namespace LaunchLess.Platform.Linux;
 
-public sealed record LinuxPerformanceData(double? CpuPercent, double? GpuPercent, double? UsedMemoryGiB, double? TotalMemoryGiB,
-    double? CpuTempC = null, double? GpuTempC = null);
+public sealed record LinuxPerformanceData(
+    double? CpuPercent,
+    double? GpuPercent,
+    double? UsedMemoryGiB,
+    double? TotalMemoryGiB,
+    double? CpuTempC = null,
+    double? GpuTempC = null,
+    int? BatteryPercent = null,
+    bool? IsCharging = null)
+{
+    public string FormatCompactHudLine(TimeSpan elapsed, int? controllerBattery = null)
+    {
+        var safeElapsed = elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed;
+        var elapsedText = safeElapsed.TotalHours >= 1
+            ? string.Format(CultureInfo.InvariantCulture, "{0}:{1:00}:{2:00}", (int)safeElapsed.TotalHours, safeElapsed.Minutes, safeElapsed.Seconds)
+            : string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}", safeElapsed.Minutes, safeElapsed.Seconds);
+
+        var parts = new List<string>(6) { elapsedText };
+        if (CpuPercent.HasValue)
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "CPU {0:0}%", Math.Clamp(CpuPercent.Value, 0, 100)));
+        if (GpuPercent.HasValue)
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "GPU {0:0}%", Math.Clamp(GpuPercent.Value, 0, 100)));
+        if (UsedMemoryGiB.HasValue && TotalMemoryGiB.HasValue && TotalMemoryGiB.Value > 0)
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "RAM {0:0.0}/{1:0.0} GiB", UsedMemoryGiB.Value, TotalMemoryGiB.Value));
+        else if (UsedMemoryGiB.HasValue)
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "RAM {0:0.0} GiB", UsedMemoryGiB.Value));
+        if (BatteryPercent.HasValue)
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "BAT {0}%{1}", Math.Clamp(BatteryPercent.Value, 0, 100), IsCharging == true ? "+" : ""));
+        if (controllerBattery.HasValue)
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "PAD {0}%", Math.Clamp(controllerBattery.Value, 0, 100)));
+
+        return string.Join(" · ", parts);
+    }
+
+    public string FormatFullHudSecondaryLine(int? controllerBattery = null)
+    {
+        var parts = new List<string>(4);
+        if (CpuTempC.HasValue)
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "CPU {0:0}°C", CpuTempC.Value));
+        if (GpuTempC.HasValue)
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "GPU {0:0}°C", GpuTempC.Value));
+        if (BatteryPercent.HasValue)
+        {
+            var suffix = IsCharging == true ? " (Charging)" : "";
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "BAT {0}%{1}", Math.Clamp(BatteryPercent.Value, 0, 100), suffix));
+        }
+        if (controllerBattery.HasValue)
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "PAD {0}%", Math.Clamp(controllerBattery.Value, 0, 100)));
+
+        return string.Join(" · ", parts);
+    }
+}
 
 public sealed class LinuxPerformanceTelemetry : IPerformanceTelemetryBackend
 {
@@ -34,9 +84,49 @@ public sealed class LinuxPerformanceTelemetry : IPerformanceTelemetryBackend
         var total = ReadMemory(memory, "MemTotal:");
         var available = ReadMemory(memory, "MemAvailable:");
         var (cpuTemp, gpuTemp) = ReadHwmonTemperatures();
+        var (batteryPercent, isCharging) = ReadSystemBattery();
         const double kibPerGiB = 1024d * 1024;
-        return new(usage, ReadGpuUsage(), total.HasValue && available.HasValue ? Math.Max(0, total.Value - available.Value) / kibPerGiB : null,
-            total / kibPerGiB, cpuTemp, gpuTemp);
+        return new(
+            usage,
+            ReadGpuUsage(),
+            total.HasValue && available.HasValue ? Math.Max(0, total.Value - available.Value) / kibPerGiB : null,
+            total / kibPerGiB,
+            cpuTemp,
+            gpuTemp,
+            batteryPercent,
+            isCharging);
+    }
+
+    public static (int? BatteryPercent, bool? IsCharging) ReadSystemBattery(string powerSupplyRoot = "/sys/class/power_supply")
+    {
+        if (!Directory.Exists(powerSupplyRoot))
+            return (null, null);
+        try
+        {
+            var candidates = Directory.EnumerateDirectories(powerSupplyRoot)
+                .Select(dir => (Dir: dir, Name: Path.GetFileName(dir)))
+                .Where(item => item.Name.StartsWith("BAT", StringComparison.OrdinalIgnoreCase)
+                    || item.Name.StartsWith("battery", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var (dir, _) in candidates)
+            {
+                var rawCapacity = ReadLines(Path.Combine(dir, "capacity")).FirstOrDefault()?.Trim();
+                if (!int.TryParse(rawCapacity, NumberStyles.Integer, CultureInfo.InvariantCulture, out var capacity))
+                    continue;
+
+                var rawStatus = ReadLines(Path.Combine(dir, "status")).FirstOrDefault()?.Trim();
+                bool? isCharging = rawStatus?.ToLowerInvariant() switch
+                {
+                    "charging" => true,
+                    "discharging" or "not charging" or "full" => false,
+                    _ => null
+                };
+                return (Math.Clamp(capacity, 0, 100), isCharging);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        return (null, null);
     }
 
     internal static (double? CpuTempC, double? GpuTempC) ReadHwmonTemperatures(string hwmonRoot = "/sys/class/hwmon")

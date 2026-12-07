@@ -154,6 +154,34 @@ public sealed class LinuxGameOverlayHost : IGameOverlayHost, IAsyncDisposable
     }
 
     /// <summary>
+    /// Applies an empty X11 ShapeInput region so mouse/pointer events pass through a non-interactive HUD window.
+    /// </summary>
+    public static bool TryApplyX11ClickThrough(nint x11WindowHandle)
+    {
+        if (x11WindowHandle == 0 || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DISPLAY")))
+            return false;
+        try
+        {
+            var display = XOpenDisplay(nint.Zero);
+            if (display == nint.Zero) return false;
+            try
+            {
+                const int shapeInput = 2;
+                const int shapeSet = 0;
+                const int unsorted = 0;
+                XShapeCombineRectangles(display, (nuint)x11WindowHandle, shapeInput, 0, 0, nint.Zero, 0, shapeSet, unsorted);
+                _ = XFlush(display);
+                return true;
+            }
+            finally { _ = XCloseDisplay(display); }
+        }
+        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Applies compositor-native floating/pinned overlay rules on wlroots compositors (Hyprland / Sway).
     /// </summary>
     public async Task<bool> TryApplyWlrootsOverlayRuleAsync(string windowTitle = "LaunchLess Overlay", CancellationToken ct = default)
@@ -312,4 +340,16 @@ public sealed class LinuxGameOverlayHost : IGameOverlayHost, IAsyncDisposable
 
     [DllImport("libX11.so.6")]
     private static extern int XFlush(nint display);
+
+    [DllImport("libXext.so.6")]
+    private static extern void XShapeCombineRectangles(
+        nint display,
+        nuint dest,
+        int destKind,
+        int xOff,
+        int yOff,
+        nint rectangles,
+        int nRects,
+        int op,
+        int ordering);
 }
