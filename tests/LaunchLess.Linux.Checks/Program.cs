@@ -584,6 +584,9 @@ static async Task CheckPersonalCapturesAsync(string root, XdgPlatformPaths paths
 [SupportedOSPlatform("linux")]
 static async Task CheckEmulationAsync(string root, XdgPlatformPaths paths)
 {
+    var linuxCompliance = EmulationCompliancePolicy.AuditExternalPresets(LinuxEmulatorDiscovery.BuiltInPresetsForAudit);
+    Check(linuxCompliance.Count == 0, "Linux built-in emulator presets pass anti-takedown compliance: " + string.Join("; ", linuxCompliance));
+
     var emulatorTools = Directory.CreateDirectory(Path.Combine(root, "emulators")).FullName;
     var dolphin = Path.Combine(emulatorTools, "dolphin-emu");
     await WriteExecutableAsync(dolphin, "#!/bin/sh\nexit 0\n");

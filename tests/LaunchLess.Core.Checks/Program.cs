@@ -9,6 +9,7 @@ internal static partial class Program
             RunLocalizationChecks();
             RunAppearanceCoreChecks();
             await RunEmulationAndMetadataGapChecksAsync();
+            await RunEmulationFullPlanChecksAsync();
             await CheckDatabaseMigrationsAsync();
             Console.WriteLine($"PASS: {_checks} core checks.");
             return 0;
