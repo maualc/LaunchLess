@@ -27,7 +27,7 @@ public sealed partial class ControllerWindow : Window
 {
     private sealed record ControllerViewPosition(string? StableGameId, int PreviousIndex, int Page, double ScrollOffset, ControllerFilter Filter);
     private static readonly string[] NavigationSections =
-        ["Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Descargas", "Capturas", "Navegador"];
+        ["Inicio", "Biblioteca", EmulationScreen, "Logros", "Ofertas", "Tiendas", "Descargas", "Capturas", "Navegador"];
     private const int HomeCoverSelectedSlot = 2;
     private const int HomeCoverTransitionDurationMs = 140;
     // The rail's tiles are 10% larger than before, and the selected tile ends 5% larger than before

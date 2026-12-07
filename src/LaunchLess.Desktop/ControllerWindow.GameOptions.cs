@@ -195,6 +195,34 @@ public sealed partial class ControllerWindow
 
                 var capturedProfile = profile;
                 var capturedRom = content;
+                var capturedCopy = copy;
+                panel.Children.Add(CreateConsoleActionButton("emulation-switch-emu-" + copy.Id, "Cambiar emulador / core", "Ajustes", () =>
+                {
+                    Dismiss();
+                    _ = Safe(() => ShowConsoleSwitchEmulatorModalAsync(game, capturedCopy, anchor, generation));
+                }));
+                var discs = await _store.GetRomDiscEntriesAsync(copy.Id, ct);
+                if (discs.Count > 1)
+                {
+                    panel.Children.Add(CreateConsoleActionButton("emulation-switch-disc-" + copy.Id, $"Cambiar disco ({discs.Count} discos)", "Ajustes", () =>
+                    {
+                        Dismiss();
+                        _ = Safe(() => ShowConsoleSwitchDiscModalAsync(game, capturedCopy, discs, anchor, generation));
+                    }));
+                }
+                var extras = await _store.GetRomGameExtrasAsync(copy.Id, ct);
+                var manualPdf = !string.IsNullOrWhiteSpace(extras?.ManualPdfPath) && File.Exists(extras.ManualPdfPath)
+                    ? extras.ManualPdfPath
+                    : Services.Emulation.RomManualService.FindLocalManualPdf(copy.ExternalId, game.Title);
+                if (!string.IsNullOrWhiteSpace(manualPdf) && File.Exists(manualPdf))
+                {
+                    var capturedPdf = manualPdf;
+                    panel.Children.Add(CreateConsoleActionButton("emulation-manual-" + copy.Id, "Ver manual PDF", "Checklist", () =>
+                    {
+                        Dismiss();
+                        new RomManualViewerWindow(this, capturedPdf, game.Title).ShowDialog();
+                    }));
+                }
                 panel.Children.Add(CreateConsoleActionButton("emulation-states-" + copy.Id, "Estados del emulador", "Descargas", () =>
                 {
                     Dismiss();
@@ -222,6 +250,108 @@ public sealed partial class ControllerWindow
         }
         if (_closed || generation != _detailsRenderGeneration) return;
         panel.Children.Add(CreateConsoleActionButton("emulation-status-close", "Cerrar", "Atrás", Dismiss));
+        ShowSelectorPopup(panel, anchor);
+    }
+
+    private async Task ShowConsoleSwitchEmulatorModalAsync(Game game, GameCopy copy, FrameworkElement? anchor, int generation)
+    {
+        var ct = _discoveryCancellation.Token;
+        var profiles = (await _store.GetEmulatorProfilesAsync(ct)).Where(p => p.IsEnabled).ToArray();
+        var extras = await _store.GetRomGameExtrasAsync(copy.Id, ct);
+        if (_closed || generation != _detailsRenderGeneration) return;
+
+        var panel = new StackPanel();
+        panel.Children.Add(Text("Cambiar emulador / core", 26));
+        panel.Children.Add(CreateConsoleActionButton("emu-override-inherit",
+            (extras?.OverrideEmulatorProfileId is null ? "● " : "") + "Heredar de la carpeta/copia", "Ajustes", () =>
+            {
+                Dismiss();
+                _ = Safe(async () =>
+                {
+                    var cur = await _store.GetRomGameExtrasAsync(copy.Id, ct)
+                        ?? new Models.Emulation.RomGameExtras(copy.Id, null, "", "", "", "", "", null, DateTimeOffset.UtcNow);
+                    await _store.SaveRomGameExtrasAsync(cur with { OverrideEmulatorProfileId = null }, ct);
+                    _notice.Text = "Emulador restablecido al predeterminado.";
+                });
+            }));
+        foreach (var profile in profiles)
+        {
+            var captured = profile;
+            var active = extras?.OverrideEmulatorProfileId == profile.Id;
+            panel.Children.Add(CreateConsoleActionButton($"emu-override-{profile.Id}",
+                $"{(active ? "● " : "")}{profile.Name}" + (!string.IsNullOrWhiteSpace(profile.RetroArchCorePath) ? $" ({Path.GetFileNameWithoutExtension(profile.RetroArchCorePath)})" : ""),
+                "Ajustes", () =>
+                {
+                    Dismiss();
+                    _ = Safe(async () =>
+                    {
+                        var cur = await _store.GetRomGameExtrasAsync(copy.Id, ct)
+                            ?? new Models.Emulation.RomGameExtras(copy.Id, null, "", "", "", "", "", null, DateTimeOffset.UtcNow);
+                        await _store.SaveRomGameExtrasAsync(cur with { OverrideEmulatorProfileId = captured.Id }, ct);
+                        _notice.Text = $"Emulador cambiado a {captured.Name}.";
+                    });
+                }));
+        }
+        panel.Children.Add(CreateConsoleActionButton("emu-override-cancel", "Cancelar", "Atrás", Dismiss));
+        ShowSelectorPopup(panel, anchor);
+    }
+
+    private async Task ShowConsoleSwitchDiscModalAsync(
+        Game game,
+        GameCopy copy,
+        IReadOnlyList<Models.Emulation.RomDiscEntry> discs,
+        FrameworkElement? anchor,
+        int generation)
+    {
+        var ct = _discoveryCancellation.Token;
+        var extras = await _store.GetRomGameExtrasAsync(copy.Id, ct);
+        if (_closed || generation != _detailsRenderGeneration) return;
+
+        var panel = new StackPanel();
+        panel.Children.Add(Text("Seleccionar disco", 26));
+        panel.Children.Add(CreateConsoleActionButton("disc-auto",
+            (extras?.PreferredDiscNumber is null ? "● " : "") + "Automático (lista .m3u / Disco 1)", "Jugar", () =>
+            {
+                Dismiss();
+                _ = Safe(async () =>
+                {
+                    var cur = await _store.GetRomGameExtrasAsync(copy.Id, ct)
+                        ?? new Models.Emulation.RomGameExtras(copy.Id, null, "", "", "", "", "", null, DateTimeOffset.UtcNow);
+                    await _store.SaveRomGameExtrasAsync(cur with { PreferredDiscNumber = null }, ct);
+                    _notice.Text = "Arranque multidisco automático activo.";
+                });
+            }));
+        foreach (var disc in discs.OrderBy(d => d.DiscNumber))
+        {
+            var captured = disc;
+            var active = extras?.PreferredDiscNumber == disc.DiscNumber;
+            panel.Children.Add(CreateConsoleActionButton($"disc-pick-{disc.DiscNumber}",
+                $"{(active ? "● " : "")}{disc.Label} · {Path.GetFileName(disc.DiscPath)}", "Jugar", () =>
+                {
+                    Dismiss();
+                    _ = Safe(async () =>
+                    {
+                        var cur = await _store.GetRomGameExtrasAsync(copy.Id, ct)
+                            ?? new Models.Emulation.RomGameExtras(copy.Id, null, "", "", "", "", "", null, DateTimeOffset.UtcNow);
+                        await _store.SaveRomGameExtrasAsync(cur with { PreferredDiscNumber = captured.DiscNumber }, ct);
+                        _notice.Text = $"Próximo arranque en {captured.Label}.";
+                    });
+                }));
+        }
+        panel.Children.Add(CreateConsoleActionButton("disc-generate-m3u", "Generar lista .m3u multidisco", "Ajustes", () =>
+        {
+            Dismiss();
+            _ = Safe(async () =>
+            {
+                var m3u = await Services.Emulation.RomMultiDiscService.GenerateM3uPlaylistAsync(game.Title, discs, overwrite: false, ct: ct);
+                if (!string.IsNullOrWhiteSpace(m3u))
+                {
+                    await _store.SaveRomDiscEntriesAsync(copy.Id, discs.Select(d => d with { M3uPath = m3u }).ToArray(), ct);
+                    _notice.Text = $"Lista multidisco creada: {Path.GetFileName(m3u)}";
+                }
+            });
+        }));
+        panel.Children.Add(CreateConsoleActionButton("disc-cancel", "Cancelar", "Atrás", Dismiss));
         ShowSelectorPopup(panel, anchor);
     }
 

@@ -41,7 +41,14 @@ internal static class ConsoleIdleSlides
     {
         if (IsLocalFile(game.MetadataBackgroundPath, exists)) return game.MetadataBackgroundPath;
         if (IsLocalFile(game.PromotionalBackgroundPath, exists)) return game.PromotionalBackgroundPath;
-        return game.HeroArtworkCandidates.FirstOrDefault(path => IsLocalFile(path, exists));
+        if (game.HeroArtworkCandidates.FirstOrDefault(path => IsLocalFile(path, exists)) is { } hero) return hero;
+        // Fallback for retro/emulated titles that only have local box art or cover artwork
+        if (game.Copies.Any(c => c.Store == "Emulador" && !c.IsRetired))
+        {
+            if (IsLocalFile(game.CoverPath, exists)) return game.CoverPath;
+            if (IsLocalFile(game.ArtworkSource, exists)) return game.ArtworkSource;
+        }
+        return null;
     }
 
     private static bool IsLocalFile(string? path, Func<string, bool> exists) =>
