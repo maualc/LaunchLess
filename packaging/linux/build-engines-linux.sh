@@ -34,7 +34,7 @@ python=/build/venv/bin/python
     'protobuf==4.25.8' 'pycryptodome==3.23.0' 'pycryptodomex==3.23.0' 'zstandard==0.24.0' \
     'json5==0.12.1' 'platformdirs==4.4.0' 'setuptools==80.9.0' 'wheel==0.45.1' 'uv_build==0.11.4'
 
-vendor=/source/src/LaunchLess.Desktop/engines
+vendor=/source/engines
 for archive in legendary-0.21.1-source.zip gogdl-1.3.0-source.zip nile-1.2.0-source.zip; do
     unzip -q -- "$vendor/sources/$archive" -d /build/sources
 done
@@ -66,7 +66,7 @@ build_engine() {
 build_engine legendary --copy-metadata legendary-gl
 build_engine gogdl --copy-metadata gogdl
 build_engine nile --paths "$nile"
-cp -- "$vendor"/*-GPL-3.0.txt "$vendor/THIRD_PARTY.md" /output/
+cp -- "$vendor/win-x64"/*-GPL-3.0.txt "$vendor/THIRD_PARTY.md" /output/
 mkdir /output/sources
 cp -- "$vendor/sources/legendary-0.21.1-source.zip" "$vendor/sources/gogdl-1.3.0-source.zip" \
     "$vendor/sources/nile-1.2.0-launchless-source.zip" "/build/$xdelta_archive" /output/sources/

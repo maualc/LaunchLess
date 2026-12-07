@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/LaunchLess.Desktop/Assets/Brand/launchless-logo.png" alt="LaunchLess logo" width="96">
+  <img src="src/LaunchLess.Core/Assets/Brand/launchless-logo.png" alt="LaunchLess logo" width="96">
 </p>
 
 <h1 align="center">LaunchLess</h1>
@@ -166,10 +166,10 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 dotnet build LaunchLess.slnx --configuration Debug
 
 # Run LaunchLess from source
-dotnet run --project src/LaunchLess.Desktop/LaunchLess.Desktop.csproj
+dotnet run --project src/LaunchLess.Desktop.Wpf/LaunchLess.Desktop.Wpf.csproj
 
 # Run the deterministic checks suite
-dotnet run --project tests/LaunchLess.Checks --configuration Release
+dotnet run --project tests/LaunchLess.Desktop.Wpf.Checks --configuration Release
 
 # Build the self-contained Windows x64 installer (requires Inno Setup 6)
 .\build-installer.ps1
@@ -178,7 +178,7 @@ dotnet run --project tests/LaunchLess.Checks --configuration Release
 .\build-installer.ps1 -Portable
 ```
 
-Additional check suites are available via flags on `tests/LaunchLess.Checks` (such as `--offers`, `--controller`, `--notifications`, and `--storefronts`). All checks run offline using synthetic data and disposable databases.
+Additional check suites are available via flags on `tests/LaunchLess.Desktop.Wpf.Checks` (such as `--offers`, `--controller`, `--notifications`, and `--storefronts`). All checks run offline using synthetic data and disposable databases.
 
 ### Linux (Ubuntu, Fedora, and CachyOS)
 

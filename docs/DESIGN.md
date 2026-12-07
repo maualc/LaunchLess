@@ -118,7 +118,7 @@ Charcoal layers separate navigation, content and controls without cast shadows. 
 - Pale gray selection and focus; a white launch action.
 - Native Segoe UI and visible keyboard focus.
 
-This document records the implemented WPF system. Its UI sources are in `src/LaunchLess.Desktop`. The game model and artwork resolver are `src/LaunchLess.Core/Models/Game.cs` and `src/LaunchLess.Core/Services/GameArtworkResolver.cs`.
+This document records the implemented WPF system. Its UI sources are in `src/LaunchLess.Desktop.Wpf`. The game model and artwork resolver are `src/LaunchLess.Core/Models/Game.cs` and `src/LaunchLess.Core/Services/GameArtworkResolver.cs`.
 
 ## Colors
 

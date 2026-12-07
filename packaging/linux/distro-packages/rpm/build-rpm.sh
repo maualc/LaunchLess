@@ -37,9 +37,9 @@ with umu-launcher Proton support, PipeWire controls, and Gamescope Gaming Mode.
 mkdir -p %{buildroot}/opt/launchless %{buildroot}/usr/bin %{buildroot}/usr/share/wayland-sessions
 cp -a "${payload}/." %{buildroot}/opt/launchless/
 cp -a "${staging}/share/." %{buildroot}/usr/share/
-install -Dm755 "${repo_root}/packaging/linux/launchless-gamescope-session" %{buildroot}/usr/bin/launchless-gamescope-session
-install -Dm644 "${repo_root}/packaging/linux/io.github.maualc.LaunchLess.Gamescope.desktop" %{buildroot}/usr/share/wayland-sessions/io.github.maualc.LaunchLess.Gamescope.desktop
-printf '#!/usr/bin/env bash\nexec /opt/launchless/LaunchLess.App.Avalonia "$@"\n' > %{buildroot}/usr/bin/launchless
+install -Dm755 "${repo_root}/packaging/linux/gamescope/launchless-gamescope-session" %{buildroot}/usr/bin/launchless-gamescope-session
+install -Dm644 "${repo_root}/packaging/linux/gamescope/io.github.maualc.LaunchLess.Gamescope.desktop" %{buildroot}/usr/share/wayland-sessions/io.github.maualc.LaunchLess.Gamescope.desktop
+printf '#!/usr/bin/env bash\nexec /opt/launchless/LaunchLess.App.Avalonia "\$@"\n' > %{buildroot}/usr/bin/launchless
 chmod 0755 %{buildroot}/usr/bin/launchless
 
 %files

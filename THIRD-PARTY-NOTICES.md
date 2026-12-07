@@ -4,7 +4,7 @@ LaunchLess includes or references the third-party software, engines, libraries, 
 
 ## Bundled download engines
 
-LaunchLess distributes these Windows x64 command-line engines as separate executables under `src/LaunchLess.Desktop/engines/` to support integrated Epic Games, GOG, and Amazon Games downloads. Full GPL license texts sit alongside the binaries, and corresponding source archives are included under `src/LaunchLess.Desktop/engines/sources/` (see also [`src/LaunchLess.Desktop/engines/THIRD_PARTY.md`](src/LaunchLess.Desktop/engines/THIRD_PARTY.md)).
+LaunchLess distributes these Windows x64 command-line engines as separate executables under `engines/` to support integrated Epic Games, GOG, and Amazon Games downloads. Full GPL license texts sit alongside the binaries, and corresponding source archives are included under `engines/sources/` (see also [`engines/THIRD_PARTY.md`](engines/THIRD_PARTY.md)).
 
 | Engine | Version | License | Binary SHA-256 | Source |
 |---|---:|---|---|---|
@@ -25,11 +25,11 @@ The Flatpak also includes [umu-launcher 1.4.4](https://github.com/Open-Wine-Comp
 - **System.Security.Cryptography.ProtectedData** (`10.0.14`) — MIT License, Copyright .NET Foundation and Contributors. https://github.com/dotnet/runtime
 - **Tmds.DBus.Protocol** (`0.94.1`) — MIT License. https://github.com/tmds/Tmds.DBus
 - **Flatpak video libraries** — [libmpv 0.41.0](https://github.com/mpv-player/mpv/tree/v0.41.0) (LGPL-2.1-or-later build), [libplacebo 7.349.0](https://github.com/haasn/libplacebo/tree/v7.349.0) (LGPL-2.1-or-later), and [libass 0.17.5](https://github.com/libass/libass/tree/0.17.5) (ISC). Their source revisions are pinned in the Flatpak manifest and the licenses ship in the bundle.
-- **HtmlAgilityPack** (`1.13.1`) — MIT License, Copyright ZZZ Projects Inc. Full license in [`src/LaunchLess.Desktop/native/HtmlAgilityPack-LICENSE.txt`](src/LaunchLess.Desktop/native/HtmlAgilityPack-LICENSE.txt). https://html-agility-pack.net/
+- **HtmlAgilityPack** (`1.13.1`) — MIT License, Copyright ZZZ Projects Inc. Full license in [`native/win-x64/HtmlAgilityPack-LICENSE.txt`](native/win-x64/HtmlAgilityPack-LICENSE.txt). https://html-agility-pack.net/
 - **Microsoft.Data.Sqlite** (`10.0.14`) — MIT License, Copyright (c) .NET Foundation and Contributors. https://github.com/dotnet/efcore
 - **SharpCompress** (`0.50.12`) — MIT License, Copyright (c) Adam Hathcock. Pure-managed archive reading/decompression (`.7z`, Zstandard) with zero external native binaries. https://github.com/adamhathcock/sharpcompress
 - **Microsoft.Web.WebView2** (`1.0.4314.35`) — Microsoft WebView2 SDK License, Copyright (c) Microsoft Corporation. https://developer.microsoft.com/microsoft-edge/webview2/
-- **dash.js** (`5.3.0`, `src/LaunchLess.Desktop/Assets/VideoPlayer/dash.all.min.js`) — BSD-3-Clause License, Copyright (c) 2015 Dash Industry Forum. Full license in [`src/LaunchLess.Desktop/Assets/VideoPlayer/DASHJS-LICENSE.md`](src/LaunchLess.Desktop/Assets/VideoPlayer/DASHJS-LICENSE.md). Bundled sub-dependency notices (`buffer` MIT, `codem-isoboxer`, `fromcodepoint`, `ieee754` BSD-3-Clause) are in [`src/LaunchLess.Desktop/Assets/VideoPlayer/dash.all.min.js.LICENSE.txt`](src/LaunchLess.Desktop/Assets/VideoPlayer/dash.all.min.js.LICENSE.txt).
+- **dash.js** (`5.3.0`, `src/LaunchLess.Core/Assets/VideoPlayer/dash.all.min.js`) — BSD-3-Clause License, Copyright (c) 2015 Dash Industry Forum. Full license in [`src/LaunchLess.Core/Assets/VideoPlayer/DASHJS-LICENSE.md`](src/LaunchLess.Core/Assets/VideoPlayer/DASHJS-LICENSE.md). Bundled sub-dependency notices (`buffer` MIT, `codem-isoboxer`, `fromcodepoint`, `ieee754` BSD-3-Clause) are in [`src/LaunchLess.Core/Assets/VideoPlayer/dash.all.min.js.LICENSE.txt`](src/LaunchLess.Core/Assets/VideoPlayer/dash.all.min.js.LICENSE.txt).
 
 ## Optional external tools (not bundled)
 
@@ -42,7 +42,7 @@ The Flatpak also includes [umu-launcher 1.4.4](https://github.com/Open-Wine-Comp
 
 ## Color themes and Console wallpapers
 
-The 18 named color themes in `AppearanceThemeCatalog` follow open-source color schemes (adjusted where needed to satisfy WCAG contrast checks) and the theme collection of [Omarchy](https://github.com/omacom/omarchy) (see [`src/LaunchLess.Desktop/Assets/Themes/THIRD_PARTY.md`](src/LaunchLess.Desktop/Assets/Themes/THIRD_PARTY.md)):
+The 18 named color themes in `AppearanceThemeCatalog` follow open-source color schemes (adjusted where needed to satisfy WCAG contrast checks) and the theme collection of [Omarchy](https://github.com/omacom/omarchy) (see [`src/LaunchLess.Core/Assets/Themes/THIRD_PARTY.md`](src/LaunchLess.Core/Assets/Themes/THIRD_PARTY.md)):
 
 - **Catppuccin** — https://github.com/catppuccin/catppuccin (MIT)
 - **Nord** — https://github.com/nordtheme/nord (MIT)
@@ -53,7 +53,7 @@ The 18 named color themes in `AppearanceThemeCatalog` follow open-source color s
 - **Everforest** — https://github.com/sainnhe/everforest (MIT)
 - **Omarchy** (Ethereal, Hackerman, Matte Black, Osaka Jade, Retro 82, Ristretto, Vantablack, Miasma, Solitude, Last Horizon, and Glaciar / "Lumon" palettes and wallpapers) — https://github.com/omacom/omarchy (MIT, Copyright (c) David Heinemeier Hansson)
 
-The 76 wallpapers under `src/LaunchLess.Desktop/Assets/Wallpapers/` are resized and re-encoded copies from Omarchy's theme collection. Each artwork remains the property of its original creator. Known public-domain and artist attributions include:
+The 76 wallpapers under `src/LaunchLess.Core/Assets/Wallpapers/` are resized and re-encoded copies from Omarchy's theme collection. Each artwork remains the property of its original creator. Known public-domain and artist attributions include:
 
 - *"The Great Wave off Kanagawa"* by Katsushika Hokusai (public domain) — `kanagawa.jpg`
 - *"The Backwater"* by Charles William Wyllie (public domain) — `gruvbox-the-backwater.jpg`
@@ -66,7 +66,7 @@ If you created one of these wallpapers and would like it credited differently or
 
 ## Ambient background music and UI sounds
 
-When the user has not selected personal music, LaunchLess plays one of two unmodified CC0 1.0 ambient tracks under `src/LaunchLess.Desktop/Assets/Audio/Ambient/` (see [`src/LaunchLess.Desktop/Assets/Audio/THIRD_PARTY.md`](src/LaunchLess.Desktop/Assets/Audio/THIRD_PARTY.md)):
+When the user has not selected personal music, LaunchLess plays one of two unmodified CC0 1.0 ambient tracks under `src/LaunchLess.Core/Assets/Audio/Ambient/` (see [`src/LaunchLess.Core/Assets/Audio/THIRD_PARTY.md`](src/LaunchLess.Core/Assets/Audio/THIRD_PARTY.md)):
 
 | File | Title | Author | Source | License |
 |---|---|---|---|---|
@@ -77,25 +77,25 @@ Interface sound effects (`UiSoundSynth.cs`) are synthesized procedurally by Laun
 
 ## Avatars
 
-- **Bundled presets & test fixtures** (`src/LaunchLess.Desktop/Assets/Avatars/`): Six bundled `Pixel Art` avatars (plus `Lorelei` by Lisa Wischofsky and `Notionists` test fixtures) generated with [DiceBear](https://www.dicebear.com/) under CC0 1.0 (see [`src/LaunchLess.Desktop/Assets/Avatars/THIRD_PARTY.md`](src/LaunchLess.Desktop/Assets/Avatars/THIRD_PARTY.md)).
+- **Bundled presets & test fixtures** (`src/LaunchLess.Core/Assets/Avatars/`): Six bundled `Pixel Art` avatars (plus `Lorelei` by Lisa Wischofsky and `Notionists` test fixtures) generated with [DiceBear](https://www.dicebear.com/) under CC0 1.0 (see [`src/LaunchLess.Core/Assets/Avatars/THIRD_PARTY.md`](src/LaunchLess.Core/Assets/Avatars/THIRD_PARTY.md)).
 - **Xbox gamer pictures** (`XboxGamerpicCatalog.cs`): Not bundled in the repository or installer. Downloaded on demand from Microsoft's public gamerpic server (`dlassets-ssl.xboxlive.com`) when browsed by the user. They remain the property of Microsoft and the respective game publishers.
 - **Steam Community avatars and frames** (`SteamCommunityItemCatalog.cs`): Not bundled. Loaded on demand from Steam's public community asset CDN; they remain the property of Valve and the respective game publishers.
 
 ## Storefront, platform, and brand marks
 
-Storefront and platform icons under `src/LaunchLess.Desktop/Assets/Connections/` are bundled locally so they are never fetched at runtime (see [`src/LaunchLess.Desktop/Assets/Connections/README.md`](src/LaunchLess.Desktop/Assets/Connections/README.md)):
+Storefront and platform icons under `src/LaunchLess.Core/Assets/Connections/` are bundled locally so they are never fetched at runtime (see [`src/LaunchLess.Core/Assets/Connections/README.md`](src/LaunchLess.Core/Assets/Connections/README.md)):
 
 - **Simple Icons** (CC0 1.0, https://simpleicons.org/) — Steam, Epic Games, GOG, Battle.net, EA, Ubisoft Connect, Rockstar Games, Humble Bundle, PlayStation, and Xbox vector marks.
 - **Green Man Gaming** — icon via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Green_Man_Gaming_Icon.svg) (public-domain mark).
 - **Amazon Games** — transparent white wordmark (`amazon-games.png`).
-- **YouTube** (`src/LaunchLess.Desktop/Assets/Brand/youtube-logo-white.png`) — used strictly to attribute embedded YouTube game trailers.
+- **YouTube** (`src/LaunchLess.Core/Assets/Brand/youtube-logo-white.png`) — used strictly to attribute embedded YouTube game trailers.
 
 All storefront, publisher, and platform names and trademarks belong to their respective owners. LaunchLess is not affiliated with Valve, Epic Games, GOG, Amazon, Blizzard, Electronic Arts, Ubisoft, Rockstar Games, Sony Interactive Entertainment, Microsoft, Nintendo, or Google.
 
 ## LaunchLess brand assets
 
-The **LaunchLess** name and vertical rocket logo (`src/LaunchLess.Desktop/Assets/Brand/launchless-logo.svg`, `.png`, `.ico`) are original project brand assets and are not covered by the MIT code license. Forks and derivative builds are welcome, but please use your own name and logo.
+The **LaunchLess** name and vertical rocket logo (`src/LaunchLess.Core/Assets/Brand/launchless-logo.svg`, `.png`, `.ico`) are original project brand assets and are not covered by the MIT code license. Forks and derivative builds are welcome, but please use your own name and logo.
 
 ### LaunchLess neutral minimalist bezels
 
-The bundled 4:3, handheld, and arcade geometric bezel frames under `src/LaunchLess.Desktop/Assets/Bezels/` (`neutral-4x3.*`, `neutral-handheld.*`, `neutral-arcade.*`) are original LaunchLess assets released under **CC0 1.0 Universal** (see [`src/LaunchLess.Desktop/Assets/Bezels/THIRD_PARTY.md`](src/LaunchLess.Desktop/Assets/Bezels/THIRD_PARTY.md)). They contain zero third-party console trademarks or copyrighted artwork.
+The bundled 4:3, handheld, and arcade geometric bezel frames under `src/LaunchLess.Core/Assets/Bezels/` (`neutral-4x3.*`, `neutral-handheld.*`, `neutral-arcade.*`) are original LaunchLess assets released under **CC0 1.0 Universal** (see [`src/LaunchLess.Core/Assets/Bezels/THIRD_PARTY.md`](src/LaunchLess.Core/Assets/Bezels/THIRD_PARTY.md)). They contain zero third-party console trademarks or copyrighted artwork.

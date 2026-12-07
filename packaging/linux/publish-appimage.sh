@@ -1,6 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Optional Ubuntu 22.04 (glibc 2.35 baseline) reproducible container mode for wide distro compatibility.
+if [[ "${LAUNCHLESS_APPIMAGE_CONTAINER:-0}" == "1" && "${1:-}" != --inside-container ]]; then
+    repo="$(cd -- "$(dirname -- "$BASH_SOURCE")/../.." && pwd -P)"
+    exec docker run --rm --platform linux/amd64 \
+        --mount "type=bind,source=$repo,target=/workspace" \
+        --env "LAUNCHLESS_REQUIRE_BUNDLED_TOOLS=${LAUNCHLESS_REQUIRE_BUNDLED_TOOLS:-0}" \
+        --env "LAUNCHLESS_BUNDLE_LIBMPV=${LAUNCHLESS_BUNDLE_LIBMPV:-1}" \
+        --env "LAUNCHLESS_BUNDLE_UMU=${LAUNCHLESS_BUNDLE_UMU:-0}" \
+        --env "LAUNCHLESS_RID=${LAUNCHLESS_RID:-linux-x64}" \
+        --workdir /workspace \
+        mcr.microsoft.com/dotnet/sdk:10.0-jammy \
+        bash -ec '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends appstream curl desktop-file-utils file libmpv1 librsvg2-bin >/dev/null
+            bash packaging/linux/publish-appimage.sh --inside-container
+        '
+fi
+
 # shellcheck source=package-common.sh
 source "$(dirname -- "$BASH_SOURCE")/package-common.sh"
 package_setup
@@ -14,7 +33,7 @@ mv -- "$appdir/usr/share/metainfo/$app_id.metainfo.xml" "$appdir/usr/share/metai
 ln -s -- "usr/share/applications/$app_id.desktop" "$appdir/$app_id.desktop"
 ln -s -- "usr/share/icons/hicolor/256x256/apps/$app_id.png" "$appdir/$app_id.png"
 ln -s -- "$app_id.png" "$appdir/.DirIcon"
-install -m755 "$repo_root/packaging/linux/AppRun" "$appdir/AppRun"
+install -m755 "$repo_root/packaging/linux/appimage/AppRun" "$appdir/AppRun"
 
 appimagetool="$staging/appimagetool-x86_64.AppImage"
 runtime="$staging/runtime-x86_64"

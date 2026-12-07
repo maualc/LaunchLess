@@ -1,5 +1,0 @@
-#!/bin/sh
-set -eu
-
-appdir=${APPDIR:-$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)}
-exec "$appdir/usr/lib/launchless/LaunchLess.App.Avalonia" "$@"

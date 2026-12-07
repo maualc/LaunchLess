@@ -19,20 +19,21 @@ jobs:
       - name: Install packaging and display tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y appstream curl dbus-x11 desktop-file-utils ffmpeg file flatpak flatpak-builder git librsvg2-bin weston xvfb xauth
+          sudo apt-get install -y appstream curl dbus-x11 desktop-file-utils ffmpeg file flatpak flatpak-builder git libmpv2 librsvg2-bin rpm weston xvfb xauth
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --noninteractive --user -y flathub org.freedesktop.Sdk//25.08 org.freedesktop.Platform//25.08
       - name: Build and verify Linux package checksums
         run: |
-          appstreamcli validate --no-net packaging/linux/io.github.maualc.LaunchLess.metainfo.xml
-          desktop-file-validate packaging/linux/io.github.maualc.LaunchLess.desktop packaging/linux/io.github.maualc.LaunchLess.Gamescope.desktop
+          appstreamcli validate --no-net packaging/linux/flatpak/io.github.maualc.LaunchLess.metainfo.xml
+          desktop-file-validate packaging/linux/flatpak/io.github.maualc.LaunchLess.desktop packaging/linux/gamescope/io.github.maualc.LaunchLess.Gamescope.desktop
           export LAUNCHLESS_REQUIRE_BUNDLED_TOOLS=1
           bash packaging/linux/build-engines-linux.sh
           bash packaging/linux/build-sdl-linux.sh
           bash packaging/linux/publish-portable.sh
-          bash packaging/linux/publish-appimage.sh
+          LAUNCHLESS_BUNDLE_LIBMPV=1 bash packaging/linux/publish-appimage.sh
           bash packaging/linux/publish-flatpak.sh
           bash packaging/linux/distro-packages/deb/build-deb.sh
+          bash packaging/linux/distro-packages/rpm/build-rpm.sh
           version=$(dotnet msbuild src/LaunchLess.App.Avalonia/LaunchLess.App.Avalonia.csproj -getProperty:Version -nologo)
           tarball_sha=$(awk '{print $1}' "artifacts/installer/LaunchLess-$version-linux-x64.tar.gz.sha256")
           sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$tarball_sha/g" \
@@ -48,11 +49,14 @@ jobs:
           cd artifacts/installer
           package_root=$(mktemp -d)
           tar xf "LaunchLess-$version-linux-x64.tar.gz" -C "$package_root"
+          test -x "$package_root/LaunchLess/LaunchLess.PluginHost"
           python3 -c 'import ctypes, sys; assert ctypes.CDLL(sys.argv[1]).SDL_GetVersion() == 3002030' \
             "$package_root/LaunchLess/libSDL3.so.0"
           flatpak install --user --noninteractive -y "LaunchLess-$version-x86_64.flatpak"
           dbus-run-session -- flatpak run --user --command=sh io.github.maualc.LaunchLess -ec '
             umu-run --version
+            ludusavi --version
+            test -x /app/lib/launchless/LaunchLess.PluginHost
             dependencies=$(ldd /app/lib/libmpv.so.2)
             case "$dependencies" in *"not found"*) exit 1 ;; esac
             test -r /app/lib/launchless/Assets/Audio/Ambient/calm-ambient.mp3
@@ -106,6 +110,7 @@ jobs:
             artifacts/installer/*.AppImage
             artifacts/installer/*.flatpak
             artifacts/installer/*.deb
+            artifacts/installer/*.rpm
             artifacts/installer/PKGBUILD
             artifacts/installer/*.sha256
 

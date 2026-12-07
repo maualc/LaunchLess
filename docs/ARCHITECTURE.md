@@ -6,7 +6,7 @@ This document describes the application's architecture and primary service bound
 
 | Layer | Main files | Responsibility |
 |---|---|---|
-| Startup and shared resources | `src/LaunchLess.Desktop/App.xaml`, `App.xaml.cs` | WPF resources, language, shared shutdown and service lifetime. |
+| Startup and shared resources | `src/LaunchLess.Desktop.Wpf/App.xaml`, `App.xaml.cs` | WPF resources, language, shared shutdown and service lifetime. |
 | Desktop shell | `MainWindow.xaml`, `MainWindow.xaml.cs`, `MainWindow.*.cs` | Desktop navigation, dialogs, and wiring to view models and services. |
 | Presentation state | `ViewModels/MainViewModel*.cs` | Selection, filters, commands, progress, and observable state. Partials group related presentation areas. |
 | Console presentation | `ControllerWindow.cs`, `ControllerWindow.*.cs` | Full-screen controller navigation and focus. It shares the same library and services. |

@@ -17,8 +17,8 @@ install -d -m755 "$pkg_root/DEBIAN" "$pkg_root/opt/launchless" "$pkg_root/usr/bi
 
 publish_linux "$pkg_root/opt/launchless" bundle-native
 install_package_metadata "$pkg_root/usr/share"
-install -Dm755 "$repo_root/packaging/linux/launchless-gamescope-session" "$pkg_root/usr/bin/launchless-gamescope-session"
-install -Dm644 "$repo_root/packaging/linux/io.github.maualc.LaunchLess.Gamescope.desktop" \
+install -Dm755 "$repo_root/packaging/linux/gamescope/launchless-gamescope-session" "$pkg_root/usr/bin/launchless-gamescope-session"
+install -Dm644 "$repo_root/packaging/linux/gamescope/io.github.maualc.LaunchLess.Gamescope.desktop" \
     "$pkg_root/usr/share/wayland-sessions/io.github.maualc.LaunchLess.Gamescope.desktop"
 
 cat > "$pkg_root/usr/bin/launchless" <<'EOF'

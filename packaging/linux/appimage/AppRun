@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+appdir=${APPDIR:-$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)}
+launchless_dir="$appdir/usr/lib/launchless"
+
+# Prefer system libraries (e.g., host libmpv.so.2 / Vulkan drivers) first and append
+# bundled fallback libraries at the end of LD_LIBRARY_PATH.
+if [ -d "$launchless_dir/lib" ]; then
+    LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$launchless_dir/lib"
+    export LD_LIBRARY_PATH
+fi
+
+# Make bundled tools (such as optional umu-run) discoverable as a fallback after system PATH.
+PATH="${PATH:+$PATH:}$launchless_dir"
+export PATH
+
+exec "$launchless_dir/LaunchLess.App.Avalonia" "$@"
