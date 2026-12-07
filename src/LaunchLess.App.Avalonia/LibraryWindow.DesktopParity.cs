@@ -1816,8 +1816,14 @@ public sealed partial class LibraryWindow
     private async void YouTubeClicked(object? sender, RoutedEventArgs e)
     {
         if (_closed) return;
-        var initial = (_gamesView.SelectedItem as LibraryEntry)?.Title;
-        var dialog = new YouTubeSearchWindow(initial is { Length: > 0 } t ? $"{t} trailer" : null);
+        var selected = (_gamesView.SelectedItem as LibraryEntry)?.Game;
+        var initial = selected?.Title;
+        var dialog = new YouTubeSearchWindow(
+            initial is { Length: > 0 } t ? $"{t} trailer" : null,
+            _session?.Store,
+            _secrets,
+            _paths,
+            selected);
         await dialog.ShowDialog(this);
     }
 

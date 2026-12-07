@@ -10,6 +10,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using LaunchLess.Core.Platform;
+using LaunchLess.Core.Services.Emulation;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Emulation;
@@ -59,6 +60,7 @@ internal sealed class EmulationManagementWindow : Window
     }
 
     private readonly LibraryStore _store;
+    private readonly ResolvedAppearancePalette _palette;
     private readonly ISecretProtector? _secrets;
     private readonly LinuxRomFolderWatchService? _romWatch;
     private readonly bool _ownsRomWatch;
@@ -80,6 +82,9 @@ internal sealed class EmulationManagementWindow : Window
     private readonly CheckBox _emuEnabledBox;
     private readonly TextBlock _emuExtensionsPreview;
     private readonly TextBox _emuCommandPreview;
+    private readonly Border _emuValidationCard;
+    private readonly TextBlock _emuValidationHeader;
+    private readonly StackPanel _emuValidationChecksPanel;
     private long _editingProfileId;
     private bool _syncingEmuEditor;
 
@@ -146,6 +151,7 @@ internal sealed class EmulationManagementWindow : Window
     private IReadOnlyList<EmulatorInstallPlan> _installPlans = [];
     private EmulatorConfigDiffPreview? _lastDiffPreview;
     private IReadOnlyList<RetroScrapingReviewItem> _reviewAll = [];
+    private IReadOnlyList<RetroScrapingReviewItem> _reviewFiltered = [];
     private IReadOnlyList<EmulatedRomLinkRow> _raRomRows = [];
     private IReadOnlyList<RetroAchievementsCatalogGame> _raCatalogResults = [];
     private IReadOnlyList<(EmulatorSaveStateEntry Entry, SaveStateCompatibilityReport Compat, EmulatorProfile Profile, string RomPath, long GameId)> _stateRows = [];
@@ -170,6 +176,7 @@ internal sealed class EmulationManagementWindow : Window
         _raBacklogSync = new RetroAchievementsBacklogSyncService(store);
 
         var active = palette ?? AvaloniaAppearanceService.Current;
+        _palette = active;
         Title = "Emulation, BIOS, Config & Save States";
         Width = 1040;
         Height = 700;
@@ -189,13 +196,25 @@ internal sealed class EmulationManagementWindow : Window
             RowDefinitions = new RowDefinitions("Auto,*,Auto"),
             RowSpacing = 12
         };
-        root.Children.Add(new TextBlock
+        var headerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        headerGrid.Children.Add(new TextBlock
         {
             Text = "Emulation, BIOS, official installers, config, RetroAchievements & save states",
             FontSize = 22,
             FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
             Foreground = AvaloniaAppearanceService.Brush(active, "TextBrush")
         });
+        var setupWizardBtn = new Button
+        {
+            Content = "Setup Wizard…",
+            Classes = { "accent" },
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        setupWizardBtn.Click += async (_, _) => await OpenSetupWizardAsync();
+        Grid.SetColumn(setupWizardBtn, 1);
+        headerGrid.Children.Add(setupWizardBtn);
+        root.Children.Add(headerGrid);
 
         // --- Emulator CRUD + Preview controls ---
         _emuProfilesList = StyledList(surfaceBrush, lineBrush);
@@ -224,6 +243,22 @@ internal sealed class EmulationManagementWindow : Window
         _emuEnabledBox = new CheckBox { Content = "Enabled", IsChecked = true };
         _emuExtensionsPreview = new TextBlock { Foreground = mutedBrush, FontSize = 12, TextWrapping = TextWrapping.Wrap };
         _emuCommandPreview = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MaxHeight = 64 };
+        _emuValidationHeader = new TextBlock { FontWeight = FontWeight.SemiBold, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        _emuValidationChecksPanel = new StackPanel { Spacing = 4 };
+        _emuValidationCard = new Border
+        {
+            Background = surfaceBrush,
+            BorderBrush = lineBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10),
+            IsVisible = false,
+            Child = new StackPanel
+            {
+                Spacing = 6,
+                Children = { _emuValidationHeader, _emuValidationChecksPanel }
+            }
+        };
 
         // --- BIOS & Dynamic Layers ---
         _biosList = StyledList(surfaceBrush, lineBrush);
@@ -579,10 +614,16 @@ internal sealed class EmulationManagementWindow : Window
             }
         };
         editorStack.Children.Add(previewCard);
+        editorStack.Children.Add(_emuValidationCard);
 
-        var saveBtn = new Button { Content = "Save emulator profile", Classes = { "accent" }, HorizontalAlignment = HorizontalAlignment.Right };
+        var editorActions = new WrapPanel { ItemSpacing = 8, LineSpacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
+        var validateBtn = new Button { Content = "Validate Profile (Dry-Run)" };
+        validateBtn.Click += (_, _) => ValidateSelectedEmulatorProfile();
+        var saveBtn = new Button { Content = "Save emulator profile", Classes = { "accent" } };
         saveBtn.Click += async (_, _) => await SaveEmulatorProfileAsync();
-        editorStack.Children.Add(saveBtn);
+        editorActions.Children.Add(validateBtn);
+        editorActions.Children.Add(saveBtn);
+        editorStack.Children.Add(editorActions);
 
         var rightScroll = new ScrollViewer { Content = editorStack };
         Grid.SetColumn(rightScroll, 1);
@@ -638,6 +679,7 @@ internal sealed class EmulationManagementWindow : Window
             _emuSystemCombo.SelectedIndex = sysIdx;
         }
         finally { _syncingEmuEditor = false; }
+        _emuValidationCard.IsVisible = false;
         UpdateEmulatorPreview();
     }
 
@@ -658,6 +700,7 @@ internal sealed class EmulationManagementWindow : Window
             _emuEnabledBox.IsChecked = true;
         }
         finally { _syncingEmuEditor = false; }
+        _emuValidationCard.IsVisible = false;
         UpdateEmulatorPreview();
         _emuNameBox.Focus();
     }
@@ -954,9 +997,12 @@ internal sealed class EmulationManagementWindow : Window
         unlinkBtn.Click += async (_, _) => await UnlinkSelectedRomFromRaAsync();
         var autoIndexBtn = new Button { Content = "Auto-index consoles & match ROM hashes" };
         autoIndexBtn.Click += async (_, _) => await AutoIndexAndMatchRetroAchievementsAsync();
+        var viewManualBtn = new Button { Content = "View Manual" };
+        viewManualBtn.Click += async (_, _) => await OpenManualForSelectedRaRomAsync();
         footerBar.Children.Add(linkBtn);
         footerBar.Children.Add(unlinkBtn);
         footerBar.Children.Add(autoIndexBtn);
+        footerBar.Children.Add(viewManualBtn);
         Grid.SetRow(footerBar, 2);
         grid.Children.Add(footerBar);
 
@@ -1252,7 +1298,10 @@ internal sealed class EmulationManagementWindow : Window
         bar.Children.Add(_reviewFilterCombo);
         var refresh = new Button { Content = "Refresh retro review" };
         refresh.Click += async (_, _) => await RefreshRetroReviewAsync();
+        var viewManual = new Button { Content = "View Manual" };
+        viewManual.Click += async (_, _) => await OpenManualForSelectedReviewRomAsync();
         bar.Children.Add(refresh);
+        bar.Children.Add(viewManual);
         grid.Children.Add(bar);
 
         var hint = new TextBlock { Text = "Inspect region, variant, disc and missing media before applying retro metadata.", Foreground = muted, FontSize = 12 };
@@ -1581,6 +1630,7 @@ internal sealed class EmulationManagementWindow : Window
             _ => RetroScrapingReviewFilter.All
         };
         var filtered = RetroScrapingReviewService.FilterItems(_reviewAll, filter);
+        _reviewFiltered = filtered;
         _reviewList.ItemsSource = filtered.Select(item =>
         {
             var region = string.IsNullOrEmpty(item.Edition.Region) ? "" : $" [{item.Edition.Region}]";
@@ -1696,6 +1746,133 @@ internal sealed class EmulationManagementWindow : Window
         {
             _statusText.Text = error.Message;
         }
+    }
+
+    private async Task OpenSetupWizardAsync()
+    {
+        var wizard = new EmulationSetupWizardWindow(_store, _palette);
+        await wizard.ShowDialog(this);
+        await RefreshAllAsync();
+        if (wizard.FinalReport is { } report)
+            _statusText.Text = $"Setup wizard finished: {report.Added} ROM(s) added · {wizard.TotalHashedRoms} RA hash(es) computed.";
+        else if (wizard.LibraryChanged)
+            _statusText.Text = "Emulation setup updated.";
+    }
+
+    private EmulatorProfile BuildDraftProfileFromEditor()
+    {
+        var presetKey = _emuPresetCombo.SelectedIndex > 0 && _emuPresetCombo.SelectedIndex - 1 < EmulatorPresetCatalog.Presets.Count
+            ? EmulatorPresetCatalog.Presets[_emuPresetCombo.SelectedIndex - 1].PresetKey
+            : "custom";
+        var sysKey = _emuSystemCombo.SelectedIndex > 0 && _emuSystemCombo.SelectedIndex - 1 < EmulationSystemCatalog.All.Count
+            ? EmulationSystemCatalog.All[_emuSystemCombo.SelectedIndex - 1].Key
+            : "";
+        return new EmulatorProfile(
+            _editingProfileId,
+            string.IsNullOrWhiteSpace(_emuNameBox.Text) ? "(Unsaved profile)" : _emuNameBox.Text.Trim(),
+            presetKey,
+            _emuExeBox.Text?.Trim() ?? "",
+            _emuArgsBox.Text?.Trim() ?? "\"{rom}\"",
+            _emuWorkDirBox.Text?.Trim() ?? "",
+            _emuCoreBox.Text?.Trim() ?? "",
+            sysKey,
+            IsAutoDetected: false,
+            IsEnabled: _emuEnabledBox.IsChecked == true,
+            DateTimeOffset.UtcNow);
+    }
+
+    private void ValidateSelectedEmulatorProfile()
+    {
+        var draft = BuildDraftProfileFromEditor();
+        var matchingFolder = _folders.FirstOrDefault(f =>
+            (draft.Id > 0 && f.EmulatorProfileId == draft.Id)
+            || (!string.IsNullOrWhiteSpace(draft.SystemKey) && f.SystemKey.Equals(draft.SystemKey, StringComparison.OrdinalIgnoreCase)));
+
+        var report = CoreEmulatorProfileValidator.Validate(draft, matchingFolder);
+        _emuCommandPreview.Text = report.DryRunCommandPreview;
+
+        var passBrush = new SolidColorBrush(Color.Parse("#4ADE80"));
+        var warnBrush = new SolidColorBrush(Color.Parse("#FBBF24"));
+        var errBrush = new SolidColorBrush(Color.Parse("#F87171"));
+
+        _emuValidationHeader.Text = $"Dry-run validation · {report.StatusBadge}";
+        _emuValidationHeader.Foreground = report.ErrorCount > 0 ? errBrush : report.WarningCount > 0 ? warnBrush : passBrush;
+
+        _emuValidationChecksPanel.Children.Clear();
+        foreach (var check in report.Checks)
+        {
+            var (tag, brush) = check.Severity switch
+            {
+                EmulatorValidationSeverity.Pass => ("PASS", passBrush),
+                EmulatorValidationSeverity.Warning => ("WARN", warnBrush),
+                _ => ("ERROR", errBrush)
+            };
+            _emuValidationChecksPanel.Children.Add(new TextBlock
+            {
+                Text = $"[{tag}] {check.Title}: {check.Message}",
+                FontSize = 12,
+                Foreground = brush,
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+
+        _emuValidationCard.IsVisible = true;
+        _statusText.Text = $"Dry-run validation for '{draft.Name}': {report.StatusBadge}.";
+    }
+
+    private async Task OpenManualForSelectedRaRomAsync()
+    {
+        if (_raRomList.SelectedItem is not EmulatedRomLinkRow row)
+        {
+            _statusText.Text = "Select an emulated ROM first to view its manual.";
+            return;
+        }
+        var extras = await _store.GetRomGameExtrasAsync(row.CopyId);
+        var manualPath = RomManualService.FindLocalManualPdf(row.RomPath, row.GameTitle, extras?.ManualPdfPath);
+        await OpenManualViewerAsync(manualPath, row.GameTitle);
+    }
+
+    private async Task OpenManualForSelectedReviewRomAsync()
+    {
+        if (_reviewList.SelectedIndex < 0 || _reviewList.SelectedIndex >= _reviewFiltered.Count)
+        {
+            _statusText.Text = "Select a ROM in the retro review list first to view its manual.";
+            return;
+        }
+        var item = _reviewFiltered[_reviewList.SelectedIndex];
+        var manualPath = RomManualService.FindLocalManualPdf(item.RomPath, item.Edition.CleanTitle, item.LocalMedia?.LocalManualPdfPath);
+        await OpenManualViewerAsync(manualPath, item.Edition.CleanTitle);
+    }
+
+    private async Task OpenManualViewerAsync(string? manualPath, string gameTitle)
+    {
+        var resolvedPath = manualPath;
+        if (string.IsNullOrWhiteSpace(resolvedPath) || !File.Exists(resolvedPath))
+        {
+            _statusText.Text = $"No local manual found for '{gameTitle}'. Choose a PDF or image manual…";
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = $"Select manual for {gameTitle}",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Manuals (PDF & Images)")
+                    {
+                        Patterns = ["*.pdf", "*.png", "*.jpg", "*.jpeg", "*.webp"]
+                    }
+                ]
+            });
+            resolvedPath = files.FirstOrDefault()?.TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(resolvedPath) || !File.Exists(resolvedPath))
+            {
+                _statusText.Text = $"No manual selected for '{gameTitle}'.";
+                return;
+            }
+        }
+
+        var viewer = new RomManualViewerWindow(resolvedPath, gameTitle, _palette);
+        await viewer.ShowDialog(this);
+        _statusText.Text = $"Viewed manual: {Path.GetFileName(resolvedPath)}";
     }
 
     private void PopulateSupportMatrix()
