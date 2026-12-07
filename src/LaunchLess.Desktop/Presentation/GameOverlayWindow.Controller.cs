@@ -662,6 +662,11 @@ internal partial class GameOverlayWindow
             MoveListSelection(FriendsList, action);
             return;
         }
+        if (ReferenceEquals(_selectedPanel, EmulationPanel))
+        {
+            HandleEmulationPanelControllerAction(action);
+            return;
+        }
         if (ReferenceEquals(_selectedPanel, OverviewPanel))
         {
             if (OverviewPanel.Content is ScrollViewer scroll)

@@ -501,7 +501,9 @@ internal sealed class GameOverlayController : IDisposable
             romPath,
             isRetroArch,
             manualPdf,
-            RetroArchOverlaySession.Create(launch, _launcher));
+            RetroArchOverlaySession.Create(launch, _launcher),
+            ct => new Infrastructure.LibraryStore(_viewModel.DatabaseLocation).GetRomGameExtrasAsync(copy.Id, ct),
+            game.Title);
     }
 
     private void OpenOverlay(GameLaunchSnapshot launch, GameOverlayPresentationMode mode, bool playStation)
