@@ -130,8 +130,11 @@ public sealed class SdlGamepadNavigation : IDisposable
         if (SDL_GetGamepadButton(_pad, SdlButton.RightShoulder)) current |= Buttons.NextTab;
         if (lt >= 16_384) current |= Buttons.PageUp;
         if (rt >= 16_384) current |= Buttons.PageDown;
+        var guidePressed = SDL_GetGamepadButton(_pad, SdlButton.Guide);
+        if (guidePressed)
+            current |= Buttons.Overlay;
         if (SDL_GetGamepadButton(_pad, SdlButton.Start))
-            current |= SDL_GetGamepadButton(_pad, SdlButton.Guide) ? Buttons.Overlay : Buttons.ToggleConsole;
+            current |= guidePressed ? Buttons.Overlay : Buttons.ToggleConsole;
         var pressed = current & ~_previous;
         _previous = current;
         if ((current & Buttons.Direction) == Buttons.None) _repeatStreak = 0;

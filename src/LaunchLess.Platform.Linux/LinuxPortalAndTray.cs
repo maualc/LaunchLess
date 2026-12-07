@@ -75,6 +75,41 @@ public static class XdgPortalClient
     private const string PortalPath = "/org/freedesktop/portal/desktop";
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(3);
 
+    public static async Task<IAsyncDisposable?> TryInhibitAsync(string reason, uint flags = 12, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS")))
+            return null;
+        try
+        {
+            var bus = DBusConnection.Session;
+            MessageBuffer request;
+            using (var writer = bus.GetMessageWriter())
+            {
+                writer.WriteMethodCallHeader(
+                    destination: PortalService,
+                    path: PortalPath,
+                    @interface: "org.freedesktop.portal.Inhibit",
+                    member: "Inhibit",
+                    signature: "sua{sv}");
+                writer.WriteString("");
+                writer.WriteUInt32(flags); // 4 = Suspend, 8 = Idle
+                var options = writer.WriteDictionaryStart();
+                writer.WriteDictionaryEntryStart();
+                writer.WriteString("reason");
+                writer.WriteVariant(VariantValue.String(string.IsNullOrWhiteSpace(reason) ? "Game running" : reason));
+                writer.WriteDictionaryEnd(options);
+                request = writer.CreateMessage();
+            }
+            var handlePath = await bus.CallMethodAsync(request, static (message, _) => message.GetBodyReader().ReadObjectPathAsString())
+                .WaitAsync(Timeout, ct).ConfigureAwait(false);
+            return string.IsNullOrWhiteSpace(handlePath) ? null : new PortalRequestHandle(handlePath);
+        }
+        catch (Exception error) when (LinuxShellIntegration.IsDBusUnavailable(error) || (error is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            return null;
+        }
+    }
+
     public static async Task<bool> TryRequestBackgroundAutostartAsync(bool autostart, IReadOnlyList<string> commandLine, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS")))
@@ -183,13 +218,147 @@ public static class XdgPortalClient
             return null;
         }
     }
+
+    public static async Task<IAsyncDisposable?> TryBindGlobalShortcutAsync(
+        string shortcutId,
+        string description,
+        string preferredTrigger,
+        Action onActivated,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS")))
+            return null;
+        try
+        {
+            var bus = DBusConnection.Session;
+            var token = "launchless_" + Guid.NewGuid().ToString("N")[..12];
+            var sessionPath = await TryCreateGlobalShortcutsSessionAsync(ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(sessionPath)) return null;
+
+            // Subscribe to Activated signal on org.freedesktop.portal.GlobalShortcuts
+            var matchRule = new MatchRule
+            {
+                Type = MessageType.Signal,
+                Sender = PortalService,
+                Interface = "org.freedesktop.portal.GlobalShortcuts",
+                Member = "Activated"
+            };
+            var subscription = await bus.AddMatchAsync(
+                matchRule,
+                static (message, _) =>
+                {
+                    var reader = message.GetBodyReader();
+                    var handle = reader.ReadObjectPathAsString();
+                    var id = reader.ReadString();
+                    return (handle, id);
+                },
+                notification =>
+                {
+                    if (notification.HasValue && string.Equals(notification.Value.id, shortcutId, StringComparison.Ordinal))
+                        onActivated();
+                }).AsTask().WaitAsync(Timeout, ct).ConfigureAwait(false);
+
+            // Bind the shortcut inside the created session
+            MessageBuffer bindRequest;
+            using (var writer = bus.GetMessageWriter())
+            {
+                writer.WriteMethodCallHeader(
+                    destination: PortalService,
+                    path: PortalPath,
+                    @interface: "org.freedesktop.portal.GlobalShortcuts",
+                    member: "BindShortcuts",
+                    signature: "oa(sa{sv})sa{sv}");
+                writer.WriteObjectPath(sessionPath);
+                var shortcutsArray = writer.WriteArrayStart(DBusType.Struct);
+                writer.WriteStructureStart();
+                writer.WriteString(shortcutId);
+                var shortcutOpts = writer.WriteDictionaryStart();
+                writer.WriteDictionaryEntryStart();
+                writer.WriteString("description");
+                writer.WriteVariant(VariantValue.String(string.IsNullOrWhiteSpace(description) ? "Toggle LaunchLess Overlay" : description));
+                if (!string.IsNullOrWhiteSpace(preferredTrigger))
+                {
+                    writer.WriteDictionaryEntryStart();
+                    writer.WriteString("preferred_trigger");
+                    writer.WriteVariant(VariantValue.String(preferredTrigger));
+                }
+                writer.WriteDictionaryEnd(shortcutOpts);
+                writer.WriteArrayEnd(shortcutsArray);
+                writer.WriteString(""); // parent_window
+                var opts = writer.WriteDictionaryStart();
+                writer.WriteDictionaryEntryStart();
+                writer.WriteString("handle_token");
+                writer.WriteVariant(VariantValue.String(token));
+                writer.WriteDictionaryEnd(opts);
+                bindRequest = writer.CreateMessage();
+            }
+            await bus.CallMethodAsync(bindRequest).WaitAsync(Timeout, ct).ConfigureAwait(false);
+            return new GlobalShortcutRegistration(subscription, sessionPath);
+        }
+        catch (Exception error) when (LinuxShellIntegration.IsDBusUnavailable(error) || (error is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            return null;
+        }
+    }
+
+    private sealed class PortalRequestHandle(string handlePath) : IAsyncDisposable
+    {
+        private int _disposed;
+        public async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            try
+            {
+                var bus = DBusConnection.Session;
+                MessageBuffer request;
+                using (var writer = bus.GetMessageWriter())
+                {
+                    writer.WriteMethodCallHeader(PortalService, handlePath, "org.freedesktop.portal.Request", "Close");
+                    request = writer.CreateMessage();
+                }
+                await bus.CallMethodAsync(request).WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+            }
+            catch { }
+        }
+    }
+
+    private sealed class GlobalShortcutRegistration(IDisposable matchSubscription, string sessionPath) : IAsyncDisposable
+    {
+        private int _disposed;
+        public async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            matchSubscription.Dispose();
+            try
+            {
+                var bus = DBusConnection.Session;
+                MessageBuffer closeReq;
+                using (var writer = bus.GetMessageWriter())
+                {
+                    writer.WriteMethodCallHeader(PortalService, sessionPath, "org.freedesktop.portal.Session", "Close");
+                    closeReq = writer.CreateMessage();
+                }
+                await bus.CallMethodAsync(closeReq).WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+            }
+            catch { }
+        }
+    }
 }
 
 [SupportedOSPlatform("linux")]
-public sealed class LinuxStatusNotifierTray : IAsyncDisposable
+public sealed class LinuxStatusNotifierTray : IAsyncDisposable, IPathMethodHandler
 {
     private const string WatcherService = "org.kde.StatusNotifierWatcher";
     private const string WatcherPath = "/StatusNotifierWatcher";
+    private const string ItemPath = "/StatusNotifierItem";
+    private const string ItemInterface = "org.kde.StatusNotifierItem";
+    private const string PropertiesInterface = "org.freedesktop.DBus.Properties";
+
+    private DBusConnection? _connection;
+    private string? _serviceName;
+
+    public string Path => ItemPath;
+    public bool HandlesChildPaths => false;
     public bool IsRegistered { get; private set; }
     public string Status { get; private set; } = "Active";
     public event Action? ActivateRequested;
@@ -198,13 +367,24 @@ public sealed class LinuxStatusNotifierTray : IAsyncDisposable
 
     public async Task<bool> TryRegisterAsync(CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS")))
+        var address = Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS");
+        if (string.IsNullOrWhiteSpace(address))
             return false;
         try
         {
-            var bus = DBusConnection.Session;
+            if (_connection is null)
+            {
+                var conn = new DBusConnection(address);
+                conn.AddMethodHandler(this);
+                await conn.ConnectAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
+                _connection = conn;
+            }
+
+            _serviceName = $"org.kde.StatusNotifierItem-{Environment.ProcessId}-1";
+            await RequestBusNameAsync(_connection, _serviceName, ct).ConfigureAwait(false);
+
             MessageBuffer request;
-            using (var writer = bus.GetMessageWriter())
+            using (var writer = _connection.GetMessageWriter())
             {
                 writer.WriteMethodCallHeader(
                     destination: WatcherService,
@@ -212,10 +392,10 @@ public sealed class LinuxStatusNotifierTray : IAsyncDisposable
                     @interface: WatcherService,
                     member: "RegisterStatusNotifierItem",
                     signature: "s");
-                writer.WriteString("io.github.maualc.LaunchLess");
+                writer.WriteString(_serviceName);
                 request = writer.CreateMessage();
             }
-            await bus.CallMethodAsync(request).WaitAsync(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
+            await _connection.CallMethodAsync(request).WaitAsync(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
             IsRegistered = true;
             return true;
         }
@@ -224,6 +404,91 @@ public sealed class LinuxStatusNotifierTray : IAsyncDisposable
             IsRegistered = false;
             return false;
         }
+    }
+
+    public ValueTask HandleMethodAsync(MethodContext context)
+    {
+        var req = context.Request;
+        if (req.InterfaceAsString == PropertiesInterface)
+        {
+            if (req.MemberAsString == "Get")
+            {
+                var reader = req.GetBodyReader();
+                _ = reader.ReadString();
+                var prop = reader.ReadString();
+                using var writer = context.CreateReplyWriter("v");
+                WritePropertyVariant(writer, prop);
+                context.Reply(writer.CreateMessage());
+                return ValueTask.CompletedTask;
+            }
+            if (req.MemberAsString == "GetAll")
+            {
+                using var writer = context.CreateReplyWriter("a{sv}");
+                var dict = writer.WriteDictionaryStart();
+                foreach (var prop in new[] { "Category", "Id", "Title", "Status", "IconName", "ItemIsMenu" })
+                {
+                    writer.WriteDictionaryEntryStart();
+                    writer.WriteString(prop);
+                    WritePropertyVariant(writer, prop);
+                }
+                writer.WriteDictionaryEnd(dict);
+                context.Reply(writer.CreateMessage());
+                return ValueTask.CompletedTask;
+            }
+        }
+        else if (req.InterfaceAsString == ItemInterface)
+        {
+            switch (req.MemberAsString)
+            {
+                case "Activate":
+                    TriggerActivate();
+                    context.Reply(context.CreateReplyWriter(null).CreateMessage());
+                    return ValueTask.CompletedTask;
+                case "SecondaryActivate":
+                    TriggerConsoleMode();
+                    context.Reply(context.CreateReplyWriter(null).CreateMessage());
+                    return ValueTask.CompletedTask;
+                case "ContextMenu":
+                    TriggerActivate();
+                    context.Reply(context.CreateReplyWriter(null).CreateMessage());
+                    return ValueTask.CompletedTask;
+            }
+        }
+
+        context.ReplyError("org.freedesktop.DBus.Error.UnknownMethod", $"Unsupported method {req.InterfaceAsString}.{req.MemberAsString}");
+        return ValueTask.CompletedTask;
+    }
+
+    private void WritePropertyVariant(MessageWriter writer, string propertyName)
+    {
+        switch (propertyName)
+        {
+            case "Category": writer.WriteVariant(VariantValue.String("ApplicationStatus")); break;
+            case "Id": writer.WriteVariant(VariantValue.String("io.github.maualc.LaunchLess")); break;
+            case "Title": writer.WriteVariant(VariantValue.String("LaunchLess")); break;
+            case "Status": writer.WriteVariant(VariantValue.String(Status)); break;
+            case "IconName": writer.WriteVariant(VariantValue.String("io.github.maualc.LaunchLess")); break;
+            case "ItemIsMenu": writer.WriteVariant(VariantValue.Bool(false)); break;
+            default: writer.WriteVariant(VariantValue.String("")); break;
+        }
+    }
+
+    private static async Task RequestBusNameAsync(DBusConnection bus, string name, CancellationToken ct)
+    {
+        MessageBuffer request;
+        using (var writer = bus.GetMessageWriter())
+        {
+            writer.WriteMethodCallHeader(
+                destination: "org.freedesktop.DBus",
+                path: "/org/freedesktop/DBus",
+                @interface: "org.freedesktop.DBus",
+                member: "RequestName",
+                signature: "su");
+            writer.WriteString(name);
+            writer.WriteUInt32(0);
+            request = writer.CreateMessage();
+        }
+        await bus.CallMethodAsync(request).WaitAsync(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
     }
 
     public void SetMinimizedToTray(bool minimized)
@@ -239,6 +504,8 @@ public sealed class LinuxStatusNotifierTray : IAsyncDisposable
     public ValueTask DisposeAsync()
     {
         IsRegistered = false;
+        _connection?.Dispose();
+        _connection = null;
         return ValueTask.CompletedTask;
     }
 }

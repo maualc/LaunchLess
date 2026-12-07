@@ -26,7 +26,21 @@ internal sealed class LinuxSecretService
                 return (Unlocked: reader.ReadArrayOfObjectPath(), Locked: reader.ReadArrayOfObjectPath());
             }).WaitAsync(CallLimit, ct).ConfigureAwait(false);
 
-            if (matches.Unlocked.Length == 0 && (!create || matches.Locked.Length > 0)) return null;
+            var unlocked = matches.Unlocked;
+            if (unlocked.Length == 0 && matches.Locked.Length > 0)
+            {
+                var unlockResult = await bus.CallMethodAsync(UnlockItems(bus, matches.Locked), static (message, _) =>
+                {
+                    var reader = message.GetBodyReader();
+                    return (Unlocked: reader.ReadArrayOfObjectPath(), Prompt: reader.ReadObjectPathAsString());
+                }).WaitAsync(CallLimit, ct).ConfigureAwait(false);
+                if (unlockResult.Unlocked.Length > 0)
+                    unlocked = unlockResult.Unlocked;
+                else
+                    return null;
+            }
+
+            if (unlocked.Length == 0 && !create) return null;
 
             var session = await bus.CallMethodAsync(OpenSession(bus), static (message, _) =>
             {
@@ -35,9 +49,9 @@ internal sealed class LinuxSecretService
                 return reader.ReadObjectPathAsString();
             }).WaitAsync(CallLimit, ct).ConfigureAwait(false);
 
-            if (matches.Unlocked.Length > 0)
+            if (unlocked.Length > 0)
             {
-                return await bus.CallMethodAsync(GetSecret(bus, matches.Unlocked[0].ToString(), session), static (message, _) =>
+                return await bus.CallMethodAsync(GetSecret(bus, unlocked[0].ToString(), session), static (message, _) =>
                 {
                     var reader = message.GetBodyReader();
                     reader.AlignStruct();
@@ -84,6 +98,20 @@ internal sealed class LinuxSecretService
         {
             writer.WriteMethodCallHeader(Service, ServicePath, ServiceInterface, "SearchItems", "a{ss}");
             WriteAttributes(ref writer);
+            return writer.CreateMessage();
+        }
+        finally { writer.Dispose(); }
+    }
+
+    private static MessageBuffer UnlockItems(DBusConnection bus, ObjectPath[] paths)
+    {
+        var writer = bus.GetMessageWriter();
+        try
+        {
+            writer.WriteMethodCallHeader(Service, ServicePath, ServiceInterface, "Unlock", "ao");
+            var arr = writer.WriteArrayStart(DBusType.ObjectPath);
+            foreach (var p in paths) writer.WriteObjectPath(p);
+            writer.WriteArrayEnd(arr);
             return writer.CreateMessage();
         }
         finally { writer.Dispose(); }

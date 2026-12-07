@@ -46,11 +46,19 @@ public static class LinuxShellIntegration
 
     public static async Task<IAsyncDisposable?> TryAcquireBestSleepInhibitorAsync(string reason, CancellationToken ct = default)
     {
-        var login1 = await LinuxLogin1Inhibitor.TryAcquireAsync(reason, "sleep:idle", ct).ConfigureAwait(false);
-        var screensaver = await TryAcquireSleepInhibitorAsync(reason, ct).ConfigureAwait(false);
-        if (login1 is null) return screensaver;
-        if (screensaver is null) return login1;
-        return new CompositeAsyncDisposable(login1, screensaver);
+        var list = new List<IAsyncDisposable>(3);
+        if (await LinuxLogin1Inhibitor.TryAcquireAsync(reason, "sleep:idle", ct).ConfigureAwait(false) is { } login1)
+            list.Add(login1);
+        if (await XdgPortalClient.TryInhibitAsync(reason, ct: ct).ConfigureAwait(false) is { } portal)
+            list.Add(portal);
+        if (await TryAcquireSleepInhibitorAsync(reason, ct).ConfigureAwait(false) is { } screensaver)
+            list.Add(screensaver);
+        return list.Count switch
+        {
+            0 => null,
+            1 => list[0],
+            _ => new CompositeAsyncDisposable(list)
+        };
     }
 
     public static async Task<bool> SetAutostartAsync(XdgPlatformPaths paths, bool enabled, bool startInConsole = false, CancellationToken ct = default)
@@ -65,12 +73,15 @@ public static class LinuxShellIntegration
         return true;
     }
 
-    private sealed class CompositeAsyncDisposable(IAsyncDisposable first, IAsyncDisposable second) : IAsyncDisposable
+    private sealed class CompositeAsyncDisposable(IReadOnlyList<IAsyncDisposable> items) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
-            try { await first.DisposeAsync().ConfigureAwait(false); }
-            finally { await second.DisposeAsync().ConfigureAwait(false); }
+            foreach (var item in items)
+            {
+                try { await item.DisposeAsync().ConfigureAwait(false); }
+                catch { }
+            }
         }
     }
 
