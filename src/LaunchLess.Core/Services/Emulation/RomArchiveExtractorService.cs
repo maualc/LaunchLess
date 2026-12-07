@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using SharpCompress.Archives;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -12,8 +12,8 @@ public sealed record ExtractedRomResult(
     bool WasFromCache);
 
 /// <summary>
-/// Safe sandboxed ROM archive extractor for .zip (native managed) and .7z (via system 7z/7za/tar when present).
-/// Enforces strict zip-slip path containment, maximum extracted size limits, and LRU cache trimming.
+/// Safe sandboxed ROM archive extractor for .zip and .7z powered 100% by managed .NET + SharpCompress (MIT).
+/// Enforces pre-extraction zip-slip path containment, maximum extracted size limits, and LRU cache trimming.
 /// </summary>
 public sealed class RomArchiveExtractorService
 {
@@ -45,11 +45,26 @@ public sealed class RomArchiveExtractorService
             || ext.Equals(".7z", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static bool ShouldExtractBeforeLaunch(string romPath, string? presetKey)
+    public static bool ShouldExtractBeforeLaunch(string romPath, string? presetKey, bool? profileExtractOverride = null)
     {
         if (!IsCompressedRomArchive(romPath)) return false;
+        if (profileExtractOverride is { } explicitSetting) return explicitSetting;
         var preset = EmulatorPresetCatalog.FindByKey(presetKey);
         return preset is not null && !preset.SupportsCompressedRoms;
+    }
+
+    public static bool IsUnsafeArchiveEntryPath(string? entryKey)
+    {
+        if (string.IsNullOrWhiteSpace(entryKey)) return true;
+        if (entryKey.IndexOf('\0') >= 0) return true;
+        var normalized = entryKey.Replace('\\', '/').Trim();
+        if (normalized.StartsWith('/') || normalized.StartsWith("~/", StringComparison.Ordinal)) return true;
+        if (normalized.Length >= 2 && char.IsLetter(normalized[0]) && normalized[1] == ':') return true;
+        foreach (var segment in normalized.Split('/'))
+        {
+            if (segment == "..") return true;
+        }
+        return false;
     }
 
     public async Task<ExtractedRomResult> ExtractPrimaryRomAsync(
@@ -70,7 +85,6 @@ public sealed class RomArchiveExtractorService
             .Where(e => !e.Equals(".zip", StringComparison.OrdinalIgnoreCase) && !e.Equals(".7z", StringComparison.OrdinalIgnoreCase))
             .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // Reuse existing cached extraction when intact
         var existing = FindBestExtractedFile(targetDir, preferredExts);
         if (existing is not null)
         {
@@ -88,7 +102,7 @@ public sealed class RomArchiveExtractorService
 
         if (ext.Equals(".7z", StringComparison.OrdinalIgnoreCase))
         {
-            var extracted = await ExtractSevenZipViaSystemToolAsync(archivePath, targetDir, preferredExts, ct).ConfigureAwait(false);
+            var extracted = await ExtractSevenZipManagedAsync(archivePath, targetDir, preferredExts, ct).ConfigureAwait(false);
             TrimCacheLru(cacheKey);
             return extracted;
         }
@@ -106,6 +120,12 @@ public sealed class RomArchiveExtractorService
             + Path.DirectorySeparatorChar;
 
         using var archive = ZipFile.OpenRead(zipPath);
+        foreach (var entry in archive.Entries)
+        {
+            if (IsUnsafeArchiveEntryPath(entry.FullName))
+                throw new InvalidDataException("Ruta peligrosa detectada dentro del archivo comprimido (zip-slip bloqueado).");
+        }
+
         var candidate = archive.Entries
             .Where(e => !string.IsNullOrEmpty(e.Name) && e.Length > 0)
             .Where(e => !IsIgnoredMetadataFile(e.Name))
@@ -117,124 +137,91 @@ public sealed class RomArchiveExtractorService
         if (candidate.Length > _maxExtractBytes)
             throw new InvalidDataException($"La ROM dentro del .zip supera el límite de extracción ({_maxExtractBytes / (1024 * 1024)} MiB).");
 
-        var safeFileName = Path.GetFileName(candidate.Name);
-        if (string.IsNullOrWhiteSpace(safeFileName) || safeFileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            throw new InvalidDataException("El nombre de entrada del archivo .zip no es válido.");
-
-        var destination = Path.GetFullPath(Path.Combine(targetDir, safeFileName));
-        if (!destination.StartsWith(fullTargetDir, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Ruta peligrosa detectada dentro del archivo comprimido (zip-slip bloqueado).");
-
-        long written = 0;
-        await using (var src = candidate.Open())
-        await using (var dst = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: true))
-        {
-            var buffer = new byte[65536];
-            int read;
-            while ((read = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-            {
-                written += read;
-                if (written > _maxExtractBytes)
-                    throw new InvalidDataException("La descompresión superó el tamaño máximo permitido.");
-                await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-            }
-        }
-
+        var safeFileName = ValidateSafeDestinationFileName(candidate.Name, targetDir, fullTargetDir, out var destination);
+        await CopyBoundedStreamAsync(() => candidate.Open(), destination, ct).ConfigureAwait(false);
         return new ExtractedRomResult(destination, zipPath, candidate.FullName, WasFromCache: false);
     }
 
-    private async Task<ExtractedRomResult> ExtractSevenZipViaSystemToolAsync(
+    private async Task<ExtractedRomResult> ExtractSevenZipManagedAsync(
         string archivePath,
         string targetDir,
         HashSet<string> preferredExts,
         CancellationToken ct)
     {
-        var tool = LocateSevenZipTool();
-        if (tool is null)
-            throw new InvalidOperationException("No se encontró 7-Zip ni tar del sistema para extraer archivos .7z.");
-
-        var psi = new ProcessStartInfo(tool.Value.Executable)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        if (tool.Value.IsTar)
-        {
-            psi.ArgumentList.Add("-xf");
-            psi.ArgumentList.Add(archivePath);
-            psi.ArgumentList.Add("-C");
-            psi.ArgumentList.Add(targetDir);
-        }
-        else
-        {
-            psi.ArgumentList.Add("e");
-            psi.ArgumentList.Add("-y");
-            psi.ArgumentList.Add($"-o{targetDir}");
-            psi.ArgumentList.Add(archivePath);
-        }
-
-        using var process = Process.Start(psi) ?? throw new IOException("No se pudo iniciar el extractor .7z del sistema.");
-        var stdErr = process.StandardError.ReadToEndAsync(ct);
-        var stdOut = process.StandardOutput.ReadToEndAsync(ct);
-        await Task.WhenAll(stdOut, stdErr, process.WaitForExitAsync(ct)).ConfigureAwait(false);
-
-        if (process.ExitCode != 0)
-            throw new IOException($"Error al extraer .7z (código {process.ExitCode}): {(await stdErr.ConfigureAwait(false)).Trim()}");
-
         var fullTargetDir = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
-        var best = FindBestExtractedFile(targetDir, preferredExts);
-        if (best is null || !Path.GetFullPath(best).StartsWith(fullTargetDir, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("No se encontró ninguna ROM válida tras extraer el archivo .7z.");
 
-        var fi = new FileInfo(best);
-        if (fi.Length > _maxExtractBytes)
+        using var archive = ArchiveFactory.OpenArchive(archivePath);
+        var fileEntries = new List<IArchiveEntry>();
+        foreach (var entry in archive.Entries)
         {
-            try { File.Delete(best); } catch (IOException ex) { AppDiagnosticsLog.Warning("RomArchiveExtractor", "Cleanup oversize 7z failed", ex); }
-            throw new InvalidDataException("La ROM extraída del .7z supera el límite permitido.");
+            if (entry.IsDirectory) continue;
+            if (IsUnsafeArchiveEntryPath(entry.Key))
+                throw new InvalidDataException("Ruta peligrosa detectada dentro del archivo .7z (zip-slip bloqueado).");
+            fileEntries.Add(entry);
         }
 
-        return new ExtractedRomResult(best, archivePath, Path.GetFileName(best), WasFromCache: false);
+        var candidate = fileEntries
+            .Where(e => !string.IsNullOrEmpty(e.Key) && e.Size > 0)
+            .Where(e => !IsIgnoredMetadataFile(Path.GetFileName(e.Key!.Replace('\\', '/'))))
+            .OrderByDescending(e => preferredExts.Contains(Path.GetExtension(e.Key!)))
+            .ThenByDescending(e => e.Size)
+            .FirstOrDefault()
+            ?? throw new InvalidDataException("El archivo .7z no contiene ninguna ROM válida.");
+
+        if (candidate.Size > _maxExtractBytes)
+            throw new InvalidDataException($"La ROM dentro del .7z supera el límite de extracción ({_maxExtractBytes / (1024 * 1024)} MiB).");
+
+        var entryKey = candidate.Key!.Replace('\\', '/');
+        _ = ValidateSafeDestinationFileName(Path.GetFileName(entryKey), targetDir, fullTargetDir, out var destination);
+        await CopyBoundedStreamAsync(() => candidate.OpenEntryStream(), destination, ct).ConfigureAwait(false);
+        return new ExtractedRomResult(destination, archivePath, candidate.Key!, WasFromCache: false);
     }
 
-    public static (string Executable, bool IsTar)? LocateSevenZipTool()
+    private string ValidateSafeDestinationFileName(string rawName, string targetDir, string fullTargetDir, out string destination)
     {
-        if (OperatingSystem.IsWindows())
-        {
-            string[] candidates =
-            [
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "7-Zip", "7z.exe")
-            ];
-            foreach (var c in candidates)
-                if (File.Exists(c)) return (c, false);
+        var safeFileName = Path.GetFileName(rawName);
+        if (string.IsNullOrWhiteSpace(safeFileName) || safeFileName is "." or ".." || safeFileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            throw new InvalidDataException("El nombre de entrada del archivo comprimido no es válido.");
 
-            var sysTar = Path.Combine(Environment.SystemDirectory, "tar.exe");
-            if (File.Exists(sysTar)) return (sysTar, true);
-        }
-        else
+        destination = Path.GetFullPath(Path.Combine(targetDir, safeFileName));
+        if (!destination.StartsWith(fullTargetDir, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Ruta peligrosa detectada dentro del archivo comprimido (zip-slip bloqueado).");
+        return safeFileName;
+    }
+
+    private async Task CopyBoundedStreamAsync(Func<Stream> openSource, string destination, CancellationToken ct)
+    {
+        long written = 0;
+        var tempFile = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
         {
-            foreach (var name in new[] { "7zz", "7z", "7za" })
+            await using (var src = openSource())
+            await using (var dst = new FileStream(tempFile, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true))
             {
-                var found = FindOnPath(name);
-                if (found is not null) return (found, false);
+                var buffer = new byte[65536];
+                int read;
+                while ((read = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                {
+                    written += read;
+                    if (written > _maxExtractBytes)
+                        throw new InvalidDataException("La descompresión superó el tamaño máximo permitido.");
+                    await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                }
+            }
+            File.Move(tempFile, destination, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                try { File.Delete(tempFile); } catch (IOException) { }
             }
         }
-        return null;
     }
 
-    private static string? FindOnPath(string binary)
-    {
-        var pathVar = Environment.GetEnvironmentVariable("PATH") ?? "";
-        foreach (var dir in pathVar.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var full = Path.Combine(dir, binary);
-            if (File.Exists(full)) return full;
-        }
-        return null;
-    }
+    /// <summary>Managed SharpCompress is always available; kept for diagnostics compatibility.</summary>
+    public static bool HasManagedSevenZipSupport => true;
 
     private static string? FindBestExtractedFile(string targetDir, HashSet<string> preferredExts)
     {

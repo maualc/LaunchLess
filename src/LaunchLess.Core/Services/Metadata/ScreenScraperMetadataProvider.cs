@@ -47,7 +47,8 @@ public sealed class ScreenScraperMetadataProvider(HttpClient http, RetroScraperC
         string? md5 = null,
         string? crc32 = null,
         long? fileSizeBytes = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? sha1 = null)
     {
         var creds = await credentials.GetScreenScraperAsync(cancellationToken).ConfigureAwait(false);
         if (creds is null) return null;
@@ -61,6 +62,8 @@ public sealed class ScreenScraperMetadataProvider(HttpClient http, RetroScraperC
             parameters.Add(("md5", md5.Trim().ToLowerInvariant()));
         if (!string.IsNullOrWhiteSpace(crc32))
             parameters.Add(("crc", crc32.Trim().ToLowerInvariant()));
+        if (!string.IsNullOrWhiteSpace(sha1))
+            parameters.Add(("sha1", sha1.Trim().ToLowerInvariant()));
         if (fileSizeBytes is > 0)
             parameters.Add(("romtaille", fileSizeBytes.Value.ToString(CultureInfo.InvariantCulture)));
 
@@ -166,9 +169,10 @@ public sealed class ScreenScraperMetadataProvider(HttpClient http, RetroScraperC
 
         var images = new Dictionary<MetadataImageRole, string?>();
         var backgrounds = new List<string>();
+        string? videoSnap = null;
         if (jeu.TryGetProperty("medias", out var medias) && medias.ValueKind == JsonValueKind.Array)
         {
-            string? box2d = null, box3d = null, fanart = null, screenshot = null, wheel = null;
+            string? box2d = null, box3d = null, fanart = null, screenshot = null, wheel = null, videoNorm = null, videoRaw = null;
             foreach (var media in medias.EnumerateArray())
             {
                 var type = ReadStringProp(media, "type") ?? "";
@@ -179,10 +183,13 @@ public sealed class ScreenScraperMetadataProvider(HttpClient http, RetroScraperC
                 else if (type.Equals("fanart", StringComparison.OrdinalIgnoreCase)) { fanart ??= url; backgrounds.Add(url); }
                 else if (type.Equals("ss", StringComparison.OrdinalIgnoreCase)) { screenshot ??= url; backgrounds.Add(url); }
                 else if (type.StartsWith("wheel", StringComparison.OrdinalIgnoreCase) && wheel is null) wheel = url;
+                else if (type.Equals("video-normalized", StringComparison.OrdinalIgnoreCase) && videoNorm is null) videoNorm = url;
+                else if (type.Equals("video", StringComparison.OrdinalIgnoreCase) && videoRaw is null) videoRaw = url;
             }
             if ((box2d ?? box3d) is { } cover) images[MetadataImageRole.Cover] = cover;
             if ((fanart ?? screenshot) is { } bg) images[MetadataImageRole.Background] = bg;
             if (wheel is not null) images[MetadataImageRole.Logo] = wheel;
+            videoSnap = videoNorm ?? videoRaw;
         }
 
         return new MetadataCandidate(
@@ -194,7 +201,8 @@ public sealed class ScreenScraperMetadataProvider(HttpClient http, RetroScraperC
             fields,
             images)
         {
-            BackgroundImageCandidates = backgrounds
+            BackgroundImageCandidates = backgrounds,
+            VideoSnapUrl = videoSnap
         };
     }
 
@@ -253,6 +261,34 @@ public sealed class ScreenScraperMetadataProvider(HttpClient http, RetroScraperC
             "segacd" or "sega cd" => 20,
             "arcade" or "arcade (mame / fbneo)" => 75,
             "neogeo" or "neo geo" => 142,
+            "psvita" or "playstation vita" => 62,
+            "xbox" => 32,
+            "xbox360" or "xbox 360" => 33,
+            "pcengine" or "pc engine / turbografx-16" => 31,
+            "pcenginecd" or "pc engine cd" => 114,
+            "atari2600" or "atari 2600" => 26,
+            "atari5200" or "atari 5200" => 40,
+            "atari7800" or "atari 7800" => 41,
+            "atarilynx" or "atari lynx" => 28,
+            "atarijaguar" or "atari jaguar" => 27,
+            "sega32x" or "sega 32x" => 19,
+            "sg1000" or "sg-1000" => 109,
+            "3do" => 29,
+            "ngpc" or "neo geo pocket color" => 82,
+            "wonderswan" => 45,
+            "virtualboy" or "virtual boy" => 11,
+            "colecovision" => 48,
+            "intellivision" => 115,
+            "vectrex" => 102,
+            "msx" or "msx / msx2" => 113,
+            "c64" or "commodore 64" => 66,
+            "amiga" => 64,
+            "zxspectrum" or "zx spectrum" => 76,
+            "amstradcpc" or "amstrad cpc" => 65,
+            "dos" or "ms-dos" => 135,
+            "scummvm" => 123,
+            "pico8" or "pico-8" => 234,
+            "tic80" or "tic-80" => 222,
             _ => null
         };
     }

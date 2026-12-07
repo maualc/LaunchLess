@@ -7,7 +7,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 49;
+    public const int CurrentVersion = 50;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(FileSystemPaths.Comparer);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1631,6 +1631,15 @@ public static class DatabaseMigrations
                     PRAGMA user_version=49;
                     """;
                 await metadataSources.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 50)
+            {
+                await using var emulationV50 = Command(connection, transaction);
+                emulationV50.CommandText = """
+                    CREATE INDEX IF NOT EXISTS IX_UserDatEntries_Sha1 ON UserDatEntries(SystemKey, Sha1);
+                    PRAGMA user_version=50;
+                    """;
+                await emulationV50.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

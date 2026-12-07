@@ -76,6 +76,18 @@ public sealed partial class RomHashCalculator : IRomHashCalculator
             if (raConsoleId == 40) // Dreamcast
                 return await Task.Run(() => HashDreamcast(romPath, ct), ct);
 
+            if (raConsoleId == 19) // Wii
+                return await Task.Run(() => HashWii(romPath, ct), ct);
+
+            if (raConsoleId == 62) // Nintendo 3DS
+                return await Task.Run(() => HashNintendo3Ds(romPath, ct), ct);
+
+            if (raConsoleId == 76) // PC Engine CD
+                return await Task.Run(() => HashPcEngineCd(romPath, ct), ct);
+
+            if (raConsoleId == 43) // 3DO
+                return await Task.Run(() => Hash3do(romPath, ct), ct);
+
             if (IsUnsupportedOpticalConsole(raConsoleId))
                 return new RomHashResult(null, $"rcheevos-console-{raConsoleId}", RomHashStates.UnsupportedFormat,
                     Diagnostic: "Formato óptico pendiente de soporte nativo rcheevos; usa la vinculación manual de RetroAchievements.");
@@ -90,8 +102,7 @@ public sealed partial class RomHashCalculator : IRomHashCalculator
         }
     }
 
-    private static bool IsUnsupportedOpticalConsole(int raConsoleId) =>
-        raConsoleId is 19 or 43 or 62 or 76;
+    private static bool IsUnsupportedOpticalConsole(int raConsoleId) => false;
 
     private async Task<RomHashResult> ComputeZipHashAsync(string zipPath, int raConsoleId, CancellationToken ct)
     {
@@ -156,7 +167,7 @@ public sealed partial class RomHashCalculator : IRomHashCalculator
             13 => await HashAtariLynxAsync(stream, archiveEntryName, ct),
             51 => await HashAtari7800Async(stream, archiveEntryName, ct),
             18 => await HashNdsAsync(stream, declaredLength, archiveEntryName, ct),
-            1 or 4 or 5 or 6 or 10 or 14 or 15 or 17 or 25 or 28 or 29 or 33 or 44 or 45 or 46 or 50 or 53
+            1 or 4 or 5 or 6 or 10 or 14 or 15 or 17 or 25 or 28 or 29 or 33 or 37 or 44 or 45 or 46 or 50 or 53 or 59 or 72
                 => await HashRawMd5Async(stream, $"rcheevos-raw-{raConsoleId}", archiveEntryName, ct),
             _ => new RomHashResult(null, $"rcheevos-{raConsoleId}", RomHashStates.UnsupportedFormat,
                 ArchiveEntryName: archiveEntryName, Diagnostic: "Consola sin algoritmo rcheevos configurado; usa vinculación manual.")
@@ -343,6 +354,8 @@ public sealed partial class RomHashCalculator : IRomHashCalculator
         var ext = Path.GetExtension(romPath);
         if (ext.Equals(".chd", StringComparison.OrdinalIgnoreCase))
             return HashPlayStationChd(romPath, ct);
+        if (ext.Equals(".pbp", StringComparison.OrdinalIgnoreCase))
+            return HashPlayStationPbp(romPath, ct);
         if (!ext.Equals(".cue", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".iso", StringComparison.OrdinalIgnoreCase))
             return new RomHashResult(null, "rcheevos-ps1", RomHashStates.UnsupportedFormat,
                 Diagnostic: $"El formato {ext} de PlayStation requiere vinculación manual en RetroAchievements.");
@@ -420,6 +433,10 @@ public sealed partial class RomHashCalculator : IRomHashCalculator
         var ext = Path.GetExtension(romPath);
         if (ext.Equals(".cso", StringComparison.OrdinalIgnoreCase))
             return HashPspCso(romPath, ct);
+        if (ext.Equals(".chd", StringComparison.OrdinalIgnoreCase))
+            return HashPspChd(romPath, ct);
+        if (ext.Equals(".pbp", StringComparison.OrdinalIgnoreCase))
+            return HashPspPbp(romPath, ct);
         if (!ext.Equals(".iso", StringComparison.OrdinalIgnoreCase))
             return new RomHashResult(null, "rcheevos-psp", RomHashStates.UnsupportedFormat,
                 Diagnostic: $"El formato {ext} de PSP requiere vinculación manual en RetroAchievements.");

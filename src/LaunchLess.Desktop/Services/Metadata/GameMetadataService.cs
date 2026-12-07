@@ -50,12 +50,17 @@ public sealed partial class GameMetadataService(
         var target = ResolveProvider("ScreenScraper") as ScreenScraperMetadataProvider
             ?? throw new InvalidOperationException("ScreenScraper no está disponible.");
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdownToken);
-        await using var rom = new FileStream(copy.ExternalId, FileMode.Open, FileAccess.Read, FileShare.Read,
-            bufferSize: 64 * 1024, useAsync: true);
-        // ScreenScraper hashes the supplied file. The RetroAchievements hash may describe different bytes.
-        var hash = Convert.ToHexString(await MD5.HashDataAsync(rom, linked.Token));
-        return await target.LookupByRomHashAsync(metadata?.SystemKey, Path.GetFileName(copy.ExternalId), md5: hash,
-            fileSizeBytes: rom.Length, cancellationToken: linked.Token);
+        // ScreenScraper hashes the supplied file (CRC32 + MD5 + SHA-1). The RetroAchievements hash may describe different bytes.
+        var checksums = await LaunchLess.Desktop.Services.Emulation.RomHashCalculator
+            .ComputeFileChecksumsAsync(copy.ExternalId, ct: linked.Token);
+        return await target.LookupByRomHashAsync(
+            metadata?.SystemKey,
+            Path.GetFileName(copy.ExternalId),
+            crc32: checksums?.Crc32,
+            md5: checksums?.Md5,
+            sha1: checksums?.Sha1,
+            fileSizeBytes: new FileInfo(copy.ExternalId).Length,
+            cancellationToken: linked.Token);
     }
 
     public async Task<MetadataCandidate> GetDetailsAsync(string externalId, CancellationToken cancellationToken = default)

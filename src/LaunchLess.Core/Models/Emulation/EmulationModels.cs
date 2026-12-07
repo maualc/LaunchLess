@@ -228,14 +228,18 @@ public sealed record BiosFileRequirement(
     string ExpectedMd5,
     string Description,
     bool IsOptional = false,
-    IReadOnlyList<string>? RelativeSubfolders = null);
+    IReadOnlyList<string>? RelativeSubfolders = null,
+    string? ExpectedSha1 = null,
+    long? ExpectedSizeBytes = null);
 
 public sealed record BiosVerificationResult(
     BiosFileRequirement Requirement,
     BiosVerificationStatus Status,
     string? FoundPath,
     string? ActualMd5,
-    DateTimeOffset CheckedAtUtc);
+    DateTimeOffset CheckedAtUtc,
+    string? ActualSha1 = null,
+    long? ActualSizeBytes = null);
 
 public sealed record UserDatSource(
     long Id,
@@ -294,4 +298,8 @@ public sealed record ConsoleSystemSummary(
     int RaLinkedCount,
     int MultiDiscCount,
     DateTimeOffset? LastPlayedUtc,
-    string? SampleCoverPath);
+    string? SampleCoverPath,
+    string? LastPlayedGameTitle = null,
+    double? RaCompletionPercent = null,
+    bool HasReadyEmulator = false,
+    int MissingRequiredBiosCount = 0);

@@ -76,6 +76,7 @@ public sealed partial class RomScannerService(
         var exclusions = folder.Id > 0
             ? await store.GetRomFolderExclusionsAsync(folder.Id, ct)
             : [];
+        var hasDatForSystem = await store.HasUserDatSourcesForSystemAsync(folder.SystemKey, ct);
 
         var romFiles = new List<string>();
         var skippedFiles = new List<RomSkippedFile>();
@@ -156,10 +157,23 @@ public sealed partial class RomScannerService(
                 hashResult = await hashCalculator.ComputeHashAsync(romPath, consoleId, ct);
             }
 
-            // Offline DAT / MAME -listxml title enrichment when user imported a local DAT
-            var rawDatHash = hashResult.Algorithm.StartsWith("rcheevos-raw-", StringComparison.Ordinal)
-                && string.IsNullOrEmpty(hashResult.ArchiveEntryName) ? hashResult.Hash : null;
-            var datMatch = await store.FindUserDatMatchAsync(folder.SystemKey, Path.GetFileName(romPath), md5: rawDatHash, ct: ct);
+            // Offline DAT / MAME -listxml title enrichment when user imported a local DAT (CRC32 + MD5 + SHA-1 + filename)
+            UserDatEntry? datMatch = null;
+            if (hasDatForSystem)
+            {
+                string? datCrc = null;
+                string? datMd5 = hashResult.Algorithm.StartsWith("rcheevos-raw-", StringComparison.Ordinal)
+                    && string.IsNullOrEmpty(hashResult.ArchiveEntryName) ? hashResult.Hash : null;
+                string? datSha1 = null;
+                var checksums = await RomHashCalculator.ComputeFileChecksumsAsync(romPath, ct: ct);
+                if (checksums is not null)
+                {
+                    datCrc = checksums.Crc32;
+                    datMd5 ??= checksums.Md5;
+                    datSha1 = checksums.Sha1;
+                }
+                datMatch = await store.FindUserDatMatchAsync(folder.SystemKey, Path.GetFileName(romPath), crc32: datCrc, md5: datMd5, sha1: datSha1, ct: ct);
+            }
             if (datMatch is not null)
             {
                 if (datMatch.IsBios)

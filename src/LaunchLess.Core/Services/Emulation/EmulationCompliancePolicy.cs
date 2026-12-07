@@ -75,6 +75,45 @@ public static class EmulationCompliancePolicy
         return violations;
     }
 
+    public static IReadOnlyList<string> AuditExternalPresets(IEnumerable<(string PresetKey, string DisplayName, string? WebsiteUrl)> presets)
+    {
+        var violations = new List<string>();
+        foreach (var (key, name, url) in presets)
+        {
+            if (DisallowedBuiltInPresetKeys.Contains(key))
+                violations.Add($"External/Linux preset '{key}' is excluded by compliance policy.");
+            CheckText(name, $"external-preset:{key}:DisplayName", violations);
+            if (!string.IsNullOrWhiteSpace(url))
+            {
+                if (!IsSafeExternalUrl(url))
+                    violations.Add($"External/Linux preset '{key}' URL '{url}' rejected by compliance policy.");
+            }
+        }
+        return violations;
+    }
+
+    public static IReadOnlyList<string> AuditAssetPaths(IEnumerable<string> assetRelativePaths)
+    {
+        var prohibitedAssetTerms = new[]
+        {
+            "nintendo", "sony", "sega", "atari", "playstat", "gameboy", "supernintendo",
+            "switch", "prod.keys", "bios", "rompack"
+        };
+        var violations = new List<string>();
+        foreach (var rel in assetRelativePaths)
+        {
+            var normalized = rel.Replace('\\', '/');
+            if (normalized.StartsWith("Connections/", StringComparison.OrdinalIgnoreCase)) continue;
+            var fileName = Path.GetFileName(normalized);
+            foreach (var term in prohibitedAssetTerms)
+            {
+                if (fileName.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    violations.Add($"Emulation asset '{normalized}' contains prohibited trademark/material term '{term}'.");
+            }
+        }
+        return violations;
+    }
+
     public static bool IsSafeExternalUrl(string? url)
     {
         if (string.IsNullOrWhiteSpace(url)) return false;

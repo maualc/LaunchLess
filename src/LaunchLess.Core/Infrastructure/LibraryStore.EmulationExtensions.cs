@@ -27,10 +27,10 @@ public sealed partial class LibraryStore
                 reader.GetInt64(0),
                 reader.GetInt64(1),
                 reader.GetInt32(2),
-                reader.GetString(3),
+                ResolvePortableStoredPath(reader.GetString(3)),
                 reader.GetString(4),
                 reader.GetString(5),
-                reader.GetString(6)));
+                ResolvePortableStoredPath(reader.GetString(6))));
         }
         return list;
     }
@@ -52,10 +52,10 @@ public sealed partial class LibraryStore
                 reader.GetInt64(0),
                 reader.GetInt64(1),
                 reader.GetInt32(2),
-                reader.GetString(3),
+                ResolvePortableStoredPath(reader.GetString(3)),
                 reader.GetString(4),
                 reader.GetString(5),
-                reader.GetString(6));
+                ResolvePortableStoredPath(reader.GetString(6)));
             if (!grouped.TryGetValue(entry.GameCopyId, out var list))
             {
                 list = [];
@@ -108,10 +108,10 @@ public sealed partial class LibraryStore
         {
             pCopy.Value = gameCopyId;
             pNum.Value = Math.Max(1, entry.DiscNumber);
-            pPath.Value = entry.DiscPath;
+            pPath.Value = ToPortableStoredPath(entry.DiscPath);
             pNorm.Value = NormalizeRomPath(entry.DiscPath);
             pLabel.Value = string.IsNullOrWhiteSpace(entry.Label) ? $"Disc {Math.Max(1, entry.DiscNumber)}" : entry.Label.Trim();
-            pM3u.Value = entry.M3uPath ?? "";
+            pM3u.Value = ToPortableStoredPath(entry.M3uPath ?? "");
             await insert.ExecuteNonQueryAsync(ct);
         }
     }
@@ -210,10 +210,10 @@ public sealed partial class LibraryStore
             reader.GetInt64(0),
             reader.IsDBNull(1) ? null : reader.GetInt64(1),
             reader.GetString(2),
-            reader.GetString(3),
-            reader.GetString(4),
-            reader.GetString(5),
-            reader.GetString(6),
+            ResolvePortableStoredPath(reader.GetString(3)),
+            ResolvePortableStoredPath(reader.GetString(4)),
+            ResolvePortableStoredPath(reader.GetString(5)),
+            ResolvePortableStoredPath(reader.GetString(6)),
             reader.IsDBNull(7) ? null : reader.GetInt32(7),
             ParseDate(reader.GetString(8)) ?? DateTimeOffset.UtcNow);
     }
@@ -241,10 +241,10 @@ public sealed partial class LibraryStore
         command.Parameters.AddWithValue("$copy", extras.GameCopyId);
         command.Parameters.AddWithValue("$emu", (object?)extras.OverrideEmulatorProfileId ?? DBNull.Value);
         command.Parameters.AddWithValue("$args", extras.OverrideArguments?.Trim() ?? "");
-        command.Parameters.AddWithValue("$manual", extras.ManualPdfPath?.Trim() ?? "");
-        command.Parameters.AddWithValue("$video", extras.VideoSnapPath?.Trim() ?? "");
-        command.Parameters.AddWithValue("$bezel", extras.BezelPath?.Trim() ?? "");
-        command.Parameters.AddWithValue("$shader", extras.ShaderPresetPath?.Trim() ?? "");
+        command.Parameters.AddWithValue("$manual", ToPortableStoredPath(extras.ManualPdfPath));
+        command.Parameters.AddWithValue("$video", ToPortableStoredPath(extras.VideoSnapPath));
+        command.Parameters.AddWithValue("$bezel", ToPortableStoredPath(extras.BezelPath));
+        command.Parameters.AddWithValue("$shader", ToPortableStoredPath(extras.ShaderPresetPath));
         command.Parameters.AddWithValue("$disc", (object?)extras.PreferredDiscNumber ?? DBNull.Value);
         command.Parameters.AddWithValue("$now", now);
         await command.ExecuteNonQueryAsync(ct);
@@ -371,10 +371,33 @@ public sealed partial class LibraryStore
         return new UserDatSource(sourceId, systemKey.Trim().ToLowerInvariant(), normalizedPath, format, entries.Count, ParseDate(now) ?? DateTimeOffset.UtcNow);
     }
 
-    public async Task<UserDatEntry?> FindUserDatMatchAsync(string systemKey, string? romFileName, string? crc32 = null, string? md5 = null, CancellationToken ct = default)
+    public async Task<bool> HasUserDatSourcesForSystemAsync(string systemKey, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(systemKey)) return false;
+        await using var connection = await OpenAsync(ct);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT EXISTS(SELECT 1 FROM UserDatSources WHERE SystemKey=$sys AND EntryCount > 0);";
+        cmd.Parameters.AddWithValue("$sys", systemKey.Trim().ToLowerInvariant());
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) > 0;
+    }
+
+    public async Task<UserDatEntry?> FindUserDatMatchAsync(string systemKey, string? romFileName, string? crc32 = null, string? md5 = null, string? sha1 = null, CancellationToken ct = default)
     {
         await using var connection = await OpenAsync(ct);
         var sys = systemKey.Trim().ToLowerInvariant();
+
+        if (!string.IsNullOrWhiteSpace(sha1))
+        {
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = """
+                SELECT DatSourceId, SystemKey, RomName, Title, Crc32, Md5, Sha1, IsBios, IsClone, IsWorking, ParentName
+                FROM UserDatEntries WHERE SystemKey=$sys AND Sha1=$sha1;
+                """;
+            cmd.Parameters.AddWithValue("$sys", sys);
+            cmd.Parameters.AddWithValue("$sha1", sha1.Trim().ToLowerInvariant());
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (await r.ReadAsync(ct)) return await ReadUniqueDatIdentityAsync(r, ct);
+        }
 
         if (!string.IsNullOrWhiteSpace(md5))
         {

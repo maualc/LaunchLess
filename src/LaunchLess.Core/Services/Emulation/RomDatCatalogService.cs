@@ -10,7 +10,8 @@ namespace LaunchLess.Desktop.Services.Emulation;
 public sealed record DatImportFilterOptions(
     bool ExcludeBios = true,
     bool ExcludeClones = true,
-    bool ExcludeNotWorking = true);
+    bool ExcludeNotWorking = true,
+    bool ExcludeMahjongCasino = true);
 
 /// <summary>
 /// Parses user-provided local Logiqx / No-Intro / Redump XML .dat files and local MAME -listxml output
@@ -53,8 +54,9 @@ public sealed class RomDatCatalogService(LibraryStore store)
         psi.ArgumentList.Add("-listxml");
 
         using var process = Process.Start(psi) ?? throw new IOException("No se pudo ejecutar MAME -listxml.");
+        var errDrain = process.StandardError.ReadToEndAsync(ct);
         var entries = ParseXmlCatalog(process.StandardOutput.BaseStream, systemKey, filter, ct);
-        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        await Task.WhenAll(errDrain, process.WaitForExitAsync(ct)).ConfigureAwait(false);
         return await store.SaveUserDatCatalogAsync(systemKey, mameExecutablePath + "#listxml", "MameListXml", entries, ct).ConfigureAwait(false);
     }
 
@@ -123,6 +125,7 @@ public sealed class RomDatCatalogService(LibraryStore store)
             if (filter.ExcludeBios && isBios) continue;
             if (filter.ExcludeClones && isClone) continue;
             if (filter.ExcludeNotWorking && !isWorking) continue;
+            if (filter.ExcludeMahjongCasino && IsMahjongOrCasino(nameAttr, description)) continue;
 
             entries.Add(new UserDatEntry(
                 0,
@@ -139,6 +142,23 @@ public sealed class RomDatCatalogService(LibraryStore store)
         }
 
         return entries;
+    }
+
+    private static readonly string[] MahjongCasinoKeywords =
+    [
+        "mahjong", "majong", "hanafuda", "pachinko", "pachislot",
+        "casino", "poker", "blackjack", "roulette", "baccarat", "slot machine", "fruit machine"
+    ];
+
+    public static bool IsMahjongOrCasino(string? romName, string? description)
+    {
+        var combined = $"{romName} {description}";
+        foreach (var kw in MahjongCasinoKeywords)
+        {
+            if (combined.Contains(kw, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     public static bool MatchesAnyExclusion(string filePath, IReadOnlyList<RomFolderExclusion> exclusions)

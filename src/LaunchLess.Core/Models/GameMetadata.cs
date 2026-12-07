@@ -142,6 +142,7 @@ public sealed record MetadataCandidate(
     string? Edition = null)
 {
     public IReadOnlyList<string> BackgroundImageCandidates { get; init; } = [];
+    public string? VideoSnapUrl { get; init; }
     public IReadOnlyList<string> AlternativeNames { get; init; } = [];
     public IReadOnlyList<string> PlatformAliases { get; init; } = [];
     public int? GameType { get; init; }
