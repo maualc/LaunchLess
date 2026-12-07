@@ -1039,14 +1039,16 @@ public sealed partial class LibraryWindow : Window
         await RunLibraryOperationAsync(async () =>
         {
             var folder = File.Exists("/.flatpak-info") ? Path.Combine(paths.DataHome, "launchless-games") : Path.Combine(paths.HomeDirectory, "Games", "LaunchLess");
-            var dialog = new InstallGameWindow(entry.Title, folder, allowNative: copy.Store == "GOG", entry.ManagedInstallation);
+            var dialog = new InstallGameWindow(entry.Title, folder, allowNative: copy.Store == "GOG", entry.ManagedInstallation,
+                supportsDlc: copy.Store is "Epic" or "GOG");
             _installDialog = dialog;
             _gamepadBaseline = true;
             try
             {
                 if (await dialog.ShowDialog<InstallGameSelection?>(this) is not { } selected || _closed) return;
                 await downloads.EnqueueAsync(copy, entry.Title, selected.Folder, selected.Platform, ct: _closing.Token,
-                    operation: selected.Operation, language: selected.Language);
+                    operation: selected.Operation, language: selected.Language,
+                    dlcSelectionMode: selected.DlcSelectionMode, selectedDlcIds: selected.SelectedDlcIds);
                 _status.Text = $"Added {entry.Title} to Downloads.";
             }
             finally { _installDialog = null; if (!_closed) _gamesView.Focus(); }

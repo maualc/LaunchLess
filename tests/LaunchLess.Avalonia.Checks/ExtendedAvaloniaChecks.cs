@@ -114,6 +114,52 @@ internal static class ExtendedAvaloniaChecks
             var yt = new YouTubeSearchWindow("dQw4w9WgXcQ");
             yt.Show();
             yt.Close();
+
+            // 6. Storefront SVG / PNG icon loader
+            foreach (var storeId in new[] { "Steam", "Epic", "GOG", "BattleNet", "Xbox", "EA", "Ubisoft", "Rockstar", "Itch", "RetroAchievements" })
+            {
+                var icon = StorefrontIconView.Create(storeId, 20);
+                check(icon is global::Avalonia.Controls.Viewbox, $"StorefrontIconView renders vector SVG for {storeId}.");
+            }
+            var amazonIcon = StorefrontIconView.Create("Amazon", 20);
+            check(amazonIcon is global::Avalonia.Controls.Image, "StorefrontIconView renders PNG icon for Amazon Games.");
+
+            // 7. Loc / LocExtension language switching (en-US <-> es-ES)
+            var previousLang = LaunchLess.Desktop.Services.LocalizationService.CurrentCode;
+            try
+            {
+                Loc.SetLanguage("es-ES");
+                check(Loc.T("UiConnections") == "Conexiones", "Loc.T translates UiConnections to Spanish.");
+                check(Loc.T("UiDownloads") == "Descargas", "Loc.T translates UiDownloads to Spanish.");
+                Loc.SetLanguage("en-US");
+                check(Loc.T("UiConnections") == "Connections", "Loc.T translates UiConnections to English.");
+            }
+            finally
+            {
+                Loc.SetLanguage(previousLang);
+            }
+
+            // 8. InstallGameWindow per-game DLC checklist
+            var dlcs = new[]
+            {
+                new DownloadableContentItem("dlc-1", "Expansion Pack 1", 256 * 1024 * 1024, IsInstalled: false),
+                new DownloadableContentItem("dlc-2", "Soundtrack Pack", 64 * 1024 * 1024, IsInstalled: false)
+            };
+            var installWin = new InstallGameWindow("Test Game", root.FullName, allowNative: true, supportsDlc: true, availableDlcs: dlcs);
+            installWin.Show();
+            var (dlcMode, selectedDlcIds) = installWin.GetCurrentDlcSelection();
+            check(dlcMode == DownloadDlcSelectionMode.SelectedOnly && selectedDlcIds.Count == 2 && selectedDlcIds.Contains("dlc-1"),
+                "InstallGameWindow exposes per-game DLC checklist selection.");
+            installWin.Close();
+
+            // 9. OffersWindow independent currency and store filters
+            var offersWin = new OffersWindow();
+            offersWin.Show();
+            offersWin.SelectCurrency("EUR");
+            offersWin.SelectStoreFilter("steam");
+            check(offersWin.SelectedCurrencyCode == "EUR", "OffersWindow selects independent EUR currency.");
+            check(offersWin.SelectedStoreFilterKey == "steam", "OffersWindow selects Steam store filter.");
+            offersWin.Close();
         }
         finally
         {

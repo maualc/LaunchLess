@@ -1,15 +1,16 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:LaunchLess.App.Avalonia"
         x:Class="LaunchLess.App.Avalonia.QuickMenuWindow"
-        Title="Quick menu" Width="500" MinWidth="430" MaxHeight="630" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        Title="{app:Loc UiQuickMenu, Fallback='Quick menu'}" Width="500" MinWidth="430" MaxHeight="630" SizeToContent="Height" WindowStartupLocation="CenterOwner"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <ScrollViewer>
   <StackPanel Margin="24" Spacing="16">
-    <TextBlock x:Name="MenuTitle" Text="Quick menu" FontSize="24" FontWeight="SemiBold" />
+    <TextBlock x:Name="MenuTitle" Text="{app:Loc UiQuickMenu, Fallback='Quick menu'}" FontSize="24" FontWeight="SemiBold" />
     <TextBlock x:Name="BatteryText" />
     <TextBlock x:Name="ControllerBatteryText" IsVisible="False" />
     <TextBlock x:Name="PerformanceText" IsVisible="False" TextWrapping="Wrap" />
-    <Button x:Name="PauseGameButton" Content="Pause game" IsVisible="False" Click="PauseGameClicked" />
+    <Button x:Name="PauseGameButton" Content="{app:Loc UiPauseGame, Fallback='Pause game'}" IsVisible="False" Click="PauseGameClicked" />
     <StackPanel x:Name="RetroArchOverlayPanel" Spacing="8" IsVisible="False">
       <TextBlock Text="RetroArch in-game controls" FontWeight="SemiBold" />
       <TextBlock x:Name="RetroArchHardcoreText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
@@ -134,11 +135,11 @@
       <TextBlock x:Name="PowerConfirmation" TextWrapping="Wrap" IsVisible="False" />
     </StackPanel>
     <WrapPanel ItemSpacing="8" LineSpacing="8">
-      <Button x:Name="ChangeThemeButton" Content="Change theme" Click="ChangeThemeClicked" />
-      <Button x:Name="DesktopButton" Content="Return to Desktop" IsVisible="False" Click="DesktopClicked" />
-      <Button x:Name="ExitButton" Content="Exit LaunchLess" Click="ExitClicked" />
+      <Button x:Name="ChangeThemeButton" Content="{app:Loc UiChangeTheme, Fallback='Change theme'}" Click="ChangeThemeClicked" />
+      <Button x:Name="DesktopButton" Content="{app:Loc UiReturnToDesktop, Fallback='Return to Desktop'}" IsVisible="False" Click="DesktopClicked" />
+      <Button x:Name="ExitButton" Content="{app:Loc UiExitLaunchLess, Fallback='Exit LaunchLess'}" Click="ExitClicked" />
     </WrapPanel>
-    <Button x:Name="CloseButton" HorizontalAlignment="Right" Content="Close" IsCancel="True" Click="CloseClicked" />
+    <Button x:Name="CloseButton" HorizontalAlignment="Right" Content="{app:Loc UiClose, Fallback='Close'}" IsCancel="True" Click="CloseClicked" />
   </StackPanel>
   </ScrollViewer>
 </Window>

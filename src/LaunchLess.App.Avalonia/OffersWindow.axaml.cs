@@ -15,20 +15,61 @@ internal sealed record OfferRow(string Title, string Store, string Price, string
 internal sealed partial class OffersWindow : Window
 {
     private const string CountryPreference = "offers.country";
+    private const string CurrencyPreference = "offers.currency";
     private static readonly IReadOnlySet<string> Stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         { "steam", "epic", "gog", "gmg", "humble", "xbox", "playstation" };
+
+    internal sealed record CurrencyMarketChoice(string Code, string? DefaultCountry, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    internal sealed record StoreFilterChoice(string? StoreKey, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private static readonly CurrencyMarketChoice[] CurrencyChoices =
+    [
+        new("AUTO", null, Loc.T("UiOffersCurrencyAuto", "Currency: Auto")),
+        new("USD", "US", "USD · United States"),
+        new("EUR", "ES", "EUR · Europe"),
+        new("GBP", "GB", "GBP · United Kingdom"),
+        new("CAD", "CA", "CAD · Canada"),
+        new("AUD", "AU", "AUD · Australia"),
+        new("BRL", "BR", "BRL · Brazil"),
+        new("MXN", "MX", "MXN · Mexico"),
+        new("JPY", "JP", "JPY · Japan"),
+        new("PLN", "PL", "PLN · Poland")
+    ];
+
+    private static readonly StoreFilterChoice[] StoreFilterChoices =
+    [
+        new(null, Loc.T("UiOffersAllStores", "All stores")),
+        new("steam", "Steam"),
+        new("epic", "Epic Games"),
+        new("gog", "GOG"),
+        new("humble", "Humble"),
+        new("gmg", "Green Man Gaming"),
+        new("playstation", "PlayStation"),
+        new("xbox", "Xbox")
+    ];
+
     private readonly LibraryStore? _store;
     private readonly OffersCatalogService? _catalog;
     private readonly ProtectedOfferApiKey? _credentials;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ListBox _list;
     private readonly ComboBox _filter;
+    private readonly ComboBox _storeFilter;
+    private readonly ComboBox _currencyBox;
     private readonly TextBlock _status;
     private IReadOnlyList<GameOffer> _offers = [];
     private IReadOnlyList<OfferTrackedProduct> _saved = [];
     private Task _operation = Task.CompletedTask;
     private bool _busy;
     private bool _closed;
+    private bool _syncingCurrency;
 
     public OffersWindow() : this(null, null) { }
 
@@ -39,14 +80,35 @@ internal sealed partial class OffersWindow : Window
         AvaloniaXamlLoader.Load(this);
         _list = Find<ListBox>("OffersList");
         _filter = Find<ComboBox>("FilterBox");
+        _storeFilter = Find<ComboBox>("StoreFilterBox");
+        _currencyBox = Find<ComboBox>("CurrencyBox");
         _status = Find<TextBlock>("OfferStatus");
         _filter.ItemsSource = new[] { "All offers", "Discounts", "Free games", "Coming soon", "Wishlist" };
         _filter.SelectedIndex = 0;
+        _storeFilter.ItemsSource = StoreFilterChoices;
+        _storeFilter.SelectedIndex = 0;
+        _currencyBox.ItemsSource = CurrencyChoices;
+        _currencyBox.SelectedIndex = 0;
         Find<Expander>("CredentialsPanel").IsVisible = credentials is not null;
         Opened += (_, _) => _list.Focus();
     }
 
     internal Task FinishPendingWorkAsync() => _operation;
+
+    internal string SelectedCurrencyCode => (_currencyBox.SelectedItem as CurrencyMarketChoice)?.Code ?? "AUTO";
+    internal string? SelectedStoreFilterKey => (_storeFilter.SelectedItem as StoreFilterChoice)?.StoreKey;
+
+    internal void SelectCurrency(string currencyCode)
+    {
+        var match = CurrencyChoices.FirstOrDefault(c => c.Code.Equals(currencyCode, StringComparison.OrdinalIgnoreCase)) ?? CurrencyChoices[0];
+        _currencyBox.SelectedItem = match;
+    }
+
+    internal void SelectStoreFilter(string? storeKey)
+    {
+        var match = StoreFilterChoices.FirstOrDefault(s => string.Equals(s.StoreKey, storeKey, StringComparison.OrdinalIgnoreCase)) ?? StoreFilterChoices[0];
+        _storeFilter.SelectedItem = match;
+    }
 
     protected override void OnOpened(EventArgs e)
     {
@@ -55,9 +117,17 @@ internal sealed partial class OffersWindow : Window
         {
             await _catalog!.InitializeAsync(ct);
             var stored = await _store!.GetPreferenceAsync(CountryPreference, ct);
+            var storedCurrency = await _store.GetPreferenceAsync(CurrencyPreference, ct);
             var country = IsThereAnyDealOffersProvider.NormalizeCountry(stored ?? LocalizationService.ProviderRegion.TwoLetterISORegionName);
             if (_closed) return;
-            Find<TextBox>("CountryBox").Text = country;
+            _syncingCurrency = true;
+            try
+            {
+                Find<TextBox>("CountryBox").Text = country;
+                if (!string.IsNullOrWhiteSpace(storedCurrency))
+                    SelectCurrency(storedCurrency);
+            }
+            finally { _syncingCurrency = false; }
             _saved = await _store.GetTrackedOffersAsync(ct);
             ApplyFeed(await _catalog.ReadCachedAsync(country, Stores, ct));
             if (_credentials is not null)
@@ -114,6 +184,8 @@ internal sealed partial class OffersWindow : Window
         if (_list is null || _closed) return;
         var old = _list.SelectedItem as OfferRow;
         var filter = _filter.SelectedIndex;
+        var storeKey = SelectedStoreFilterKey;
+        var currency = SelectedCurrencyCode;
         var savedByKey = _saved.ToLookup(saved => (saved.Provider, saved.ProductId, saved.CountryCode));
         var offersByKey = _offers.ToLookup(offer => (offer.Provider, offer.OfferId, offer.CountryCode));
         var rows = filter == 4 ? _saved.Select(saved =>
@@ -129,13 +201,58 @@ internal sealed partial class OffersWindow : Window
                 3 => offer.IsComingSoon,
                 _ => true
             }).Select(offer => new OfferRow(offer.Title, offer.Store,
-                string.Join(" · ", new[] { offer.CurrentPriceLabel, offer.ShortKindLabel }.Where(text => !string.IsNullOrEmpty(text))),
+                FormatOfferPrice(offer, currency),
                 offer.Url, offer, savedByKey[(offer.Provider, offer.OfferId, offer.CountryCode)].FirstOrDefault()));
+
+        if (!string.IsNullOrWhiteSpace(storeKey))
+            rows = rows.Where(row => MatchesStore(row.Store, storeKey));
+
         var search = Find<TextBox>("SearchBox").Text?.Trim();
         var visible = rows.Where(row => string.IsNullOrEmpty(search) || row.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToArray();
         _list.ItemsSource = visible;
         _list.SelectedItem = visible.FirstOrDefault(row => old is not null && row.Title == old.Title && row.Store == old.Store) ?? visible.FirstOrDefault();
         UpdateButtons();
+    }
+
+    private static string FormatOfferPrice(GameOffer offer, string preferredCurrency)
+    {
+        var baseLabel = string.Join(" · ", new[] { offer.CurrentPriceLabel, offer.ShortKindLabel }.Where(text => !string.IsNullOrEmpty(text)));
+        if (string.Equals(preferredCurrency, "AUTO", StringComparison.OrdinalIgnoreCase)
+            || offer.CurrentPrice is not { } price
+            || string.Equals(price.Currency, preferredCurrency, StringComparison.OrdinalIgnoreCase))
+            return baseLabel;
+        return string.IsNullOrEmpty(baseLabel) ? price.Currency : $"{baseLabel} ({price.Currency})";
+    }
+
+    private static bool MatchesStore(string? storeLabel, string storeKey)
+    {
+        if (string.IsNullOrWhiteSpace(storeLabel)) return false;
+        var s = storeLabel.Trim();
+        return storeKey switch
+        {
+            "steam" => s.Contains("Steam", StringComparison.OrdinalIgnoreCase),
+            "epic" => s.Contains("Epic", StringComparison.OrdinalIgnoreCase),
+            "gog" => s.Contains("GOG", StringComparison.OrdinalIgnoreCase),
+            "humble" => s.Contains("Humble", StringComparison.OrdinalIgnoreCase),
+            "gmg" => s.Contains("Green Man", StringComparison.OrdinalIgnoreCase) || s.Equals("GMG", StringComparison.OrdinalIgnoreCase),
+            "playstation" => s.Contains("PlayStation", StringComparison.OrdinalIgnoreCase),
+            "xbox" => s.Contains("Xbox", StringComparison.OrdinalIgnoreCase),
+            _ => true
+        };
+    }
+
+    private async void CurrencyChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingCurrency || _currencyBox is null || _closed) return;
+        if (_currencyBox.SelectedItem is not CurrencyMarketChoice choice) return;
+        if (choice.DefaultCountry is { Length: 2 } country)
+            Find<TextBox>("CountryBox").Text = country;
+        if (_store is not null)
+        {
+            try { await _store.SetPreferenceAsync(CurrencyPreference, choice.Code, _lifetime.Token); }
+            catch (OperationCanceledException) { }
+        }
+        RebuildRows();
     }
 
     private async void RefreshClicked(object? sender, RoutedEventArgs e) => await StartAsync(async ct =>
@@ -148,6 +265,7 @@ internal sealed partial class OffersWindow : Window
         }
         var country = entered.ToUpperInvariant();
         await _store!.SetPreferenceAsync(CountryPreference, country, ct);
+        await _store.SetPreferenceAsync(CurrencyPreference, SelectedCurrencyCode, ct);
         _status.Text = "Refreshing store offers…";
         ApplyFeed((await _catalog!.RefreshAsync(country, Stores, ct, forceRefresh: true)).Feed);
     });
@@ -237,7 +355,9 @@ internal sealed partial class OffersWindow : Window
     {
         var row = _list.SelectedItem as OfferRow;
         var wishlist = Find<Button>("WishlistButton");
-        wishlist.Content = row?.Saved is null ? "Add to wishlist" : "Remove from wishlist";
+        wishlist.Content = row?.Saved is null
+            ? Loc.T("UiOffersAddWishlist", "Add to wishlist")
+            : Loc.T("UiOffersRemoveWishlist", "Remove from wishlist");
         wishlist.IsEnabled = !_busy && row is not null && (row.Offer is not null || row.Saved is not null);
         Find<Button>("RefreshButton").IsEnabled = !_busy;
         Find<Button>("OpenButton").IsEnabled = !_busy && TryGetSelectedLink(out _);
@@ -245,6 +365,7 @@ internal sealed partial class OffersWindow : Window
 
     private void SearchChanged(object? sender, TextChangedEventArgs e) => RebuildRows();
     private void FilterChanged(object? sender, SelectionChangedEventArgs e) => RebuildRows();
+    private void StoreFilterChanged(object? sender, SelectionChangedEventArgs e) => RebuildRows();
     private void SelectionChanged(object? sender, SelectionChangedEventArgs e) { if (_list is not null) UpdateButtons(); }
     private void OfferDoubleTapped(object? sender, TappedEventArgs e) => OpenClicked(null, new());
     private void CloseClicked(object? sender, RoutedEventArgs e) => Close();

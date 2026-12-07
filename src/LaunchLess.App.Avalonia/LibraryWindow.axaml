@@ -35,45 +35,45 @@
           <Image Width="35" Height="39" Source="avares://LaunchLess.App.Avalonia/Assets/launchless-logo.png" />
           <TextBlock Text="LaunchLess" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
         </StackPanel>
-        <TextBox x:Name="SearchBox" Grid.Column="1" PlaceholderText="Search library" TextChanged="SearchChanged"
+        <TextBox x:Name="SearchBox" Grid.Column="1" PlaceholderText="{app:Loc UiSearchLibrary, Fallback='Search library'}" TextChanged="SearchChanged"
                  MaxWidth="440" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
           <Button x:Name="ActiveProfileButton" Padding="4" CornerRadius="20" Background="Transparent" BorderThickness="0"
                   Click="ActiveProfileAvatarClicked" IsVisible="False" AutomationProperties.Name="Active profile">
             <ContentControl x:Name="ActiveProfileAvatar" />
           </Button>
-          <Button x:Name="ModeButton" Content="Console" Click="ModeClicked" VerticalAlignment="Center" />
+          <Button x:Name="ModeButton" Content="{app:Loc UiConsole, Fallback='Console'}" Click="ModeClicked" VerticalAlignment="Center" />
         </StackPanel>
         <WrapPanel Grid.Row="1" Grid.ColumnSpan="3" ItemSpacing="8" LineSpacing="8" VerticalAlignment="Center">
-          <Button x:Name="RefreshButton" Content="Refresh" Click="RefreshClicked" />
-          <Button x:Name="SidebarToggleButton" Content="Sidebar" Click="ToggleSidebarClicked" />
-          <Button x:Name="ViewModeButton" Content="View: List" Click="CycleViewModeClicked" />
-          <Button x:Name="FiltersButton" Content="Filters" Click="FiltersClicked" />
-          <Button x:Name="BulkEditButton" Content="Bulk edit" Click="BulkEditClicked" />
-          <Button x:Name="SurpriseButton" Content="Surprise me" Click="SurpriseClicked" IsEnabled="False" />
-          <Button x:Name="AddButton" Content="Add local game" Click="AddGameDialogClicked" />
-          <Button x:Name="ImportRomsButton" Content="Import ROMs" Click="ImportRomsClicked" />
-          <Button x:Name="EmulationManagerButton" Content="Emulation" Click="EmulationManagerClicked" />
-          <Button x:Name="MetadataSourcesButton" Content="Metadata" Click="MetadataSourcesClicked" />
-          <Button x:Name="ExternalImportButton" Content="Import / Diagnostics" Click="ExternalImportClicked" IsEnabled="False" />
-          <Button x:Name="ConnectionsButton" Content="Connections" Click="ConnectionsClicked" />
+          <Button x:Name="RefreshButton" Content="{app:Loc UiRefresh, Fallback='Refresh'}" Click="RefreshClicked" />
+          <Button x:Name="SidebarToggleButton" Content="{app:Loc UiSidebar, Fallback='Sidebar'}" Click="ToggleSidebarClicked" />
+          <Button x:Name="ViewModeButton" Content="{app:Loc UiViewList, Fallback='View: List'}" Click="CycleViewModeClicked" />
+          <Button x:Name="FiltersButton" Content="{app:Loc UiFilters, Fallback='Filters'}" Click="FiltersClicked" />
+          <Button x:Name="BulkEditButton" Content="{app:Loc UiBulkEdit, Fallback='Bulk edit'}" Click="BulkEditClicked" />
+          <Button x:Name="SurpriseButton" Content="{app:Loc UiSurpriseMe, Fallback='Surprise me'}" Click="SurpriseClicked" IsEnabled="False" />
+          <Button x:Name="AddButton" Content="{app:Loc UiAddLocalGame, Fallback='Add local game'}" Click="AddGameDialogClicked" />
+          <Button x:Name="ImportRomsButton" Content="{app:Loc UiImportRoms, Fallback='Import ROMs'}" Click="ImportRomsClicked" />
+          <Button x:Name="EmulationManagerButton" Content="{app:Loc UiEmulation, Fallback='Emulation'}" Click="EmulationManagerClicked" />
+          <Button x:Name="MetadataSourcesButton" Content="{app:Loc UiMetadata, Fallback='Metadata'}" Click="MetadataSourcesClicked" />
+          <Button x:Name="ExternalImportButton" Content="{app:Loc UiImportDiagnostics, Fallback='Import / Diagnostics'}" Click="ExternalImportClicked" IsEnabled="False" />
+          <Button x:Name="ConnectionsButton" Content="{app:Loc UiConnections, Fallback='Connections'}" Click="ConnectionsClicked" />
           <Button x:Name="EpicButton" Content="Epic" Click="EpicConnectionClicked" />
           <Button x:Name="GogButton" Content="GOG" Tag="GOG" Click="StoreConnectionClicked" />
           <Button x:Name="AmazonButton" Content="Amazon" Tag="Amazon" Click="StoreConnectionClicked" />
-          <Button x:Name="DownloadsButton" Content="Downloads" Click="DownloadsClicked" />
-          <Button x:Name="ProfilesButton" Content="Profiles" Click="ProfilesClicked" />
-          <Button x:Name="FriendsButton" Content="Friends &amp; Achievements" Click="FriendsClicked" />
-          <Button x:Name="ActivityButton" Content="Activity" Click="ActivityClicked" />
-          <Button x:Name="NewsButton" Content="News" Click="NewsClicked" />
-          <Button x:Name="OffersButton" Content="Offers" Click="OffersClicked" />
-          <Button x:Name="PluginsButton" Content="Plugins" Click="PluginsClicked" IsEnabled="False" />
-          <Button x:Name="CapturesButton" Content="Captures" Click="CapturesClicked" />
+          <Button x:Name="DownloadsButton" Content="{app:Loc UiDownloads, Fallback='Downloads'}" Click="DownloadsClicked" />
+          <Button x:Name="ProfilesButton" Content="{app:Loc UiProfiles, Fallback='Profiles'}" Click="ProfilesClicked" />
+          <Button x:Name="FriendsButton" Content="{app:Loc UiFriendsAchievements, Fallback='Friends &amp; Achievements'}" Click="FriendsClicked" />
+          <Button x:Name="ActivityButton" Content="{app:Loc UiActivity, Fallback='Activity'}" Click="ActivityClicked" />
+          <Button x:Name="NewsButton" Content="{app:Loc UiNews, Fallback='News'}" Click="NewsClicked" />
+          <Button x:Name="OffersButton" Content="{app:Loc UiOffers, Fallback='Offers'}" Click="OffersClicked" />
+          <Button x:Name="PluginsButton" Content="{app:Loc UiPlugins, Fallback='Plugins'}" Click="PluginsClicked" IsEnabled="False" />
+          <Button x:Name="CapturesButton" Content="{app:Loc UiCaptures, Fallback='Captures'}" Click="CapturesClicked" />
           <Button x:Name="YouTubeButton" Content="YouTube" Click="YouTubeClicked" />
-          <Button x:Name="SettingsButton" Content="Settings" Click="SettingsClicked" />
-          <Button Classes="consoleSearch" Content="Keyboard" Click="ConsoleSearchClicked" />
-          <Button x:Name="QuickMenuButton" Content="Quick menu" Click="QuickMenuClicked" />
-          <Button x:Name="TrayMinimizeButton" Content="Tray" Click="MinimizeToTrayClicked" />
-          <Button x:Name="UpdatesButton" Content="Updates" Click="UpdatesClicked" />
+          <Button x:Name="SettingsButton" Content="{app:Loc UiSettings, Fallback='Settings'}" Click="SettingsClicked" />
+          <Button Classes="consoleSearch" Content="{app:Loc UiKeyboard, Fallback='Keyboard'}" Click="ConsoleSearchClicked" />
+          <Button x:Name="QuickMenuButton" Content="{app:Loc UiQuickMenu, Fallback='Quick menu'}" Click="QuickMenuClicked" />
+          <Button x:Name="TrayMinimizeButton" Content="{app:Loc UiTray, Fallback='Tray'}" Click="MinimizeToTrayClicked" />
+          <Button x:Name="UpdatesButton" Content="{app:Loc UiUpdates, Fallback='Updates'}" Click="UpdatesClicked" />
         </WrapPanel>
       </Grid>
     </Border>
@@ -82,12 +82,12 @@
               BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="12" IsVisible="False">
         <ScrollViewer>
           <StackPanel Spacing="6">
-            <TextBlock Text="Library" Classes="caption" FontWeight="SemiBold" Margin="4,0,0,4" />
-            <Button Content="All games" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="all" />
-            <Button Content="Favorites" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="favorites" />
-            <Button Content="Installed" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="installed" />
-            <Button Content="Emulation" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="emulated" />
-            <TextBlock Text="Stores" Classes="caption" FontWeight="SemiBold" Margin="4,8,0,2" />
+            <TextBlock Text="{app:Loc UiLibrary, Fallback='Library'}" Classes="caption" FontWeight="SemiBold" Margin="4,0,0,4" />
+            <Button Content="{app:Loc UiAllGames, Fallback='All games'}" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="all" />
+            <Button Content="{app:Loc UiFavorites, Fallback='Favorites'}" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="favorites" />
+            <Button Content="{app:Loc UiInstalled, Fallback='Installed'}" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="installed" />
+            <Button Content="{app:Loc UiEmulation, Fallback='Emulation'}" HorizontalAlignment="Stretch" Click="SidebarCategoryClicked" Tag="emulated" />
+            <TextBlock Text="{app:Loc UiStores, Fallback='Stores'}" Classes="caption" FontWeight="SemiBold" Margin="4,8,0,2" />
             <StackPanel x:Name="SidebarStoresPanel" Spacing="4" />
             <TextBlock Text="Collections" Classes="caption" FontWeight="SemiBold" Margin="4,8,0,2" />
             <StackPanel x:Name="SidebarCollectionsPanel" Spacing="4" />

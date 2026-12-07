@@ -2,16 +2,18 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:LaunchLess.App.Avalonia"
         x:Class="LaunchLess.App.Avalonia.OffersWindow"
-        Title="Offers and wishlist" Width="870" Height="600" MinWidth="560" MinHeight="410"
+        Title="{app:Loc UiOffersTitle, Fallback='Offers and wishlist'}" Width="940" Height="620" MinWidth="620" MinHeight="420"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" WindowStartupLocation="CenterOwner">
   <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
-    <TextBlock Text="Offers and wishlist" FontSize="26" FontWeight="SemiBold" />
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-      <ComboBox x:Name="FilterBox" AutomationProperties.Name="Offer type" SelectionChanged="FilterChanged" MinWidth="150" />
-      <TextBox x:Name="SearchBox" Grid.Column="1" PlaceholderText="Search offers" TextChanged="SearchChanged" />
-      <TextBox x:Name="CountryBox" Grid.Column="2" AutomationProperties.Name="Store country code"
-               PlaceholderText="Country" Width="90" MaxLength="2" />
-      <Button x:Name="RefreshButton" Grid.Column="3" Content="Refresh" Click="RefreshClicked" />
+    <TextBlock Text="{app:Loc UiOffersTitle, Fallback='Offers and wishlist'}" FontSize="26" FontWeight="SemiBold" />
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="10">
+      <ComboBox x:Name="FilterBox" AutomationProperties.Name="Offer type" SelectionChanged="FilterChanged" MinWidth="138" />
+      <ComboBox x:Name="StoreFilterBox" Grid.Column="1" AutomationProperties.Name="Store filter" SelectionChanged="StoreFilterChanged" MinWidth="148" />
+      <TextBox x:Name="SearchBox" Grid.Column="2" PlaceholderText="{app:Loc UiOffersSearch, Fallback='Search offers'}" TextChanged="SearchChanged" />
+      <ComboBox x:Name="CurrencyBox" Grid.Column="3" AutomationProperties.Name="Offer currency" SelectionChanged="CurrencyChanged" MinWidth="136" />
+      <TextBox x:Name="CountryBox" Grid.Column="4" AutomationProperties.Name="Store country code"
+               PlaceholderText="{app:Loc UiOffersCountry, Fallback='Country'}" Width="76" MaxLength="2" />
+      <Button x:Name="RefreshButton" Grid.Column="5" Content="{app:Loc UiRefresh, Fallback='Refresh'}" Click="RefreshClicked" />
     </Grid>
     <ListBox x:Name="OffersList" Grid.Row="2" Background="{DynamicResource SurfaceBrush}" SelectionChanged="SelectionChanged" DoubleTapped="OfferDoubleTapped">
       <ListBox.ItemTemplate>
@@ -29,9 +31,9 @@
     <Grid Grid.Row="3" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
       <TextBlock x:Name="OfferStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
       <StackPanel Grid.Row="1" Spacing="8" Orientation="Horizontal" HorizontalAlignment="Right">
-        <Button x:Name="WishlistButton" Content="Add to wishlist" Click="WishlistClicked" IsEnabled="False" />
-        <Button x:Name="OpenButton" Content="Open store page" Click="OpenClicked" IsEnabled="False" />
-        <Button Content="Close" Click="CloseClicked" />
+        <Button x:Name="WishlistButton" Content="{app:Loc UiOffersAddWishlist, Fallback='Add to wishlist'}" Click="WishlistClicked" IsEnabled="False" />
+        <Button x:Name="OpenButton" Content="{app:Loc UiOffersOpenStore, Fallback='Open store page'}" Click="OpenClicked" IsEnabled="False" />
+        <Button Content="{app:Loc UiClose, Fallback='Close'}" Click="CloseClicked" />
       </StackPanel>
       <Expander x:Name="CredentialsPanel" Grid.Row="2" Header="IsThereAnyDeal API key" IsVisible="False">
         <StackPanel Spacing="8">

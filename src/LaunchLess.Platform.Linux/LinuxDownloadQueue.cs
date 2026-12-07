@@ -110,7 +110,9 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
 
     public async Task EnqueueAsync(GameCopy copy, string title, string root, DownloadTargetPlatform platform,
         DateTimeOffset? scheduledForUtc = null, CancellationToken ct = default,
-        string operation = "Install", string? language = null)
+        string operation = "Install", string? language = null,
+        DownloadDlcSelectionMode dlcSelectionMode = DownloadDlcSelectionMode.SkipAll,
+        IReadOnlyList<string>? selectedDlcIds = null)
     {
         if (!CanDownload(copy) || platform != DownloadTargetPlatform.LinuxProton
             && (platform != DownloadTargetPlatform.LinuxNative || copy.Store != "GOG"))
@@ -153,7 +155,8 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
             var job = new DownloadJob(Guid.NewGuid().ToString("N"), copy.GameId, copy.Id, copy.Store, copy.ExternalId,
                 title, root, destination, copy.Store == "GOG" ? DownloadContentLanguage.RequireSupported(language ?? DownloadContentLanguage.DefaultCode) : "engine-default",
                 operation, providerNamespace: copy.ProviderNamespace, catalogItemId: copy.CatalogItemId,
-                artifactId: copy.ArtifactId, scheduledForUtc: scheduledForUtc)
+                artifactId: copy.ArtifactId, scheduledForUtc: scheduledForUtc,
+                dlcSelectionMode: dlcSelectionMode, selectedDlcIds: selectedDlcIds)
             {
                 TargetPlatform = platform
             };

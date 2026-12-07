@@ -703,16 +703,20 @@ public sealed class ConsoleShellWindow : Window
 
     private Control BuildConnectionsView()
     {
-        var openBtn = new Button { Content = "Manage Store Connections & RetroAchievements", Classes = { "accent" }, Padding = new Thickness(18, 12) };
+        var openBtn = new Button { Content = Loc.T("UiManageStoreConnections", "Manage Store Connections & RetroAchievements"), Classes = { "accent" }, Padding = new Thickness(18, 12) };
         openBtn.Click += (_, _) => OpenConnectionsRequested?.Invoke();
+        var textBrush = AvaloniaAppearanceService.Brush(AvaloniaAppearanceService.Current, "TextBrush");
         var cards = new WrapPanel { ItemSpacing = 10, LineSpacing = 10 };
         foreach (var provider in ConnectionProviderRegistry.All)
         {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(StorefrontIconView.Create(provider.Id, 18, textBrush));
+            row.Children.Add(new TextBlock { Text = provider.Name, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
             cards.Children.Add(new Border
             {
                 Classes = { "card" },
                 Padding = new Thickness(12, 8),
-                Child = new TextBlock { Text = provider.Name, FontWeight = FontWeight.SemiBold }
+                Child = row
             });
         }
         return new ScrollViewer
@@ -722,7 +726,7 @@ public sealed class ConsoleShellWindow : Window
                 Spacing = 14,
                 Children =
                 {
-                    new TextBlock { Text = "Connections & Storefronts", Classes = { "h1" } },
+                    new TextBlock { Text = Loc.T("UiConnectionsAndStorefronts", "Connections & Storefronts"), Classes = { "h1" } },
                     cards,
                     openBtn
                 }

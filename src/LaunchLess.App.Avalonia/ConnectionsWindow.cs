@@ -74,7 +74,7 @@ internal sealed class ConnectionsWindow : Window
         _itchHomeOverride = itchHomeOverride;
         _palette = palette ?? AvaloniaAppearanceService.Current;
 
-        Title = "Connections";
+        Title = Loc.T("UiConnections", "Connections");
         Width = 920;
         Height = 680;
         MinWidth = 680;
@@ -93,7 +93,7 @@ internal sealed class ConnectionsWindow : Window
         };
 
         var header = new DockPanel();
-        var refreshBtn = new Button { Content = "Refresh" };
+        var refreshBtn = new Button { Content = Loc.T("UiRefresh", "Refresh") };
         refreshBtn.Click += async (_, _) => await RefreshAsync();
         DockPanel.SetDock(refreshBtn, Dock.Right);
         header.Children.Add(refreshBtn);
@@ -101,14 +101,14 @@ internal sealed class ConnectionsWindow : Window
         var titleStack = new StackPanel { Spacing = 2 };
         titleStack.Children.Add(new TextBlock
         {
-            Text = "Connections",
+            Text = Loc.T("UiConnections", "Connections"),
             FontSize = 24,
             FontWeight = FontWeight.SemiBold,
             Foreground = textBrush
         });
         titleStack.Children.Add(new TextBlock
         {
-            Text = "Manage connected storefronts, local Linux launchers, itch.io, and RetroAchievements.",
+            Text = Loc.T("UiConnectionsSubtitle", "Manage connected storefronts, local Linux launchers, itch.io, and RetroAchievements."),
             Foreground = mutedBrush,
             TextWrapping = TextWrapping.Wrap
         });
@@ -345,14 +345,22 @@ internal sealed class ConnectionsWindow : Window
         DockPanel.SetDock(badge, Dock.Right);
         top.Children.Add(badge);
 
-        var title = new TextBlock
+        var titleRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        titleRow.Children.Add(StorefrontIconView.Create(provider.Id, 22, textBrush));
+        titleRow.Children.Add(new TextBlock
         {
             Text = provider.Name,
             FontSize = 17,
             FontWeight = FontWeight.SemiBold,
-            Foreground = textBrush
-        };
-        top.Children.Add(title);
+            Foreground = textBrush,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        top.Children.Add(titleRow);
         stack.Children.Add(top);
 
         var summaryParts = new List<string>();
@@ -526,13 +534,22 @@ internal sealed class ConnectionsWindow : Window
         };
         DockPanel.SetDock(badge, Dock.Right);
         top.Children.Add(badge);
-        top.Children.Add(new TextBlock
+        var raTitleRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        raTitleRow.Children.Add(StorefrontIconView.Create("RetroAchievements", 22, textBrush));
+        raTitleRow.Children.Add(new TextBlock
         {
             Text = ConnectionProviderRegistry.RetroAchievements.Name,
             FontSize = 17,
             FontWeight = FontWeight.SemiBold,
-            Foreground = textBrush
+            Foreground = textBrush,
+            VerticalAlignment = VerticalAlignment.Center
         });
+        top.Children.Add(raTitleRow);
         stack.Children.Add(top);
 
         stack.Children.Add(new TextBlock
