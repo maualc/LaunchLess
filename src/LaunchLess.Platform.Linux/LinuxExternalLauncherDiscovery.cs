@@ -61,7 +61,25 @@ public static class LinuxExternalLauncherDiscovery
         }.Distinct(StringComparer.Ordinal))
         {
             if (File.Exists(lutrisDb))
-                DiscoverLutris(lutrisDb, results, seenExecutables);
+                DiscoverLutris(lutrisDb, configHome, home, results, seenExecutables);
+        }
+
+        var winePrefixes = new List<string>();
+        var launchlessPrefixes = Path.Combine(dataHome, "launchless", "Prefixes");
+        if (Directory.Exists(launchlessPrefixes))
+        {
+            try { winePrefixes.AddRange(Directory.EnumerateDirectories(launchlessPrefixes)); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+        foreach (var existing in results)
+        {
+            if (!string.IsNullOrWhiteSpace(existing.WinePrefixPath))
+                winePrefixes.Add(existing.WinePrefixPath);
+        }
+        foreach (var wineGame in LinuxWineStoreScanner.DiscoverInPrefixes(winePrefixes))
+        {
+            if (seenExecutables.Add(wineGame.ExecutablePath))
+                results.Add(wineGame);
         }
 
         return results
@@ -257,6 +275,8 @@ public static class LinuxExternalLauncherDiscovery
 
     private static void DiscoverLutris(
         string databasePath,
+        string configHome,
+        string home,
         List<LinuxDiscoveredExternalGame> results,
         HashSet<string> seenExecutables)
     {
@@ -269,12 +289,11 @@ public static class LinuxExternalLauncherDiscovery
             }.ToString();
             using var connection = new SqliteConnection(connectionString);
             connection.Open();
+            var hasConfigPath = HasColumn(connection, "games", "configpath");
             using var command = connection.CreateCommand();
-            command.CommandText = """
-                SELECT name, slug, runner, directory, executable
-                FROM games
-                WHERE installed = 1 AND name IS NOT NULL;
-                """;
+            command.CommandText = hasConfigPath
+                ? "SELECT name, slug, runner, directory, executable, configpath FROM games WHERE installed = 1 AND name IS NOT NULL;"
+                : "SELECT name, slug, runner, directory, executable, '' FROM games WHERE installed = 1 AND name IS NOT NULL;";
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -283,6 +302,7 @@ public static class LinuxExternalLauncherDiscovery
                 var runner = reader.IsDBNull(2) ? "" : reader.GetString(2).Trim();
                 var directory = reader.IsDBNull(3) ? "" : reader.GetString(3).Trim();
                 var executable = reader.IsDBNull(4) ? "" : reader.GetString(4).Trim();
+                var configPath = reader.IsDBNull(5) ? "" : reader.GetString(5).Trim();
                 if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(executable)) continue;
 
                 var fullExe = Path.IsPathFullyQualified(executable)
@@ -297,14 +317,61 @@ public static class LinuxExternalLauncherDiscovery
                     : Path.GetDirectoryName(fullExe) ?? "";
                 var isWin = runner.Equals("wine", StringComparison.OrdinalIgnoreCase)
                     || fullExe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+                var lutrisPrefix = ReadLutrisPrefix(configHome, home, configPath);
                 results.Add(new("Lutris", string.IsNullOrWhiteSpace(runner) ? "Local" : runner,
-                    string.IsNullOrWhiteSpace(slug) ? title : slug, title, fullExe, workDir, null, isWin));
+                    string.IsNullOrWhiteSpace(slug) ? title : slug, title, fullExe, workDir, lutrisPrefix, isWin));
             }
         }
         catch (Exception error) when (error is SqliteException or IOException or UnauthorizedAccessException)
         {
             AppDiagnosticsLog.Warning("ExternalImport", "Could not read Lutris database.", error);
         }
+    }
+
+    private static bool HasColumn(SqliteConnection connection, string table, string column)
+    {
+        try
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = $"PRAGMA table_info({table});";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                if (!reader.IsDBNull(1) && reader.GetString(1).Equals(column, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+        catch (SqliteException) { }
+        return false;
+    }
+
+    private static string? ReadLutrisPrefix(string configHome, string home, string configPath)
+    {
+        if (string.IsNullOrWhiteSpace(configPath) || configPath.Contains('/') || configPath.Contains("..", StringComparison.Ordinal))
+            return null;
+        foreach (var yamlPath in new[]
+        {
+            Path.Combine(configHome, "lutris", "games", configPath + ".yml"),
+            Path.Combine(home, ".var", "app", "net.lutris.Lutris", "config", "lutris", "games", configPath + ".yml")
+        })
+        {
+            if (!File.Exists(yamlPath)) continue;
+            try
+            {
+                foreach (var raw in File.ReadLines(yamlPath))
+                {
+                    var line = raw.Trim();
+                    if (!line.StartsWith("prefix:", StringComparison.OrdinalIgnoreCase)) continue;
+                    var value = line["prefix:".Length..].Trim().Trim('\'', '"');
+                    if (value.StartsWith("~/", StringComparison.Ordinal))
+                        value = Path.Combine(home, value[2..]);
+                    if (Path.IsPathFullyQualified(value) && Directory.Exists(value))
+                        return Path.GetFullPath(value);
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+        return null;
     }
 
     private static string? ReadHeroicPrefix(string heroicRoot, string appName)

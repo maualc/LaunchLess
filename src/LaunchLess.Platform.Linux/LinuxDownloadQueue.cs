@@ -51,9 +51,38 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
         _profiles = new LinuxEngineProfiles(store, protector, runtimeDirectory);
     }
 
+    public const string MaxDownloadSpeedPreferenceKey = "downloads.maxSpeedBytesPerSecond";
+
     public EpicLibraryConnection EpicConnection => new(_api, _epic, _store);
+    public long MaxDownloadBytesPerSecond => _runner.MaxDownloadBytesPerSecond;
     public event Action? Changed;
     public event Action? InstallationChanged;
+
+    public async Task SetMaxDownloadBytesPerSecondAsync(long bytesPerSecond, CancellationToken ct = default)
+    {
+        if (bytesPerSecond < 0) throw new ArgumentOutOfRangeException(nameof(bytesPerSecond));
+        _runner.SetMaxDownloadBytesPerSecond(bytesPerSecond);
+        await _store.SetPreferenceAsync(MaxDownloadSpeedPreferenceKey, bytesPerSecond.ToString(System.Globalization.CultureInfo.InvariantCulture), ct).ConfigureAwait(false);
+        Notify();
+    }
+
+    public async Task<bool> UninstallManagedGameAsync(GameCopy copy, XdgPlatformPaths? paths = null, bool moveToTrash = false, CancellationToken ct = default)
+    {
+        var installations = await _store.GetLinuxInstallationsAsync(ct).ConfigureAwait(false);
+        if (!installations.TryGetValue(copy.Id, out var installed)) return false;
+        var target = Path.GetFullPath(installed.InstallPath);
+        if (Directory.Exists(target))
+        {
+            SavePathSafety.EnsureNoReparsePoints(target);
+            if (moveToTrash && paths is not null)
+                _ = LinuxShellIntegration.MoveToTrash(target, paths);
+            else
+                Directory.Delete(target, recursive: true);
+        }
+        await _store.DeleteLinuxInstallationAsync(copy.Id, ct).ConfigureAwait(false);
+        InstallationChanged?.Invoke();
+        return true;
+    }
 
     public Task<IReadOnlyList<DownloadJob>> GetJobsAsync(CancellationToken ct = default) =>
         _store.GetDownloadJobsForPlatformAsync(linux: true, ct);
@@ -64,6 +93,9 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
         try
         {
             if (_worker is not null) return;
+            var savedLimit = await _store.GetPreferenceAsync(MaxDownloadSpeedPreferenceKey, ct).ConfigureAwait(false);
+            if (long.TryParse(savedLimit, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var bps) && bps >= 0)
+                _runner.SetMaxDownloadBytesPerSecond(bps);
             foreach (var job in await GetJobsAsync(ct).ConfigureAwait(false))
             {
                 if (job.State != "Downloading") continue;

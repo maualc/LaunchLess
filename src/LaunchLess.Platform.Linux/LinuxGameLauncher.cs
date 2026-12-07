@@ -23,11 +23,20 @@ public sealed class LinuxGameLauncher
     public LinuxGameLauncher() : this(Environment.GetEnvironmentVariable("PATH") ?? "/usr/local/bin:/usr/bin:/bin",
         File.Exists("/.flatpak-info")) { }
 
-    internal LinuxGameLauncher(string path, bool insideFlatpak = false)
+    internal LinuxGameLauncher(string path, bool insideFlatpak = false, IReadOnlyList<string>? extraSearchDirectories = null)
     {
         _insideFlatpak = insideFlatpak;
-        _searchDirectories = path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Where(Path.IsPathFullyQualified).ToArray();
+        var dirs = path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Where(Path.IsPathFullyQualified).ToList();
+        if (extraSearchDirectories is not null)
+        {
+            foreach (var extra in extraSearchDirectories)
+            {
+                if (!string.IsNullOrWhiteSpace(extra) && Path.IsPathFullyQualified(extra))
+                    dirs.Add(extra);
+            }
+        }
+        _searchDirectories = dirs.ToArray();
     }
 
     public ProcessStartInfo PrepareSteamLaunch(SteamDistribution distribution, string appId)

@@ -85,7 +85,32 @@ public sealed class LinuxGameCompatibility(string dataRoot, LinuxSteamInstallati
             proton = FindProtonInstallations().FirstOrDefault(candidate => candidate.Id == id)?.Directory
                 ?? throw new FileNotFoundException($"The selected Proton installation '{id}' is unavailable.");
         }
-        return new UmuRuntime(ResolvePrefix(copy, configuration.WinePrefixPath), proton);
+        var (store, gameId) = ResolveUmuMetadata(copy);
+        return new UmuRuntime(ResolvePrefix(copy, configuration.WinePrefixPath), proton, gameId, store);
+    }
+
+    internal static (string? Store, string? GameId) ResolveUmuMetadata(GameCopy copy)
+    {
+        var store = copy.Store switch
+        {
+            "Epic" => "egs",
+            "GOG" => "gog",
+            "Amazon" => "amazon",
+            "itch.io" => "itch",
+            "EA" => "ea",
+            "Ubisoft" => "ubisoft",
+            "Battle.net" => "battlenet",
+            "Rockstar" => "rockstar",
+            _ => null
+        };
+        string? gameId = null;
+        if (!string.IsNullOrWhiteSpace(copy.ExternalId))
+        {
+            gameId = copy.Store == "Steam"
+                ? $"umu-{copy.ExternalId.Trim()}"
+                : (store is not null ? copy.ExternalId.Trim() : null);
+        }
+        return (store, gameId);
     }
 
     private static void AddProtonDirectories(string parent, Dictionary<string, ProtonInstallation> installations)

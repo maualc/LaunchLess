@@ -25,13 +25,15 @@ public sealed class GogdlCloudSaveBackend : ICloudSaveBackend
         string localSaveDirectory,
         long lastTimestampUnix,
         string? remoteSlotName,
-        CloudSaveResolution resolution)
+        CloudSaveResolution resolution,
+        string targetOs = "windows")
     {
+        var os = string.Equals(targetOs, "linux", StringComparison.OrdinalIgnoreCase) ? "linux" : "windows";
         var args = new List<string>
         {
             "save-sync",
             "--ts", Math.Max(0, lastTimestampUnix).ToString(CultureInfo.InvariantCulture),
-            "--os", "windows"
+            "--os", os
         };
         if (!string.IsNullOrWhiteSpace(remoteSlotName))
         {

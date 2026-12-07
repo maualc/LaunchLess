@@ -47,8 +47,75 @@ public sealed class LinuxEmulatorDiscovery(XdgPlatformPaths paths, LinuxGameLaun
         new("vice", "VICE", ["x64sc", "x64"], "net.sf.VICE", ["c64"], "-fullscreen {rom}"),
         new("fsuae", "FS-UAE", ["fs-uae"], "net.fsuae.FS-UAE", ["amiga"], "--fullscreen {rom}"),
         new("pico8", "PICO-8", ["pico8", "pico8_64"], null, ["pico8"], "-run {rom}"),
-        new("tic80", "TIC-80", ["tic80"], "com.tic80.TIC_80", ["tic80"])
+        new("tic80", "TIC-80", ["tic80"], "com.tic80.TIC_80", ["tic80"]),
+        new("retrodeck", "RetroDECK", ["retrodeck"], "net.retrodeck.retrodeck", ["nes", "snes", "n64", "gb", "gbc", "gba", "nds", "ps1", "ps2", "psp", "gamecube", "wii", "dreamcast", "megadrive", "arcade"], "{rom}")
     ];
+
+    public async Task<(bool HasAccess, string? Warning)> CheckFlatpakRomAccessAsync(string flatpakAppId, string romDirectory, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(flatpakAppId) || string.IsNullOrWhiteSpace(romDirectory))
+            return (true, null);
+        var insideFlatpak = File.Exists("/.flatpak-info");
+        var flatpak = launcher.LocateExecutable(insideFlatpak ? "flatpak-spawn" : "flatpak");
+        if (flatpak is null) return (true, null);
+        var output = await RunFlatpakPermissionsAsync(flatpak, insideFlatpak, flatpakAppId, ct).ConfigureAwait(false);
+        if (output is null) return (true, null);
+        var hasAccess = HasFlatpakFilesystemAccess(output, romDirectory, paths.HomeDirectory);
+        return hasAccess
+            ? (true, null)
+            : (false, $"Flatpak emulator '{flatpakAppId}' may lack sandbox permission for '{romDirectory}'. Grant access with: flatpak override --user --filesystem=\"{romDirectory}\" {flatpakAppId}");
+    }
+
+    internal static bool HasFlatpakFilesystemAccess(string permissionsOutput, string romDirectory, string homeDirectory)
+    {
+        var fullRom = Path.TrimEndingDirectorySeparator(Path.GetFullPath(romDirectory));
+        var fullHome = Path.TrimEndingDirectorySeparator(Path.GetFullPath(homeDirectory));
+        foreach (var raw in permissionsOutput.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (!line.StartsWith("filesystems=", StringComparison.OrdinalIgnoreCase)) continue;
+            var entries = line["filesystems=".Length..].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            foreach (var rawEntry in entries)
+            {
+                if (rawEntry.StartsWith('!')) continue;
+                var entry = rawEntry.Split(':', 2)[0];
+                if (entry is "host" or "host-os" or "host-etc") return true;
+                if (entry == "home" && (fullRom == fullHome || fullRom.StartsWith(fullHome + "/", StringComparison.Ordinal))) return true;
+                if (entry.StartsWith("~/", StringComparison.Ordinal))
+                {
+                    var expanded = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(fullHome, entry[2..])));
+                    if (fullRom == expanded || fullRom.StartsWith(expanded + "/", StringComparison.Ordinal)) return true;
+                }
+                else if (entry.StartsWith('/'))
+                {
+                    var expanded = Path.TrimEndingDirectorySeparator(Path.GetFullPath(entry));
+                    if (fullRom == expanded || fullRom.StartsWith(expanded + "/", StringComparison.Ordinal)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static async Task<string?> RunFlatpakPermissionsAsync(string executable, bool host, string appId, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(4));
+        var command = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        if (host) { command.ArgumentList.Add("--host"); command.ArgumentList.Add("flatpak"); }
+        command.ArgumentList.Add("info");
+        command.ArgumentList.Add("--show-permissions");
+        command.ArgumentList.Add(appId);
+        try
+        {
+            using var process = Process.Start(command);
+            if (process is null) return null;
+            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+            await Task.WhenAll(stdout, stderr, process.WaitForExitAsync(timeout.Token)).ConfigureAwait(false);
+            return process.ExitCode == 0 ? await stdout.ConfigureAwait(false) : null;
+        }
+        catch { return null; }
+    }
 
     public static IReadOnlyList<(string PresetKey, string DisplayName, string? WebsiteUrl)> BuiltInPresetsForAudit =>
         Presets.Select(p => (p.Key, p.Name, (string?)null)).ToArray();

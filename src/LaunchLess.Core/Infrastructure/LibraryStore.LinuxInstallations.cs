@@ -99,6 +99,15 @@ public sealed partial class LibraryStore
         return new(DownloadJobReadiness.NeedsReview, "The Linux installation changed. Review the game and retry.");
     }
 
+    public async Task DeleteLinuxInstallationAsync(long gameCopyId, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var delete = connection.CreateCommand();
+        delete.CommandText = "DELETE FROM GameCopyLinuxInstallations WHERE CopyStableId IN (SELECT StableId FROM GameCopies WHERE Id=$id);";
+        delete.Parameters.AddWithValue("$id", gameCopyId);
+        await delete.ExecuteNonQueryAsync(ct);
+    }
+
     private static bool IsLinuxChildPath(string root, string child)
     {
         if (!Path.IsPathFullyQualified(root) || !Path.IsPathFullyQualified(child)) return false;

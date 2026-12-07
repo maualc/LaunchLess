@@ -14,11 +14,45 @@ public sealed class ProtonReleaseInstaller(string dataRoot, HttpClient? http = n
 {
     private const string ReleasePath = "/GloriousEggroll/proton-ge-custom/releases/download/";
     private const string LatestReleaseApi = "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/latest";
+    private const string AllReleasesApi = "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases?per_page=";
     private const long MaximumArchiveBytes = 1_500_000_000;
     private static readonly HttpClient DefaultHttp = CreateClient();
     private HttpClient Client => http ?? DefaultHttp;
 
-    public async Task<ProtonInstallation> InstallLatestAsync(IProgress<string>? progress, CancellationToken ct)
+    public string ManagedProtonDirectory => Path.Combine(dataRoot, "Runtimes", "Proton");
+
+    public async Task<IReadOnlyList<string>> ListAvailableReleasesAsync(int limit = 15, CancellationToken ct = default)
+    {
+        var clamped = Math.Clamp(limit, 1, 30);
+        var releases = await Client.GetFromJsonAsync<Release[]>(AllReleasesApi + clamped, ct).ConfigureAwait(false) ?? [];
+        return releases.Select(r => r.Tag).Where(IsReleaseName).Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    public bool DeleteManagedInstallation(string runtimeId)
+    {
+        if (string.IsNullOrWhiteSpace(runtimeId) || runtimeId.Contains('/') || runtimeId.Contains('\\')
+            || runtimeId.Contains("..", StringComparison.Ordinal) || runtimeId.Any(char.IsControl))
+            throw new ArgumentException("Invalid Proton runtime identifier.", nameof(runtimeId));
+        var catalog = Path.GetFullPath(ManagedProtonDirectory);
+        var target = Path.GetFullPath(Path.Combine(catalog, runtimeId));
+        if (LaunchLess.Core.Platform.FileSystemPaths.IsOutsideRoot(Path.GetRelativePath(catalog, target)))
+            throw new ArgumentException("Target directory escapes managed Proton root.", nameof(runtimeId));
+        if (!Directory.Exists(target)) return false;
+        Directory.Delete(target, recursive: true);
+        return true;
+    }
+
+    public async Task<ProtonInstallation> InstallReleaseAsync(string tagName, IProgress<string>? progress, CancellationToken ct)
+    {
+        if (!IsReleaseName(tagName)) throw new ArgumentException("The GE-Proton release tag is invalid.", nameof(tagName));
+        var url = $"https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/tags/{Uri.EscapeDataString(tagName)}";
+        return await InstallFromEndpointAsync(url, progress, ct).ConfigureAwait(false);
+    }
+
+    public Task<ProtonInstallation> InstallLatestAsync(IProgress<string>? progress, CancellationToken ct) =>
+        InstallFromEndpointAsync(LatestReleaseApi, progress, ct);
+
+    private async Task<ProtonInstallation> InstallFromEndpointAsync(string releaseEndpoint, IProgress<string>? progress, CancellationToken ct)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromMinutes(15));
@@ -29,8 +63,8 @@ public sealed class ProtonReleaseInstaller(string dataRoot, HttpClient? http = n
             Architecture.Arm64 => "aarch64",
             _ => throw new PlatformNotSupportedException("GE-Proton is unavailable on this processor.")
         };
-        progress?.Report("Checking the latest GE-Proton release…");
-        var release = await Client.GetFromJsonAsync<Release>(LatestReleaseApi, ct).ConfigureAwait(false)
+        progress?.Report("Checking GE-Proton release metadata…");
+        var release = await Client.GetFromJsonAsync<Release>(releaseEndpoint, ct).ConfigureAwait(false)
             ?? throw new InvalidDataException("The GE-Proton release metadata is unavailable.");
         if (!IsReleaseName(release.Tag)) throw new InvalidDataException("The GE-Proton release name is invalid.");
         var archive = release.Assets.FirstOrDefault(asset => asset.Name == $"{release.Tag}-{architecture}.tar.gz")
