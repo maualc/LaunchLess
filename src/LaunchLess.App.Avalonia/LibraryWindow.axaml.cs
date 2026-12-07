@@ -282,7 +282,7 @@ public sealed partial class LibraryWindow : Window
             (Width, Height, MinWidth, MinHeight) = _desktopBounds;
         }
         Classes.Set("console", enabled);
-        ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading);
+        ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading, _activeSteamBackgroundVideo);
         UpdateConsoleMusic();
         WindowState = enabled ? WindowState.FullScreen : WindowState.Normal;
         Control<Button>("ModeButton").Content = enabled ? "Desktop" : "Console";

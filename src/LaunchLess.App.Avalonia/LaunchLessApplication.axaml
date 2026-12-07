@@ -2,6 +2,27 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="LaunchLess.App.Avalonia.LaunchLessApplication"
              RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <SolidColorBrush x:Key="CanvasBrush" Color="#14161A" />
+    <SolidColorBrush x:Key="SidebarBrush" Color="#151515" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#1E2127" />
+    <SolidColorBrush x:Key="DetailSurfaceBrush" Color="#1E2127" />
+    <SolidColorBrush x:Key="RaisedBrush" Color="#282828" />
+    <SolidColorBrush x:Key="LineBrush" Color="#343A46" />
+    <SolidColorBrush x:Key="TextBrush" Color="#F2F4F7" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#B4BED0" />
+    <SolidColorBrush x:Key="HoverBrush" Color="#333333" />
+    <SolidColorBrush x:Key="SelectedBrush" Color="#3D3D3D" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#E6E6E6" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#101010" />
+    <SolidColorBrush x:Key="PlayBrush" Color="#E6E6E6" />
+    <SolidColorBrush x:Key="PlayTextBrush" Color="#101010" />
+    <SolidColorBrush x:Key="ErrorBrush" Color="#FFB4AB" />
+    <SolidColorBrush x:Key="ScrimOverlayBrush" Color="#DF101217" />
+    <SolidColorBrush x:Key="DownloadNetworkBrush" Color="#81A9FF" />
+    <SolidColorBrush x:Key="DownloadReadBrush" Color="#8ED9B2" />
+    <SolidColorBrush x:Key="DownloadWriteBrush" Color="#FFCA80" />
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
   </Application.Styles>

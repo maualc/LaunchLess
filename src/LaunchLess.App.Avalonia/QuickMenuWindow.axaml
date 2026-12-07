@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="LaunchLess.App.Avalonia.QuickMenuWindow"
         Title="Quick menu" Width="500" MinWidth="430" MaxHeight="630" SizeToContent="Height" WindowStartupLocation="CenterOwner"
-        Background="#14161A" Foreground="#F2F4F7">
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <ScrollViewer>
   <StackPanel Margin="24" Spacing="16">
     <TextBlock x:Name="MenuTitle" Text="Quick menu" FontSize="24" FontWeight="SemiBold" />
@@ -69,7 +69,7 @@
       <CheckBox x:Name="DiscordPresenceBox" Content="Show my game on Discord" IsVisible="False" Click="DiscordPresenceClicked" />
       <CheckBox x:Name="AutostartBox" Content="Start LaunchLess on login" IsVisible="False" Click="AutostartClicked" />
     </StackPanel>
-    <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="#B4BED0" />
+    <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
     <StackPanel x:Name="PowerPanel" Spacing="8" IsVisible="False">
       <WrapPanel ItemSpacing="8" LineSpacing="8">
         <ComboBox x:Name="PowerActionBox" AutomationProperties.Name="Power action" SelectionChanged="PowerActionChanged" />

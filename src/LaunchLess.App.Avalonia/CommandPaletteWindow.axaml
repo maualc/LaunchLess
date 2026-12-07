@@ -3,17 +3,17 @@
         xmlns:core="using:LaunchLess.Desktop.Services"
         x:Class="LaunchLess.App.Avalonia.CommandPaletteWindow"
         Title="Command palette" Width="560" Height="460" MinWidth="420" MinHeight="280"
-        WindowStartupLocation="CenterOwner" Background="#14161A" Foreground="#F2F4F7">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <Grid Margin="20" RowDefinitions="Auto,*" RowSpacing="12">
     <TextBox x:Name="QueryBox" PlaceholderText="Find a game or command" TextChanged="QueryChanged"
              AutomationProperties.Name="Search commands and games" />
-    <ListBox x:Name="ResultsList" Grid.Row="1" Background="#1E2127" DoubleTapped="ResultTapped"
+    <ListBox x:Name="ResultsList" Grid.Row="1" Background="{DynamicResource SurfaceBrush}" DoubleTapped="ResultTapped"
              AutomationProperties.Name="Command results">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="core:CommandPaletteResult">
           <StackPanel Spacing="3">
             <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Text="{Binding Subtitle}" Foreground="#B4BED0" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </DataTemplate>
       </ListBox.ItemTemplate>

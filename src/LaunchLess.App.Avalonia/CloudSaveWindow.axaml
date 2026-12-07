@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="LaunchLess.App.Avalonia.CloudSaveWindow"
         Title="Cloud saves" Width="620" MinWidth="400" Height="500" MinHeight="360"
-        WindowStartupLocation="CenterOwner" Background="#14161A" Foreground="#F2F4F7">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <ScrollViewer>
     <StackPanel Margin="24" Spacing="12">
       <TextBlock x:Name="GameTitle" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -24,7 +24,7 @@
         <Button x:Name="RestoreButton" Content="Restore reviewed files" Click="RestoreClicked" IsEnabled="False" />
         <Button x:Name="CloseButton" Content="Close" IsCancel="True" Click="CloseClicked" />
       </WrapPanel>
-      <TextBlock x:Name="StatusText" Foreground="#B4BED0" TextWrapping="Wrap" />
+      <TextBlock x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
     </StackPanel>
   </ScrollViewer>
 </Window>

@@ -3,7 +3,7 @@
         xmlns:app="using:LaunchLess.App.Avalonia"
         x:Class="LaunchLess.App.Avalonia.VideoWindow"
         Width="920" Height="590" MinWidth="480" MinHeight="300" WindowStartupLocation="CenterOwner"
-        Background="#14161A" Foreground="#F2F4F7">
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <Grid RowDefinitions="*,Auto" Margin="16" RowSpacing="12">
     <Border Background="#08090B">
       <app:VideoSurface x:Name="Surface" />

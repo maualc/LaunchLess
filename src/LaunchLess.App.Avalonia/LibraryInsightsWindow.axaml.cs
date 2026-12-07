@@ -17,8 +17,11 @@ internal sealed record InsightSection(string Title, IReadOnlyList<InsightRow> Ro
 
 internal sealed partial class LibraryInsightsWindow : Window
 {
-    private static readonly IBrush[] HeatmapLevels = new[] { "#252C36", "#325166", "#3C7393", "#58A3CA", "#8AD2F2" }
+    private static readonly IBrush[] DarkHeatmapLevels = new[] { "#252C36", "#325166", "#3C7393", "#58A3CA", "#8AD2F2" }
         .Select(hex => new SolidColorBrush(Color.Parse(hex))).ToArray();
+    private static readonly IBrush[] LightHeatmapLevels = new[] { "#E2E8F0", "#BAE6FD", "#7DD3FC", "#0284C7", "#0369A1" }
+        .Select(hex => new SolidColorBrush(Color.Parse(hex))).ToArray();
+    private static IBrush[] HeatmapLevels => AvaloniaAppearanceService.Current.IsLight ? LightHeatmapLevels : DarkHeatmapLevels;
     private readonly TabControl _sections;
     private readonly ListBox[] _lists;
 

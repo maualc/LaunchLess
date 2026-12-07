@@ -1,8 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="LaunchLess.App.Avalonia.ConsoleSearchPanel">
-  <Border Background="#DF101217" Padding="24">
-    <Border Padding="24" Background="#1E2127" CornerRadius="10" BorderBrush="#343A46" BorderThickness="1"
+  <Border Background="{DynamicResource ScrimOverlayBrush}" Padding="24">
+    <Border Padding="24" Background="{DynamicResource SurfaceBrush}" CornerRadius="10" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
             VerticalAlignment="Center" HorizontalAlignment="Stretch" MaxWidth="720"
             KeyboardNavigation.TabNavigation="Cycle">
       <StackPanel Spacing="12">

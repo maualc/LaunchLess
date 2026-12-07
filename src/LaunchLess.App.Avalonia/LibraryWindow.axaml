@@ -3,7 +3,7 @@
         xmlns:app="using:LaunchLess.App.Avalonia"
         x:Class="LaunchLess.App.Avalonia.LibraryWindow"
         Title="LaunchLess" Width="1080" Height="690" MinWidth="720" MinHeight="460"
-        Background="#14161A" Foreground="#F2F4F7">
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <Window.Styles>
     <Style Selector="Button">
       <Setter Property="Padding" Value="14,8" />
@@ -27,7 +27,9 @@
   </Window.Styles>
   <Grid RowDefinitions="Auto,*,Auto">
     <app:AvaloniaConsoleBackdrop x:Name="ConsoleBackdrop" Grid.RowSpan="3" />
-    <Border x:Name="LibraryHeader" Background="#1E2127" Padding="20,12">
+    <app:VideoSurface x:Name="SteamVideoBackdrop" Grid.RowSpan="3" IsVisible="False" IsHitTestVisible="False" />
+    <Border x:Name="SteamVideoScrim" Grid.RowSpan="3" IsVisible="False" IsHitTestVisible="False" />
+    <Border x:Name="LibraryHeader" Background="{DynamicResource SurfaceBrush}" Padding="20,12">
       <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="20" RowSpacing="10">
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Image Width="35" Height="39" Source="avares://LaunchLess.App.Avalonia/Assets/launchless-logo.png" />
@@ -69,22 +71,22 @@
       <Grid RowDefinitions="Auto,*" RowSpacing="12">
         <TextBlock Text="Library" FontSize="24" FontWeight="SemiBold" />
         <ListBox x:Name="GamesList" Grid.Row="1" SelectionChanged="SelectionChanged" DoubleTapped="GameDoubleTapped"
-                 Background="#1E2127" AutomationProperties.Name="Games" Focusable="True">
+                 Background="{DynamicResource SurfaceBrush}" AutomationProperties.Name="Games" Focusable="True">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="app:LibraryEntry">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                 <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="1" Text="{Binding Source}" FontSize="13" Foreground="#B4BED0" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Source}" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
               </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
       </Grid>
-      <Border x:Name="GameDetailsCard" Grid.Column="1" Background="#1E2127" BorderBrush="#343A46" BorderThickness="1" CornerRadius="10" Padding="26">
+      <Border x:Name="GameDetailsCard" Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="26">
         <StackPanel Spacing="16" VerticalAlignment="Center">
-          <TextBlock x:Name="GameSource" FontSize="16" Foreground="#B4BED0" />
+          <TextBlock x:Name="GameSource" FontSize="16" Foreground="{DynamicResource MutedBrush}" />
           <TextBlock x:Name="GameTitle" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap" />
-          <TextBlock x:Name="GameDetails" Foreground="#B4BED0" TextWrapping="Wrap" />
+          <TextBlock x:Name="GameDetails" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
           <WrapPanel ItemSpacing="8" LineSpacing="8">
             <Button x:Name="PlayButton" Content="Play" Classes="accent" IsEnabled="False"
                     MinWidth="120" Click="PlayClicked" />
@@ -103,8 +105,8 @@
         </StackPanel>
       </Border>
     </Grid>
-    <Border x:Name="StatusFooter" Grid.Row="2" Padding="24,12" Background="#1E2127">
-      <TextBlock x:Name="StatusText" Foreground="#B4BED0" TextWrapping="Wrap" />
+    <Border x:Name="StatusFooter" Grid.Row="2" Padding="24,12" Background="{DynamicResource SurfaceBrush}">
+      <TextBlock x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
     </Border>
     <app:ConsoleSearchPanel x:Name="ConsoleSearch" Grid.RowSpan="3" IsVisible="False" />
   </Grid>

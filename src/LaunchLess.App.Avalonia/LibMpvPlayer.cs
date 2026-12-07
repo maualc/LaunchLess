@@ -34,7 +34,7 @@ internal sealed class LibMpvPlayer : IDisposable
         }, () => Command("loadfile", source, "replace"));
     }
 
-    public unsafe LibMpvPlayer(Func<string, nint> getGlProcAddress, Action requestFrame, string source)
+    public unsafe LibMpvPlayer(Func<string, nint> getGlProcAddress, Action requestFrame, string source, bool muteAndLoop = false)
     {
         _gl = (_, name) => getGlProcAddress(Marshal.PtrToStringUTF8(name) ?? "");
         _renderUpdated = _ => requestFrame();
@@ -42,6 +42,14 @@ internal sealed class LibMpvPlayer : IDisposable
         {
             SetOption("hwdec", "auto-safe");
             SetOption("vo", "libmpv");
+            if (muteAndLoop)
+            {
+                SetOption("aid", "no");
+                SetOption("mute", "yes");
+                SetOption("loop-file", "inf");
+                SetOption("keep-open", "yes");
+                SetOption("panscan", "1.0");
+            }
         }, () =>
         {
             var init = new OpenGlInitParameters(Marshal.GetFunctionPointerForDelegate(_gl), 0);
@@ -56,6 +64,8 @@ internal sealed class LibMpvPlayer : IDisposable
             Command("loadfile", source, "replace");
         });
     }
+
+    public void LoadFile(string source) => Command("loadfile", source, "replace");
 
     private void Initialize(string source, Action configure, Action load)
     {

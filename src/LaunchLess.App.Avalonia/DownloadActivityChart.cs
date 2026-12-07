@@ -8,10 +8,6 @@ namespace LaunchLess.App.Avalonia;
 internal sealed class DownloadActivityChart : Control
 {
     private static readonly TimeSpan Duration = TimeSpan.FromMinutes(1);
-    private static readonly Pen GridLine = new(new SolidColorBrush(Color.Parse("#343A46")));
-    private static readonly Pen DownloadLine = new(new SolidColorBrush(Color.Parse("#81A9FF")), 2);
-    private static readonly Pen ReadLine = new(new SolidColorBrush(Color.Parse("#8ED9B2")), 2);
-    private static readonly Pen WriteLine = new(new SolidColorBrush(Color.Parse("#FFCA80")), 2);
     private readonly Queue<DownloadTelemetrySample> _samples = new();
 
     public void Add(DownloadTelemetrySample sample)
@@ -30,14 +26,19 @@ internal sealed class DownloadActivityChart : Control
         var end = _samples.Last().TimestampUtc;
         var scale = Math.Max(1d, _samples.Max(sample =>
             Math.Max(sample.DownloadMiBPerSecond ?? 0, Math.Max(sample.ReadMiBPerSecond ?? 0, sample.WriteMiBPerSecond ?? 0))));
+        var palette = AvaloniaAppearanceService.Current;
+        var gridLine = new Pen(AvaloniaAppearanceService.Brush(palette, "LineBrush", "#343A46"));
+        var downloadLine = new Pen(new SolidColorBrush(Color.Parse(palette.IsLight ? "#1D4ED8" : "#81A9FF")), 2);
+        var readLine = new Pen(new SolidColorBrush(Color.Parse(palette.IsLight ? "#15803D" : "#8ED9B2")), 2);
+        var writeLine = new Pen(new SolidColorBrush(Color.Parse(palette.IsLight ? "#B45309" : "#FFCA80")), 2);
         for (var index = 0; index <= 4; index++)
         {
             var y = 2 + area.Height * index / 4;
-            context.DrawLine(GridLine, new Point(2, y), new Point(area.Width + 2, y));
+            context.DrawLine(gridLine, new Point(2, y), new Point(area.Width + 2, y));
         }
-        DrawSeries(DownloadLine, sample => sample.DownloadMiBPerSecond);
-        DrawSeries(ReadLine, sample => sample.ReadMiBPerSecond);
-        DrawSeries(WriteLine, sample => sample.WriteMiBPerSecond);
+        DrawSeries(downloadLine, sample => sample.DownloadMiBPerSecond);
+        DrawSeries(readLine, sample => sample.ReadMiBPerSecond);
+        DrawSeries(writeLine, sample => sample.WriteMiBPerSecond);
 
         void DrawSeries(Pen line, Func<DownloadTelemetrySample, double?> select)
         {

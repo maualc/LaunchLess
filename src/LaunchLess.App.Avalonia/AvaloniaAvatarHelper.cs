@@ -73,7 +73,7 @@ internal static class AvaloniaAvatarHelper
         return brush;
     }
 
-    /// <summary>Creates a circular profile avatar control with optional Steam frame overlay and initials fallback.</summary>
+    /// <summary>Creates a circular profile avatar control with optional animated GIF playback, Steam frame overlay, and initials fallback.</summary>
     public static Control BuildAvatarControl(
         string? appDataRoot,
         LocalProfileInfo? profile,
@@ -81,54 +81,68 @@ internal static class AvaloniaAvatarHelper
         double size,
         ResolvedAppearancePalette palette,
         Bitmap? overrideBitmap = null,
-        AvatarCropMetadata? overrideCrop = null)
+        AvatarCropMetadata? overrideCrop = null,
+        string? overrideGifPath = null)
     {
         var host = new Grid { Width = size, Height = size };
 
         Bitmap? bitmap = overrideBitmap;
         AvatarCropMetadata? crop = overrideCrop;
-        if (bitmap is null && !string.IsNullOrWhiteSpace(appDataRoot) && profile is not null
-            && LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
+        string? resolvedGifPath = overrideGifPath;
+        if (bitmap is null && resolvedGifPath is null && !string.IsNullOrWhiteSpace(appDataRoot) && profile is not null
+            && LocalProfileAvatarStorage.ResolveRelativePath(profile) is { } relPath)
         {
             try
             {
                 var fullPath = LocalProfileAvatarStorage.GetFullPath(appDataRoot, profile);
-                bitmap = LoadFileBitmap(fullPath, (int)Math.Ceiling(size * 2));
                 crop ??= AvatarCropMetadata.LoadSidecar(fullPath);
+                if (relPath.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) && File.Exists(fullPath))
+                    resolvedGifPath = fullPath;
+                else
+                    bitmap = LoadFileBitmap(fullPath, (int)Math.Ceiling(size * 2));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException) { }
         }
 
-        if (bitmap is not null)
+        var avatarEllipse = new Ellipse { Width = size, Height = size };
+        var animatedAttached = !string.IsNullOrWhiteSpace(resolvedGifPath)
+            && AvaloniaAnimatedGif.Attach(avatarEllipse, resolvedGifPath, (int)Math.Ceiling(size * 2), crop);
+        if (animatedAttached)
         {
-            host.Children.Add(new Ellipse
-            {
-                Width = size,
-                Height = size,
-                Fill = CreateCroppedBrush(bitmap, crop)
-            });
+            host.Children.Add(avatarEllipse);
         }
         else
         {
-            var initials = ProfileInitials(profile?.Name ?? "?");
-            host.Children.Add(new Border
+            bitmap ??= !string.IsNullOrWhiteSpace(resolvedGifPath)
+                ? LoadFileBitmap(resolvedGifPath, (int)Math.Ceiling(size * 2))
+                : null;
+            if (bitmap is not null)
             {
-                Width = size,
-                Height = size,
-                CornerRadius = new CornerRadius(size / 2.0),
-                Background = AvaloniaAppearanceService.Brush(palette, "RaisedBrush", "#282828"),
-                BorderBrush = AvaloniaAppearanceService.Brush(palette, "LineBrush", "#454545"),
-                BorderThickness = new Thickness(1),
-                Child = new TextBlock
+                avatarEllipse.Fill = CreateCroppedBrush(bitmap, crop);
+                host.Children.Add(avatarEllipse);
+            }
+            else
+            {
+                var initials = ProfileInitials(profile?.Name ?? "?");
+                host.Children.Add(new Border
                 {
-                    Text = initials,
-                    FontSize = Math.Max(11, size * 0.38),
-                    FontWeight = FontWeight.SemiBold,
-                    Foreground = AvaloniaAppearanceService.Brush(palette, "TextBrush", "#F2F4F7"),
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                }
-            });
+                    Width = size,
+                    Height = size,
+                    CornerRadius = new CornerRadius(size / 2.0),
+                    Background = AvaloniaAppearanceService.Brush(palette, "RaisedBrush", "#282828"),
+                    BorderBrush = AvaloniaAppearanceService.Brush(palette, "LineBrush", "#454545"),
+                    BorderThickness = new Thickness(1),
+                    Child = new TextBlock
+                    {
+                        Text = initials,
+                        FontSize = Math.Max(11, size * 0.38),
+                        FontWeight = FontWeight.SemiBold,
+                        Foreground = AvaloniaAppearanceService.Brush(palette, "TextBrush", "#F2F4F7"),
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
+                });
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(frameFullPath) && LoadFileBitmap(frameFullPath, (int)Math.Ceiling(size * 2.4)) is { } frameBmp)

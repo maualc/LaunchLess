@@ -3,21 +3,21 @@
         xmlns:app="using:LaunchLess.App.Avalonia"
         x:Class="LaunchLess.App.Avalonia.PersonalCapturesWindow"
         Title="Captures" Width="920" Height="600" MinWidth="560" MinHeight="410"
-        Background="#14161A" Foreground="#F2F4F7" WindowStartupLocation="CenterOwner">
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" WindowStartupLocation="CenterOwner">
   <Grid Margin="24" RowDefinitions="Auto,*,Auto" RowSpacing="14">
     <TextBlock x:Name="Heading" Text="Personal captures" FontSize="26" FontWeight="SemiBold" />
     <Grid Grid.Row="1" ColumnDefinitions="36*,64*" ColumnSpacing="14">
-      <ListBox x:Name="CapturesList" Background="#1E2127" SelectionChanged="SelectionChanged" DoubleTapped="CaptureDoubleTapped">
+      <ListBox x:Name="CapturesList" Background="{DynamicResource SurfaceBrush}" SelectionChanged="SelectionChanged" DoubleTapped="CaptureDoubleTapped">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="app:CaptureRow">
             <StackPanel Spacing="4" Margin="4,7">
               <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{Binding Detail}" Foreground="#B4BED0" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
             </StackPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <Border Grid.Column="1" Background="#1E2127" BorderBrush="#343A46" BorderThickness="1" CornerRadius="8" Padding="16">
+      <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
           <TextBlock x:Name="CaptureTitle" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
           <Image x:Name="Preview" Grid.Row="1" Stretch="Uniform" />
@@ -29,7 +29,7 @@
       </Border>
     </Grid>
     <Grid Grid.Row="2" RowDefinitions="Auto,Auto" RowSpacing="8">
-      <TextBlock x:Name="CaptureStatus" Foreground="#B4BED0" TextWrapping="Wrap" />
+      <TextBlock x:Name="CaptureStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
       <WrapPanel Grid.Row="1" ItemSpacing="8" LineSpacing="8">
         <Button x:Name="RescanButton" Content="Rescan" Click="RescanClicked" />
         <Button x:Name="AddFolderButton" Content="Add folder" Click="AddFolderClicked" />

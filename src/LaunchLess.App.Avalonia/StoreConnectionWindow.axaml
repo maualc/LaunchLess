@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="LaunchLess.App.Avalonia.StoreConnectionWindow"
         Width="520" MinWidth="430" SizeToContent="Height" WindowStartupLocation="CenterOwner"
-        Background="#14161A" Foreground="#F2F4F7">
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <StackPanel Margin="24" Spacing="12">
     <TextBlock x:Name="AccountText" FontSize="20" FontWeight="SemiBold" />
     <WrapPanel ItemSpacing="8" LineSpacing="8">
@@ -17,6 +17,6 @@
       <Button x:Name="ConnectButton" Content="Connect" Classes="accent" Click="ConnectClicked" />
       <Button x:Name="CloseButton" Content="Close" IsCancel="True" Click="CloseClicked" />
     </StackPanel>
-    <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="#B4BED0" />
+    <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
   </StackPanel>
 </Window>

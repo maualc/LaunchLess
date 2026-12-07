@@ -4,25 +4,25 @@
         xmlns:app="using:LaunchLess.App.Avalonia"
         x:Class="LaunchLess.App.Avalonia.DownloadsWindow"
         Title="Downloads" Width="710" Height="560" MinWidth="500" MinHeight="390"
-        Background="#14161A" Foreground="#F2F4F7" WindowStartupLocation="CenterOwner">
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" WindowStartupLocation="CenterOwner">
   <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="24" RowSpacing="14">
     <TextBlock Text="Downloads" FontSize="24" FontWeight="SemiBold" />
     <StackPanel Grid.Row="1" Spacing="6">
       <WrapPanel ItemSpacing="14" LineSpacing="4">
-        <TextBlock x:Name="DownloadRate" Foreground="#81A9FF" />
-        <TextBlock x:Name="ReadRate" Foreground="#8ED9B2" />
-        <TextBlock x:Name="WriteRate" Foreground="#FFCA80" />
+        <TextBlock x:Name="DownloadRate" Foreground="{DynamicResource DownloadNetworkBrush}" />
+        <TextBlock x:Name="ReadRate" Foreground="{DynamicResource DownloadReadBrush}" />
+        <TextBlock x:Name="WriteRate" Foreground="{DynamicResource DownloadWriteBrush}" />
       </WrapPanel>
       <app:DownloadActivityChart x:Name="ActivityChart" Height="70" AutomationProperties.Name="Download activity over the last minute" />
     </StackPanel>
-    <ListBox Grid.Row="2" x:Name="JobsList" Background="#1E2127" SelectionChanged="SelectionChanged" AutomationProperties.Name="Downloads">
+    <ListBox Grid.Row="2" x:Name="JobsList" Background="{DynamicResource SurfaceBrush}" SelectionChanged="SelectionChanged" AutomationProperties.Name="Downloads">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="model:DownloadJob">
           <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="5" ColumnSpacing="12" Margin="6,6">
             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             <TextBlock Grid.Column="1" Text="{Binding StateLabel}" />
             <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Value="{Binding DisplayProgressPercent}" IsIndeterminate="{Binding IsProgressIndeterminate}" />
-            <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="3" TextElement.Foreground="#B4BED0">
+            <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="3" TextElement.Foreground="{DynamicResource MutedBrush}">
               <TextBlock Text="{Binding ProgressLabel}" />
               <TextBlock Text="{Binding SpeedLabel}" />
               <TextBlock Text="{Binding ScheduledForLocalLabel}" />
@@ -32,7 +32,7 @@
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <TextBlock Grid.Row="3" x:Name="StatusText" TextWrapping="Wrap" Foreground="#B4BED0" />
+    <TextBlock Grid.Row="3" x:Name="StatusText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
     <WrapPanel Grid.Row="4" ItemSpacing="8" LineSpacing="8">
       <Button x:Name="PauseButton" Content="Pause" Click="PauseClicked" />
       <Button x:Name="ResumeButton" Content="Resume" Click="ResumeClicked" />

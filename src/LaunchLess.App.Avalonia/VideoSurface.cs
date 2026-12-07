@@ -14,9 +14,20 @@ public sealed class VideoSurface : OpenGlControlBase
 
     internal bool IsPlayerReady => _player is not null;
     internal bool IsPlaying => _rendered && _player?.HasPlaybackPosition() == true;
+    internal bool MuteAndLoop { get; set; }
+    internal string? CurrentSource => _source;
     internal event Action<string>? PlaybackFailed;
 
-    internal void SetSource(string source) => _source = source;
+    internal void SetSource(string? source)
+    {
+        if (string.Equals(_source, source, StringComparison.Ordinal)) return;
+        _source = source;
+        if (_player is not { } player) return;
+        if (string.IsNullOrWhiteSpace(source))
+            RunPlaybackAction(() => player.SetPaused(true));
+        else
+            RunPlaybackAction(() => { player.LoadFile(source); player.SetPaused(false); });
+    }
 
     internal void TogglePause()
     {
@@ -32,7 +43,7 @@ public sealed class VideoSurface : OpenGlControlBase
     {
         try
         {
-            if (_source is { } source) _player = new LibMpvPlayer(gl.GetProcAddress, QueueFrame, source);
+            if (_source is { } source) _player = new LibMpvPlayer(gl.GetProcAddress, QueueFrame, source, MuteAndLoop);
         }
         catch (DllNotFoundException) { PlaybackFailed?.Invoke("Install libmpv to play videos inside LaunchLess."); }
         catch (Exception error) when (error is InvalidOperationException or EntryPointNotFoundException or BadImageFormatException)

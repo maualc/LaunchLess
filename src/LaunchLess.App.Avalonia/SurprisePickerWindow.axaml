@@ -2,25 +2,25 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="LaunchLess.App.Avalonia.SurprisePickerWindow"
         Title="Surprise me" Width="620" MinWidth="480" SizeToContent="Height" WindowStartupLocation="CenterOwner"
-        Background="#14161A" Foreground="#F2F4F7">
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <StackPanel Margin="24" Spacing="16">
     <TextBlock Text="Surprise me" FontSize="26" FontWeight="SemiBold" />
     <WrapPanel ItemSpacing="10" LineSpacing="10">
       <StackPanel Spacing="6">
-        <TextBlock Text="Pool" Foreground="#B4BED0" />
+        <TextBlock Text="Pool" Foreground="{DynamicResource MutedBrush}" />
         <ComboBox x:Name="PoolBox" MinWidth="180" SelectionChanged="CriteriaChanged" AutomationProperties.Name="Pool" />
       </StackPanel>
       <StackPanel Spacing="6">
-        <TextBlock Text="Duration (HLTB)" Foreground="#B4BED0" />
+        <TextBlock Text="Duration (HLTB)" Foreground="{DynamicResource MutedBrush}" />
         <ComboBox x:Name="DurationBox" MinWidth="180" SelectionChanged="CriteriaChanged" AutomationProperties.Name="Duration" />
       </StackPanel>
     </WrapPanel>
     <CheckBox x:Name="IncludeNoHltbBox" Content="Include games without HLTB duration" IsCheckedChanged="CriteriaChanged" />
-    <Border Background="#1E2127" BorderBrush="#343A46" BorderThickness="1" CornerRadius="10" Padding="20">
+    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="20">
       <StackPanel Spacing="8">
-        <TextBlock x:Name="PickedSource" Foreground="#B4BED0" />
+        <TextBlock x:Name="PickedSource" Foreground="{DynamicResource MutedBrush}" />
         <TextBlock x:Name="PickedTitle" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" />
-        <TextBlock x:Name="ExplanationText" Foreground="#B4BED0" TextWrapping="Wrap" />
+        <TextBlock x:Name="ExplanationText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
     <WrapPanel ItemSpacing="8" LineSpacing="8">

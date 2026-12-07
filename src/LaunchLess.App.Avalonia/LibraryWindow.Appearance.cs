@@ -12,15 +12,28 @@ namespace LaunchLess.App.Avalonia;
 public sealed partial class LibraryWindow
 {
     private AvaloniaConsoleBackdrop? _consoleBackdrop;
+    private VideoSurface? _steamVideoBackdrop;
+    private Border? _steamVideoScrim;
     private AppearanceWizardWindow? _appearanceDialog;
     private string _activeBackgroundStyle = ConsoleBackgroundCatalogCore.ThemeDefaultStyle;
     private string? _activeBackgroundImage;
+    private string? _activeSteamBackgroundVideo;
     private string _activeBackgroundShading = "normal";
+    private bool _steamVideoFailed;
 
     private void InitializeAppearanceSurface()
     {
         _consoleBackdrop = Control<AvaloniaConsoleBackdrop>("ConsoleBackdrop");
-        ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading);
+        _steamVideoBackdrop = Control<VideoSurface>("SteamVideoBackdrop");
+        _steamVideoScrim = Control<Border>("SteamVideoScrim");
+        _steamVideoBackdrop.MuteAndLoop = true;
+        _steamVideoBackdrop.PlaybackFailed += _ => Dispatcher.UIThread.Post(() =>
+        {
+            _steamVideoFailed = true;
+            if (_steamVideoBackdrop is not null) _steamVideoBackdrop.IsVisible = false;
+            if (_steamVideoScrim is not null) _steamVideoScrim.IsVisible = false;
+        });
+        ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading, _activeSteamBackgroundVideo);
     }
 
     private async Task LoadProfileAppearanceAsync(CancellationToken ct)
@@ -29,13 +42,16 @@ public sealed partial class LibraryWindow
         await AvaloniaAppearanceService.LoadAsync(session.Store, ct);
         var style = await session.Store.GetPreferenceAsync(ConsoleBackgroundCatalogCore.PreferenceKey, ct);
         var image = await session.Store.GetPreferenceAsync(ConsoleBackgroundCatalogCore.ImagePreferenceKey, ct);
+        var video = await session.Store.GetPreferenceAsync(ConsoleBackgroundCatalogCore.SteamVideoPreferenceKey, ct);
         var shading = await session.Store.GetPreferenceAsync(ConsoleBackgroundCatalogCore.ShadingPreferenceKey, ct);
 
         _activeBackgroundStyle = ConsoleBackgroundCatalogCore.NormalizeStyle(style);
         _activeBackgroundImage = string.IsNullOrWhiteSpace(image) ? null : image;
+        _activeSteamBackgroundVideo = string.IsNullOrWhiteSpace(video) ? null : video;
         _activeBackgroundShading = ConsoleBackgroundCatalogCore.NormalizeShading(shading);
+        _steamVideoFailed = false;
 
-        ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading);
+        ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading, _activeSteamBackgroundVideo);
         await RefreshActiveProfileAvatarAsync(ct);
         _ = RunSteamAvatarAutoSyncAsync(session, ct);
     }
@@ -93,12 +109,14 @@ public sealed partial class LibraryWindow
         ResolvedAppearancePalette palette,
         string backgroundStyle,
         string? backgroundImage,
-        string shading)
+        string shading,
+        string? steamBackgroundVideo = null)
     {
         AvaloniaAppearanceService.ApplyToWindow(this, palette);
         var isConsole = Classes.Contains("console");
         var surfaceColor = AvaloniaAppearanceService.ParseColor(palette.Brushes["SurfaceBrush"], "#1E2127");
         var sidebarColor = AvaloniaAppearanceService.ParseColor(palette.Brushes["SidebarBrush"], "#151515");
+        var canvasColor = AvaloniaAppearanceService.ParseColor(palette.Brushes["CanvasBrush"], "#101010");
         var cardAlpha = isConsole ? (byte)(palette.IsLight ? 214 : 204) : (byte)255;
         var chromeAlpha = isConsole ? (byte)(palette.IsLight ? 222 : 212) : (byte)255;
 
@@ -127,6 +145,44 @@ public sealed partial class LibraryWindow
             _consoleBackdrop.IsVisible = true;
             _ = _consoleBackdrop.ConfigureAsync(palette, backgroundStyle, backgroundImage, shading, _closing.Token);
         }
+
+        if (_steamVideoBackdrop is not null && _steamVideoScrim is not null)
+        {
+            var canPlayVideo = !_steamVideoFailed
+                && !AvaloniaAppearanceService.HighContrast
+                && !string.IsNullOrWhiteSpace(steamBackgroundVideo)
+                && File.Exists(steamBackgroundVideo);
+            if (canPlayVideo)
+            {
+                _steamVideoBackdrop.SetSource(steamBackgroundVideo);
+                _steamVideoBackdrop.IsVisible = true;
+                _steamVideoScrim.Background = AvaloniaAdaptiveContrast.CreateScrimBrush(palette.IsLight, canvasColor);
+                _steamVideoScrim.Opacity = AdaptiveContrastCore.ApplyShading(AdaptiveContrastCore.DefaultScrimOpacity, shading);
+                _steamVideoScrim.IsVisible = _steamVideoScrim.Opacity > 0.005;
+                if (!string.IsNullOrWhiteSpace(backgroundImage) && File.Exists(backgroundImage))
+                {
+                    _ = UpdateSteamVideoScrimAsync(backgroundImage, palette.IsLight, shading, _closing.Token);
+                }
+            }
+            else
+            {
+                _steamVideoBackdrop.SetSource(null);
+                _steamVideoBackdrop.IsVisible = false;
+                _steamVideoScrim.IsVisible = false;
+            }
+        }
+    }
+
+    private async Task UpdateSteamVideoScrimAsync(string fallbackImagePath, bool isLight, string shading, CancellationToken ct)
+    {
+        var measurement = await AvaloniaAdaptiveContrast.MeasureFileAsync(fallbackImagePath, isLight, ct);
+        var opacity = AdaptiveContrastCore.ApplyShading(measurement.RecommendedScrimOpacity, shading);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_closed || _steamVideoScrim is null || _steamVideoBackdrop is not { IsVisible: true }) return;
+            _steamVideoScrim.Opacity = opacity;
+            _steamVideoScrim.IsVisible = opacity > 0.005;
+        });
     }
 
     private async Task OpenQuickChangeThemeAsync()
@@ -161,8 +217,8 @@ public sealed partial class LibraryWindow
             quickThemeOnly,
             initialPrefs,
             steamId => session.Steam.FindAccountAvatarCache(steamId),
-            (previewPalette, bgStyle, bgImage, bgShading) =>
-                ApplyAppearanceToLibraryWindow(previewPalette, bgStyle, bgImage, bgShading));
+            (previewPalette, bgStyle, bgImage, bgShading, bgVideo) =>
+                ApplyAppearanceToLibraryWindow(previewPalette, bgStyle, bgImage, bgShading, bgVideo));
         _appearanceDialog = wizard;
         _gamepadBaseline = true;
         AppearanceWizardResult? result;

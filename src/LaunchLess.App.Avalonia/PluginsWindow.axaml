@@ -3,16 +3,16 @@
         xmlns:plugins="using:LaunchLess.Desktop.Models.Plugins"
         x:Class="LaunchLess.App.Avalonia.PluginsWindow"
         Title="Plugins" Width="860" Height="620" MinWidth="580" MinHeight="460"
-        Background="#14161A" Foreground="#F2F4F7" WindowStartupLocation="CenterOwner">
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" WindowStartupLocation="CenterOwner">
   <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="14">
     <TextBlock Text="Plugins" FontSize="26" FontWeight="SemiBold" />
     <Grid Grid.Row="1" ColumnDefinitions="2*,3*" ColumnSpacing="16">
-      <ListBox x:Name="PluginList" SelectionChanged="SelectionChanged" Background="#1E2127">
+      <ListBox x:Name="PluginList" SelectionChanged="SelectionChanged" Background="{DynamicResource SurfaceBrush}">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="plugins:InstalledPluginRecord">
             <StackPanel Margin="6" Spacing="4">
               <TextBlock Text="{Binding Manifest.Name}" FontWeight="SemiBold" />
-              <TextBlock Text="{Binding EffectiveHealth}" Foreground="#B4BED0" />
+              <TextBlock Text="{Binding EffectiveHealth}" Foreground="{DynamicResource MutedBrush}" />
             </StackPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>
@@ -21,12 +21,12 @@
         <StackPanel Spacing="12">
           <TextBlock x:Name="PluginTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
           <TextBlock x:Name="PluginDescription" TextWrapping="Wrap" />
-          <TextBlock x:Name="PluginPermissions" Foreground="#B4BED0" TextWrapping="Wrap" />
-          <TextBlock x:Name="PluginError" Foreground="#F4B1AB" TextWrapping="Wrap" />
+          <TextBlock x:Name="PluginPermissions" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+          <TextBlock x:Name="PluginError" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
         </StackPanel>
       </ScrollViewer>
     </Grid>
-    <TextBlock Grid.Row="2" x:Name="StatusText" Foreground="#B4BED0" TextWrapping="Wrap" />
+    <TextBlock Grid.Row="2" x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
     <WrapPanel Grid.Row="3" ItemSpacing="8" LineSpacing="8">
       <Button x:Name="ToggleButton" Content="Enable" Click="ToggleClicked" />
       <Button x:Name="SettingsButton" Content="Settings" Click="SettingsClicked" />

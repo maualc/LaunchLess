@@ -1,5 +1,9 @@
+using System.Net;
+using System.Net.Http;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -7,10 +11,12 @@ using Avalonia.Platform;
 using Avalonia.Styling;
 using LaunchLess.App.Avalonia;
 using LaunchLess.Desktop.Infrastructure;
+using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Presentation;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Media;
 using Microsoft.Data.Sqlite;
+using Path = System.IO.Path;
 
 namespace LaunchLess.Avalonia.Checks;
 
@@ -31,6 +37,7 @@ internal static class AvaloniaAppearanceChecks
                 await CheckAdaptiveContrastAsync(root.FullName);
                 await CheckBackdropsAndPersonalBackgroundsAsync(root.FullName);
                 await CheckAvatarLibraryCropAndSteamSyncAsync(root.FullName);
+                await CheckAnimatedGifAndSteamLibraryCatalogAsync(root.FullName);
                 await CheckWizardQuickThemeAndBrowserUiAsync(root.FullName);
                 return true;
             }, CancellationToken.None);
@@ -59,6 +66,27 @@ internal static class AvaloniaAppearanceChecks
             AvaloniaAppearanceService.ApplyToApplication(resolved);
             Check(Application.Current?.RequestedThemeVariant == ThemeVariant.Light,
                 $"Avalonia application switches to ThemeVariant.Light for {light.Key}.");
+        }
+
+        // Verify secondary Avalonia windows resolve light theme brushes via DynamicResource (no hardcoded #14161A)
+        var latte = AppearancePaletteCore.Resolve("theme:catppuccin-latte", "theme:catppuccin-latte", [], false);
+        AvaloniaAppearanceService.ApplyToApplication(latte);
+        var latteCanvas = Color.Parse(latte.Brushes["CanvasBrush"]);
+        var secondaryWindows = new Window[]
+        {
+            new DownloadScheduleWindow(DateTimeOffset.Now.AddMinutes(30)),
+            new LibraryInsightsWindow(),
+            new ProfileWindow([], "")
+        };
+        foreach (var sec in secondaryWindows)
+        {
+            try
+            {
+                sec.Show();
+                Check(sec.Background is SolidColorBrush { Color: var bg } && bg == latteCanvas,
+                    $"Secondary Avalonia window {sec.GetType().Name} uses light theme CanvasBrush.");
+            }
+            finally { sec.Close(); }
         }
 
         var dark = AppearancePaletteCore.Resolve("theme:nord", "theme:nord", [], false);
@@ -260,7 +288,7 @@ internal static class AvaloniaAppearanceChecks
                 [AppearancePaletteCore.AccentKey] = "neutral",
                 [ConsoleBackgroundCatalogCore.PreferenceKey] = ConsoleBackgroundCatalogCore.ThemeDefaultStyle
             },
-            onLivePreview: (pal, _, _, _) => { liveCalls++; lastPreviewSurface = pal.SurfaceKey; });
+            onLivePreview: (pal, _, _, _, _) => { liveCalls++; lastPreviewSurface = pal.SurfaceKey; });
         try
         {
             quick.Show();
@@ -312,6 +340,169 @@ internal static class AvaloniaAppearanceChecks
                 "Avalonia image browser opens at requested directory.");
         }
         finally { browser.Close(); }
+    }
+
+    private static async Task CheckAnimatedGifAndSteamLibraryCatalogAsync(string root)
+    {
+        // 1. Multi-frame animated GIF decoding + AvaloniaAvatarHelper animated control with non-destructive crop
+        var gifPath = Path.Combine(root, "anim.gif");
+        WriteTwoFrameGif(gifPath);
+        using (var decoded = AvaloniaAnimatedGif.Decode(gifPath, 128))
+        {
+            Check(decoded is not null && decoded.Frames.Count == 2 && decoded.Frames.All(f => f.Delay >= TimeSpan.FromMilliseconds(20)),
+                "AvaloniaAnimatedGif decodes multi-frame GIF files with valid frame delays.");
+        }
+
+        var crop = new AvatarCropMetadata(0.15, 0.1, 0.7, 0.7);
+        var avatarControl = AvaloniaAvatarHelper.BuildAvatarControl(
+            root, null, null, 80, AvaloniaAppearanceService.Current,
+            overrideCrop: crop, overrideGifPath: gifPath);
+        var ellipse = (avatarControl as Grid)?.Children.OfType<Ellipse>().FirstOrDefault();
+        Check(ellipse?.Fill is ImageBrush ib && Math.Abs(ib.SourceRect.Rect.X - 0.15) < 0.001 && Math.Abs(ib.SourceRect.Rect.Width - 0.7) < 0.001,
+            "AvaloniaAvatarHelper attaches animated GIF with non-destructive SourceRect crop.");
+
+        // 2. VideoSurface supports MuteAndLoop and source updates for Steam video backgrounds
+        var surface = new VideoSurface { MuteAndLoop = true };
+        surface.SetSource(Path.Combine(root, "fake.mp4"));
+        Check(surface.MuteAndLoop && surface.CurrentSource is not null && surface.CurrentSource.EndsWith("fake.mp4", StringComparison.Ordinal),
+            "VideoSurface configures MuteAndLoop and source path cleanly for Steam video backdrops.");
+        surface.SetSource(null);
+        Check(surface.CurrentSource is null, "VideoSurface clears source when returning to static backdrop.");
+
+        // 3. Steam library catalog ("De tus juegos de Steam"): avatars (15), frames (14), and backgrounds (13/3)
+        var dataRoot = Path.Combine(root, "steam-lib-data");
+        Directory.CreateDirectory(dataRoot);
+        var store = new LibraryStore(Path.Combine(dataRoot, "library.db"));
+        await store.InitializeAsync();
+        await store.SetPreferenceAsync("media.images.networkMode", "full");
+        await store.SetPreferenceAsync("media.images.allowPersistentDownloads", "true");
+        await store.UpsertSteamGamesAsync([new SteamOwnedGame(620, "Portal 2", 3600, null)], "76561198000000001");
+
+        var pngBytes = CreatePngBytes(64, 64, 50, 160, 220);
+        var gifBytes = await File.ReadAllBytesAsync(gifPath);
+        const string hashAvatar = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        const string hashFrame = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        const string hashBg = "cccccccccccccccccccccccccccccccccccccccc";
+        const string hashVideo = "dddddddddddddddddddddddddddddddddddddddd";
+
+        using var http = new HttpClient(new StubSteamHandler(hashAvatar, hashFrame, hashBg, hashVideo, pngBytes, gifBytes));
+        using var catalog = new SteamCommunityItemCatalog(dataRoot, http);
+        var activeId = await store.GetActiveLocalProfileIdAsync();
+        var profile = (await store.GetLocalProfilesAsync()).Single(p => p.Id == activeId);
+
+        var wizard = new AppearanceWizardWindow(
+            store, profile, quickThemeOnly: true, new Dictionary<string, string>(),
+            steamCatalogOverride: catalog);
+        try
+        {
+            wizard.Show();
+            wizard.SelectBackgroundCategory("steam");
+            await wizard.LoadSteamBackgroundsAsync();
+            await Task.Delay(50);
+            Check(wizard.SteamBackgroundTileCount >= 1,
+                $"Linux wizard populates 'De tus juegos de Steam' backgrounds from library games (found {wizard.SteamBackgroundTileCount}).");
+        }
+        finally { wizard.Close(); }
+    }
+
+    private static byte[] CreatePngBytes(int width, int height, byte r, byte g, byte b)
+    {
+        using var bmp = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+        using (var fb = bmp.Lock())
+        {
+            var row = new byte[fb.RowBytes];
+            for (var x = 0; x < width; x++)
+            {
+                row[x * 4] = b; row[x * 4 + 1] = g; row[x * 4 + 2] = r; row[x * 4 + 3] = 255;
+            }
+            for (var y = 0; y < height; y++)
+                System.Runtime.InteropServices.Marshal.Copy(row, 0, fb.Address + y * fb.RowBytes, row.Length);
+        }
+        using var ms = new MemoryStream();
+        bmp.Save(ms, new PngBitmapEncoderOptions());
+        return ms.ToArray();
+    }
+
+    /// <summary>Writes a valid minimal 2x2, 2-frame animated GIF89a (red frame -> blue frame, 80 ms each).</summary>
+    private static void WriteTwoFrameGif(string path)
+    {
+        byte[] gif =
+        [
+            // Header GIF89a
+            0x47, 0x49, 0x46, 0x38, 0x39, 0x61,
+            // Logical Screen Descriptor: 1x1, GCT flag=1, color res=1, size=0 (2 colors)
+            0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00,
+            // Global Color Table: idx 0 = Red, idx 1 = Blue
+            0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF,
+            // Netscape 2.0 looping extension
+            0x21, 0xFF, 0x0B,
+            0x4E, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2E, 0x30,
+            0x03, 0x01, 0x00, 0x00, 0x00,
+            // Frame 1 GCE: delay 8 (80 ms)
+            0x21, 0xF9, 0x04, 0x04, 0x08, 0x00, 0x00, 0x00,
+            // Frame 1 Image Descriptor (1x1 at 0,0)
+            0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+            // LZW min code size 2, 1 pixel of index 0
+            0x02, 0x02, 0x44, 0x01, 0x00,
+            // Frame 2 GCE: delay 8 (80 ms)
+            0x21, 0xF9, 0x04, 0x04, 0x08, 0x00, 0x00, 0x00,
+            // Frame 2 Image Descriptor (1x1 at 0,0)
+            0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+            // LZW min code size 2, 1 pixel of index 1
+            0x02, 0x02, 0x4C, 0x01, 0x00,
+            // Trailer
+            0x3B
+        ];
+        File.WriteAllBytes(path, gif);
+    }
+
+    private sealed class StubSteamHandler(
+        string hashAvatar, string hashFrame, string hashBg, string hashVideo,
+        byte[] pngBytes, byte[] gifBytes) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri?.AbsoluteUri ?? "";
+            if (url.Contains("QueryRewardItems", StringComparison.OrdinalIgnoreCase))
+            {
+                string json;
+                if (url.Contains("15", StringComparison.Ordinal))
+                {
+                    json = $$$"""{"response":{"definitions":[{"appid":620,"defid":1,"community_item_class":15,"community_item_data":{"item_title":"Portal Anim","item_image_small":"{{{hashAvatar}}}.gif","item_image_large":"{{{hashAvatar}}}.png","animated":true}}]}}""";
+                }
+                else if (url.Contains("14", StringComparison.Ordinal))
+                {
+                    json = $$$"""{"response":{"definitions":[{"appid":620,"defid":2,"community_item_class":14,"community_item_data":{"item_title":"Portal Frame","item_image_small":"{{{hashFrame}}}.png","item_image_large":"{{{hashFrame}}}.png","animated":false}}]}}""";
+                }
+                else if (url.Contains("13", StringComparison.Ordinal))
+                {
+                    json = $$$"""{"response":{"definitions":[{"appid":620,"defid":3,"community_item_class":13,"community_item_data":{"item_title":"Aperture Background","item_image_large":"{{{hashBg}}}.jpg","item_movie_mp4_small":"{{{hashVideo}}}.mp4","animated":true}}]}}""";
+                }
+                else
+                {
+                    json = """{"response":{"definitions":[]}}""";
+                }
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
+                });
+            }
+            if (url.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(gifBytes)
+                });
+            }
+            if (url.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || url.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            {
+                var content = url.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
+                    ? new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, .. pngBytes])
+                    : new ByteArrayContent(pngBytes);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
     }
 
     private static void WriteSolidPng(string path, int width, int height, byte r, byte g, byte b)

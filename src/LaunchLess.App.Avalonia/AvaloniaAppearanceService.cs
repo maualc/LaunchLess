@@ -94,6 +94,7 @@ internal static class AvaloniaAppearanceService
 
     public static void ApplyToApplication(ResolvedAppearancePalette palette)
     {
+        Current = palette;
         if (Application.Current is not { } app) return;
         app.RequestedThemeVariant = palette.IsLight ? ThemeVariant.Light : ThemeVariant.Dark;
         ApplyResources(app.Resources, palette);
@@ -117,6 +118,12 @@ internal static class AvaloniaAppearanceService
         }
         resources["IsLightTheme"] = palette.IsLight;
         resources[ConsoleBackgroundCatalogCore.ThemeStyleResourceKey] = palette.Backdrop;
+        resources["ScrimOverlayBrush"] = new SolidColorBrush(palette.IsLight
+            ? Color.FromArgb(215, 240, 242, 246)
+            : Color.FromArgb(223, 16, 18, 23));
+        resources["DownloadNetworkBrush"] = new SolidColorBrush(Color.Parse(palette.IsLight ? "#1D4ED8" : "#81A9FF"));
+        resources["DownloadReadBrush"] = new SolidColorBrush(Color.Parse(palette.IsLight ? "#15803D" : "#8ED9B2"));
+        resources["DownloadWriteBrush"] = new SolidColorBrush(Color.Parse(palette.IsLight ? "#B45309" : "#FFCA80"));
         if (Color.TryParse(palette.Brushes["AccentBrush"], out var accent))
             resources["SystemAccentColor"] = accent;
     }

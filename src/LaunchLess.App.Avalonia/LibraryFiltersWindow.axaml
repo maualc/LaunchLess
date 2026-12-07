@@ -2,12 +2,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="LaunchLess.App.Avalonia.LibraryFiltersWindow"
         Title="Library filters" Width="470" Height="390" MinWidth="390" MinHeight="330"
-        WindowStartupLocation="CenterOwner" Background="#14161A" Foreground="#F2F4F7">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <Grid Margin="24" RowDefinitions="*,Auto,Auto,Auto" RowSpacing="10">
-    <ListBox x:Name="PresetsList" AutomationProperties.Name="Saved filters" Background="#1E2127" />
+    <ListBox x:Name="PresetsList" AutomationProperties.Name="Saved filters" Background="{DynamicResource SurfaceBrush}" />
     <TextBox Grid.Row="1" x:Name="NameBox" MaxLength="80" PlaceholderText="Name for a new filter"
              AutomationProperties.Name="New filter name" />
-    <TextBlock Grid.Row="2" x:Name="StatusText" Foreground="#B4BED0" TextWrapping="Wrap" />
+    <TextBlock Grid.Row="2" x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
     <WrapPanel Grid.Row="3" ItemSpacing="8" LineSpacing="8">
       <Button Content="Apply filter" Classes="accent" Click="ApplyClicked" />
       <Button Content="Save as new filter" Click="SaveClicked" />

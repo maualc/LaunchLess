@@ -3,7 +3,7 @@
         xmlns:model="using:LaunchLess.Desktop.Models.Emulation"
         x:Class="LaunchLess.App.Avalonia.EmulationImportWindow"
         Title="Import ROMs" SizeToContent="Height" Width="480" MinWidth="400" WindowStartupLocation="CenterOwner"
-        Background="#14161A" Foreground="#F2F4F7">
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <StackPanel Margin="24" Spacing="12">
     <TextBlock Text="Import ROMs" FontSize="24" FontWeight="SemiBold" />
     <StackPanel Spacing="4">

@@ -41,7 +41,7 @@ internal sealed class AppearanceWizardWindow : Window
     private readonly LocalProfileInfo? _editingProfile;
     private readonly bool _quickThemeOnly;
     private readonly Func<string, string?> _steamAvatarCacheFinder;
-    private readonly Action<ResolvedAppearancePalette, string, string?, string>? _onLivePreview;
+    private readonly Action<ResolvedAppearancePalette, string, string?, string, string?>? _onLivePreview;
     private readonly CancellationTokenSource _lifetime = new();
 
     private readonly ResolvedAppearancePalette _originalPalette;
@@ -108,6 +108,7 @@ internal sealed class AppearanceWizardWindow : Window
 
     private Window? _childDialog;
     private SteamCommunityItemCatalog? _steamCatalog;
+    private readonly bool _ownsSteamCatalog;
     private XboxGamerpicCatalog? _xboxCatalog;
 
     public int CurrentStep => _step;
@@ -118,7 +119,11 @@ internal sealed class AppearanceWizardWindow : Window
     public string SelectedBackgroundStyle => _backgroundStyle;
     public string SelectedBackgroundImage => _backgroundImage;
     public string SelectedShading => _shading;
+    public string SelectedSteamVideo => _steamVideo;
     public bool GameArtPreviewEnabled => _gameArt;
+    internal int SteamBackgroundTileCount => _activeBackgroundCategory == "steam" ? (_backgroundItemsPanel?.Children.Count ?? 0) : 0;
+    internal int SteamAvatarTileCount => _steamAvatarsPanel?.Children.Count ?? 0;
+    internal int SteamFrameTileCount => _steamFramesPanel?.Children.Count ?? 0;
 
     public AppearanceWizardWindow(
         LibraryStore store,
@@ -126,13 +131,16 @@ internal sealed class AppearanceWizardWindow : Window
         bool quickThemeOnly,
         IReadOnlyDictionary<string, string> initialPreferences,
         Func<string, string?>? steamAvatarCacheFinder = null,
-        Action<ResolvedAppearancePalette, string, string?, string>? onLivePreview = null)
+        Action<ResolvedAppearancePalette, string, string?, string, string?>? onLivePreview = null,
+        SteamCommunityItemCatalog? steamCatalogOverride = null)
     {
         _store = store;
         _editingProfile = profile;
         _quickThemeOnly = quickThemeOnly;
         _steamAvatarCacheFinder = steamAvatarCacheFinder ?? (_ => null);
         _onLivePreview = onLivePreview;
+        _steamCatalog = steamCatalogOverride;
+        _ownsSteamCatalog = steamCatalogOverride is null;
 
         _userPalettes = AppearancePaletteCore.ParseUserPalettes(initialPreferences.GetValueOrDefault(AppearancePaletteCore.UserPalettesKey)).ToList();
         _originalSurface = AppearancePaletteCore.NormalizeSurface(initialPreferences.GetValueOrDefault(AppearancePaletteCore.SurfaceKey), _userPalettes);
@@ -263,7 +271,7 @@ internal sealed class AppearanceWizardWindow : Window
     {
         _previewDebounceTimer.Stop();
         _lifetime.Cancel();
-        _steamCatalog?.Dispose();
+        if (_ownsSteamCatalog) _steamCatalog?.Dispose();
         _xboxCatalog?.Dispose();
         _lifetime.Dispose();
         if (!_saved) RestoreOriginalLook();
@@ -510,13 +518,13 @@ internal sealed class AppearanceWizardWindow : Window
             _previewPlayButton.Background = AvaloniaAppearanceService.Brush(palette, "PlayBrush");
             _previewPlayButton.Foreground = AvaloniaAppearanceService.Brush(palette, "PlayTextBrush");
         }
-        _onLivePreview?.Invoke(palette, _backgroundStyle, string.IsNullOrWhiteSpace(_backgroundImage) ? null : _backgroundImage, _shading);
+        _onLivePreview?.Invoke(palette, _backgroundStyle, string.IsNullOrWhiteSpace(_backgroundImage) ? null : _backgroundImage, _shading, string.IsNullOrWhiteSpace(_steamVideo) ? null : _steamVideo);
     }
 
     private void RestoreOriginalLook()
     {
         AvaloniaAppearanceService.ApplyInMemory(_originalSurface, _originalAccent, AvaloniaAppearanceService.HighContrast, _userPalettes);
-        _onLivePreview?.Invoke(_originalPalette, _originalBackgroundStyle, string.IsNullOrWhiteSpace(_originalBackgroundImage) ? null : _originalBackgroundImage, _originalShading);
+        _onLivePreview?.Invoke(_originalPalette, _originalBackgroundStyle, string.IsNullOrWhiteSpace(_originalBackgroundImage) ? null : _originalBackgroundImage, _originalShading, string.IsNullOrWhiteSpace(_originalSteamVideo) ? null : _originalSteamVideo);
     }
 
     private void ApplyWindowTheme(ResolvedAppearancePalette palette)
@@ -903,10 +911,13 @@ internal sealed class AppearanceWizardWindow : Window
 
             var cacheDir = Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!;
             _steamCatalog ??= new SteamCommunityItemCatalog(cacheDir);
+            var seenAvatars = new HashSet<string>(StringComparer.Ordinal);
+            var seenFrames = new HashSet<string>(StringComparer.Ordinal);
+
             if (!string.IsNullOrEmpty(steamId))
             {
                 var equipped = await _steamCatalog.GetEquippedAsync(steamId, LocalizationService.SteamLanguage, ct);
-                if (equipped?.AnimatedAvatar is { } eqAnim)
+                if (equipped?.AnimatedAvatar is { } eqAnim && seenAvatars.Add($"{eqAnim.AppId}:{eqAnim.DefinitionId}"))
                 {
                     var path = await _steamCatalog.DownloadAsync(eqAnim, animated: true, ct);
                     if (path is not null)
@@ -921,7 +932,7 @@ internal sealed class AppearanceWizardWindow : Window
                         })));
                     }
                 }
-                if (equipped?.AvatarFrame is { } eqFrame)
+                if (equipped?.AvatarFrame is { } eqFrame && seenFrames.Add($"{eqFrame.AppId}:{eqFrame.DefinitionId}"))
                 {
                     var path = await _steamCatalog.DownloadAsync(eqFrame, animated: false, ct);
                     if (path is not null)
@@ -934,6 +945,56 @@ internal sealed class AppearanceWizardWindow : Window
                             RefreshAvatarPreview(CurrentResolvedPalette());
                         })));
                     }
+                }
+            }
+
+            // Library Steam games: animated avatars (class 15) and avatar frames (class 14)
+            var libraryAppIds = await GetLibrarySteamAppIdsAsync(ct);
+            if (libraryAppIds.Count > 0)
+            {
+                var gameAvatars = await _steamCatalog.GetItemsAsync(libraryAppIds, LocalizationService.SteamLanguage, ct, SteamCommunityItemParser.AnimatedAvatarClass);
+                foreach (var item in gameAvatars.Take(24))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!seenAvatars.Add($"{item.AppId}:{item.DefinitionId}")) continue;
+                    var thumbPath = await _steamCatalog.DownloadAsync(item, animated: false, ct)
+                        ?? await _steamCatalog.DownloadAsync(item, animated: true, ct);
+                    if (thumbPath is null) continue;
+                    var bmp = AvaloniaAvatarHelper.LoadFileBitmap(thumbPath, 96);
+                    var captured = item;
+                    Dispatcher.UIThread.Post(() => _steamAvatarsPanel?.Children.Add(CreateAvatarTile(captured.Title, bmp, async () =>
+                    {
+                        var gifPath = await _steamCatalog.DownloadAsync(captured, animated: true, _lifetime.Token);
+                        if (gifPath is not null)
+                        {
+                            _pendingAnimatedGifPath = gifPath;
+                            _pendingStillAvatarBytes = null;
+                        }
+                        else
+                        {
+                            _pendingStillAvatarBytes = await File.ReadAllBytesAsync(thumbPath, _lifetime.Token);
+                            _pendingAnimatedGifPath = null;
+                        }
+                        _pendingAvatarCrop = null;
+                        RefreshAvatarPreview(CurrentResolvedPalette());
+                    })));
+                }
+
+                var gameFrames = await _steamCatalog.GetItemsAsync(libraryAppIds, LocalizationService.SteamLanguage, ct, SteamCommunityItemParser.AvatarFrameClass);
+                foreach (var frame in gameFrames.Take(18))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!seenFrames.Add($"{frame.AppId}:{frame.DefinitionId}")) continue;
+                    var framePath = await _steamCatalog.DownloadAsync(frame, animated: false, ct);
+                    if (framePath is null) continue;
+                    var bmp = AvaloniaAvatarHelper.LoadFileBitmap(framePath, 96);
+                    var capturedPath = framePath;
+                    Dispatcher.UIThread.Post(() => _steamFramesPanel?.Children.Add(CreateAvatarTile(frame.Title, bmp, () =>
+                    {
+                        _selectedAvatarFramePath = capturedPath;
+                        _avatarFrameChanged = true;
+                        RefreshAvatarPreview(CurrentResolvedPalette());
+                    })));
                 }
             }
 
@@ -963,9 +1024,7 @@ internal sealed class AppearanceWizardWindow : Window
     {
         if (_avatarPreviewHost is null) return;
         Bitmap? overrideBmp = null;
-        if (_pendingAnimatedGifPath is not null)
-            overrideBmp = AvaloniaAvatarHelper.LoadFileBitmap(_pendingAnimatedGifPath, 220);
-        else if (_pendingStillAvatarBytes is not null)
+        if (_pendingAnimatedGifPath is null && _pendingStillAvatarBytes is not null)
         {
             using var ms = new MemoryStream(_pendingStillAvatarBytes, writable: false);
             overrideBmp = Bitmap.DecodeToWidth(ms, 220);
@@ -977,7 +1036,8 @@ internal sealed class AppearanceWizardWindow : Window
             116,
             palette,
             overrideBmp,
-            _pendingAvatarCrop);
+            _pendingAvatarCrop,
+            _pendingAnimatedGifPath);
     }
 
     private Button CreateAvatarTile(string label, Bitmap? bitmap, Action onClick)
@@ -1389,6 +1449,34 @@ internal sealed class AppearanceWizardWindow : Window
         });
     }
 
+    internal async Task LoadSteamBackgroundsAsync() => await PopulateSteamBackgroundsAsync();
+
+    internal void SelectBackgroundCategory(string category)
+    {
+        _activeBackgroundCategory = category;
+        RebuildBackgroundCategory();
+    }
+
+    private async Task<IReadOnlyList<uint>> GetLibrarySteamAppIdsAsync(CancellationToken ct)
+    {
+        var games = await _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId, ct);
+        var ids = new List<uint>();
+        var seen = new HashSet<uint>();
+        foreach (var game in games)
+        {
+            foreach (var copy in game.SourceCopies)
+            {
+                if (!copy.IsRetired && string.Equals(copy.Store, "Steam", StringComparison.OrdinalIgnoreCase)
+                    && uint.TryParse(copy.ExternalId, out var appId) && appId > 0 && seen.Add(appId))
+                {
+                    ids.Add(appId);
+                    if (ids.Count >= 48) return ids;
+                }
+            }
+        }
+        return ids;
+    }
+
     private async Task PopulateSteamBackgroundsAsync()
     {
         try
@@ -1397,24 +1485,53 @@ internal sealed class AppearanceWizardWindow : Window
             var policy = await new MediaPolicyService(_store).LoadAsync(ct);
             if (policy.Images.NetworkMode == MediaNetworkMode.Off || !policy.Images.AllowPersistentDownloads) return;
 
-            var steamId = await SteamAvatarSyncCore.ResolveBasicSteamIdAsync(_store, ct);
-            if (string.IsNullOrEmpty(steamId)) return;
-
             var cacheDir = Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!;
             _steamCatalog ??= new SteamCommunityItemCatalog(cacheDir);
-            var equipped = await _steamCatalog.GetEquippedAsync(steamId, LocalizationService.SteamLanguage, ct);
-            if (equipped?.ProfileBackground is { } bg)
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var candidates = new List<SteamAvatarItem>();
+
+            var steamId = await SteamAvatarSyncCore.ResolveBasicSteamIdAsync(_store, ct);
+            if (!string.IsNullOrEmpty(steamId))
             {
-                var jpg = await _steamCatalog.DownloadAsync(bg, animated: false, ct);
-                var video = bg.HasVideo ? await _steamCatalog.DownloadVideoAsync(bg, preferSmall: true, ct) : null;
-                if (jpg is not null)
+                var equipped = await _steamCatalog.GetEquippedAsync(steamId, LocalizationService.SteamLanguage, ct);
+                if (equipped?.ProfileBackground is { } eqBg && seen.Add($"{eqBg.AppId}:{eqBg.DefinitionId}"))
+                    candidates.Add(eqBg);
+            }
+
+            var libraryAppIds = await GetLibrarySteamAppIdsAsync(ct);
+            if (libraryAppIds.Count > 0)
+            {
+                var animated = await _steamCatalog.GetItemsAsync(libraryAppIds, LocalizationService.SteamLanguage, ct, SteamCommunityItemParser.AnimatedProfileBackgroundClass);
+                var still = await _steamCatalog.GetItemsAsync(libraryAppIds, LocalizationService.SteamLanguage, ct, SteamCommunityItemParser.ProfileBackgroundClass);
+                foreach (var item in animated.Concat(still))
                 {
-                    Dispatcher.UIThread.Post(() =>
-                    {
-                        if (_activeBackgroundCategory != "steam" || _backgroundItemsPanel is null) return;
-                        _backgroundItemsPanel.Children.Add(CreateBackgroundTile(bg.Title, ConsoleBackgroundCatalogCore.DefaultStyle, jpg, video));
-                    });
+                    if (seen.Add($"{item.AppId}:{item.DefinitionId}"))
+                        candidates.Add(item);
+                    if (candidates.Count >= 36) break;
                 }
+            }
+
+            foreach (var bg in candidates)
+            {
+                ct.ThrowIfCancellationRequested();
+                var jpg = await _steamCatalog.DownloadAsync(bg, animated: false, ct);
+                if (jpg is null) continue;
+                var allowVideo = policy.Trailers.NetworkMode != MediaNetworkMode.Off && policy.Trailers.AllowPersistentDownloads;
+                var capturedBg = bg;
+                var capturedJpg = jpg;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_activeBackgroundCategory != "steam" || _backgroundItemsPanel is null) return;
+                    var btn = CreateBackgroundTile(capturedBg.Title, ConsoleBackgroundCatalogCore.DefaultStyle, capturedJpg, null);
+                    btn.Click += async (_, _) =>
+                    {
+                        string? videoPath = null;
+                        if (allowVideo && capturedBg.HasVideo)
+                            videoPath = await _steamCatalog.DownloadVideoAsync(capturedBg, preferSmall: true, _lifetime.Token);
+                        SelectBackground(ConsoleBackgroundCatalogCore.DefaultStyle, capturedJpg, videoPath, immediate: true);
+                    };
+                    _backgroundItemsPanel.Children.Add(btn);
+                });
             }
         }
         catch (Exception error) when (error is not OperationCanceledException) { }

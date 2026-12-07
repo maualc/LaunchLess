@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="LaunchLess.App.Avalonia.CompatibilityWindow"
         Title="Game compatibility" Width="560" Height="590" MinWidth="430" MinHeight="360"
-        WindowStartupLocation="CenterOwner" Background="#14161A" Foreground="#F2F4F7">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <Grid RowDefinitions="*,Auto" Margin="24" RowSpacing="16">
     <ScrollViewer>
       <StackPanel Spacing="12" Margin="0,0,12,0">
@@ -34,7 +34,7 @@
       </StackPanel>
     </ScrollViewer>
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-      <TextBlock x:Name="ErrorText" Foreground="#FFB4AB" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
       <Button x:Name="CancelButton" Grid.Column="1" Content="Cancel" IsCancel="True" Click="CancelClicked" />
       <Button x:Name="SaveButton" Grid.Column="2" Content="Save" Classes="accent" IsDefault="True" Click="SaveClicked" />
     </Grid>

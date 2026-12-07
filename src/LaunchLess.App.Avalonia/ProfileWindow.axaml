@@ -4,7 +4,7 @@
         xmlns:app="using:LaunchLess.App.Avalonia"
         x:Class="LaunchLess.App.Avalonia.ProfileWindow"
         Title="Local profiles" Width="540" MinWidth="440" SizeToContent="Height" WindowStartupLocation="CenterOwner"
-        Background="#14161A" Foreground="#F2F4F7">
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <Grid>
   <StackPanel x:Name="ProfileForm" Margin="24" Spacing="12">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
@@ -28,7 +28,7 @@
       <Button x:Name="EditProfileButton" Content="Edit profile" Click="EditProfileClicked" />
       <Button x:Name="CustomizeNewButton" Content="Customize new profile" Click="CustomizeNewClicked" />
     </WrapPanel>
-    <TextBlock x:Name="ProfileStatus" TextWrapping="Wrap" Foreground="#FFB4AB" />
+    <TextBlock x:Name="ProfileStatus" TextWrapping="Wrap" Foreground="{DynamicResource ErrorBrush}" />
     <Button x:Name="CloseButton" Content="Close" IsCancel="True" HorizontalAlignment="Right" Click="CloseClicked" />
   </StackPanel>
   <app:ConsoleSearchPanel x:Name="ProfileKeyboard" IsVisible="False" />
