@@ -5,22 +5,36 @@ using System.Text.Json;
 
 namespace LaunchLess.Platform.Linux;
 
-public sealed record LinuxActivationRequest(bool? ConsoleMode = null, string? Game = null)
+public sealed record LinuxActivationRequest(
+    bool? ConsoleMode = null,
+    string? Game = null,
+    bool Gamescope = false,
+    bool SafeMode = false,
+    bool Portable = false,
+    bool Minimized = false)
 {
     public static LinuxActivationRequest FromArguments(IReadOnlyList<string> arguments)
     {
         bool? console = null;
         string? game = null;
+        var gamescope = false;
+        var safeMode = false;
+        var portable = false;
+        var minimized = false;
         for (var index = 0; index < arguments.Count; index++)
         {
             switch (arguments[index])
             {
                 case "--console": console = true; break;
                 case "--desktop": console = false; break;
+                case "--gamescope": gamescope = true; console = true; break;
+                case "--safe-mode": safeMode = true; break;
+                case "--portable": portable = true; break;
+                case "--minimized": minimized = true; break;
                 case "--game" when index + 1 < arguments.Count: game = arguments[++index]; break;
             }
         }
-        return new(console, game);
+        return new(console, game, gamescope, safeMode, portable, minimized);
     }
 }
 

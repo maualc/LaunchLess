@@ -25,5 +25,6 @@
   </Application.Resources>
   <Application.Styles>
     <FluentTheme />
+    <StyleInclude Source="avares://LaunchLess.App.Avalonia/Styles/LaunchLessStyles.axaml" />
   </Application.Styles>
 </Application>

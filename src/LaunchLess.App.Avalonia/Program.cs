@@ -20,6 +20,18 @@ internal static class Program
         if (args.FirstOrDefault() == "--plugin-host")
             return PluginHostEntryPoint.Run(args);
 
+        if (args.Contains("--gamescope", StringComparer.Ordinal))
+            Environment.SetEnvironmentVariable("LAUNCHLESS_GAMESCOPE_SESSION", "1");
+
+        if (args.Contains("--portable", StringComparer.Ordinal))
+        {
+            var marker = Path.Combine(AppContext.BaseDirectory, "portable.marker");
+            if (!File.Exists(marker))
+            {
+                try { File.WriteAllText(marker, "cli-portable\n"); } catch { }
+            }
+        }
+
         LinuxFontShaping.LoadBundledLibrary();
         var application = AppBuilder.Configure<LaunchLessApplication>().UsePlatformDetect();
         if (args.Contains("--software-rendering", StringComparer.Ordinal))
@@ -30,8 +42,7 @@ internal static class Program
         }
         if (args.Contains("--wayland", StringComparer.Ordinal)
             || (!args.Contains("--prefer-x11", StringComparer.Ordinal)
-                && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"))
-                && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"))))
+                && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"))))
             application.UseWayland();
         return application.StartWithClassicDesktopLifetime(args);
     }

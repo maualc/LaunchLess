@@ -82,5 +82,29 @@ internal static class GamingCompatibilityChecks
             "Flatpak ROM permission check must allow paths inside home when 'home' is granted.");
         check(!LinuxEmulatorDiscovery.HasFlatpakFilesystemAccess("[Context]\nfilesystems=xdg-documents;", "/mnt/external/ROMs", paths.HomeDirectory),
             "Flatpak ROM permission check must warn when external mount is not exposed to sandbox.");
+
+        // 8. Loopback Steam OpenID URI & callback parser, YouTube URL validator, Gamepad glyph classifier, CLI flags
+        var openIdUri = LinuxLoopbackOAuthListener.BuildSteamOpenIdUri(new Uri("http://127.0.0.1:45123/steam/callback"));
+        check(openIdUri.Host == "steamcommunity.com" && openIdUri.Query.Contains("openid.mode=checkid_setup", StringComparison.Ordinal),
+            "Steam OpenID URI builder must target steamcommunity.com.");
+        var steamId = LinuxLoopbackOAuthListener.TryParseSteamIdFromOpenIdCallback(
+            new Uri("http://127.0.0.1:45123/steam/callback?openid.claimed_id=https%3A%2F%2Fsteamcommunity.com%2Fopenid%2Fid%2F76561198000000001"));
+        check(steamId == "76561198000000001", "Steam OpenID callback parser must extract 64-bit SteamID.");
+
+        check(LinuxYouTubeStreamResolver.IsAllowedYouTubeUrl("dQw4w9WgXcQ", out var ytUri) && ytUri?.Host == "www.youtube.com",
+            "YouTube resolver must accept 11-character IDs.");
+        check(!LinuxYouTubeStreamResolver.IsAllowedYouTubeUrl("https://evil.example/watch?v=123", out _),
+            "YouTube resolver must reject non-YouTube domains.");
+
+        check(SdlGamepadNavigation.ClassifyGlyphFamily(6, "DualSense Wireless Controller") == GamepadGlyphFamily.PlayStation,
+            "Gamepad glyph classifier must detect DualSense as PlayStation.");
+        check(SdlGamepadNavigation.ClassifyGlyphFamily(1, "Steam Deck") == GamepadGlyphFamily.SteamDeck,
+            "Gamepad glyph classifier must detect Steam Deck.");
+        check(SdlGamepadNavigation.ClassifyGlyphFamily(7, null) == GamepadGlyphFamily.Nintendo,
+            "Gamepad glyph classifier must detect Switch Pro as Nintendo.");
+
+        var cli = LinuxActivationRequest.FromArguments(["--gamescope", "--safe-mode", "--portable", "--minimized"]);
+        check(cli is { ConsoleMode: true, Gamescope: true, SafeMode: true, Portable: true, Minimized: true },
+            "CLI activation parser must support --gamescope, --safe-mode, --portable, and --minimized.");
     }
 }

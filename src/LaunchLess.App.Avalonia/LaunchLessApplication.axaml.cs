@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using LaunchLess.Platform.Linux;
@@ -14,8 +15,22 @@ public sealed partial class LaunchLessApplication : Application
         if (OperatingSystem.IsLinux() && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var args = desktop.Args ?? [];
-            desktop.MainWindow = new LibraryWindow(LinuxActivationRequest.FromArguments(args),
-                args.Contains("--no-plugins", StringComparer.Ordinal));
+            var request = LinuxActivationRequest.FromArguments(args);
+            if (request.Gamescope)
+                Environment.SetEnvironmentVariable("LAUNCHLESS_GAMESCOPE_SESSION", "1");
+
+            var disablePlugins = args.Contains("--no-plugins", StringComparer.Ordinal) || request.SafeMode;
+            try
+            {
+                var paths = XdgPlatformPaths.Resolve();
+                _ = LinuxSuspensionGuard.RecoverOrphanedPausedProcesses(paths.RuntimeDirectory);
+            }
+            catch { }
+
+            var window = new LibraryWindow(request, disablePlugins);
+            if (request.Minimized && request.ConsoleMode != true)
+                window.WindowState = WindowState.Minimized;
+            desktop.MainWindow = window;
         }
 
         base.OnFrameworkInitializationCompleted();
