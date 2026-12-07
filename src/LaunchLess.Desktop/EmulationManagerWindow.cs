@@ -43,6 +43,10 @@ public sealed class EmulationManagerWindow : Window
     private readonly TextBlock _previewSummary = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 6) };
     private readonly ListBox _previewList = new() { Height = 190, Margin = new Thickness(0, 4, 0, 8) };
     private readonly Button _importPreviewButton = new() { Content = LocalizationService.Translate("Importar ROMs previsualizadas"), IsEnabled = false };
+    private readonly ListBox _exclusionsList = new() { Height = 96, Margin = new Thickness(0, 4, 0, 6) };
+    private readonly TextBox _exclusionPatternInput = Input();
+    private readonly CheckBox _exclusionIsRegex = new() { Content = LocalizationService.Translate("Expresión regular (Regex)"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0) };
+    private readonly TextBlock _exclusionsHint = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 6) };
 
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TabControl _tabs = new();
@@ -258,6 +262,7 @@ public sealed class EmulationManagerWindow : Window
         panel.Children.Add(SectionHeading("Carpetas configuradas"));
         StyleListBox(_folderList);
         _folderList.DisplayMemberPath = nameof(FolderListItem.Label);
+        _folderList.SelectionChanged += (_, _) => _ = AppDiagnosticsLog.RunSafelyAsync(ReloadExclusionsForSelectedFolderAsync, "EmulationExclusions", msg => _status.Text = msg, _cts.Token);
         panel.Children.Add(_folderList);
         panel.Children.Add(_noRomFolders);
 
@@ -268,6 +273,35 @@ public sealed class EmulationManagerWindow : Window
         panel.Children.Add(folderActions);
         panel.Children.Add(_refreshRaIndexToggle);
         panel.Children.Add(_syncRaAfterImport);
+
+        var exclCard = Card();
+        var exclStack = new StackPanel();
+        exclStack.Children.Add(SectionHeading("Exclusiones por carpeta (glob / regex)"));
+        _exclusionsHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        _exclusionsHint.Text = LocalizationService.Translate("Selecciona una carpeta arriba para gestionar patrones excluidos del escaneo (ej. *BIOS*, *(Beta)*, saves/*).");
+        exclStack.Children.Add(_exclusionsHint);
+        var exclRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var addExclBtn = StyledButton("Añadir exclusión", "SecondaryButton", AddExclusionAsync);
+        addExclBtn.Margin = new Thickness(0);
+        DockPanel.SetDock(addExclBtn, Dock.Right);
+        DockPanel.SetDock(_exclusionIsRegex, Dock.Right);
+        exclRow.Children.Add(addExclBtn);
+        exclRow.Children.Add(_exclusionIsRegex);
+        exclRow.Children.Add(_exclusionPatternInput);
+        exclStack.Children.Add(exclRow);
+        var quickPresets = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+        foreach (var preset in new[] { "*BIOS*", "[BIOS]*", "*(Beta)*", "*(Proto)*", "saves/*", "cheats/*" })
+        {
+            var p = preset;
+            quickPresets.Children.Add(StyledButton($"+ {p}", "SecondaryButton", async () => await AddPresetExclusionAsync(p)));
+        }
+        exclStack.Children.Add(quickPresets);
+        StyleListBox(_exclusionsList);
+        _exclusionsList.DisplayMemberPath = nameof(ExclusionListItem.Label);
+        exclStack.Children.Add(_exclusionsList);
+        exclStack.Children.Add(StyledButton("Eliminar exclusión seleccionada", "SecondaryButton", DeleteSelectedExclusionAsync));
+        exclCard.Child = exclStack;
+        panel.Children.Add(exclCard);
 
         var previewCard = Card();
         var previewStack = new StackPanel();
@@ -760,6 +794,64 @@ public sealed class EmulationManagerWindow : Window
         return btn;
     }
 
+    private async Task ReloadExclusionsForSelectedFolderAsync()
+    {
+        if (_folderList.SelectedItem is not FolderListItem { Folder: var folder })
+        {
+            _exclusionsList.ItemsSource = Array.Empty<ExclusionListItem>();
+            _exclusionsHint.Text = LocalizationService.Translate("Selecciona una carpeta arriba para gestionar patrones excluidos del escaneo.");
+            return;
+        }
+        var items = await _store.GetRomFolderExclusionsAsync(folder.Id, _cts.Token);
+        _exclusionsList.ItemsSource = items.Select(e => new ExclusionListItem(
+            e, $"{e.Pattern}  [{(e.IsRegex ? "Regex" : "Glob")}]  ·  {(e.IsEnabled ? "Activa" : "Desactivada")}")).ToArray();
+        _exclusionsHint.Text = LocalizationService.Format("Exclusiones activas para «{0}»: {1}", folder.FolderPath, items.Count);
+    }
+
+    private async Task AddExclusionAsync()
+    {
+        if (_folderList.SelectedItem is not FolderListItem { Folder: var folder })
+        {
+            _status.Text = LocalizationService.Translate("Selecciona primero una carpeta configurada.");
+            return;
+        }
+        var pattern = _exclusionPatternInput.Text.Trim();
+        if (string.IsNullOrWhiteSpace(pattern))
+        {
+            _status.Text = LocalizationService.Translate("Introduce un patrón de exclusión.");
+            return;
+        }
+        await _store.SaveRomFolderExclusionAsync(new RomFolderExclusion(0, folder.Id, pattern, _exclusionIsRegex.IsChecked == true, true), _cts.Token);
+        _exclusionPatternInput.Clear();
+        await ReloadExclusionsForSelectedFolderAsync();
+        _status.Text = LocalizationService.Format("Exclusión «{0}» guardada.", pattern);
+    }
+
+    private async Task AddPresetExclusionAsync(string pattern)
+    {
+        if (_folderList.SelectedItem is not FolderListItem { Folder: var folder })
+        {
+            _status.Text = LocalizationService.Translate("Selecciona primero una carpeta configurada.");
+            return;
+        }
+        await _store.SaveRomFolderExclusionAsync(new RomFolderExclusion(0, folder.Id, pattern, false, true), _cts.Token);
+        await ReloadExclusionsForSelectedFolderAsync();
+        _status.Text = LocalizationService.Format("Exclusión rápida «{0}» añadida.", pattern);
+    }
+
+    private async Task DeleteSelectedExclusionAsync()
+    {
+        if (_exclusionsList.SelectedItem is not ExclusionListItem { Exclusion: var exclusion })
+        {
+            _status.Text = LocalizationService.Translate("Selecciona una exclusión para eliminar.");
+            return;
+        }
+        await _store.DeleteRomFolderExclusionAsync(exclusion.Id, _cts.Token);
+        await ReloadExclusionsForSelectedFolderAsync();
+        _status.Text = LocalizationService.Format("Exclusión «{0}» eliminada.", exclusion.Pattern);
+    }
+
+    private sealed record ExclusionListItem(RomFolderExclusion Exclusion, string Label);
     private sealed record SystemChoice(string Key, string Label);
     private sealed record FolderListItem(RomScanFolder Folder, string Label);
     private sealed record EmulatorListItem(EmulatorProfile Profile)

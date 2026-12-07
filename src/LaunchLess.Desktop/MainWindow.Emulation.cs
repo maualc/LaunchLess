@@ -17,6 +17,8 @@ public partial class MainWindow
     private DesktopEmulationView _desktopEmulationView = null!;
     private TabItem? _desktopEmulationTab;
     private RomFolderWatchService? _romFolderWatcher;
+    private StackPanel? _desktopRetroQuickBar;
+    private int _retroQuickBarGeneration;
     private int _emulationRefreshGeneration;
     private bool _romScanInProgress;
 
@@ -43,6 +45,105 @@ public partial class MainWindow
     {
         if (e.PropertyName == nameof(MainViewModel.AllLibraryGames) && _desktopEmulationTab?.IsSelected == true)
             _ = RefreshDesktopEmulationOverviewAsync();
+        if (e.PropertyName is nameof(MainViewModel.SelectedGame) or nameof(MainViewModel.SelectedGameCopy))
+            _ = RefreshDesktopRetroQuickBarAsync();
+    }
+
+    private void DesktopRetroQuickBar_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is StackPanel panel)
+        {
+            _desktopRetroQuickBar = panel;
+            _ = RefreshDesktopRetroQuickBarAsync();
+        }
+    }
+
+    private void DesktopRetroQuickBar_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(_desktopRetroQuickBar, sender))
+            _desktopRetroQuickBar = null;
+    }
+
+    private async Task RefreshDesktopRetroQuickBarAsync()
+    {
+        var bar = _desktopRetroQuickBar;
+        if (bar is null) return;
+        var generation = ++_retroQuickBarGeneration;
+        var game = _viewModel.SelectedGame;
+        var copy = _viewModel.SelectedGameCopy ?? game?.Copies.FirstOrDefault(c => c.Store == "Emulador" && !c.IsRetired);
+        if (game is null || copy is null || copy.Store != "Emulador" || copy.IsRetired)
+        {
+            bar.Children.Clear();
+            bar.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        try
+        {
+            var ct = _exitCancellation.Token;
+            var discs = await _store.GetRomDiscEntriesAsync(copy.Id, ct);
+            var extras = await _store.GetRomGameExtrasAsync(copy.Id, ct);
+            if (generation != _retroQuickBarGeneration || !ReferenceEquals(_desktopRetroQuickBar, bar)) return;
+
+            bar.Children.Clear();
+            var manualPdf = !string.IsNullOrWhiteSpace(extras?.ManualPdfPath) && File.Exists(extras.ManualPdfPath)
+                ? extras.ManualPdfPath
+                : RomManualService.FindLocalManualPdf(copy.ExternalId, game.Title);
+
+            if (discs.Count > 1)
+            {
+                var discCombo = new ComboBox { MinWidth = 115, Height = 36, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+                discCombo.Items.Add(new ComboBoxItem { Tag = (int?)null, Content = LocalizationService.Translate("Auto (.m3u)") });
+                foreach (var d in discs.OrderBy(d => d.DiscNumber))
+                    discCombo.Items.Add(new ComboBoxItem { Tag = (int?)d.DiscNumber, Content = d.Label });
+                var selectedIdx = extras?.PreferredDiscNumber is { } pref
+                    ? discs.OrderBy(d => d.DiscNumber).ToList().FindIndex(d => d.DiscNumber == pref) + 1
+                    : 0;
+                discCombo.SelectedIndex = Math.Clamp(selectedIdx, 0, discCombo.Items.Count - 1);
+                discCombo.SelectionChanged += async (_, _) =>
+                {
+                    if (discCombo.SelectedItem is not ComboBoxItem item) return;
+                    var prefDisc = item.Tag as int?;
+                    var cur = await _store.GetRomGameExtrasAsync(copy.Id, _exitCancellation.Token)
+                        ?? new RomGameExtras(copy.Id, null, "", "", "", "", "", null, DateTimeOffset.UtcNow);
+                    await _store.SaveRomGameExtrasAsync(cur with { PreferredDiscNumber = prefDisc }, _exitCancellation.Token);
+                    _viewModel.SetStatusMessage(prefDisc is { } n
+                        ? LocalizationService.Format("Próximo arranque en Disco {0}.", n)
+                        : LocalizationService.Translate("Arranque automático multidisco activo."));
+                };
+                bar.Children.Add(discCombo);
+
+                if (discs.All(d => string.IsNullOrWhiteSpace(d.M3uPath) || !File.Exists(d.M3uPath)))
+                {
+                    var m3uBtn = new Button { Content = LocalizationService.Translate("Crear .m3u"), Margin = new Thickness(0, 0, 6, 0) };
+                    m3uBtn.SetResourceReference(StyleProperty, "SecondaryButton");
+                    m3uBtn.Click += async (_, _) =>
+                    {
+                        var m3u = await RomMultiDiscService.GenerateM3uPlaylistAsync(game.Title, discs, overwrite: false, ct: _exitCancellation.Token);
+                        if (!string.IsNullOrWhiteSpace(m3u))
+                        {
+                            await _store.SaveRomDiscEntriesAsync(copy.Id, discs.Select(d => d with { M3uPath = m3u }).ToArray(), _exitCancellation.Token);
+                            _viewModel.SetStatusMessage(LocalizationService.Format("Lista multidisco creada: {0}", Path.GetFileName(m3u)));
+                            await RefreshDesktopRetroQuickBarAsync();
+                        }
+                    };
+                    bar.Children.Add(m3uBtn);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(manualPdf) && File.Exists(manualPdf))
+            {
+                var pdfPath = manualPdf;
+                var manualBtn = new Button { Content = LocalizationService.Translate("Manual PDF"), Margin = new Thickness(0, 0, 6, 0) };
+                manualBtn.SetResourceReference(StyleProperty, "SecondaryButton");
+                manualBtn.Click += (_, _) => new RomManualViewerWindow(this, pdfPath, game.Title).ShowDialog();
+                bar.Children.Add(manualBtn);
+            }
+
+            bar.Visibility = bar.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { AppDiagnosticsLog.Warning("DesktopRetroQuickBar", "Could not populate retro bar.", ex); }
     }
 
     private Task RefreshDesktopEmulationOverviewAsync()

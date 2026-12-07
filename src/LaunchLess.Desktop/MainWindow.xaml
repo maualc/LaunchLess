@@ -1116,6 +1116,8 @@
                         </Button>
                         <Button Content="{loc:Loc Key=T_2eba946b2e1ee4b62a8d}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" />
                         <Button Content="{loc:Loc Key=GameSavesLabel}" Style="{StaticResource SecondaryButton}" Click="ManageGameSaves_Click" Margin="6,0,0,0" />
+                        <StackPanel x:Name="DesktopRetroQuickBar" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0"
+                                    Loaded="DesktopRetroQuickBar_Loaded" Unloaded="DesktopRetroQuickBar_Unloaded" Visibility="Collapsed" />
                         <Button x:Name="DeleteUserGameButton"
                                 Content="{loc:Loc Key=DeleteUserGameAction}"
                                 Style="{StaticResource SecondaryButton}"

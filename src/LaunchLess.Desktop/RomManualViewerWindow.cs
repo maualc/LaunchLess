@@ -25,6 +25,7 @@ public sealed class RomManualViewerWindow : Window
     private readonly Button _zoomOutBtn;
     private readonly Button _zoomInBtn;
     private readonly ScrollViewer _scrollViewer;
+    private readonly ControllerInputService? _controllerInput;
     private PdfDocument? _document;
     private uint _currentPage;
     private double _zoom = 1.0;
@@ -81,8 +82,33 @@ public sealed class RomManualViewerWindow : Window
         root.Children.Add(_scrollViewer);
         Content = root;
 
+        try
+        {
+            _controllerInput = new ControllerInputService(SdlGamepadBackend.AcquireShared())
+            {
+                OwnsFocus = () => IsActive && IsVisible,
+                BackgroundReturnEnabled = false
+            };
+            _controllerInput.Action += HandleGamepadAction;
+            _controllerInput.Sampled += HandleGamepadSample;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or InvalidOperationException)
+        {
+            _controllerInput = null;
+        }
+
         Loaded += (_, _) => _ = AppDiagnosticsLog.RunSafelyAsync(LoadDocumentAsync, "RomManualViewer", msg => _pageStatus.Text = msg);
-        Closed += (_, _) => { _disposed = true; _document = null; };
+        Closed += (_, _) =>
+        {
+            _disposed = true;
+            _document = null;
+            if (_controllerInput is not null)
+            {
+                _controllerInput.Action -= HandleGamepadAction;
+                _controllerInput.Sampled -= HandleGamepadSample;
+                _controllerInput.Dispose();
+            }
+        };
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key is Key.Right or Key.PageDown or Key.Space)
@@ -103,6 +129,55 @@ public sealed class RomManualViewerWindow : Window
                 Close();
             }
         };
+    }
+
+    private void HandleGamepadAction(ControllerAction action)
+    {
+        if (_disposed) return;
+        switch (action)
+        {
+            case ControllerAction.Right or ControllerAction.Next or ControllerAction.RightTrigger:
+                if (_document is not null && _currentPage + 1 < _document.PageCount)
+                    _ = AppDiagnosticsLog.RunSafelyAsync(() => GoToPageAsync(_currentPage + 1), "RomManualViewer");
+                break;
+            case ControllerAction.Left or ControllerAction.Previous or ControllerAction.LeftTrigger:
+                if (_currentPage > 0)
+                    _ = AppDiagnosticsLog.RunSafelyAsync(() => GoToPageAsync(_currentPage - 1), "RomManualViewer");
+                break;
+            case ControllerAction.Up:
+                _scrollViewer.ScrollToVerticalOffset(Math.Max(0, _scrollViewer.VerticalOffset - 90));
+                break;
+            case ControllerAction.Down:
+                _scrollViewer.ScrollToVerticalOffset(_scrollViewer.VerticalOffset + 90);
+                break;
+            case ControllerAction.Search: // Y / Triangle -> Zoom in
+                _zoom = Math.Min(2.4, _zoom + 0.2);
+                _ = AppDiagnosticsLog.RunSafelyAsync(RenderCurrentPageAsync, "RomManualViewer");
+                break;
+            case ControllerAction.Context: // X / Square -> Zoom out
+                _zoom = Math.Max(0.6, _zoom - 0.2);
+                _ = AppDiagnosticsLog.RunSafelyAsync(RenderCurrentPageAsync, "RomManualViewer");
+                break;
+            case ControllerAction.Back:
+                Close();
+                break;
+        }
+    }
+
+    private void HandleGamepadSample(ControllerSample sample)
+    {
+        if (_disposed) return;
+        const short deadzone = 7000;
+        if (Math.Abs(sample.RightY) > deadzone)
+        {
+            var delta = (sample.RightY / 32768.0) * 18.0;
+            _scrollViewer.ScrollToVerticalOffset(Math.Max(0, _scrollViewer.VerticalOffset + delta));
+        }
+        if (Math.Abs(sample.RightX) > deadzone)
+        {
+            var deltaX = (sample.RightX / 32768.0) * 18.0;
+            _scrollViewer.ScrollToHorizontalOffset(Math.Max(0, _scrollViewer.HorizontalOffset + deltaX));
+        }
     }
 
     private Button MakeButton(string text, Func<Task> action)

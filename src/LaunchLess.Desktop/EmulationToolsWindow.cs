@@ -1,12 +1,15 @@
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models.Emulation;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.Achievements;
 using LaunchLess.Desktop.Services.Emulation;
 using LaunchLess.Desktop.Services.Metadata;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace LaunchLess.Desktop;
 
@@ -37,11 +40,20 @@ public sealed partial class EmulationToolsWindow : Window
     private readonly ComboBox _configProfileCombo = new() { Height = 34 };
     private readonly CheckBox _cfgFullscreen = new() { Content = "Pantalla completa recomendada", IsChecked = true, Margin = new Thickness(0, 4, 0, 4) };
     private readonly CheckBox _cfgUdp = new() { Content = "Comandos de red de RetroArch para el overlay", IsThreeState = true, IsChecked = null, Margin = new Thickness(0, 4, 0, 4) };
+    private readonly CheckBox _cfgCleanExit = new() { Content = "Habilitar cierre limpio con Esc / combo de mando", IsChecked = true, Margin = new Thickness(0, 4, 0, 4) };
+    private readonly CheckBox _cfgRaHardcore = new() { Content = "Propagar modo Hardcore de RetroAchievements", IsChecked = false, Margin = new Thickness(0, 4, 0, 4) };
     private readonly CheckBox _cfgRaAutoBacklog = new() { Content = "Marcar automáticamente Completado / 100% según RetroAchievements", Margin = new Thickness(0, 4, 0, 6) };
     private readonly ComboBox _cfgAspect = new() { Height = 32, Width = 180 };
     private readonly TextBox _cfgRaUser = new() { Height = 32, Margin = new Thickness(0, 4, 0, 6) };
-    private readonly TextBox _cfgDiffPreview = new() { IsReadOnly = true, AcceptsReturn = true, Height = 140, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 11.5 };
-    private readonly ListBox _saveStatesList = new() { Height = 340 };
+    private readonly TextBox _cfgUnifiedSaves = new() { Height = 32, Margin = new Thickness(0, 4, 0, 6) };
+    private string? _cfgRaToken;
+    private readonly TextBox _cfgDiffPreview = new() { IsReadOnly = true, AcceptsReturn = true, Height = 120, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 11.5 };
+    private readonly WrapPanel _saveStatesGallery = new() { Margin = new Thickness(0, 4, 0, 8) };
+    private readonly TextBlock _saveStatesSummary = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 0, 0, 8) };
+    private readonly CheckBox _datExclBios = new() { Content = "Excluir BIOS", IsChecked = true, Margin = new Thickness(0, 0, 12, 4) };
+    private readonly CheckBox _datExclClones = new() { Content = "Excluir clones", IsChecked = true, Margin = new Thickness(0, 0, 12, 4) };
+    private readonly CheckBox _datExclNonWorking = new() { Content = "Excluir no funcionales", IsChecked = true, Margin = new Thickness(0, 0, 12, 4) };
+    private readonly CheckBox _datExclMahjong = new() { Content = "Excluir Mahjong/Casino", IsChecked = true, Margin = new Thickness(0, 0, 12, 4) };
     private readonly ListBox _datSourcesList = new() { Height = 120 };
     private readonly ComboBox _datSystemCombo = new() { Height = 32, Width = 220 };
     private readonly TextBox _ssUser = new() { Height = 32 };
@@ -122,13 +134,13 @@ public sealed partial class EmulationToolsWindow : Window
     {
         var panel = new StackPanel { Margin = new Thickness(10) };
         var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
-        var scanBtn = MakeButton("Verificar BIOS locales (MD5)", async () => await RunBiosCheckAsync(), primary: true);
-        bar.Children.Add(scanBtn);
+        bar.Children.Add(MakeButton("Verificar BIOS locales (MD5 / SHA-1)", async () => await RunBiosCheckAsync(), primary: true));
+        bar.Children.Add(MakeButton("Abrir carpeta de BIOS local", () => OpenLocalBiosDirectory()));
         panel.Children.Add(bar);
 
         var note = new TextBlock
         {
-            Text = "LaunchLess solo comprueba archivos que ya tengas en tu equipo mediante hashes MD5 matemáticos. Nunca descarga ni enlaza archivos BIOS propietarios.",
+            Text = "LaunchLess solo comprueba archivos que ya tengas en tu equipo mediante hashes MD5/SHA-1 y tamaño exacto. Nunca descarga ni enlaza archivos BIOS propietarios.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             Margin = new Thickness(0, 0, 0, 10)
@@ -164,6 +176,7 @@ public sealed partial class EmulationToolsWindow : Window
 
     private TabItem BuildConfigSyncTab()
     {
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var panel = new StackPanel { Margin = new Thickness(10) };
         panel.Children.Add(new TextBlock { Text = "Perfil de emulador a configurar:", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
         _configProfileCombo.DisplayMemberPath = nameof(EmulatorProfile.Name);
@@ -175,16 +188,32 @@ public sealed partial class EmulationToolsWindow : Window
         _cfgAspect.SelectedIndex = 0;
 
         panel.Children.Add(_cfgFullscreen);
+        panel.Children.Add(_cfgCleanExit);
         panel.Children.Add(_cfgUdp);
+        panel.Children.Add(_cfgRaHardcore);
         panel.Children.Add(_cfgRaAutoBacklog);
 
         var row = new WrapPanel { Margin = new Thickness(0, 4, 0, 6) };
         row.Children.Add(new TextBlock { Text = "Relación de aspecto: ", VerticalAlignment = VerticalAlignment.Center });
         row.Children.Add(_cfgAspect);
-        row.Children.Add(new TextBlock { Text = "   Usuario RA (opcional): ", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) });
-        _cfgRaUser.Width = 180;
+        row.Children.Add(new TextBlock { Text = "   Usuario RA: ", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) });
+        _cfgRaUser.Width = 170;
         row.Children.Add(_cfgRaUser);
+        row.Children.Add(MakeButton("Cargar cuenta RA conectada", async () => await LoadConnectedRaAccountIntoConfigAsync()));
         panel.Children.Add(row);
+
+        panel.Children.Add(new TextBlock { Text = "Carpeta unificada de partidas guardadas (opcional):", FontSize = 12, Margin = new Thickness(0, 2, 0, 2) });
+        var savesRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var pickSavesBtn = MakeButton("Examinar…", () =>
+        {
+            var picker = new OpenFolderDialog { Title = "Selecciona carpeta unificada de partidas guardadas" };
+            if (picker.ShowDialog(this) == true) { _cfgUnifiedSaves.Text = picker.FolderName; InvalidateConfigPreview(); }
+        });
+        pickSavesBtn.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(pickSavesBtn, Dock.Right);
+        savesRow.Children.Add(pickSavesBtn);
+        savesRow.Children.Add(_cfgUnifiedSaves);
+        panel.Children.Add(savesRow);
 
         var btns = new WrapPanel { Margin = new Thickness(0, 6, 0, 8) };
         btns.Children.Add(MakeButton("Previsualizar cambios (diff)", () => BuildConfigDiffPreview(), primary: false));
@@ -195,7 +224,8 @@ public sealed partial class EmulationToolsWindow : Window
         panel.Children.Add(new TextBlock { Text = "Vista previa exacta de cambios:", FontSize = 12, Margin = new Thickness(0, 0, 0, 4) });
         panel.Children.Add(_cfgDiffPreview);
 
-        return new TabItem { Header = "Config y RA", Content = panel };
+        scroll.Content = panel;
+        return new TabItem { Header = "Config y RA", Content = scroll };
     }
 
     private TabItem BuildDatAndScrapersTab()
@@ -213,6 +243,12 @@ public sealed partial class EmulationToolsWindow : Window
         datRow.Children.Add(MakeButton("Importar archivo .dat XML", async () => await ImportDatFileAsync(), primary: true));
         datRow.Children.Add(MakeButton("Leer desde mame.exe local", async () => await ImportMameLocalAsync()));
         panel.Children.Add(datRow);
+        var datFilters = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+        datFilters.Children.Add(_datExclBios);
+        datFilters.Children.Add(_datExclClones);
+        datFilters.Children.Add(_datExclNonWorking);
+        datFilters.Children.Add(_datExclMahjong);
+        panel.Children.Add(datFilters);
         panel.Children.Add(_datSourcesList);
 
         panel.Children.Add(new Separator { Margin = new Thickness(0, 14, 0, 14) });
@@ -248,12 +284,16 @@ public sealed partial class EmulationToolsWindow : Window
 
     private TabItem BuildSaveStatesTab()
     {
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var panel = new StackPanel { Margin = new Thickness(10) };
-        var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
         bar.Children.Add(MakeButton("Escanear Save States locales", () => RefreshSaveStates(), primary: true));
         panel.Children.Add(bar);
-        panel.Children.Add(_saveStatesList);
-        return new TabItem { Header = "Save States y Saves", Content = panel };
+        _saveStatesSummary.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        panel.Children.Add(_saveStatesSummary);
+        panel.Children.Add(_saveStatesGallery);
+        scroll.Content = panel;
+        return new TabItem { Header = "Save States y Saves", Content = scroll };
     }
 
     private async Task LoadInitialDataAsync()
@@ -264,11 +304,15 @@ public sealed partial class EmulationToolsWindow : Window
             _configProfileCombo.SelectedItem = _profiles.FirstOrDefault(profile => profile.Id == _initialProfileId) ?? _profiles[0];
         _configProfileCombo.SelectionChanged += (_, _) => InvalidateConfigPreview();
         _cfgRaUser.TextChanged += (_, _) => InvalidateConfigPreview();
+        _cfgUnifiedSaves.TextChanged += (_, _) => InvalidateConfigPreview();
         _cfgAspect.SelectionChanged += (_, _) => InvalidateConfigPreview();
         _cfgFullscreen.Click += (_, _) => InvalidateConfigPreview();
+        _cfgCleanExit.Click += (_, _) => InvalidateConfigPreview();
         _cfgUdp.Click += (_, _) => InvalidateConfigPreview();
+        _cfgRaHardcore.Click += (_, _) => InvalidateConfigPreview();
 
         _cfgRaAutoBacklog.IsChecked = await _raBacklogSync.IsEnabledAsync(_cts.Token);
+        await LoadConnectedRaAccountIntoConfigAsync(silent: true);
 
         var plans = OfficialEmulatorInstallerService.GetAvailableInstallPlans();
         _installerList.ItemsSource = plans.Select(p => new InstallerListItem(p)).ToArray();
@@ -289,20 +333,82 @@ public sealed partial class EmulationToolsWindow : Window
 
         _biosList.ItemsSource = results.Select(r =>
         {
-            var icon = r.Status switch
+            var (badge, colorHex) = r.Status switch
             {
-                BiosVerificationStatus.Verified => "✔ Verificado",
-                BiosVerificationStatus.HashMismatch => "⚠ Hash distinto",
-                _ => "✕ Ausente"
+                BiosVerificationStatus.Verified => ("✔ Verificado", "#4ADE80"),
+                BiosVerificationStatus.HashMismatch => ("⚠ Hash distinto", "#FBBF24"),
+                _ => ("✕ Ausente", "#F87171")
             };
             var detail = r.Status == BiosVerificationStatus.Missing
-                ? $"MD5 esperado: {r.Requirement.ExpectedMd5}"
-                : $"Hallado: {r.FoundPath}";
-            return $"{icon} · [{r.Requirement.SystemDisplayName}] {r.Requirement.FileName} — {r.Requirement.Description} ({detail})";
+                ? $"MD5 esperado: {r.Requirement.ExpectedMd5}" + (r.Requirement.ExpectedSizeBytes is { } sz ? $" · {sz:N0} B" : "")
+                : $"Hallado: {r.FoundPath}" + (r.ActualSizeBytes is { } actualSz ? $" · {actualSz:N0} B" : "");
+
+            var row = new StackPanel { Margin = new Thickness(2, 3, 2, 3) };
+            var top = new WrapPanel();
+            top.Children.Add(new TextBlock
+            {
+                Text = badge,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colorHex)),
+                Margin = new Thickness(0, 0, 8, 0)
+            });
+            top.Children.Add(new TextBlock
+            {
+                Text = $"[{r.Requirement.SystemDisplayName}] {r.Requirement.FileName} — {r.Requirement.Description}",
+                TextWrapping = TextWrapping.Wrap
+            });
+            row.Children.Add(top);
+            var sub = new TextBlock { Text = detail, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+            sub.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            row.Children.Add(sub);
+            return row;
         }).ToArray();
 
         var okCount = results.Count(r => r.Status == BiosVerificationStatus.Verified);
         SetStatus($"Verificación local de BIOS completada: {okCount}/{results.Count} verificados en {dirs.Count} carpeta(s).");
+    }
+
+    private void OpenLocalBiosDirectory()
+    {
+        var dir = BiosVerificationService.ResolvePrimaryLocalBiosDirectory(_profiles);
+        if (string.IsNullOrWhiteSpace(dir))
+        {
+            SetStatus("No se detectó ninguna carpeta local de BIOS. Configura primero RetroArch, DuckStation o PCSX2.");
+            return;
+        }
+        try
+        {
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true })?.Dispose();
+            SetStatus($"Carpeta local de BIOS abierta: {dir}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            SetStatus($"No se pudo abrir la carpeta de BIOS ({dir}): {ex.Message}");
+        }
+    }
+
+    private async Task LoadConnectedRaAccountIntoConfigAsync(bool silent = false)
+    {
+        try
+        {
+            var creds = await new RetroAchievementsCredentialStore(_store).GetAsync(_cts.Token);
+            if (creds is null)
+            {
+                if (!silent) SetStatus("No hay ninguna cuenta de RetroAchievements conectada en Conexiones.");
+                return;
+            }
+            _cfgRaUser.Text = creds.UserName;
+            _cfgRaToken = creds.ApiKey;
+            var prefMode = await _store.GetPreferenceAsync("achievements.retroachievements.mode", _cts.Token);
+            _cfgRaHardcore.IsChecked = string.Equals(prefMode, Models.Achievements.AchievementMode.Hardcore, StringComparison.OrdinalIgnoreCase);
+            InvalidateConfigPreview();
+            if (!silent) SetStatus($"Cuenta de RetroAchievements «{creds.UserName}» cargada (modo {(_cfgRaHardcore.IsChecked == true ? "Hardcore" : "Softcore")}).");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (!silent) SetStatus($"No se pudo leer la cuenta RA conectada: {ex.Message}");
+        }
     }
 
     private async Task InstallSelectedAsync()
@@ -363,9 +469,13 @@ public sealed partial class EmulationToolsWindow : Window
         }
         var opts = new EmulatorConfigSyncOptions(
             RetroAchievementsUsername: string.IsNullOrWhiteSpace(_cfgRaUser.Text) ? null : _cfgRaUser.Text.Trim(),
+            RetroAchievementsToken: string.IsNullOrWhiteSpace(_cfgRaToken) ? null : _cfgRaToken,
+            RetroAchievementsHardcore: _cfgRaHardcore.IsChecked == true,
             EnableFullscreen: _cfgFullscreen.IsChecked == true,
             AspectRatioMode: _cfgAspect.SelectedItem as string,
-            EnableRetroArchLocalhostUdp: _cfgUdp.IsChecked);
+            EnableRetroArchLocalhostUdp: _cfgUdp.IsChecked,
+            EnableCleanExitHotkey: _cfgCleanExit.IsChecked == true,
+            UnifiedSavesDirectory: string.IsNullOrWhiteSpace(_cfgUnifiedSaves.Text) ? null : _cfgUnifiedSaves.Text.Trim());
         _lastDiffPreview = EmulatorConfigSyncService.BuildPreview(profile, opts);
         if (_lastDiffPreview is null || _lastDiffPreview.Changes.Count == 0)
         {
@@ -424,6 +534,12 @@ public sealed partial class EmulationToolsWindow : Window
             SetStatus("No se encontró ninguna copia .launchless.bak para este perfil.");
     }
 
+    private DatImportFilterOptions CurrentDatFilters() => new(
+        ExcludeBios: _datExclBios.IsChecked == true,
+        ExcludeClones: _datExclClones.IsChecked == true,
+        ExcludeNotWorking: _datExclNonWorking.IsChecked == true,
+        ExcludeMahjongCasino: _datExclMahjong.IsChecked == true);
+
     private async Task ImportDatFileAsync()
     {
         var picker = new OpenFileDialog
@@ -434,7 +550,7 @@ public sealed partial class EmulationToolsWindow : Window
         };
         if (picker.ShowDialog(this) != true) return;
         var systemKey = (_datSystemCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "arcade";
-        var source = await _datService.ImportDatFileAsync(systemKey, picker.FileName, ct: _cts.Token);
+        var source = await _datService.ImportDatFileAsync(systemKey, picker.FileName, CurrentDatFilters(), _cts.Token);
         await RefreshDatSourcesAsync();
         SetStatus($"DAT importado offline ({source.EntryCount} entradas) para {systemKey}.");
     }
@@ -450,9 +566,9 @@ public sealed partial class EmulationToolsWindow : Window
             exe = picker.FileName;
         }
         SetStatus("Ejecutando mame.exe -listxml localmente…");
-        var source = await _datService.ImportFromLocalMameExecutableAsync(exe, "arcade", ct: _cts.Token);
+        var source = await _datService.ImportFromLocalMameExecutableAsync(exe, "arcade", CurrentDatFilters(), _cts.Token);
         await RefreshDatSourcesAsync();
-        SetStatus($"Catálogo local MAME importado ({source.EntryCount} juegos funcionales sin clones/BIOS).");
+        SetStatus($"Catálogo local MAME importado ({source.EntryCount} juegos según filtros activos).");
     }
 
     private async Task RefreshDatSourcesAsync()
@@ -492,10 +608,113 @@ public sealed partial class EmulationToolsWindow : Window
     private void RefreshSaveStates()
     {
         var states = EmulatorSaveManagerService.ScanSaveStates(_profiles);
-        _saveStatesList.ItemsSource = states.Select(s =>
-            $"[{s.EmulatorKey}] {s.FileName} · {(s.SlotNumber is { } n ? $"Slot {n}" : "Auto")} · {s.SizeBytes / 1024.0:N1} KB · {s.ModifiedAtUtc.ToLocalTime():g}" +
-            (s.ThumbnailPath is not null ? " · 🖼 Miniatura" : "")).ToArray();
+        _saveStatesGallery.Children.Clear();
+        _saveStatesSummary.Text = states.Count == 0
+            ? "No se encontraron save states locales en los emuladores configurados."
+            : $"Encontrados {states.Count} save state(s) locales. Puedes abrir su carpeta o respaldar un archivo antes de sobrescribirlo.";
+
+        foreach (var s in states.Take(80))
+        {
+            var entry = s;
+            var card = new Border
+            {
+                Width = 264,
+                Margin = new Thickness(0, 0, 10, 10),
+                Padding = new Thickness(10),
+                CornerRadius = new CornerRadius(10),
+                BorderThickness = new Thickness(1)
+            };
+            card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+            card.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+
+            var stack = new StackPanel();
+            var thumbBox = new Border
+            {
+                Height = 112,
+                CornerRadius = new CornerRadius(6),
+                Margin = new Thickness(0, 0, 0, 8),
+                ClipToBounds = true
+            };
+            thumbBox.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
+            if (!string.IsNullOrWhiteSpace(entry.ThumbnailPath) && File.Exists(entry.ThumbnailPath))
+            {
+                try
+                {
+                    if (new FileInfo(entry.ThumbnailPath).Length <= 4 * 1024 * 1024)
+                    {
+                        using var fs = File.OpenRead(entry.ThumbnailPath);
+                        var bmp = new BitmapImage();
+                        bmp.BeginInit();
+                        bmp.CacheOption = BitmapCacheOption.OnLoad;
+                        bmp.DecodePixelWidth = 260;
+                        bmp.StreamSource = fs;
+                        bmp.EndInit();
+                        bmp.Freeze();
+                        thumbBox.Child = new Image { Source = bmp, Stretch = Stretch.UniformToFill };
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+                {
+                    AppDiagnosticsLog.Warning("EmulationTools", "Could not decode save state thumbnail.", ex);
+                }
+            }
+            thumbBox.Child ??= new TextBlock
+            {
+                Text = entry.EmulatorKey.ToUpperInvariant(),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                FontWeight = FontWeights.SemiBold,
+                Opacity = 0.5
+            };
+            stack.Children.Add(thumbBox);
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = entry.FileName,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = entry.FilePath
+            });
+            var meta = new TextBlock
+            {
+                Text = $"[{entry.EmulatorKey}] · {(entry.SlotNumber is { } n ? $"Slot {n}" : "Auto")} · {entry.SizeBytes / 1024.0:N1} KB\n{entry.ModifiedAtUtc.ToLocalTime():g}",
+                FontSize = 11.5,
+                Margin = new Thickness(0, 2, 0, 8)
+            };
+            meta.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            stack.Children.Add(meta);
+
+            var cardActions = new WrapPanel();
+            cardActions.Children.Add(MakeButton("Copia seguridad", () => BackupSingleSaveState(entry)));
+            cardActions.Children.Add(MakeButton("Carpeta", () =>
+            {
+                var dir = Path.GetDirectoryName(entry.FilePath);
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{entry.FilePath}\"") { UseShellExecute = true })?.Dispose();
+            }));
+            stack.Children.Add(cardActions);
+
+            card.Child = stack;
+            _saveStatesGallery.Children.Add(card);
+        }
         SetStatus($"Encontrados {states.Count} save state(s) locales.");
+    }
+
+    private void BackupSingleSaveState(EmulatorSaveStateEntry entry)
+    {
+        if (!File.Exists(entry.FilePath))
+        {
+            SetStatus("El archivo de estado ya no existe en disco.");
+            return;
+        }
+        var backupDir = Path.Combine(AppDataPaths.ProfileDataRoot, "SaveStateBackups", entry.EmulatorKey);
+        Directory.CreateDirectory(backupDir);
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        var dest = Path.Combine(backupDir, $"{stamp}_{entry.FileName}");
+        File.Copy(entry.FilePath, dest, overwrite: true);
+        if (!string.IsNullOrWhiteSpace(entry.ThumbnailPath) && File.Exists(entry.ThumbnailPath))
+            File.Copy(entry.ThumbnailPath, dest + Path.GetExtension(entry.ThumbnailPath), overwrite: true);
+        SetStatus($"Copia de seguridad creada en {dest}");
     }
 
     private Button MakeButton(string label, Func<Task> onClick, bool primary = false)

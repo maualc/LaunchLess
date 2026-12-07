@@ -237,7 +237,13 @@ public partial class MainWindow
         }
         if (_desktopMediaTrailerHost is not null && _desktopMediaTrailerSurface is not null
             && ReferenceEquals(_desktopMediaTrailerHost.Child, _desktopMediaTrailerSurface))
+        {
+            if (_desktopMediaTrailerSurface is MediaElement localSnap)
+            {
+                try { localSnap.Stop(); localSnap.Close(); } catch { }
+            }
             _desktopMediaTrailerHost.Child = null;
+        }
         _desktopMediaTrailerSurface = null;
         _desktopMediaHasTrailer = false;
         _desktopMediaYouTube = false;
@@ -275,6 +281,35 @@ public partial class MainWindow
             await Task.Delay(250, token);
             if (token.IsCancellationRequested || _hoverCard is not null || _desktopMediaStage is null
                 || _viewModel.IsLibraryHome || _viewModel.SelectedPageIndex != 0 || _viewModel.SelectedGame?.Id != game.Id) return;
+
+            // Play local retro Video Snap (.mp4/.webm) offline if configured on an emulated copy
+            if (copy is { Store: "Emulador" })
+            {
+                var extras = await _store.GetRomGameExtrasAsync(copy.Id, token);
+                if (!string.IsNullOrWhiteSpace(extras?.VideoSnapPath) && File.Exists(extras.VideoSnapPath)
+                    && !token.IsCancellationRequested && _desktopMediaTrailerHost is { } snapHost)
+                {
+                    var snapMedia = new MediaElement
+                    {
+                        Source = new Uri(System.IO.Path.GetFullPath(extras.VideoSnapPath), UriKind.Absolute),
+                        LoadedBehavior = MediaState.Manual,
+                        UnloadedBehavior = MediaState.Close,
+                        Stretch = Stretch.UniformToFill,
+                        IsMuted = !_desktopMediaAudioEnabled,
+                        Volume = _desktopMediaAudioEnabled ? 0.6 : 0.0
+                    };
+                    snapMedia.MediaEnded += (_, _) =>
+                    {
+                        try { snapMedia.Position = TimeSpan.Zero; snapMedia.Play(); } catch { }
+                    };
+                    _desktopMediaTrailerSurface = snapMedia;
+                    snapHost.Child = snapMedia;
+                    snapMedia.Play();
+                    SetDesktopMediaStageTrailer(true);
+                    return;
+                }
+            }
+
             var settings = await _viewModel.MediaPolicy.LoadAsync(token);
             if (token.IsCancellationRequested || _hoverCard is not null) return;
             var canStream = settings.Trailers.NetworkMode == MediaNetworkMode.OnSelection && settings.Trailers.AllowStreaming;
@@ -435,6 +470,11 @@ public partial class MainWindow
             }
             finally { button.IsEnabled = true; }
         }
+        else if (_desktopMediaTrailerSurface is MediaElement localSnapAudio)
+        {
+            localSnapAudio.IsMuted = !enabled;
+            localSnapAudio.Volume = enabled ? 0.6 : 0.0;
+        }
         else _steamTrailerPlaybackService?.SetPreviewAudioEnabled(enabled);
 
         _desktopMediaAudioEnabled = enabled;
@@ -445,6 +485,7 @@ public partial class MainWindow
     {
         if (!_desktopMediaAudioEnabled) return;
         if (_desktopMediaYouTube && _desktopMediaTrailerHost is not null) _youtubeTrailerEmbedService?.MutePreviewAudio(_desktopMediaTrailerHost);
+        else if (_desktopMediaTrailerSurface is MediaElement localSnapMute) { localSnapMute.IsMuted = true; localSnapMute.Volume = 0.0; }
         else _steamTrailerPlaybackService?.SetPreviewAudioEnabled(false);
         _desktopMediaAudioEnabled = false;
         UpdateDesktopMediaAudioButton();

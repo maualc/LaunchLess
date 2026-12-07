@@ -49,15 +49,21 @@ public sealed partial class GameSaveManagerWindow
         var actionsRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
         var resumeButton = new Button
         {
-            Content = LocalizationService.Translate("Reanudar desde estado"), Margin = new Thickness(0, 0, 8, 0), IsEnabled = false
+            Content = LocalizationService.Translate("Reanudar desde estado"), Margin = new Thickness(0, 0, 8, 4), IsEnabled = false
         };
         resumeButton.SetResourceReference(StyleProperty, "PrimaryButton");
+        var snapshotFirstButton = new Button
+        {
+            Content = LocalizationService.Translate("Crear snapshot previo de partidas"), Margin = new Thickness(0, 0, 8, 4)
+        };
+        snapshotFirstButton.SetResourceReference(StyleProperty, "SecondaryButton");
         var copyButton = new Button
         {
-            Content = LocalizationService.Translate("Guardar una copia del estado"), IsEnabled = false
+            Content = LocalizationService.Translate("Guardar una copia del estado"), Margin = new Thickness(0, 0, 8, 4), IsEnabled = false
         };
         copyButton.SetResourceReference(StyleProperty, "SecondaryButton");
         actionsRow.Children.Add(resumeButton);
+        actionsRow.Children.Add(snapshotFirstButton);
         actionsRow.Children.Add(copyButton);
         panel.Children.Add(actionsRow);
         states.SelectionChanged += (_, _) =>
@@ -183,6 +189,25 @@ public sealed partial class GameSaveManagerWindow
             {
                 status.Text = LocalizationService.Translate("No se pudo abrir el estado en el emulador: ") + error.Message;
             }
+        };
+        snapshotFirstButton.Click += (_, _) =>
+        {
+            if (_isGameActive())
+            {
+                status.Text = LocalizationService.Translate("Cierra el juego antes de crear un snapshot de seguridad.");
+                return;
+            }
+            if (selector.SelectedIndex < 0) return;
+            var selectedCopy = copies[selector.SelectedIndex];
+            _ = AppDiagnosticsLog.RunSafelyAsync(async () =>
+            {
+                var ct = _operationCancellation.Token;
+                var (_, profile, _) = await _store.ResolveEmulatedCopyAsync(selectedCopy, ct);
+                if (profile is not null)
+                    await EmulatorSaveManagerService.RegisterEmulatorSaveTargetsForGameAsync(_store, _game.Id, profile, ct);
+                var result = await Task.Run(() => _snapshots.CreateAsync(_game.Id, cancellationToken: ct), ct);
+                status.Text = LocalizationService.Format("Snapshot previo creado: {0}", result.SnapshotId);
+            }, "RetroSaves", message => status.Text = message, _operationCancellation.Token);
         };
         copyButton.Click += (_, _) =>
         {

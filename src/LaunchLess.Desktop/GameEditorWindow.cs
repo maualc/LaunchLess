@@ -322,6 +322,46 @@ public sealed partial class GameEditorWindow : Window
             SelectedItem = profileOptions.FirstOrDefault(item => item.Id == extras?.OverrideEmulatorProfileId) ?? profileOptions[0]
         };
         Field(config, "Perfil de emulador para esta copia", profileSelector);
+
+        var overrideArgsBox = new TextBox { Text = extras?.OverrideArguments ?? "", MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center };
+        Field(config, "Argumentos personalizados (opcional, usa {rom})", overrideArgsBox);
+
+        var manualBox = new TextBox { Text = extras?.ManualPdfPath ?? "", MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center };
+        AddLocalPathPicker(config, "Manual PDF local (opcional)", manualBox, "Documentos PDF (*.pdf)|*.pdf|Todos (*.*)|*.*",
+            extraButtonLabel: "Abrir manual",
+            extraAction: () =>
+            {
+                var pdf = !string.IsNullOrWhiteSpace(manualBox.Text) ? manualBox.Text.Trim()
+                    : Services.Emulation.RomManualService.FindLocalManualPdf(copy.ExternalId, _game.Title);
+                if (string.IsNullOrWhiteSpace(pdf) || !File.Exists(pdf))
+                {
+                    _status.Text = LocalizationService.Translate("No se encontró ningún manual PDF local para este juego.");
+                    return;
+                }
+                new RomManualViewerWindow(this, pdf, _game.Title).ShowDialog();
+            });
+
+        var videoSnapBox = new TextBox { Text = extras?.VideoSnapPath ?? "", MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center };
+        AddLocalPathPicker(config, "Video Snap local (.mp4/.webm, opcional)", videoSnapBox, "Vídeos (*.mp4;*.webm;*.mkv)|*.mp4;*.webm;*.mkv|Todos (*.*)|*.*");
+
+        var bezelBox = new TextBox { Text = extras?.BezelPath ?? "", MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center };
+        AddLocalPathPicker(config, "Bezel / marco de pantalla (.png/.cfg, opcional)", bezelBox, "Overlays / Imágenes (*.cfg;*.png)|*.cfg;*.png|Todos (*.*)|*.*");
+        var bundledBezels = Services.Emulation.RetroArchShaderCatalogService.DiscoverAvailableBezels(appBaseDir: AppContext.BaseDirectory);
+        if (bundledBezels.Count > 0)
+        {
+            var bezelPresets = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+            foreach (var b in bundledBezels)
+            {
+                var bezelOption = b;
+                bezelPresets.Children.Add(ActionButton(bezelOption.DisplayName, () =>
+                {
+                    bezelBox.Text = bezelOption.FullPath;
+                    return Task.CompletedTask;
+                }));
+            }
+            config.Children.Add(bezelPresets);
+        }
+
         var discOptions = new[] { new EmulationChoice(null, LocalizationService.Translate("Automático (lista multidisco si existe)")) }
             .Concat(discs.Select(disc => new EmulationChoice(disc.DiscNumber, $"{disc.Label} · {Path.GetFileName(disc.DiscPath)}"))).ToArray();
         var discSelector = new ComboBox
@@ -330,20 +370,71 @@ public sealed partial class GameEditorWindow : Window
             SelectedItem = discOptions.FirstOrDefault(item => item.Id == extras?.PreferredDiscNumber) ?? discOptions[0]
         };
         if (discs.Count > 0) Field(config, "Disco para el próximo arranque", discSelector);
-        config.Children.Add(ActionButton("Guardar preferencias de esta copia", async () =>
+
+        var actionsRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        actionsRow.Children.Add(ActionButton("Guardar preferencias de esta copia", async () =>
         {
             var profileId = (profileSelector.SelectedItem as EmulationChoice)?.Id;
             var disc = (discSelector.SelectedItem as EmulationChoice)?.Id;
             var current = await _store.GetRomGameExtrasAsync(copy.Id, ct)
                 ?? new Models.Emulation.RomGameExtras(copy.Id, null, "", "", "", "", "", null, DateTimeOffset.UtcNow);
-            await _store.SaveRomGameExtrasAsync(current with { OverrideEmulatorProfileId = profileId, PreferredDiscNumber = (int?)disc }, ct);
+            await _store.SaveRomGameExtrasAsync(current with
+            {
+                OverrideEmulatorProfileId = profileId,
+                OverrideArguments = overrideArgsBox.Text.Trim(),
+                ManualPdfPath = manualBox.Text.Trim(),
+                VideoSnapPath = videoSnapBox.Text.Trim(),
+                BezelPath = bezelBox.Text.Trim(),
+                PreferredDiscNumber = (int?)disc
+            }, ct);
             _status.Text = LocalizationService.Translate("Preferencias de lanzamiento guardadas.");
         }));
+        if (discs.Count > 1)
+        {
+            actionsRow.Children.Add(ActionButton("Generar lista .m3u multidisco", async () =>
+            {
+                var m3uPath = await Services.Emulation.RomMultiDiscService.GenerateM3uPlaylistAsync(_game.Title, discs, overwrite: false, ct: ct);
+                if (string.IsNullOrWhiteSpace(m3uPath))
+                {
+                    _status.Text = LocalizationService.Translate("No se pudo generar la lista .m3u para esta copia.");
+                    return;
+                }
+                var updatedDiscs = discs.Select(d => d with { M3uPath = m3uPath }).ToArray();
+                await _store.SaveRomDiscEntriesAsync(copy.Id, updatedDiscs, ct);
+                discs = updatedDiscs;
+                _status.Text = LocalizationService.Format("Lista multidisco creada: {0}", Path.GetFileName(m3uPath));
+            }));
+        }
+        config.Children.Add(actionsRow);
+
         parent.Children.Add(new Expander
         {
             Header = $"{LocalizationService.Translate("Configuración de emulación")} · {Path.GetFileName(copy.ExternalId)}",
             Content = config, Margin = new Thickness(0, 6, 0, 8)
         });
+    }
+
+    private void AddLocalPathPicker(StackPanel container, string label, TextBox box, string filter, string? extraButtonLabel = null, Action? extraAction = null)
+    {
+        var row = new DockPanel();
+        if (!string.IsNullOrWhiteSpace(extraButtonLabel) && extraAction is not null)
+        {
+            var extraBtn = ActionButton(extraButtonLabel, () => { extraAction(); return Task.CompletedTask; });
+            extraBtn.Margin = new Thickness(6, 0, 0, 0);
+            DockPanel.SetDock(extraBtn, Dock.Right);
+            row.Children.Add(extraBtn);
+        }
+        var browseBtn = ActionButton("Examinar…", () =>
+        {
+            var picker = new OpenFileDialog { Filter = LocalizationService.Translate(filter), CheckFileExists = true };
+            if (picker.ShowDialog(this) == true) box.Text = picker.FileName;
+            return Task.CompletedTask;
+        });
+        browseBtn.Margin = new Thickness(6, 0, 0, 0);
+        DockPanel.SetDock(browseBtn, Dock.Right);
+        row.Children.Add(browseBtn);
+        row.Children.Add(box);
+        Field(container, label, row);
     }
     private static string MediaKindLabel(GameMediaKind kind) => kind switch
     {
