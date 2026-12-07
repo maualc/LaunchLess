@@ -7,6 +7,28 @@ namespace LaunchLess.App.Avalonia;
 public sealed partial class LibraryWindow
 {
     private CommandPaletteWindow? _commandPalette;
+    private MetadataSourcesWindow? _metadataSourcesDialog;
+    private EmulationManagementWindow? _emulationDialog;
+
+    private async Task ShowMetadataSourcesAsync()
+    {
+        if (_session is not { } session || _closed || _metadataSourcesDialog is not null) return;
+        var dialog = new MetadataSourcesWindow(session.Store);
+        _metadataSourcesDialog = dialog;
+        _gamepadBaseline = true;
+        try { await dialog.ShowDialog(this); }
+        finally { _metadataSourcesDialog = null; if (!_closed) _gamesView.Focus(); }
+    }
+
+    private async Task ShowEmulationManagementAsync()
+    {
+        if (_session is not { } session || _closed || _emulationDialog is not null) return;
+        var dialog = new EmulationManagementWindow(session.Store);
+        _emulationDialog = dialog;
+        _gamepadBaseline = true;
+        try { await dialog.ShowDialog(this); }
+        finally { _emulationDialog = null; if (!_closed) _gamesView.Focus(); }
+    }
 
     private async void ShowCommandPalette()
     {
@@ -29,6 +51,9 @@ public sealed partial class LibraryWindow
             ButtonCommand("GogButton", "GOG", "Connect or sync a GOG account", "connections, library, accounts"),
             ButtonCommand("AmazonButton", "Amazon Games", "Connect or sync an Amazon account", "connections, library, accounts"),
             ButtonCommand("QuickMenuButton", "Quick menu", "Adjust Linux system controls", "audio, brightness, power"),
+            new("change-theme", "Change theme & background", "Open the visual theme and Console backdrop picker", "theme, light, dark, backdrop, wallpaper", "LaunchLess", () => _ = OpenQuickChangeThemeAsync()),
+            new("metadata-sources", "Metadata sources", "Order metadata providers per field for PC and Emulation", "metadata, providers, priority, rules, igdb, screenscraper", "LaunchLess", () => _ = ShowMetadataSourcesAsync()),
+            new("emulation-hub", "Emulation, BIOS & save states", "Verify BIOS, layered emulator settings, retro review and save states", "emulation, bios, duckstation, retroarch, states, roms", "LaunchLess", () => _ = ShowEmulationManagementAsync()),
             ButtonCommand("UpdatesButton", "Updates", "Check for a newer LaunchLess version", "release, update"),
             ButtonCommand("ModeButton", Classes.Contains("console") ? "Switch to Desktop" : "Switch to Console", "Change library mode", "fullscreen, desktop, console")
         ];

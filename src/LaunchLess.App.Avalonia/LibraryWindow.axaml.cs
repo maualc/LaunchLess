@@ -300,7 +300,8 @@ public sealed partial class LibraryWindow : Window
             || _insightsDialog?.IsActive == true || _capturesDialog?.IsInteractionActive == true
             || _offersDialog?.IsActive == true || _pluginsDialog?.IsInteractionActive == true
             || _surpriseDialog?.IsActive == true || _externalImportDialog?.IsActive == true
-            || _appearanceDialog?.IsActive == true;
+            || _appearanceDialog?.IsActive == true || _metadataSourcesDialog?.IsActive == true
+            || _emulationDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
         _gamepadBaseline = false;
@@ -311,6 +312,8 @@ public sealed partial class LibraryWindow : Window
     internal void HandleGamepad(GamepadNavigationAction action)
     {
         if (_appearanceDialog is { } appearance) { appearance.HandleGamepad(action); return; }
+        if (_metadataSourcesDialog is { } metadataSources) { metadataSources.HandleGamepad(action); return; }
+        if (_emulationDialog is { } emulation) { emulation.HandleGamepad(action); return; }
         if (_externalImportDialog is { } externalImport) { externalImport.HandleGamepad(action); return; }
         if (_surpriseDialog is { } surprise) { surprise.HandleGamepad(action); return; }
         if (_pluginsDialog is { } plugins) { plugins.HandleGamepad(action); return; }

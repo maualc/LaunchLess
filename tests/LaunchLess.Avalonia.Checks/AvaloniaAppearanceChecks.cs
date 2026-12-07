@@ -38,6 +38,7 @@ internal static class AvaloniaAppearanceChecks
                 await CheckBackdropsAndPersonalBackgroundsAsync(root.FullName);
                 await CheckAvatarLibraryCropAndSteamSyncAsync(root.FullName);
                 await CheckAnimatedGifAndSteamLibraryCatalogAsync(root.FullName);
+                await CheckLinuxMetadataAndEmulationParityAsync(root.FullName);
                 await CheckWizardQuickThemeAndBrowserUiAsync(root.FullName);
                 return true;
             }, CancellationToken.None);
@@ -264,6 +265,51 @@ internal static class AvaloniaAppearanceChecks
         var resolvedFrame = await SteamAvatarSyncCore.GetAvatarFramePathAsync(store, profile.Id);
         Check(string.Equals(resolvedFrame, frameFile, StringComparison.OrdinalIgnoreCase),
             "Steam avatar frame path persists and resolves cleanly.");
+    }
+
+    private static async Task CheckLinuxMetadataAndEmulationParityAsync(string root)
+    {
+        var dataRoot = Path.Combine(root, "linux-emu-meta");
+        Directory.CreateDirectory(dataRoot);
+        var store = new LibraryStore(Path.Combine(dataRoot, "library.db"));
+        await store.InitializeAsync();
+
+        // Seed a pending metadata batch checkpoint so MetadataSourcesWindow surfaces it
+        await LaunchLess.Desktop.Services.Metadata.MetadataBatchCheckpointService.SaveAsync(
+            store,
+            new LaunchLess.Desktop.Services.Metadata.MetadataBatchCheckpoint(
+                "linbatch1", [1, 2], ["Description"], true, 0, 2, ["ScreenScraper"], DateTimeOffset.UtcNow));
+
+        var latte = AppearancePaletteCore.Resolve("theme:catppuccin-latte", "theme:catppuccin-latte", [], false);
+        AvaloniaAppearanceService.ApplyToApplication(latte);
+
+        var metaWindow = new MetadataSourcesWindow(store, latte);
+        try
+        {
+            metaWindow.Show();
+            await metaWindow.LoadAsync();
+            metaWindow.MoveSelected(1);
+            await metaWindow.SaveCurrentSlotAsync(resetToDefault: false);
+            var reloaded = await store.GetMetadataSourceRulesAsync();
+            Check(reloaded.Pc.Count > 0, "Linux MetadataSourcesWindow persists reordered per-field metadata priorities.");
+        }
+        finally { metaWindow.Close(); }
+
+        var emuWindow = new EmulationManagementWindow(store, latte);
+        try
+        {
+            emuWindow.Show();
+            await emuWindow.RefreshAllAsync();
+            await emuWindow.SaveLayerAsync(LaunchLess.Desktop.Services.Emulation.EmulatorConfigLayerScope.System, "snes", "4:3", true);
+            var doc = await LaunchLess.Desktop.Services.Emulation.EmulatorLayeredConfigService.LoadAsync(store);
+            Check(doc.Systems.ContainsKey("snes"), "Linux EmulationManagementWindow saves layered config scopes.");
+            await emuWindow.RevertLayerAsync(LaunchLess.Desktop.Services.Emulation.EmulatorConfigLayerScope.System, "snes");
+            doc = await LaunchLess.Desktop.Services.Emulation.EmulatorLayeredConfigService.LoadAsync(store);
+            Check(!doc.Systems.ContainsKey("snes"), "Linux EmulationManagementWindow reverts layered config scopes.");
+            emuWindow.SelectReviewFilter(LaunchLess.Desktop.Services.Emulation.RetroScrapingReviewFilter.NoMatch);
+            Check(emuWindow.SupportMatrixCount >= 7, "Linux EmulationManagementWindow displays the Windows & Linux support matrix.");
+        }
+        finally { emuWindow.Close(); }
     }
 
     private static async Task CheckWizardQuickThemeAndBrowserUiAsync(string root)
