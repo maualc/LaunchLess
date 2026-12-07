@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.Versioning;
 using LaunchLess.Core.Platform;
 using LaunchLess.Desktop.Models;
+using LaunchLess.Platform.Linux.Cef;
 
 namespace LaunchLess.Platform.Linux;
 
@@ -18,6 +19,8 @@ public sealed class LinuxPlatform : ILaunchLessPlatform, IShellIntegration, IDis
     private readonly LinuxGameOverlayHost _overlayHost;
     private readonly LinuxSdlAudioBackend _audioBackend;
     private readonly LinuxLoopbackOAuthListener _authBrowser;
+    private readonly CefOffscreenRuntime _cefRuntime;
+    private readonly LinuxGameSessionRegistry _sessionRegistry = new();
     private string? _defaultProtonId;
 
     public LinuxPlatform(XdgPlatformPaths paths)
@@ -31,6 +34,7 @@ public sealed class LinuxPlatform : ILaunchLessPlatform, IShellIntegration, IDis
         _overlayHost = new LinuxGameOverlayHost();
         _audioBackend = new LinuxSdlAudioBackend();
         _authBrowser = new LinuxLoopbackOAuthListener();
+        _cefRuntime = new CefOffscreenRuntime(paths);
     }
 
     public PlatformCapabilities Capabilities => new(
@@ -44,6 +48,10 @@ public sealed class LinuxPlatform : ILaunchLessPlatform, IShellIntegration, IDis
 
     public IPlatformPaths Paths => _paths;
     public ISecretProtector Secrets => _secrets;
+    public LinuxSecretProtector LinuxSecrets => _secrets;
+    public LinuxQuickControls QuickControls => _quickControls;
+    public LinuxGameSessionRegistry SessionRegistry => _sessionRegistry;
+    public CefOffscreenRuntime CefRuntime => _cefRuntime;
     public IImageCodecService ImageCodec => SkiaImageCodecService.Shared;
     public IProcessTreeTracker ProcessTracker => this;
     public IGameSuspensionService GameSuspension => this;
@@ -91,6 +99,9 @@ public sealed class LinuxPlatform : ILaunchLessPlatform, IShellIntegration, IDis
 
     public Task<bool> SuspendAsync(int rootPid, CancellationToken ct = default)
     {
+        var treeInfo = LinuxProcfs.EnumerateProcessTreeInfo(rootPid);
+        if (LinuxSuspensionGuard.HasQuickResumeBlockingProcess(treeInfo))
+            return Task.FromResult(false);
         var cgroup = LinuxProcfs.TryFindCgroupDirectory(rootPid);
         if (cgroup is not null && LinuxSuspensionGuard.TrySetCgroupFrozen(cgroup, true))
             return Task.FromResult(true);

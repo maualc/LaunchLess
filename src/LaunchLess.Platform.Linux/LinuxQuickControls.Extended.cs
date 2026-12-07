@@ -9,6 +9,86 @@ namespace LaunchLess.Platform.Linux;
 public sealed partial class LinuxQuickControls : ISystemDeviceControls, IPowerActions, ISystemAudioMixer
 {
     private const string DeviceInterface = BluezService + ".Device1";
+    private readonly object _connectivityGate = new();
+    private CancellationTokenSource? _connectivityWatchCts;
+    private string? _lastConnectivityState;
+    private bool? _lastOnlineState;
+
+    /// <summary>Raised when NetworkManager connectivity state or online status changes.</summary>
+    public event Action<string, bool>? ConnectivityChanged;
+
+    public bool IsConnectivityWatchRunning
+    {
+        get { lock (_connectivityGate) return _connectivityWatchCts is not null; }
+    }
+
+    public void StartConnectivityWatch(TimeSpan? pollInterval = null)
+    {
+        var interval = pollInterval is { TotalMilliseconds: >= 1000 } custom ? custom : TimeSpan.FromSeconds(5);
+        CancellationTokenSource cts;
+        lock (_connectivityGate)
+        {
+            if (_connectivityWatchCts is not null) return;
+            cts = new CancellationTokenSource();
+            _connectivityWatchCts = cts;
+        }
+        _ = Task.Run(() => RunConnectivityMonitorAsync(interval, cts.Token));
+    }
+
+    public void StopConnectivityWatch()
+    {
+        CancellationTokenSource? cts;
+        lock (_connectivityGate)
+        {
+            cts = _connectivityWatchCts;
+            _connectivityWatchCts = null;
+        }
+        if (cts is not null)
+        {
+            try { cts.Cancel(); } catch (ObjectDisposedException) { }
+            cts.Dispose();
+        }
+    }
+
+    private async Task RunConnectivityMonitorAsync(TimeSpan pollInterval, CancellationToken ct)
+    {
+        try
+        {
+            await CheckAndPublishConnectivityAsync(ct).ConfigureAwait(false);
+            using var timer = new PeriodicTimer(pollInterval);
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+                await CheckAndPublishConnectivityAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            LaunchLess.Desktop.Services.AppDiagnosticsLog.Warning("LinuxQuickControls", "Connectivity watcher stopped unexpectedly.", error);
+        }
+    }
+
+    private async Task CheckAndPublishConnectivityAsync(CancellationToken ct)
+    {
+        var state = await GetConnectivityStateAsync(ct).ConfigureAwait(false);
+        var online = state is "Full" or "Portal" or "Unknown";
+        var changed = false;
+        lock (_connectivityGate)
+        {
+            if (!string.Equals(_lastConnectivityState, state, StringComparison.Ordinal) || _lastOnlineState != online)
+            {
+                _lastConnectivityState = state;
+                _lastOnlineState = online;
+                changed = true;
+            }
+        }
+        if (changed)
+        {
+            try { ConnectivityChanged?.Invoke(state, online); }
+            catch (Exception error)
+            {
+                LaunchLess.Desktop.Services.AppDiagnosticsLog.Warning("LinuxQuickControls", "ConnectivityChanged handler failed.", error);
+            }
+        }
+    }
 
     public async Task<bool> IsOnlineAsync(CancellationToken ct = default)
     {

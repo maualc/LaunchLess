@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using LaunchLess.Desktop.Infrastructure;
@@ -17,7 +18,12 @@ public sealed class LinuxGameSession : IAsyncDisposable
     private readonly SemaphoreSlim _suspension = new(1, 1);
     private readonly object _playClock = new();
     private readonly Stopwatch _played = Stopwatch.StartNew();
-    private readonly Process _process;
+    private readonly Process? _process;
+    private readonly int _rootPid;
+    private readonly ulong _rootStartTime;
+    private readonly int _rootSessionId;
+    private readonly string? _steamAppId;
+    private readonly string? _steamInstallDirectory;
     private readonly bool _isolated;
     private readonly string? _runtimeDirectory;
     private readonly string? _cgroupDirectory;
@@ -25,18 +31,50 @@ public sealed class LinuxGameSession : IAsyncDisposable
     private bool _cgroupFrozen;
     private int _disposing;
 
-    private LinuxGameSession(Process process, bool isolated, LibraryStore store, long sessionId,
+    private LinuxGameSession(Process process, bool isolated, LibraryStore store, long sessionId, GameCopy copy,
         LinuxEmulatedLaunchContext? emulation, string? runtimeDirectory, string? cgroupDirectory)
     {
         _process = process;
+        _rootPid = process.Id;
+        var rootIdentity = LinuxProcfs.ReadProcess(process.Id);
+        _rootStartTime = rootIdentity?.StartTime ?? 0;
+        _rootSessionId = rootIdentity?.Session ?? process.Id;
         _isolated = isolated;
         _runtimeDirectory = runtimeDirectory;
         _cgroupDirectory = cgroupDirectory;
+        GameId = copy.GameId;
+        GameCopyId = copy.Id;
+        SessionKey = $"copy:{copy.Id}:{sessionId}";
         Emulation = emulation;
         LauncherExited = process.WaitForExitAsync();
         Completion = ObserveAsync(store, sessionId, _tracking.Token);
     }
 
+    private LinuxGameSession(LinuxProcessInfo observedRoot, LibraryStore store, long sessionId, GameCopy copy,
+        string? steamAppId, string installDirectory, string? runtimeDirectory, string? cgroupDirectory)
+    {
+        _process = null;
+        _rootPid = observedRoot.Pid;
+        _rootStartTime = observedRoot.StartTime;
+        _rootSessionId = observedRoot.Session;
+        _steamAppId = steamAppId;
+        _steamInstallDirectory = installDirectory;
+        var currentSession = LinuxProcfs.ReadProcess(Environment.ProcessId)?.Session ?? -1;
+        _isolated = observedRoot.Session > 1 && observedRoot.Session != currentSession;
+        _runtimeDirectory = runtimeDirectory;
+        _cgroupDirectory = cgroupDirectory;
+        GameId = copy.GameId;
+        GameCopyId = copy.Id;
+        SessionKey = $"steam:{copy.Id}:{sessionId}";
+        IsObservedSteamSession = true;
+        LauncherExited = Task.CompletedTask;
+        Completion = ObserveSteamAsync(store, sessionId, _tracking.Token);
+    }
+
+    public long GameId { get; }
+    public long GameCopyId { get; }
+    public string SessionKey { get; }
+    public bool IsObservedSteamSession { get; }
     public Task<LinuxGameSessionResult> Completion { get; }
     internal Task LauncherExited { get; }
     public bool CanPause => (_isolated || _cgroupDirectory is not null) && !Completion.IsCompleted;
@@ -44,10 +82,20 @@ public sealed class LinuxGameSession : IAsyncDisposable
     public TimeSpan ElapsedPlayed { get { lock (_playClock) return _played.Elapsed; } }
     public LinuxEmulatedLaunchContext? Emulation { get; }
 
+    public static bool HasQuickResumeBlockingProcess(IReadOnlyList<LinuxProcessInfo> tree) =>
+        LinuxSuspensionGuard.HasQuickResumeBlockingProcess(tree);
+
+    public bool IsQuickResumeBlockedByAntiCheat(out string? blockingProcess)
+    {
+        var tree = LinuxProcfs.EnrichIdentities(EnumerateTrackedIdentities());
+        return LinuxSuspensionGuard.HasQuickResumeBlockingProcess(tree, out blockingProcess);
+    }
+
     public IReadOnlyList<int> GetTrackedProcessIds()
     {
         var tracked = EnumerateTrackedIdentities();
         if (tracked.Count > 0) return tracked.Select(p => p.Id).ToArray();
+        if (_process is null) return [];
         try { return _process.HasExited ? [] : [_process.Id]; }
         catch (InvalidOperationException) { return []; }
     }
@@ -56,7 +104,7 @@ public sealed class LinuxGameSession : IAsyncDisposable
     {
         if (Emulation is not { } emu || !LinuxRetroArchOverlaySession.IsRetroArchLaunch(emu.ExecutablePath, emu.Arguments))
             return null;
-        return new LinuxRetroArchOverlaySession(emu, () => !Completion.IsCompleted && !_process.HasExited);
+        return new LinuxRetroArchOverlaySession(emu, () => !Completion.IsCompleted && (_process is null || !_process.HasExited));
     }
 
     public static async Task<LinuxGameSession> StartAsync(LibraryStore store, GameCopy copy, ProcessStartInfo launch,
@@ -76,13 +124,61 @@ public sealed class LinuxGameSession : IAsyncDisposable
             LinuxEmulatedLaunchContext? emuContext = string.Equals(copy.Store, "Emulador", StringComparison.OrdinalIgnoreCase)
                 ? new LinuxEmulatedLaunchContext(originalExe, originalArgs, originalWorkDir, copy.ExternalId, process.Id, isolated)
                 : null;
-            return new(process, isolated, store, sessionId, emuContext, runtimeDirectory, cgroupDir);
+            return new(process, isolated, store, sessionId, copy, emuContext, runtimeDirectory, cgroupDir);
         }
         catch
         {
             await store.FinishSessionAsync(sessionId, 0, "Failed", CancellationToken.None).ConfigureAwait(false);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Watches <c>/proc</c> for up to <paramref name="discoveryTimeout"/> (default 60 seconds) for a Steam-launched game
+    /// process running inside <paramref name="installDirectory"/> or tagged with <c>SteamAppId=&lt;copy.ExternalId&gt;</c>
+    /// in <c>/proc/&lt;pid&gt;/environ</c>, then records playtime and enables Quick Resume / Force Quit.
+    /// Returns <see langword="null"/> if no matching game process starts before the timeout.
+    /// </summary>
+    public static async Task<LinuxGameSession?> StartSteamObservationAsync(
+        LibraryStore store,
+        GameCopy copy,
+        string installDirectory,
+        CancellationToken ct = default,
+        TimeSpan? discoveryTimeout = null,
+        string? runtimeDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(copy);
+
+        var timeout = discoveryTimeout ?? TimeSpan.FromSeconds(60);
+        var appId = string.Equals(copy.Store, "Steam", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(copy.ExternalId)
+            ? copy.ExternalId.Trim()
+            : null;
+        var deadline = DateTimeOffset.UtcNow + timeout;
+        LinuxProcessInfo? discovered = null;
+
+        while (DateTimeOffset.UtcNow < deadline && !ct.IsCancellationRequested)
+        {
+            var matches = LinuxProcfs.FindProcessesMatchingSteamGame(appId, installDirectory);
+            if (matches.Count > 0)
+            {
+                discovered = matches.OrderBy(p => p.StartTime).First();
+                break;
+            }
+            await Task.Delay(PollInterval, ct).ConfigureAwait(false);
+        }
+
+        if (discovered is null) return null;
+
+        var sessionId = await store.StartSessionAsync(copy.GameId, copy.Id, ct).ConfigureAwait(false);
+        var ownCgroup = LinuxProcfs.TryFindCgroupDirectory(Environment.ProcessId);
+        var gameCgroup = LinuxProcfs.TryFindCgroupDirectory(discovered.Pid);
+        // Only treat a Steam game's cgroup as freezable when it differs from LaunchLess's own cgroup (dedicated app scope).
+        var safeCgroup = !string.IsNullOrWhiteSpace(gameCgroup) && !string.Equals(gameCgroup, ownCgroup, StringComparison.Ordinal)
+            ? gameCgroup : null;
+
+        return new LinuxGameSession(discovered, store, sessionId, copy, appId, installDirectory, runtimeDirectory, safeCgroup);
     }
 
     internal static string? TryWrapSystemdScope(ProcessStartInfo launch, long copyId, bool forceDisable = false)
@@ -135,9 +231,16 @@ public sealed class LinuxGameSession : IAsyncDisposable
                 return;
             }
             if (_cgroupFrozen || _guard is not null) return;
-            if (!CanPause || _process.HasExited) throw new InvalidOperationException("The game process group cannot be paused.");
+            if (!CanPause || IsRootProcessExited()) throw new InvalidOperationException("The game process group cannot be paused.");
 
             var group = EnumerateTrackedIdentities();
+            if (group.Count == 0)
+                throw new InvalidOperationException("The game process group is unavailable.");
+
+            var enriched = LinuxProcfs.EnrichIdentities(group);
+            if (LinuxSuspensionGuard.HasQuickResumeBlockingProcess(enriched, out var antiCheat))
+                throw new InvalidOperationException($"Quick Resume is blocked while anti-cheat ({antiCheat}) is running.");
+
             if (_cgroupDirectory is not null && LinuxSuspensionGuard.TrySetCgroupFrozen(_cgroupDirectory, frozen: true))
             {
                 _cgroupFrozen = true;
@@ -146,10 +249,15 @@ public sealed class LinuxGameSession : IAsyncDisposable
                 return;
             }
 
-            if (_process.HasExited || !group.Any(identity => identity.Id == _process.Id))
+            var targetSession = _process is not null ? _process.Id : _rootSessionId;
+            if (_process is not null && (_process.HasExited || !group.Any(identity => identity.Id == _process.Id)))
                 throw new InvalidOperationException("The original game process is unavailable.");
-            _guard = await LinuxSuspensionGuard.PauseAsync(_process.Id, group, ct).ConfigureAwait(false);
-            PersistPausedState(group);
+            var sessionMembers = group.Where(identity => identity.Session == targetSession).ToArray();
+            if (sessionMembers.Length == 0)
+                throw new InvalidOperationException("The game process session cannot be paused safely.");
+
+            _guard = await LinuxSuspensionGuard.PauseAsync(targetSession, sessionMembers, ct).ConfigureAwait(false);
+            PersistPausedState(sessionMembers);
             lock (_playClock) _played.Stop();
         }
         finally { _suspension.Release(); }
@@ -165,7 +273,7 @@ public sealed class LinuxGameSession : IAsyncDisposable
         var processes = EnumerateTrackedIdentities();
         if (processes.Count > 0)
             LinuxSuspensionGuard.SendTerminateOrKill(processes, forceKill: false);
-        else if (!_process.HasExited)
+        else if (_process is not null && !_process.HasExited)
         {
             try { _process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
         }
@@ -173,7 +281,7 @@ public sealed class LinuxGameSession : IAsyncDisposable
         var deadline = DateTimeOffset.UtcNow + timeout;
         while (DateTimeOffset.UtcNow < deadline && !Completion.IsCompleted)
         {
-            if (_process.HasExited && EnumerateTrackedIdentities().Count == 0)
+            if (IsRootProcessExited() && EnumerateTrackedIdentities().Count == 0)
                 return true;
             await Task.Delay(150, ct).ConfigureAwait(false);
         }
@@ -181,11 +289,22 @@ public sealed class LinuxGameSession : IAsyncDisposable
         var survivors = EnumerateTrackedIdentities();
         if (survivors.Count > 0)
             LinuxSuspensionGuard.SendTerminateOrKill(survivors, forceKill: true);
-        if (!_process.HasExited)
+        if (_process is not null && !_process.HasExited)
         {
             try { _process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
         }
         return true;
+    }
+
+    private bool IsRootProcessExited()
+    {
+        if (_process is not null)
+        {
+            try { return _process.HasExited; }
+            catch (InvalidOperationException) { return true; }
+        }
+        var current = LinuxProcfs.ReadProcess(_rootPid);
+        return current is null || current.Value.StartTime != _rootStartTime || current.Value.State is 'Z' or 'X';
     }
 
     private IReadOnlyList<LinuxProcessIdentity> EnumerateTrackedIdentities()
@@ -195,11 +314,32 @@ public sealed class LinuxGameSession : IAsyncDisposable
             var cgroupProcs = LinuxProcfs.ReadCgroupProcesses(_cgroupDirectory);
             if (cgroupProcs.Count > 0) return cgroupProcs;
         }
-        if (_isolated)
+        if (IsObservedSteamSession)
+        {
+            var byPid = new Dictionary<int, LinuxProcessIdentity>();
+            if (!IsRootProcessExited())
+            {
+                foreach (var p in LinuxProcfs.ReadProcessTree(_rootPid))
+                    byPid[p.Id] = p;
+            }
+            if (_isolated && _rootSessionId > 1)
+            {
+                foreach (var p in LinuxProcfs.ReadSession(_rootSessionId))
+                    byPid.TryAdd(p.Id, p);
+            }
+            if (byPid.Count == 0)
+            {
+                foreach (var p in LinuxProcfs.FindProcessesMatchingSteamGame(_steamAppId, _steamInstallDirectory))
+                    byPid.TryAdd(p.Pid, new LinuxProcessIdentity(p.Pid, p.Session, p.StartTime, p.State, p.ParentId, p.CommandName));
+            }
+            return byPid.Values.ToArray();
+        }
+        if (_isolated && _process is not null)
         {
             var session = LinuxProcfs.ReadSession(_process.Id).ToArray();
             if (session.Length > 0) return session;
         }
+        if (_process is null) return [];
         try { return _process.HasExited ? [] : LinuxProcfs.ReadProcessTree(_process.Id); }
         catch (InvalidOperationException) { return []; }
     }
@@ -248,7 +388,8 @@ public sealed class LinuxGameSession : IAsyncDisposable
 
     private async Task<LinuxGameSessionResult> ObserveAsync(LibraryStore store, long sessionId, CancellationToken cancellationToken)
     {
-        using (_process)
+        var process = _process ?? throw new InvalidOperationException("Process session has no root process.");
+        using (process)
         {
             await using var sleepInhibitor = await LinuxShellIntegration
                 .TryAcquireBestSleepInhibitorAsync("Game session active", cancellationToken).ConfigureAwait(false);
@@ -258,7 +399,7 @@ public sealed class LinuxGameSession : IAsyncDisposable
             try
             {
                 using var timer = new PeriodicTimer(PollInterval);
-                while (!_process.HasExited || ((_isolated || _cgroupDirectory is not null) && EnumerateTrackedIdentities().Count > 0))
+                while (!process.HasExited || ((_isolated || _cgroupDirectory is not null) && EnumerateTrackedIdentities().Count > 0))
                 {
                     if (elapsed.Elapsed >= nextCheckpoint)
                     {
@@ -267,7 +408,7 @@ public sealed class LinuxGameSession : IAsyncDisposable
                     }
                     await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false);
                 }
-                state = _process.ExitCode != 0 && elapsed.Elapsed < TimeSpan.FromSeconds(2) ? "Failed" : "Finished";
+                state = process.ExitCode != 0 && elapsed.Elapsed < TimeSpan.FromSeconds(2) ? "Failed" : "Finished";
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException
@@ -282,6 +423,51 @@ public sealed class LinuxGameSession : IAsyncDisposable
         }
     }
 
+    private async Task<LinuxGameSessionResult> ObserveSteamAsync(LibraryStore store, long sessionId, CancellationToken cancellationToken)
+    {
+        await using var sleepInhibitor = await LinuxShellIntegration
+            .TryAcquireBestSleepInhibitorAsync("Steam game session active", cancellationToken).ConfigureAwait(false);
+        var elapsed = Stopwatch.StartNew();
+        var nextCheckpoint = CheckpointInterval;
+        var state = "Interrupted";
+        var consecutiveMisses = 0;
+        try
+        {
+            using var timer = new PeriodicTimer(PollInterval);
+            while (true)
+            {
+                if (!IsRootProcessExited() || EnumerateTrackedIdentities().Count > 0)
+                {
+                    consecutiveMisses = 0;
+                }
+                else
+                {
+                    // Allow brief handoff between a Steam launcher stub and the real game binary (~2s grace).
+                    consecutiveMisses++;
+                    if (consecutiveMisses >= 4) break;
+                }
+
+                if (elapsed.Elapsed >= nextCheckpoint)
+                {
+                    await store.CheckpointSessionAsync(sessionId, ReadPlayedSeconds(), cancellationToken).ConfigureAwait(false);
+                    nextCheckpoint = elapsed.Elapsed + CheckpointInterval;
+                }
+                await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false);
+            }
+            state = "Finished";
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException
+            or Microsoft.Data.Sqlite.SqliteException)
+        {
+            AppDiagnosticsLog.Warning("LinuxGameSession", "Steam game session tracking ended", error);
+        }
+
+        var seconds = ReadPlayedSeconds();
+        await store.FinishSessionAsync(sessionId, seconds, state, CancellationToken.None).ConfigureAwait(false);
+        return new(state, seconds);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposing, 1) != 0) return;
@@ -294,5 +480,115 @@ public sealed class LinuxGameSession : IAsyncDisposable
             try { await Completion.ConfigureAwait(false); }
             finally { _tracking.Dispose(); }
         }
+    }
+}
+
+/// <summary>
+/// Tracks multiple concurrent and Quick-Resume-paused <see cref="LinuxGameSession"/> instances so users can
+/// suspend Game A, launch and play Game B, and seamlessly switch between or terminate any tracked session.
+/// </summary>
+[SupportedOSPlatform("linux")]
+public sealed class LinuxGameSessionRegistry : IAsyncDisposable
+{
+    private readonly ConcurrentDictionary<long, LinuxGameSession> _sessions = new();
+    private long _lastFocusedCopyId;
+
+    public event Action? SessionsChanged;
+
+    public IReadOnlyList<LinuxGameSession> ActiveSessions =>
+        _sessions.Values.Where(s => !s.Completion.IsCompleted).ToArray();
+
+    public IReadOnlyList<LinuxGameSession> PausedSessions =>
+        _sessions.Values.Where(s => !s.Completion.IsCompleted && s.IsPaused).ToArray();
+
+    public LinuxGameSession? PrimarySession
+    {
+        get
+        {
+            var focusedId = Volatile.Read(ref _lastFocusedCopyId);
+            if (focusedId > 0 && _sessions.TryGetValue(focusedId, out var focused)
+                && !focused.Completion.IsCompleted && !focused.IsPaused)
+                return focused;
+            return _sessions.Values.FirstOrDefault(s => !s.Completion.IsCompleted && !s.IsPaused)
+                ?? _sessions.Values.FirstOrDefault(s => !s.Completion.IsCompleted);
+        }
+    }
+
+    public void Register(LinuxGameSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        _sessions[session.GameCopyId] = session;
+        Volatile.Write(ref _lastFocusedCopyId, session.GameCopyId);
+        RaiseChanged();
+
+        _ = session.Completion.ContinueWith(_ =>
+        {
+            if (_sessions.TryGetValue(session.GameCopyId, out var current) && ReferenceEquals(current, session))
+            {
+                _sessions.TryRemove(session.GameCopyId, out var _);
+                RaiseChanged();
+            }
+        }, TaskScheduler.Default);
+    }
+
+    public bool TryGetSession(long gameCopyId, out LinuxGameSession? session)
+    {
+        if (_sessions.TryGetValue(gameCopyId, out var found) && !found.Completion.IsCompleted)
+        {
+            session = found;
+            return true;
+        }
+        session = null;
+        return false;
+    }
+
+    public async Task PauseAllActiveExceptAsync(long? keepGameCopyId = null, CancellationToken ct = default)
+    {
+        var changed = false;
+        foreach (var session in ActiveSessions)
+        {
+            if (keepGameCopyId is { } keep && session.GameCopyId == keep) continue;
+            if (session.IsPaused || !session.CanPause) continue;
+            await session.SetPausedAsync(true, ct).ConfigureAwait(false);
+            changed = true;
+        }
+        if (changed) RaiseChanged();
+    }
+
+    public async Task ResumeSessionAsync(long gameCopyId, bool pauseOthers = true, CancellationToken ct = default)
+    {
+        if (!TryGetSession(gameCopyId, out var target) || target is null)
+            throw new InvalidOperationException("No active session found for this game.");
+        if (pauseOthers)
+            await PauseAllActiveExceptAsync(gameCopyId, ct).ConfigureAwait(false);
+        if (target.IsPaused)
+            await target.SetPausedAsync(false, ct).ConfigureAwait(false);
+        Volatile.Write(ref _lastFocusedCopyId, gameCopyId);
+        RaiseChanged();
+    }
+
+    public async Task<bool> ForceQuitSessionAsync(long gameCopyId, TimeSpan? gracePeriod = null, CancellationToken ct = default)
+    {
+        if (!TryGetSession(gameCopyId, out var target) || target is null) return false;
+        var result = await target.ForceQuitAsync(gracePeriod, ct).ConfigureAwait(false);
+        RaiseChanged();
+        return result;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        var snapshot = _sessions.Values.ToArray();
+        _sessions.Clear();
+        foreach (var session in snapshot)
+        {
+            try { await session.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception error) { AppDiagnosticsLog.Warning("LinuxGameSessionRegistry", "Failed disposing game session.", error); }
+        }
+    }
+
+    private void RaiseChanged()
+    {
+        try { SessionsChanged?.Invoke(); }
+        catch (Exception error) { AppDiagnosticsLog.Warning("LinuxGameSessionRegistry", "SessionsChanged handler failed.", error); }
     }
 }

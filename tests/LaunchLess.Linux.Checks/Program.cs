@@ -23,9 +23,15 @@ using LaunchLess.Desktop.Services.SaveGames;
 using LaunchLess.Platform.Linux;
 using Microsoft.Data.Sqlite;
 
+if (args is ["--portable"])
+{
+    await RunPortableChecksAsync();
+    return 0;
+}
+
 if (!OperatingSystem.IsLinux())
 {
-    Console.Error.WriteLine("These checks require Linux.");
+    Console.Error.WriteLine("Full Linux checks require Linux (pass --portable to run cross-platform CEF & Phase 0 checks on this OS).");
     return 2;
 }
 
@@ -88,7 +94,26 @@ static async Task RunAsync()
         LaunchLess.Linux.Checks.ExtendedPlatformChecks.Run(root.FullName, paths, Check);
         LaunchLess.Linux.Checks.GamingCompatibilityChecks.Run(root.FullName, paths, Check);
         await LaunchLess.Linux.Checks.StressAndPortabilityChecks.RunAsync(root.FullName, Check);
-        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, captures, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume, Discord IPC, Heroic/Lutris import, diagnostics and shell integration checks.");
+        await LaunchLess.Linux.Checks.CefAndStorefrontChecks.RunAsync(root.FullName, Check);
+        await LaunchLess.Linux.Checks.Phase0ParityChecks.RunPortableAsync(root.FullName, Check);
+        await LaunchLess.Linux.Checks.Phase0ParityChecks.RunLinuxAsync(root.FullName, paths, Check);
+        Console.WriteLine("PASS: XDG, SQLite, Steam discovery, native launch, umu, emulation, Quick Menu, captures, secrets, store downloads, Proton install, AppImage updates, profiles, game sessions, Quick Resume, Discord IPC, Heroic/Lutris import, diagnostics, shell integration, CEF OSR, storefront capture, and Phase 0 checks.");
+    }
+    finally
+    {
+        SqliteConnection.ClearAllPools();
+        root.Delete(recursive: true);
+    }
+}
+
+static async Task RunPortableChecksAsync()
+{
+    var root = Directory.CreateTempSubdirectory("launchless-linux-portable-checks-");
+    try
+    {
+        await LaunchLess.Linux.Checks.CefAndStorefrontChecks.RunAsync(root.FullName, Check);
+        await LaunchLess.Linux.Checks.Phase0ParityChecks.RunPortableAsync(root.FullName, Check);
+        Console.WriteLine("PASS: All portable Linux checks passed.");
     }
     finally
     {

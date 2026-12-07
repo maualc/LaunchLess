@@ -6,6 +6,12 @@ public enum SteamDistribution { Native, Flatpak, Snap }
 
 public sealed record LinuxSteamClient(SteamDistribution Distribution, string Root);
 
+public sealed record LinuxSteamInstalledGame(
+    string AppId,
+    string Title,
+    string InstallPath,
+    SteamDistribution Distribution);
+
 public sealed class LinuxSteamInstallation(XdgPlatformPaths paths)
 {
     public const string FlatpakAppId = "com.valvesoftware.Steam";
@@ -44,6 +50,37 @@ public sealed class LinuxSteamInstallation(XdgPlatformPaths paths)
 
     public IReadOnlyList<SteamInstalledGame> ReadInstalledGames(LinuxSteamClient client) =>
         SteamInstallationScanner.ReadInstalledGames(client.Root);
+
+    /// <summary>Lists every installed Steam game across Native, Flatpak, and Snap Steam libraries with its resolved <c>InstallPath</c>.</summary>
+    public IReadOnlyList<LinuxSteamInstalledGame> ReadAllInstalledGames()
+    {
+        var byAppId = new Dictionary<string, LinuxSteamInstalledGame>(StringComparer.Ordinal);
+        foreach (var client in FindClients())
+        {
+            foreach (var game in ReadInstalledGames(client))
+            {
+                if (!byAppId.ContainsKey(game.AppId))
+                    byAppId[game.AppId] = new LinuxSteamInstalledGame(game.AppId, game.Title, game.InstallDirectory, client.Distribution);
+            }
+        }
+        return byAppId.Values.ToArray();
+    }
+
+    /// <summary>Finds the local installation directory for a Steam AppId across all discovered Linux Steam clients.</summary>
+    public string? FindInstallPath(string? appId)
+    {
+        if (string.IsNullOrWhiteSpace(appId)) return null;
+        var clean = appId.Trim();
+        foreach (var client in FindClients())
+        {
+            foreach (var game in ReadInstalledGames(client))
+            {
+                if (string.Equals(game.AppId, clean, StringComparison.Ordinal))
+                    return game.InstallDirectory;
+            }
+        }
+        return null;
+    }
 
     /// <summary>Finds the local Steam <c>config/avatarcache/&lt;steamId&gt;.png</c> picture across native, Flatpak, and Snap Steam installs.</summary>
     public string? FindAccountAvatarCache(string? steamId)

@@ -25,6 +25,56 @@ public static class LinuxSuspensionGuard
         "pipewire", "pipewire-pulse", "wireplumber", "pulseaudio", "dbus-daemon", "systemd"
     };
 
+    private static readonly string[] QuickResumeBlockedSubstrings =
+    [
+        "EasyAntiCheat", "start_protected_game", "BEService", "BEDaisy", "BattlEye",
+        "EAAntiCheat", "JavelinAntiCheat", "GameGuard", "XignCode", "PnkBstr", "nProtect"
+    ];
+
+    private static readonly HashSet<string> QuickResumeBlockedExactNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "vgk", "vgk.sys", "vgc", "vgc.exe", "eac", "eac_launcher", "eac_launcher.exe",
+        "beservice", "beservice.exe", "bedaisy", "bedaisy.sys", "eaanticheat.gameservice.exe"
+    };
+
+    public static bool IsQuickResumeBlockedCommand(string? commandOrPath)
+    {
+        if (string.IsNullOrWhiteSpace(commandOrPath)) return false;
+        var trimmed = commandOrPath.Trim();
+        var fileName = Path.GetFileName(trimmed.Replace('\\', '/'));
+        if (QuickResumeBlockedExactNames.Contains(fileName)
+            || QuickResumeBlockedExactNames.Contains(Path.GetFileNameWithoutExtension(fileName)))
+            return true;
+        foreach (var token in QuickResumeBlockedSubstrings)
+        {
+            if (trimmed.Contains(token, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    public static bool HasQuickResumeBlockingProcess(IReadOnlyList<LinuxProcessInfo> tree) =>
+        HasQuickResumeBlockingProcess(tree, out _);
+
+    public static bool HasQuickResumeBlockingProcess(IReadOnlyList<LinuxProcessInfo> tree, out string? detectedProcessName)
+    {
+        detectedProcessName = null;
+        if (tree is null || tree.Count == 0) return false;
+        foreach (var proc in tree)
+        {
+            if (IsQuickResumeBlockedCommand(proc.CommandName)
+                || IsQuickResumeBlockedCommand(proc.ExecutablePath)
+                || IsQuickResumeBlockedCommand(proc.CommandLine))
+            {
+                detectedProcessName = !string.IsNullOrWhiteSpace(proc.CommandName)
+                    ? proc.CommandName
+                    : Path.GetFileName(proc.ExecutablePath ?? "anti-cheat");
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static bool IsExcludedFromPause(string commandName, bool excludeWineserver = false) =>
         !string.IsNullOrEmpty(commandName)
         && (DefaultExcludedCommands.Contains(commandName)
