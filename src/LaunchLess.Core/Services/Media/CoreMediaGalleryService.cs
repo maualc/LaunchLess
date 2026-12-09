@@ -389,9 +389,10 @@ public sealed class CoreMediaGalleryService : IDisposable
     }
 
     public static bool NeedsBackgroundArtworkLookup(Game game) =>
-        game.ArtworkSource is null
-        && ((game.CanUseSteamMediaFallback && game.MediaSteamAppId is null)
-            || game.Copies.Any(copy => copy is { Store: "GOG", IsRetired: false } && GameArtworkResolver.StoreCover(copy) is null));
+        (game.ArtworkSource is null || game.HeroArtworkSource is null)
+        && ((game.CanUseSteamArtworkFallback && !game.HasSteamCopy && game.MediaSteamAppId is null)
+            || game.Copies.Any(copy => copy is { Store: "GOG", IsRetired: false }
+                && (GameArtworkResolver.StoreCover(copy) is null || GameArtworkResolver.StoreBackground(copy) is null)));
 
     public string? GetCachedTitleLogoPath(Game game) => _titleLogos.TryGetCached(game);
 
@@ -409,7 +410,8 @@ public sealed class CoreMediaGalleryService : IDisposable
     public async Task<string?> ResolveGogArtworkAsync(GameCopy copy, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(copy);
-        if (copy is not { Store: "GOG", IsRetired: false } || GameArtworkResolver.StoreCover(copy) is not null)
+        if (copy is not { Store: "GOG", IsRetired: false }
+            || (GameArtworkResolver.StoreCover(copy) is not null && GameArtworkResolver.StoreBackground(copy) is not null))
             return null;
 
         await _policy.EnsureAllowedAsync(GameMediaKind.PromotionalScreenshot,

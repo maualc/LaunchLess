@@ -261,7 +261,7 @@ public sealed partial class LibraryWindow
         _ = LoadDesktopMediaStageAsync(entry, ct);
 
         // Resolve Steam artwork for a selected non-Steam game (e.g. hero/logo/cover when missing)
-        if (game is not null && game.CanUseSteamMediaFallback && game.MediaSteamAppId is null)
+        if (game is not null && game.CanUseSteamArtworkFallback && !game.HasSteamCopy && game.MediaSteamAppId is null)
             _ = RefreshSelectedSteamArtworkAsync(entry, game, _selectedDetailCopy, ct);
     }
 
@@ -1426,7 +1426,8 @@ public sealed partial class LibraryWindow
             return;
 
         const int batchSize = 8;
-        var games = _entries
+        var games = _visibleEntries
+            .Concat(_entries)
             .Select(entry => entry.Game)
             .Where(game => game is not null)
             .Cast<Game>()
@@ -1448,13 +1449,13 @@ public sealed partial class LibraryWindow
                 try
                 {
                     var found = false;
-                    if (game.CanUseSteamMediaFallback && game.MediaSteamAppId is null)
+                    if (game.CanUseSteamArtworkFallback && !game.HasSteamCopy && game.MediaSteamAppId is null)
                     {
                         var copy = game.Copies.FirstOrDefault(c => !c.IsRetired && !string.IsNullOrWhiteSpace(c.SourceTitle));
                         found = await gallery.ResolveSteamArtworkAsync(game, copy, token).ConfigureAwait(false) is not null;
                     }
                     if (!found && game.Copies.FirstOrDefault(c => c is { Store: "GOG", IsRetired: false }
-                        && GameArtworkResolver.StoreCover(c) is null) is { } gogCopy)
+                        && (GameArtworkResolver.StoreCover(c) is null || GameArtworkResolver.StoreBackground(c) is null)) is { } gogCopy)
                     {
                         found = await gallery.ResolveGogArtworkAsync(gogCopy, token).ConfigureAwait(false) is not null;
                     }
@@ -1498,7 +1499,7 @@ public sealed partial class LibraryWindow
             if (string.IsNullOrWhiteSpace(resolved) || ct.IsCancellationRequested || _closed) return;
             await Dispatcher.UIThread.InvokeAsync(async () =>
             {
-                if (_closed || ct.IsCancellationRequested || !ReferenceEquals(_gamesView.SelectedItem, entry)) return;
+                if (_closed || ct.IsCancellationRequested || (_gamesView.SelectedItem as LibraryEntry)?.GameId != entry.GameId) return;
                 await RefreshLibraryAsync();
             });
         }

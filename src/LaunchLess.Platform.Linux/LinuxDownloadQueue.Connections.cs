@@ -21,17 +21,11 @@ public sealed partial class LinuxDownloadQueue
 
     public static Uri GogLoginUri => GogAuthorization.LoginUri;
 
-    public async Task<EpicSyncReport> ConnectEpicAsync(string code, IProgress<string>? progress = null, CancellationToken ct = default)
-    {
-        var report = await EpicConnection.ConnectAsync(code, progress, ct).ConfigureAwait(false);
-        return await EnrichEpicLibraryAsync(report, progress, ct).ConfigureAwait(false);
-    }
+    public Task<EpicSyncReport> ConnectEpicAsync(string code, IProgress<string>? progress = null, CancellationToken ct = default) =>
+        EpicConnection.ConnectAsync(code, progress, ct);
 
-    public async Task<EpicSyncReport> SyncEpicAsync(IProgress<string>? progress = null, CancellationToken ct = default)
-    {
-        var report = await EpicConnection.SyncAsync(progress, ct).ConfigureAwait(false);
-        return await EnrichEpicLibraryAsync(report, progress, ct).ConfigureAwait(false);
-    }
+    public Task<EpicSyncReport> SyncEpicAsync(IProgress<string>? progress = null, CancellationToken ct = default) =>
+        EpicConnection.SyncAsync(progress, ct);
 
     public async Task<EpicSyncReport> EnrichEpicLibraryAsync(EpicSyncReport baseReport, IProgress<string>? progress = null, CancellationToken ct = default)
     {

@@ -61,6 +61,47 @@ public sealed class EpicLibraryConnection(EpicApiClient api, EpicSessionManager 
         var snapshot = new EpicLibrarySnapshot(session.AccountId, items, visibleGames, new EpicInstalledScan([], false), excluded, pending);
         var report = await library.ApplyEpicSnapshotAsync(snapshot, ct).ConfigureAwait(false);
         var metadata = await library.ApplyEpicCatalogMetadataAsync(session.AccountId, visibleGames, ct).ConfigureAwait(false);
+
+        IReadOnlyDictionary<string, long>? playtimes = null;
+        try
+        {
+            progress?.Report("Reading Epic playtime…");
+            playtimes = await api.GetPlaytimeAsync(session, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (EpicApiException) { }
+
+        var mediaUpdates = visibleGames
+            .Where(g => g.Catalog is { Images.Count: > 0 })
+            .Select(g =>
+            {
+                var cover = EpicCatalogCache.SelectImage(g.Catalog!.Images, portrait: true)?.Url;
+                var background = EpicCatalogCache.SelectImage(g.Catalog!.Images, portrait: false)?.Url;
+                return cover is not null || background is not null
+                    ? new EpicMediaUpdate(g.Item, cover, background, null, null)
+                    : null;
+            })
+            .Where(u => u is not null)
+            .Cast<EpicMediaUpdate>()
+            .ToArray();
+
+        if (playtimes is not null || mediaUpdates.Length > 0)
+        {
+            try
+            {
+                var enrichment = await library.ApplyEpicEnrichmentAsync(session.AccountId, playtimes, mediaUpdates, ct).ConfigureAwait(false);
+                return report with
+                {
+                    MetadataUpdated = metadata,
+                    PlaytimeUpdated = enrichment.PlaytimeUpdated,
+                    MediaUpdated = enrichment.MediaUpdated,
+                    EnrichmentPending = enrichment.Pending,
+                    PlaytimeUnavailable = enrichment.PlaytimeUnavailable
+                };
+            }
+            catch (EpicApiException) { }
+        }
+
         return report with { MetadataUpdated = metadata };
     }
 }

@@ -1574,7 +1574,7 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
             var updated = game with
             {
                 AvailableCopies = copies,
-                MediaSteamAppId = copiesByGame[game.Id].Any(copy => !copy.IsRetired && copy.Store is not ("Steam" or "Epic"))
+                MediaSteamAppId = copiesByGame[game.Id].Any(copy => !copy.IsRetired && copy.Store != "Steam")
                     ? game.MediaSteamAppId : null,
                 MetadataCoverPath = images.GetValueOrDefault(MetadataImageRole.Cover),
                 MetadataBackgroundPath = images.GetValueOrDefault(MetadataImageRole.Background),

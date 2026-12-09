@@ -34,6 +34,7 @@ public sealed record Game(
     public string CompletionStatusLabel => GameCompletionStatus.TranslateLabel(CompletionStatus);
     public bool HasCompletionStatus => !string.Equals(CompletionStatus, GameCompletionStatus.None, StringComparison.Ordinal);
     internal bool CanUseSteamMediaFallback => Copies.Any(copy => !copy.IsRetired && copy.Store is not ("Steam" or "Epic"));
+    internal bool CanUseSteamArtworkFallback => Copies.Any(copy => !copy.IsRetired && copy.Store != "Steam");
     public string? LogoSource => MetadataLogoPath is { } metadataLogo && File.Exists(metadataLogo)
         ? metadataLogo
         : GameArtworkResolver.SteamLibraryLogo(SteamAppId) ?? GameArtworkResolver.ForSteamApp(SteamAppId, "logo.png")

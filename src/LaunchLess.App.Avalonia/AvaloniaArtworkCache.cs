@@ -119,7 +119,9 @@ internal static class AvaloniaArtworkCache
                 if (!string.IsNullOrWhiteSpace(c)) list.Add(c);
             }
         }
-        var appId = steamAppId ?? game?.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Store == "Steam")?.ExternalId ?? game?.MediaSteamAppId;
+        var appId = !string.IsNullOrWhiteSpace(steamAppId)
+            ? steamAppId
+            : game?.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Store == "Steam")?.ExternalId ?? game?.MediaSteamAppId;
         if (!string.IsNullOrWhiteSpace(appId))
         {
             var lib2x = GameArtworkResolver.ForSteamApp(appId, "library_600x900_2x.jpg");
@@ -147,7 +149,9 @@ internal static class AvaloniaArtworkCache
                 if (!string.IsNullOrWhiteSpace(c)) list.Add(c);
             }
         }
-        var appId = steamAppId ?? game?.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Store == "Steam")?.ExternalId ?? game?.MediaSteamAppId;
+        var appId = !string.IsNullOrWhiteSpace(steamAppId)
+            ? steamAppId
+            : game?.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Store == "Steam")?.ExternalId ?? game?.MediaSteamAppId;
         if (!string.IsNullOrWhiteSpace(appId))
         {
             var hero = GameArtworkResolver.ForSteamApp(appId, "library_hero.jpg");
@@ -170,7 +174,9 @@ internal static class AvaloniaArtworkCache
             list.Add(game.MetadataLogoPath);
         if (game is not null && !string.IsNullOrWhiteSpace(game.LogoSource))
             list.Add(game.LogoSource);
-        var appId = steamAppId ?? game?.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Store == "Steam")?.ExternalId ?? game?.MediaSteamAppId;
+        var appId = !string.IsNullOrWhiteSpace(steamAppId)
+            ? steamAppId
+            : game?.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Store == "Steam")?.ExternalId ?? game?.MediaSteamAppId;
         if (!string.IsNullOrWhiteSpace(appId))
         {
             list.Add($"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appId}/logo_2x.png");

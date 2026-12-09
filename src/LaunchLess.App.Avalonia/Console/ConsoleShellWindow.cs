@@ -1042,13 +1042,13 @@ public sealed partial class ConsoleShellWindow : Window
                 try
                 {
                     var found = false;
-                    if (game.CanUseSteamMediaFallback && game.MediaSteamAppId is null)
+                    if (game.CanUseSteamArtworkFallback && !game.HasSteamCopy && game.MediaSteamAppId is null)
                     {
                         var copy = game.Copies.FirstOrDefault(c => !c.IsRetired && !string.IsNullOrWhiteSpace(c.SourceTitle));
                         found = await gallery.ResolveSteamArtworkAsync(game, copy, token).ConfigureAwait(false) is not null;
                     }
                     if (!found && game.Copies.FirstOrDefault(c => c is { Store: "GOG", IsRetired: false }
-                        && GameArtworkResolver.StoreCover(c) is null) is { } gogCopy)
+                        && (GameArtworkResolver.StoreCover(c) is null || GameArtworkResolver.StoreBackground(c) is null)) is { } gogCopy)
                     {
                         found = await gallery.ResolveGogArtworkAsync(gogCopy, token).ConfigureAwait(false) is not null;
                     }

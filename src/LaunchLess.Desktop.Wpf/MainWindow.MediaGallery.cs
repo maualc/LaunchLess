@@ -260,7 +260,7 @@ public partial class MainWindow
 
     private async Task RefreshSelectedSteamArtworkAsync(Game game, CancellationToken cancellationToken)
     {
-        if (game.MediaSteamAppId is not null || game.HasSteamCopy || !game.CanUseSteamMediaFallback
+        if (game.MediaSteamAppId is not null || game.HasSteamCopy || !game.CanUseSteamArtworkFallback
             || MediaGalleryService.NeedsUserAddedSteamArtwork(game) || !IsCurrentGallerySelection(game.Id, cancellationToken)) return;
         var sources = await _store.GetMediaSourcesAsync(game.Id, cancellationToken);
         if (sources.Any(source => source.Provider == "Steam") && IsCurrentGallerySelection(game.Id, cancellationToken))
@@ -271,9 +271,10 @@ public partial class MainWindow
         StartSteamArtworkTimer();
 
     private static bool NeedsBackgroundArtworkLookup(Game game) =>
-        game.ArtworkSource is null
-        && ((game.CanUseSteamMediaFallback && game.MediaSteamAppId is null)
-            || game.Copies.Any(copy => copy is { Store: "GOG", IsRetired: false } && GameArtworkResolver.StoreCover(copy) is null));
+        (game.ArtworkSource is null || game.HeroArtworkSource is null)
+        && ((game.CanUseSteamArtworkFallback && !game.HasSteamCopy && game.MediaSteamAppId is null)
+            || game.Copies.Any(copy => copy is { Store: "GOG", IsRetired: false }
+                && (GameArtworkResolver.StoreCover(copy) is null || GameArtworkResolver.StoreBackground(copy) is null)));
 
     private async void SteamArtworkTimer_Tick(object? sender, EventArgs e)
     {
@@ -298,13 +299,13 @@ public partial class MainWindow
                 try
                 {
                     var found = false;
-                    if (game.CanUseSteamMediaFallback && game.MediaSteamAppId is null)
+                    if (game.CanUseSteamArtworkFallback && !game.HasSteamCopy && game.MediaSteamAppId is null)
                     {
                         var copy = game.Copies.FirstOrDefault(copy => !copy.IsRetired && !string.IsNullOrWhiteSpace(copy.SourceTitle));
                         found = await gallery.ResolveSteamArtworkAsync(game, copy, token) is not null;
                     }
                     if (!found && game.Copies.FirstOrDefault(copy => copy is { Store: "GOG", IsRetired: false }
-                        && GameArtworkResolver.StoreCover(copy) is null) is { } gogCopy)
+                        && (GameArtworkResolver.StoreCover(copy) is null || GameArtworkResolver.StoreBackground(copy) is null)) is { } gogCopy)
                         found = await gallery.ResolveGogArtworkAsync(gogCopy, token) is not null;
                     matched |= found;
                 }
