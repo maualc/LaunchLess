@@ -179,8 +179,20 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
 
         AttachedToVisualTree += OnAttachedToVisualTree;
         SizeChanged += OnViewportSizeChanged;
-        GotFocus += (_, _) => _session?.SetFocus(true);
-        LostFocus += (_, _) => _session?.SetFocus(false);
+        GotFocus += OnWebViewGotFocus;
+        LostFocus += OnWebViewLostFocus;
+    }
+
+    private void OnWebViewGotFocus(object? sender, EventArgs e)
+    {
+        if (_disposed || _installOverlay.IsVisible || _session is not { IsDisposed: false } session) return;
+        try { session.SetFocus(true); } catch { }
+    }
+
+    private void OnWebViewLostFocus(object? sender, EventArgs e)
+    {
+        if (_disposed || _session is not { IsDisposed: false } session) return;
+        try { session.SetFocus(false); } catch { }
     }
 
     [SupportedOSPlatform("linux")]
@@ -315,6 +327,12 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
                 _navigationFilter,
                 ct).ConfigureAwait(false);
 
+            if (_disposed || ct.IsCancellationRequested)
+            {
+                try { await created.DisposeAsync().ConfigureAwait(false); } catch { }
+                return false;
+            }
+
             EnsureMessageLoopPumpStarted(_cefRuntime);
 
             created.FrameUpdated += OnSessionFrameUpdated;
@@ -331,7 +349,11 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
             });
             return true;
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested || _disposed)
+        {
+            return false;
+        }
+        catch (ObjectDisposedException) when (_disposed)
         {
             return false;
         }
@@ -482,78 +504,97 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (_session is not { IsDisposed: false } session || _installOverlay.IsVisible) return;
-        var pos = e.GetPosition(_surface);
-        var x = ClampCoordinate(pos.X, Bounds.Width);
-        var y = ClampCoordinate(pos.Y, Bounds.Height);
-        _lastPointerX = x;
-        _lastPointerY = y;
-        var mods = ToCefModifiers(e.KeyModifiers, e.GetCurrentPoint(_surface).Properties);
-        session.SendMouseMove(x, y, mouseLeave: false, mods);
+        if (_disposed || TopLevel.GetTopLevel(this) is null || _session is not { IsDisposed: false } session || _installOverlay.IsVisible) return;
+        try
+        {
+            var pos = e.GetPosition(_surface);
+            var x = ClampCoordinate(pos.X, Bounds.Width);
+            var y = ClampCoordinate(pos.Y, Bounds.Height);
+            _lastPointerX = x;
+            _lastPointerY = y;
+            var mods = ToCefModifiers(e.KeyModifiers, e.GetCurrentPoint(_surface).Properties);
+            session.SendMouseMove(x, y, mouseLeave: false, mods);
+        }
+        catch { }
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
-        if (_session is not { IsDisposed: false } session || _installOverlay.IsVisible) return;
-        var mods = ToCefModifiers(e.KeyModifiers, e.GetCurrentPoint(_surface).Properties);
-        session.SendMouseMove(_lastPointerX, _lastPointerY, mouseLeave: true, mods);
+        if (_disposed || TopLevel.GetTopLevel(this) is null || _session is not { IsDisposed: false } session || _installOverlay.IsVisible) return;
+        try
+        {
+            var mods = ToCefModifiers(e.KeyModifiers, e.GetCurrentPoint(_surface).Properties);
+            session.SendMouseMove(_lastPointerX, _lastPointerY, mouseLeave: true, mods);
+        }
+        catch { }
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (_session is not { IsDisposed: false } session || _installOverlay.IsVisible) return;
-        Focus();
-        session.SetFocus(true);
+        if (_disposed || TopLevel.GetTopLevel(this) is null || _session is not { IsDisposed: false } session || _installOverlay.IsVisible) return;
+        try
+        {
+            Focus();
+            session.SetFocus(true);
 
-        var point = e.GetCurrentPoint(_surface);
-        var pos = point.Position;
-        var x = ClampCoordinate(pos.X, Bounds.Width);
-        var y = ClampCoordinate(pos.Y, Bounds.Height);
-        _lastPointerX = x;
-        _lastPointerY = y;
+            var point = e.GetCurrentPoint(_surface);
+            var pos = point.Position;
+            var x = ClampCoordinate(pos.X, Bounds.Width);
+            var y = ClampCoordinate(pos.Y, Bounds.Height);
+            _lastPointerX = x;
+            _lastPointerY = y;
 
-        var button = MapPressedButton(point.Properties.PointerUpdateKind);
-        if (button is null) return;
+            var button = MapPressedButton(point.Properties.PointerUpdateKind);
+            if (button is null) return;
 
-        var mods = ToCefModifiers(e.KeyModifiers, point.Properties);
-        session.SendMouseButton(x, y, button.Value, isUp: false, Math.Clamp(e.ClickCount, 1, 3), mods);
-        e.Handled = true;
+            var mods = ToCefModifiers(e.KeyModifiers, point.Properties);
+            session.SendMouseButton(x, y, button.Value, isUp: false, Math.Clamp(e.ClickCount, 1, 3), mods);
+            e.Handled = true;
+        }
+        catch { }
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (_session is not { IsDisposed: false } session || _installOverlay.IsVisible) return;
+        if (_disposed || TopLevel.GetTopLevel(this) is null || _session is not { IsDisposed: false } session || _installOverlay.IsVisible) return;
+        try
+        {
+            var point = e.GetCurrentPoint(_surface);
+            var pos = point.Position;
+            var x = ClampCoordinate(pos.X, Bounds.Width);
+            var y = ClampCoordinate(pos.Y, Bounds.Height);
+            _lastPointerX = x;
+            _lastPointerY = y;
 
-        var point = e.GetCurrentPoint(_surface);
-        var pos = point.Position;
-        var x = ClampCoordinate(pos.X, Bounds.Width);
-        var y = ClampCoordinate(pos.Y, Bounds.Height);
-        _lastPointerX = x;
-        _lastPointerY = y;
+            var button = MapReleasedButton(point.Properties.PointerUpdateKind);
+            if (button is null) return;
 
-        var button = MapReleasedButton(point.Properties.PointerUpdateKind);
-        if (button is null) return;
-
-        var mods = ToCefModifiers(e.KeyModifiers, point.Properties);
-        session.SendMouseButton(x, y, button.Value, isUp: true, clickCount: 1, mods);
-        e.Handled = true;
+            var mods = ToCefModifiers(e.KeyModifiers, point.Properties);
+            session.SendMouseButton(x, y, button.Value, isUp: true, clickCount: 1, mods);
+            e.Handled = true;
+        }
+        catch { }
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        if (_session is not { IsDisposed: false } session || _installOverlay.IsVisible) return;
-        var pos = e.GetPosition(_surface);
-        var x = ClampCoordinate(pos.X, Bounds.Width);
-        var y = ClampCoordinate(pos.Y, Bounds.Height);
-        var mods = ToCefModifiers(e.KeyModifiers, e.GetCurrentPoint(_surface).Properties);
-        var deltaX = (int)Math.Round(e.Delta.X * 120.0);
-        var deltaY = (int)Math.Round(e.Delta.Y * 120.0);
-        session.SendMouseWheel(x, y, deltaX, deltaY, mods);
-        e.Handled = true;
+        if (_disposed || TopLevel.GetTopLevel(this) is null || _session is not { IsDisposed: false } session || _installOverlay.IsVisible) return;
+        try
+        {
+            var pos = e.GetPosition(_surface);
+            var x = ClampCoordinate(pos.X, Bounds.Width);
+            var y = ClampCoordinate(pos.Y, Bounds.Height);
+            var mods = ToCefModifiers(e.KeyModifiers, e.GetCurrentPoint(_surface).Properties);
+            var deltaX = (int)Math.Round(e.Delta.X * 120.0);
+            var deltaY = (int)Math.Round(e.Delta.Y * 120.0);
+            session.SendMouseWheel(x, y, deltaX, deltaY, mods);
+            e.Handled = true;
+        }
+        catch { }
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -828,13 +869,17 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
         _disposed = true;
         AttachedToVisualTree -= OnAttachedToVisualTree;
         SizeChanged -= OnViewportSizeChanged;
+        GotFocus -= OnWebViewGotFocus;
+        LostFocus -= OnWebViewLostFocus;
 
         try { _lifetime.Cancel(); } catch { }
-        _lifetime.Dispose();
 
         await _initGate.WaitAsync().ConfigureAwait(false);
         var session = Interlocked.Exchange(ref _session, null);
         _initGate.Release();
+
+        try { _lifetime.Dispose(); } catch { }
+
         if (session is not null)
         {
             session.FrameUpdated -= OnSessionFrameUpdated;

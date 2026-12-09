@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using LaunchLess.App.Avalonia.Controls;
 using LaunchLess.Desktop.Services;
@@ -113,13 +114,21 @@ public sealed class EmbeddedBrowserWindow : Window
                     ? "Stores"
                     : "LaunchLess Browser"
             : title;
-        Width = steamChatMode ? 980 : 1220;
-        Height = steamChatMode ? 720 : 820;
-        MinWidth = 760;
-        MinHeight = 520;
+        Width = steamChatMode ? 1050 : 1220;
+        Height = steamChatMode ? 760 : 820;
+        MinWidth = steamChatMode ? 520 : 760;
+        MinHeight = steamChatMode ? 360 : 520;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        if (steamChatMode)
+        {
+            ShowInTaskbar = false;
+            WindowDecorations = WindowDecorations.BorderOnly;
+            ExtendClientAreaToDecorationsHint = true;
+            ExtendClientAreaTitleBarHeightHint = 38;
+        }
         AvaloniaAppearanceService.ApplyToWindow(this, _palette);
 
+        var canvasBrush = AvaloniaAppearanceService.Brush(_palette, "CanvasBrush", "#101010");
         var surfaceBrush = AvaloniaAppearanceService.Brush(_palette, "SurfaceBrush", "#1D1D1D");
         var raisedBrush = AvaloniaAppearanceService.Brush(_palette, "RaisedBrush", "#282828");
         var lineBrush = AvaloniaAppearanceService.Brush(_palette, "LineBrush", "#454545");
@@ -207,11 +216,68 @@ public sealed class EmbeddedBrowserWindow : Window
 
         var root = new Grid
         {
-            Margin = storefrontMode ? new Thickness(16, 8, 16, 8) : new Thickness(16, 10, 16, 10),
+            Margin = steamChatMode
+                ? new Thickness(0)
+                : storefrontMode ? new Thickness(16, 8, 16, 8) : new Thickness(16, 10, 16, 10),
             RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto")
         };
 
-        if (storefrontMode)
+        if (steamChatMode)
+        {
+            // 1:1 Windows SteamFriendChatWindow.cs: clean dark title bar with title + close button,
+            // zero browser tabs, zero address/navigation bar, zero Sync button, edge-to-edge Steam Chat viewport.
+            var closeChatBtn = new Button
+            {
+                Width = 42,
+                Height = 38,
+                Padding = new Thickness(0),
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(0),
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Content = WindowsParityIcons.CreateStroke(WindowsParityIcons.Close, 12, textBrush, 1.6)
+            };
+            ToolTip.SetTip(closeChatBtn, Loc.T("UiClose", "Close"));
+            closeChatBtn.Click += (_, _) => Close();
+
+            var titleLabel = new TextBlock
+            {
+                Text = Title,
+                Foreground = textBrush,
+                FontSize = 13,
+                FontWeight = FontWeight.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(14, 0, 8, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+
+            var headerGrid = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                Children = { titleLabel, closeChatBtn }
+            };
+            Grid.SetColumn(closeChatBtn, 1);
+
+            var titleBar = new Border
+            {
+                Height = 38,
+                Background = canvasBrush,
+                BorderBrush = lineBrush,
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Child = headerGrid
+            };
+            titleBar.PointerPressed += (_, e) =>
+            {
+                if (e.GetCurrentPoint(titleBar).Properties.IsLeftButtonPressed)
+                {
+                    try { BeginMoveDrag(e); } catch { }
+                }
+            };
+            Grid.SetRow(titleBar, 0);
+            root.Children.Add(titleBar);
+        }
+        else if (storefrontMode)
         {
             // 1:1 Windows StorefrontBrowserView.cs: single unified toolbar (5 SVG buttons left | Address center | 5 store icon buttons + "..." menu right)
             var leftNav = new StackPanel
@@ -348,12 +414,6 @@ public sealed class EmbeddedBrowserWindow : Window
                 Margin = new Thickness(8, 0, 0, 0),
                 Children = { externalBtn }
             };
-            if (steamChatMode)
-            {
-                var captureSteamBtn = new Button { Content = "Sync Steam Session", Height = 36, Padding = new Thickness(12, 5), Classes = { "accent" } };
-                captureSteamBtn.Click += async (_, _) => await CaptureStorefrontSessionAsync("Steam");
-                rightNav.Children.Add(captureSteamBtn);
-            }
 
             var navGrid = new Grid
             {
@@ -410,18 +470,27 @@ public sealed class EmbeddedBrowserWindow : Window
             root.Children.Add(bannerBorder);
         }
 
-        // Row 3: Rounded bordered WebView viewport (matching Windows DesktopBrowserView CornerRadius=8)
-        var viewportFrame = new Border
+        // Row 3: Edge-to-edge viewport in Steam Chat mode (matching Windows SteamFriendChatWindow);
+        // rounded bordered WebView viewport in browser/storefront mode.
+        if (steamChatMode)
         {
-            CornerRadius = new CornerRadius(8),
-            BorderBrush = lineBrush,
-            BorderThickness = new Thickness(1),
-            Background = surfaceBrush,
-            ClipToBounds = true,
-            Child = _viewportHost
-        };
-        Grid.SetRow(viewportFrame, 3);
-        root.Children.Add(viewportFrame);
+            Grid.SetRow(_viewportHost, 3);
+            root.Children.Add(_viewportHost);
+        }
+        else
+        {
+            var viewportFrame = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                BorderBrush = lineBrush,
+                BorderThickness = new Thickness(1),
+                Background = surfaceBrush,
+                ClipToBounds = true,
+                Child = _viewportHost
+            };
+            Grid.SetRow(viewportFrame, 3);
+            root.Children.Add(viewportFrame);
+        }
 
         // Row 4: Auto-collapsing status notice (hidden when empty, no permanent footer bar)
         _statusText = new TextBlock
@@ -435,11 +504,27 @@ public sealed class EmbeddedBrowserWindow : Window
         Grid.SetRow(_statusText, 4);
         root.Children.Add(_statusText);
 
-        Content = root;
+        Content = steamChatMode
+            ? new Border
+            {
+                Background = canvasBrush,
+                BorderBrush = lineBrush,
+                BorderThickness = new Thickness(1),
+                Child = root
+            }
+            : root;
+
+        Deactivated += (_, _) =>
+        {
+            if (_closed) return;
+            try { _activeTab?.WebView.Session?.SetFocus(false); } catch { }
+        };
 
         Func<Uri, bool>? navFilter = !string.IsNullOrWhiteSpace(_captureProvider) && CefStorefrontWebCapture.Supports(_captureProvider)
             ? CefStorefrontWebCapture.CreateNavigationFilter(_captureProvider)
-            : null;
+            : steamChatMode
+                ? CefStorefrontWebCapture.CreateNavigationFilter("Steam")
+                : null;
 
         OpenNewTab(startUrl, profileKey, Title, navFilter);
     }
@@ -472,12 +557,17 @@ public sealed class EmbeddedBrowserWindow : Window
             steamChatMode: false);
     }
 
-    public static EmbeddedBrowserWindow CreateSteamChat(AvaloniaCoreServices services) =>
+    internal static string FormatSteamChatTitle(string? friendDisplayName) =>
+        string.IsNullOrWhiteSpace(friendDisplayName)
+            ? Loc.T("UiSteamChat", "Steam Chat")
+            : LocalizationService.FormatKey("FriendsSteamChatTitle", friendDisplayName.Trim());
+
+    public static EmbeddedBrowserWindow CreateSteamChat(AvaloniaCoreServices services, string? friendDisplayName = null) =>
         new(
             services,
             initialUrl: CefStorefrontWebCapture.SteamChatUri.AbsoluteUri,
             profileKey: "storefront-steam",
-            title: "Steam Chat",
+            title: FormatSteamChatTitle(friendDisplayName),
             storefrontMode: false,
             steamChatMode: true);
 
@@ -576,6 +666,9 @@ public sealed class EmbeddedBrowserWindow : Window
 
         webView.PopupRequested += (_, e) =>
         {
+            if (_closed) return;
+            // Steam Chat mode matches Windows SteamFriendChatWindow: never spawn browser tabs from popups.
+            if (_steamChatMode) return;
             if (e.TargetUrl is { IsAbsoluteUri: true } target && target.Scheme is "http" or "https")
                 OpenNewTab(target.AbsoluteUri, tab.ProfileKey, target.Host, navigationFilter);
         };
@@ -637,6 +730,7 @@ public sealed class EmbeddedBrowserWindow : Window
 
     private void SyncToolbarFromTab(BrowserTab tab)
     {
+        if (_steamChatMode || _closed) return;
         var textBrush = AvaloniaAppearanceService.Brush(_palette, "TextBrush", "#F2F2F2");
         var iconSize = _storefrontMode ? 18 : 16;
         _backButton.IsEnabled = tab.WebView.CanGoBack;
@@ -729,6 +823,18 @@ public sealed class EmbeddedBrowserWindow : Window
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        if (_steamChatMode)
+        {
+            if (e.Key == Key.Escape)
+            {
+                Close();
+                e.Handled = true;
+                return;
+            }
+            base.OnKeyDown(e);
+            return;
+        }
+
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
             switch (e.Key)
@@ -778,12 +884,19 @@ public sealed class EmbeddedBrowserWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        if (_closed)
+        {
+            base.OnClosed(e);
+            return;
+        }
         _closed = true;
         try { _lifetime.Cancel(); } catch { }
-        _lifetime.Dispose();
 
         var tabsToDispose = _tabs.ToArray();
         _tabs.Clear();
+        _activeTab = null;
+        _viewportHost.Children.Clear();
+        _tabStrip.Children.Clear();
         foreach (var tab in tabsToDispose)
         {
             _ = DisposeTabSafelyAsync(tab);

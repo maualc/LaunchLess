@@ -798,7 +798,12 @@ public sealed class FriendsAndAchievementsWindow : Window
             _status.Text = "Embedded Steam Chat requires the Linux Core services host.";
             return;
         }
-        var chatWindow = EmbeddedBrowserWindow.CreateSteamChat(_coreServices);
+        var friendName = SelectedFriend is { } sel
+            && (sel.LiveEntry?.Accounts.Any(a => string.Equals(a.Provider, "Steam", StringComparison.OrdinalIgnoreCase)) == true
+                || sel.StoredPerson?.Accounts.Any(a => string.Equals(a.Provider, "Steam", StringComparison.OrdinalIgnoreCase)) == true)
+            ? sel.DisplayName
+            : null;
+        var chatWindow = EmbeddedBrowserWindow.CreateSteamChat(_coreServices, friendName);
         await chatWindow.ShowDialog(this);
         if (chatWindow.CapturedSession)
         {

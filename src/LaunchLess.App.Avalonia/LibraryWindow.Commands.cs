@@ -12,6 +12,7 @@ public sealed partial class LibraryWindow
     private EmulationManagementWindow? _emulationDialog;
     private ConnectionsWindow? _connectionsDialog;
     private GameGroupManagerWindow? _gameGroupDialog;
+    private bool _steamChatOpen;
 
     private void ConnectionsClicked(object? sender, RoutedEventArgs e) => _ = ShowConnectionsAsync();
     private void BrowserClicked(object? sender, RoutedEventArgs e) => _ = OpenBrowserAsync();
@@ -70,21 +71,27 @@ public sealed partial class LibraryWindow
         }
     }
 
-    private async Task OpenSteamChatAsync()
+    private async Task OpenSteamChatAsync(string? friendDisplayName = null)
     {
-        if (_coreServices is not { } core || _closed)
+        if (_steamChatOpen || _closed) return;
+        if (_coreServices is not { } core)
         {
             ShowToast("Core browser services are still initializing.");
             return;
         }
+        _steamChatOpen = true;
         try
         {
-            var win = EmbeddedBrowserWindow.CreateSteamChat(core);
+            var win = EmbeddedBrowserWindow.CreateSteamChat(core, friendDisplayName);
             await win.ShowDialog(this);
         }
         catch (Exception ex)
         {
             RecordError("Steam Chat", ex);
+        }
+        finally
+        {
+            _steamChatOpen = false;
         }
     }
 

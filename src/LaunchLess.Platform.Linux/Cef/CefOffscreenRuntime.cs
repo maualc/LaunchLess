@@ -238,6 +238,14 @@ public sealed class CefOffscreenRuntime : IAsyncDisposable
         _uiPost = postToUiThread;
     }
 
+    internal bool IsInMessageLoopWork => Volatile.Read(ref _inMessageLoopWork) != 0;
+
+    internal void PostToUiThread(Action action)
+    {
+        if (_uiPost is { } post) post(action);
+        else action();
+    }
+
     internal Task RunOnUiThreadAsync(Action action)
     {
         if (_uiInvokeAsync is { } invoke)
@@ -866,6 +874,7 @@ public sealed class CefWebSession : ICefWebSession
     private readonly object _frameGate = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<string?>> _pendingEvals = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<TaskCompletionSource<bool>> _navigationWaiters = new();
+    private readonly TaskCompletionSource _closeCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private nint _requestContextPtr;
     private nint _clientPtr;
@@ -875,7 +884,12 @@ public sealed class CefWebSession : ICefWebSession
     private nint _lifeSpanHandlerPtr;
     private nint _requestHandlerPtr;
     private nint _downloadHandlerPtr;
+    private nint _contextMenuHandlerPtr;
+    private nint _dialogHandlerPtr;
+    private nint _jsDialogHandlerPtr;
+    private nint _permissionHandlerPtr;
     private nint _browserPtr;
+    private int _handlersReleased;
 
     private byte[] _latestFrame = [];
     private int _latestFrameWidth;
@@ -931,9 +945,14 @@ public sealed class CefWebSession : ICefWebSession
     internal unsafe void CreateNativeBrowser(string initialUrl)
     {
         var renderHandler = CefNativeHelpers.AllocRefCounted<cef_render_handler_t>(this);
+        renderHandler->get_root_screen_rect = &OnGetRootScreenRect;
         renderHandler->get_view_rect = &OnGetViewRect;
+        renderHandler->get_screen_point = &OnGetScreenPoint;
         renderHandler->get_screen_info = &OnGetScreenInfo;
+        renderHandler->on_popup_show = &OnPopupShow;
+        renderHandler->on_popup_size = &OnPopupSize;
         renderHandler->on_paint = &OnPaint;
+        renderHandler->start_dragging = &OnStartDragging;
         _renderHandlerPtr = (nint)renderHandler;
 
         var loadHandler = CefNativeHelpers.AllocRefCounted<cef_load_handler_t>(this);
@@ -956,6 +975,7 @@ public sealed class CefWebSession : ICefWebSession
 
         var requestHandler = CefNativeHelpers.AllocRefCounted<cef_request_handler_t>(this);
         requestHandler->on_before_browse = &OnBeforeBrowse;
+        requestHandler->on_render_process_terminated = &OnRenderProcessTerminated;
         _requestHandlerPtr = (nint)requestHandler;
 
         var downloadHandler = CefNativeHelpers.AllocRefCounted<cef_download_handler_t>(this);
@@ -963,13 +983,37 @@ public sealed class CefWebSession : ICefWebSession
         downloadHandler->on_before_download = &OnBeforeDownload;
         _downloadHandlerPtr = (nint)downloadHandler;
 
-        var client = CefNativeHelpers.AllocRefCounted<cef_client_t>(this);
-        client->get_render_handler = &OnGetRenderHandler;
-        client->get_load_handler = &OnGetLoadHandler;
+        var contextMenuHandler = CefNativeHelpers.AllocRefCounted<cef_context_menu_handler_t>(this);
+        contextMenuHandler->run_context_menu = &OnRunContextMenu;
+        _contextMenuHandlerPtr = (nint)contextMenuHandler;
+
+        var dialogHandler = CefNativeHelpers.AllocRefCounted<cef_dialog_handler_t>(this);
+        dialogHandler->on_file_dialog = &OnFileDialog;
+        _dialogHandlerPtr = (nint)dialogHandler;
+
+        var jsDialogHandler = CefNativeHelpers.AllocRefCounted<cef_jsdialog_handler_t>(this);
+        jsDialogHandler->on_jsdialog = &OnJsDialog;
+        jsDialogHandler->on_before_unload_dialog = &OnBeforeUnloadDialog;
+        _jsDialogHandlerPtr = (nint)jsDialogHandler;
+
+        var permissionHandler = CefNativeHelpers.AllocRefCounted<cef_permission_handler_t>(this);
+        permissionHandler->on_request_media_access_permission = &OnRequestMediaAccessPermission;
+        permissionHandler->on_show_permission_prompt = &OnShowPermissionPrompt;
+        _permissionHandlerPtr = (nint)permissionHandler;
+
+        // Release child handlers only when CEF and CefWebSession have both dropped their last ref to client,
+        // preventing use-after-free across UI/IO/renderer threads during asynchronous close_browser teardown.
+        var client = CefNativeHelpers.AllocRefCounted<cef_client_t>(this, _ => ReleaseClientOwnedHandlers());
+        client->get_context_menu_handler = &OnGetContextMenuHandler;
+        client->get_dialog_handler = &OnGetDialogHandler;
         client->get_display_handler = &OnGetDisplayHandler;
-        client->get_life_span_handler = &OnGetLifeSpanHandler;
-        client->get_request_handler = &OnGetRequestHandler;
         client->get_download_handler = &OnGetDownloadHandler;
+        client->get_permission_handler = &OnGetPermissionHandler;
+        client->get_jsdialog_handler = &OnGetJsDialogHandler;
+        client->get_life_span_handler = &OnGetLifeSpanHandler;
+        client->get_load_handler = &OnGetLoadHandler;
+        client->get_render_handler = &OnGetRenderHandler;
+        client->get_request_handler = &OnGetRequestHandler;
         _clientPtr = (nint)client;
 
         var windowInfo = new cef_window_info_t
@@ -1002,8 +1046,12 @@ public sealed class CefWebSession : ICefWebSession
                 CefNativeHelpers.AddRefNative((void*)_requestContextPtr);
             var browser = _lib.CreateBrowserSync(&windowInfo, client, &cefUrl, &browserSettings, nint.Zero, (cef_request_context_t*)_requestContextPtr);
             if (browser is null)
+            {
+                ReleaseAndZero(ref _requestContextPtr);
+                ReleaseAndZero(ref _clientPtr);
                 throw new InvalidOperationException("CEF failed to create off-screen browser instance.");
-            _browserPtr = (nint)browser;
+            }
+            Volatile.Write(ref _browserPtr, (nint)browser);
             _currentUrl = initialUrl;
         }
         finally
@@ -1256,8 +1304,11 @@ public sealed class CefWebSession : ICefWebSession
 
     private unsafe cef_browser_host_t* GetBrowserHost()
     {
-        if (_disposed || _browserPtr == nint.Zero) return null;
-        var browser = (cef_browser_t*)_browserPtr;
+        var ptr = Volatile.Read(ref _browserPtr);
+        if (_disposed || ptr == nint.Zero) return null;
+        var browser = (cef_browser_t*)ptr;
+        if (browser->is_valid is not null && browser->is_valid(browser) == 0)
+            return null;
         return browser->get_host(browser);
     }
 
@@ -1268,15 +1319,18 @@ public sealed class CefWebSession : ICefWebSession
     public Task ExecuteJavaScriptAsync(string script, string? scriptUrl = null, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        ExecuteJavaScriptNative(script, scriptUrl);
-        return Task.CompletedTask;
+        if (_disposed || string.IsNullOrEmpty(script)) return Task.CompletedTask;
+        return _runtime.RunOnUiThreadAsync(() => ExecuteJavaScriptNative(script, scriptUrl));
     }
 
     private unsafe void ExecuteJavaScriptNative(string script, string? scriptUrl)
     {
-        if (_disposed || _browserPtr == nint.Zero || string.IsNullOrEmpty(script))
+        var ptr = Volatile.Read(ref _browserPtr);
+        if (_disposed || ptr == nint.Zero || string.IsNullOrEmpty(script))
             return;
-        var browser = (cef_browser_t*)_browserPtr;
+        var browser = (cef_browser_t*)ptr;
+        if (browser->is_valid is not null && browser->is_valid(browser) == 0)
+            return;
         var frame = browser->get_main_frame(browser);
         if (frame is null) return;
         try
@@ -1376,7 +1430,7 @@ public sealed class CefWebSession : ICefWebSession
     public async Task<IReadOnlyList<CefCookie>> GetCookiesAsync(string? url = null, bool includeHttpOnly = true, CancellationToken ct = default)
     {
         if (_disposed) return [];
-        var state = BeginCookieVisitNative(url, includeHttpOnly);
+        var state = await _runtime.RunOnUiThreadAsync(() => BeginCookieVisitNative(url, includeHttpOnly)).ConfigureAwait(false);
         if (state is null) return [];
         using var reg = ct.Register(() => state.TaskSource.TrySetCanceled(ct));
         return await state.TaskSource.Task.ConfigureAwait(false);
@@ -1423,7 +1477,7 @@ public sealed class CefWebSession : ICefWebSession
         ArgumentException.ThrowIfNullOrWhiteSpace(url);
         ArgumentNullException.ThrowIfNull(cookie);
         if (_disposed) return false;
-        var tcs = BeginSetCookieNative(url, cookie);
+        var tcs = await _runtime.RunOnUiThreadAsync(() => BeginSetCookieNative(url, cookie)).ConfigureAwait(false);
         if (tcs is null) return false;
         using var reg = ct.Register(() => tcs.TrySetCanceled(ct));
         return await tcs.Task.ConfigureAwait(false);
@@ -1478,7 +1532,7 @@ public sealed class CefWebSession : ICefWebSession
     public async Task<int> ClearCookiesAsync(string? url = null, string? cookieName = null, CancellationToken ct = default)
     {
         if (_disposed) return 0;
-        var tcs = BeginClearCookiesNative(url, cookieName);
+        var tcs = await _runtime.RunOnUiThreadAsync(() => BeginClearCookiesNative(url, cookieName)).ConfigureAwait(false);
         if (tcs is null) return 0;
         using var reg = ct.Register(() => tcs.TrySetCanceled(ct));
         return await tcs.Task.ConfigureAwait(false);
@@ -1544,54 +1598,133 @@ public sealed class CefWebSession : ICefWebSession
     private static unsafe cef_render_handler_t* OnGetRenderHandler(cef_client_t* self)
     {
         var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
-        if (session is null || session._renderHandlerPtr == nint.Zero) return null;
-        CefNativeHelpers.AddRefNative((void*)session._renderHandlerPtr);
-        return (cef_render_handler_t*)session._renderHandlerPtr;
+        if (session is null) return null;
+        var ptr = Volatile.Read(ref session._renderHandlerPtr);
+        if (ptr == nint.Zero) return null;
+        CefNativeHelpers.AddRefNative((void*)ptr);
+        return (cef_render_handler_t*)ptr;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static unsafe cef_load_handler_t* OnGetLoadHandler(cef_client_t* self)
     {
         var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
-        if (session is null || session._loadHandlerPtr == nint.Zero) return null;
-        CefNativeHelpers.AddRefNative((void*)session._loadHandlerPtr);
-        return (cef_load_handler_t*)session._loadHandlerPtr;
+        if (session is null) return null;
+        var ptr = Volatile.Read(ref session._loadHandlerPtr);
+        if (ptr == nint.Zero) return null;
+        CefNativeHelpers.AddRefNative((void*)ptr);
+        return (cef_load_handler_t*)ptr;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static unsafe cef_display_handler_t* OnGetDisplayHandler(cef_client_t* self)
     {
         var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
-        if (session is null || session._displayHandlerPtr == nint.Zero) return null;
-        CefNativeHelpers.AddRefNative((void*)session._displayHandlerPtr);
-        return (cef_display_handler_t*)session._displayHandlerPtr;
+        if (session is null) return null;
+        var ptr = Volatile.Read(ref session._displayHandlerPtr);
+        if (ptr == nint.Zero) return null;
+        CefNativeHelpers.AddRefNative((void*)ptr);
+        return (cef_display_handler_t*)ptr;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static unsafe cef_life_span_handler_t* OnGetLifeSpanHandler(cef_client_t* self)
     {
         var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
-        if (session is null || session._lifeSpanHandlerPtr == nint.Zero) return null;
-        CefNativeHelpers.AddRefNative((void*)session._lifeSpanHandlerPtr);
-        return (cef_life_span_handler_t*)session._lifeSpanHandlerPtr;
+        if (session is null) return null;
+        var ptr = Volatile.Read(ref session._lifeSpanHandlerPtr);
+        if (ptr == nint.Zero) return null;
+        CefNativeHelpers.AddRefNative((void*)ptr);
+        return (cef_life_span_handler_t*)ptr;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static unsafe cef_request_handler_t* OnGetRequestHandler(cef_client_t* self)
     {
         var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
-        if (session is null || session._requestHandlerPtr == nint.Zero) return null;
-        CefNativeHelpers.AddRefNative((void*)session._requestHandlerPtr);
-        return (cef_request_handler_t*)session._requestHandlerPtr;
+        if (session is null) return null;
+        var ptr = Volatile.Read(ref session._requestHandlerPtr);
+        if (ptr == nint.Zero) return null;
+        CefNativeHelpers.AddRefNative((void*)ptr);
+        return (cef_request_handler_t*)ptr;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static unsafe cef_download_handler_t* OnGetDownloadHandler(cef_client_t* self)
     {
         var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
-        if (session is null || session._downloadHandlerPtr == nint.Zero) return null;
-        CefNativeHelpers.AddRefNative((void*)session._downloadHandlerPtr);
-        return (cef_download_handler_t*)session._downloadHandlerPtr;
+        if (session is null) return null;
+        var ptr = Volatile.Read(ref session._downloadHandlerPtr);
+        if (ptr == nint.Zero) return null;
+        CefNativeHelpers.AddRefNative((void*)ptr);
+        return (cef_download_handler_t*)ptr;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe cef_context_menu_handler_t* OnGetContextMenuHandler(cef_client_t* self)
+    {
+        var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
+        if (session is null) return null;
+        var ptr = Volatile.Read(ref session._contextMenuHandlerPtr);
+        if (ptr == nint.Zero) return null;
+        CefNativeHelpers.AddRefNative((void*)ptr);
+        return (cef_context_menu_handler_t*)ptr;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe cef_dialog_handler_t* OnGetDialogHandler(cef_client_t* self)
+    {
+        var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
+        if (session is null) return null;
+        var ptr = Volatile.Read(ref session._dialogHandlerPtr);
+        if (ptr == nint.Zero) return null;
+        CefNativeHelpers.AddRefNative((void*)ptr);
+        return (cef_dialog_handler_t*)ptr;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe cef_jsdialog_handler_t* OnGetJsDialogHandler(cef_client_t* self)
+    {
+        var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
+        if (session is null) return null;
+        var ptr = Volatile.Read(ref session._jsDialogHandlerPtr);
+        if (ptr == nint.Zero) return null;
+        CefNativeHelpers.AddRefNative((void*)ptr);
+        return (cef_jsdialog_handler_t*)ptr;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe cef_permission_handler_t* OnGetPermissionHandler(cef_client_t* self)
+    {
+        var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
+        if (session is null) return null;
+        var ptr = Volatile.Read(ref session._permissionHandlerPtr);
+        if (ptr == nint.Zero) return null;
+        CefNativeHelpers.AddRefNative((void*)ptr);
+        return (cef_permission_handler_t*)ptr;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe int OnGetRootScreenRect(cef_render_handler_t* self, cef_browser_t* browser, cef_rect_t* rect)
+    {
+        try
+        {
+            var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
+            if (rect is null) return 0;
+            rect->x = 0;
+            rect->y = 0;
+            rect->width = session is not null ? Math.Max(1, session._width) : 1280;
+            rect->height = session is not null ? Math.Max(1, session._height) : 800;
+            return 1;
+        }
+        catch
+        {
+            return 0;
+        }
+        finally
+        {
+            if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -1611,6 +1744,46 @@ public sealed class CefWebSession : ICefWebSession
         {
             if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
         }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe int OnGetScreenPoint(cef_render_handler_t* self, cef_browser_t* browser, int viewX, int viewY, int* screenX, int* screenY)
+    {
+        try
+        {
+            if (screenX is not null) *screenX = viewX;
+            if (screenY is not null) *screenY = viewY;
+            return 1;
+        }
+        catch
+        {
+            return 0;
+        }
+        finally
+        {
+            if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe void OnPopupShow(cef_render_handler_t* self, cef_browser_t* browser, int show)
+    {
+        if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe void OnPopupSize(cef_render_handler_t* self, cef_browser_t* browser, cef_rect_t* rect)
+    {
+        if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe int OnStartDragging(cef_render_handler_t* self, cef_browser_t* browser, void* dragData, int allowedOps, int x, int y)
+    {
+        // Reject native OS drag sessions in headless OSR mode to avoid Aura/Ozone crashes.
+        if (dragData is not null) CefNativeHelpers.ReleaseNative(dragData);
+        if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
+        return 0;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -1856,11 +2029,203 @@ public sealed class CefWebSession : ICefWebSession
         try
         {
             var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
+            if (session is not null)
+            {
+                session.CompleteNavigationWaiters(false);
+                session._closeCompleted.TrySetResult();
+            }
+        }
+        catch { }
+        finally
+        {
+            if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe void OnRenderProcessTerminated(
+        cef_request_handler_t* self,
+        cef_browser_t* browser,
+        CefTerminationStatus status,
+        int errorCode,
+        cef_string_utf16_t* errorString)
+    {
+        try
+        {
+            var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
+            var message = CefNativeHelpers.ReadCefString(errorString);
+            AppDiagnosticsLog.Warning("CefWebSession", $"CEF renderer terminated ({status}, code={errorCode}): {message}");
             session?.CompleteNavigationWaiters(false);
         }
         catch { }
         finally
         {
+            if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe int OnRunContextMenu(
+        cef_context_menu_handler_t* self,
+        cef_browser_t* browser,
+        cef_frame_t* frame,
+        void* parameters,
+        void* model,
+        cef_run_context_menu_callback_t* callback)
+    {
+        // Suppress native context menu creation in headless Ozone OSR mode (would crash on NULL parent window).
+        try
+        {
+            if (callback is not null && callback->cancel is not null)
+                callback->cancel(callback);
+            return 1;
+        }
+        catch
+        {
+            return 1;
+        }
+        finally
+        {
+            if (callback is not null) CefNativeHelpers.ReleaseNative(callback);
+            if (model is not null) CefNativeHelpers.ReleaseNative(model);
+            if (parameters is not null) CefNativeHelpers.ReleaseNative(parameters);
+            if (frame is not null) CefNativeHelpers.ReleaseNative(frame);
+            if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe int OnFileDialog(
+        cef_dialog_handler_t* self,
+        cef_browser_t* browser,
+        int mode,
+        cef_string_utf16_t* title,
+        cef_string_utf16_t* defaultFilePath,
+        nint acceptFilters,
+        nint acceptExtensions,
+        nint acceptDescriptions,
+        cef_file_dialog_callback_t* callback)
+    {
+        // Cancel native GTK file dialog inside headless Ozone OSR mode to avoid native crashes.
+        try
+        {
+            if (callback is not null && callback->cancel is not null)
+                callback->cancel(callback);
+            return 1;
+        }
+        catch
+        {
+            return 1;
+        }
+        finally
+        {
+            if (callback is not null) CefNativeHelpers.ReleaseNative(callback);
+            if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe int OnJsDialog(
+        cef_jsdialog_handler_t* self,
+        cef_browser_t* browser,
+        cef_string_utf16_t* originUrl,
+        int dialogType,
+        cef_string_utf16_t* messageText,
+        cef_string_utf16_t* defaultPromptText,
+        cef_jsdialog_callback_t* callback,
+        int* suppressMessage)
+    {
+        try
+        {
+            if (suppressMessage is not null) *suppressMessage = 1;
+            return 0;
+        }
+        catch
+        {
+            return 0;
+        }
+        finally
+        {
+            if (callback is not null) CefNativeHelpers.ReleaseNative(callback);
+            if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe int OnBeforeUnloadDialog(
+        cef_jsdialog_handler_t* self,
+        cef_browser_t* browser,
+        cef_string_utf16_t* messageText,
+        int isReload,
+        cef_jsdialog_callback_t* callback)
+    {
+        // Allow pages (such as Steam Chat) to close cleanly without native modal prompts.
+        try
+        {
+            if (callback is not null && callback->cont is not null)
+                callback->cont(callback, 1, null);
+            return 1;
+        }
+        catch
+        {
+            return 1;
+        }
+        finally
+        {
+            if (callback is not null) CefNativeHelpers.ReleaseNative(callback);
+            if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe int OnRequestMediaAccessPermission(
+        cef_permission_handler_t* self,
+        cef_browser_t* browser,
+        cef_frame_t* frame,
+        cef_string_utf16_t* requestingOrigin,
+        uint requestedPermissions,
+        cef_media_access_callback_t* callback)
+    {
+        try
+        {
+            if (callback is not null && callback->cancel is not null)
+                callback->cancel(callback);
+            return 1;
+        }
+        catch
+        {
+            return 1;
+        }
+        finally
+        {
+            if (callback is not null) CefNativeHelpers.ReleaseNative(callback);
+            if (frame is not null) CefNativeHelpers.ReleaseNative(frame);
+            if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe int OnShowPermissionPrompt(
+        cef_permission_handler_t* self,
+        cef_browser_t* browser,
+        ulong promptId,
+        cef_string_utf16_t* requestingOrigin,
+        uint requestedPermissions,
+        cef_permission_prompt_callback_t* callback)
+    {
+        try
+        {
+            if (callback is not null && callback->cont is not null)
+                callback->cont(callback, CefPermissionRequestResult.Deny);
+            return 1;
+        }
+        catch
+        {
+            return 1;
+        }
+        finally
+        {
+            if (callback is not null) CefNativeHelpers.ReleaseNative(callback);
             if (browser is not null) CefNativeHelpers.ReleaseNative(browser);
         }
     }
@@ -2004,41 +2369,91 @@ public sealed class CefWebSession : ICefWebSession
                 tcs.TrySetResult(null);
         }
         CompleteNavigationWaiters(false);
-        await _runtime.RunOnUiThreadAsync(ReleaseNativeHandles).ConfigureAwait(false);
-    }
 
-    private unsafe void ReleaseNativeHandles()
-    {
-        if (_browserPtr != nint.Zero)
+        // Initiate close_browser on the UI thread (deferred via Post if currently inside DoMessageLoopWork
+        // to avoid re-entrant CEF teardown crashes), then wait briefly for OnBeforeClose before releasing
+        // browser/client references.
+        var closeInitiated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void RunClose()
         {
-            var browser = (cef_browser_t*)_browserPtr;
-            var host = browser->get_host(browser);
-            if (host is not null)
-            {
-                try { host->close_browser(host, 1); }
-                finally { CefNativeHelpers.ReleaseNative(host); }
-            }
-            CefNativeHelpers.ReleaseNative(browser);
-            _browserPtr = nint.Zero;
+            try { InitiateCloseOnUiThread(); }
+            catch { }
+            finally { closeInitiated.TrySetResult(); }
         }
 
+        if (_runtime.IsInMessageLoopWork)
+            _runtime.PostToUiThread(RunClose);
+        else
+            await _runtime.RunOnUiThreadAsync(RunClose).ConfigureAwait(false);
+
+        await closeInitiated.Task.ConfigureAwait(false);
+
+        if (Volatile.Read(ref _browserPtr) != nint.Zero)
+        {
+            try { await _closeCompleted.Task.WaitAsync(TimeSpan.FromMilliseconds(1500)).ConfigureAwait(false); }
+            catch (TimeoutException) { }
+        }
+
+        await _runtime.RunOnUiThreadAsync(ReleaseBrowserAndClientOnUiThread).ConfigureAwait(false);
+    }
+
+    private unsafe void InitiateCloseOnUiThread()
+    {
+        var ptr = Volatile.Read(ref _browserPtr);
+        if (ptr == nint.Zero)
+        {
+            _closeCompleted.TrySetResult();
+            return;
+        }
+
+        var browser = (cef_browser_t*)ptr;
+        var host = browser->get_host is not null ? browser->get_host(browser) : null;
+        if (host is not null)
+        {
+            try
+            {
+                if (host->set_focus is not null)
+                    host->set_focus(host, 0);
+                if (host->close_browser is not null)
+                    host->close_browser(host, 1);
+            }
+            finally { CefNativeHelpers.ReleaseNative(host); }
+        }
+        else
+        {
+            _closeCompleted.TrySetResult();
+        }
+    }
+
+    private unsafe void ReleaseBrowserAndClientOnUiThread()
+    {
+        ReleaseAndZero(ref _browserPtr);
         ReleaseAndZero(ref _requestContextPtr);
+        // Releasing our reference to _clientPtr triggers ReleaseClientOwnedHandlers once CEF has also
+        // dropped its final reference to cef_client_t after browser teardown completes.
         ReleaseAndZero(ref _clientPtr);
+    }
+
+    private void ReleaseClientOwnedHandlers()
+    {
+        if (Interlocked.Exchange(ref _handlersReleased, 1) != 0) return;
         ReleaseAndZero(ref _renderHandlerPtr);
         ReleaseAndZero(ref _loadHandlerPtr);
         ReleaseAndZero(ref _displayHandlerPtr);
         ReleaseAndZero(ref _lifeSpanHandlerPtr);
         ReleaseAndZero(ref _requestHandlerPtr);
         ReleaseAndZero(ref _downloadHandlerPtr);
+        ReleaseAndZero(ref _contextMenuHandlerPtr);
+        ReleaseAndZero(ref _dialogHandlerPtr);
+        ReleaseAndZero(ref _jsDialogHandlerPtr);
+        ReleaseAndZero(ref _permissionHandlerPtr);
     }
 
     private static unsafe void ReleaseAndZero(ref nint ptr)
     {
-        if (ptr != nint.Zero)
-        {
-            CefNativeHelpers.ReleaseNative((void*)ptr);
-            ptr = nint.Zero;
-        }
+        var value = Interlocked.Exchange(ref ptr, nint.Zero);
+        if (value != nint.Zero)
+            CefNativeHelpers.ReleaseNative((void*)value);
     }
 }
 

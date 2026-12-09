@@ -115,6 +115,14 @@ public enum CefTerminationStatus
     NumValues = 6
 }
 
+public enum CefPermissionRequestResult
+{
+    Accept = 0,
+    Deny = 1,
+    Dismiss = 2,
+    Ignore = 3
+}
+
 #endregion
 
 #region CEF Core C ABI Structs (Linux x64 / arm64)
@@ -405,16 +413,16 @@ public unsafe struct cef_client_t
     public cef_base_ref_counted_t @base;
     public nint get_audio_handler;
     public nint get_command_handler;
-    public nint get_context_menu_handler;
-    public nint get_dialog_handler;
+    public delegate* unmanaged[Cdecl]<cef_client_t*, cef_context_menu_handler_t*> get_context_menu_handler;
+    public delegate* unmanaged[Cdecl]<cef_client_t*, cef_dialog_handler_t*> get_dialog_handler;
     public delegate* unmanaged[Cdecl]<cef_client_t*, cef_display_handler_t*> get_display_handler;
     public delegate* unmanaged[Cdecl]<cef_client_t*, cef_download_handler_t*> get_download_handler;
     public nint get_drag_handler;
     public nint get_find_handler;
     public nint get_focus_handler;
     public nint get_frame_handler;
-    public nint get_permission_handler;
-    public nint get_jsdialog_handler;
+    public delegate* unmanaged[Cdecl]<cef_client_t*, cef_permission_handler_t*> get_permission_handler;
+    public delegate* unmanaged[Cdecl]<cef_client_t*, cef_jsdialog_handler_t*> get_jsdialog_handler;
     public nint get_keyboard_handler;
     public delegate* unmanaged[Cdecl]<cef_client_t*, cef_life_span_handler_t*> get_life_span_handler;
     public delegate* unmanaged[Cdecl]<cef_client_t*, cef_load_handler_t*> get_load_handler;
@@ -429,9 +437,9 @@ public unsafe struct cef_render_handler_t
 {
     public cef_base_ref_counted_t @base;
     public nint get_accessibility_handler;
-    public nint get_root_screen_rect;
+    public delegate* unmanaged[Cdecl]<cef_render_handler_t*, cef_browser_t*, cef_rect_t*, int> get_root_screen_rect;
     public delegate* unmanaged[Cdecl]<cef_render_handler_t*, cef_browser_t*, cef_rect_t*, void> get_view_rect;
-    public nint get_screen_point;
+    public delegate* unmanaged[Cdecl]<cef_render_handler_t*, cef_browser_t*, int, int, int*, int*, int> get_screen_point;
     public delegate* unmanaged[Cdecl]<cef_render_handler_t*, cef_browser_t*, cef_screen_info_t*, int> get_screen_info;
     public delegate* unmanaged[Cdecl]<cef_render_handler_t*, cef_browser_t*, int, void> on_popup_show;
     public delegate* unmanaged[Cdecl]<cef_render_handler_t*, cef_browser_t*, cef_rect_t*, void> on_popup_size;
@@ -439,12 +447,89 @@ public unsafe struct cef_render_handler_t
     public nint on_accelerated_paint;
     public nint get_touch_handle_size;
     public nint on_touch_handle_state_changed;
-    public nint start_dragging;
+    public delegate* unmanaged[Cdecl]<cef_render_handler_t*, cef_browser_t*, void*, int, int, int, int> start_dragging;
     public nint update_drag_cursor;
     public nint on_scroll_offset_changed;
     public nint on_ime_composition_range_changed;
     public nint on_text_selection_changed;
     public nint on_virtual_keyboard_requested;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct cef_run_context_menu_callback_t
+{
+    public cef_base_ref_counted_t @base;
+    public delegate* unmanaged[Cdecl]<cef_run_context_menu_callback_t*, int, int, void> cont;
+    public delegate* unmanaged[Cdecl]<cef_run_context_menu_callback_t*, void> cancel;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct cef_context_menu_handler_t
+{
+    public cef_base_ref_counted_t @base;
+    public delegate* unmanaged[Cdecl]<cef_context_menu_handler_t*, cef_browser_t*, cef_frame_t*, void*, void*, void> on_before_context_menu;
+    public delegate* unmanaged[Cdecl]<cef_context_menu_handler_t*, cef_browser_t*, cef_frame_t*, void*, void*, cef_run_context_menu_callback_t*, int> run_context_menu;
+    public nint on_context_menu_command;
+    public nint on_context_menu_dismissed;
+    public nint run_quick_menu;
+    public nint on_quick_menu_command;
+    public nint on_quick_menu_dismissed;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct cef_file_dialog_callback_t
+{
+    public cef_base_ref_counted_t @base;
+    public delegate* unmanaged[Cdecl]<cef_file_dialog_callback_t*, nint, void> cont;
+    public delegate* unmanaged[Cdecl]<cef_file_dialog_callback_t*, void> cancel;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct cef_dialog_handler_t
+{
+    public cef_base_ref_counted_t @base;
+    public delegate* unmanaged[Cdecl]<cef_dialog_handler_t*, cef_browser_t*, int, cef_string_utf16_t*, cef_string_utf16_t*, nint, nint, nint, cef_file_dialog_callback_t*, int> on_file_dialog;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct cef_jsdialog_callback_t
+{
+    public cef_base_ref_counted_t @base;
+    public delegate* unmanaged[Cdecl]<cef_jsdialog_callback_t*, int, cef_string_utf16_t*, void> cont;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct cef_jsdialog_handler_t
+{
+    public cef_base_ref_counted_t @base;
+    public delegate* unmanaged[Cdecl]<cef_jsdialog_handler_t*, cef_browser_t*, cef_string_utf16_t*, int, cef_string_utf16_t*, cef_string_utf16_t*, cef_jsdialog_callback_t*, int*, int> on_jsdialog;
+    public delegate* unmanaged[Cdecl]<cef_jsdialog_handler_t*, cef_browser_t*, cef_string_utf16_t*, int, cef_jsdialog_callback_t*, int> on_before_unload_dialog;
+    public nint on_reset_dialog_state;
+    public nint on_dialog_closed;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct cef_media_access_callback_t
+{
+    public cef_base_ref_counted_t @base;
+    public delegate* unmanaged[Cdecl]<cef_media_access_callback_t*, uint, void> cont;
+    public delegate* unmanaged[Cdecl]<cef_media_access_callback_t*, void> cancel;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct cef_permission_prompt_callback_t
+{
+    public cef_base_ref_counted_t @base;
+    public delegate* unmanaged[Cdecl]<cef_permission_prompt_callback_t*, CefPermissionRequestResult, void> cont;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct cef_permission_handler_t
+{
+    public cef_base_ref_counted_t @base;
+    public delegate* unmanaged[Cdecl]<cef_permission_handler_t*, cef_browser_t*, cef_frame_t*, cef_string_utf16_t*, uint, cef_media_access_callback_t*, int> on_request_media_access_permission;
+    public delegate* unmanaged[Cdecl]<cef_permission_handler_t*, cef_browser_t*, ulong, cef_string_utf16_t*, uint, cef_permission_prompt_callback_t*, int> on_show_permission_prompt;
+    public nint on_dismiss_permission_prompt;
 }
 
 [StructLayout(LayoutKind.Sequential)]

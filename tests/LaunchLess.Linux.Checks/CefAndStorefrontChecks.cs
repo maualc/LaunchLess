@@ -262,6 +262,12 @@ internal static class CefAndStorefrontChecks
             check(Marshal.SizeOf<cef_display_handler_t>() == 128, $"cef_display_handler_t must be 128 bytes (got {Marshal.SizeOf<cef_display_handler_t>()}).");
             check(Marshal.SizeOf<cef_browser_process_handler_t>() == 96, $"cef_browser_process_handler_t must be 96 bytes (got {Marshal.SizeOf<cef_browser_process_handler_t>()}).");
             check(Marshal.SizeOf<cef_preference_manager_t>() == 80, $"cef_preference_manager_t must be 80 bytes (got {Marshal.SizeOf<cef_preference_manager_t>()}).");
+            check(Marshal.SizeOf<cef_client_t>() == 192, $"cef_client_t must be 192 bytes (got {Marshal.SizeOf<cef_client_t>()}).");
+            check(Marshal.SizeOf<cef_render_handler_t>() == 176, $"cef_render_handler_t must be 176 bytes (got {Marshal.SizeOf<cef_render_handler_t>()}).");
+            check(Marshal.SizeOf<cef_context_menu_handler_t>() == 96, $"cef_context_menu_handler_t must be 96 bytes (got {Marshal.SizeOf<cef_context_menu_handler_t>()}).");
+            check(Marshal.SizeOf<cef_dialog_handler_t>() == 48, $"cef_dialog_handler_t must be 48 bytes (got {Marshal.SizeOf<cef_dialog_handler_t>()}).");
+            check(Marshal.SizeOf<cef_jsdialog_handler_t>() == 72, $"cef_jsdialog_handler_t must be 72 bytes (got {Marshal.SizeOf<cef_jsdialog_handler_t>()}).");
+            check(Marshal.SizeOf<cef_permission_handler_t>() == 64, $"cef_permission_handler_t must be 64 bytes (got {Marshal.SizeOf<cef_permission_handler_t>()}).");
             check(Marshal.OffsetOf<cef_settings_t>(nameof(cef_settings_t.remote_debugging_port)).ToInt32()
                   < Marshal.OffsetOf<cef_settings_t>(nameof(cef_settings_t.uncaught_exception_stack_size)).ToInt32()
                   && Marshal.OffsetOf<cef_settings_t>(nameof(cef_settings_t.uncaught_exception_stack_size)).ToInt32()
