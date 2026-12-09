@@ -653,6 +653,9 @@ public sealed class EmbeddedBrowserWindow : Window
         _statusText.IsVisible = !string.IsNullOrWhiteSpace(notice);
     }
 
+    internal static bool ShouldAutoCloseAfterCapture(string? captureProvider, bool capturedSession, bool closed) =>
+        !closed && capturedSession && !string.IsNullOrWhiteSpace(captureProvider);
+
     private async Task CaptureStorefrontSessionAsync(string provider)
     {
         if (_capturing || _closed) return;
@@ -664,6 +667,7 @@ public sealed class EmbeddedBrowserWindow : Window
         }
 
         _capturing = true;
+        var shouldClose = false;
         if (_captureButton is not null) _captureButton.IsEnabled = false;
         SetCaptureStatus($"Capturing {provider} session…");
 
@@ -689,6 +693,8 @@ public sealed class EmbeddedBrowserWindow : Window
                 CapturedSession = true;
                 SetCaptureStatus($"Imported {report.Total} {provider} games ({report.Added} new, {report.Updated} updated).");
             }
+
+            shouldClose = ShouldAutoCloseAfterCapture(_captureProvider, CapturedSession, _closed);
         }
         catch (CefStorefrontSignInRequiredException ex)
         {
@@ -706,9 +712,12 @@ public sealed class EmbeddedBrowserWindow : Window
         finally
         {
             _capturing = false;
-            if (_captureButton is not null && !_closed)
+            if (_captureButton is not null && !_closed && !shouldClose)
                 _captureButton.IsEnabled = true;
         }
+
+        if (shouldClose && !_closed)
+            Close();
     }
 
     private void SetCaptureStatus(string message)
