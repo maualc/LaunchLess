@@ -71,7 +71,7 @@
           <Button x:Name="ProfilesButton" Classes="top-icon" Click="ProfilesClicked"
                   ToolTip.Tip="{app:Loc UiProfiles, Fallback='Profiles'}"
                   AutomationProperties.Name="{app:Loc UiProfiles, Fallback='Profiles'}">
-            <Path Data="M12,12 A4.5,4.5 0 1 1 12,3 A4.5,4.5 0 1 1 12,12 Z M4,21 C4,16.5 7.5,14 12,14 C16.5,14 20,16.5 20,21"
+            <Path Data="M16,6 A5,5 0 1 1 6,6 A5,5 0 1 1 16,6 M1,23 C1,12 21,12 21,23"
                   Width="20" Height="20" Stretch="Uniform"
                   Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7"
                   StrokeLineCap="Round" StrokeJoin="Round" />
@@ -626,38 +626,37 @@
 
                   <!-- RIGHT COLUMN: Friends playing, Achievements card, HLTB card, Media Stage, Captures, News, Friends who play, Progress status -->
                   <StackPanel x:Name="GameDetailsRightCol" Grid.Column="1" Spacing="16">
-                    <!-- Currently Playing Friends Strip -->
-                    <Border x:Name="DesktopLiveFriendsCard" Background="{DynamicResource SurfaceBrush}"
-                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6"
-                            Padding="12" IsVisible="False">
-                      <StackPanel Spacing="8">
-                        <TextBlock x:Name="DesktopLiveFriendsLabel" FontSize="12.5" FontWeight="SemiBold" Foreground="#22C55E" TextWrapping="Wrap" />
-                        <WrapPanel x:Name="DesktopLiveFriendsAvatars" ItemSpacing="6" LineSpacing="6" />
-                      </StackPanel>
+                    <!-- Currently Playing Friends Strip (borderless DockPanel matching Windows SelectedGameFriendsStrip) -->
+                    <Border x:Name="DesktopLiveFriendsCard" Background="Transparent" BorderThickness="0" Padding="0" IsVisible="False">
+                      <DockPanel LastChildFill="True">
+                        <WrapPanel x:Name="DesktopLiveFriendsAvatars" DockPanel.Dock="Left" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock x:Name="DesktopLiveFriendsLabel" FontSize="12.5" FontWeight="SemiBold" Foreground="#5CC25F"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" />
+                      </DockPanel>
                     </Border>
 
-                    <!-- Achievements Compact Card (matches Windows icon strip + See all (N) + progress bar) -->
+                    <!-- Achievements Compact Card (1:1 Windows DesktopGameAchievementsCard) -->
                     <Border x:Name="AchievementsSection" Background="{DynamicResource SurfaceBrush}"
                             BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6"
-                            Padding="14" IsVisible="False">
+                            Padding="12" IsVisible="False">
                       <StackPanel Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                          <TextBlock Text="{app:Loc UiAchievements, Fallback='Achievements'}" FontWeight="SemiBold" FontSize="15.5" VerticalAlignment="Center" />
-                          <TextBlock x:Name="GameAchievementsSummaryText" Grid.Column="1" FontSize="12"
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                          <TextBlock Text="{app:Loc UiAchievements, Fallback='Achievements'}" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+                          <TextBlock x:Name="GameAchievementsSummaryText" Grid.Column="1" FontSize="12" HorizontalAlignment="Right"
                                      Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                          <Button x:Name="SyncGameAchievementsButton" Grid.Column="2" Content="↻" Padding="7,2" FontSize="12"
-                                  ToolTip.Tip="Sync achievements" Click="SyncGameAchievementsClicked" />
                         </Grid>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                          <WrapPanel x:Name="GameAchievementsHost" ItemSpacing="6" LineSpacing="6" VerticalAlignment="Center" />
-                          <Button x:Name="SeeAllAchievementsTileButton" Grid.Column="1" Width="62" Height="56"
-                                  Padding="4" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                        <Grid ColumnDefinitions="*,62" ColumnSpacing="6">
+                          <UniformGrid x:Name="GameAchievementsHost" Rows="1" VerticalAlignment="Center" />
+                          <Button x:Name="SeeAllAchievementsTileButton" Grid.Column="1" Width="62" Height="62"
+                                  CornerRadius="4" Padding="4" Background="{DynamicResource RaisedBrush}"
+                                  BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                   Click="AchievementsClicked">
                             <TextBlock x:Name="SeeAllAchievementsTileText" Text="See all" FontSize="11.5"
                                        FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
                           </Button>
                         </Grid>
-                        <StackPanel Spacing="4">
+                        <StackPanel Spacing="5">
                           <ProgressBar x:Name="GameAchievementsProgressBar" Minimum="0" Maximum="100" Value="0" Height="6"
                                        CornerRadius="3" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource RaisedBrush}" />
                           <TextBlock x:Name="GameAchievementsPercentText" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" />
@@ -799,7 +798,7 @@
         </Border>
       </Grid>
 
-      <!-- Column 2: Right Friends Rail (matches WPF DesktopFriendsPanel: 60px collapsed, 260px expanded) -->
+      <!-- Column 2: Right Friends Rail (1:1 WPF DesktopFriendsPanel: 60px collapsed, 300px expanded) -->
       <Border x:Name="DesktopFriendsPanel" Grid.Column="2" Width="60"
               Background="{DynamicResource SidebarBrush}"
               BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0">
@@ -816,64 +815,64 @@
                       Click="DesktopFriendsToggleClicked" ToolTip.Tip="Friends">
                 <Grid Width="30" Height="30">
                   <Path Data="M9,11 A4,4 0 1 1 9,3 A4,4 0 1 1 9,11 Z M1,21 C1,16 4.5,13.5 9,13.5 C13.5,13.5 17,16 17,21 M16,3.3 A4,4 0 0 1 16,10.7 M19,13.8 C21.5,14.8 23,17.3 23,21"
-                        Width="21" Height="21" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
                         Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" />
                   <Border x:Name="FriendsOnlineBadge" MinWidth="16" Height="16" CornerRadius="8" Padding="4,0"
-                          HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-4,0"
-                          Background="#67E48A" IsVisible="False">
+                          HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-5,0"
+                          Background="#5CC25F" IsVisible="False">
                     <TextBlock x:Name="FriendsOnlineCountText" Text="0" FontSize="10" FontWeight="Bold"
-                               Foreground="#101010" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                               Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Center" />
                   </Border>
                 </Grid>
               </Button>
             </StackPanel>
           </Grid>
 
-          <!-- Expanded Friends Panel -->
+          <!-- Expanded Friends Panel (1:1 WPF: single Refresh icon top-right, single Collapse button bottom) -->
           <Grid x:Name="DesktopFriendsExpanded" RowDefinitions="Auto,Auto,*,Auto" IsVisible="False">
-            <DockPanel Grid.Row="0" Margin="14,12,8,6" LastChildFill="True">
-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
-                <Button Classes="nav" Width="30" Height="30" Padding="6"
-                        Click="DesktopFriendsRefreshClicked" ToolTip.Tip="Refresh friends">
-                  <Path Data="M14,5.5 A6,6 0 1 0 14.3,9 M14,5.5 L14,1 M14,5.5 L10,5.5" Width="14" Height="14" Stretch="Uniform"
-                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeJoin="Round" />
-                </Button>
-                <Button Classes="nav" Width="30" Height="30" Padding="6"
-                        Click="FriendsClicked" ToolTip.Tip="Open Friends &amp; Achievements">
-                  <Path Data="M14,3 H21 V10 M21,3 L11,13 M19,14 V21 H3 V5 H10" Width="14" Height="14" Stretch="Uniform"
-                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeJoin="Round" />
-                </Button>
-              </StackPanel>
+            <DockPanel Grid.Row="0" Margin="16,12,8,8" LastChildFill="True">
+              <Button DockPanel.Dock="Right" Classes="nav" Width="30" Height="30" Padding="7"
+                      VerticalAlignment="Center" Click="DesktopFriendsRefreshClicked" ToolTip.Tip="Refresh friends">
+                <Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="14" Height="14" Stretch="Uniform"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+              </Button>
               <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="Friends" FontSize="17" FontWeight="SemiBold" />
                 <TextBlock x:Name="FriendsSummaryText" Text="Connect accounts to see friends"
-                           FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                           FontSize="11.5" Margin="0,1,0,0" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
               </StackPanel>
             </DockPanel>
-            <TextBox x:Name="DesktopFriendsSearchBox" Grid.Row="1" Margin="12,4,12,8" Height="32"
+            <TextBox x:Name="DesktopFriendsSearchBox" Grid.Row="1" Margin="14,0,14,8" Height="32"
+                     Padding="9,0,12,0" VerticalContentAlignment="Center"
                      PlaceholderText="Filter friends…" TextChanged="DesktopFriendsSearchChanged" />
             <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
-              <StackPanel x:Name="DesktopFriendsExpandedList" Margin="10,2,10,12" Spacing="6">
+              <StackPanel x:Name="DesktopFriendsExpandedList" Margin="4,0,4,12" Spacing="2">
                 <TextBlock Text="Connect Steam, Epic, GOG or Xbox accounts to see live friends activity."
-                           FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="4,6" />
+                           FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="14,14" />
               </StackPanel>
             </ScrollViewer>
             <StackPanel Grid.Row="3" Margin="0,0,0,10">
               <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="10,0,10,8" />
-              <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,0,10,8">
-                <Button Content="All friends" Padding="10,4" FontSize="11.5" Click="FriendsClicked" />
-                <Button Content="Steam Chat" Padding="10,4" FontSize="11.5" Click="SteamChatClicked" />
-              </StackPanel>
               <Button Classes="sidebar-section" Click="DesktopFriendsToggleClicked" ToolTip.Tip="Collapse friends">
                 <Grid ColumnDefinitions="24,*">
-                  <Path Data="M9,4 L17,12 L9,20" Width="15" Height="15" Stretch="Uniform"
+                  <Path Data="M9,4 L17,12 L9,20" Width="17" Height="17" Stretch="Uniform"
                         Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
-                  <TextBlock Grid.Column="1" Text="COLLAPSE" VerticalAlignment="Center" Margin="10,0,0,0" />
+                  <TextBlock Grid.Column="1" Text="Collapse" VerticalAlignment="Center" Margin="10,0,0,0" />
                 </Grid>
               </Button>
             </StackPanel>
           </Grid>
         </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Friend Detail Popup Overlay (1:1 WPF FriendDetailPopup: 340px card anchored left of Friends rail) -->
+    <Grid x:Name="FriendDetailPopupOverlay" Grid.RowSpan="3" IsVisible="False" Background="#01000000"
+          PointerPressed="FriendDetailBackdropPressed">
+      <Border x:Name="FriendDetailPopupCard" Width="340" HorizontalAlignment="Right" VerticalAlignment="Center"
+              Margin="0,0,308,0" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="16,16,16,12" BoxShadow="0 6 24 0 #66000000">
+        <StackPanel x:Name="FriendDetailPopupHost" Spacing="12" />
       </Border>
     </Grid>
 

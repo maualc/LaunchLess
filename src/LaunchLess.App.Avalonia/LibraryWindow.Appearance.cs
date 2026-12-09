@@ -226,6 +226,17 @@ public sealed partial class LibraryWindow
 
     private async void ActiveProfileAvatarClicked(object? sender, RoutedEventArgs e)
     {
+        if (_session is null || _closed) return;
+        if (UseEmbeddedDesktopSections)
+        {
+            OpenEmbeddedProfileDashboard();
+            return;
+        }
+        await OpenActiveProfileAppearanceWizardAsync();
+    }
+
+    private async Task OpenActiveProfileAppearanceWizardAsync()
+    {
         if (_session is not { } session || _closed) return;
         await RunLibraryOperationAsync(async () =>
         {
@@ -234,6 +245,27 @@ public sealed partial class LibraryWindow
             var active = profiles.FirstOrDefault(p => p.Id == activeId);
             await OpenAppearanceWizardAsync(active, quickThemeOnly: false);
         });
+    }
+
+    private void OpenEmbeddedProfileDashboard()
+    {
+        if (_session is not { } session || _closed) return;
+        var dashboard = new DesktopProfileDashboardWindow(
+            session.Store,
+            onEditProfileAsync: OpenActiveProfileAppearanceWizardAsync,
+            onManageProfilesAsync: OpenProfileManagerModalAsync,
+            onOpenGame: game =>
+            {
+                var match = _entries.FirstOrDefault(e => e.Game?.Id == game.Id);
+                if (match is not null) OpenGameDetailView(match);
+            },
+            onSurpriseMe: _ => SurpriseClicked(null, new RoutedEventArgs()))
+        {
+            EmbeddedHostWindow = this
+        };
+        EmbedSectionWindow("profile", dashboard,
+            onActivate: () => dashboard.ActivateEmbedded(),
+            onCleanup: () => dashboard.DeactivateEmbedded());
     }
 
     private async Task OpenAppearanceWizardAsync(LocalProfileInfo? profile, bool quickThemeOnly)

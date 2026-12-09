@@ -2,126 +2,226 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:LaunchLess.App.Avalonia"
         x:Class="LaunchLess.App.Avalonia.PersonalCapturesWindow"
-        Title="Captures" Width="1080" Height="700" MinWidth="680" MinHeight="480"
+        Title="Media" Width="1160" Height="760" MinWidth="700" MinHeight="500"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" WindowStartupLocation="CenterOwner">
   <Grid>
-    <!-- Main Gallery View -->
-    <Grid Margin="20" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <TextBlock x:Name="Heading" Text="Personal captures" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+    <!-- Main Media / Captures View (1:1 Windows PersonalCapturesView.cs) -->
+    <Grid Margin="28,22,28,18" RowDefinitions="Auto,Auto,Auto,*,Auto">
+      <!-- Row 0: Header -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock x:Name="Heading" Text="Media" FontSize="26" FontWeight="SemiBold" />
+          <TextBlock x:Name="SubHeading" Text="Screenshots and video clips from your watched folders."
+                     FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+        </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button x:Name="OpenLightboxButton" Content="Open Lightbox" Classes="accent" Click="OpenLightboxClicked" IsEnabled="False" />
-          <Button x:Name="HideButton" Content="Hide from catalog" Click="HideClicked" IsEnabled="False" />
+          <Button x:Name="AddFolderButton" Padding="13,8" Click="AddFolderClicked">
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+              <Path Data="M12,5 V19 M5,12 H19" Width="13" Height="13" Stretch="Uniform"
+                    Stroke="{DynamicResource TextBrush}" StrokeThickness="1.9" StrokeLineCap="Round" />
+              <TextBlock Text="Add folder" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="RescanButton" Classes="accent" Padding="13,8" Click="RescanClicked">
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+              <Path Data="M20,12 A8,8 0 1 1 17.5,6.2 M20,4 V9 H15" Width="13" Height="13" Stretch="Uniform"
+                    Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="1.9" StrokeLineCap="Round" StrokeJoin="Round" />
+              <TextBlock Text="Rescan folders" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
         </StackPanel>
       </Grid>
 
-      <!-- Filter Bar -->
-      <WrapPanel Grid.Row="1" ItemSpacing="8" LineSpacing="6" VerticalAlignment="Center">
-        <ComboBox x:Name="TypeFilterBox" MinWidth="150" SelectionChanged="FilterChanged" AutomationProperties.Name="Capture type filter" />
-        <ComboBox x:Name="GameFilterBox" MinWidth="220" SelectionChanged="FilterChanged" AutomationProperties.Name="Game filter" />
-        <Button x:Name="RescanButton" Content="Rescan" Click="RescanClicked" />
-        <Button x:Name="AddFolderButton" Content="Add folder" Click="AddFolderClicked" />
-      </WrapPanel>
+      <!-- Row 1: Unified Filter Bar (Segmented Type Pill Left | Game + Date + Clear Right) -->
+      <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="0,0,0,14">
+        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button x:Name="TypeAllPill" Content="All" MinHeight="28" Padding="13,4" FontSize="12.5"
+                    CornerRadius="6" BorderThickness="0" Click="TypePillClicked" Tag="all" />
+            <Button x:Name="TypeImagesPill" Content="Images" MinHeight="28" Padding="13,4" FontSize="12.5"
+                    CornerRadius="6" BorderThickness="0" Click="TypePillClicked" Tag="images" />
+            <Button x:Name="TypeVideosPill" Content="Videos" MinHeight="28" Padding="13,4" FontSize="12.5"
+                    CornerRadius="6" BorderThickness="0" Click="TypePillClicked" Tag="videos" />
+          </StackPanel>
+        </Border>
 
-      <!-- Responsive Thumbnail Grid -->
-      <ListBox x:Name="CapturesList" Grid.Row="2" Background="{DynamicResource SurfaceBrush}"
-               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-               SelectionChanged="SelectionChanged" DoubleTapped="CaptureDoubleTapped">
-        <ListBox.ItemsPanel>
-          <ItemsPanelTemplate>
-            <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="10" Margin="8" />
-          </ItemsPanelTemplate>
-        </ListBox.ItemsPanel>
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="app:CaptureRow">
-            <Border Width="212" CornerRadius="10" BorderThickness="1"
-                    Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}" Padding="8">
-              <StackPanel Spacing="6">
-                <Border Height="118" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource RaisedBrush}">
-                  <Grid>
-                    <TextBlock Text="{Binding TypeBadge}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                               FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"
-                               IsVisible="{Binding HasNoThumbnail}" />
-                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                    <Border Background="#CC000000" CornerRadius="4" Padding="6,2"
-                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6">
-                      <TextBlock Text="{Binding TypeBadge}" FontSize="10" FontWeight="Bold" Foreground="White" />
-                    </Border>
-                  </Grid>
-                </Border>
-                <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+        <WrapPanel Grid.Column="2" ItemSpacing="8" LineSpacing="6" VerticalAlignment="Center">
+          <TextBlock Text="Game" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+          <ComboBox x:Name="GameFilterBox" MinWidth="190" MaxWidth="250" Height="34" SelectionChanged="FilterChanged"
+                    AutomationProperties.Name="Game filter" />
+          <TextBlock Text="Date" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+          <ComboBox x:Name="DateFilterBox" MinWidth="140" Height="34" SelectionChanged="FilterChanged"
+                    AutomationProperties.Name="Date filter" />
+          <Button x:Name="ClearFiltersButton" Content="Clear filters" MinHeight="34" Padding="12,6"
+                  IsVisible="False" Click="ClearFiltersClicked" />
+        </WrapPanel>
+      </Grid>
+
+      <!-- Row 2: Collapsible Watched Folders Card -->
+      <Border x:Name="WatchedFoldersCard" Grid.Row="2" Background="{DynamicResource SurfaceBrush}"
+              BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Margin="0,0,0,14">
+        <StackPanel>
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="14,9,10,9">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Path Data="M3,6 H9 L11,8 H21 V18 H3 Z" Width="15" Height="15" Stretch="Uniform"
+                    Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.7" StrokeJoin="Round" />
+              <TextBlock Text="Watched folders" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <Border Background="{DynamicResource RaisedBrush}" CornerRadius="10" Padding="7,1" VerticalAlignment="Center">
+                <TextBlock x:Name="WatchedFoldersCountText" Text="0" FontSize="11.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource MutedBrush}" />
+              </Border>
+            </StackPanel>
+
+            <WrapPanel x:Name="WatchedFolderChipsPanel" Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center" />
+
+            <Button x:Name="ToggleFoldersButton" Grid.Column="2" MinHeight="28" Padding="10,4" FontSize="12"
+                    Click="ToggleFoldersClicked">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock x:Name="ToggleFoldersText" Text="Manage folders" VerticalAlignment="Center" />
+                <Path x:Name="ToggleFoldersChevron" Data="M6,9 L12,15 L18,9" Width="11" Height="11" Stretch="Uniform"
+                      Stroke="{DynamicResource TextBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
               </StackPanel>
-            </Border>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
+            </Button>
+          </Grid>
 
-      <!-- Footer -->
-      <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-        <TextBlock x:Name="CaptureStatus" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-          <Button x:Name="PreviousButton" Content="Previous page" Click="PreviousClicked" IsEnabled="False" />
-          <Button x:Name="NextButton" Content="Next page" Click="NextClicked" IsEnabled="False" />
+          <Border x:Name="WatchedFoldersExpandedPanel" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
+                  Padding="14,12" IsVisible="False">
+            <StackPanel x:Name="WatchedFoldersCardsHost" Spacing="8" />
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- Row 3: Symmetric Responsive 16:9 Capture Grid -->
+      <ScrollViewer x:Name="CapturesScrollViewer" Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+          <WrapPanel x:Name="CapturesGridWrap" Orientation="Horizontal" ItemSpacing="14" LineSpacing="14" />
+          <TextBlock x:Name="EmptyStateText" Text="No captures found. Add a folder to scan."
+                     FontSize="14" MaxWidth="460" Foreground="{DynamicResource MutedBrush}"
+                     TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"
+                     Margin="24,48" IsVisible="False" />
+          <!-- Hidden compatibility ListBox for keyboard/gamepad/test support -->
+          <ListBox x:Name="CapturesList" IsVisible="False" />
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Row 4: Footer (Status Left | Previous / Page X of Y / Next Right) -->
+      <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,14,0,0">
+        <TextBlock x:Name="CaptureStatus" FontSize="12.5" Foreground="{DynamicResource MutedBrush}"
+                   VerticalAlignment="Center" TextWrapping="Wrap" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button x:Name="PreviousButton" Content="Previous" MinWidth="104" Click="PreviousClicked" IsEnabled="False" />
+          <TextBlock x:Name="PageIndicatorText" Text="Page 1 of 1" FontSize="12.5" Foreground="{DynamicResource MutedBrush}"
+                     VerticalAlignment="Center" Margin="4,0" />
+          <Button x:Name="NextButton" Content="Next" MinWidth="104" Click="NextClicked" IsEnabled="False" />
           <Button x:Name="CloseButton" Content="Close" Click="CloseClicked" />
         </StackPanel>
       </Grid>
     </Grid>
 
-    <!-- Built-in Lightbox Overlay -->
-    <Border x:Name="LightboxOverlay" Background="#EE0B0E14" IsVisible="False" Padding="20">
-      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
-        <!-- Lightbox Header -->
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-          <StackPanel Spacing="2">
-            <TextBlock x:Name="LightboxTitle" FontSize="18" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="LightboxMeta" FontSize="12" Foreground="#B8C0CC" />
-          </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Button x:Name="LightboxPrevBtn" Content="← Previous" Click="LightboxPrevClicked" />
-            <Button x:Name="LightboxNextBtn" Content="Next →" Click="LightboxNextClicked" />
-            <Button x:Name="LightboxCloseBtn" Content="Close Lightbox (Esc)" Classes="accent" Click="LightboxCloseClicked" />
+    <!-- Cinema Lightbox Overlay (1:1 Windows CaptureLightboxWindow.cs) -->
+    <Grid x:Name="LightboxOverlay" Background="#FF08090C" IsVisible="False">
+      <!-- Full-bleed Media Stage -->
+      <ScrollViewer x:Name="LightboxImageHost" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" IsVisible="False">
+        <Image x:Name="LightboxImage" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </ScrollViewer>
+      <Grid x:Name="LightboxVideoHost" IsVisible="False">
+        <app:VideoSurface x:Name="LightboxVideo" />
+        <TextBlock x:Name="LightboxVideoError" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Foreground="#FFFF8A8A" TextWrapping="Wrap" Margin="24" IsVisible="False" />
+      </Grid>
+
+      <!-- Top Cinema Scrim & Circular SVG Icon Buttons -->
+      <Border VerticalAlignment="Top" Padding="24,18,24,36">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+            <GradientStop Color="#CC08090C" Offset="0" />
+            <GradientStop Color="#0008090C" Offset="1" />
+          </LinearGradientBrush>
+        </Border.Background>
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Button x:Name="LightboxCloseBtn" Width="46" Height="46" CornerRadius="23" Padding="0"
+                  Background="#88101216" BorderBrush="#44FFFFFF" BorderThickness="1"
+                  ToolTip.Tip="Back (Esc)" Click="LightboxCloseClicked">
+            <Path Data="M15,5 L8,12 L15,19" Width="18" Height="18" Stretch="Uniform"
+                  Stroke="White" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+          </Button>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Button x:Name="LightboxOpenFileBtn" Width="44" Height="44" CornerRadius="22" Padding="0"
+                    Background="#88101216" BorderBrush="#44FFFFFF" BorderThickness="1"
+                    ToolTip.Tip="Open file" Click="LightboxOpenFileClicked">
+              <Path Data="M10,4 H4 V20 H20 V14 M14,2 H22 V10 M22,2 L11,13" Width="16" Height="16" Stretch="Uniform"
+                    Stroke="White" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+            </Button>
+            <Button x:Name="LightboxOpenFolderBtn" Width="44" Height="44" CornerRadius="22" Padding="0"
+                    Background="#88101216" BorderBrush="#44FFFFFF" BorderThickness="1"
+                    ToolTip.Tip="Open containing folder" Click="LightboxOpenFolderClicked">
+              <Path Data="M3,6 H9 L11,8 H21 V18 H3 Z" Width="17" Height="17" Stretch="Uniform"
+                    Stroke="White" StrokeThickness="1.8" StrokeJoin="Round" />
+            </Button>
           </StackPanel>
         </Grid>
+      </Border>
 
-        <!-- Lightbox Media Stage -->
-        <Border Grid.Row="1" Background="#FF05070B" CornerRadius="10" BorderBrush="#33FFFFFF" BorderThickness="1" ClipToBounds="True">
-          <Grid>
-            <ScrollViewer x:Name="LightboxImageHost" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" IsVisible="False">
-              <Image x:Name="LightboxImage" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </ScrollViewer>
-            <Grid x:Name="LightboxVideoHost" IsVisible="False">
-              <app:VideoSurface x:Name="LightboxVideo" />
-              <TextBlock x:Name="LightboxVideoError" HorizontalAlignment="Center" VerticalAlignment="Center"
-                         Foreground="#FFFF8A8A" TextWrapping="Wrap" Margin="24" IsVisible="False" />
-            </Grid>
-          </Grid>
-        </Border>
+      <!-- Floating Left / Right Cinema Navigation Circles -->
+      <Button x:Name="LightboxPrevBtn" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="20,0,0,0"
+              Width="48" Height="48" CornerRadius="24" Padding="0"
+              Background="#88101216" BorderBrush="#44FFFFFF" BorderThickness="1"
+              ToolTip.Tip="Previous" Click="LightboxPrevClicked">
+        <Path Data="M15,5 L8,12 L15,19" Width="18" Height="18" Stretch="Uniform"
+              Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" />
+      </Button>
+      <Button x:Name="LightboxNextBtn" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0"
+              Width="48" Height="48" CornerRadius="24" Padding="0"
+              Background="#88101216" BorderBrush="#44FFFFFF" BorderThickness="1"
+              ToolTip.Tip="Next" Click="LightboxNextClicked">
+        <Path Data="M9,5 L16,12 L9,19" Width="18" Height="18" Stretch="Uniform"
+              Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" />
+      </Button>
 
-        <!-- Lightbox Controls Footer -->
-        <Grid Grid.Row="2">
-          <!-- Image Zoom Controls -->
-          <WrapPanel x:Name="ImageZoomControls" ItemSpacing="8" LineSpacing="6" HorizontalAlignment="Center" IsVisible="False">
-            <Button Content="Zoom -" Click="ZoomOutClicked" />
-            <Button Content="Fit" Click="ZoomFitClicked" />
-            <Button Content="100%" Click="ZoomActualClicked" />
-            <Button Content="Zoom +" Click="ZoomInClicked" />
-            <TextBlock x:Name="ZoomLabel" Foreground="#D0D7E2" VerticalAlignment="Center" Margin="8,0,0,0" />
-          </WrapPanel>
-
-          <!-- Video Controls (LibMpvPlayer) -->
-          <Grid x:Name="VideoControls" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" VerticalAlignment="Center" IsVisible="False">
-            <Button x:Name="VideoPlayPauseBtn" Content="Play / Pause" Classes="accent" Click="VideoPlayPauseClicked" />
+      <!-- Bottom Cinema Scrim: Title/Meta Left | Zoom or Video Transport Right -->
+      <Border VerticalAlignment="Bottom" Padding="28,42,28,22">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0%,100%" EndPoint="0%,0%">
+            <GradientStop Color="#E008090C" Offset="0" />
+            <GradientStop Color="#8808090C" Offset="0.6" />
+            <GradientStop Color="#0008090C" Offset="1" />
+          </LinearGradientBrush>
+        </Border.Background>
+        <StackPanel Spacing="12">
+          <!-- Video Seek + Transport Controls -->
+          <Grid x:Name="VideoControls" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14" VerticalAlignment="Center" IsVisible="False">
+            <Button x:Name="VideoPlayPauseBtn" Width="46" Height="46" CornerRadius="23" Padding="0"
+                    Background="#B0FFFFFF" BorderThickness="0" ToolTip.Tip="Play / Pause" Click="VideoPlayPauseClicked">
+              <Path Data="M8,5 L19,12 L8,19 Z" Width="16" Height="16" Stretch="Uniform" Fill="#08090C" />
+            </Button>
             <Slider x:Name="VideoSeekSlider" Grid.Column="1" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center"
                     PointerReleased="VideoSeekReleased" />
-            <TextBlock x:Name="VideoTimeLabel" Grid.Column="2" Text="00:00 / 00:00" Foreground="#D0D7E2" VerticalAlignment="Center" MinWidth="96" />
-            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-              <TextBlock Text="Vol" Foreground="#B8C0CC" VerticalAlignment="Center" FontSize="12" />
+            <TextBlock x:Name="VideoTimeLabel" Grid.Column="2" Text="00:00 / 00:00" Foreground="#E2E8F0"
+                       FontSize="12.5" VerticalAlignment="Center" MinWidth="92" />
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Path Data="M4,9.5 H8 L13,5.5 V18.5 L8,14.5 H4 Z" Width="15" Height="15" Stretch="Uniform" Fill="White" />
               <Slider x:Name="VideoVolumeSlider" Minimum="0" Maximum="100" Value="80" Width="90" VerticalAlignment="Center" />
             </StackPanel>
           </Grid>
-        </Grid>
-      </Grid>
-    </Border>
+
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="3">
+              <TextBlock x:Name="LightboxTitle" FontSize="21" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="LightboxMeta" FontSize="14" Foreground="#C8CDD6" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+
+            <!-- Compact Image Zoom Pill Controls -->
+            <StackPanel x:Name="ImageZoomControls" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="False">
+              <Button Content="−" Width="34" Height="34" CornerRadius="17" Padding="0" Background="#88101216" BorderBrush="#44FFFFFF" Foreground="White" Click="ZoomOutClicked" />
+              <Button Content="Fit" Height="34" CornerRadius="17" Padding="12,0" Background="#88101216" BorderBrush="#44FFFFFF" Foreground="White" Click="ZoomFitClicked" />
+              <Button Content="100%" Height="34" CornerRadius="17" Padding="12,0" Background="#88101216" BorderBrush="#44FFFFFF" Foreground="White" Click="ZoomActualClicked" />
+              <Button Content="+" Width="34" Height="34" CornerRadius="17" Padding="0" Background="#88101216" BorderBrush="#44FFFFFF" Foreground="White" Click="ZoomInClicked" />
+              <TextBlock x:Name="ZoomLabel" Foreground="#D0D7E2" VerticalAlignment="Center" Margin="6,0,0,0" FontSize="12" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
   </Grid>
 </Window>

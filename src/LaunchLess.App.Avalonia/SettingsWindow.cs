@@ -587,17 +587,16 @@ public sealed partial class SettingsWindow : Window
             var card = new Border
             {
                 CornerRadius = new CornerRadius(9),
-                BorderThickness = new Thickness(1),
+                BorderThickness = new Thickness(0),
                 Padding = new Thickness(18),
+                Margin = new Thickness(0, 0, 0, 12),
                 Child = innerContent
             };
             card[!Border.BackgroundProperty] = this.GetResourceObservable("SurfaceBrush").ToBinding();
-            card[!Border.BorderBrushProperty] = this.GetResourceObservable("LineBrush").ToBinding();
 
             var page = new StackPanel
             {
-                Margin = new Thickness(0, 4, 12, 24),
-                MaxWidth = 980,
+                Margin = new Thickness(0, 4, 10, 20),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 IsVisible = i == 0,
                 Children = { pageHeading, pageDesc, card }
@@ -610,11 +609,15 @@ public sealed partial class SettingsWindow : Window
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Padding = new Thickness(11, 10),
+                Margin = new Thickness(0, 1),
                 CornerRadius = new CornerRadius(6),
-                BorderThickness = new Thickness(0),
+                BorderThickness = new Thickness(1),
+                BorderBrush = Brushes.Transparent,
                 Background = Brushes.Transparent,
                 FontSize = 13
             };
+            navBtn.PointerEntered += (_, _) => navBtn[!BorderBrushProperty] = this.GetResourceObservable("AccentBrush").ToBinding();
+            navBtn.PointerExited += (_, _) => navBtn.BorderBrush = Brushes.Transparent;
             navBtn.Click += (_, _) => SelectCategory(idx);
             sidebarStack.Children.Add(navBtn);
             categoryButtons.Add((navBtn, page, tab, pageHeading));
@@ -690,9 +693,9 @@ public sealed partial class SettingsWindow : Window
 
         var root = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("230,*"),
+            ColumnDefinitions = new ColumnDefinitions("220,*"),
             ColumnSpacing = 16,
-            Margin = new Thickness(20, 14, 20, 16)
+            Margin = new Thickness(20, 10, 20, 20)
         };
         Grid.SetColumn(sidebarBorder, 0);
         Grid.SetColumn(rightPane, 1);

@@ -11,6 +11,11 @@ public sealed partial class LibraryWindow
     private async void ActivityClicked(object? sender, RoutedEventArgs e)
     {
         if (_session is not { } session) return;
+        if (UseEmbeddedDesktopSections)
+        {
+            OpenEmbeddedProfileDashboard();
+            return;
+        }
         await RunLibraryOperationAsync(async () =>
         {
             var ct = _closing.Token;
@@ -56,23 +61,36 @@ public sealed partial class LibraryWindow
         if (_session is not { } session || _gamesView.SelectedItem is not LibraryEntry { Game: { } game }) return;
         await RunLibraryOperationAsync(async () =>
         {
-            var sections = new List<InsightSection>();
-            foreach (var copy in game.SourceCopies.Where(copy => !copy.IsRetired && copy.Id > 0))
+            var copies = game.SourceCopies.Where(copy => !copy.IsRetired && copy.Id > 0).ToArray();
+            if (copies.Length > 0)
             {
-                var view = await session.Store.GetAchievementViewAsync(copy.Id, _closing.Token);
-                if (view.Achievements.Count == 0) continue;
-                var rows = view.Achievements.OrderByDescending(achievement => achievement.IsUnlocked)
-                    .ThenBy(achievement => achievement.Name, StringComparer.CurrentCultureIgnoreCase)
-                    .Select(achievement => new InsightRow(achievement.Name, string.Join(" · ", new[]
+                GameCopy chosenCopy = copies[0];
+                IReadOnlyList<GameAchievement> chosenAchievements = [];
+                foreach (var copy in copies)
+                {
+                    var view = await session.Store.GetAchievementViewAsync(copy.Id, _closing.Token);
+                    if (view.Achievements.Count > 0)
                     {
-                        achievement.StateLabel, achievement.UnlockedAtLabel, achievement.MetadataLabel, achievement.Description
-                    }.Where(text => !string.IsNullOrWhiteSpace(text)))))
-                    .ToArray();
-                var unlocked = view.Achievements.Count(achievement => achievement.IsUnlocked);
-                sections.Add(new($"{GameCopy.StoreLabel(view.Provider)} · {unlocked:N0}/{rows.Length:N0}", rows));
+                        chosenCopy = copy;
+                        chosenAchievements = view.Achievements;
+                        break;
+                    }
+                }
+                var modal = new DesktopAchievementsModalWindow(session.Store, _coreServices, game, chosenCopy, chosenAchievements);
+                _gamepadBaseline = true;
+                try { await ShowOwnedDialogAsync(modal); }
+                finally
+                {
+                    if (!_closed)
+                    {
+                        _ = LoadWindowsParityAchievementsCardAsync((LibraryEntry)_gamesView.SelectedItem, chosenCopy, _closing.Token);
+                        _gamesView.Focus();
+                    }
+                }
+                return;
             }
-            if (sections.Count == 0) sections.Add(new("Achievements", [new("No achievements saved for this game.", "")]));
-            await ShowInsightsAsync("Achievements", game.Title, "", sections);
+
+            await ShowInsightsAsync("Achievements", game.Title, "", [new("Achievements", [new("No achievements saved for this game.", "")])]);
         });
     }
 

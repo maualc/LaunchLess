@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -5,15 +6,27 @@ using LaunchLess.Desktop.Services.Downloads;
 
 namespace LaunchLess.App.Avalonia;
 
+/// <summary>
+/// 1:1 Windows DownloadActivityChart parity: 5-minute window, Y-axis numeric scale labels,
+/// 5 horizontal gridlines, theme-bound solid/dashed/dotted series, and per-series visibility toggles.
+/// </summary>
 internal sealed class DownloadActivityChart : Control
 {
-    private static readonly TimeSpan Duration = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan Duration = TimeSpan.FromMinutes(5);
     private readonly Queue<DownloadTelemetrySample> _samples = new();
+
+    public bool ShowDownload { get; set; } = true;
+    public bool ShowRead { get; set; } = true;
+    public bool ShowWrite { get; set; } = true;
+
+    public double PeakDownloadMiBPerSecond => _samples.Count == 0
+        ? 0
+        : _samples.Max(s => s.DownloadMiBPerSecond ?? 0);
 
     public void Add(DownloadTelemetrySample sample)
     {
         _samples.Enqueue(sample);
-        while (_samples.TryPeek(out var oldest) && (sample.TimestampUtc - oldest.TimestampUtc > Duration || _samples.Count > 61))
+        while (_samples.TryPeek(out var oldest) && (sample.TimestampUtc - oldest.TimestampUtc > Duration || _samples.Count > 305))
             _samples.Dequeue();
         InvalidateVisual();
     }
@@ -21,26 +34,59 @@ internal sealed class DownloadActivityChart : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        var area = Bounds.Size.Deflate(new Thickness(2));
-        if (area.Width <= 0 || area.Height <= 0 || _samples.Count == 0) return;
-        var end = _samples.Last().TimestampUtc;
-        var scale = Math.Max(1d, _samples.Max(sample =>
-            Math.Max(sample.DownloadMiBPerSecond ?? 0, Math.Max(sample.ReadMiBPerSecond ?? 0, sample.WriteMiBPerSecond ?? 0))));
-        var palette = AvaloniaAppearanceService.Current;
-        var gridLine = new Pen(AvaloniaAppearanceService.Brush(palette, "LineBrush", "#343A46"));
-        var downloadLine = new Pen(new SolidColorBrush(Color.Parse(palette.IsLight ? "#1D4ED8" : "#81A9FF")), 2);
-        var readLine = new Pen(new SolidColorBrush(Color.Parse(palette.IsLight ? "#15803D" : "#8ED9B2")), 2);
-        var writeLine = new Pen(new SolidColorBrush(Color.Parse(palette.IsLight ? "#B45309" : "#FFCA80")), 2);
-        for (var index = 0; index <= 4; index++)
-        {
-            var y = 2 + area.Height * index / 4;
-            context.DrawLine(gridLine, new Point(2, y), new Point(area.Width + 2, y));
-        }
-        DrawSeries(downloadLine, sample => sample.DownloadMiBPerSecond);
-        DrawSeries(readLine, sample => sample.ReadMiBPerSecond);
-        DrawSeries(writeLine, sample => sample.WriteMiBPerSecond);
+        if (Bounds.Width <= 40 || Bounds.Height <= 20) return;
 
-        void DrawSeries(Pen line, Func<DownloadTelemetrySample, double?> select)
+        const double leftGutter = 42;
+        const double padTop = 6;
+        const double padRight = 6;
+        const double padBottom = 6;
+        var plotWidth = Math.Max(1, Bounds.Width - leftGutter - padRight);
+        var plotHeight = Math.Max(1, Bounds.Height - padTop - padBottom);
+
+        var maxValue = 1d;
+        foreach (var s in _samples)
+        {
+            if (ShowDownload && s.DownloadMiBPerSecond is { } d && d > maxValue) maxValue = d;
+            if (ShowRead && s.ReadMiBPerSecond is { } r && r > maxValue) maxValue = r;
+            if (ShowWrite && s.WriteMiBPerSecond is { } w && w > maxValue) maxValue = w;
+        }
+        var scale = Math.Ceiling(maxValue * 1.15);
+        if (scale < 1) scale = 1;
+
+        var palette = AvaloniaAppearanceService.Current;
+        var gridBrush = AvaloniaAppearanceService.Brush(palette, "LineBrush", "#454545");
+        var mutedBrush = AvaloniaAppearanceService.Brush(palette, "MutedBrush", "#B3B3B3");
+        var accentBrush = AvaloniaAppearanceService.Brush(palette, "AccentBrush", "#E6E6E6");
+        var readBrush = AvaloniaAppearanceService.Brush(palette, "DownloadReadBrush", "#B3B3B3");
+        var writeBrush = AvaloniaAppearanceService.Brush(palette, "DownloadWriteBrush", "#777777");
+
+        var gridPen = new Pen(gridBrush, 1);
+        var typeface = new Typeface(FontFamily.Default);
+
+        // 5 horizontal gridlines + Y-axis labels
+        for (var i = 0; i <= 4; i++)
+        {
+            var y = padTop + plotHeight * i / 4.0;
+            context.DrawLine(gridPen, new Point(leftGutter, y), new Point(leftGutter + plotWidth, y));
+
+            var labelValue = scale * (4 - i) / 4.0;
+            var labelStr = labelValue >= 10 ? labelValue.ToString("0", CultureInfo.CurrentCulture) : labelValue.ToString("0.0", CultureInfo.CurrentCulture);
+            var ft = new FormattedText(labelStr, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 10, mutedBrush);
+            context.DrawText(ft, new Point(Math.Max(0, leftGutter - ft.Width - 6), Math.Clamp(y - ft.Height / 2, 0, Bounds.Height - ft.Height)));
+        }
+
+        if (_samples.Count == 0) return;
+        var end = _samples.Last().TimestampUtc;
+
+        var downloadPen = new Pen(accentBrush, 2.3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        var readPen = new Pen(readBrush, 1.7, new DashStyle([4, 2], 0), PenLineCap.Round, PenLineJoin.Round);
+        var writePen = new Pen(writeBrush, 1.7, new DashStyle([1, 2], 0), PenLineCap.Round, PenLineJoin.Round);
+
+        if (ShowWrite) DrawSeries(writePen, s => s.WriteMiBPerSecond);
+        if (ShowRead) DrawSeries(readPen, s => s.ReadMiBPerSecond);
+        if (ShowDownload) DrawSeries(downloadPen, s => s.DownloadMiBPerSecond);
+
+        void DrawSeries(Pen pen, Func<DownloadTelemetrySample, double?> select)
         {
             Point? previous = null;
             foreach (var sample in _samples)
@@ -51,9 +97,11 @@ internal sealed class DownloadActivityChart : Control
                     continue;
                 }
                 var elapsed = Math.Clamp((end - sample.TimestampUtc).TotalSeconds / Duration.TotalSeconds, 0, 1);
-                var point = new Point(2 + area.Width * (1 - elapsed), 2 + area.Height * (1 - value / scale));
-                if (previous is { } from) context.DrawLine(line, from, point);
-                else context.DrawEllipse(line.Brush, null, point, 1.5, 1.5);
+                var x = leftGutter + plotWidth * (1 - elapsed);
+                var y = padTop + plotHeight * (1 - Math.Clamp(value / scale, 0, 1));
+                var point = new Point(x, y);
+                if (previous is { } from) context.DrawLine(pen, from, point);
+                else context.DrawEllipse(pen.Brush, null, point, 1.5, 1.5);
                 previous = point;
             }
         }

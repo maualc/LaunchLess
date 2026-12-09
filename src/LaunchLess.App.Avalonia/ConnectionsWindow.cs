@@ -163,14 +163,37 @@ internal sealed class ConnectionsWindow : Window
             Classes = { "accent" },
             Padding = new Thickness(14, 8)
         };
-        syncAllAchBtn.Click += async (_, _) => await RunSafeAsync(SyncNowAsync);
+        var cancelSyncBtn = new Button
+        {
+            Content = Loc.T("UiCancel", "Cancel"),
+            Padding = new Thickness(14, 8),
+            IsEnabled = false
+        };
+        CancellationTokenSource? syncAllCts = null;
+        syncAllAchBtn.Click += async (_, _) =>
+        {
+            syncAllCts?.Dispose();
+            syncAllCts = new CancellationTokenSource();
+            cancelSyncBtn.IsEnabled = true;
+            try { await RunSafeAsync(SyncNowAsync); }
+            finally
+            {
+                cancelSyncBtn.IsEnabled = false;
+                syncAllCts?.Dispose();
+                syncAllCts = null;
+            }
+        };
+        cancelSyncBtn.Click += (_, _) =>
+        {
+            try { syncAllCts?.Cancel(); } catch { }
+        };
 
         var achievementsCard = new Border
         {
             Background = surfaceBrush,
             CornerRadius = new CornerRadius(9),
             Padding = new Thickness(20),
-            Margin = new Thickness(0, 14, 0, 0),
+            Margin = new Thickness(0, 22, 0, 0),
             Child = new StackPanel
             {
                 Spacing = 5,
@@ -193,7 +216,11 @@ internal sealed class ConnectionsWindow : Window
                         Padding = new Thickness(14),
                         Child = new StackPanel
                         {
-                            Children = { syncAllAchBtn, _achievementSyncStatusText }
+                            Children =
+                            {
+                                new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { syncAllAchBtn, cancelSyncBtn } },
+                                _achievementSyncStatusText
+                            }
                         }
                     }
                 }
@@ -277,6 +304,8 @@ internal sealed class ConnectionsWindow : Window
     internal void ActivateEmbedded()
     {
         _closeBtn.IsVisible = false;
+        if (_closeBtn.Parent is Control footerPanel)
+            footerPanel.IsVisible = false;
         _ = RefreshAsync();
     }
     internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);

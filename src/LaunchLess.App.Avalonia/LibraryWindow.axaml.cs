@@ -226,22 +226,37 @@ public sealed partial class LibraryWindow : Window
     private void SchedulePostRevealWarmups()
     {
         AvaloniaArtworkCache.ScheduleDiskCachePrune();
-        // Warm local cache for favorite games' covers/heroes/logos in background after reveal (matching Windows).
+        // Warm local cache for favorite games' covers/heroes/logos AND initial Offers artwork in background after reveal (matching Windows).
         var favorites = _entries.Where(e => e.Game?.IsFavorite == true).Take(8).Select(e => e.Game!).ToArray();
-        if (favorites.Length == 0) return;
+        var coreServices = _coreServices;
+        if (favorites.Length == 0 && coreServices is null) return;
         _ = Task.Run(async () =>
         {
             try
             {
                 await Task.Delay(1200, _closing.Token).ConfigureAwait(false);
-                var items = new List<(IReadOnlyList<string>, int, bool)>();
-                foreach (var g in favorites)
+                if (favorites.Length > 0)
                 {
-                    items.Add((AvaloniaArtworkCache.GetCoverCandidates(g), 220, false));
-                    items.Add((AvaloniaArtworkCache.GetHeroCandidates(g), 1280, false));
-                    items.Add((AvaloniaArtworkCache.GetLogoCandidates(g), 520, true));
+                    var items = new List<(IReadOnlyList<string>, int, bool)>();
+                    foreach (var g in favorites)
+                    {
+                        items.Add((AvaloniaArtworkCache.GetCoverCandidates(g), 220, false));
+                        items.Add((AvaloniaArtworkCache.GetHeroCandidates(g), 1280, false));
+                        items.Add((AvaloniaArtworkCache.GetLogoCandidates(g), 520, true));
+                    }
+                    await AvaloniaArtworkCache.PreloadBatchAsync(items, allowNetwork: true, _closing.Token).ConfigureAwait(false);
                 }
-                await AvaloniaArtworkCache.PreloadBatchAsync(items, allowNetwork: true, _closing.Token).ConfigureAwait(false);
+
+                if (coreServices is not null && !_closing.IsCancellationRequested)
+                {
+                    var offersState = coreServices.CachedOffersState
+                        ?? await coreServices.WarmOffersCacheAsync(ct: _closing.Token).ConfigureAwait(false);
+                    if (offersState.Feed.Offers.Count > 0)
+                    {
+                        var offerBatch = AvaloniaCoreServices.CollectInitialOfferArtworkBatch(offersState, catalogPageSize: 50);
+                        await AvaloniaArtworkCache.PreloadBatchAsync(offerBatch, allowNetwork: true, _closing.Token).ConfigureAwait(false);
+                    }
+                }
             }
             catch { }
         }, _closing.Token);
@@ -1499,6 +1514,17 @@ public sealed partial class LibraryWindow : Window
     }
 
     private async void ProfilesClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_session is null) return;
+        if (UseEmbeddedDesktopSections)
+        {
+            OpenEmbeddedProfileDashboard();
+            return;
+        }
+        await OpenProfileManagerModalAsync();
+    }
+
+    private async Task OpenProfileManagerModalAsync()
     {
         if (_session is not { } session) return;
         await RunLibraryOperationAsync(async () =>

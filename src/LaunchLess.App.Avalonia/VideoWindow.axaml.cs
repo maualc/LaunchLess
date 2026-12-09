@@ -196,7 +196,12 @@ internal sealed partial class VideoWindow : Window
     internal void ToggleFullscreen()
     {
         WindowState = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
-        _fullscreenButton.Content = WindowState == WindowState.FullScreen ? "Exit Fullscreen" : "Fullscreen";
+        _fullscreenButton.Content = WindowsParityIcons.CreateStroke(
+            WindowState == WindowState.FullScreen ? WindowsParityIcons.ExitFullscreen : WindowsParityIcons.EnterFullscreen,
+            17,
+            global::Avalonia.Media.Brushes.White,
+            1.9);
+        ToolTip.SetTip(_fullscreenButton, WindowState == WindowState.FullScreen ? "Exit fullscreen (F)" : "Fullscreen (F)");
         WakeHud();
     }
 

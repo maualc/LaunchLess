@@ -56,11 +56,14 @@ public sealed class EmbeddedBrowserWindow : Window
     private readonly Button _backButton;
     private readonly Button _forwardButton;
     private readonly Button _reloadButton;
+    private readonly Button? _newTabButton;
     private readonly TextBlock _statusText;
     private readonly CancellationTokenSource _lifetime = new();
 
     private readonly string? _captureProvider;
     private readonly bool _steamChatMode;
+    private readonly bool _storefrontMode;
+    private readonly string _homeUrl;
     private Button? _captureButton;
     private TextBlock? _captureStatusText;
     private BrowserTab? _activeTab;
@@ -93,13 +96,21 @@ public sealed class EmbeddedBrowserWindow : Window
         _services = services ?? throw new ArgumentNullException(nameof(services));
         _palette = AvaloniaAppearanceService.Current;
         _steamChatMode = steamChatMode;
+        _storefrontMode = storefrontMode;
         _captureProvider = captureProvider;
+
+        var startUrl = !string.IsNullOrWhiteSpace(initialUrl)
+            ? initialUrl
+            : steamChatMode
+                ? CefStorefrontWebCapture.SteamChatUri.AbsoluteUri
+                : "https://store.steampowered.com/";
+        _homeUrl = startUrl;
 
         Title = string.IsNullOrWhiteSpace(title)
             ? steamChatMode
                 ? "Steam Chat"
                 : storefrontMode
-                    ? "Storefronts"
+                    ? "Stores"
                     : "LaunchLess Browser"
             : title;
         Width = steamChatMode ? 980 : 1220;
@@ -109,66 +120,80 @@ public sealed class EmbeddedBrowserWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         AvaloniaAppearanceService.ApplyToWindow(this, _palette);
 
-        var surfaceBrush = AvaloniaAppearanceService.Brush(_palette, "SurfaceBrush", "#1B1F27");
-        var lineBrush = AvaloniaAppearanceService.Brush(_palette, "LineBrush", "#2B313D");
-        var textBrush = AvaloniaAppearanceService.Brush(_palette, "TextBrush", "#F1F5F9");
-        var mutedBrush = AvaloniaAppearanceService.Brush(_palette, "MutedBrush", "#9AA4B2");
+        var surfaceBrush = AvaloniaAppearanceService.Brush(_palette, "SurfaceBrush", "#1D1D1D");
+        var raisedBrush = AvaloniaAppearanceService.Brush(_palette, "RaisedBrush", "#282828");
+        var lineBrush = AvaloniaAppearanceService.Brush(_palette, "LineBrush", "#454545");
+        var textBrush = AvaloniaAppearanceService.Brush(_palette, "TextBrush", "#F2F2F2");
+        var mutedBrush = AvaloniaAppearanceService.Brush(_palette, "MutedBrush", "#B3B3B3");
 
-        var root = new Grid
+        var btnSize = storefrontMode ? 38 : 36;
+        var iconSize = storefrontMode ? 18 : 16;
+
+        Button MakeToolbarIconButton(string svgPath, string tooltip, Action onClick, bool enabled = true)
         {
-            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,*,Auto")
-        };
+            var b = new Button
+            {
+                Width = btnSize,
+                Height = btnSize,
+                Padding = new Thickness(0),
+                IsEnabled = enabled,
+                Content = WindowsParityIcons.CreateStroke(svgPath, iconSize, textBrush, storefrontMode ? 1.8 : 1.7)
+            };
+            ToolTip.SetTip(b, tooltip);
+            b.Click += (_, _) => onClick();
+            return b;
+        }
 
-        // Row 0: Tab bar
-        var tabBarDock = new DockPanel { Margin = new Thickness(8, 6, 8, 4) };
-        var newTabBtn = new Button
-        {
-            Content = "+",
-            Padding = new Thickness(10, 4),
-            Margin = new Thickness(6, 0, 0, 0)
-        };
-        newTabBtn.Click += (_, _) => OpenNewTab("https://store.steampowered.com/", "browser", "New Tab");
-        DockPanel.SetDock(newTabBtn, Dock.Right);
-        tabBarDock.Children.Add(newTabBtn);
+        _backButton = MakeToolbarIconButton(
+            storefrontMode ? WindowsParityIcons.Back : WindowsParityIcons.BrowserBack,
+            "Back",
+            () => _activeTab?.WebView.GoBack(),
+            enabled: false);
 
-        var tabScroll = new ScrollViewer
-        {
-            HorizontalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-            Content = _tabStrip
-        };
-        tabBarDock.Children.Add(tabScroll);
+        _forwardButton = MakeToolbarIconButton(
+            storefrontMode ? WindowsParityIcons.Forward : WindowsParityIcons.BrowserForward,
+            "Forward",
+            () => _activeTab?.WebView.GoForward(),
+            enabled: false);
 
-        var tabBarBorder = new Border
-        {
-            Background = surfaceBrush,
-            BorderBrush = lineBrush,
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = tabBarDock
-        };
-        Grid.SetRow(tabBarBorder, 0);
-        root.Children.Add(tabBarBorder);
+        _reloadButton = MakeToolbarIconButton(
+            WindowsParityIcons.Reload,
+            "Reload",
+            () =>
+            {
+                if (_activeTab is not { } tab) return;
+                if (tab.WebView.IsLoading) tab.WebView.Stop();
+                else tab.WebView.Reload();
+            });
 
-        // Row 1: Navigation toolbar
-        _backButton = new Button { Content = "←", Padding = new Thickness(10, 5), IsEnabled = false };
-        _backButton.Click += (_, _) => _activeTab?.WebView.GoBack();
+        var homeButton = MakeToolbarIconButton(
+            WindowsParityIcons.Home,
+            "Home",
+            () => _activeTab?.WebView.Navigate(_homeUrl));
 
-        _forwardButton = new Button { Content = "→", Padding = new Thickness(10, 5), IsEnabled = false };
-        _forwardButton.Click += (_, _) => _activeTab?.WebView.GoForward();
-
-        _reloadButton = new Button { Content = "↻", Padding = new Thickness(10, 5) };
-        _reloadButton.Click += (_, _) =>
-        {
-            if (_activeTab is not { } tab) return;
-            if (tab.WebView.IsLoading) tab.WebView.Stop();
-            else tab.WebView.Reload();
-        };
+        var externalBtn = MakeToolbarIconButton(
+            WindowsParityIcons.ExternalLink,
+            "Open in system browser",
+            () =>
+            {
+                var url = _activeTab?.WebView.CurrentUrl ?? _addressBar?.Text;
+                if (!string.IsNullOrWhiteSpace(url))
+                    _ = _services.Platform.OpenPathOrUriAsync(url, _lifetime.Token);
+            });
 
         _addressBar = new TextBox
         {
             PlaceholderText = "Enter URL or search…",
-            Text = initialUrl ?? "",
-            VerticalAlignment = VerticalAlignment.Center
+            Text = startUrl,
+            MinWidth = 200,
+            MinHeight = btnSize,
+            FontSize = 13,
+            Padding = new Thickness(12, 8),
+            VerticalAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Background = raisedBrush,
+            Foreground = textBrush,
+            BorderBrush = lineBrush
         };
         _addressBar.KeyDown += (_, e) =>
         {
@@ -180,90 +205,169 @@ public sealed class EmbeddedBrowserWindow : Window
             }
         };
 
-        var externalBtn = new Button { Content = "External ↗", Padding = new Thickness(10, 5) };
-        externalBtn.Click += async (_, _) =>
+        var root = new Grid
         {
-            var url = _activeTab?.WebView.CurrentUrl ?? _addressBar.Text;
-            if (!string.IsNullOrWhiteSpace(url))
-                await _services.Platform.OpenPathOrUriAsync(url, _lifetime.Token);
+            Margin = storefrontMode ? new Thickness(16, 8, 16, 8) : new Thickness(16, 10, 16, 10),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto")
         };
 
-        var navGrid = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,*,Auto"),
-            ColumnSpacing = 6,
-            Margin = new Thickness(8, 6)
-        };
-        Grid.SetColumn(_backButton, 0);
-        Grid.SetColumn(_forwardButton, 1);
-        Grid.SetColumn(_reloadButton, 2);
-        Grid.SetColumn(_addressBar, 3);
-        Grid.SetColumn(externalBtn, 4);
-        navGrid.Children.Add(_backButton);
-        navGrid.Children.Add(_forwardButton);
-        navGrid.Children.Add(_reloadButton);
-        navGrid.Children.Add(_addressBar);
-        navGrid.Children.Add(externalBtn);
-
-        if (steamChatMode)
-        {
-            var captureSteamBtn = new Button { Content = "Sync Steam Session", Padding = new Thickness(10, 5), Classes = { "accent" } };
-            captureSteamBtn.Click += async (_, _) => await CaptureStorefrontSessionAsync("Steam");
-            navGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-            Grid.SetColumn(captureSteamBtn, 5);
-            navGrid.Children.Add(captureSteamBtn);
-        }
-
-        var navBorder = new Border
-        {
-            Background = surfaceBrush,
-            BorderBrush = lineBrush,
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = navGrid
-        };
-        Grid.SetRow(navBorder, 1);
-        root.Children.Add(navBorder);
-
-        // Row 2: Storefronts quick-switcher bar
         if (storefrontMode)
         {
-            var switcherPanel = new WrapPanel
+            // 1:1 Windows StorefrontBrowserView.cs: single unified toolbar (5 SVG buttons left | Address center | 5 store icon buttons + "..." menu right)
+            var leftNav = new StackPanel
             {
-                ItemSpacing = 6,
-                LineSpacing = 4,
-                Margin = new Thickness(8, 6)
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0),
+                Children = { _backButton, _forwardButton, _reloadButton, homeButton, externalBtn }
             };
 
-            foreach (var item in StorefrontQuickItems)
+            string[] primaryKeys = ["steam", "epic", "gog", "ubisoft", "xbox"];
+            var storeButtons = new StackPanel
             {
-                var content = new StackPanel
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            foreach (var key in primaryKeys)
+            {
+                var item = StorefrontQuickItems.FirstOrDefault(s => s.Key == key);
+                if (item is null) continue;
+                var captured = item;
+                var sBtn = new Button
                 {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 6,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Children =
-                    {
-                        StorefrontIconView.Create(item.IconKey, 16, textBrush),
-                        new TextBlock { Text = item.Label, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 }
-                    }
+                    Width = 42,
+                    Height = 38,
+                    Padding = new Thickness(6),
+                    Content = StorefrontIconView.Create(item.IconKey, 22, textBrush)
                 };
-                var btn = new Button { Content = content, Padding = new Thickness(10, 4) };
-                btn.Click += (_, _) => OpenOrActivateStorefrontTab(item);
-                switcherPanel.Children.Add(btn);
+                ToolTip.SetTip(sBtn, item.Label);
+                sBtn.Click += (_, _) => OpenOrActivateStorefrontTab(captured);
+                storeButtons.Children.Add(sBtn);
             }
 
-            var switcherBorder = new Border
+            // Overflow "..." button for Amazon, Battle.net, Rockstar, EA, PlayStation, itch.io, Humble, GMG
+            var overflowMenu = new ContextMenu();
+            var overflowItems = new List<object>();
+            (string Key, string Label, string IconKey, string Url, string ProfileKey)[] extraStores =
+            [
+                ("amazon", "Amazon Games", "Amazon", "https://gaming.amazon.com/home", "browser"),
+                ("battlenet", "Battle.net", "BattleNet", "https://shop.battle.net/", "storefront-battlenet"),
+                ("rockstar", "Rockstar", "Rockstar", "https://store.rockstargames.com/view-all-games", "storefront-rockstar"),
+                ("ea", "EA", "EA", "https://www.ea.com/games", "storefront-ea"),
+                ("playstation", "PlayStation", "PlayStation", "https://store.playstation.com/", "browser"),
+                ("itch", "itch.io", "Itch", "https://itch.io/", "storefront-itch")
+            ];
+            foreach (var extra in extraStores)
             {
-                Background = surfaceBrush,
-                BorderBrush = lineBrush,
-                BorderThickness = new Thickness(0, 0, 0, 1),
-                Child = switcherPanel
+                var item = new StorefrontQuickItem(extra.Key, extra.Label, extra.IconKey, extra.Url, extra.ProfileKey);
+                var mi = new MenuItem
+                {
+                    Header = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 8,
+                        Children =
+                        {
+                            StorefrontIconView.Create(extra.IconKey, 18, textBrush),
+                            new TextBlock { Text = extra.Label, VerticalAlignment = VerticalAlignment.Center }
+                        }
+                    }
+                };
+                mi.Click += (_, _) => OpenOrActivateStorefrontTab(item);
+                overflowItems.Add(mi);
+            }
+            overflowMenu.ItemsSource = overflowItems;
+
+            var moreBtn = new Button
+            {
+                Width = 42,
+                Height = 38,
+                Padding = new Thickness(6),
+                Content = new TextBlock { Text = "⋯", FontSize = 18, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                ContextMenu = overflowMenu
             };
-            Grid.SetRow(switcherBorder, 2);
-            root.Children.Add(switcherBorder);
+            ToolTip.SetTip(moreBtn, "More stores");
+            moreBtn.Click += (_, _) => overflowMenu.Open(moreBtn);
+            storeButtons.Children.Add(moreBtn);
+
+            var toolbar = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+                Margin = new Thickness(0, 0, 0, 8),
+                Children = { leftNav, _addressBar, storeButtons }
+            };
+            Grid.SetColumn(_addressBar, 1);
+            Grid.SetColumn(storeButtons, 2);
+            Grid.SetRow(toolbar, 1);
+            root.Children.Add(toolbar);
+        }
+        else
+        {
+            // 1:1 Windows DesktopBrowserView.cs: floating tab strip on CanvasBrush with inline "+" right after last tab
+            _newTabButton = new Button
+            {
+                Width = 34,
+                Height = 34,
+                Padding = new Thickness(0),
+                Margin = new Thickness(2, 0, 0, 0),
+                Content = WindowsParityIcons.CreateStroke(WindowsParityIcons.PlusLarge, 14, textBrush, 1.8)
+            };
+            ToolTip.SetTip(_newTabButton, "New tab");
+            _newTabButton.Click += (_, _) => OpenNewTab("https://store.steampowered.com/", "browser", "New Tab");
+            _tabStrip.Children.Add(_newTabButton);
+
+            var tabScroll = new ScrollViewer
+            {
+                MinHeight = 36,
+                Margin = new Thickness(0, 0, 0, 6),
+                HorizontalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                Content = _tabStrip
+            };
+            Grid.SetRow(tabScroll, 0);
+            root.Children.Add(tabScroll);
+
+            // Row 1: Floating navigation toolbar (4 SVG buttons left | Address bar center | External SVG right)
+            var leftNav = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0),
+                Children = { _backButton, _forwardButton, _reloadButton, homeButton }
+            };
+
+            var rightNav = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+                Children = { externalBtn }
+            };
+            if (steamChatMode)
+            {
+                var captureSteamBtn = new Button { Content = "Sync Steam Session", Height = 36, Padding = new Thickness(12, 5), Classes = { "accent" } };
+                captureSteamBtn.Click += async (_, _) => await CaptureStorefrontSessionAsync("Steam");
+                rightNav.Children.Add(captureSteamBtn);
+            }
+
+            var navGrid = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+                Margin = new Thickness(0, 0, 0, 8),
+                Children = { leftNav, _addressBar, rightNav }
+            };
+            Grid.SetColumn(_addressBar, 1);
+            Grid.SetColumn(rightNav, 2);
+            Grid.SetRow(navGrid, 1);
+            root.Children.Add(navGrid);
         }
 
-        // Row 3: Storefront login & capture banner
+        // Row 2: Storefront login & capture banner (only when capturing a storefront session)
         if (!string.IsNullOrWhiteSpace(_captureProvider))
         {
             var profile = CefStorefrontWebCapture.FindProfile(_captureProvider);
@@ -297,42 +401,41 @@ public sealed class EmbeddedBrowserWindow : Window
             {
                 Background = surfaceBrush,
                 BorderBrush = AvaloniaAppearanceService.Brush(_palette, "AccentBrush", "#3B82F6"),
-                BorderThickness = new Thickness(0, 0, 0, 2),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Margin = new Thickness(0, 0, 0, 8),
                 Child = bannerDock
             };
-            Grid.SetRow(bannerBorder, 3);
+            Grid.SetRow(bannerBorder, 2);
             root.Children.Add(bannerBorder);
         }
 
-        // Row 4: WebView viewport
-        Grid.SetRow(_viewportHost, 4);
-        root.Children.Add(_viewportHost);
+        // Row 3: Rounded bordered WebView viewport (matching Windows DesktopBrowserView CornerRadius=8)
+        var viewportFrame = new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            BorderBrush = lineBrush,
+            BorderThickness = new Thickness(1),
+            Background = surfaceBrush,
+            ClipToBounds = true,
+            Child = _viewportHost
+        };
+        Grid.SetRow(viewportFrame, 3);
+        root.Children.Add(viewportFrame);
 
-        // Row 5: Status bar
+        // Row 4: Auto-collapsing status notice (hidden when empty, no permanent footer bar)
         _statusText = new TextBlock
         {
-            Text = "Ready",
+            Text = "",
             Foreground = mutedBrush,
             FontSize = 12,
-            Margin = new Thickness(10, 4)
+            Margin = new Thickness(4, 6, 4, 0),
+            IsVisible = false
         };
-        var statusBorder = new Border
-        {
-            Background = surfaceBrush,
-            BorderBrush = lineBrush,
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Child = _statusText
-        };
-        Grid.SetRow(statusBorder, 5);
-        root.Children.Add(statusBorder);
+        Grid.SetRow(_statusText, 4);
+        root.Children.Add(_statusText);
 
         Content = root;
-
-        var startUrl = !string.IsNullOrWhiteSpace(initialUrl)
-            ? initialUrl
-            : steamChatMode
-                ? CefStorefrontWebCapture.SteamChatUri.AbsoluteUri
-                : "https://store.steampowered.com/";
 
         Func<Uri, bool>? navFilter = !string.IsNullOrWhiteSpace(_captureProvider) && CefStorefrontWebCapture.Supports(_captureProvider)
             ? CefStorefrontWebCapture.CreateNavigationFilter(_captureProvider)
@@ -478,7 +581,15 @@ public sealed class EmbeddedBrowserWindow : Window
         };
 
         _tabs.Add(tab);
-        _tabStrip.Children.Add(chip);
+        if (_newTabButton is not null)
+        {
+            var insertIdx = Math.Max(0, _tabStrip.Children.IndexOf(_newTabButton));
+            _tabStrip.Children.Insert(insertIdx, chip);
+        }
+        else
+        {
+            _tabStrip.Children.Add(chip);
+        }
         _viewportHost.Children.Add(webView);
         ActivateTab(tab);
     }
@@ -526,14 +637,20 @@ public sealed class EmbeddedBrowserWindow : Window
 
     private void SyncToolbarFromTab(BrowserTab tab)
     {
+        var textBrush = AvaloniaAppearanceService.Brush(_palette, "TextBrush", "#F2F2F2");
+        var iconSize = _storefrontMode ? 18 : 16;
         _backButton.IsEnabled = tab.WebView.CanGoBack;
         _forwardButton.IsEnabled = tab.WebView.CanGoForward;
-        _reloadButton.Content = tab.WebView.IsLoading ? "✕" : "↻";
+        _reloadButton.Content = WindowsParityIcons.CreateStroke(
+            tab.WebView.IsLoading ? WindowsParityIcons.Close : WindowsParityIcons.Reload,
+            iconSize,
+            textBrush,
+            _storefrontMode ? 1.8 : 1.7);
         if (!_addressBar.IsFocused)
             _addressBar.Text = tab.WebView.CurrentUrl;
-        _statusText.Text = tab.WebView.IsLoading
-            ? $"Loading {tab.WebView.CurrentUrl}…"
-            : $"{(string.IsNullOrWhiteSpace(tab.WebView.PageTitle) ? tab.Title : tab.WebView.PageTitle)} · {tab.WebView.CurrentUrl}";
+        var notice = tab.WebView.IsLoading ? $"Loading {tab.WebView.CurrentUrl}…" : "";
+        _statusText.Text = notice;
+        _statusText.IsVisible = !string.IsNullOrWhiteSpace(notice);
     }
 
     private async Task CaptureStorefrontSessionAsync(string provider)

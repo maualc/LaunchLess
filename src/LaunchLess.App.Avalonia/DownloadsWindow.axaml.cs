@@ -1,8 +1,11 @@
 using System.Globalization;
 using System.Runtime.Versioning;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media;
 using Avalonia.Threading;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
@@ -21,28 +24,33 @@ internal sealed partial class DownloadsWindow : Window
 
     private static readonly PriorityChoice[] PriorityChoices =
     [
-        new(DownloadPriority.High, "Priority: High"),
-        new(DownloadPriority.Normal, "Priority: Normal"),
-        new(DownloadPriority.Low, "Priority: Low")
+        new(DownloadPriority.High, "High"),
+        new(DownloadPriority.Normal, "Normal"),
+        new(DownloadPriority.Low, "Low")
     ];
 
     private readonly LinuxDownloadQueue _downloads;
     private readonly LibraryStore? _store;
     private readonly CancellationTokenSource _closing = new();
     private readonly ListBox _jobs;
-    private readonly Button[] _actions;
-    private readonly ComboBox _priorityBox;
     private readonly TextBox _speedLimitBox;
     private readonly Button _queueToggle;
+    private readonly Button _rateOptionsButton;
+    private readonly Border _rateLimitPanel;
+    private readonly Border _activeCard;
+    private readonly Border _idleCard;
+    private readonly StackPanel _groupedSectionsHost;
+    private readonly TextBlock _queueSummaryText;
+    private readonly TextBlock _idleSummaryText;
     private readonly TextBlock _status;
     private readonly DownloadActivityChart _chart;
     private readonly LinuxDownloadTelemetry _telemetry = new();
     private readonly DispatcherTimer _sampleTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private IReadOnlyList<DownloadJob> _allJobs = [];
     private DownloadJob? _active;
     private DownloadScheduleWindow? _schedule;
     private bool _refreshing;
     private bool _refreshPending;
-    private bool _syncingPriority;
     private bool _busy;
     private bool _closed;
 
@@ -56,30 +64,31 @@ internal sealed partial class DownloadsWindow : Window
         _jobs = Find<ListBox>("JobsList");
         _status = Find<TextBlock>("StatusText");
         _chart = Find<DownloadActivityChart>("ActivityChart");
-        _priorityBox = Find<ComboBox>("PriorityBox");
         _speedLimitBox = Find<TextBox>("SpeedLimitBox");
         _queueToggle = Find<Button>("QueueToggleButton");
-        _priorityBox.ItemsSource = PriorityChoices;
-        _priorityBox.SelectedIndex = 1;
+        _rateOptionsButton = Find<Button>("RateOptionsButton");
+        _rateLimitPanel = Find<Border>("RateLimitPanel");
+        _activeCard = Find<Border>("ActiveDownloadCard");
+        _idleCard = Find<Border>("IdleDownloadCard");
+        _groupedSectionsHost = Find<StackPanel>("GroupedSectionsHost");
+        _queueSummaryText = Find<TextBlock>("QueueSummaryText");
+        _idleSummaryText = Find<TextBlock>("IdleSummaryText");
+
         _sampleTimer.Tick += (_, _) => DrawActivity();
-        _actions = new[]
-        {
-            "BatchInstallButton", "MoveUpButton", "MoveDownButton", "DownloadNextButton",
-            "PauseButton", "ResumeButton", "ScheduleButton", "UnscheduleButton",
-            "CancelButton", "RemoveButton", "CloseButton"
-        }.Select(Find<Button>).ToArray();
         _downloads.Changed += QueueChanged;
-        UpdateButtons();
+        UpdateToolbarState();
         Opened += async (_, _) => await InitializeDownloadsViewAsync();
     }
 
     internal Window? EmbeddedHostWindow { get; set; }
     private Window HostWindow => EmbeddedHostWindow ?? this;
+
     internal void ActivateEmbedded()
     {
         Find<Button>("CloseButton").IsVisible = false;
         _ = InitializeDownloadsViewAsync();
     }
+
     internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);
 
     private async Task InitializeDownloadsViewAsync()
@@ -89,7 +98,6 @@ internal sealed partial class DownloadsWindow : Window
         if (_closed) return;
         DrawActivity();
         _sampleTimer.Start();
-        _jobs.Focus();
     }
 
     private async Task LoadSpeedLimitAsync()
@@ -104,11 +112,23 @@ internal sealed partial class DownloadsWindow : Window
                 bps = parsed;
         }
         if (!_closed)
-            _speedLimitBox.Text = bps > 0 ? (bps / (1024d * 1024d)).ToString("0.##", CultureInfo.InvariantCulture) : "0";
+        {
+            var mib = bps > 0 ? bps / (1024d * 1024d) : 0;
+            _speedLimitBox.Text = mib > 0 ? mib.ToString("0.##", CultureInfo.InvariantCulture) : "0";
+            UpdateRateButtonLabel(mib);
+        }
+    }
+
+    private void UpdateRateButtonLabel(double mibPerSecond)
+    {
+        _rateOptionsButton.Content = mibPerSecond > 0
+            ? $"Speed limit · {mibPerSecond:0.##} MiB/s"
+            : "Speed limit · Unlimited";
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        if (_closed) return;
         _closed = true;
         _sampleTimer.Stop();
         _downloads.Changed -= QueueChanged;
@@ -121,21 +141,6 @@ internal sealed partial class DownloadsWindow : Window
     {
         if (_schedule is { } schedule) { schedule.HandleGamepad(action); return; }
         if (action == GamepadNavigationAction.Back) { Close(); return; }
-        var choices = _actions.Where(button => button.IsEnabled).ToArray();
-        var index = Array.FindIndex(choices, button => button.IsFocused);
-        switch (action)
-        {
-            case GamepadNavigationAction.Up or GamepadNavigationAction.Down:
-                _jobs.Focus();
-                if (_jobs.ItemCount > 0) _jobs.SelectedIndex = Math.Clamp(_jobs.SelectedIndex + (action == GamepadNavigationAction.Up ? -1 : 1), 0, _jobs.ItemCount - 1);
-                break;
-            case GamepadNavigationAction.Left or GamepadNavigationAction.Right:
-                choices[Math.Clamp(index + (action == GamepadNavigationAction.Left ? -1 : 1), 0, choices.Length - 1)].Focus();
-                break;
-            case GamepadNavigationAction.Play when index >= 0:
-                choices[index].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                break;
-        }
     }
 
     private void QueueChanged() => Dispatcher.UIThread.Post(async () => await RefreshAsync());
@@ -150,14 +155,13 @@ internal sealed partial class DownloadsWindow : Window
             do
             {
                 _refreshPending = false;
-                var previous = (_jobs.SelectedItem as DownloadJob)?.Id;
                 var jobs = await _downloads.GetJobsAsync(_closing.Token);
                 if (_closed) return;
+                _allJobs = jobs;
                 _jobs.ItemsSource = jobs;
-                _active = jobs.FirstOrDefault(job => job.State == "Downloading");
-                _jobs.SelectedItem = jobs.FirstOrDefault(job => job.Id == previous) ?? jobs.FirstOrDefault();
-                if (!_busy) _status.Text = jobs.Count == 0 ? "No downloads in this profile." : "";
-                UpdateButtons();
+                _active = jobs.FirstOrDefault(job => string.Equals(job.State, "Downloading", StringComparison.OrdinalIgnoreCase));
+                RenderDownloadsLayout(jobs);
+                UpdateToolbarState();
             } while (_refreshPending && !_closed);
         }
         catch (OperationCanceledException) when (_closed) { }
@@ -165,145 +169,356 @@ internal sealed partial class DownloadsWindow : Window
         finally { _refreshing = false; }
     }
 
+    private void RenderDownloadsLayout(IReadOnlyList<DownloadJob> jobs)
+    {
+        var active = _active;
+        var scheduled = jobs.Where(j => !ReferenceEquals(j, active) && j.ScheduledForUtc is not null && !j.CanRemoveHistory).ToArray();
+        var attention = jobs.Where(j => !ReferenceEquals(j, active) && (string.Equals(j.State, "Failed", StringComparison.OrdinalIgnoreCase) || j.CanRetry)).ToArray();
+        var history = jobs.Where(j => !ReferenceEquals(j, active) && j.CanRemoveHistory && !attention.Contains(j)).ToArray();
+        var queued = jobs.Where(j => !ReferenceEquals(j, active) && !scheduled.Contains(j) && !attention.Contains(j) && !history.Contains(j)).ToArray();
+
+        // Header summary
+        var summaryParts = new List<string>();
+        if (active is not null) summaryParts.Add($"Downloading {active.Title}");
+        if (queued.Length > 0) summaryParts.Add($"{queued.Length} queued");
+        if (scheduled.Length > 0) summaryParts.Add($"{scheduled.Length} scheduled");
+        if (attention.Length > 0) summaryParts.Add($"{attention.Length} needs attention");
+        if (_downloads.IsQueuePaused) summaryParts.Add("Queue paused");
+        _queueSummaryText.Text = summaryParts.Count > 0 ? string.Join(" · ", summaryParts) : "No active downloads.";
+
+        // Active vs Idle card
+        _activeCard.IsVisible = active is not null;
+        _idleCard.IsVisible = active is null;
+
+        if (active is not null)
+        {
+            Find<TextBlock>("ActiveTitleText").Text = active.Title;
+            Find<TextBlock>("ActiveMetaText").Text = string.Join(" · ",
+                new[] { active.Store, active.OperationLabel, active.StateLabel }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            var dlcText = Find<TextBlock>("ActiveDlcText");
+            dlcText.Text = active.DlcSummaryLabel ?? "";
+            dlcText.IsVisible = !string.IsNullOrWhiteSpace(active.DlcSummaryLabel);
+
+            var bar = Find<ProgressBar>("ActiveProgressBar");
+            bar.IsIndeterminate = active.IsProgressIndeterminate;
+            bar.Value = active.DisplayProgressPercent;
+            Find<TextBlock>("ActiveProgressText").Text = active.ProgressLabel ?? "";
+            Find<TextBlock>("ActiveEtaText").Text = active.EtaLabel ?? "";
+            Find<Button>("ActivePauseButton").IsEnabled = !_busy && active.CanPause;
+            Find<Button>("ActiveResumeButton").IsEnabled = !_busy && active.CanResume;
+            Find<Button>("ActiveCancelButton").IsEnabled = !_busy && active.CanCancel;
+        }
+        else
+        {
+            var nextScheduled = scheduled.OrderBy(j => j.ScheduledForUtc).FirstOrDefault();
+            _idleSummaryText.Text = nextScheduled is not null
+                ? $"Next scheduled download: {nextScheduled.Title} ({nextScheduled.ScheduledForLocalLabel})."
+                : queued.Length > 0 && _downloads.IsQueuePaused
+                    ? $"{queued.Length} queued download(s) waiting while queue is paused."
+                    : "Queue is idle. Use Select downloads to install games from connected stores.";
+        }
+
+        // Grouped Sections with Windows 3-col Divider Headers
+        _groupedSectionsHost.Children.Clear();
+        AddSection("Queued", queued, "No downloads queued.", isScheduled: false, isHistory: false);
+        AddSection("Scheduled", scheduled, "No scheduled downloads.", isScheduled: true, isHistory: false);
+        if (attention.Length > 0)
+            AddSection("Needs attention", attention, "", isScheduled: false, isHistory: false);
+
+        // Collapsible History Expander
+        var historyContent = new StackPanel { Spacing = 0, Margin = new Thickness(0, 6, 0, 0) };
+        if (history.Length == 0)
+        {
+            var emptyHist = new TextBlock { Text = "No completed downloads yet.", Margin = new Thickness(6, 5, 0, 8) };
+            emptyHist[!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
+            historyContent.Children.Add(emptyHist);
+        }
+        else
+        {
+            foreach (var job in history)
+                historyContent.Children.Add(BuildHistoryRow(job));
+        }
+        var historyExpander = new Expander
+        {
+            Header = $"History ({history.Length})",
+            IsExpanded = history.Length > 0 && active is null && queued.Length == 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(0, 4, 0, 12),
+            Content = historyContent
+        };
+        _groupedSectionsHost.Children.Add(historyExpander);
+    }
+
+    private void AddSection(string heading, DownloadJob[] items, string emptyText, bool isScheduled, bool isHistory)
+    {
+        var line = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 4) };
+        line[!Border.BackgroundProperty] = this.GetResourceObservable("LineBrush").ToBinding();
+        var countText = new TextBlock { Text = items.Length.ToString(CultureInfo.InvariantCulture), VerticalAlignment = VerticalAlignment.Center };
+        countText[!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
+
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            Children =
+            {
+                new TextBlock { Text = heading, FontSize = 19, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
+                line,
+                countText
+            }
+        };
+        Grid.SetColumn(line, 1);
+        Grid.SetColumn(countText, 2);
+
+        var section = new StackPanel { Spacing = 4, Children = { header } };
+        if (items.Length == 0)
+        {
+            var empty = new TextBlock { Text = emptyText, Margin = new Thickness(6, 5, 0, 10) };
+            empty[!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
+            section.Children.Add(empty);
+        }
+        else
+        {
+            foreach (var job in items)
+                section.Children.Add(isHistory ? BuildHistoryRow(job) : BuildQueueRow(job, isScheduled));
+        }
+
+        _groupedSectionsHost.Children.Add(section);
+    }
+
+    private Border BuildQueueRow(DownloadJob job, bool isScheduled)
+    {
+        var cover = new Border
+        {
+            Width = 42,
+            Height = 56,
+            CornerRadius = new CornerRadius(3),
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = new TextBlock
+            {
+                Text = "LL",
+                FontSize = 11,
+                FontWeight = FontWeight.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Opacity = 0.6
+            }
+        };
+        cover[!Border.BackgroundProperty] = this.GetResourceObservable("RaisedBrush").ToBinding();
+
+        var meta = new TextBlock
+        {
+            Text = string.Join(" · ", new[] { job.Store, job.OperationLabel, job.ProgressLabel, job.StateLabel }.Where(s => !string.IsNullOrWhiteSpace(s))),
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap
+        };
+        meta[!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
+
+        var infoStack = new StackPanel
+        {
+            Spacing = 3,
+            Children =
+            {
+                new TextBlock { Text = job.Title, FontSize = 15, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
+                meta
+            }
+        };
+
+        if (isScheduled && !string.IsNullOrWhiteSpace(job.ScheduledForLocalLabel))
+        {
+            infoStack.Children.Add(new TextBlock { Text = job.ScheduledForLocalLabel, FontSize = 13 });
+        }
+        if (!string.IsNullOrWhiteSpace(job.LocalizedErrorMessage))
+        {
+            var err = new TextBlock { Text = job.LocalizedErrorMessage, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            err[!TextBlock.ForegroundProperty] = this.GetResourceObservable("ErrorBrush").ToBinding();
+            infoStack.Children.Add(err);
+        }
+
+        // Inline per-row actions (matching Windows QueueJobTemplate / ScheduledJobTemplate)
+        var actions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Margin = new Thickness(0, 6, 0, 0) };
+        if (!isScheduled && job.CanChangePriority)
+        {
+            var prioBox = new ComboBox
+            {
+                Width = 104,
+                Height = 32,
+                ItemsSource = PriorityChoices,
+                SelectedItem = PriorityChoices.FirstOrDefault(c => c.Priority == job.Priority) ?? PriorityChoices[1]
+            };
+            prioBox.SelectionChanged += async (_, _) =>
+            {
+                if (prioBox.SelectedItem is PriorityChoice choice && choice.Priority != job.Priority)
+                    await ApplyJobActionAsync(job.Id, (id, ct) => _downloads.SetPriorityAsync(id, choice.Priority, ct));
+            };
+            actions.Children.Add(prioBox);
+        }
+        if (!isScheduled && job.CanReorder)
+        {
+            actions.Children.Add(MakeRowButton("↑", () => ApplyJobActionAsync(job.Id, (id, ct) => _downloads.MoveQueuedAsync(id, -1, ct))));
+            actions.Children.Add(MakeRowButton("↓", () => ApplyJobActionAsync(job.Id, (id, ct) => _downloads.MoveQueuedAsync(id, +1, ct))));
+        }
+        if (!isScheduled && job.CanChangePriority)
+            actions.Children.Add(MakeRowButton("Download next", () => ApplyJobActionAsync(job.Id, _downloads.DownloadNextAsync)));
+        if (job.CanChangePriority)
+        {
+            actions.Children.Add(MakeRowButton(isScheduled ? "Change schedule" : "Schedule", () => ScheduleJobAsync(job)));
+            if (job.ScheduledForUtc is not null)
+                actions.Children.Add(MakeRowButton("Clear schedule", () => ApplyJobActionAsync(job.Id, (id, ct) => _downloads.ScheduleAsync(id, null, ct))));
+        }
+        if (job.CanPause)
+            actions.Children.Add(MakeRowButton("Pause", () => ApplyJobActionAsync(job.Id, _downloads.PauseAsync)));
+        if (job.CanResume)
+            actions.Children.Add(MakeRowButton("Resume", () => ApplyJobActionAsync(job.Id, _downloads.ResumeAsync)));
+        if (job.CanRetry)
+            actions.Children.Add(MakeRowButton("Retry", () => ApplyJobActionAsync(job.Id, _downloads.RetryAsync)));
+        if (job.CanCancel)
+            actions.Children.Add(MakeRowButton("Cancel", () => ApplyJobActionAsync(job.Id, _downloads.CancelAsync)));
+        if (job.CanRemoveHistory)
+            actions.Children.Add(MakeRowButton("Remove", () => RemoveJobAsync(job)));
+
+        if (actions.Children.Count > 0)
+            infoStack.Children.Add(actions);
+
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12, Children = { cover, infoStack } };
+        Grid.SetColumn(infoStack, 1);
+
+        var row = new Border
+        {
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(8, 12),
+            Child = grid
+        };
+        row[!Border.BorderBrushProperty] = this.GetResourceObservable("LineBrush").ToBinding();
+        return row;
+    }
+
+    private Border BuildHistoryRow(DownloadJob job)
+    {
+        var cover = new Border
+        {
+            Width = 42,
+            Height = 56,
+            CornerRadius = new CornerRadius(3),
+            Child = new TextBlock { Text = "LL", FontSize = 11, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.6 }
+        };
+        cover[!Border.BackgroundProperty] = this.GetResourceObservable("RaisedBrush").ToBinding();
+
+        var storeText = new TextBlock { Text = job.Store, FontSize = 12 };
+        storeText[!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
+        var stateText = new TextBlock { Text = job.StateLabel, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        stateText[!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
+
+        var removeBtn = MakeRowButton("Remove", () => RemoveJobAsync(job));
+        var right = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { stateText, removeBtn }
+        };
+
+        var middle = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 2,
+            Children =
+            {
+                new TextBlock { Text = job.Title, FontSize = 14, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
+                storeText
+            }
+        };
+
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12, Children = { cover, middle, right } };
+        Grid.SetColumn(middle, 1);
+        Grid.SetColumn(right, 2);
+
+        var row = new Border
+        {
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(8, 9),
+            Child = grid
+        };
+        row[!Border.BorderBrushProperty] = this.GetResourceObservable("LineBrush").ToBinding();
+        return row;
+    }
+
+    private Button MakeRowButton(string label, Func<Task> onClick)
+    {
+        var btn = new Button
+        {
+            Content = label,
+            Height = 32,
+            Padding = new Thickness(10, 4),
+            FontSize = 12,
+            IsEnabled = !_busy
+        };
+        btn.Click += async (_, _) => await onClick();
+        return btn;
+    }
+
     private void DrawActivity()
     {
+        if (_active is null) return;
         var sample = _telemetry.Sample(_active);
         _chart.Add(sample);
-        Find<TextBlock>("DownloadRate").Text = "Download " + DisplayRate(sample.DownloadMiBPerSecond);
-        Find<TextBlock>("ReadRate").Text = "Disk read " + DisplayRate(sample.ReadMiBPerSecond);
-        Find<TextBlock>("WriteRate").Text = "Disk write " + DisplayRate(sample.WriteMiBPerSecond);
-        ToolTip.SetTip(_chart, _telemetry.Volume);
+        Find<TextBlock>("DownloadRate").Text = DisplayRate(sample.DownloadMiBPerSecond);
+        Find<TextBlock>("ReadRate").Text = DisplayRate(sample.ReadMiBPerSecond);
+        Find<TextBlock>("WriteRate").Text = DisplayRate(sample.WriteMiBPerSecond);
+        Find<TextBlock>("DriveVolumeText").Text = string.IsNullOrWhiteSpace(_telemetry.Volume) ? "" : $"Drive: {_telemetry.Volume}";
+        var peak = _chart.PeakDownloadMiBPerSecond;
+        Find<TextBlock>("PeakSpeedText").Text = peak > 0 ? $"{peak:0.0} MiB/s" : "—";
     }
 
     private static string DisplayRate(double? rate) => rate is { } value ? $"{value:0.0} MiB/s" : "—";
 
-    private void UpdateButtons()
+    private void SeriesToggleChanged(object? sender, RoutedEventArgs e)
     {
-        var job = _jobs.SelectedItem as DownloadJob;
-        var canReorder = !_busy && job?.CanReorder == true;
-        var canPriority = !_busy && job?.CanChangePriority == true;
+        if (_chart is null) return;
+        _chart.ShowDownload = Find<CheckBox>("ShowDownloadSeriesBox").IsChecked == true;
+        _chart.ShowRead = Find<CheckBox>("ShowReadSeriesBox").IsChecked == true;
+        _chart.ShowWrite = Find<CheckBox>("ShowWriteSeriesBox").IsChecked == true;
+        _chart.InvalidateVisual();
+    }
 
-        Find<Button>("MoveUpButton").IsEnabled = canReorder;
-        Find<Button>("MoveDownButton").IsEnabled = canReorder;
-        Find<Button>("DownloadNextButton").IsEnabled = canPriority;
-        _priorityBox.IsEnabled = canPriority;
-        if (job is not null)
-        {
-            _syncingPriority = true;
-            try
-            {
-                _priorityBox.SelectedItem = PriorityChoices.FirstOrDefault(c => c.Priority == job.Priority) ?? PriorityChoices[1];
-            }
-            finally { _syncingPriority = false; }
-        }
-
-        Find<Button>("PauseButton").IsEnabled = !_busy && job?.CanPause == true;
-        var resumeBtn = Find<Button>("ResumeButton");
-        resumeBtn.IsEnabled = !_busy && (job?.CanResume == true || job?.CanRetry == true);
-        resumeBtn.Content = job?.CanRetry == true ? "Retry" : "Resume";
-        Find<Button>("ScheduleButton").IsEnabled = canPriority;
-        Find<Button>("UnscheduleButton").IsEnabled = canPriority && job?.ScheduledForUtc is not null;
-        Find<Button>("CancelButton").IsEnabled = !_busy && job?.CanCancel == true;
-        Find<Button>("RemoveButton").IsEnabled = !_busy && job?.CanRemoveHistory == true;
-
+    private void UpdateToolbarState()
+    {
         _queueToggle.IsEnabled = !_busy;
         _queueToggle.Content = _downloads.IsQueuePaused ? "Resume queue" : "Pause queue";
         Find<Button>("ApplySpeedButton").IsEnabled = !_busy;
         Find<Button>("BatchInstallButton").IsEnabled = !_busy && _store is not null;
     }
 
-    private async Task ApplyAsync(Func<string, CancellationToken, Task> action)
+    private async Task ApplyJobActionAsync(string jobId, Func<string, CancellationToken, Task> action)
     {
-        if (_busy || _closed || _jobs.SelectedItem is not DownloadJob job) return;
+        if (_busy || _closed) return;
         _busy = true;
-        UpdateButtons();
-        try { await action(job.Id, _closing.Token); }
+        UpdateToolbarState();
+        try { await action(jobId, _closing.Token); }
         catch (OperationCanceledException) when (_closed) { }
         catch (Exception ex) { if (!_closed) _status.Text = ex is InvalidOperationException ? ex.Message : "The download could not be changed."; }
-        finally { _busy = false; if (!_closed) UpdateButtons(); }
+        finally { _busy = false; if (!_closed) UpdateToolbarState(); }
     }
 
-    private void SelectionChanged(object? sender, SelectionChangedEventArgs e) { if (_jobs is not null) UpdateButtons(); }
-    private async void MoveUpClicked(object? sender, RoutedEventArgs e) => await ApplyAsync((id, ct) => _downloads.MoveQueuedAsync(id, -1, ct));
-    private async void MoveDownClicked(object? sender, RoutedEventArgs e) => await ApplyAsync((id, ct) => _downloads.MoveQueuedAsync(id, +1, ct));
-    private async void DownloadNextClicked(object? sender, RoutedEventArgs e) => await ApplyAsync(_downloads.DownloadNextAsync);
-
-    private async void PriorityChanged(object? sender, SelectionChangedEventArgs e)
+    private async Task RemoveJobAsync(DownloadJob job)
     {
-        if (_syncingPriority || _busy || _closed || _priorityBox?.SelectedItem is not PriorityChoice choice) return;
-        if (_jobs?.SelectedItem is not DownloadJob job || job.Priority == choice.Priority || !job.CanChangePriority) return;
-        await ApplyAsync((id, ct) => _downloads.SetPriorityAsync(id, choice.Priority, ct));
-    }
-
-    private async void ApplySpeedClicked(object? sender, RoutedEventArgs e)
-    {
-        if (_busy || _closed) return;
-        if (!double.TryParse(_speedLimitBox.Text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var mbPerSec) || mbPerSec < 0)
-        {
-            _status.Text = "Enter a valid non-negative speed in MB/s (0 = unlimited).";
-            return;
-        }
-        _busy = true;
-        UpdateButtons();
-        try
-        {
-            var bps = (long)Math.Round(mbPerSec * 1024d * 1024d);
-            await _downloads.SetMaxDownloadBytesPerSecondAsync(bps, _closing.Token);
-            _status.Text = bps == 0 ? "Download speed limit disabled (unlimited)." : $"Download speed limit set to {mbPerSec:0.##} MB/s.";
-        }
-        catch (OperationCanceledException) when (_closed) { }
-        catch (Exception ex) { if (!_closed) _status.Text = ex.Message; }
-        finally { _busy = false; if (!_closed) UpdateButtons(); }
-    }
-
-    private async void QueueToggleClicked(object? sender, RoutedEventArgs e)
-    {
-        if (_busy || _closed) return;
-        _busy = true;
-        UpdateButtons();
-        try
-        {
-            var nextPaused = !_downloads.IsQueuePaused;
-            await _downloads.SetQueuePausedAsync(nextPaused, _closing.Token);
-            _status.Text = nextPaused ? "Download queue paused." : "Download queue resumed.";
-        }
-        catch (OperationCanceledException) when (_closed) { }
-        catch (Exception ex) { if (!_closed) _status.Text = ex.Message; }
-        finally { _busy = false; if (!_closed) UpdateButtons(); }
-    }
-
-    private async void PauseClicked(object? sender, RoutedEventArgs e) => await ApplyAsync(_downloads.PauseAsync);
-
-    private async void ResumeClicked(object? sender, RoutedEventArgs e)
-    {
-        if (_jobs.SelectedItem is DownloadJob { CanRetry: true })
-            await ApplyAsync(_downloads.RetryAsync);
-        else
-            await ApplyAsync(_downloads.ResumeAsync);
-    }
-
-    private async void CancelClicked(object? sender, RoutedEventArgs e) => await ApplyAsync(_downloads.CancelAsync);
-
-    private async void RemoveClicked(object? sender, RoutedEventArgs e)
-    {
-        if (_jobs.SelectedItem is not DownloadJob job || !job.CanRemoveHistory) return;
+        if (!job.CanRemoveHistory) return;
         var deletePartial = false;
         if (job.CanDeletePartial)
         {
             deletePartial = await ConfirmDialog.ShowAsync(
-                this,
+                HostWindow,
                 "Remove download",
                 $"Remove '{job.Title}' from history and also delete any partial downloaded files?",
                 "Remove & delete files",
                 "Keep files",
                 isDestructive: true);
         }
-        await ApplyAsync((id, ct) => _downloads.RemoveFromHistoryAsync(id, deletePartial, ct));
+        await ApplyJobActionAsync(job.Id, (id, ct) => _downloads.RemoveFromHistoryAsync(id, deletePartial, ct));
     }
 
-    private async void ScheduleClicked(object? sender, RoutedEventArgs e)
+    private async Task ScheduleJobAsync(DownloadJob job)
     {
-        if (_busy || _closed || _schedule is not null || _jobs.SelectedItem is not DownloadJob job) return;
+        if (_busy || _closed || _schedule is not null) return;
         var initial = job.ScheduledForUtc is { } scheduled && scheduled > DateTimeOffset.UtcNow
             ? scheduled : DateTimeOffset.UtcNow.AddHours(1);
         var window = new DownloadScheduleWindow(initial);
@@ -315,11 +530,73 @@ internal sealed partial class DownloadsWindow : Window
         }
         catch (OperationCanceledException) when (_closed) { }
         catch (Exception) { if (!_closed) _status.Text = "The download could not be scheduled."; }
-        finally
+        finally { _schedule = null; }
+    }
+
+    private void RateOptionsClicked(object? sender, RoutedEventArgs e) =>
+        _rateLimitPanel.IsVisible = !_rateLimitPanel.IsVisible;
+
+    private async void PresetSpeedClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string raw }) return;
+        _speedLimitBox.Text = raw;
+        await ApplySpeedLimitValueAsync(raw);
+    }
+
+    private async void ApplySpeedClicked(object? sender, RoutedEventArgs e) =>
+        await ApplySpeedLimitValueAsync(_speedLimitBox.Text?.Trim() ?? "0");
+
+    private async Task ApplySpeedLimitValueAsync(string raw)
+    {
+        if (_busy || _closed) return;
+        if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var mbPerSec) || mbPerSec < 0)
         {
-            _schedule = null;
-            if (!_closed) _jobs.Focus();
+            _status.Text = "Enter a valid non-negative speed in MiB/s (0 = unlimited).";
+            return;
         }
+        _busy = true;
+        UpdateToolbarState();
+        try
+        {
+            var bps = (long)Math.Round(mbPerSec * 1024d * 1024d);
+            await _downloads.SetMaxDownloadBytesPerSecondAsync(bps, _closing.Token);
+            UpdateRateButtonLabel(mbPerSec);
+            _status.Text = bps == 0 ? "Download speed limit disabled (unlimited)." : $"Download speed limit set to {mbPerSec:0.##} MiB/s.";
+        }
+        catch (OperationCanceledException) when (_closed) { }
+        catch (Exception ex) { if (!_closed) _status.Text = ex.Message; }
+        finally { _busy = false; if (!_closed) UpdateToolbarState(); }
+    }
+
+    private async void QueueToggleClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_busy || _closed) return;
+        _busy = true;
+        UpdateToolbarState();
+        try
+        {
+            var nextPaused = !_downloads.IsQueuePaused;
+            await _downloads.SetQueuePausedAsync(nextPaused, _closing.Token);
+            _status.Text = nextPaused ? "Download queue paused." : "Download queue resumed.";
+        }
+        catch (OperationCanceledException) when (_closed) { }
+        catch (Exception ex) { if (!_closed) _status.Text = ex.Message; }
+        finally { _busy = false; if (!_closed) UpdateToolbarState(); }
+    }
+
+    private async void ActivePauseClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_active is { } job) await ApplyJobActionAsync(job.Id, _downloads.PauseAsync);
+    }
+
+    private async void ActiveResumeClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_active is { } job) await ApplyJobActionAsync(job.Id, _downloads.ResumeAsync);
+    }
+
+    private async void ActiveCancelClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_active is { } job) await ApplyJobActionAsync(job.Id, _downloads.CancelAsync);
     }
 
     private async void BatchInstallClicked(object? sender, RoutedEventArgs e)
@@ -339,13 +616,8 @@ internal sealed partial class DownloadsWindow : Window
         {
             if (!_closed) _status.Text = ex.Message;
         }
-        finally
-        {
-            if (!_closed) _jobs.Focus();
-        }
     }
 
-    private async void UnscheduleClicked(object? sender, RoutedEventArgs e) => await ApplyAsync((id, ct) => _downloads.ScheduleAsync(id, null, ct));
     private void CloseClicked(object? sender, RoutedEventArgs e) => Close();
     private T Find<T>(string name) where T : Control => this.FindControl<T>(name)!;
 }

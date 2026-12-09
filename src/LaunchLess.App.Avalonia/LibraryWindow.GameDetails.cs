@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -584,7 +585,7 @@ public sealed partial class LibraryWindow
         var percentText = this.FindControl<TextBlock>("GameAchievementsPercentText");
         var seeAllBtn = this.FindControl<Button>("SeeAllAchievementsTileButton");
         var seeAllText = this.FindControl<TextBlock>("SeeAllAchievementsTileText");
-        var host = this.FindControl<WrapPanel>("GameAchievementsHost");
+        var host = this.FindControl<UniformGrid>("GameAchievementsHost");
         if (section is null || summaryText is null || progressBar is null || host is null) return;
 
         if (_session is not { } session || entry.Game is not { } game)
@@ -641,21 +642,23 @@ public sealed partial class LibraryWindow
                 summaryText.Text = total > 0 ? $"{unlocked} of {total} unlocked" : "No achievements synced";
                 progressBar.Value = pct;
                 if (percentText is not null)
-                    percentText.Text = total > 0 ? $"{Math.Round(pct)} % complete" : "Click ↻ to sync achievements";
-                if (seeAllBtn is not null) seeAllBtn.IsVisible = total > 0;
-                if (seeAllText is not null) seeAllText.Text = $"See all\n({total})";
+                    percentText.Text = total > 0 ? $"{Math.Round(pct)} % complete" : "Open Achievements to sync";
+                if (seeAllBtn is not null) seeAllBtn.IsVisible = true;
+                if (seeAllText is not null) seeAllText.Text = total > 0 ? $"See all\n({total})" : "See all";
 
                 host.Children.Clear();
-                foreach (var ach in chosen.OrderByDescending(a => a.IsUnlocked).ThenBy(a => a.RarityPercent ?? 100.0).Take(8))
+                var previewItems = chosen.OrderByDescending(a => a.IsUnlocked).ThenBy(a => a.RarityPercent ?? 100.0).Take(6).ToArray();
+                host.Columns = Math.Max(1, previewItems.Length);
+                foreach (var ach in previewItems)
                 {
                     var img = new Image
                     {
                         Stretch = Stretch.UniformToFill,
-                        Opacity = ach.IsUnlocked ? 1.0 : 0.35
+                        Opacity = ach.IsUnlocked ? 1.0 : 0.4
                     };
                     var fallback = new TextBlock
                     {
-                        Text = ach.IsUnlocked ? "🏆" : "🔒",
+                        Text = ach.IsUnlocked ? "★" : "🔒",
                         FontSize = 18,
                         Foreground = mutedBrush,
                         HorizontalAlignment = HorizontalAlignment.Center,
@@ -678,11 +681,11 @@ public sealed partial class LibraryWindow
 
                     var tile = new Border
                     {
-                        Width = 44,
-                        Height = 44,
+                        Height = 62,
+                        Margin = new Thickness(0, 0, 6, 0),
                         CornerRadius = new CornerRadius(4),
                         Background = raisedBrush,
-                        BorderBrush = ach.IsUnlocked ? lineBrush : Brushes.Transparent,
+                        BorderBrush = lineBrush,
                         BorderThickness = new Thickness(1),
                         ClipToBounds = true,
                         Cursor = new Cursor(StandardCursorType.Hand),

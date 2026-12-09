@@ -220,15 +220,41 @@ public sealed partial class LibraryWindow
     private async Task ShowEmulationManagementAsync()
     {
         if (_session is not { } session || _closed || _emulationDialog is not null) return;
-        var dialog = new EmulationManagementWindow(session.Store, secrets: _secrets, romWatchService: _coreServices?.RomWatcher);
         if (UseEmbeddedDesktopSections)
         {
-            dialog.EmbeddedHostWindow = this;
-            EmbedSectionWindow("emulation", dialog,
-                onActivate: () => dialog.ActivateEmbedded(),
-                onCleanup: () => dialog.DeactivateEmbedded());
+            var hub = new DesktopEmulationHubWindow(
+                session.Store,
+                secrets: _secrets,
+                coreServices: _coreServices,
+                onOpenGame: game =>
+                {
+                    var match = _entries.FirstOrDefault(e => e.Game?.Id == game.Id);
+                    if (match is not null) OpenGameDetailView(match);
+                },
+                onScanRomsAsync: async () =>
+                {
+                    var scanner = new LaunchLess.Desktop.Services.Emulation.RomScannerService(
+                        session.Store,
+                        new LaunchLess.Desktop.Services.Emulation.RomHashCalculator());
+                    var report = await scanner.ScanAndImportAllEnabledFoldersAsync(ct: _closing.Token);
+                    await RefreshLibraryAsync();
+                    await RefreshSidebarFacetsAsync();
+                    ShowToast($"ROM scan complete · {report.Added} added, {report.Updated} updated.");
+                },
+                onLibraryChangedAsync: async () =>
+                {
+                    await RefreshLibraryAsync();
+                    await RefreshSidebarFacetsAsync();
+                })
+            {
+                EmbeddedHostWindow = this
+            };
+            EmbedSectionWindow("emulation", hub,
+                onActivate: () => hub.ActivateEmbedded(),
+                onCleanup: () => hub.DeactivateEmbedded());
             return;
         }
+        var dialog = new EmulationManagementWindow(session.Store, secrets: _secrets, romWatchService: _coreServices?.RomWatcher);
         _emulationDialog = dialog;
         _gamepadBaseline = true;
         try { await ShowOwnedDialogAsync(dialog); }
