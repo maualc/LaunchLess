@@ -49,6 +49,12 @@ public sealed partial class LibraryWindow
                 _activeBackgroundImage,
                 _activeBackgroundShading,
                 _activeSteamBackgroundVideo);
+            RebuildSidebarGamesTree();
+            RebuildRecentlyPlayedShelf();
+            if (_viewMode == LibraryViewMode.Grid && _visibleEntries.Length > 0)
+                RebuildCoverGrid();
+            if (_showingGameDetail && _gamesView.SelectedItem is LibraryEntry selectedEntry)
+                _ = LoadInlineGameAchievementsAsync(selectedEntry, _closing.Token);
         });
     }
 

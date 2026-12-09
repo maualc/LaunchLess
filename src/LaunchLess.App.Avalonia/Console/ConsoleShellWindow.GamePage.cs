@@ -847,20 +847,48 @@ public sealed partial class ConsoleShellWindow
                 }
 
                 achItemsHost.Children.Clear();
-                foreach (var a in showcase)
+                var palette = AvaloniaAppearanceService.Current;
+                var surfaceBrush = AvaloniaAppearanceService.Brush(palette, "SurfaceBrush", "#1D1D1D");
+                var raisedBrush = AvaloniaAppearanceService.Brush(palette, "RaisedBrush", "#282828");
+                var lineBrush = AvaloniaAppearanceService.Brush(palette, "LineBrush", "#454545");
+                var textBrush = AvaloniaAppearanceService.Brush(palette, "TextBrush", "#F2F2F2");
+                var mutedBrush = AvaloniaAppearanceService.Brush(palette, "MutedBrush", "#B3B3B3");
+                var accentBrush = AvaloniaAppearanceService.Brush(palette, "AccentBrush", "#E6E6E6");
+
+                foreach (var a in list.OrderByDescending(x => x.IsUnlocked).ThenBy(x => x.RarityPercent ?? 100.0).Take(12))
                 {
-                    var iconPath = _coreServices?.AchievementIcons.GetCachedPath(a.IconUrl);
                     var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10 };
+                    var iconGrid = new Grid();
+                    var fallbackIcon = new TextBlock
+                    {
+                        Text = a.IsUnlocked ? "🏆" : "🔒",
+                        FontSize = 18,
+                        Foreground = a.IsUnlocked ? accentBrush : mutedBrush,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    var iconImg = new Image { Stretch = Stretch.UniformToFill, Opacity = a.IsUnlocked ? 1.0 : 0.45 };
+                    iconGrid.Children.Add(fallbackIcon);
+                    iconGrid.Children.Add(iconImg);
+                    var candidates = BuildAchievementIconCandidates(a);
+                    if (candidates.Count > 0)
+                    {
+                        AvaloniaArtworkCache.LoadIntoImage(iconImg, candidates, 64, loaded =>
+                        {
+                            if (loaded) fallbackIcon.IsVisible = false;
+                        }, ct);
+                    }
+
                     var iconBorder = new Border
                     {
-                        Width = 42,
-                        Height = 42,
-                        CornerRadius = new CornerRadius(8),
+                        Width = 44,
+                        Height = 44,
+                        CornerRadius = new CornerRadius(4),
                         ClipToBounds = true,
-                        Background = new SolidColorBrush(Color.Parse("#222836")),
-                        Child = iconPath is not null && TryGetCachedBitmap(iconPath, 64) is { } iconBmp
-                            ? new Image { Source = iconBmp, Stretch = Stretch.UniformToFill }
-                            : new TextBlock { Text = a.IsUnlocked ? "🏆" : "🔒", FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                        Background = raisedBrush,
+                        BorderBrush = lineBrush,
+                        BorderThickness = new Thickness(1),
+                        Child = iconGrid
                     };
                     row.Children.Add(iconBorder);
                     var rarity = a.RarityPercent is { } r ? $" · {r:0.#}% players" : "";
@@ -870,19 +898,20 @@ public sealed partial class ConsoleShellWindow
                         VerticalAlignment = VerticalAlignment.Center,
                         Children =
                         {
-                            new TextBlock { Text = a.Name, FontSize = 13, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
-                            new TextBlock { Text = $"{(a.IsUnlocked ? "Unlocked" : "Locked")}{rarity}", FontSize = 11, Opacity = 0.78 }
+                            new TextBlock { Text = a.Name, FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = textBrush, TextTrimming = TextTrimming.CharacterEllipsis },
+                            new TextBlock { Text = $"{(a.IsUnlocked ? "Unlocked" : "Locked")}{rarity}", FontSize = 11, Foreground = a.IsUnlocked ? accentBrush : mutedBrush },
+                            new TextBlock { Text = a.Description ?? "", FontSize = 11, Foreground = mutedBrush, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis }
                         }
                     };
                     Grid.SetColumn(info, 1);
                     row.Children.Add(info);
                     achItemsHost.Children.Add(new Border
                     {
-                        Width = 285,
-                        CornerRadius = new CornerRadius(10),
+                        Width = 310,
+                        CornerRadius = new CornerRadius(6),
                         Padding = new Thickness(10, 8),
-                        Background = new SolidColorBrush(Color.FromArgb(190, 22, 26, 36)),
-                        BorderBrush = new SolidColorBrush(Color.FromArgb(80, 120, 140, 180)),
+                        Background = surfaceBrush,
+                        BorderBrush = lineBrush,
                         BorderThickness = new Thickness(1),
                         Child = row
                     });

@@ -536,6 +536,26 @@
                   </StackPanel>
                 </Border>
 
+                <!-- Inline Achievements Section (matches Windows Desktop game detail achievements) -->
+                <Border x:Name="AchievementsSection" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                        BorderThickness="1" CornerRadius="4" Padding="14" IsVisible="False">
+                  <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <TextBlock Text="{app:Loc UiAchievements, Fallback='Achievements'}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                        <TextBlock x:Name="GameAchievementsSummaryText" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <Button x:Name="SyncGameAchievementsButton" Grid.Column="1" Content="↻ Sync" Padding="10,4" FontSize="11.5"
+                              Click="SyncGameAchievementsClicked" />
+                      <Button Grid.Column="2" Content="View all" Padding="10,4" FontSize="11.5"
+                              Click="AchievementsClicked" />
+                    </Grid>
+                    <ProgressBar x:Name="GameAchievementsProgressBar" Minimum="0" Maximum="100" Value="0" Height="5"
+                                 Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource RaisedBrush}" />
+                    <WrapPanel x:Name="GameAchievementsHost" ItemSpacing="10" LineSpacing="10" />
+                  </StackPanel>
+                </Border>
+
                 <!-- HLTB & PCGamingWiki -->
                 <Grid x:Name="ExternalInfoGrid" ColumnDefinitions="*,*" ColumnSpacing="10" IsVisible="False">
                   <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"

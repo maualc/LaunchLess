@@ -580,36 +580,92 @@ public sealed partial class LibraryWindow
         host.Children.Add(BuildSidebarCategoryExpander(Loc.T("UiAll", "All"), allSorted, true));
     }
 
+    private readonly HashSet<string> _collapsedSidebarCategories = new(StringComparer.Ordinal);
+
     private Control BuildSidebarCategoryExpander(string name, LibraryEntry[] items, bool isExpanded)
     {
         var active = AvaloniaAppearanceService.Current;
+        var textBrush = AvaloniaAppearanceService.Brush(active, "TextBrush", "#F2F2F2");
         var mutedBrush = AvaloniaAppearanceService.Brush(active, "MutedBrush", "#B3B3B3");
         var raisedBrush = AvaloniaAppearanceService.Brush(active, "RaisedBrush", "#282828");
         var accentBrush = AvaloniaAppearanceService.Brush(active, "AccentBrush", "#E6E6E6");
         var selectedKey = _showingGameDetail ? (_gamesView.SelectedItem as LibraryEntry)?.Key : null;
+        var expanded = isExpanded && !_collapsedSidebarCategories.Contains(name);
 
-        var header = new DockPanel { LastChildFill = true };
+        // Flat WPF-matching category header: left chevron (17px) + SemiBold name + right-aligned count, no box border
+        var chevron = new global::Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse("M0,0 L4,4 L0,8"),
+            Stroke = mutedBrush,
+            StrokeThickness = 1.5,
+            Width = 5,
+            Height = 9,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+            RenderTransform = new RotateTransform(expanded ? 90 : 0)
+        };
+
+        var headerDock = new DockPanel { LastChildFill = true };
         var count = new TextBlock
         {
             Text = items.Length.ToString(),
             Foreground = mutedBrush,
             FontSize = 12,
-            Margin = new Thickness(8, 0, 4, 0),
+            Margin = new Thickness(10, 0, 6, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
         DockPanel.SetDock(count, Dock.Right);
-        header.Children.Add(count);
-        header.Children.Add(new TextBlock
+        headerDock.Children.Add(count);
+        headerDock.Children.Add(new TextBlock
         {
             Text = name,
+            Foreground = textBrush,
             FontWeight = FontWeight.SemiBold,
             FontSize = 12.5,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
 
-        var list = new StackPanel { Spacing = 1, Margin = new Thickness(0, 2, 0, 6) };
-        foreach (var entry in items.Take(200))
+        var headerGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("17,*"),
+            Children =
+            {
+                chevron,
+                WithColumn(headerDock, 1)
+            }
+        };
+
+        var headerBtn = new Button
+        {
+            Classes = { "nav" },
+            MinHeight = 30,
+            Padding = new Thickness(5, 4),
+            Margin = new Thickness(0, 6, 0, 2),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = headerGrid
+        };
+
+        var list = new StackPanel
+        {
+            Spacing = 1,
+            Margin = new Thickness(0, 0, 0, 4),
+            IsVisible = expanded
+        };
+
+        headerBtn.Click += (_, _) =>
+        {
+            var nowExpanded = !list.IsVisible;
+            list.IsVisible = nowExpanded;
+            chevron.RenderTransform = new RotateTransform(nowExpanded ? 90 : 0);
+            if (nowExpanded) _collapsedSidebarCategories.Remove(name);
+            else _collapsedSidebarCategories.Add(name);
+        };
+
+        foreach (var entry in items.Take(250))
         {
             var captured = entry;
             var thumbGrid = new Grid();
@@ -629,13 +685,13 @@ public sealed partial class LibraryWindow
 
             var rowGrid = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("30,*"),
+                ColumnDefinitions = new ColumnDefinitions("31,*"),
                 Children =
                 {
                     new Border
                     {
                         Width = 24,
-                        Height = 32,
+                        Height = 34,
                         Background = raisedBrush,
                         CornerRadius = new CornerRadius(2),
                         ClipToBounds = true,
@@ -646,9 +702,10 @@ public sealed partial class LibraryWindow
                     WithColumn(new TextBlock
                     {
                         Text = entry.Title,
+                        Foreground = textBrush,
                         FontSize = 12,
                         VerticalAlignment = VerticalAlignment.Center,
-                        Margin = new Thickness(4, 0, 4, 0),
+                        Margin = new Thickness(5, 0, 6, 0),
                         TextTrimming = TextTrimming.CharacterEllipsis
                     }, 1)
                 }
@@ -672,13 +729,172 @@ public sealed partial class LibraryWindow
             list.Children.Add(btn);
         }
 
-        return new Expander
+        return new StackPanel
         {
-            Classes = { "sidebar-cat" },
-            IsExpanded = isExpanded,
-            Header = header,
-            Content = list
+            Spacing = 0,
+            Children = { headerBtn, list }
         };
+    }
+
+    private async Task LoadInlineGameAchievementsAsync(LibraryEntry entry, CancellationToken ct)
+    {
+        var section = this.FindControl<Border>("AchievementsSection");
+        var summaryText = this.FindControl<TextBlock>("GameAchievementsSummaryText");
+        var progressBar = this.FindControl<ProgressBar>("GameAchievementsProgressBar");
+        var host = this.FindControl<WrapPanel>("GameAchievementsHost");
+        if (section is null || summaryText is null || progressBar is null || host is null) return;
+
+        if (_session is not { } session || entry.Game is not { } game)
+        {
+            section.IsVisible = false;
+            return;
+        }
+
+        var copies = game.SourceCopies.Where(c => !c.IsRetired && c.Id > 0).ToArray();
+        if (copies.Length == 0)
+        {
+            section.IsVisible = false;
+            return;
+        }
+
+        section.IsVisible = true;
+        summaryText.Text = "Loading…";
+        progressBar.Value = 0;
+        host.Children.Clear();
+
+        try
+        {
+            var all = new List<GameAchievement>();
+            foreach (var copy in copies)
+            {
+                var view = await session.Store.GetAchievementViewAsync(copy.Id, ct);
+                if (view.Achievements.Count > 0)
+                    all.AddRange(view.Achievements);
+            }
+            if (ct.IsCancellationRequested || _closed) return;
+
+            var total = all.Count;
+            var unlocked = all.Count(a => a.IsUnlocked);
+            var pct = total > 0 ? Math.Clamp(unlocked * 100.0 / total, 0, 100) : 0;
+
+            var palette = AvaloniaAppearanceService.Current;
+            var raisedBrush = AvaloniaAppearanceService.Brush(palette, "RaisedBrush", "#282828");
+            var lineBrush = AvaloniaAppearanceService.Brush(palette, "LineBrush", "#454545");
+            var textBrush = AvaloniaAppearanceService.Brush(palette, "TextBrush", "#F2F2F2");
+            var mutedBrush = AvaloniaAppearanceService.Brush(palette, "MutedBrush", "#B3B3B3");
+            var accentBrush = AvaloniaAppearanceService.Brush(palette, "AccentBrush", "#E6E6E6");
+
+            summaryText.Text = total > 0
+                ? $"{unlocked} / {total} unlocked ({pct:0}%)"
+                : "No achievements synced yet. Click Sync to fetch.";
+            progressBar.Value = pct;
+            host.Children.Clear();
+
+            foreach (var ach in all.OrderByDescending(a => a.IsUnlocked).ThenBy(a => a.RarityPercent ?? 100.0).Take(12))
+            {
+                var iconGrid = new Grid();
+                var fallback = new TextBlock
+                {
+                    Text = ach.IsUnlocked ? "🏆" : "🔒",
+                    FontSize = 18,
+                    Foreground = ach.IsUnlocked ? accentBrush : mutedBrush,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                var img = new Image { Stretch = Stretch.UniformToFill, Opacity = ach.IsUnlocked ? 1.0 : 0.45 };
+                iconGrid.Children.Add(fallback);
+                iconGrid.Children.Add(img);
+
+                var iconCandidates = new List<string>();
+                var url = ach.IconUrl;
+                if (!string.IsNullOrWhiteSpace(url))
+                {
+                    var cached = _coreServices?.AchievementIcons.GetCachedPath(url);
+                    if (!string.IsNullOrWhiteSpace(cached)) iconCandidates.Add(cached);
+                    iconCandidates.Add(url);
+                }
+                if (iconCandidates.Count > 0)
+                {
+                    AvaloniaArtworkCache.LoadIntoImage(img, iconCandidates, 64, loaded =>
+                    {
+                        if (loaded) fallback.IsVisible = false;
+                    }, ct);
+                }
+
+                var row = new Grid
+                {
+                    ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+                    ColumnSpacing = 10,
+                    Children =
+                    {
+                        new Border
+                        {
+                            Width = 42,
+                            Height = 42,
+                            CornerRadius = new CornerRadius(3),
+                            ClipToBounds = true,
+                            Background = raisedBrush,
+                            BorderBrush = lineBrush,
+                            BorderThickness = new Thickness(1),
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Child = iconGrid
+                        },
+                        WithColumn(new StackPanel
+                        {
+                            Spacing = 2,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Children =
+                            {
+                                new TextBlock { Text = ach.Name, FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = textBrush, TextTrimming = TextTrimming.CharacterEllipsis },
+                                new TextBlock
+                                {
+                                    Text = string.Join(" · ", new[] { ach.IsUnlocked ? "Unlocked" : "Locked", ach.RarityPercent is { } r ? $"{r:0.#}%" : null, ach.UnlockedAtLabel }.Where(s => !string.IsNullOrWhiteSpace(s))),
+                                    FontSize = 11,
+                                    Foreground = ach.IsUnlocked ? accentBrush : mutedBrush,
+                                    TextTrimming = TextTrimming.CharacterEllipsis
+                                },
+                                new TextBlock { Text = ach.Description ?? "", FontSize = 11, Foreground = mutedBrush, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis }
+                            }
+                        }, 1)
+                    }
+                };
+
+                host.Children.Add(new Border
+                {
+                    Width = 310,
+                    Background = raisedBrush,
+                    BorderBrush = lineBrush,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(4),
+                    Padding = new Thickness(10, 8),
+                    Child = row
+                });
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+    }
+
+    private async void SyncGameAchievementsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_coreServices is null || _gamesView.SelectedItem is not LibraryEntry { Game: { } game } entry) return;
+        var primaryCopy = game.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Id > 0);
+        if (primaryCopy is null) return;
+        var btn = this.FindControl<Button>("SyncGameAchievementsButton");
+        if (btn is not null) btn.IsEnabled = false;
+        try
+        {
+            await _coreServices.AchievementSync.SyncAsync(primaryCopy, _closing.Token, forceRefresh: true);
+            await LoadInlineGameAchievementsAsync(entry, _closing.Token);
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"Achievement sync warning: {ex.Message}");
+        }
+        finally
+        {
+            if (btn is not null) btn.IsEnabled = true;
+        }
     }
 
     private static string BuildInitials(string title)

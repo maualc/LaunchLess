@@ -862,12 +862,17 @@ public sealed partial class LibraryWindow
 
         if (gallerySection is not null) gallerySection.IsVisible = false;
 
-        // Kick off asynchronous enrichment (description if missing, screenshots/trailers, PCGamingWiki, notes)
+        // Kick off asynchronous enrichment (description if missing, screenshots/trailers, PCGamingWiki, notes, achievements)
         if (entry is not null && !_closed)
         {
             _detailLoadCts = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
             var ct = _detailLoadCts.Token;
             _ = LoadEnrichedGameDetailsAsync(entry, snapshot, ct);
+            _ = LoadInlineGameAchievementsAsync(entry, ct);
+        }
+        else if (this.FindControl<Border>("AchievementsSection") is { } achSec)
+        {
+            achSec.IsVisible = false;
         }
     }
 

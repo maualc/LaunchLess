@@ -172,6 +172,14 @@ public sealed partial class ConsoleShellWindow
     {
         _ = ProbeRetroAchievementsStatusAsync();
 
+        var palette = AvaloniaAppearanceService.Current;
+        var surfaceBrush = AvaloniaAppearanceService.Brush(palette, "SurfaceBrush", "#1D1D1D");
+        var raisedBrush = AvaloniaAppearanceService.Brush(palette, "RaisedBrush", "#282828");
+        var lineBrush = AvaloniaAppearanceService.Brush(palette, "LineBrush", "#454545");
+        var textBrush = AvaloniaAppearanceService.Brush(palette, "TextBrush", "#F2F2F2");
+        var mutedBrush = AvaloniaAppearanceService.Brush(palette, "MutedBrush", "#B3B3B3");
+        var accentBrush = AvaloniaAppearanceService.Brush(palette, "AccentBrush", "#E6E6E6");
+
         var totalGamesWithTrophies = _achievementSummaries.Count(kv => kv.Value.Total > 0);
         var platinumCount = _achievementSummaries.Count(kv => kv.Value.Total > 0 && kv.Value.Unlocked >= kv.Value.Total);
         var (gold, silver, bronze) = ClassifyTrophyGrades(_consoleTrophies.Select(t => t.Achievement));
@@ -191,22 +199,67 @@ public sealed partial class ConsoleShellWindow
             : "🏆 RetroAchievements · Not configured";
         var raBadge = new Border
         {
-            CornerRadius = new CornerRadius(14),
+            CornerRadius = new CornerRadius(4),
             Padding = new Thickness(12, 6),
-            Background = new SolidColorBrush(_raHardcoreEnabled ? Color.Parse("#5E3A12") : Color.Parse("#22304A")),
-            BorderBrush = new SolidColorBrush(_raHardcoreEnabled ? Color.Parse("#F5B041") : Color.Parse("#5A7BB8")),
+            Background = raisedBrush,
+            BorderBrush = _raHardcoreEnabled ? new SolidColorBrush(Color.Parse("#D99B26")) : lineBrush,
             BorderThickness = new Thickness(1),
-            Child = new TextBlock { Text = raBadgeText, FontSize = 12, FontWeight = FontWeight.SemiBold }
+            Child = new TextBlock { Text = raBadgeText, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = textBrush }
         };
 
         var gradeStrip = new WrapPanel { ItemSpacing = 12, LineSpacing = 10 };
-        gradeStrip.Children.Add(BuildTrophyStatCard("🏆 Platinum", platinumCount.ToString(CultureInfo.InvariantCulture), "100% completed games", "#7AA2F7"));
-        gradeStrip.Children.Add(BuildTrophyStatCard("🥇 Gold", gold.ToString(CultureInfo.InvariantCulture), "Rare (<10%) unlocked", "#F5C451"));
-        gradeStrip.Children.Add(BuildTrophyStatCard("🥈 Silver", silver.ToString(CultureInfo.InvariantCulture), "Uncommon (10–30%)", "#C0C8D8"));
-        gradeStrip.Children.Add(BuildTrophyStatCard("🥉 Bronze", bronze.ToString(CultureInfo.InvariantCulture), "Standard unlocked", "#CD8C52"));
-        gradeStrip.Children.Add(BuildTrophyStatCard("🎯 Total Unlocked", unlockedTotal.ToString(CultureInfo.InvariantCulture), $"Across {totalGamesWithTrophies} game(s)", "#4EA87E"));
+        gradeStrip.Children.Add(BuildTrophyStatCard("🏆 Platinum", platinumCount.ToString(CultureInfo.InvariantCulture), "100% completed games", "#5B8DEF"));
+        gradeStrip.Children.Add(BuildTrophyStatCard("🥇 Gold", gold.ToString(CultureInfo.InvariantCulture), "Rare (<10%) unlocked", "#D9A436"));
+        gradeStrip.Children.Add(BuildTrophyStatCard("🥈 Silver", silver.ToString(CultureInfo.InvariantCulture), "Uncommon (10–30%)", "#9AA4B2"));
+        gradeStrip.Children.Add(BuildTrophyStatCard("🥉 Bronze", bronze.ToString(CultureInfo.InvariantCulture), "Standard unlocked", "#C47D44"));
+        gradeStrip.Children.Add(BuildTrophyStatCard("🎯 Total Unlocked", unlockedTotal.ToString(CultureInfo.InvariantCulture), $"Across {totalGamesWithTrophies} game(s)", "#3DA372"));
 
         var gameLookup = _games.ToDictionary(g => g.Id, g => g);
+
+        // Games with achievements progress list
+        var gamesGrid = new WrapPanel { ItemSpacing = 12, LineSpacing = 12 };
+        var gamesWithProgress = _achievementSummaries
+            .Where(kv => kv.Value.Total > 0 && gameLookup.ContainsKey(kv.Key))
+            .OrderByDescending(kv => kv.Value.Percent)
+            .ThenByDescending(kv => kv.Value.Unlocked)
+            .Take(16)
+            .ToArray();
+        foreach (var kv in gamesWithProgress)
+        {
+            var g = gameLookup[kv.Key];
+            var sum = kv.Value;
+            var pct = sum.Total > 0 ? Math.Clamp(sum.Unlocked * 100.0 / sum.Total, 0, 100) : 0;
+            var gameRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12 };
+            gameRow.Children.Add(CreateCoverControl(g, 48, 66));
+            var infoStack = new StackPanel
+            {
+                Spacing = 4,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children =
+                {
+                    new TextBlock { Text = g.Title, FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = textBrush, TextTrimming = TextTrimming.CharacterEllipsis },
+                    new TextBlock { Text = $"{sum.Unlocked} / {sum.Total} unlocked · {pct:0}%", FontSize = 12, Foreground = mutedBrush },
+                    new ProgressBar { Minimum = 0, Maximum = 100, Value = pct, Height = 5, Foreground = accentBrush, Background = raisedBrush }
+                }
+            };
+            Grid.SetColumn(infoStack, 1);
+            gameRow.Children.Add(infoStack);
+            var gameCard = new Border
+            {
+                Width = 310,
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(12, 10),
+                Background = surfaceBrush,
+                BorderBrush = lineBrush,
+                BorderThickness = new Thickness(1),
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Child = gameRow
+            };
+            var capturedGame = g;
+            gameCard.PointerPressed += (_, _) => OpenGamePage(capturedGame);
+            gamesGrid.Children.Add(gameCard);
+        }
+
         var rarest = _consoleTrophies
             .Where(t => t.Achievement.IsUnlocked)
             .OrderBy(t => t.Achievement.RarityPercent ?? 100.0)
@@ -218,38 +271,79 @@ public sealed partial class ConsoleShellWindow
         foreach (var entry in rarest)
         {
             gameLookup.TryGetValue(entry.GameId, out var g);
-            var card = new Border
+            var ach = entry.Achievement;
+            var iconGrid = new Grid();
+            var fallbackIcon = new TextBlock
             {
-                Width = 340,
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(14, 12),
-                Background = new SolidColorBrush(Color.FromArgb(205, 22, 26, 36)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(90, 122, 162, 247)),
-                BorderThickness = new Thickness(1),
-                Cursor = new Cursor(StandardCursorType.Hand),
-                Child = new StackPanel
+                Text = "🏆",
+                FontSize = 20,
+                Foreground = accentBrush,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var iconImg = new Image { Stretch = Stretch.UniformToFill };
+            iconGrid.Children.Add(fallbackIcon);
+            iconGrid.Children.Add(iconImg);
+            var iconCandidates = BuildAchievementIconCandidates(ach);
+            if (iconCandidates.Count > 0)
+            {
+                AvaloniaArtworkCache.LoadIntoImage(iconImg, iconCandidates, 64, loaded =>
                 {
-                    Spacing = 4,
-                    Children =
+                    if (loaded) fallbackIcon.IsVisible = false;
+                }, _lifetime.Token);
+            }
+
+            var rowGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12 };
+            rowGrid.Children.Add(new Border
+            {
+                Width = 48,
+                Height = 48,
+                CornerRadius = new CornerRadius(4),
+                ClipToBounds = true,
+                Background = raisedBrush,
+                BorderBrush = lineBrush,
+                BorderThickness = new Thickness(1),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = iconGrid
+            });
+            var textStack = new StackPanel
+            {
+                Spacing = 3,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children =
+                {
+                    new TextBlock { Text = ach.Name, FontWeight = FontWeight.SemiBold, FontSize = 14, Foreground = textBrush, TextTrimming = TextTrimming.CharacterEllipsis },
+                    new TextBlock
                     {
-                        new TextBlock { Text = entry.Achievement.Name, FontWeight = FontWeight.Bold, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis },
-                        new TextBlock
-                        {
-                            Text = $"{g?.Title ?? "Library"} · {(entry.Achievement.RarityPercent is { } r ? $"{r:0.#}% rarity" : "Unlocked")}",
-                            FontSize = 12,
-                            Foreground = new SolidColorBrush(Color.Parse("#F5C451"))
-                        },
-                        new TextBlock
-                        {
-                            Text = entry.Achievement.Description ?? "",
-                            FontSize = 12,
-                            Opacity = 0.78,
-                            MaxLines = 2,
-                            TextWrapping = TextWrapping.Wrap,
-                            TextTrimming = TextTrimming.CharacterEllipsis
-                        }
+                        Text = $"{g?.Title ?? "Library"} · {(ach.RarityPercent is { } r ? $"{r:0.#}% rarity" : "Unlocked")}",
+                        FontSize = 12,
+                        Foreground = accentBrush,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    },
+                    new TextBlock
+                    {
+                        Text = ach.Description ?? "",
+                        FontSize = 12,
+                        Foreground = mutedBrush,
+                        MaxLines = 2,
+                        TextWrapping = TextWrapping.Wrap,
+                        TextTrimming = TextTrimming.CharacterEllipsis
                     }
                 }
+            };
+            Grid.SetColumn(textStack, 1);
+            rowGrid.Children.Add(textStack);
+
+            var card = new Border
+            {
+                Width = 360,
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(12, 10),
+                Background = surfaceBrush,
+                BorderBrush = lineBrush,
+                BorderThickness = new Thickness(1),
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Child = rowGrid
             };
             if (g is not null)
             {
@@ -265,50 +359,75 @@ public sealed partial class ConsoleShellWindow
             {
                 Classes = { "card" },
                 Padding = new Thickness(20),
-                Child = new TextBlock { Text = "No unlocked trophies cached yet. Press Sync Achievements or connect Steam, Epic, GOG, or RetroAchievements.", Opacity = 0.8 }
+                Child = new TextBlock { Text = "No unlocked achievements cached yet. Press Sync Achievements or connect Steam, Epic, GOG, or RetroAchievements.", Foreground = mutedBrush, TextWrapping = TextWrapping.Wrap }
             });
         }
 
-        var stack = new StackPanel { Spacing = 16 };
+        var stack = new StackPanel { Spacing = 16, Margin = new Thickness(0, 0, 0, 24) };
         stack.Children.Add(new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
             ColumnSpacing = 12,
             Children =
             {
-                new TextBlock { Text = "Trophy Cabinet", Classes = { "h1" }, VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = "Achievements", Classes = { "h1" }, Foreground = textBrush, VerticalAlignment = VerticalAlignment.Center },
                 new Border { [Grid.ColumnProperty] = 1, VerticalAlignment = VerticalAlignment.Center, Child = raBadge },
                 new Border { [Grid.ColumnProperty] = 2, VerticalAlignment = VerticalAlignment.Center, Child = syncBtn }
             }
         });
         if (!string.IsNullOrWhiteSpace(_trophiesStatusText))
-            stack.Children.Add(new TextBlock { Text = _trophiesStatusText, FontSize = 13, Opacity = 0.82 });
+            stack.Children.Add(new TextBlock { Text = _trophiesStatusText, FontSize = 13, Foreground = mutedBrush });
         stack.Children.Add(gradeStrip);
-        stack.Children.Add(new TextBlock { Text = "Rarest Unlocked Trophies", Classes = { "h2" }, Margin = new Thickness(0, 6, 0, 0) });
+        if (gamesWithProgress.Length > 0)
+        {
+            stack.Children.Add(new TextBlock { Text = "Games with achievements", Classes = { "h2" }, Foreground = textBrush, Margin = new Thickness(0, 6, 0, 0) });
+            stack.Children.Add(gamesGrid);
+        }
+        stack.Children.Add(new TextBlock { Text = "Rarest unlocked achievements", Classes = { "h2" }, Foreground = textBrush, Margin = new Thickness(0, 6, 0, 0) });
         stack.Children.Add(rarestGrid);
 
         return new ScrollViewer { Content = stack };
     }
 
-    private static Border BuildTrophyStatCard(string title, string value, string subtitle, string borderHex) => new()
+    private IReadOnlyList<string> BuildAchievementIconCandidates(GameAchievement a)
     {
-        Width = 215,
-        CornerRadius = new CornerRadius(12),
-        Padding = new Thickness(16, 12),
-        Background = new SolidColorBrush(Color.FromArgb(205, 20, 24, 34)),
-        BorderBrush = new SolidColorBrush(Color.Parse(borderHex)),
-        BorderThickness = new Thickness(1.5),
-        Child = new StackPanel
+        var list = new List<string>();
+        var url = a.IconUrl;
+        if (!string.IsNullOrWhiteSpace(url))
         {
-            Spacing = 4,
-            Children =
-            {
-                new TextBlock { Text = title, FontSize = 13, Opacity = 0.85 },
-                new TextBlock { Text = value, FontSize = 28, FontWeight = FontWeight.Bold },
-                new TextBlock { Text = subtitle, FontSize = 11, Opacity = 0.72 }
-            }
+            var cached = _coreServices?.AchievementIcons.GetCachedPath(url);
+            if (!string.IsNullOrWhiteSpace(cached)) list.Add(cached);
+            list.Add(url);
         }
-    };
+        return list;
+    }
+
+    private static Border BuildTrophyStatCard(string title, string value, string subtitle, string accentHex)
+    {
+        var palette = AvaloniaAppearanceService.Current;
+        var surfaceBrush = AvaloniaAppearanceService.Brush(palette, "SurfaceBrush", "#1D1D1D");
+        var textBrush = AvaloniaAppearanceService.Brush(palette, "TextBrush", "#F2F2F2");
+        var mutedBrush = AvaloniaAppearanceService.Brush(palette, "MutedBrush", "#B3B3B3");
+        return new Border
+        {
+            Width = 215,
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(16, 12),
+            Background = surfaceBrush,
+            BorderBrush = new SolidColorBrush(Color.Parse(accentHex)),
+            BorderThickness = new Thickness(1.5),
+            Child = new StackPanel
+            {
+                Spacing = 4,
+                Children =
+                {
+                    new TextBlock { Text = title, FontSize = 13, Foreground = mutedBrush },
+                    new TextBlock { Text = value, FontSize = 28, FontWeight = FontWeight.Bold, Foreground = textBrush },
+                    new TextBlock { Text = subtitle, FontSize = 11, Foreground = mutedBrush }
+                }
+            }
+        };
+    }
 
     private async Task ProbeRetroAchievementsStatusAsync()
     {

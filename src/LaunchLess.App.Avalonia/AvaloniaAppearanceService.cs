@@ -153,6 +153,60 @@ internal static class AvaloniaAppearanceService
         resources["DownloadWriteBrush"] = new SolidColorBrush(Color.Parse(palette.IsLight ? "#B45309" : "#FFCA80"));
         if (Color.TryParse(palette.Brushes["AccentBrush"], out var accent))
             resources["SystemAccentColor"] = accent;
+
+        // Propagate active palette brushes into Avalonia FluentTheme tokens so standard controls
+        // (Button, TextBox, ComboBox, ListBox, TabItem, CheckBox) never render illegible text.
+        var textBrush = Brush(palette, "TextBrush", palette.IsLight ? "#141414" : "#F2F2F2");
+        var mutedBrush = Brush(palette, "MutedBrush", palette.IsLight ? "#555555" : "#B3B3B3");
+        var surfaceBrush = Brush(palette, "SurfaceBrush", palette.IsLight ? "#EFEFEF" : "#1D1D1D");
+        var raisedBrush = Brush(palette, "RaisedBrush", palette.IsLight ? "#E4E4E4" : "#282828");
+        var hoverBrush = Brush(palette, "HoverBrush", palette.IsLight ? "#D8D8D8" : "#333333");
+        var selectedBrush = Brush(palette, "SelectedBrush", palette.IsLight ? "#CCCCCC" : "#3D3D3D");
+        var lineBrush = Brush(palette, "LineBrush", palette.IsLight ? "#C6C6C6" : "#454545");
+        var accentBrush = Brush(palette, "AccentBrush", palette.IsLight ? "#1F1F1F" : "#E6E6E6");
+
+        resources["SystemControlForegroundBaseHighBrush"] = textBrush;
+        resources["SystemControlForegroundBaseMediumBrush"] = mutedBrush;
+        resources["SystemControlForegroundBaseMediumHighBrush"] = textBrush;
+        resources["SystemControlBackgroundAltHighBrush"] = surfaceBrush;
+        resources["SystemControlBackgroundChromeMediumLowBrush"] = raisedBrush;
+
+        resources["TextControlBackground"] = raisedBrush;
+        resources["TextControlBackgroundPointerOver"] = hoverBrush;
+        resources["TextControlBackgroundFocused"] = raisedBrush;
+        resources["TextControlForeground"] = textBrush;
+        resources["TextControlForegroundPointerOver"] = textBrush;
+        resources["TextControlForegroundFocused"] = textBrush;
+        resources["TextControlPlaceholderForeground"] = mutedBrush;
+        resources["TextControlPlaceholderForegroundPointerOver"] = mutedBrush;
+        resources["TextControlPlaceholderForegroundFocused"] = mutedBrush;
+        resources["TextControlBorderBrush"] = lineBrush;
+        resources["TextControlBorderBrushPointerOver"] = lineBrush;
+        resources["TextControlBorderBrushFocused"] = accentBrush;
+
+        resources["ComboBoxBackground"] = raisedBrush;
+        resources["ComboBoxBackgroundPointerOver"] = hoverBrush;
+        resources["ComboBoxBackgroundPressed"] = selectedBrush;
+        resources["ComboBoxDropDownBackground"] = raisedBrush;
+        resources["ComboBoxForeground"] = textBrush;
+        resources["ComboBoxForegroundPointerOver"] = textBrush;
+        resources["ComboBoxForegroundPressed"] = textBrush;
+        resources["ComboBoxBorderBrush"] = lineBrush;
+        resources["ComboBoxBorderBrushPointerOver"] = accentBrush;
+
+        resources["ButtonBackground"] = raisedBrush;
+        resources["ButtonBackgroundPointerOver"] = hoverBrush;
+        resources["ButtonBackgroundPressed"] = selectedBrush;
+        resources["ButtonForeground"] = textBrush;
+        resources["ButtonForegroundPointerOver"] = textBrush;
+        resources["ButtonForegroundPressed"] = textBrush;
+        resources["ButtonBorderBrush"] = lineBrush;
+        resources["ButtonBorderBrushPointerOver"] = lineBrush;
+
+        resources["TabItemHeaderForegroundUnselected"] = mutedBrush;
+        resources["TabItemHeaderForegroundUnselectedPointerOver"] = textBrush;
+        resources["TabItemHeaderForegroundSelected"] = textBrush;
+        resources["TabItemHeaderForegroundSelectedPointerOver"] = textBrush;
     }
 
     public static SolidColorBrush Brush(ResolvedAppearancePalette palette, string key, string fallbackHex = "#14161A") =>
