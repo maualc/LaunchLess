@@ -1,6 +1,9 @@
+using System.Globalization;
 using System.Runtime.Versioning;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -30,30 +33,27 @@ public sealed record ConsoleSearchResultItem(
     object? Payload);
 
 /// <summary>
-/// Global instant search overlay for Console Mode triggered by controller Search/Y or '/'.
-/// Searches simultaneously across Games, Emulated ROMs, Friends, Achievements, Offers, and Quick Actions,
-/// with both physical keyboard and on-screen controller keyboard support.
+/// Windows-matching 2-column Banded Global Search Overlay for Console Mode:
+/// Left column: 36px title, 62px Accent-bordered search box, 2x2 Recent Searches, always-visible 5-row OSK.
+/// Right column: Visual artwork result bands (Games covers, 16:9 Offers tiles, Friends, Achievements & Actions).
 /// </summary>
 [SupportedOSPlatform("linux")]
 public sealed class ConsoleSearchOverlay : Border
 {
-    private static readonly (string Id, string Label)[] FilterCategories =
+    private static readonly string[][] OskRows =
     [
-        ("all", "All"),
-        ("games", "Games"),
-        ("emulated", "ROMs"),
-        ("friends", "Friends"),
-        ("achievements", "Trophies"),
-        ("offers", "Offers"),
-        ("actions", "Actions")
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+        ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+        ["a", "s", "d", "f", "g", "h", "j", "k", "l", "⌫"],
+        ["z", "x", "c", "v", "b", "n", "m", "-", ".", "_"]
     ];
 
     private readonly TextBox _queryBox;
-    private readonly StackPanel _categoryStrip;
-    private readonly ListBox _resultsList;
+    private readonly WrapPanel _recentsHost;
+    private readonly StackPanel _bandsHost;
     private readonly TextBlock _countText;
-    private readonly ConsoleSearchPanel _osk;
     private readonly StackPanel _hintsHost;
+    private readonly List<string> _recentQueries = [];
     private IReadOnlyList<Game> _games = [];
     private IReadOnlyList<FriendEntry> _friends = [];
     private IReadOnlyList<ConsoleTrophyEntry> _trophies = [];
@@ -61,7 +61,8 @@ public sealed class ConsoleSearchOverlay : Border
     private IReadOnlyList<GameOffer> _cachedOffers = [];
     private IReadOnlyList<(string Id, string Title, string Subtitle)> _quickActions = [];
     private List<ConsoleSearchResultItem> _visibleResults = [];
-    private int _categoryIndex;
+    private List<Border> _resultCards = [];
+    private int _selectedResultIndex;
     private GamepadGlyphFamily _glyphFamily = GamepadGlyphFamily.Xbox;
 
     public event Action<ConsoleSearchResultItem>? ResultActivated;
@@ -72,93 +73,200 @@ public sealed class ConsoleSearchOverlay : Border
     public ConsoleSearchOverlay()
     {
         IsVisible = false;
-        Background = new SolidColorBrush(Color.FromArgb(228, 10, 12, 18));
-        Padding = new Thickness(48, 36);
+        Background = new SolidColorBrush(Color.FromArgb(232, 8, 8, 10));
+        Padding = new Thickness(44, 34, 44, 24);
 
         _queryBox = new TextBox
         {
-            PlaceholderText = Loc.T("UiConsoleGlobalSearchPlaceholder", "Search games, ROMs, friends, trophies, offers, or quick actions…"),
-            FontSize = 18,
-            Padding = new Thickness(14, 10)
+            PlaceholderText = Loc.T("UiConsoleGlobalSearchPlaceholder", "Search games, offers, friends, actions…"),
+            FontSize = 22,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            VerticalContentAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Stretch
         };
         _queryBox.TextChanged += (_, _) => RebuildResults();
         _queryBox.KeyDown += OnQueryKeyDown;
 
-        var oskBtn = new Button { Content = "⌨ On-Screen Keyboard", Padding = new Thickness(14, 10) };
-        oskBtn.Click += (_, _) => OpenOnScreenKeyboard();
+        var clearQueryBtn = ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconClose, "Clear search", () => { _queryBox.Text = ""; _queryBox.Focus(); }, size: 38, iconSize: 14, circular: true);
+        clearQueryBtn.Background = Brushes.Transparent;
+        clearQueryBtn.BorderThickness = new Thickness(0);
 
-        var closeBtn = new Button { Content = Loc.T("UiClose", "Close"), Padding = new Thickness(14, 10) };
-        closeBtn.Click += (_, _) => Close();
-
-        var topBar = new Grid
+        var fieldBorder = new Border
         {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
-            ColumnSpacing = 10
+            Height = 62,
+            CornerRadius = new CornerRadius(6),
+            Background = ConsoleThemeHelper.RaisedBrush,
+            BorderBrush = ConsoleThemeHelper.AccentBrush,
+            BorderThickness = new Thickness(2),
+            Padding = new Thickness(16, 0, 10, 0),
+            Child = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+                ColumnSpacing = 12,
+                Children =
+                {
+                    ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconSearch, 22, ConsoleThemeHelper.MutedBrush, 2.0),
+                    new Border { [Grid.ColumnProperty] = 1, VerticalAlignment = VerticalAlignment.Center, Child = _queryBox },
+                    new Border { [Grid.ColumnProperty] = 2, VerticalAlignment = VerticalAlignment.Center, Child = clearQueryBtn }
+                }
+            }
         };
-        topBar.Children.Add(_queryBox);
-        Grid.SetColumn(oskBtn, 1);
-        topBar.Children.Add(oskBtn);
-        Grid.SetColumn(closeBtn, 2);
-        topBar.Children.Add(closeBtn);
 
-        _categoryStrip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        _countText = new TextBlock { FontSize = 13, Opacity = 0.78 };
+        _recentsHost = new WrapPanel { ItemSpacing = 10, LineSpacing = 10 };
 
-        _resultsList = new ListBox
+        // Always-visible 5-row embedded OSK matching Windows ConsoleSearchOverlay!
+        var oskPanel = BuildEmbeddedOsk();
+
+        var leftCol = new StackPanel
         {
-            MinHeight = 320,
-            MaxHeight = 460,
-            Background = new SolidColorBrush(Color.FromArgb(185, 18, 22, 32)),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2F384D")),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10)
+            Width = 540,
+            Spacing = 16,
+            VerticalAlignment = VerticalAlignment.Top,
+            Children =
+            {
+                new TextBlock { Text = Loc.T("UiSearch", "Search"), FontSize = 36, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush },
+                fieldBorder,
+                _recentsHost,
+                oskPanel
+            }
         };
-        _resultsList.DoubleTapped += (_, _) => ActivateSelected();
-        _resultsList.KeyDown += (_, e) =>
+
+        _countText = new TextBlock { FontSize = 14, Foreground = ConsoleThemeHelper.MutedBrush };
+        _bandsHost = new StackPanel { Spacing = 20, Margin = new Thickness(0, 4, 8, 24) };
+
+        var closeTopBtn = ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconClose, Loc.T("UiClose", "Close"), Close, size: 44, iconSize: 18, circular: true);
+
+        var rightCol = new Grid
         {
-            if (e.Key == Key.Enter) { ActivateSelected(); e.Handled = true; }
-            else if (e.Key == Key.Escape) { Close(); e.Handled = true; }
+            RowDefinitions = new RowDefinitions("Auto,*"),
+            RowSpacing = 12,
+            Children =
+            {
+                new DockPanel
+                {
+                    Children =
+                    {
+                        new Border { [DockPanel.DockProperty] = Dock.Right, Child = closeTopBtn },
+                        _countText
+                    }
+                },
+                new ScrollViewer
+                {
+                    [Grid.RowProperty] = 1,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                    Content = _bandsHost
+                }
+            }
+        };
+
+        var columnsGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnSpacing = 44,
+            Children =
+            {
+                leftCol,
+                new Border { [Grid.ColumnProperty] = 1, Child = rightCol }
+            }
         };
 
         _hintsHost = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18 };
         RebuildHints();
 
-        var card = new Border
+        var root = new Grid
         {
-            MaxWidth = 960,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Center,
-            CornerRadius = new CornerRadius(16),
-            Padding = new Thickness(24),
-            Background = new SolidColorBrush(Color.FromArgb(245, 20, 24, 34)),
-            BorderBrush = new SolidColorBrush(Color.Parse("#4B608A")),
-            BorderThickness = new Thickness(1.5),
-            Child = new StackPanel
+            RowDefinitions = new RowDefinitions("*,Auto"),
+            RowSpacing = 16,
+            Children =
             {
-                Spacing = 14,
-                Children =
-                {
-                    new TextBlock { Text = Loc.T("UiConsoleGlobalSearch", "Global Console Search"), FontSize = 24, FontWeight = FontWeight.Bold },
-                    topBar,
-                    _categoryStrip,
-                    _countText,
-                    _resultsList,
-                    _hintsHost
-                }
+                columnsGrid,
+                new Border { [Grid.RowProperty] = 1, Child = _hintsHost }
             }
         };
 
-        _osk = new ConsoleSearchPanel { IsVisible = false };
-        _osk.Closed += submitted =>
-        {
-            _osk.IsVisible = false;
-            if (submitted is not null)
-                _queryBox.Text = submitted;
-            _queryBox.Focus();
-        };
+        Child = root;
+        PointerPressed += (_, e) => { if (e.Source == this) Close(); };
+    }
 
-        Child = new Grid { Children = { card, _osk } };
-        RebuildCategories();
+    private StackPanel BuildEmbeddedOsk()
+    {
+        var panel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };
+        foreach (var rowKeys in OskRows)
+        {
+            var row = new UniformGrid { Columns = rowKeys.Length };
+            foreach (var k in rowKeys)
+            {
+                var captured = k;
+                var keyBtn = new Button
+                {
+                    Content = new TextBlock
+                    {
+                        Text = captured.ToUpperInvariant(),
+                        FontSize = 17,
+                        FontWeight = FontWeight.Medium,
+                        Foreground = ConsoleThemeHelper.TextBrush,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    },
+                    Height = 50,
+                    Margin = new Thickness(3),
+                    Padding = new Thickness(0),
+                    CornerRadius = new CornerRadius(6),
+                    Background = ConsoleThemeHelper.RaisedBrush,
+                    BorderBrush = ConsoleThemeHelper.LineBrush,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Cursor = new Cursor(StandardCursorType.Hand)
+                };
+                keyBtn.Click += (_, _) =>
+                {
+                    NavigateSoundRequested?.Invoke();
+                    if (captured == "⌫")
+                    {
+                        var cur = _queryBox.Text ?? "";
+                        if (cur.Length > 0) _queryBox.Text = cur[..^1];
+                    }
+                    else
+                    {
+                        _queryBox.Text = (_queryBox.Text ?? "") + captured;
+                    }
+                    _queryBox.CaretIndex = (_queryBox.Text ?? "").Length;
+                };
+                row.Children.Add(keyBtn);
+            }
+            panel.Children.Add(row);
+        }
+
+        // Row 5: Space | Clear | Accept
+        var bottomRow = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,*,*"), ColumnSpacing = 8, Margin = new Thickness(3, 2, 3, 0) };
+        var spaceBtn = ConsoleThemeHelper.MakeConsoleButton("Space", () =>
+        {
+            NavigateSoundRequested?.Invoke();
+            _queryBox.Text = (_queryBox.Text ?? "") + " ";
+            _queryBox.CaretIndex = (_queryBox.Text ?? "").Length;
+        }, minHeight: 48, fontSize: 15, cornerRadius: 6);
+        spaceBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
+
+        var clearBtn = ConsoleThemeHelper.MakeConsoleButton("Clear", () =>
+        {
+            NavigateSoundRequested?.Invoke();
+            _queryBox.Text = "";
+        }, minHeight: 48, fontSize: 15, cornerRadius: 6);
+        clearBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
+
+        var doneBtn = ConsoleThemeHelper.MakeConsoleButton("Open top", ActivateSelected, primary: true, minHeight: 48, fontSize: 15, cornerRadius: 6);
+        doneBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
+
+        bottomRow.Children.Add(spaceBtn);
+        Grid.SetColumn(clearBtn, 1);
+        bottomRow.Children.Add(clearBtn);
+        Grid.SetColumn(doneBtn, 2);
+        bottomRow.Children.Add(doneBtn);
+        panel.Children.Add(bottomRow);
+        return panel;
     }
 
     public void UpdateGlyphFamily(GamepadGlyphFamily family)
@@ -173,8 +281,7 @@ public sealed class ConsoleSearchOverlay : Border
         IReadOnlyList<ConsoleTrophyEntry> trophies,
         IReadOnlyList<OfferTrackedProduct> trackedOffers,
         IReadOnlyList<GameOffer> cachedOffers,
-        IReadOnlyList<(string Id, string Title, string Subtitle)> quickActions,
-        string initialQuery = "")
+        IReadOnlyList<(string Id, string Title, string Subtitle)> quickActions)
     {
         _games = games;
         _friends = friends;
@@ -182,70 +289,56 @@ public sealed class ConsoleSearchOverlay : Border
         _trackedOffers = trackedOffers;
         _cachedOffers = cachedOffers;
         _quickActions = quickActions;
-        _categoryIndex = 0;
-        _osk.IsVisible = false;
-        _queryBox.Text = initialQuery;
-        IsVisible = true;
-        RebuildCategories();
+        _selectedResultIndex = 0;
+        _queryBox.Text = "";
+        RebuildRecents();
         RebuildResults();
+        IsVisible = true;
         _queryBox.Focus();
-        _queryBox.CaretIndex = _queryBox.Text?.Length ?? 0;
     }
 
     public void Close()
     {
         if (!IsVisible) return;
-        _osk.IsVisible = false;
         IsVisible = false;
         Closed?.Invoke();
+    }
+
+    public bool HandleKeyDown(KeyEventArgs e)
+    {
+        if (!IsVisible) return false;
+        switch (e.Key)
+        {
+            case Key.Escape:
+                Close();
+                return true;
+            case Key.Enter:
+                ActivateSelected();
+                return true;
+            case Key.Down:
+                StepSelection(1);
+                return true;
+            case Key.Up:
+                StepSelection(-1);
+                return true;
+            default:
+                return false;
+        }
     }
 
     public void HandleGamepad(GamepadNavigationAction action)
     {
         if (!IsVisible) return;
-        if (_osk.IsVisible)
-        {
-            _osk.HandleGamepad(action);
-            return;
-        }
-
         switch (action)
         {
-            case GamepadNavigationAction.Back:
+            case GamepadNavigationAction.Back or GamepadNavigationAction.Search:
                 Close();
                 break;
-            case GamepadNavigationAction.Up:
-                if (_visibleResults.Count > 0)
-                {
-                    _resultsList.SelectedIndex = Math.Max(0, _resultsList.SelectedIndex - 1);
-                    _resultsList.ScrollIntoView(_resultsList.SelectedIndex);
-                    NavigateSoundRequested?.Invoke();
-                }
+            case GamepadNavigationAction.Up or GamepadNavigationAction.Left:
+                StepSelection(-1);
                 break;
-            case GamepadNavigationAction.Down:
-                if (_visibleResults.Count > 0)
-                {
-                    _resultsList.SelectedIndex = Math.Min(_visibleResults.Count - 1, _resultsList.SelectedIndex + 1);
-                    _resultsList.ScrollIntoView(_resultsList.SelectedIndex);
-                    NavigateSoundRequested?.Invoke();
-                }
-                break;
-            case GamepadNavigationAction.PrevTab:
-            case GamepadNavigationAction.Left:
-                _categoryIndex = (_categoryIndex - 1 + FilterCategories.Length) % FilterCategories.Length;
-                RebuildCategories();
-                RebuildResults();
-                NavigateSoundRequested?.Invoke();
-                break;
-            case GamepadNavigationAction.NextTab:
-            case GamepadNavigationAction.Right:
-                _categoryIndex = (_categoryIndex + 1) % FilterCategories.Length;
-                RebuildCategories();
-                RebuildResults();
-                NavigateSoundRequested?.Invoke();
-                break;
-            case GamepadNavigationAction.Search:
-                OpenOnScreenKeyboard();
+            case GamepadNavigationAction.Down or GamepadNavigationAction.Right:
+                StepSelection(1);
                 break;
             case GamepadNavigationAction.Play:
                 ActivateSelected();
@@ -253,96 +346,51 @@ public sealed class ConsoleSearchOverlay : Border
         }
     }
 
-    public bool HandleKeyDown(KeyEventArgs e)
-    {
-        if (!IsVisible) return false;
-        if (_osk.IsVisible)
-        {
-            if (e.Key == Key.Escape)
-            {
-                _osk.IsVisible = false;
-                _queryBox.Focus();
-                return true;
-            }
-            return false;
-        }
-
-        switch (e.Key)
-        {
-            case Key.Escape:
-                Close();
-                return true;
-            case Key.Down:
-                if (_visibleResults.Count > 0)
-                {
-                    _resultsList.SelectedIndex = Math.Min(_visibleResults.Count - 1, _resultsList.SelectedIndex + 1);
-                    _resultsList.ScrollIntoView(_resultsList.SelectedIndex);
-                }
-                return true;
-            case Key.Up:
-                if (_visibleResults.Count > 0)
-                {
-                    _resultsList.SelectedIndex = Math.Max(0, _resultsList.SelectedIndex - 1);
-                    _resultsList.ScrollIntoView(_resultsList.SelectedIndex);
-                }
-                return true;
-            case Key.Enter:
-                ActivateSelected();
-                return true;
-            case Key.Tab:
-                _categoryIndex = (_categoryIndex + 1) % FilterCategories.Length;
-                RebuildCategories();
-                RebuildResults();
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    private void OpenOnScreenKeyboard()
-    {
-        _osk.Open(_queryBox.Text ?? "", Loc.T("UiConsoleGlobalSearch", "Global Console Search"));
-    }
-
     private void OnQueryKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key is Key.Down or Key.Up or Key.Enter or Key.Escape)
-        {
-            if (HandleKeyDown(e))
-                e.Handled = true;
-        }
+        if (e.Key == Key.Escape) { Close(); e.Handled = true; }
+        else if (e.Key == Key.Enter) { ActivateSelected(); e.Handled = true; }
+        else if (e.Key == Key.Down) { StepSelection(1); e.Handled = true; }
+        else if (e.Key == Key.Up) { StepSelection(-1); e.Handled = true; }
+    }
+
+    private void StepSelection(int delta)
+    {
+        if (_visibleResults.Count == 0) return;
+        _selectedResultIndex = (_selectedResultIndex + delta + _visibleResults.Count) % _visibleResults.Count;
+        NavigateSoundRequested?.Invoke();
+        UpdateResultFocusVisuals();
     }
 
     private void ActivateSelected()
     {
-        var idx = _resultsList.SelectedIndex;
-        if (idx < 0 || idx >= _visibleResults.Count) return;
-        var chosen = _visibleResults[idx];
+        if (_selectedResultIndex < 0 || _selectedResultIndex >= _visibleResults.Count) return;
+        var item = _visibleResults[_selectedResultIndex];
+        var q = _queryBox.Text?.Trim();
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            _recentQueries.RemoveAll(r => r.Equals(q, StringComparison.OrdinalIgnoreCase));
+            _recentQueries.Insert(0, q);
+            if (_recentQueries.Count > 4) _recentQueries.RemoveAt(_recentQueries.Count - 1);
+        }
         ConfirmSoundRequested?.Invoke();
-        Close();
-        ResultActivated?.Invoke(chosen);
+        IsVisible = false;
+        ResultActivated?.Invoke(item);
     }
 
-    private void RebuildCategories()
+    private void RebuildRecents()
     {
-        _categoryStrip.Children.Clear();
-        for (var i = 0; i < FilterCategories.Length; i++)
+        _recentsHost.Children.Clear();
+        foreach (var recent in _recentQueries.Take(4))
         {
-            var idx = i;
-            var btn = new Button
+            var captured = recent;
+            var chip = ConsoleThemeHelper.MakeChipButton(captured, false, () =>
             {
-                Content = FilterCategories[i].Label,
-                Padding = new Thickness(12, 6),
-                FontSize = 13
-            };
-            btn.Classes.Set("accent", i == _categoryIndex);
-            btn.Click += (_, _) =>
-            {
-                _categoryIndex = idx;
-                RebuildCategories();
-                RebuildResults();
-            };
-            _categoryStrip.Children.Add(btn);
+                _queryBox.Text = captured;
+                _queryBox.CaretIndex = captured.Length;
+            }, fontSize: 14, minHeight: 38);
+            chip.CornerRadius = new CornerRadius(6);
+            _recentsHost.Children.Add(chip);
         }
     }
 
@@ -351,200 +399,321 @@ public sealed class ConsoleSearchOverlay : Border
         _hintsHost.Children.Clear();
         _hintsHost.Children.Add(ConsoleGamepadGlyphs.CreateHintItem(_glyphFamily, ConsoleGlyphButton.Confirm, "Open"));
         _hintsHost.Children.Add(ConsoleGamepadGlyphs.CreateHintItem(_glyphFamily, ConsoleGlyphButton.Back, "Close"));
-        _hintsHost.Children.Add(ConsoleGamepadGlyphs.CreateHintItem(_glyphFamily, ConsoleGlyphButton.Search, "On-Screen Keyboard"));
-        _hintsHost.Children.Add(ConsoleGamepadGlyphs.CreateHintPair(_glyphFamily, ConsoleGlyphButton.PrevTab, ConsoleGlyphButton.NextTab, "Category"));
     }
+
+    private static string FoldSearch(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        var normalized = text.Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(normalized.Length);
+        foreach (var ch in normalized)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
+                sb.Append(char.ToLowerInvariant(ch));
+        }
+        return sb.ToString();
+    }
+
+    private static bool Matches(string? hay, string foldedQuery) =>
+        !string.IsNullOrEmpty(hay) && FoldSearch(hay).Contains(foldedQuery, StringComparison.Ordinal);
 
     private void RebuildResults()
     {
-        var q = (_queryBox.Text ?? "").Trim();
-        var cat = FilterCategories[_categoryIndex].Id;
-        var results = new List<ConsoleSearchResultItem>(48);
-        var hasQuery = !string.IsNullOrWhiteSpace(q);
+        var rawQuery = _queryBox.Text?.Trim() ?? "";
+        var folded = FoldSearch(rawQuery);
+        var hasQuery = folded.Length > 0;
 
-        static bool Matches(string? text, string query) =>
-            !string.IsNullOrWhiteSpace(text) && text.Contains(query, StringComparison.OrdinalIgnoreCase);
+        _bandsHost.Children.Clear();
+        _visibleResults.Clear();
+        _resultCards.Clear();
+        _selectedResultIndex = 0;
 
-        // 1. Games (non-emulated or all games)
-        if (cat is "all" or "games")
+        // 1. Games Band (cover-art grid, up to 10)
+        var gameHits = (hasQuery
+            ? _games.Where(g => Matches(g.Title, folded) || Matches(g.Platform, folded) || Matches(g.PrimaryStoreLabel, folded))
+            : _games.OrderByDescending(g => g.LastPlayedAtUtc ?? DateTimeOffset.MinValue).ThenByDescending(g => g.PlaytimeSeconds))
+            .Take(10)
+            .ToArray();
+
+        if (gameHits.Length > 0)
         {
-            foreach (var g in _games)
+            var grid = new WrapPanel { ItemSpacing = 12, LineSpacing = 14 };
+            foreach (var g in gameHits)
             {
-                if (g.SourceCopies.Any(c => !c.IsRetired && c.Store == "Emulador") && cat == "games") continue;
-                if (!hasQuery || Matches(g.Title, q) || Matches(g.Platform, q) || Matches(g.Tags, q) || Matches(g.PrimaryStoreLabel, q))
-                {
-                    results.Add(new ConsoleSearchResultItem(
-                        ConsoleSearchResultKind.Game,
-                        g.Title,
-                        $"{g.PrimaryStoreLabel} · {g.Platform} · {(g.PlaytimeSeconds / 3600d):0.1} h",
-                        "GAME",
-                        g));
-                    if (results.Count >= (cat == "all" ? 8 : 30)) break;
-                }
-            }
-        }
+                var captured = g;
+                var idx = _visibleResults.Count;
+                var isRom = captured.SourceCopies.Any(c => !c.IsRetired && string.Equals(c.Store, "Emulador", StringComparison.OrdinalIgnoreCase));
+                var item = new ConsoleSearchResultItem(
+                    isRom ? ConsoleSearchResultKind.EmulatedRom : ConsoleSearchResultKind.Game,
+                    captured.Title,
+                    $"{captured.PrimaryStoreLabel} · {captured.Platform}",
+                    isRom ? "ROM" : "GAME",
+                    captured);
+                _visibleResults.Add(item);
 
-        // 2. Emulated ROMs
-        if (cat is "all" or "emulated")
-        {
-            var addedRoms = 0;
-            foreach (var g in _games.Where(g => g.SourceCopies.Any(c => !c.IsRetired && c.Store == "Emulador")))
-            {
-                if (!hasQuery || Matches(g.Title, q) || Matches(g.Platform, q) || Matches(g.Tags, q))
-                {
-                    results.Add(new ConsoleSearchResultItem(
-                        ConsoleSearchResultKind.EmulatedRom,
-                        g.Title,
-                        $"Emulated · {g.Platform} · {(g.PlaytimeSeconds / 3600d):0.1} h",
-                        "ROM",
-                        g));
-                    if (++addedRoms >= (cat == "all" ? 6 : 25)) break;
-                }
-            }
-        }
+                var coverImg = new Image { Stretch = Stretch.UniformToFill };
+                var cands = AvaloniaArtworkCache.GetCoverCandidates(captured);
+                if (cands.Count > 0) AvaloniaArtworkCache.LoadIntoImage(coverImg, cands, 220, null, default);
 
-        // 3. Friends
-        if (cat is "all" or "friends")
-        {
-            var addedFriends = 0;
-            foreach (var f in _friends)
-            {
-                if (!hasQuery || Matches(f.Name, q) || Matches(f.ActivityText, q) || Matches(f.GameTitle, q))
+                var card = new Border
                 {
-                    var sub = !string.IsNullOrWhiteSpace(f.GameTitle)
-                        ? $"Playing {f.GameTitle}"
-                        : f.ActivityText;
-                    results.Add(new ConsoleSearchResultItem(
-                        ConsoleSearchResultKind.Friend,
-                        f.Name,
-                        string.IsNullOrWhiteSpace(sub) ? f.Availability.ToString() : sub,
-                        f.IsPlaying ? "IN-GAME" : (f.IsOnline ? "ONLINE" : "FRIEND"),
-                        f));
-                    if (++addedFriends >= (cat == "all" ? 5 : 25)) break;
-                }
+                    Width = 136,
+                    CornerRadius = new CornerRadius(6),
+                    ClipToBounds = true,
+                    Background = ConsoleThemeHelper.SurfaceBrush,
+                    BorderBrush = ConsoleThemeHelper.LineBrush,
+                    BorderThickness = new Thickness(1),
+                    Cursor = new Cursor(StandardCursorType.Hand),
+                    Child = new StackPanel
+                    {
+                        Children =
+                        {
+                            new Border
+                            {
+                                Height = 172,
+                                Background = ConsoleThemeHelper.RaisedBrush,
+                                Child = new Grid
+                                {
+                                    Children =
+                                    {
+                                        new TextBlock { Text = captured.Initials, FontSize = 24, FontWeight = FontWeight.Light, Foreground = ConsoleThemeHelper.MutedBrush, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                                        coverImg
+                                    }
+                                }
+                            },
+                            new TextBlock
+                            {
+                                Text = captured.Title,
+                                FontSize = 13,
+                                FontWeight = FontWeight.SemiBold,
+                                Foreground = ConsoleThemeHelper.TextBrush,
+                                Margin = new Thickness(8, 6, 8, 8),
+                                TextTrimming = TextTrimming.CharacterEllipsis
+                            }
+                        }
+                    }
+                };
+                card.PointerPressed += (_, _) => { _selectedResultIndex = idx; ActivateSelected(); };
+                _resultCards.Add(card);
+                grid.Children.Add(card);
             }
-        }
 
-        // 4. Achievements
-        if (cat is "all" or "achievements")
-        {
-            var gameLookup = _games.ToDictionary(g => g.Id, g => g.Title);
-            var addedAch = 0;
-            foreach (var t in _trophies)
+            _bandsHost.Children.Add(new StackPanel
             {
-                gameLookup.TryGetValue(t.GameId, out var gTitle);
-                if (!hasQuery || Matches(t.Achievement.Name, q) || Matches(t.Achievement.Description, q) || Matches(gTitle, q))
-                {
-                    results.Add(new ConsoleSearchResultItem(
-                        ConsoleSearchResultKind.Achievement,
-                        t.Achievement.Name,
-                        $"{gTitle ?? "Library"} · {(t.Achievement.IsUnlocked ? "Unlocked" : "Locked")}" +
-                        (t.Achievement.RarityPercent is { } r ? $" · {r:0.#}%" : ""),
-                        t.Achievement.IsUnlocked ? "🏆 UNLOCKED" : "TROPHY",
-                        t));
-                    if (++addedAch >= (cat == "all" ? 5 : 25)) break;
-                }
-            }
-        }
-
-        // 5. Offers (tracked + cached)
-        if (cat is "all" or "offers")
-        {
-            var addedOffers = 0;
-            foreach (var o in _trackedOffers)
-            {
-                if (!hasQuery || Matches(o.Title, q) || Matches(o.Store, q))
-                {
-                    results.Add(new ConsoleSearchResultItem(
-                        ConsoleSearchResultKind.Offer,
-                        o.Title,
-                        $"{o.Store} · Wishlisted" + (o.TargetPrice is { } tp ? $" · Alert ≤ {tp.ToDisplayString()}" : ""),
-                        "WISHLIST",
-                        o));
-                    if (++addedOffers >= (cat == "all" ? 4 : 20)) break;
-                }
-            }
-            foreach (var o in _cachedOffers)
-            {
-                if (addedOffers >= (cat == "all" ? 6 : 30)) break;
-                if (!hasQuery || Matches(o.Title, q) || Matches(o.Store, q))
-                {
-                    var price = o.CurrentPrice?.ToDisplayString() ?? (o.Kind == GameOfferKind.Giveaway ? "Free" : "");
-                    var disc = o.DiscountPercent is > 0 ? $" (-{o.DiscountPercent}%)" : "";
-                    results.Add(new ConsoleSearchResultItem(
-                        ConsoleSearchResultKind.Offer,
-                        o.Title,
-                        $"{o.Store} · {price}{disc}",
-                        "OFFER",
-                        o));
-                    addedOffers++;
-                }
-            }
-        }
-
-        // 6. Quick Actions
-        if (cat is "all" or "actions")
-        {
-            foreach (var act in _quickActions)
-            {
-                if (!hasQuery || Matches(act.Title, q) || Matches(act.Subtitle, q))
-                {
-                    results.Add(new ConsoleSearchResultItem(
-                        ConsoleSearchResultKind.QuickAction,
-                        act.Title,
-                        act.Subtitle,
-                        "ACTION",
-                        act.Id));
-                }
-            }
-        }
-
-        _visibleResults = results;
-        var rows = new Control[results.Count];
-        for (var i = 0; i < results.Count; i++)
-        {
-            var item = results[i];
-            var badgeBg = item.Kind switch
-            {
-                ConsoleSearchResultKind.Game => "#2A4373",
-                ConsoleSearchResultKind.EmulatedRom => "#4D3375",
-                ConsoleSearchResultKind.Friend => "#1E5641",
-                ConsoleSearchResultKind.Achievement => "#6B5218",
-                ConsoleSearchResultKind.Offer => "#6A2B45",
-                _ => "#2D3648"
-            };
-            var row = new Grid
-            {
-                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
-                ColumnSpacing = 12,
-                Margin = new Thickness(4, 3)
-            };
-            row.Children.Add(new Border
-            {
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(8, 3),
-                Background = new SolidColorBrush(Color.Parse(badgeBg)),
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock { Text = item.Badge, FontSize = 11, FontWeight = FontWeight.Bold, Foreground = Brushes.White }
-            });
-            var textStack = new StackPanel
-            {
-                Spacing = 2,
+                Spacing = 10,
                 Children =
                 {
-                    new TextBlock { Text = item.Title, FontWeight = FontWeight.SemiBold, FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis },
-                    new TextBlock { Text = item.Subtitle, FontSize = 12, Opacity = 0.78, TextTrimming = TextTrimming.CharacterEllipsis }
+                    new TextBlock { Text = hasQuery ? "Games" : "Recently played", FontSize = 21, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush },
+                    grid
                 }
-            };
-            Grid.SetColumn(textStack, 1);
-            row.Children.Add(textStack);
-            rows[i] = row;
+            });
         }
 
-        _resultsList.ItemsSource = rows;
-        if (rows.Length > 0) _resultsList.SelectedIndex = 0;
-        _countText.Text = rows.Length == 0
-            ? (hasQuery ? $"No results for \"{q}\"." : "Type or use the on-screen keyboard to search everything.")
-            : $"{rows.Length} result(s) across Games, ROMs, Friends, Trophies, Offers & Actions";
+        // 2. Offers Band (16:9 deal tiles, up to 6)
+        var offerHits = (hasQuery
+            ? _cachedOffers.Where(o => Matches(o.Title, folded) || Matches(o.Store, folded))
+            : _cachedOffers.Where(o => o.IsDiscount).OrderByDescending(o => o.DiscountPercent ?? 0))
+            .Take(6)
+            .ToArray();
+
+        if (offerHits.Length > 0)
+        {
+            var grid = new WrapPanel { ItemSpacing = 12, LineSpacing = 12 };
+            foreach (var offer in offerHits)
+            {
+                var captured = offer;
+                var idx = _visibleResults.Count;
+                _visibleResults.Add(new ConsoleSearchResultItem(ConsoleSearchResultKind.Offer, captured.Title, $"{captured.Store} · {captured.CardPriceLabel}", "OFFER", captured));
+
+                var img = new Image { Stretch = Stretch.UniformToFill };
+                var imgUrl = captured.HeroImageUrl ?? captured.ImageUrl ?? captured.CoverImageUrl;
+                if (!string.IsNullOrWhiteSpace(imgUrl))
+                    AvaloniaArtworkCache.LoadIntoImage(img, [imgUrl], 320, null, default);
+
+                var card = new Border
+                {
+                    Width = 228,
+                    Height = 128,
+                    CornerRadius = new CornerRadius(6),
+                    ClipToBounds = true,
+                    Background = ConsoleThemeHelper.RaisedBrush,
+                    BorderBrush = ConsoleThemeHelper.LineBrush,
+                    BorderThickness = new Thickness(1),
+                    Cursor = new Cursor(StandardCursorType.Hand),
+                    Child = new Grid
+                    {
+                        Children =
+                        {
+                            img,
+                            new Border
+                            {
+                                VerticalAlignment = VerticalAlignment.Bottom,
+                                Height = 72,
+                                Background = new LinearGradientBrush
+                                {
+                                    StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                                    EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                                    GradientStops = [new GradientStop(Color.FromArgb(0, 0, 0, 0), 0), new GradientStop(Color.FromArgb(235, 0, 0, 0), 1)]
+                                }
+                            },
+                            new StackPanel
+                            {
+                                VerticalAlignment = VerticalAlignment.Bottom,
+                                Margin = new Thickness(10, 0, 10, 8),
+                                Spacing = 2,
+                                Children =
+                                {
+                                    new TextBlock { Text = captured.Title, FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
+                                    new StackPanel
+                                    {
+                                        Orientation = Orientation.Horizontal,
+                                        Spacing = 6,
+                                        Children =
+                                        {
+                                            new Border
+                                            {
+                                                IsVisible = !string.IsNullOrWhiteSpace(captured.ShortKindLabel),
+                                                Background = ConsoleThemeHelper.DiscountBgBrush,
+                                                CornerRadius = new CornerRadius(3),
+                                                Padding = new Thickness(5, 1),
+                                                Child = new TextBlock { Text = captured.ShortKindLabel, FontSize = 10, FontWeight = FontWeight.Bold, Foreground = ConsoleThemeHelper.DiscountFgBrush }
+                                            },
+                                            new TextBlock { Text = captured.CardPriceLabel, FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                };
+                card.PointerPressed += (_, _) => { _selectedResultIndex = idx; ActivateSelected(); };
+                _resultCards.Add(card);
+                grid.Children.Add(card);
+            }
+
+            _bandsHost.Children.Add(new StackPanel
+            {
+                Spacing = 10,
+                Children =
+                {
+                    new TextBlock { Text = "Offers", FontSize = 21, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush },
+                    grid
+                }
+            });
+        }
+
+        // 3. Friends Band (when query matches or online friends exist)
+        var friendHits = (hasQuery
+            ? _friends.Where(f => Matches(f.Name, folded) || Matches(f.GameTitle, folded))
+            : _friends.Where(f => f.Availability is FriendAvailability.Playing or FriendAvailability.Online))
+            .Take(4)
+            .ToArray();
+
+        if (friendHits.Length > 0)
+        {
+            var grid = new WrapPanel { ItemSpacing = 12, LineSpacing = 10 };
+            foreach (var f in friendHits)
+            {
+                var captured = f;
+                var idx = _visibleResults.Count;
+                _visibleResults.Add(new ConsoleSearchResultItem(ConsoleSearchResultKind.Friend, captured.Name, captured.GameTitle ?? captured.Availability.ToString(), "FRIEND", captured));
+                var card = new Border
+                {
+                    Width = 228,
+                    CornerRadius = new CornerRadius(6),
+                    Background = ConsoleThemeHelper.SurfaceBrush,
+                    BorderBrush = ConsoleThemeHelper.LineBrush,
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(12, 10),
+                    Cursor = new Cursor(StandardCursorType.Hand),
+                    Child = new StackPanel
+                    {
+                        Spacing = 2,
+                        Children =
+                        {
+                            new TextBlock { Text = captured.Name, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush, TextTrimming = TextTrimming.CharacterEllipsis },
+                            new TextBlock { Text = !string.IsNullOrWhiteSpace(captured.GameTitle) ? $"Playing {captured.GameTitle}" : captured.Availability.ToString(), FontSize = 12, Foreground = captured.Availability == FriendAvailability.Playing ? ConsoleThemeHelper.SuccessBrush : ConsoleThemeHelper.MutedBrush, TextTrimming = TextTrimming.CharacterEllipsis }
+                        }
+                    }
+                };
+                card.PointerPressed += (_, _) => { _selectedResultIndex = idx; ActivateSelected(); };
+                _resultCards.Add(card);
+                grid.Children.Add(card);
+            }
+            _bandsHost.Children.Add(new StackPanel
+            {
+                Spacing = 10,
+                Children =
+                {
+                    new TextBlock { Text = "Friends", FontSize = 21, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush },
+                    grid
+                }
+            });
+        }
+
+        // 4. Settings & Quick Actions Band
+        var actionHits = (hasQuery
+            ? _quickActions.Where(a => Matches(a.Title, folded) || Matches(a.Subtitle, folded))
+            : _quickActions)
+            .Take(6)
+            .ToArray();
+
+        if (actionHits.Length > 0)
+        {
+            var grid = new WrapPanel { ItemSpacing = 10, LineSpacing = 10 };
+            foreach (var act in actionHits)
+            {
+                var captured = act;
+                var idx = _visibleResults.Count;
+                _visibleResults.Add(new ConsoleSearchResultItem(ConsoleSearchResultKind.QuickAction, captured.Title, captured.Subtitle, "ACTION", captured.Id));
+                var card = new Border
+                {
+                    Width = 228,
+                    CornerRadius = new CornerRadius(6),
+                    Background = ConsoleThemeHelper.SurfaceBrush,
+                    BorderBrush = ConsoleThemeHelper.LineBrush,
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(12, 10),
+                    Cursor = new Cursor(StandardCursorType.Hand),
+                    Child = new StackPanel
+                    {
+                        Spacing = 2,
+                        Children =
+                        {
+                            new TextBlock { Text = captured.Title, FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush, TextTrimming = TextTrimming.CharacterEllipsis },
+                            new TextBlock { Text = captured.Subtitle, FontSize = 11.5, Foreground = ConsoleThemeHelper.MutedBrush, TextTrimming = TextTrimming.CharacterEllipsis }
+                        }
+                    }
+                };
+                card.PointerPressed += (_, _) => { _selectedResultIndex = idx; ActivateSelected(); };
+                _resultCards.Add(card);
+                grid.Children.Add(card);
+            }
+            _bandsHost.Children.Add(new StackPanel
+            {
+                Spacing = 10,
+                Children =
+                {
+                    new TextBlock { Text = "Settings & Quick Actions", FontSize = 21, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush },
+                    grid
+                }
+            });
+        }
+
+        _countText.Text = _visibleResults.Count == 0
+            ? (hasQuery ? $"No results for \"{rawQuery}\"." : "Type or use the keyboard to search games, offers, friends and settings.")
+            : $"{_visibleResults.Count} result(s)";
+        UpdateResultFocusVisuals();
+    }
+
+    private void UpdateResultFocusVisuals()
+    {
+        for (var i = 0; i < _resultCards.Count; i++)
+        {
+            var sel = i == _selectedResultIndex;
+            _resultCards[i].BorderBrush = sel ? ConsoleThemeHelper.AccentBrush : ConsoleThemeHelper.LineBrush;
+            _resultCards[i].BorderThickness = new Thickness(sel ? 2.5 : 1);
+            if (sel) _resultCards[i].BringIntoView();
+        }
     }
 }
