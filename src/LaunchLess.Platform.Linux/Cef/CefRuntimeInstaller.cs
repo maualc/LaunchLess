@@ -61,7 +61,7 @@ public sealed class CefRuntimeInstaller : IDisposable
     public const string SpotifyCdnBaseUrl = "https://cef-builds.spotifycdn.com/";
     public const string DefaultPinnedVersion = "133.4.2+g0852ba6+chromium-133.0.6943.127";
 
-    private const long MaxArchiveBytes = 512L * 1024 * 1024;
+    private const long MaxArchiveBytes = 768L * 1024 * 1024;
     private const string CurrentPointerFileName = "current.txt";
     private const string ManifestFileName = "manifest.json";
 
@@ -345,15 +345,24 @@ public sealed class CefRuntimeInstaller : IDisposable
                 var type = file.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
                 if (!string.Equals(type, "minimal", StringComparison.OrdinalIgnoreCase)) continue;
                 var name = file.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
-                var sha256 = file.TryGetProperty("sha256", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
+                if (string.IsNullOrWhiteSpace(name) || !IsSupportedArchiveName(name)) continue;
+
+                var sha256 = file.TryGetProperty("sha256", out var s256) && s256.ValueKind == JsonValueKind.String ? s256.GetString() : null;
+                var sha1 = file.TryGetProperty("sha1", out var s1) && s1.ValueKind == JsonValueKind.String ? s1.GetString() : null;
+                var checksum = IsValidSha256Hex(sha256)
+                    ? sha256!.Trim().ToLowerInvariant()
+                    : IsValidSha1Hex(sha1)
+                        ? sha1!.Trim().ToLowerInvariant()
+                        : null;
+                if (checksum is null) continue;
+
                 long? size = file.TryGetProperty("size", out var sz) && sz.TryGetInt64(out var parsedSize) && parsedSize > 0 ? parsedSize : null;
-                if (string.IsNullOrWhiteSpace(name) || !IsValidSha256Hex(sha256)) continue;
                 var downloadUri = new Uri(new Uri(SpotifyCdnBaseUrl), Uri.EscapeDataString(name));
-                return new CefReleaseDescriptor(version, cefArch, downloadUri, sha256!.ToLowerInvariant(), size);
+                return new CefReleaseDescriptor(version, cefArch, downloadUri, checksum, size);
             }
         }
 
-        throw new InvalidDataException($"No stable minimal CEF release with a SHA-256 checksum was found for '{cefArch}'.");
+        throw new InvalidDataException($"No stable minimal CEF release with a valid checksum was found for '{cefArch}'.");
     }
 
     /// <summary>
@@ -367,8 +376,11 @@ public sealed class CefRuntimeInstaller : IDisposable
     {
         descriptor ??= await ResolveLatestReleaseAsync(ct: ct).ConfigureAwait(false);
         ValidateVersionToken(descriptor.Version);
-        if (!IsValidSha256Hex(descriptor.ExpectedSha256))
-            throw new ArgumentException("CEF release descriptor must contain a valid 64-character SHA-256 hex digest.", nameof(descriptor));
+        var expectedChecksum = descriptor.ExpectedSha256?.Trim().ToLowerInvariant() ?? "";
+        var expectSha256 = IsValidSha256Hex(expectedChecksum);
+        var expectSha1 = !expectSha256 && IsValidSha1Hex(expectedChecksum);
+        if (!expectSha256 && !expectSha1)
+            throw new ArgumentException("CEF release descriptor must contain a valid SHA-256 (64-char) or SHA-1 (40-char) hex digest.", nameof(descriptor));
         if (descriptor.DownloadUri is not { IsAbsoluteUri: true } || descriptor.DownloadUri.Scheme != Uri.UriSchemeHttps)
             throw new ArgumentException("CEF download URI must be an absolute HTTPS URL.", nameof(descriptor));
 
@@ -399,8 +411,10 @@ public sealed class CefRuntimeInstaller : IDisposable
                 throw new InvalidDataException($"CEF archive exceeds the maximum permitted size ({MaxArchiveBytes} bytes).");
 
             string actualSha256;
+            string actualSha1;
             long downloaded = 0;
-            using (var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+            using (var sha256Hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+            using (var sha1Hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA1))
             {
                 await using var netStream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                 await using var fileStream = new FileStream(archiveFile, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
@@ -411,24 +425,28 @@ public sealed class CefRuntimeInstaller : IDisposable
                     downloaded += read;
                     if (downloaded > MaxArchiveBytes)
                         throw new InvalidDataException("CEF archive download exceeded the maximum permitted size.");
-                    hasher.AppendData(buffer, 0, read);
+                    sha256Hasher.AppendData(buffer, 0, read);
+                    sha1Hasher.AppendData(buffer, 0, read);
                     await fileStream.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
                     var fraction = totalBytes is > 0 ? Math.Clamp((double)downloaded / totalBytes.Value, 0.0, 1.0) * 0.70 : 0.35;
                     progress?.Report(new CefInstallProgress("Downloading", fraction, downloaded, totalBytes,
                         $"Downloading CEF runtime ({downloaded / (1024 * 1024)} MiB)…"));
                 }
                 await fileStream.FlushAsync(ct).ConfigureAwait(false);
-                actualSha256 = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
+                actualSha256 = Convert.ToHexString(sha256Hasher.GetHashAndReset()).ToLowerInvariant();
+                actualSha1 = Convert.ToHexString(sha1Hasher.GetHashAndReset()).ToLowerInvariant();
             }
 
-            // 2. Verify SHA-256
-            progress?.Report(new CefInstallProgress("Verifying", 0.72, downloaded, totalBytes, "Verifying SHA-256 checksum…"));
+            // 2. Verify checksum (SHA-256 or SHA-1 from Spotify CDN index)
+            var hashLabel = expectSha256 ? "SHA-256" : "SHA-1";
+            var actualChecksum = expectSha256 ? actualSha256 : actualSha1;
+            progress?.Report(new CefInstallProgress("Verifying", 0.72, downloaded, totalBytes, $"Verifying {hashLabel} checksum…"));
             if (!CryptographicOperations.FixedTimeEquals(
-                    System.Text.Encoding.ASCII.GetBytes(actualSha256),
-                    System.Text.Encoding.ASCII.GetBytes(descriptor.ExpectedSha256.Trim().ToLowerInvariant())))
+                    System.Text.Encoding.ASCII.GetBytes(actualChecksum),
+                    System.Text.Encoding.ASCII.GetBytes(expectedChecksum)))
             {
                 throw new InvalidDataException(
-                    $"CEF archive SHA-256 mismatch. Expected {descriptor.ExpectedSha256.ToLowerInvariant()}, got {actualSha256}.");
+                    $"CEF archive {hashLabel} mismatch. Expected {expectedChecksum}, got {actualChecksum}.");
             }
 
             // 3. Extract safely
@@ -634,22 +652,24 @@ public sealed class CefRuntimeInstaller : IDisposable
             await ExtractTarStreamSafelyAsync(fs, destinationDir, ct).ConfigureAwait(false);
             return;
         }
-        if (lower.EndsWith(".tar.bz2", StringComparison.Ordinal) || lower.EndsWith(".tbz2", StringComparison.Ordinal))
+        var isBz2 = lower.EndsWith(".tar.bz2", StringComparison.Ordinal) || lower.EndsWith(".tbz2", StringComparison.Ordinal);
+        var isXz = lower.EndsWith(".tar.xz", StringComparison.Ordinal) || lower.EndsWith(".txz", StringComparison.Ordinal);
+        if (isBz2 || isXz)
         {
-            // Use system tar with bzip2 decompression into an isolated temp directory, then validate every entry.
+            // Use system tar with bzip2/xz decompression into an isolated temp directory, then validate every entry.
             var start = new ProcessStartInfo("tar")
             {
                 UseShellExecute = false,
                 RedirectStandardError = true,
                 RedirectStandardOutput = true
             };
-            start.ArgumentList.Add("-xjf");
+            start.ArgumentList.Add(isXz ? "-xJf" : "-xjf");
             start.ArgumentList.Add(archiveFile);
             start.ArgumentList.Add("-C");
             start.ArgumentList.Add(destinationDir);
             start.ArgumentList.Add("--no-same-owner");
             start.ArgumentList.Add("--no-same-permissions");
-            using var proc = Process.Start(start) ?? throw new InvalidOperationException("Could not start 'tar' to extract CEF .tar.bz2 archive.");
+            using var proc = Process.Start(start) ?? throw new InvalidOperationException("Could not start 'tar' to extract CEF archive.");
             var stderrTask = proc.StandardError.ReadToEndAsync(ct);
             await proc.WaitForExitAsync(ct).ConfigureAwait(false);
             var stderr = await stderrTask.ConfigureAwait(false);
@@ -780,6 +800,23 @@ public sealed class CefRuntimeInstaller : IDisposable
         !string.IsNullOrWhiteSpace(sha256)
         && sha256.Trim().Length == 64
         && sha256.Trim().All(Uri.IsHexDigit);
+
+    internal static bool IsValidSha1Hex(string? sha1) =>
+        !string.IsNullOrWhiteSpace(sha1)
+        && sha1.Trim().Length == 40
+        && sha1.Trim().All(Uri.IsHexDigit);
+
+    private static bool IsSupportedArchiveName(string name)
+    {
+        var lower = name.Trim().ToLowerInvariant();
+        return lower.EndsWith(".tar.xz", StringComparison.Ordinal)
+            || lower.EndsWith(".txz", StringComparison.Ordinal)
+            || lower.EndsWith(".tar.bz2", StringComparison.Ordinal)
+            || lower.EndsWith(".tbz2", StringComparison.Ordinal)
+            || lower.EndsWith(".tar.gz", StringComparison.Ordinal)
+            || lower.EndsWith(".tgz", StringComparison.Ordinal)
+            || lower.EndsWith(".tar", StringComparison.Ordinal);
+    }
 
     #endregion
 

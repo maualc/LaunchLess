@@ -137,6 +137,29 @@ internal static class CefAndStorefrontChecks
             && parsedRelease.ExpectedSha256 == sampleSha
             && parsedRelease.ExpectedSizeBytes == 95000000,
             "ParseSpotifyIndex must skip beta entries and select the latest stable minimal tarball with SHA-256.");
+
+        var sampleSha1 = new string('b', 40);
+        var sha1IndexJson = $$"""
+            {
+              "linux64": {
+                "versions": [
+                  {
+                    "channel": "stable",
+                    "cef_version": "156.0.34+g69a489b+chromium-156.0.8078.129",
+                    "files": [
+                      { "type": "minimal", "name": "cef_binary_156.0.34_linux64_minimal.tar.xz", "sha1": "{{sampleSha1}}", "size": 262417292 }
+                    ]
+                  }
+                ]
+              }
+            }
+            """;
+        using var sha1IndexDoc = JsonDocument.Parse(sha1IndexJson);
+        var parsedSha1Release = CefRuntimeInstaller.ParseSpotifyIndex(sha1IndexDoc.RootElement, "linux64");
+        check(parsedSha1Release.Version == "156.0.34+g69a489b+chromium-156.0.8078.129"
+            && parsedSha1Release.ExpectedSha256 == sampleSha1
+            && parsedSha1Release.DownloadUri.AbsoluteUri.EndsWith(".tar.xz", StringComparison.Ordinal),
+            "ParseSpotifyIndex must accept live Spotify CDN stable minimal .tar.xz releases with SHA-1 checksums.");
     }
 
     private static async Task CheckInstallerDownloadAndVerificationAsync(string root, Action<bool, string> check)
