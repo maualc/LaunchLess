@@ -221,6 +221,9 @@ internal sealed partial class OffersWindow : Window
         _storeFilter.SelectedItem = match;
     }
 
+    internal void ActivateEmbedded() => OnOpened(EventArgs.Empty);
+    internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);
+
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);

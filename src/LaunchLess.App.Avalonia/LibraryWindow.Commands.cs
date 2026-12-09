@@ -32,6 +32,11 @@ public sealed partial class LibraryWindow
         try
         {
             var win = EmbeddedBrowserWindow.CreateBrowser(core, url);
+            if (UseEmbeddedDesktopSections)
+            {
+                EmbedSectionWindow("more", win, onCleanup: () => win.DeactivateEmbedded());
+                return;
+            }
             await win.ShowDialog(this);
         }
         catch (Exception ex)
@@ -50,6 +55,11 @@ public sealed partial class LibraryWindow
         try
         {
             var win = EmbeddedBrowserWindow.CreateStorefronts(core, storefrontKey);
+            if (UseEmbeddedDesktopSections)
+            {
+                EmbedSectionWindow("stores", win, onCleanup: () => win.DeactivateEmbedded());
+                return;
+            }
             await win.ShowDialog(this);
             if (win.CapturedSession && !_closed)
                 await RefreshLibraryAsync();
@@ -158,6 +168,14 @@ public sealed partial class LibraryWindow
             });
 
         var dialog = new ConnectionsWindow(session.Store, _secrets, callbacks, null, null, null, _coreServices);
+        if (UseEmbeddedDesktopSections)
+        {
+            dialog.EmbeddedHostWindow = this;
+            EmbedSectionWindow("connections", dialog,
+                onActivate: () => dialog.ActivateEmbedded(),
+                onCleanup: () => dialog.DeactivateEmbedded());
+            return;
+        }
         _connectionsDialog = dialog;
         _gamepadBaseline = true;
         try { await dialog.ShowDialog(this); }
@@ -200,6 +218,14 @@ public sealed partial class LibraryWindow
     {
         if (_session is not { } session || _closed || _emulationDialog is not null) return;
         var dialog = new EmulationManagementWindow(session.Store, secrets: _secrets, romWatchService: _coreServices?.RomWatcher);
+        if (UseEmbeddedDesktopSections)
+        {
+            dialog.EmbeddedHostWindow = this;
+            EmbedSectionWindow("emulation", dialog,
+                onActivate: () => dialog.ActivateEmbedded(),
+                onCleanup: () => dialog.DeactivateEmbedded());
+            return;
+        }
         _emulationDialog = dialog;
         _gamepadBaseline = true;
         try { await dialog.ShowDialog(this); }

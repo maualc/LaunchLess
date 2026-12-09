@@ -597,6 +597,10 @@
             </StackPanel>
           </ScrollViewer>
         </Border>
+        <!-- 1C. Embedded Section Host (Connections, Emulation, Offers, Stores, Downloads, Settings, Profile, Media, News, Browser) -->
+        <Border x:Name="EmbeddedSectionFrame" Background="{DynamicResource CanvasBrush}" IsVisible="False">
+          <ContentControl x:Name="EmbeddedSectionHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </Border>
       </Grid>
 
       <!-- Column 2: Right Friends Rail (matches WPF DesktopFriendsPanel: 60px collapsed, 260px expanded) -->
@@ -666,44 +670,61 @@
       </Border>
     </Grid>
 
-    <!-- MORE Flyout Overlay (matches WPF DesktopMorePopup, holds all secondary tools cleanly) -->
+    <!-- MORE Flyout Overlay (matches WPF DesktopMorePopup: Media, News, Browser) -->
     <Grid x:Name="DesktopMoreOverlay" Grid.RowSpan="3" IsVisible="False" Background="#01000000"
           PointerPressed="DesktopMoreBackdropPressed">
-      <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="244,312,0,0"
-              MinWidth="236" MaxHeight="520"
+      <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="244,324,0,0"
+              MinWidth="228"
               Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
-              BorderThickness="1" CornerRadius="6" Padding="4"
+              BorderThickness="1" CornerRadius="8" Padding="4"
               BoxShadow="0 8 24 0 #66000000">
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Spacing="1">
-            <Button x:Name="CapturesButton" Classes="more-item" Content="{app:Loc UiCaptures, Fallback='Captures'}" Click="MoreMenuActionClicked" Tag="Captures" />
-            <Button x:Name="NewsButton" Classes="more-item" Content="{app:Loc UiNews, Fallback='News'}" Click="MoreMenuActionClicked" Tag="News" />
-            <Button x:Name="BrowserButton" Classes="more-item" Content="{app:Loc UiBrowser, Fallback='Browser'}" Click="MoreMenuActionClicked" Tag="Browser" />
-            <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,3" />
-            <Button x:Name="FriendsButton" Classes="more-item" Content="{app:Loc UiFriendsAchievements, Fallback='Friends &amp; Achievements'}" Click="MoreMenuActionClicked" Tag="Friends" />
-            <Button x:Name="ActivityButton" Classes="more-item" Content="{app:Loc UiActivity, Fallback='Activity'}" Click="MoreMenuActionClicked" Tag="Activity" />
-            <Button x:Name="SteamChatButton" Classes="more-item" Content="{app:Loc UiSteamChat, Fallback='Steam Chat'}" Click="MoreMenuActionClicked" Tag="SteamChat" />
-            <Button x:Name="YouTubeButton" Classes="more-item" Content="YouTube" Click="MoreMenuActionClicked" Tag="YouTube" />
-            <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,3" />
-            <Button x:Name="ImportRomsButton" Classes="more-item" Content="{app:Loc UiImportRoms, Fallback='Import ROMs'}" Click="MoreMenuActionClicked" Tag="ImportRoms" />
-            <Button x:Name="MetadataSourcesButton" Classes="more-item" Content="{app:Loc UiMetadata, Fallback='Metadata'}" Click="MoreMenuActionClicked" Tag="Metadata" />
-            <Button x:Name="ExternalImportButton" Classes="more-item" Content="{app:Loc UiImportDiagnostics, Fallback='Import / Diagnostics'}" Click="MoreMenuActionClicked" Tag="ExternalImport" IsEnabled="False" />
-            <Button x:Name="GameGroupsButton" Classes="more-item" Content="{app:Loc UiGameGroups, Fallback='Groups / Duplicates'}" Click="MoreMenuActionClicked" Tag="GameGroups" />
-            <Button x:Name="PluginsButton" Classes="more-item" Content="{app:Loc UiPlugins, Fallback='Plugins'}" Click="MoreMenuActionClicked" Tag="Plugins" IsEnabled="False" />
-            <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,3" />
-            <Button x:Name="EpicButton" Classes="more-item" Content="Epic Games" Click="MoreMenuActionClicked" Tag="Epic" />
-            <Button x:Name="GogButton" Classes="more-item" Content="GOG" Click="MoreMenuActionClicked" Tag="GOG" />
-            <Button x:Name="AmazonButton" Classes="more-item" Content="Amazon Games" Click="MoreMenuActionClicked" Tag="Amazon" />
-            <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,3" />
-            <Button x:Name="SyncNowButton" Classes="more-item" Content="{app:Loc UiSyncNow, Fallback='Sync now'}" Click="MoreMenuActionClicked" Tag="SyncNow" />
-            <Button x:Name="QuickMenuButton" Classes="more-item" Content="{app:Loc UiQuickMenu, Fallback='Quick menu'}" Click="MoreMenuActionClicked" Tag="QuickMenu" />
-            <Button x:Name="TrayMinimizeButton" Classes="more-item" Content="{app:Loc UiTray, Fallback='Minimize to tray'}" Click="MoreMenuActionClicked" Tag="Tray" />
-            <Button x:Name="UpdatesButton" Classes="more-item" Content="{app:Loc UiUpdates, Fallback='Updates'}" Click="MoreMenuActionClicked" Tag="Updates" />
-            <Button x:Name="ViewModeButton" Classes="more-item" Content="{app:Loc UiViewGrid, Fallback='View: Grid'}" Click="CycleViewModeClicked" IsVisible="False" />
-            <Button x:Name="ConsoleShellButton" Classes="more-item" Content="{app:Loc UiConsoleShell, Fallback='Console Shell'}" Click="OpenConsoleShellClicked" IsVisible="False" />
-          </StackPanel>
-        </ScrollViewer>
+        <StackPanel Spacing="1">
+          <Button x:Name="CapturesButton" Classes="more-item" Height="44" Click="MoreMenuActionClicked" Tag="Captures">
+            <Grid ColumnDefinitions="24,*">
+              <Path Data="M3,3 H21 V21 H3 Z M7,17 L11,12 L14,15 L17,10 L21,16 M8,8 H8.1" Width="18" Height="18" Stretch="Uniform"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
+              <TextBlock Grid.Column="1" Text="MEDIA" VerticalAlignment="Center" Margin="10,0,0,0" />
+            </Grid>
+          </Button>
+          <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,2" />
+          <Button x:Name="NewsButton" Classes="more-item" Height="44" Click="MoreMenuActionClicked" Tag="News">
+            <Grid ColumnDefinitions="24,*">
+              <Path Data="M3,4 H17 V20 H3 Z M17,8 H21 V19 C21,19.6 20.6,20 20,20 H17 M6,8 H14 M6,12 H14 M6,16 H11" Width="18" Height="18" Stretch="Uniform"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
+              <TextBlock Grid.Column="1" Text="NEWS" VerticalAlignment="Center" Margin="10,0,0,0" />
+            </Grid>
+          </Button>
+          <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,2" />
+          <Button x:Name="BrowserButton" Classes="more-item" Height="44" Click="MoreMenuActionClicked" Tag="Browser">
+            <Grid ColumnDefinitions="24,*">
+              <Path Data="M12,1 A11,11 0 1 1 12,23 A11,11 0 1 1 12,1 Z M1,12 H23 M12,1 C6,7 6,17 12,23 M12,1 C18,7 18,17 12,23 M3,6 H21 M3,18 H21" Width="18" Height="18" Stretch="Uniform"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
+              <TextBlock Grid.Column="1" Text="BROWSER" VerticalAlignment="Center" Margin="10,0,0,0" />
+            </Grid>
+          </Button>
+        </StackPanel>
       </Border>
+      <!-- Secondary command triggers kept in tree for Command Palette & headless checks -->
+      <StackPanel IsVisible="False">
+        <Button x:Name="FriendsButton" Click="MoreMenuActionClicked" Tag="Friends" />
+        <Button x:Name="ActivityButton" Click="MoreMenuActionClicked" Tag="Activity" />
+        <Button x:Name="SteamChatButton" Click="MoreMenuActionClicked" Tag="SteamChat" />
+        <Button x:Name="YouTubeButton" Click="MoreMenuActionClicked" Tag="YouTube" />
+        <Button x:Name="ImportRomsButton" Click="MoreMenuActionClicked" Tag="ImportRoms" />
+        <Button x:Name="MetadataSourcesButton" Click="MoreMenuActionClicked" Tag="Metadata" />
+        <Button x:Name="ExternalImportButton" Click="MoreMenuActionClicked" Tag="ExternalImport" IsEnabled="False" />
+        <Button x:Name="GameGroupsButton" Click="MoreMenuActionClicked" Tag="GameGroups" />
+        <Button x:Name="PluginsButton" Click="MoreMenuActionClicked" Tag="Plugins" IsEnabled="False" />
+        <Button x:Name="EpicButton" Click="MoreMenuActionClicked" Tag="Epic" />
+        <Button x:Name="GogButton" Click="MoreMenuActionClicked" Tag="GOG" />
+        <Button x:Name="AmazonButton" Click="MoreMenuActionClicked" Tag="Amazon" />
+        <Button x:Name="SyncNowButton" Click="MoreMenuActionClicked" Tag="SyncNow" />
+        <Button x:Name="QuickMenuButton" Click="MoreMenuActionClicked" Tag="QuickMenu" />
+        <Button x:Name="TrayMinimizeButton" Click="MoreMenuActionClicked" Tag="Tray" />
+        <Button x:Name="UpdatesButton" Click="MoreMenuActionClicked" Tag="Updates" />
+        <Button x:Name="ViewModeButton" Click="CycleViewModeClicked" />
+        <Button x:Name="ConsoleShellButton" Click="OpenConsoleShellClicked" />
+      </StackPanel>
     </Grid>
 
     <!-- Audio Controls Popover (matches WPF AudioControlsPopup) -->

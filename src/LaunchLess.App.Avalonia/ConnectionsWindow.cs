@@ -224,6 +224,11 @@ internal sealed class ConnectionsWindow : Window
         Opened += async (_, _) => await RefreshAsync();
     }
 
+    internal Window? EmbeddedHostWindow { get; set; }
+    private Window HostWindow => EmbeddedHostWindow ?? this;
+    internal void ActivateEmbedded() => _ = RefreshAsync();
+    internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);
+
     protected override void OnClosed(EventArgs e)
     {
         if (_steamApiKeyBox is not null) _steamApiKeyBox.Text = "";
@@ -638,7 +643,7 @@ internal sealed class ConnectionsWindow : Window
                 return;
             }
             var browser = EmbeddedBrowserWindow.CreateStorefrontLogin(core, "Steam");
-            await browser.ShowDialog(this);
+            await browser.ShowDialog(HostWindow);
             if (browser.CapturedSession)
             {
                 core.Friends.ResetProviderForReconnect("Steam");
@@ -792,7 +797,7 @@ internal sealed class ConnectionsWindow : Window
             if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core)
             {
                 var browser = EmbeddedBrowserWindow.CreateBrowser(core, "https://www.xbox.com/play");
-                await browser.ShowDialog(this);
+                await browser.ShowDialog(HostWindow);
                 return;
             }
             if (!OperatingSystem.IsLinux() || !await XdgPortalClient.TryOpenUriAsync("https://www.xbox.com/play"))
@@ -819,7 +824,7 @@ internal sealed class ConnectionsWindow : Window
                     return;
                 }
                 var browser = EmbeddedBrowserWindow.CreateStorefrontLogin(core, provider.Id);
-                await browser.ShowDialog(this);
+                await browser.ShowDialog(HostWindow);
                 if (browser.CapturedSession)
                 {
                     _statusText.Text = $"Captured and imported {provider.Name} web library.";

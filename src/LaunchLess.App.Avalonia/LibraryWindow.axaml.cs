@@ -1443,6 +1443,14 @@ public sealed partial class LibraryWindow : Window
     private async void DownloadsClicked(object? sender, RoutedEventArgs e)
     {
         if (_downloads is not { } downloads) return;
+        if (UseEmbeddedDesktopSections)
+        {
+            var dialog = new DownloadsWindow(downloads, _session?.Store);
+            EmbedSectionWindow("downloads", dialog,
+                onActivate: () => dialog.ActivateEmbedded(),
+                onCleanup: () => dialog.DeactivateEmbedded());
+            return;
+        }
         await RunLibraryOperationAsync(async () =>
         {
             var dialog = new DownloadsWindow(downloads, _session?.Store);

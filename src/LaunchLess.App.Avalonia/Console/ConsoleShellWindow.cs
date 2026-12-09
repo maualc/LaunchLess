@@ -244,27 +244,31 @@ public sealed partial class ConsoleShellWindow : Window
             Background = new LinearGradientBrush
             {
                 StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(0.75, 1, RelativeUnit.Relative),
                 GradientStops =
                 [
-                    new GradientStop(Color.FromArgb(140, 10, 13, 20), 0.0),
-                    new GradientStop(Color.FromArgb(205, 10, 13, 20), 0.55),
-                    new GradientStop(Color.FromArgb(245, 10, 13, 20), 1.0)
+                    new GradientStop(Color.FromArgb(205, 8, 8, 10), 0.0),
+                    new GradientStop(Color.FromArgb(145, 8, 8, 10), 0.42),
+                    new GradientStop(Color.FromArgb(95, 8, 8, 10), 0.72),
+                    new GradientStop(Color.FromArgb(215, 8, 8, 10), 1.0)
                 ]
             }
         };
 
         _trailerBackdrop = new VideoSurface { MuteAndLoop = true, IsVisible = false, IsHitTestVisible = false, Opacity = 0.25 };
 
-        _tabBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        _tabBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         for (var i = 0; i < Sections.Length; i++)
         {
             var idx = i;
             var btn = new Button
             {
-                Content = SectionDisplayLabel(Sections[i]),
-                Padding = new Thickness(12, 7),
-                FontSize = 13
+                Classes = { "nav" },
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(8, 6),
+                Opacity = i == 0 ? 1.0 : 0.58,
+                Content = BuildConsoleNavTabContent(Sections[i])
             };
             btn.Click += (_, _) => NavigateToSection(idx);
             _tabButtons.Add(btn);
@@ -274,64 +278,62 @@ public sealed partial class ConsoleShellWindow : Window
         _headerStatusPill = new TextBlock
         {
             FontSize = 12,
-            Opacity = 0.85,
+            Opacity = 0.75,
             VerticalAlignment = VerticalAlignment.Center
         };
         _headerClockText = new TextBlock
         {
-            FontSize = 14,
-            FontWeight = FontWeight.SemiBold,
+            FontSize = 16,
+            FontWeight = FontWeight.Normal,
+            Foreground = new SolidColorBrush(Color.Parse("#F2F2F2")),
             VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(6, 0, 0, 0),
             Text = DateTime.Now.ToString("HH:mm")
         };
 
-        var musicBtn = new Button { Content = "🎵", Padding = new Thickness(10, 7) };
-        ToolTip.SetTip(musicBtn, "QuickMusic (M)");
-        musicBtn.Click += (_, _) => OpenQuickMusic();
-
-        var searchBtn = new Button { Content = "🔍", Padding = new Thickness(10, 7) };
-        ToolTip.SetTip(searchBtn, "Global Search (/)");
-        searchBtn.Click += (_, _) => OpenGlobalSearch();
-
-        var quickBtn = new Button { Content = Loc.T("UiQuickMenu", "Quick Menu"), Classes = { "accent" }, Padding = new Thickness(12, 7), FontSize = 13 };
-        quickBtn.Click += (_, _) => { _uiSounds.Play(UiSound.OpenPanel); QuickMenuRequested?.Invoke(); };
-
-        var desktopBtn = new Button { Content = Loc.T("UiDesktop", "Desktop"), Padding = new Thickness(12, 7), FontSize = 13 };
-        desktopBtn.Click += (_, _) => RequestExitToDesktop();
+        var searchBtn = BuildConsoleTopIconButton("M11,6 A5,5 0 1 1 1,6 A5,5 0 1 1 11,6 M10,10 L15,15", "Global Search (/)", OpenGlobalSearch);
+        var musicBtn = BuildConsoleTopIconButton("M8,17 V5 L20,2 V14 M8,8 L20,5 M8,17 C8,19 4,21 2,20 C0,18 5,15 8,17 M20,14 C20,16 16,18 14,17 C12,15 17,12 20,14", "QuickMusic (M)", OpenQuickMusic);
+        var quickBtn = BuildConsoleTopIconButton("M3,6 H21 M3,12 H21 M3,18 H21", Loc.T("UiQuickMenu", "Quick Menu"), () => { _uiSounds.Play(UiSound.OpenPanel); QuickMenuRequested?.Invoke(); });
+        var desktopBtn = BuildConsoleTopIconButton("M9,21 H5 C3.9,21 3,20.1 3,19 V5 C3,3.9 3.9,3 5,3 H9 M16,17 L21,12 L16,7 M21,12 H9", Loc.T("UiDesktop", "Exit to Desktop"), RequestExitToDesktop);
 
         var header = new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(210, 15, 18, 26)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(75, 130, 150, 190)),
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(24, 12),
+            Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                GradientStops =
+                [
+                    new GradientStop(Color.FromArgb(200, 8, 8, 10), 0.0),
+                    new GradientStop(Color.FromArgb(0, 8, 8, 10), 1.0)
+                ]
+            },
+            Padding = new Thickness(32, 14, 32, 8),
             Child = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
                 ColumnSpacing = 16,
                 Children =
                 {
-                    new TextBlock { Text = "LaunchLess", FontSize = 20, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center },
                     new ScrollViewer
                     {
-                        [Grid.ColumnProperty] = 1,
-                        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
                         VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
                         Content = _tabBar
                     },
                     new StackPanel
                     {
-                        [Grid.ColumnProperty] = 2,
+                        [Grid.ColumnProperty] = 1,
                         Orientation = Orientation.Horizontal,
                         Spacing = 10,
                         VerticalAlignment = VerticalAlignment.Center,
-                        Children = { _headerStatusPill, _headerClockText, musicBtn, searchBtn, quickBtn, desktopBtn }
+                        Children = { _headerStatusPill, searchBtn, musicBtn, quickBtn, desktopBtn, _headerClockText }
                     }
                 }
             }
         };
 
-        _sectionHost = new ContentControl { Margin = new Thickness(28, 18) };
+        _sectionHost = new ContentControl { Margin = new Thickness(32, 6, 32, 8) };
         _glyphFooterHost = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -340,9 +342,8 @@ public sealed partial class ConsoleShellWindow : Window
         };
         var footer = new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(216, 14, 17, 24)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(70, 130, 150, 190)),
-            BorderThickness = new Thickness(0, 1, 0, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
             Padding = new Thickness(24, 10),
             Child = new ScrollViewer
             {
@@ -1060,7 +1061,7 @@ public sealed partial class ConsoleShellWindow : Window
 
         _uiSounds.Play(UiSound.Section);
         for (var i = 0; i < _tabButtons.Count; i++)
-            _tabButtons[i].Classes.Set("accent", i == _activeSectionIndex);
+            _tabButtons[i].Opacity = i == _activeSectionIndex ? 1.0 : 0.55;
 
         if (ActiveSection == ConsoleSection.Home) ApplyHomeCategoryFilter();
         else if (ActiveSection == ConsoleSection.Library) ApplyLibraryFilter();
@@ -1144,8 +1145,21 @@ public sealed partial class ConsoleShellWindow : Window
             catBar.Children.Add(btn);
         }
 
-        // Visual cover carousel with selected scale & accent glow
-        var carouselPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Margin = new Thickness(4, 12, 4, 14) };
+        // PS5-style square tile carousel: News tile, Friends tile, then game covers (matches Windows ControllerWindow)
+        var carouselPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 6, 0, 8), VerticalAlignment = VerticalAlignment.Top };
+        carouselPanel.Children.Add(BuildPs5UtilityTile(
+            "News",
+            "M3,4 H17 V20 H3 Z M17,8 H21 V19 C21,19.6 20.6,20 20,20 H17 M6,8 H14 M6,12 H14 M6,16 H11",
+            null,
+            () => OpenOffersSubTab(1)));
+
+        var onlineFriends = _coreServices?.Friends?.OnlineCount ?? 0;
+        carouselPanel.Children.Add(BuildPs5UtilityTile(
+            "Friends",
+            "M9,11 A4,4 0 1 1 9,3 A4,4 0 1 1 9,11 Z M1,21 C1,16 4.5,13.5 9,13.5 C13.5,13.5 17,16 17,21 M16,3.3 A4,4 0 0 1 16,10.7 M19,13.8 C21.5,14.8 23,17.3 23,21",
+            onlineFriends > 0 ? onlineFriends.ToString() : null,
+            () => OpenOffersSubTab(2)));
+
         Border? focusedCard = null;
         for (var i = 0; i < Math.Min(24, _homeCarouselGames.Count); i++)
         {
@@ -1158,16 +1172,17 @@ public sealed partial class ConsoleShellWindow : Window
         {
             carouselPanel.Children.Add(new Border
             {
-                Classes = { "card" },
+                Background = new SolidColorBrush(Color.FromArgb(190, 20, 20, 24)),
+                CornerRadius = new CornerRadius(4),
                 Padding = new Thickness(24, 36),
-                MinWidth = 420,
-                Child = new TextBlock { Text = "No games in this category yet. Switch tabs or connect a store.", Opacity = 0.8 }
+                MinWidth = 360,
+                Child = new TextBlock { Text = "No games in this category yet. Connect a store or add a game.", Opacity = 0.8 }
             });
         }
 
         var carouselScroll = new ScrollViewer
         {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = carouselPanel
         };
@@ -1177,77 +1192,154 @@ public sealed partial class ConsoleShellWindow : Window
             carouselScroll.AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(() => target.BringIntoView());
         }
 
-        // Selected game quick banner under carousel
+        // Selected game hero info block (Logo + Store/Playtime + Play / ... / Favorite, matches Windows ControllerWindow)
         Control selectedBanner = new Border();
         if (_selectedGame is { } sel)
         {
+            var logoTitleHost = new Grid { HorizontalAlignment = HorizontalAlignment.Left, MaxWidth = 500, MinHeight = 64 };
+            var fallbackTitle = new TextBlock
+            {
+                Text = sel.Title,
+                FontSize = 44,
+                FontWeight = FontWeight.Bold,
+                Foreground = new SolidColorBrush(Color.Parse("#F5F5F5")),
+                TextWrapping = TextWrapping.Wrap,
+                MaxLines = 2,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            var logoImg = new Image
+            {
+                MaxHeight = 112,
+                MaxWidth = 480,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Stretch = Stretch.Uniform,
+                IsVisible = false
+            };
+            logoTitleHost.Children.Add(fallbackTitle);
+            logoTitleHost.Children.Add(logoImg);
+            var logoCandidates = AvaloniaArtworkCache.GetLogoCandidates(sel);
+            if (logoCandidates.Count > 0)
+            {
+                AvaloniaArtworkCache.LoadIntoImage(logoImg, logoCandidates, 520, loaded =>
+                {
+                    if (loaded)
+                    {
+                        logoImg.IsVisible = true;
+                        fallbackTitle.IsVisible = false;
+                    }
+                }, _lifetime.Token);
+            }
+
             var playBtn = new Button
             {
-                Content = $"▶ {Loc.T("UiPlay", "Play")} {sel.Title}",
-                Classes = { "accent" },
-                Padding = new Thickness(20, 10),
+                Content = Loc.T("UiPlay", "Play"),
+                Width = 148,
+                Height = 44,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Background = new SolidColorBrush(Color.Parse("#D8D8D8")),
+                Foreground = new SolidColorBrush(Color.Parse("#101010")),
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(3),
                 FontSize = 15,
                 FontWeight = FontWeight.SemiBold
             };
             playBtn.Click += (_, _) => InvokePlayGame(sel);
 
-            var detailsBtn = new Button { Content = "Game Details", Padding = new Thickness(16, 10), FontSize = 14 };
+            var detailsBtn = new Button
+            {
+                Content = "•••",
+                Width = 46,
+                Height = 44,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Background = new SolidColorBrush(Color.FromArgb(190, 24, 24, 28)),
+                Foreground = new SolidColorBrush(Color.Parse("#F2F2F2")),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(120, 120, 120, 130)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                FontSize = 14
+            };
             detailsBtn.Click += (_, _) => OpenGamePage(sel);
 
-            var achText = _achievementSummaries.TryGetValue(sel.Id, out var a) && a.Total > 0
-                ? $" · 🏆 {a.Unlocked}/{a.Total} ({a.Percent:0}%)"
-                : "";
-            var hltbText = _hltbMap.TryGetValue(sel.Id, out var h) && h.HasAnyEstimate
-                ? $" · ⏱ {h.MainStoryLabel}"
-                : "";
-
-            selectedBanner = new Border
+            var favBtn = new Button
             {
-                CornerRadius = new CornerRadius(12),
-                Background = new SolidColorBrush(Color.FromArgb(195, 18, 22, 32)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(95, 122, 162, 247)),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(18, 12),
-                Child = new Grid
+                Content = sel.IsFavorite ? "♥" : "♡",
+                Width = 44,
+                Height = 44,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Foreground = new SolidColorBrush(Color.Parse(sel.IsFavorite ? "#FF5263" : "#B8B8B8")),
+                FontSize = 22
+            };
+            favBtn.Click += async (_, _) =>
+            {
+                _uiSounds.Play(UiSound.Confirm);
+                await _store.SetFavoriteAsync(sel.Id, !sel.IsFavorite, _lifetime.Token);
+                await ReloadLibraryAsync();
+            };
+
+            var totalMin = sel.PlaytimeSeconds / 60;
+            var hrs = totalMin / 60;
+            var mins = totalMin % 60;
+            var playtimeStr = totalMin <= 0
+                ? ""
+                : hrs > 0 && mins > 0 ? $" · {hrs} h {mins} min"
+                : hrs > 0 ? $" · {hrs} h"
+                : $" · {mins} min";
+
+            selectedBanner = new StackPanel
+            {
+                Spacing = 12,
+                Margin = new Thickness(6, 26, 0, 12),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Children =
                 {
-                    ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                    ColumnSpacing = 16,
-                    Children =
+                    logoTitleHost,
+                    new TextBlock
                     {
-                        new StackPanel
-                        {
-                            Spacing = 4,
-                            VerticalAlignment = VerticalAlignment.Center,
-                            Children =
-                            {
-                                new TextBlock { Text = sel.Title, FontSize = 22, FontWeight = FontWeight.Bold, TextTrimming = TextTrimming.CharacterEllipsis },
-                                new TextBlock
-                                {
-                                    Text = $"{sel.PrimaryStoreLabel} · {sel.Platform} · {(sel.PlaytimeSeconds / 3600d):0.1} h{achText}{hltbText}",
-                                    FontSize = 13,
-                                    Opacity = 0.82
-                                }
-                            }
-                        },
-                        new StackPanel
-                        {
-                            [Grid.ColumnProperty] = 1,
-                            Orientation = Orientation.Horizontal,
-                            Spacing = 10,
-                            VerticalAlignment = VerticalAlignment.Center,
-                            Children = { playBtn, detailsBtn }
-                        }
+                        Text = $"{sel.PrimaryStoreLabel}{playtimeStr}",
+                        FontSize = 15,
+                        Foreground = new SolidColorBrush(Color.Parse("#E6E6E6"))
+                    },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 10,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Children = { playBtn, detailsBtn, favBtn }
                     }
                 }
             };
         }
 
-        // Live Home Tiles strip powered by AvaloniaCoreServices
-        var homeTiles = new WrapPanel { ItemSpacing = 14, LineSpacing = 14 };
-        homeTiles.Children.Add(BuildActivityHomeTile());
-        homeTiles.Children.Add(BuildFriendsHomeTile());
-        homeTiles.Children.Add(BuildNewsHomeTile());
-        homeTiles.Children.Add(BuildSurpriseWheelHomeTile());
+        // Bottom strip: subtle 16:9 media / quick cards (matches bottom row in Windows ControllerWindow)
+        var bottomStrip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new Thickness(6, 16, 0, 8) };
+        if (_selectedGame is { } activeGame)
+        {
+            var heroCandidates = AvaloniaArtworkCache.GetHeroCandidates(activeGame);
+            if (heroCandidates.Count > 0)
+            {
+                var mediaImg = new Image { Stretch = Stretch.UniformToFill };
+                AvaloniaArtworkCache.LoadIntoImage(mediaImg, heroCandidates, 420, null, _lifetime.Token);
+                var previewTile = new Border
+                {
+                    Width = 248,
+                    Height = 136,
+                    CornerRadius = new CornerRadius(3),
+                    ClipToBounds = true,
+                    Background = new SolidColorBrush(Color.FromArgb(180, 20, 20, 24)),
+                    Cursor = new Cursor(StandardCursorType.Hand),
+                    Child = mediaImg
+                };
+                previewTile.PointerPressed += (_, _) => OpenGamePage(activeGame);
+                bottomStrip.Children.Add(previewTile);
+            }
+        }
+        bottomStrip.Children.Add(BuildActivityHomeTile());
+        bottomStrip.Children.Add(BuildSurpriseWheelHomeTile());
 
         if (_surpriseWheel.Parent is Panel previousWheelHost)
             previousWheelHost.Children.Remove(_surpriseWheel);
@@ -1255,24 +1347,20 @@ public sealed partial class ConsoleShellWindow : Window
 
         return new ScrollViewer
         {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = new StackPanel
             {
-                Spacing = 16,
+                Spacing = 8,
                 Children =
                 {
-                    new Grid
-                    {
-                        ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                        Children =
-                        {
-                            new TextBlock { Text = "Home Carousel", Classes = { "h1" }, VerticalAlignment = VerticalAlignment.Center },
-                            new Border { [Grid.ColumnProperty] = 1, VerticalAlignment = VerticalAlignment.Center, Child = catBar }
-                        }
-                    },
                     carouselScroll,
                     selectedBanner,
-                    new TextBlock { Text = "Live Home Tiles", Classes = { "h2" }, Margin = new Thickness(0, 6, 0, 0) },
-                    homeTiles,
+                    new ScrollViewer
+                    {
+                        HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                        Content = bottomStrip
+                    },
                     _surpriseWheel
                 }
             }
@@ -1375,41 +1463,22 @@ public sealed partial class ConsoleShellWindow : Window
 
     private Border BuildCarouselCard(Game game, bool isFocused, int index)
     {
-        var accent = AvaloniaAppearanceService.ParseColor(AvaloniaAppearanceService.Current.Brushes["AccentBrush"], "#7AA2F7");
-        var cardWidth = isFocused ? 204.0 : 172.0;
-        var coverHeight = isFocused ? 268.0 : 222.0;
+        var size = isFocused ? 152.0 : 114.0;
         var card = new Border
         {
-            Width = cardWidth,
-            CornerRadius = new CornerRadius(14),
-            Padding = new Thickness(10),
-            VerticalAlignment = VerticalAlignment.Center,
-            Background = new SolidColorBrush(isFocused ? Color.FromArgb(230, 28, 37, 56) : Color.FromArgb(195, 18, 22, 31)),
-            BorderBrush = new SolidColorBrush(isFocused ? accent : Color.FromArgb(90, 80, 96, 128)),
-            BorderThickness = new Thickness(isFocused ? 2.8 : 1.0),
+            Width = size,
+            Height = size,
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(isFocused ? 2 : 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = new SolidColorBrush(Color.FromArgb(220, 22, 22, 26)),
+            BorderBrush = new SolidColorBrush(isFocused ? Color.Parse("#F2F2F2") : Color.FromArgb(0, 0, 0, 0)),
+            BorderThickness = new Thickness(isFocused ? 2.5 : 0),
             Cursor = new Cursor(StandardCursorType.Hand),
-            RenderTransformOrigin = RelativePoint.Center,
-            RenderTransform = isFocused && !_accessibility.ReducedMotion ? new ScaleTransform(1.03, 1.03) : null
+            ClipToBounds = true
         };
 
-        var coverControl = CreateCoverControl(game, cardWidth - 20, coverHeight);
-        var stack = new StackPanel { Spacing = 7 };
-        stack.Children.Add(coverControl);
-        stack.Children.Add(new TextBlock
-        {
-            Text = game.IsFavorite ? $"★ {game.Title}" : game.Title,
-            FontWeight = isFocused ? FontWeight.Bold : FontWeight.SemiBold,
-            FontSize = isFocused ? 15 : 13,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
-        stack.Children.Add(new TextBlock
-        {
-            Text = $"{game.PrimaryStoreLabel} · {(game.PlaytimeSeconds / 3600d):0.1} h",
-            FontSize = 11,
-            Opacity = 0.78,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
-        card.Child = stack;
+        card.Child = CreateCoverControl(game, size - (isFocused ? 5 : 0), size - (isFocused ? 5 : 0));
 
         card.PointerEntered += (_, _) =>
         {
@@ -1495,35 +1564,39 @@ public sealed partial class ConsoleShellWindow : Window
 
     private Control CreateCoverControl(Game game, double width, double height)
     {
-        var coverPath = ResolveCoverPath(game);
-        var container = new Border
+        var fallback = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(8),
+            Spacing = 4,
+            Children =
+            {
+                new TextBlock { Text = game.Initials, FontSize = 24, FontWeight = FontWeight.Light, Opacity = 0.85, HorizontalAlignment = HorizontalAlignment.Center },
+                new TextBlock { Text = game.Title, FontSize = 11, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis }
+            }
+        };
+        var img = new Image { Stretch = Stretch.UniformToFill };
+        var grid = new Grid { Children = { fallback, img } };
+
+        var candidates = AvaloniaArtworkCache.GetCoverCandidates(game);
+        if (candidates.Count > 0)
+        {
+            AvaloniaArtworkCache.LoadIntoImage(img, candidates, 320, loaded =>
+            {
+                if (loaded) fallback.IsVisible = false;
+            }, _lifetime.Token);
+        }
+
+        return new Border
         {
             Width = width,
             Height = height,
-            CornerRadius = new CornerRadius(9),
+            CornerRadius = new CornerRadius(3),
             ClipToBounds = true,
-            Background = new SolidColorBrush(Color.Parse("#1D2333"))
+            Background = new SolidColorBrush(Color.Parse("#1D1D1D")),
+            Child = grid
         };
-        if (coverPath is not null && TryGetCachedBitmap(coverPath, 280) is { } bmp)
-        {
-            container.Child = new Image { Source = bmp, Stretch = Stretch.UniformToFill };
-        }
-        else
-        {
-            container.Child = new StackPanel
-            {
-                VerticalAlignment = VerticalAlignment.Center,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(10),
-                Spacing = 6,
-                Children =
-                {
-                    new TextBlock { Text = game.PrimaryStoreLabel, FontSize = 11, Opacity = 0.65, HorizontalAlignment = HorizontalAlignment.Center },
-                    new TextBlock { Text = game.Title, FontSize = 14, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxLines = 3 }
-                }
-            };
-        }
-        return container;
     }
 
     private Bitmap? TryGetCachedBitmap(string path, int maxWidth)
@@ -1548,11 +1621,12 @@ public sealed partial class ConsoleShellWindow : Window
     private void UpdateHeroBackdropForSelectedGame()
     {
         var showHero = ActiveSection is ConsoleSection.Home or ConsoleSection.GamePage or ConsoleSection.Emulation;
-        var source = showHero && _selectedGame is { } g ? (ResolveHeroPath(g) ?? ResolveCoverPath(g)) : null;
-        if (string.Equals(_lastHeroSource, source, StringComparison.Ordinal)) return;
-        _lastHeroSource = source;
+        var game = showHero ? _selectedGame : null;
+        var heroKey = game is not null ? $"game:{game.Id}" : null;
+        if (string.Equals(_lastHeroSource, heroKey, StringComparison.Ordinal)) return;
+        _lastHeroSource = heroKey;
 
-        if (string.IsNullOrWhiteSpace(source) || !File.Exists(source))
+        if (game is null)
         {
             _heroCrossfadeTimer.Stop();
             _heroBackdropA.Opacity = 0;
@@ -1561,49 +1635,59 @@ public sealed partial class ConsoleShellWindow : Window
             return;
         }
 
-        Bitmap? decoded = null;
-        try
+        var candidates = AvaloniaArtworkCache.GetHeroCandidates(game)
+            .Concat(AvaloniaArtworkCache.GetCoverCandidates(game))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (candidates.Length == 0)
         {
-            using var stream = File.OpenRead(source);
-            decoded = Bitmap.DecodeToWidth(stream, 1280);
-        }
-        catch { }
-
-        if (decoded is null) return;
-        _heroShowingA = !_heroShowingA;
-        if (_heroShowingA)
-        {
-            var old = _heroBitmapA;
-            _heroBitmapA = decoded;
-            _heroBackdropA.Source = decoded;
-            old?.Dispose();
-        }
-        else
-        {
-            var old = _heroBitmapB;
-            _heroBitmapB = decoded;
-            _heroBackdropB.Source = decoded;
-            old?.Dispose();
+            _heroCrossfadeTimer.Stop();
+            _heroBackdropA.Opacity = 0;
+            _heroBackdropB.Opacity = 0;
+            _heroScrim.IsVisible = false;
+            return;
         }
 
-        _heroScrim.IsVisible = true;
-        if (_accessibility.ReducedMotion)
+        var expectedKey = heroKey;
+        _ = Task.Run(async () =>
         {
-            _heroFadeProgress = 1.0;
-            _heroBackdropA.Opacity = _heroShowingA ? 0.36 : 0;
-            _heroBackdropB.Opacity = _heroShowingA ? 0 : 0.36;
-        }
-        else
-        {
-            _heroFadeProgress = 0.0;
-            _heroCrossfadeTimer.Start();
-        }
+            var decoded = await AvaloniaArtworkCache.LoadBitmapAsync(candidates, 1440, _lifetime.Token).ConfigureAwait(false);
+            if (_closed || decoded is null) return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_closed || !string.Equals(_lastHeroSource, expectedKey, StringComparison.Ordinal)) return;
+                _heroShowingA = !_heroShowingA;
+                if (_heroShowingA)
+                {
+                    _heroBitmapA = decoded;
+                    _heroBackdropA.Source = decoded;
+                }
+                else
+                {
+                    _heroBitmapB = decoded;
+                    _heroBackdropB.Source = decoded;
+                }
+
+                _heroScrim.IsVisible = true;
+                if (_accessibility.ReducedMotion)
+                {
+                    _heroFadeProgress = 1.0;
+                    _heroBackdropA.Opacity = _heroShowingA ? 0.92 : 0;
+                    _heroBackdropB.Opacity = _heroShowingA ? 0 : 0.92;
+                }
+                else
+                {
+                    _heroFadeProgress = 0.0;
+                    _heroCrossfadeTimer.Start();
+                }
+            });
+        }, _lifetime.Token);
     }
 
     private void StepHeroCrossfade()
     {
-        _heroFadeProgress = Math.Min(1.0, _heroFadeProgress + 0.08);
-        const double maxOpacity = 0.36;
+        _heroFadeProgress = Math.Min(1.0, _heroFadeProgress + 0.12);
+        const double maxOpacity = 0.92;
         if (_heroShowingA)
         {
             _heroBackdropA.Opacity = maxOpacity * _heroFadeProgress;
@@ -1616,6 +1700,148 @@ public sealed partial class ConsoleShellWindow : Window
         }
         if (_heroFadeProgress >= 1.0)
             _heroCrossfadeTimer.Stop();
+    }
+
+    private static Control BuildConsoleNavTabContent(ConsoleSection section)
+    {
+        var pathData = section switch
+        {
+            ConsoleSection.Home => "M5,7 H19 C22,7 23,10 23,14 C23,19 20,20 17,16 H7 C4,20 1,19 1,14 C1,10 2,7 5,7 Z M7,10 V14 M5,12 H9 M16,11 H16.1 M19,14 H19.1",
+            ConsoleSection.Library => "M2,2 H10 V10 H2 Z M14,2 H22 V10 H14 Z M2,14 H10 V22 H2 Z M14,14 H22 V22 H14 Z",
+            ConsoleSection.Trophies => "M7,4 H17 V10 C17,13 14.8,15 12,15 C9.2,15 7,13 7,10 Z M7,6 H4 V9 C4,10.5 5.2,11.5 7,11.5 M17,6 H20 V9 C20,10.5 18.8,11.5 17,11.5 M12,15 V19 M8,19 H16",
+            ConsoleSection.Offers => "M2,3 H12 L22,13 L13,22 L2,11 Z M6,7 H6.1 M10,16 L16,10",
+            ConsoleSection.Downloads => "M12,3 V15 M7,10 L12,15 L17,10 M4,19 H20",
+            ConsoleSection.Connections => "M5,3 A3,3 0 1 1 5,9 A3,3 0 1 1 5,3 Z M19,3 A3,3 0 1 1 19,9 A3,3 0 1 1 19,3 Z M12,15 A3,3 0 1 1 12,21 A3,3 0 1 1 12,15 Z",
+            ConsoleSection.Captures => "M3,3 H21 V21 H3 Z M7,17 L11,12 L14,15 L17,10 L21,16 M8,8 H8.1",
+            ConsoleSection.Profile => "M12,12 A4.5,4.5 0 1 1 12,3 A4.5,4.5 0 1 1 12,12 Z M4,21 C4,16.5 7.5,14 12,14 C16.5,14 20,16.5 20,21",
+            ConsoleSection.Settings => "M12,8.5 A3.5,3.5 0 1 0 12,15.5 A3.5,3.5 0 1 0 12,8.5 Z M3,12 H6 M18,12 H21 M12,3 V6 M12,18 V21",
+            ConsoleSection.Emulation => "M5,3 H19 L22,6 V21 H2 V6 Z M6,6 H18 V15 H6 Z M6,18 H18",
+            _ => "M3,5 H21 V19 H3 Z M8,10 H16 M8,14 H13"
+        };
+        return new StackPanel
+        {
+            Spacing = 4,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Children =
+            {
+                new global::Avalonia.Controls.Shapes.Path
+                {
+                    Data = Geometry.Parse(pathData),
+                    Width = 20,
+                    Height = 20,
+                    Stretch = Stretch.Uniform,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Stroke = new SolidColorBrush(Color.Parse("#F2F2F2")),
+                    StrokeThickness = 1.6,
+                    StrokeJoin = PenLineJoin.Round,
+                    StrokeLineCap = PenLineCap.Round
+                },
+                new TextBlock
+                {
+                    Text = SectionDisplayLabel(section),
+                    FontSize = 11,
+                    Foreground = new SolidColorBrush(Color.Parse("#F2F2F2")),
+                    HorizontalAlignment = HorizontalAlignment.Center
+                }
+            }
+        };
+    }
+
+    private static Button BuildConsoleTopIconButton(string pathData, string tooltip, Action onClick)
+    {
+        var btn = new Button
+        {
+            Classes = { "nav" },
+            Width = 38,
+            Height = 38,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Content = new global::Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse(pathData),
+                Width = 18,
+                Height = 18,
+                Stretch = Stretch.Uniform,
+                Stroke = new SolidColorBrush(Color.Parse("#E6E6E6")),
+                StrokeThickness = 1.7,
+                StrokeJoin = PenLineJoin.Round,
+                StrokeLineCap = PenLineCap.Round
+            }
+        };
+        ToolTip.SetTip(btn, tooltip);
+        btn.Click += (_, _) => onClick();
+        return btn;
+    }
+
+    private Border BuildPs5UtilityTile(string label, string iconPath, string? badgeText, Action onClick)
+    {
+        var grid = new Grid();
+        grid.Children.Add(new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Spacing = 8,
+            Children =
+            {
+                new global::Avalonia.Controls.Shapes.Path
+                {
+                    Data = Geometry.Parse(iconPath),
+                    Width = 30,
+                    Height = 30,
+                    Stretch = Stretch.Uniform,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Stroke = new SolidColorBrush(Color.Parse("#E6E6E6")),
+                    StrokeThickness = 1.6,
+                    StrokeJoin = PenLineJoin.Round,
+                    StrokeLineCap = PenLineCap.Round
+                },
+                new TextBlock
+                {
+                    Text = label,
+                    FontSize = 12,
+                    Foreground = new SolidColorBrush(Color.Parse("#E6E6E6")),
+                    HorizontalAlignment = HorizontalAlignment.Center
+                }
+            }
+        });
+        if (!string.IsNullOrWhiteSpace(badgeText))
+        {
+            grid.Children.Add(new Border
+            {
+                MinWidth = 22,
+                Height = 22,
+                CornerRadius = new CornerRadius(11),
+                Padding = new Thickness(6, 0),
+                Background = new SolidColorBrush(Color.Parse("#2EA043")),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 8, 8, 0),
+                Child = new TextBlock
+                {
+                    Text = badgeText,
+                    FontSize = 11,
+                    FontWeight = FontWeight.Bold,
+                    Foreground = new SolidColorBrush(Color.Parse("#FFFFFF")),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            });
+        }
+        var tile = new Border
+        {
+            Width = 114,
+            Height = 114,
+            CornerRadius = new CornerRadius(4),
+            Background = new SolidColorBrush(Color.FromArgb(200, 20, 20, 24)),
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Child = grid
+        };
+        tile.PointerEntered += (_, _) => _uiSounds.Play(UiSound.Navigate);
+        tile.PointerPressed += (_, _) => { _uiSounds.Play(UiSound.Confirm); onClick(); };
+        return tile;
     }
 
     private void UpdateGlyphBar()
@@ -1837,7 +2063,7 @@ public sealed partial class ConsoleShellWindow : Window
         {
             if (_closed) return;
             for (var i = 0; i < _tabButtons.Count && i < Sections.Length; i++)
-                _tabButtons[i].Content = SectionDisplayLabel(Sections[i]);
+                _tabButtons[i].Content = BuildConsoleNavTabContent(Sections[i]);
             RenderActiveSection();
         });
     }

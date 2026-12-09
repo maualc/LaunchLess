@@ -21,18 +21,32 @@ public sealed partial class LibraryWindow
         if (_session is not { } session) return;
         await RunLibraryOperationAsync(async () =>
         {
-            await using var catalog = new PersonalMediaCatalogService(session.Store,
-                () => LinuxCaptureFolders.Discover(session.Steam), PersonalCapturesWindow.ReadImageSize);
             var gameOptions = _entries
                 .Where(e => e.GameId is > 0)
                 .DistinctBy(e => e.GameId!.Value)
                 .Select(e => new PersonalMediaGameOption(e.GameId!.Value, e.Title, e.SteamAppId))
                 .ToArray();
-            var dialog = new PersonalCapturesWindow(catalog, gameId, title, gameOptions);
-            _capturesDialog = dialog;
+            if (UseEmbeddedDesktopSections && gameId is null)
+            {
+                var catalog = new PersonalMediaCatalogService(session.Store,
+                    () => LinuxCaptureFolders.Discover(session.Steam), PersonalCapturesWindow.ReadImageSize);
+                var dialog = new PersonalCapturesWindow(catalog, gameId, title, gameOptions) { EmbeddedHostWindow = this };
+                EmbedSectionWindow("more", dialog,
+                    onActivate: () => dialog.ActivateEmbedded(),
+                    onCleanup: () =>
+                    {
+                        dialog.DeactivateEmbedded();
+                        _ = catalog.DisposeAsync();
+                    });
+                return;
+            }
+            await using var modalCatalog = new PersonalMediaCatalogService(session.Store,
+                () => LinuxCaptureFolders.Discover(session.Steam), PersonalCapturesWindow.ReadImageSize);
+            var modalDialog = new PersonalCapturesWindow(modalCatalog, gameId, title, gameOptions);
+            _capturesDialog = modalDialog;
             UpdateConsoleMusic();
             _gamepadBaseline = true;
-            try { await dialog.ShowDialog(this); }
+            try { await modalDialog.ShowDialog(this); }
             finally
             {
                 _capturesDialog = null;

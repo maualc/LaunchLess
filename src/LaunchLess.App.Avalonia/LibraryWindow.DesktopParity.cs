@@ -769,40 +769,31 @@ public sealed partial class LibraryWindow
 
         ClearGalleryBitmaps(galleryStrip);
 
-        // Hero banner
+        // Hero banner (always visible so Back to Library button stays accessible)
         if (heroBanner is not null && heroImage is not null)
         {
-            var heroPath = ResolveLocalHeroPath(entry);
-            if (!string.IsNullOrWhiteSpace(heroPath) && File.Exists(heroPath))
-            {
-                try
-                {
-                    using var stream = File.OpenRead(heroPath);
-                    _detailHeroBitmap = Bitmap.DecodeToWidth(stream, 820);
-                    heroImage.Source = _detailHeroBitmap;
-                    heroBanner.IsVisible = true;
-                }
-                catch { heroBanner.IsVisible = false; }
-            }
-            else heroBanner.IsVisible = false;
+            heroBanner.IsVisible = true;
+            var heroCandidates = AvaloniaArtworkCache.GetHeroCandidates(entry?.Game, entry?.SteamAppId);
+            if (heroCandidates.Count > 0)
+                AvaloniaArtworkCache.LoadIntoImage(heroImage, heroCandidates, 1280, null, _closing.Token);
         }
 
         // Cover art
         if (coverImage is not null && coverFrame is not null)
         {
-            var coverPath = ResolveLocalCoverPath(entry);
-            if (!string.IsNullOrWhiteSpace(coverPath) && File.Exists(coverPath))
+            var coverCandidates = AvaloniaArtworkCache.GetCoverCandidates(entry?.Game, entry?.SteamAppId);
+            if (coverCandidates.Count > 0)
             {
-                try
+                coverFrame.IsVisible = true;
+                AvaloniaArtworkCache.LoadIntoImage(coverImage, coverCandidates, 320, loaded =>
                 {
-                    using var stream = File.OpenRead(coverPath);
-                    _detailCoverBitmap = Bitmap.DecodeToWidth(stream, 240);
-                    coverImage.Source = _detailCoverBitmap;
-                    coverFrame.IsVisible = true;
-                }
-                catch { coverFrame.IsVisible = false; }
+                    coverFrame.IsVisible = loaded;
+                }, _closing.Token);
             }
-            else coverFrame.IsVisible = false;
+            else
+            {
+                coverFrame.IsVisible = false;
+            }
         }
 
         GameMetadataSnapshot? snapshot = null;
@@ -1787,6 +1778,14 @@ public sealed partial class LibraryWindow
             _ = RefreshConnectivityAndPreferencesAsync();
             _ = LoadConsoleMusicAsync();
         };
+        if (UseEmbeddedDesktopSections)
+        {
+            dialog.EmbeddedHostWindow = this;
+            EmbedSectionWindow("settings", dialog,
+                onActivate: () => dialog.ActivateEmbedded(),
+                onCleanup: () => dialog.DeactivateEmbedded());
+            return;
+        }
         await dialog.ShowDialog(this);
     }
 

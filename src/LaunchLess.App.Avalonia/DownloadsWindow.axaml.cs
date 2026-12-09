@@ -70,15 +70,20 @@ internal sealed partial class DownloadsWindow : Window
         }.Select(Find<Button>).ToArray();
         _downloads.Changed += QueueChanged;
         UpdateButtons();
-        Opened += async (_, _) =>
-        {
-            await LoadSpeedLimitAsync();
-            await RefreshAsync();
-            if (_closed) return;
-            DrawActivity();
-            _sampleTimer.Start();
-            _jobs.Focus();
-        };
+        Opened += async (_, _) => await InitializeDownloadsViewAsync();
+    }
+
+    internal void ActivateEmbedded() => _ = InitializeDownloadsViewAsync();
+    internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);
+
+    private async Task InitializeDownloadsViewAsync()
+    {
+        await LoadSpeedLimitAsync();
+        await RefreshAsync();
+        if (_closed) return;
+        DrawActivity();
+        _sampleTimer.Start();
+        _jobs.Focus();
     }
 
     private async Task LoadSpeedLimitAsync()

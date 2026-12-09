@@ -18,21 +18,42 @@ public sealed partial class LibraryWindow
             var cache = new OffersCacheStore(Path.Combine(profileDirectory, "offers.db"));
             var credentials = _secrets is { } protector ? new ProtectedOfferApiKey(session.Store, protector) : null;
             var itadProvider = new IsThereAnyDealOffersProvider();
-            using var catalog = new OffersCatalogService(cache, credentials, new GamerPowerOffersProvider(),
+            if (UseEmbeddedDesktopSections)
+            {
+                var catalog = new OffersCatalogService(cache, credentials, new GamerPowerOffersProvider(),
+                    itadProvider, new GogOffersProvider(), new PartnerCatalogOffersProvider("gmg"),
+                    new PartnerCatalogOffersProvider("humble"), new SteamStoreOffersProvider(), new EpicStoreOffersProvider(),
+                    new EpicPromotionsOffersProvider(), new XboxStoreOffersProvider(), new XboxGamePassOffersProvider(),
+                    new PlayStationStoreOffersProvider(), new SteamComingSoonOffersProvider());
+                var priceWatch = credentials is not null
+                    ? new CoreOfferPriceWatchService(session.Store, cache, credentials, itadProvider, ownsProvider: false)
+                    : null;
+                var dialog = new OffersWindow(session.Store, catalog, credentials, priceWatch);
+                EmbedSectionWindow("offers", dialog,
+                    onActivate: () => dialog.ActivateEmbedded(),
+                    onCleanup: () =>
+                    {
+                        dialog.DeactivateEmbedded();
+                        priceWatch?.Dispose();
+                        catalog.Dispose();
+                    });
+                return;
+            }
+            using var modalCatalog = new OffersCatalogService(cache, credentials, new GamerPowerOffersProvider(),
                 itadProvider, new GogOffersProvider(), new PartnerCatalogOffersProvider("gmg"),
                 new PartnerCatalogOffersProvider("humble"), new SteamStoreOffersProvider(), new EpicStoreOffersProvider(),
                 new EpicPromotionsOffersProvider(), new XboxStoreOffersProvider(), new XboxGamePassOffersProvider(),
                 new PlayStationStoreOffersProvider(), new SteamComingSoonOffersProvider());
-            using var priceWatch = credentials is not null
+            using var modalPriceWatch = credentials is not null
                 ? new CoreOfferPriceWatchService(session.Store, cache, credentials, itadProvider, ownsProvider: false)
                 : null;
-            var dialog = new OffersWindow(session.Store, catalog, credentials, priceWatch);
-            _offersDialog = dialog;
+            var modalDialog = new OffersWindow(session.Store, modalCatalog, credentials, modalPriceWatch);
+            _offersDialog = modalDialog;
             _gamepadBaseline = true;
-            try { await dialog.ShowDialog(this); }
+            try { await modalDialog.ShowDialog(this); }
             finally
             {
-                await dialog.FinishPendingWorkAsync();
+                await modalDialog.FinishPendingWorkAsync();
                 _offersDialog = null;
                 if (!_closed) _gamesView.Focus();
             }

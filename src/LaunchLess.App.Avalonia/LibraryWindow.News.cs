@@ -67,6 +67,11 @@ public sealed partial class LibraryWindow
             allowFeedManagement,
             emptyMessage,
             store is not null && allowFeedManagement ? ct => FetchConfiguredNewsAsync(store, ct) : null);
+        if (UseEmbeddedDesktopSections && allowFeedManagement)
+        {
+            EmbedSectionWindow("more", dialog);
+            return;
+        }
         _gamepadBaseline = true;
         try { await dialog.ShowDialog(this); }
         finally { if (!_closed) _gamesView.Focus(); }

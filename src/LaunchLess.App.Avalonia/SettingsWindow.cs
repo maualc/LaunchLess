@@ -611,6 +611,11 @@ public sealed partial class SettingsWindow : Window
         return tab;
     }
 
+    internal Window? EmbeddedHostWindow { get; set; }
+    private Window HostWindow => EmbeddedHostWindow ?? this;
+    internal void ActivateEmbedded() => OnOpened(EventArgs.Empty);
+    internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);
+
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
@@ -1166,7 +1171,7 @@ public sealed partial class SettingsWindow : Window
 
     private async Task BrowseMediaPathAsync(TextBox target, string title, string[] patterns)
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var files = await HostWindow.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = title,
             AllowMultiple = false,
@@ -1360,7 +1365,7 @@ public sealed partial class SettingsWindow : Window
 
     private async Task ExportBackupAsync()
     {
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        var file = await HostWindow.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Export LaunchLess backup",
             SuggestedFileName = $"LaunchLess-Backup-{DateTime.Now:yyyyMMdd}.llbackup",
@@ -1377,7 +1382,7 @@ public sealed partial class SettingsWindow : Window
 
     private async Task RestoreBackupAsync(bool merge)
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var files = await HostWindow.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = merge ? "Select LaunchLess backup (.llbackup) to merge" : "Select LaunchLess backup (.llbackup) to restore",
             AllowMultiple = false,
@@ -1426,7 +1431,7 @@ public sealed partial class SettingsWindow : Window
 
     private async Task ExportJsonExchangeAsync()
     {
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        var file = await HostWindow.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Export LaunchLess JSON exchange",
             SuggestedFileName = "launchless-library.json",
@@ -1443,7 +1448,7 @@ public sealed partial class SettingsWindow : Window
 
     private async Task ImportJsonExchangeAsync()
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var files = await HostWindow.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Import LaunchLess JSON exchange",
             AllowMultiple = false
@@ -1485,7 +1490,7 @@ public sealed partial class SettingsWindow : Window
 
     private async Task CheckFlatpakRomAccessAsync()
     {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Select ROM or external game folder to verify Flatpak access" });
+        var folders = await HostWindow.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Select ROM or external game folder to verify Flatpak access" });
         var folder = folders.FirstOrDefault()?.TryGetLocalPath();
         if (string.IsNullOrWhiteSpace(folder)) return;
         var discovery = new LinuxEmulatorDiscovery(_paths, LinuxGameLauncher.CreateFor(_paths));
@@ -1502,7 +1507,7 @@ public sealed partial class SettingsWindow : Window
 
     private async Task ImportPlayniteAsync()
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var files = await HostWindow.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Select Playnite backup (.zip)",
             AllowMultiple = false,
@@ -1527,7 +1532,7 @@ public sealed partial class SettingsWindow : Window
 
     private async Task ExportDiagnosticsAsync()
     {
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        var file = await HostWindow.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Export sanitized Linux diagnostics",
             SuggestedFileName = "launchless-linux-diagnostics.txt",

@@ -18,6 +18,10 @@ public sealed partial class LibraryWindow
     private bool _friendsExpanded;
     private bool _showingGameDetail;
     private bool _syncingHeaderCombos;
+    private string _activeDesktopSection = "library";
+    private Action? _activeEmbeddedCleanup;
+
+    private bool UseEmbeddedDesktopSections => !Classes.Contains("console");
 
     private static readonly (string Id, string Label)[] HeaderFilterOptions =
     [
@@ -55,13 +59,65 @@ public sealed partial class LibraryWindow
 
     private void SetLibraryHomeMode(bool isHome)
     {
+        if (isHome) ClearEmbeddedSection();
         _showingGameDetail = !isHome;
         if (this.FindControl<Grid>("LibraryHomePanel") is { } home)
             home.IsVisible = isHome;
         if (this.FindControl<Border>("GameDetailsCard") is { } detail)
             detail.IsVisible = !isHome;
-        if (this.FindControl<Button>("DesktopLibraryButton") is { } libBtn)
-            libBtn.Classes.Set("active", isHome);
+        if (this.FindControl<Border>("EmbeddedSectionFrame") is { } embedded)
+            embedded.IsVisible = false;
+        SetActiveSidebarNav("library");
+    }
+
+    private void ClearEmbeddedSection()
+    {
+        var cleanup = _activeEmbeddedCleanup;
+        _activeEmbeddedCleanup = null;
+        if (this.FindControl<ContentControl>("EmbeddedSectionHost") is { } host)
+            host.Content = null;
+        if (this.FindControl<Border>("EmbeddedSectionFrame") is { } frame)
+            frame.IsVisible = false;
+        try { cleanup?.Invoke(); } catch { }
+    }
+
+    private void EmbedSectionWindow(string sectionKey, Window sourceWindow, Action? onActivate = null, Action? onCleanup = null)
+    {
+        CloseDesktopPopovers();
+        ClearEmbeddedSection();
+
+        var content = sourceWindow.Content as Control;
+        sourceWindow.Content = null;
+
+        _showingGameDetail = false;
+        if (this.FindControl<Grid>("LibraryHomePanel") is { } home) home.IsVisible = false;
+        if (this.FindControl<Border>("GameDetailsCard") is { } detail) detail.IsVisible = false;
+        if (this.FindControl<ContentControl>("EmbeddedSectionHost") is { } host) host.Content = content;
+        if (this.FindControl<Border>("EmbeddedSectionFrame") is { } frame) frame.IsVisible = true;
+
+        _activeEmbeddedCleanup = onCleanup;
+        SetActiveSidebarNav(sectionKey);
+        onActivate?.Invoke();
+    }
+
+    private void SetActiveSidebarNav(string sectionKey)
+    {
+        _activeDesktopSection = sectionKey;
+        (string ControlName, string Key)[] navButtons =
+        [
+            ("DesktopLibraryButton", "library"),
+            ("EmulationManagerButton", "emulation"),
+            ("OffersButton", "offers"),
+            ("StorefrontsButton", "stores"),
+            ("ConnectionsButton", "connections"),
+            ("DownloadsButton", "downloads"),
+            ("DesktopMoreButton", "more")
+        ];
+        foreach (var (name, key) in navButtons)
+        {
+            if (this.FindControl<Button>(name) is { } btn)
+                btn.Classes.Set("active", string.Equals(sectionKey, key, StringComparison.Ordinal));
+        }
     }
 
     private void OpenGameDetailView(LibraryEntry entry)
@@ -383,19 +439,15 @@ public sealed partial class LibraryWindow
         };
         coverGrid.Children.Add(fallback);
 
-        var coverPath = ResolveLocalCoverPath(entry);
-        if (!string.IsNullOrWhiteSpace(coverPath) && File.Exists(coverPath))
+        var coverImg = new Image { Stretch = Stretch.UniformToFill };
+        coverGrid.Children.Add(coverImg);
+        var coverCandidates = AvaloniaArtworkCache.GetCoverCandidates(entry.Game, entry.SteamAppId);
+        if (coverCandidates.Count > 0)
         {
-            try
+            AvaloniaArtworkCache.LoadIntoImage(coverImg, coverCandidates, 360, loaded =>
             {
-                using var stream = File.OpenRead(coverPath);
-                coverGrid.Children.Add(new Image
-                {
-                    Source = Bitmap.DecodeToWidth(stream, 360),
-                    Stretch = Stretch.UniformToFill
-                });
-            }
-            catch { }
+                if (loaded) fallback.IsVisible = false;
+            }, _closing.Token);
         }
 
         // Installed badge (top-left, AccentBrush)
@@ -569,20 +621,11 @@ public sealed partial class LibraryWindow
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             });
-            var coverPath = ResolveLocalCoverPath(entry);
-            if (!string.IsNullOrWhiteSpace(coverPath) && File.Exists(coverPath))
-            {
-                try
-                {
-                    using var stream = File.OpenRead(coverPath);
-                    thumbGrid.Children.Add(new Image
-                    {
-                        Source = Bitmap.DecodeToWidth(stream, 64),
-                        Stretch = Stretch.UniformToFill
-                    });
-                }
-                catch { }
-            }
+            var thumbImg = new Image { Stretch = Stretch.UniformToFill };
+            thumbGrid.Children.Add(thumbImg);
+            var thumbCandidates = AvaloniaArtworkCache.GetCoverCandidates(entry.Game, entry.SteamAppId);
+            if (thumbCandidates.Count > 0)
+                AvaloniaArtworkCache.LoadIntoImage(thumbImg, thumbCandidates, 64, null, _closing.Token);
 
             var rowGrid = new Grid
             {

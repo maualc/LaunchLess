@@ -186,6 +186,11 @@ internal sealed partial class PersonalCapturesWindow : Window
 
     internal bool IsInteractionActive => IsActive;
 
+    internal Window? EmbeddedHostWindow { get; set; }
+    private Window HostWindow => EmbeddedHostWindow ?? this;
+    internal void ActivateEmbedded() => OnOpened(EventArgs.Empty);
+    internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);
+
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
@@ -547,7 +552,7 @@ internal sealed partial class PersonalCapturesWindow : Window
 
     private async void AddFolderClicked(object? sender, RoutedEventArgs e) => await RunAsync(async ct =>
     {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Choose a capture folder", AllowMultiple = false });
+        var folders = await HostWindow.StorageProvider.OpenFolderPickerAsync(new() { Title = "Choose a capture folder", AllowMultiple = false });
         ct.ThrowIfCancellationRequested();
         if (folders.Count == 0) return;
         if (folders[0].TryGetLocalPath() is not { } path) throw new InvalidOperationException("Choose a local folder.");

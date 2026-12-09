@@ -68,6 +68,7 @@ public sealed class EmbeddedBrowserWindow : Window
     private bool _closed;
 
     public bool CapturedSession { get; private set; }
+    internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);
 
     public EmbeddedBrowserWindow(
         AvaloniaCoreServices services,
