@@ -8,6 +8,8 @@ using LaunchLess.App.Avalonia.Controls;
 using LaunchLess.App.Avalonia.Overlay;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Models.Offers;
+using LaunchLess.Desktop.Services.Offers;
 using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.Avalonia.Checks;
@@ -152,13 +154,55 @@ internal static class ExtendedAvaloniaChecks
                 "InstallGameWindow exposes per-game DLC checklist selection.");
             installWin.Close();
 
-            // 9. OffersWindow independent currency and store filters
+            // 9. OffersWindow independent currency, store filters, and bounded pagination for large catalogs
             var offersWin = new OffersWindow();
             offersWin.Show();
             offersWin.SelectCurrency("EUR");
             offersWin.SelectStoreFilter("steam");
             check(offersWin.SelectedCurrencyCode == "EUR", "OffersWindow selects independent EUR currency.");
             check(offersWin.SelectedStoreFilterKey == "steam", "OffersWindow selects Steam store filter.");
+            offersWin.SelectStoreFilter(null);
+            var now = DateTimeOffset.UtcNow;
+            var syntheticOffers = Enumerable.Range(1, 1200)
+                .Select(i => new GameOffer(
+                    Provider: "SteamStore",
+                    OfferId: $"offer-{i}",
+                    Title: $"Synthetic Game {i}",
+                    Kind: GameOfferKind.Discount,
+                    ProductKind: OfferProductKind.Game,
+                    Store: "Steam",
+                    CountryCode: "ES",
+                    CurrentPrice: new OfferMoney(999, "EUR", 2),
+                    OriginalPrice: new OfferMoney(2999, "EUR", 2),
+                    DiscountPercent: 67,
+                    Url: $"https://store.steampowered.com/app/{i}/",
+                    ImageUrl: $"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{i}/header.jpg",
+                    StartsAtUtc: now.AddDays(-1),
+                    EndsAtUtc: now.AddDays(5),
+                    Conditions: null,
+                    CanonicalGameId: null,
+                    SourceName: "Steam",
+                    SourceUrl: "https://store.steampowered.com",
+                    ObservedAtUtc: now))
+                .ToArray();
+            var largeFeed = new OfferFeedSnapshot(syntheticOffers, now, IsStale: false, StatusMessage: "1,200 offers cached", CountryCode: "ES");
+            offersWin.ApplyTestFeed(largeFeed);
+            check(offersWin.PageSize == 50
+                && offersWin.TotalFilteredCount == 1200
+                && offersWin.TotalPages == 24
+                && offersWin.CurrentPage == 1
+                && offersWin.CurrentPageItemCount == 50,
+                "OffersWindow paginates large catalogs to 50 items per page instead of materializing all 1,200.");
+            offersWin.GoToNextPage();
+            check(offersWin.CurrentPage == 2 && offersWin.CurrentPageItemCount == 50,
+                "OffersWindow advances to page 2 with bounded page slice.");
+            offersWin.SetPageSize(20);
+            check(offersWin.PageSize == 20 && offersWin.CurrentPage == 1 && offersWin.TotalPages == 60 && offersWin.CurrentPageItemCount == 20,
+                "OffersWindow updates page size to 20 and resets cleanly to page 1.");
+            var prepared = new AvaloniaCoreServices.OffersPreparedState("ES", largeFeed, Editorial: null, TrackedOffers: [], LoadedAtUtc: now);
+            var preloadBatch = AvaloniaCoreServices.CollectInitialOfferArtworkBatch(prepared, catalogPageSize: 50);
+            check(preloadBatch.Count == 50,
+                "AvaloniaCoreServices.CollectInitialOfferArtworkBatch bounds startup/post-reveal offer artwork preloading to the initial page.");
             offersWin.Close();
 
             // 10. Startup preload gate, local details disk cache, Steam HTML renderer, playtime format, and UI sound timing

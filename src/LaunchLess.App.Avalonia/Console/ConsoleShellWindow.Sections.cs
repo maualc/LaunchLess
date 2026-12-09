@@ -148,11 +148,11 @@ public sealed partial class ConsoleShellWindow
         try
         {
             var country = await _coreServices.GetPreferredOfferCountryAsync(_lifetime.Token);
-            var res = await catalog.RefreshAsync(country, AvaloniaCoreServices.DefaultOfferStores, _lifetime.Token, forceRefresh: true);
-            _cachedOffers = res.Feed.Offers
-                .DistinctBy(o => $"{o.Provider}|{o.OfferId}", StringComparer.OrdinalIgnoreCase)
-                .Take(160)
-                .ToArray();
+            var res = await Task.Run(
+                () => catalog.RefreshAsync(country, AvaloniaCoreServices.DefaultOfferStores, _lifetime.Token, forceRefresh: true),
+                _lifetime.Token);
+            _coreServices.UpdateCachedOffersFeed(country, res.Feed, _trackedOffers);
+            _cachedOffers = res.Feed.Offers;
         }
         catch { }
         finally

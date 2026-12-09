@@ -328,8 +328,20 @@ public sealed partial class ConsoleShellWindow
         }
 
         OfferEditorialSnapshot? editorial = null;
-        try { editorial = new OfferEditorialSelector(OfferPopularityCatalog.LoadBuiltIn()).Select(filtered, null, DateTimeOffset.UtcNow); }
-        catch { }
+        if (string.Equals(_offersStoreFilter, "all", StringComparison.OrdinalIgnoreCase)
+            && _coreServices?.CachedOffersState?.Editorial is { } cachedEditorial)
+        {
+            editorial = cachedEditorial;
+        }
+        else
+        {
+            try
+            {
+                var selector = _coreServices?.OfferEditorialSelector ?? new OfferEditorialSelector(OfferPopularityCatalog.LoadBuiltIn());
+                editorial = selector.Select(filtered, null, DateTimeOffset.UtcNow);
+            }
+            catch { }
+        }
 
         if (editorial is not null)
         {
@@ -753,6 +765,7 @@ public sealed partial class ConsoleShellWindow
                         {
                             await _store.RemoveTrackedOfferAsync(captured.Provider, captured.ProductId, captured.CountryCode, _lifetime.Token);
                             _trackedOffers = await _store.GetTrackedOffersAsync(_lifetime.Token);
+                            _coreServices?.UpdateCachedTrackedOffers(_trackedOffers);
                             RenderActiveSection();
                         }, minHeight: 42, fontSize: 14)
                     }
@@ -803,6 +816,7 @@ public sealed partial class ConsoleShellWindow
             else
                 await _store.SetOfferTrackedAsync(offer, true, _lifetime.Token);
             _trackedOffers = await _store.GetTrackedOffersAsync(_lifetime.Token);
+            _coreServices?.UpdateCachedTrackedOffers(_trackedOffers);
             Dispatcher.UIThread.Post(() => { if (!_closed) RenderActiveSection(); });
         }
         catch { }

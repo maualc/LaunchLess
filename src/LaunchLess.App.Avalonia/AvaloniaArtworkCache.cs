@@ -313,6 +313,26 @@ internal static class AvaloniaArtworkCache
     public static Task<Bitmap?> LoadBitmapAsync(IReadOnlyList<string> candidates, int decodeWidth, CancellationToken ct = default) =>
         ResolveBitmapCoreAsync(candidates, decodeWidth, isLogo: false, allowNetwork: !LocalOnly, ct);
 
+    /// <summary>
+    /// Fast synchronous check against the in-memory 64 MiB LRU cache (zero disk/network I/O).
+    /// Allows OfferRow and card builders to bind preloaded artwork immediately with zero flicker.
+    /// </summary>
+    public static bool TryGetCachedBitmap(IReadOnlyList<string> candidates, int decodeWidth, out Bitmap? bitmap)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(candidate)) continue;
+            var key = BuildCacheKey(candidate, decodeWidth, isLogo: false);
+            if (key is not null && TryGetFromMemory(key, out var cached))
+            {
+                bitmap = cached;
+                return true;
+            }
+        }
+        bitmap = null;
+        return false;
+    }
+
     public static Task<string?> EnsureDownloadedAsync(string url, CancellationToken ct = default) =>
         !IsHttpUrl(url)
             ? Task.FromResult(File.Exists(url) ? url : null)

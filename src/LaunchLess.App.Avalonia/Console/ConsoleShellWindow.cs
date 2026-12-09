@@ -932,42 +932,41 @@ public sealed partial class ConsoleShellWindow : Window
         }
         catch { }
 
-        try { _trackedOffers = await _store.GetTrackedOffersAsync(ct); }
-        catch { _trackedOffers = []; }
-
-        if (_coreServices?.OffersCatalog is { } offersCatalog)
+        if (_coreServices is { } coreServices)
         {
             try
             {
-                await offersCatalog.InitializeAsync(ct);
-                var country = await _coreServices.GetPreferredOfferCountryAsync(ct);
-                var feed = await offersCatalog.ReadCachedAsync(country, AvaloniaCoreServices.DefaultOfferStores, ct);
-                _cachedOffers = feed.Offers
-                    .DistinctBy(o => $"{o.Provider}|{o.OfferId}", StringComparer.OrdinalIgnoreCase)
-                    .Take(120)
-                    .ToArray();
+                var prepared = coreServices.CachedOffersState;
+                if (prepared is null || prepared.Feed.Offers.Count == 0)
+                    prepared = await Task.Run(() => coreServices.WarmOffersCacheAsync(ct: ct), ct);
+
+                _trackedOffers = prepared.TrackedOffers;
+                _cachedOffers = prepared.Feed.Offers;
+
                 if (_cachedOffers.Count == 0)
                 {
+                    var country = prepared.Country;
                     _ = Task.Run(async () =>
                     {
-                        try { await offersCatalog.RefreshAsync(country, AvaloniaCoreServices.DefaultOfferStores, _lifetime.Token, forceRefresh: false).ConfigureAwait(false); }
+                        try
+                        {
+                            var res = await coreServices.OffersCatalog.RefreshAsync(
+                                country, AvaloniaCoreServices.DefaultOfferStores, _lifetime.Token, forceRefresh: false).ConfigureAwait(false);
+                            coreServices.UpdateCachedOffersFeed(country, res.Feed);
+                        }
                         catch { }
                     }, _lifetime.Token);
                 }
             }
-            catch { }
-        }
-        else if (_coreServices?.OffersCache is { } offersCache)
-        {
-            try
+            catch
             {
-                var snapshots = await offersCache.GetSnapshotsAsync(ct);
-                _cachedOffers = snapshots.SelectMany(s => s.Offers)
-                    .DistinctBy(o => $"{o.Provider}|{o.OfferId}", StringComparer.OrdinalIgnoreCase)
-                    .Take(120)
-                    .ToArray();
+                try { _trackedOffers = await _store.GetTrackedOffersAsync(ct); } catch { _trackedOffers = []; }
             }
-            catch { }
+        }
+        else
+        {
+            try { _trackedOffers = await _store.GetTrackedOffersAsync(ct); }
+            catch { _trackedOffers = []; }
         }
 
         if (_store.Profiles is { } directory)
@@ -2666,10 +2665,7 @@ public sealed partial class ConsoleShellWindow : Window
         Dispatcher.UIThread.Post(() =>
         {
             if (_closed) return;
-            _cachedOffers = feed.Offers
-                .DistinctBy(o => $"{o.Provider}|{o.OfferId}", StringComparer.OrdinalIgnoreCase)
-                .Take(120)
-                .ToArray();
+            _cachedOffers = feed.Offers;
             if (ActiveSection == ConsoleSection.Offers && _offersSubTab == 0)
                 RenderActiveSection();
         });

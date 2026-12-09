@@ -1,7 +1,8 @@
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.Versioning;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -90,15 +91,23 @@ internal sealed class OfferRow : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
+[SupportedOSPlatform("linux")]
 internal sealed partial class OffersWindow : Window
 {
     private const string CountryPreference = "offers.country";
     private const string CurrencyPreference = "offers.currency";
-    private const int MaxCachedImages = 160;
-    private const long MaxImageBytes = 6L * 1024 * 1024;
+    private const string FiltersPreference = "offers.filters";
+    private const string AutoRefreshPreference = "offers.autoRefresh";
+    private const int AsyncFilterThreshold = 250;
+    private const int GridCoverDecodeWidth = 320;
+    private const int ListCoverDecodeWidth = 260;
+    private const int HeroDecodeWidth = 960;
+    internal static readonly int[] PageSizeOptions = [20, 50, 100];
     private static readonly IReadOnlySet<string> Stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         { "steam", "epic", "gog", "gmg", "humble", "xbox", "playstation" };
-    private static readonly HttpClient SharedImageHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
+
+    private sealed record PersistedOfferFilters(int PageSize = 50, bool IsListView = false);
+    private readonly record struct CatalogMatch(GameOffer? Offer, OfferTrackedProduct? Saved);
 
     internal sealed record CurrencyMarketChoice(string Code, string? DefaultCountry, string Label)
     {
@@ -140,15 +149,20 @@ internal sealed partial class OffersWindow : Window
     private readonly OffersCatalogService? _catalog;
     private readonly ProtectedOfferApiKey? _credentials;
     private readonly CoreOfferPriceWatchService? _priceWatch;
-    private readonly OfferEditorialSelector? _editorialSelector;
+    private readonly AvaloniaCoreServices? _coreServices;
+    private OfferEditorialSelector? _editorialSelector;
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly ConcurrentDictionary<string, Bitmap?> _imageCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly SemaphoreSlim _imageGate = new(5, 5);
+    private CancellationTokenSource? _filterCts;
+    private CancellationTokenSource? _pageArtworkCts;
+    private readonly DispatcherTimer _searchDebounceTimer;
+    private readonly DispatcherTimer _feedCoalesceTimer;
+    private readonly ScrollViewer _contentScroller;
     private readonly ListBox _list;
     private readonly ItemsControl _grid;
     private readonly ComboBox _filter;
     private readonly ComboBox _storeFilter;
     private readonly ComboBox _currencyBox;
+    private readonly ComboBox _pageSizeBox;
     private readonly TextBlock _status;
     private readonly Border _featuredSection;
     private readonly StackPanel _featuredStrip;
@@ -164,11 +178,29 @@ internal sealed partial class OffersWindow : Window
     private readonly TextBlock _wishlistCountBadge;
     private readonly TextBlock _offersHeaderTitle;
     private readonly TextBlock _catalogHeading;
+    private readonly TextBlock _offerPageRangeText;
+    private readonly TextBlock _bottomPageRangeText;
+    private readonly TextBlock _pageIndicatorText;
+    private readonly TextBlock _bottomPageIndicatorText;
+    private readonly Button _prevPageButton;
+    private readonly Button _nextPageButton;
+    private readonly Button _bottomPrevPageButton;
+    private readonly Button _bottomNextPageButton;
+    private readonly StackPanel _topPaginationPanel;
+    private readonly Border _bottomPaginationBar;
     private readonly Button _wishlistBackButton;
     private readonly StackPanel _modalFooterRow;
     private IReadOnlyList<GameOffer> _offers = [];
     private IReadOnlyList<OfferTrackedProduct> _saved = [];
     private IReadOnlyList<GameOffer> _featuredOffers = [];
+    private OfferEditorialSnapshot? _cachedEditorial;
+    private CatalogMatch[] _filteredMatches = [];
+    private OfferRow[] _currentPageRows = [];
+    private OfferRow? _selectedRow;
+    private OfferFeedSnapshot? _pendingFeed;
+    private int _filterGeneration;
+    private int _pageSize = 50;
+    private int _currentPage = 1;
     private int _featuredIndex;
     private int _previousFilterIndex;
     private bool _isGridView = true;
@@ -177,6 +209,7 @@ internal sealed partial class OffersWindow : Window
     private bool _busy;
     private bool _closed;
     private bool _syncingCurrency;
+    private bool _syncingPageSize;
 
     public OffersWindow() : this(null, null) { }
 
@@ -184,20 +217,33 @@ internal sealed partial class OffersWindow : Window
         LibraryStore? store,
         OffersCatalogService? catalog,
         ProtectedOfferApiKey? credentials = null,
-        CoreOfferPriceWatchService? priceWatch = null)
+        CoreOfferPriceWatchService? priceWatch = null,
+        AvaloniaCoreServices? coreServices = null)
     {
         (_store, _catalog) = (store, catalog);
         _credentials = credentials;
         _priceWatch = priceWatch;
-        try { _editorialSelector = new OfferEditorialSelector(OfferPopularityCatalog.LoadBuiltIn()); }
-        catch { _editorialSelector = null; }
+        _coreServices = coreServices;
+        _editorialSelector = coreServices?.OfferEditorialSelector;
+
+        _searchDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+        _searchDebounceTimer.Tick += (_, _) =>
+        {
+            _searchDebounceTimer.Stop();
+            RebuildRows(resetPage: true);
+        };
+
+        _feedCoalesceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        _feedCoalesceTimer.Tick += (_, _) => FlushPendingFeedUpdate();
 
         AvaloniaXamlLoader.Load(this);
+        _contentScroller = Find<ScrollViewer>("OffersContentScroller");
         _list = Find<ListBox>("OffersList");
         _grid = Find<ItemsControl>("OffersGrid");
         _filter = Find<ComboBox>("FilterBox");
         _storeFilter = Find<ComboBox>("StoreFilterBox");
         _currencyBox = Find<ComboBox>("CurrencyBox");
+        _pageSizeBox = Find<ComboBox>("PageSizeBox");
         _status = Find<TextBlock>("OfferStatus");
         _featuredSection = Find<Border>("FeaturedSection");
         _featuredStrip = Find<StackPanel>("FeaturedStrip");
@@ -212,6 +258,16 @@ internal sealed partial class OffersWindow : Window
         _wishlistCountBadge = Find<TextBlock>("WishlistCountBadge");
         _offersHeaderTitle = Find<TextBlock>("OffersHeaderTitle");
         _catalogHeading = Find<TextBlock>("CatalogHeading");
+        _offerPageRangeText = Find<TextBlock>("OfferPageRangeText");
+        _bottomPageRangeText = Find<TextBlock>("BottomPageRangeText");
+        _pageIndicatorText = Find<TextBlock>("PageIndicatorText");
+        _bottomPageIndicatorText = Find<TextBlock>("BottomPageIndicatorText");
+        _prevPageButton = Find<Button>("PrevPageButton");
+        _nextPageButton = Find<Button>("NextPageButton");
+        _bottomPrevPageButton = Find<Button>("BottomPrevPageButton");
+        _bottomNextPageButton = Find<Button>("BottomNextPageButton");
+        _topPaginationPanel = Find<StackPanel>("TopPaginationPanel");
+        _bottomPaginationBar = Find<Border>("BottomPaginationBar");
         _wishlistBackButton = Find<Button>("WishlistBackButton");
         _modalFooterRow = Find<StackPanel>("ModalFooterRow");
         _quickTabButtons =
@@ -229,6 +285,13 @@ internal sealed partial class OffersWindow : Window
         _storeFilter.SelectedIndex = 0;
         _currencyBox.ItemsSource = CurrencyChoices;
         _currencyBox.SelectedIndex = 0;
+        _syncingPageSize = true;
+        try
+        {
+            _pageSizeBox.ItemsSource = PageSizeOptions;
+            _pageSizeBox.SelectedItem = _pageSize;
+        }
+        finally { _syncingPageSize = false; }
         Find<Expander>("CredentialsPanel").IsVisible = credentials is not null;
         UpdateQuickTabStyles();
         UpdateViewModeVisuals();
@@ -239,6 +302,37 @@ internal sealed partial class OffersWindow : Window
 
     internal string SelectedCurrencyCode => (_currencyBox.SelectedItem as CurrencyMarketChoice)?.Code ?? "AUTO";
     internal string? SelectedStoreFilterKey => (_storeFilter.SelectedItem as StoreFilterChoice)?.StoreKey;
+    internal int PageSize => _pageSize;
+    internal int CurrentPage => _currentPage;
+    internal int TotalFilteredCount => _filteredMatches.Length;
+    internal int TotalPages => _filteredMatches.Length == 0 ? 1 : (int)Math.Ceiling(_filteredMatches.Length / (double)_pageSize);
+    internal int CurrentPageItemCount => _currentPageRows.Length;
+
+    internal void SetPageSize(int pageSize)
+    {
+        var normalized = PageSizeOptions.Contains(pageSize) ? pageSize : 50;
+        _pageSizeBox.SelectedItem = normalized;
+    }
+
+    internal void GoToNextPage()
+    {
+        if (_currentPage < TotalPages)
+        {
+            _currentPage++;
+            RenderCurrentPage(scrollToCatalog: false);
+        }
+    }
+
+    internal void GoToPreviousPage()
+    {
+        if (_currentPage > 1)
+        {
+            _currentPage--;
+            RenderCurrentPage(scrollToCatalog: false);
+        }
+    }
+
+    internal void ApplyTestFeed(OfferFeedSnapshot feed) => ApplyFeed(feed, precomputedEditorial: null, forceSyncFilter: true);
 
     internal void SelectCurrency(string currencyCode)
     {
@@ -272,39 +366,132 @@ internal sealed partial class OffersWindow : Window
             _catalog.RefreshProgressChanged += OnCatalogRefreshProgress;
         }
 
+        // Instant zero-latency paint when startup preload already cached the Offers snapshot in memory.
+        var preloaded = _coreServices?.CachedOffersState;
+        if (preloaded is not null && preloaded.Feed.Offers.Count > 0)
+        {
+            _saved = preloaded.TrackedOffers;
+            ApplyFeed(preloaded.Feed, preloaded.Editorial, forceSyncFilter: false);
+        }
+
         _ = StartAsync(async ct =>
         {
             await _catalog!.InitializeAsync(ct);
             var stored = await _store!.GetPreferenceAsync(CountryPreference, ct);
             var storedCurrency = await _store.GetPreferenceAsync(CurrencyPreference, ct);
+            var storedFilters = await _store.GetPreferenceAsync(FiltersPreference, ct);
+            var autoRefreshPref = await _store.GetPreferenceAsync(AutoRefreshPreference, ct);
             var country = IsThereAnyDealOffersProvider.NormalizeCountry(stored ?? LocalizationService.ProviderRegion.TwoLetterISORegionName);
             if (_closed) return;
             _syncingCurrency = true;
+            _syncingPageSize = true;
             try
             {
                 Find<TextBox>("CountryBox").Text = country;
                 if (!string.IsNullOrWhiteSpace(storedCurrency))
                     SelectCurrency(storedCurrency);
+                ApplyPersistedFilters(storedFilters);
             }
-            finally { _syncingCurrency = false; }
-            _saved = await _store.GetTrackedOffersAsync(ct);
-            var cached = await _catalog.ReadCachedAsync(country, Stores, ct);
-            ApplyFeed(cached);
+            finally
+            {
+                _syncingCurrency = false;
+                _syncingPageSize = false;
+            }
+
+            // Reuse in-memory preloaded snapshot if country matches; otherwise read SQLite off the UI thread.
+            var latestPreloaded = _coreServices?.CachedOffersState;
+            OfferFeedSnapshot cached;
+            OfferEditorialSnapshot? editorial;
+            if (latestPreloaded is not null
+                && string.Equals(latestPreloaded.Country, country, StringComparison.OrdinalIgnoreCase)
+                && latestPreloaded.Feed.Offers.Count > 0)
+            {
+                _saved = await _store.GetTrackedOffersAsync(ct);
+                _coreServices?.UpdateCachedTrackedOffers(_saved);
+                cached = latestPreloaded.Feed;
+                editorial = latestPreloaded.Editorial;
+            }
+            else
+            {
+                _saved = await _store.GetTrackedOffersAsync(ct);
+                var loaded = await Task.Run(async () =>
+                {
+                    var feed = await _catalog.ReadCachedAsync(country, Stores, ct).ConfigureAwait(false);
+                    OfferEditorialSnapshot? ed = null;
+                    if (feed.Offers.Count > 0)
+                    {
+                        var selector = GetOrCreateEditorialSelector();
+                        if (selector is not null)
+                        {
+                            try { ed = selector.Select(feed.Offers, null, DateTimeOffset.UtcNow); }
+                            catch { ed = null; }
+                        }
+                    }
+                    return (feed, ed);
+                }, ct);
+                if (_closed) return;
+                cached = loaded.feed;
+                editorial = loaded.ed;
+                _coreServices?.UpdateCachedOffersFeed(country, cached, _saved);
+            }
+
+            if (_closed) return;
+            ApplyFeed(cached, editorial, forceSyncFilter: cached.Offers.Count <= AsyncFilterThreshold);
             if (_credentials is not null)
                 await LoadKeyStatusAsync(ct);
 
             // Auto-import offers in the background when cache is empty or missing store feeds,
             // without blocking FinishPendingWorkAsync() for fast headless checks.
-            if (!_autoRefreshTriggered && !_closed)
+            var autoRefreshEnabled = !string.Equals(autoRefreshPref, "false", StringComparison.OrdinalIgnoreCase);
+            if (!_autoRefreshTriggered && !_closed && autoRefreshEnabled)
             {
                 var needsAutoFetch = cached.Offers.Count == 0
-                    || await _catalog.HasMissingStoreSourceCacheAsync(country, Stores, ct);
+                    || await Task.Run(() => _catalog.HasMissingStoreSourceCacheAsync(country, Stores, ct), ct);
                 if (needsAutoFetch)
                 {
                     _autoRefreshTriggered = true;
                     _ = TriggerBackgroundAutoRefreshAsync(country);
                 }
             }
+        });
+    }
+
+    private OfferEditorialSelector? GetOrCreateEditorialSelector()
+    {
+        if (_editorialSelector is not null) return _editorialSelector;
+        try { _editorialSelector = new OfferEditorialSelector(OfferPopularityCatalog.LoadBuiltIn()); }
+        catch { _editorialSelector = null; }
+        return _editorialSelector;
+    }
+
+    private void ApplyPersistedFilters(string? rawJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawJson)) return;
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("PageSize", out var pageSizeEl) && pageSizeEl.TryGetInt32(out var ps) && PageSizeOptions.Contains(ps))
+            {
+                _pageSize = ps;
+                _pageSizeBox.SelectedItem = ps;
+            }
+            if (root.TryGetProperty("IsListView", out var listEl) && (listEl.ValueKind == JsonValueKind.True || listEl.ValueKind == JsonValueKind.False))
+            {
+                _isGridView = !listEl.GetBoolean();
+            }
+        }
+        catch { }
+    }
+
+    private void PersistOfferFilterPreferences()
+    {
+        if (_store is null || _closed) return;
+        var payload = JsonSerializer.Serialize(new PersistedOfferFilters(_pageSize, !_isGridView));
+        _ = Task.Run(async () =>
+        {
+            try { await _store.SetPreferenceAsync(FiltersPreference, payload, CancellationToken.None).ConfigureAwait(false); }
+            catch { }
         });
     }
 
@@ -326,8 +513,9 @@ internal sealed partial class OffersWindow : Window
             var result = await Task.Run(
                 () => _catalog.RefreshAsync(country, Stores, _lifetime.Token, forceRefresh: false),
                 _lifetime.Token);
+            var prepared = _coreServices?.UpdateCachedOffersFeed(country, result.Feed, _saved);
             if (!_closed)
-                Dispatcher.UIThread.Post(() => { if (!_closed) ApplyFeed(result.Feed); });
+                Dispatcher.UIThread.Post(() => { if (!_closed) ApplyFeed(result.Feed, prepared?.Editorial); });
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
@@ -347,8 +535,40 @@ internal sealed partial class OffersWindow : Window
         if (_closed) return;
         Dispatcher.UIThread.Post(() =>
         {
-            if (!_closed) ApplyFeed(feed);
+            if (_closed) return;
+            _pendingFeed = feed;
+            if (!_feedCoalesceTimer.IsEnabled)
+                _feedCoalesceTimer.Start();
         });
+    }
+
+    private void FlushPendingFeedUpdate()
+    {
+        _feedCoalesceTimer.Stop();
+        var feed = _pendingFeed;
+        _pendingFeed = null;
+        if (_closed || feed is null) return;
+
+        var ct = _lifetime.Token;
+        _ = Task.Run(() =>
+        {
+            if (ct.IsCancellationRequested) return;
+            OfferEditorialSnapshot? editorial = null;
+            if (feed.Offers.Count > 0)
+            {
+                var selector = GetOrCreateEditorialSelector();
+                if (selector is not null)
+                {
+                    try { editorial = selector.Select(feed.Offers, null, DateTimeOffset.UtcNow); }
+                    catch { editorial = null; }
+                }
+            }
+            if (ct.IsCancellationRequested) return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_closed) ApplyFeed(feed, editorial);
+            });
+        }, ct);
     }
 
     private void OnCatalogRefreshProgress(OfferRefreshProgress progress)
@@ -366,17 +586,17 @@ internal sealed partial class OffersWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        _searchDebounceTimer.Stop();
+        _feedCoalesceTimer.Stop();
         if (_catalog is not null)
         {
             _catalog.FeedUpdated -= OnCatalogFeedUpdated;
             _catalog.RefreshProgressChanged -= OnCatalogRefreshProgress;
         }
+        try { _filterCts?.Cancel(); _filterCts?.Dispose(); } catch { }
+        try { _pageArtworkCts?.Cancel(); _pageArtworkCts?.Dispose(); } catch { }
         _lifetime.Cancel();
         _lifetime.Dispose();
-        foreach (var bitmap in _imageCache.Values)
-            bitmap?.Dispose();
-        _imageCache.Clear();
-        _imageGate.Dispose();
         base.OnClosed(e);
     }
 
@@ -392,10 +612,21 @@ internal sealed partial class OffersWindow : Window
                 _filter.SelectedIndex = Math.Clamp(_filter.SelectedIndex + (action == GamepadNavigationAction.Left ? -1 : 1), 0, _filter.ItemCount - 1);
                 _list.Focus();
                 break;
-            case GamepadNavigationAction.Up or GamepadNavigationAction.Down when _list.ItemCount > 0:
-                _list.SelectedIndex = Math.Clamp(_list.SelectedIndex + (action == GamepadNavigationAction.Up ? -1 : 1), 0, _list.ItemCount - 1);
-                _list.ScrollIntoView(_list.SelectedIndex);
-                _list.Focus();
+            case GamepadNavigationAction.Up or GamepadNavigationAction.Down when _currentPageRows.Length > 0:
+                if (_list.IsVisible && _list.ItemCount > 0)
+                {
+                    _list.SelectedIndex = Math.Clamp(_list.SelectedIndex + (action == GamepadNavigationAction.Up ? -1 : 1), 0, _list.ItemCount - 1);
+                    _list.ScrollIntoView(_list.SelectedIndex);
+                    _list.Focus();
+                }
+                else
+                {
+                    var curIdx = _selectedRow is null ? 0 : Array.IndexOf(_currentPageRows, _selectedRow);
+                    if (curIdx < 0) curIdx = 0;
+                    var nextIdx = Math.Clamp(curIdx + (action == GamepadNavigationAction.Up ? -1 : 1), 0, _currentPageRows.Length - 1);
+                    _selectedRow = _currentPageRows[nextIdx];
+                    UpdateButtons();
+                }
                 break;
         }
     }
@@ -418,18 +649,47 @@ internal sealed partial class OffersWindow : Window
         base.OnKeyDown(e);
     }
 
-    private void ApplyFeed(OfferFeedSnapshot feed)
+    private void ApplyFeed(OfferFeedSnapshot feed, OfferEditorialSnapshot? precomputedEditorial = null, bool forceSyncFilter = false)
     {
         if (_closed) return;
         _offers = feed.Offers;
+        _cachedEditorial = precomputedEditorial;
         _status.Text = feed.Offers.Count == 0
             ? "No cached offers for this region. Select Refresh to fetch them."
             : LocalizationService.Translate(feed.StatusMessage);
         _offersEmptyNotice.IsVisible = feed.Offers.Count == 0 && _filter.SelectedIndex != 4;
         if (feed.Offers.Count == 0)
             _offersEmptyNoticeText.Text = _status.Text;
-        RebuildEditorialContent();
-        RebuildRows();
+
+        if (precomputedEditorial is not null || feed.Offers.Count <= AsyncFilterThreshold || forceSyncFilter)
+        {
+            RebuildEditorialContent();
+        }
+        else
+        {
+            var offersRef = feed.Offers;
+            var ct = _lifetime.Token;
+            _ = Task.Run(() =>
+            {
+                if (ct.IsCancellationRequested) return;
+                OfferEditorialSnapshot? ed = null;
+                var selector = GetOrCreateEditorialSelector();
+                if (selector is not null)
+                {
+                    try { ed = selector.Select(offersRef, null, DateTimeOffset.UtcNow); }
+                    catch { ed = null; }
+                }
+                if (ct.IsCancellationRequested) return;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_closed || !ReferenceEquals(_offers, offersRef)) return;
+                    _cachedEditorial = ed;
+                    RebuildEditorialContent();
+                });
+            }, ct);
+        }
+
+        RebuildRows(resetPage: false, forceSync: forceSyncFilter);
     }
 
     private void RebuildEditorialContent()
@@ -456,9 +716,19 @@ internal sealed partial class OffersWindow : Window
         IReadOnlyList<GameOffer> freeGames = [];
         var subtitle = "";
 
-        if (_editorialSelector is not null)
+        var editorial = _cachedEditorial;
+        if (editorial is null && _offers.Count <= AsyncFilterThreshold)
         {
-            var editorial = _editorialSelector.Select(_offers, null, DateTimeOffset.UtcNow);
+            var selector = GetOrCreateEditorialSelector();
+            if (selector is not null)
+            {
+                try { editorial = _cachedEditorial = selector.Select(_offers, null, DateTimeOffset.UtcNow); }
+                catch { editorial = null; }
+            }
+        }
+
+        if (editorial is not null)
+        {
             featured = editorial.Featured
                 .Concat(editorial.TemporaryGiveaways.Take(2))
                 .Concat(editorial.PopularDiscounts.Take(4))
@@ -546,18 +816,33 @@ internal sealed partial class OffersWindow : Window
         if (saved is not null) wishBtn.Classes.Add("accent"); else wishBtn.Classes.Remove("accent");
 
         var heroImg = Find<Image>("FeaturedHeroImage");
-        heroImg.Source = null;
-        var heroUrl = offer.HeroImageUrl ?? offer.ImageUrl ?? offer.CoverImageUrl;
-        if (!string.IsNullOrWhiteSpace(heroUrl)
-            && Uri.TryCreate(heroUrl, UriKind.Absolute, out var heroUri)
-            && heroUri.Scheme == Uri.UriSchemeHttps)
+        var heroCandidates = AvaloniaCoreServices.GetOfferHeroImageCandidates(offer);
+        if (heroCandidates.Count == 0)
         {
-            var expectedIndex = _featuredIndex;
-            _ = LoadImageIntoAsync(heroUri.AbsoluteUri, bitmap =>
-            {
-                if (_featuredIndex == expectedIndex && !_closed)
-                    heroImg.Source = bitmap;
-            }, decodeWidth: 960);
+            heroImg.Source = null;
+        }
+        else if (!AvaloniaArtworkCache.TryGetCachedBitmap(heroCandidates, HeroDecodeWidth, out var cachedHero))
+        {
+            heroImg.Source = null;
+            AvaloniaArtworkCache.LoadIntoImage(heroImg, heroCandidates, HeroDecodeWidth, null, _lifetime.Token);
+        }
+        else
+        {
+            heroImg.Source = cachedHero;
+        }
+
+        // Preload adjacent featured hero banners in the background so carousel stepping is instant.
+        if (_featuredOffers.Count > 1)
+        {
+            var nextHero = _featuredOffers[(_featuredIndex + 1) % _featuredOffers.Count];
+            var prevHero = _featuredOffers[(_featuredIndex - 1 + _featuredOffers.Count) % _featuredOffers.Count];
+            var adjacentHeroBatch = new List<(IReadOnlyList<string>, int, bool)>(2);
+            var nextCands = AvaloniaCoreServices.GetOfferHeroImageCandidates(nextHero);
+            if (nextCands.Count > 0) adjacentHeroBatch.Add((nextCands, HeroDecodeWidth, false));
+            var prevCands = AvaloniaCoreServices.GetOfferHeroImageCandidates(prevHero);
+            if (prevCands.Count > 0) adjacentHeroBatch.Add((prevCands, HeroDecodeWidth, false));
+            if (adjacentHeroBatch.Count > 0)
+                _ = AvaloniaArtworkCache.PreloadBatchAsync(adjacentHeroBatch, allowNetwork: true, _lifetime.Token);
         }
 
         // Pagination dots
@@ -612,9 +897,9 @@ internal sealed partial class OffersWindow : Window
     private Control BuildShelfCard(GameOffer offer)
     {
         var image = new Image { Stretch = Stretch.UniformToFill };
-        var imageUrl = ResolveOfferImageUrl(offer, null);
-        if (!string.IsNullOrWhiteSpace(imageUrl))
-            _ = LoadImageIntoAsync(imageUrl, bitmap => image.Source = bitmap, decodeWidth: 320);
+        var coverCandidates = AvaloniaCoreServices.GetOfferCoverImageCandidates(offer);
+        if (coverCandidates.Count > 0)
+            AvaloniaArtworkCache.LoadIntoImage(image, coverCandidates, GridCoverDecodeWidth, null, _lifetime.Token);
 
         var card = new Border
         {
@@ -738,87 +1023,317 @@ internal sealed partial class OffersWindow : Window
         return card;
     }
 
-    private void RebuildRows()
+    private void RebuildRows(bool resetPage = false, bool forceSync = false)
     {
         if (_list is null || _closed) return;
         UpdateQuickTabStyles();
         UpdateViewModeVisuals();
 
-        var old = _list.SelectedItem as OfferRow;
         var filter = _filter.SelectedIndex;
         var storeKey = SelectedStoreFilterKey;
-        var currency = SelectedCurrencyCode;
-        var savedByKey = _saved.ToLookup(saved => (saved.Provider, saved.ProductId, saved.CountryCode));
-        var offersByKey = _offers.ToLookup(offer => (offer.Provider, offer.OfferId, offer.CountryCode));
+        var search = Find<TextBox>("SearchBox").Text?.Trim() ?? "";
+        var offersSnapshot = _offers;
+        var savedSnapshot = _saved;
+        var generation = Interlocked.Increment(ref _filterGeneration);
 
-        IEnumerable<OfferRow> rows = filter == 4
-            ? _saved.Select(saved =>
+        if (resetPage)
+            _currentPage = 1;
+
+        try { _filterCts?.Cancel(); _filterCts?.Dispose(); } catch { }
+        _filterCts = null;
+
+        if (forceSync || filter == 4 || offersSnapshot.Count <= AsyncFilterThreshold)
+        {
+            var matches = ComputeFilteredMatches(offersSnapshot, savedSnapshot, filter, storeKey, search, CancellationToken.None);
+            ApplyFilteredMatches(matches, filter, generation);
+            return;
+        }
+
+        var filterCts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _filterCts = filterCts;
+        var ct = filterCts.Token;
+
+        _ = Task.Run(() =>
+        {
+            var matches = ComputeFilteredMatches(offersSnapshot, savedSnapshot, filter, storeKey, search, ct);
+            if (ct.IsCancellationRequested) return;
+            Dispatcher.UIThread.Post(() =>
             {
-                var matching = offersByKey[(saved.Provider, saved.ProductId, saved.CountryCode)].FirstOrDefault();
-                return new OfferRow(
-                    saved.Title,
-                    saved.Store,
-                    matching is not null ? FormatOfferPrice(matching, currency) : "",
-                    matching?.Url ?? saved.Presentation?.Url,
-                    matching,
-                    saved,
-                    ResolveOfferImageUrl(matching, saved),
-                    matching?.OriginalPriceLabel,
-                    matching?.ShortKindLabel,
-                    matching?.HistoricalLowContextLabel);
-            })
-            : _offers.Where(offer => filter switch
+                if (_closed || ct.IsCancellationRequested || generation != _filterGeneration) return;
+                ApplyFilteredMatches(matches, filter, generation);
+            });
+        }, ct);
+    }
+
+    private static CatalogMatch[] ComputeFilteredMatches(
+        IReadOnlyList<GameOffer> offers,
+        IReadOnlyList<OfferTrackedProduct> saved,
+        int filter,
+        string? storeKey,
+        string search,
+        CancellationToken ct)
+    {
+        var hasStore = !string.IsNullOrWhiteSpace(storeKey);
+        var hasSearch = !string.IsNullOrEmpty(search);
+
+        if (filter == 4)
+        {
+            var offersByKey = offers.ToLookup(offer => (offer.Provider, offer.OfferId, offer.CountryCode));
+            var list = new List<CatalogMatch>(saved.Count);
+            foreach (var s in saved)
+            {
+                if (ct.IsCancellationRequested) return [];
+                if (hasStore && !MatchesStore(s.Store, storeKey!)) continue;
+                if (hasSearch && !s.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)) continue;
+                var matching = offersByKey[(s.Provider, s.ProductId, s.CountryCode)].FirstOrDefault();
+                list.Add(new CatalogMatch(matching, s));
+            }
+            return list.ToArray();
+        }
+
+        Dictionary<(string Provider, string ProductId, string CountryCode), OfferTrackedProduct>? savedByKey = null;
+        if (saved.Count > 0)
+        {
+            savedByKey = new Dictionary<(string, string, string), OfferTrackedProduct>(saved.Count);
+            foreach (var s in saved)
+                savedByKey.TryAdd((s.Provider, s.ProductId, s.CountryCode), s);
+        }
+
+        var matches = new List<CatalogMatch>(Math.Min(offers.Count, 256));
+        foreach (var offer in offers)
+        {
+            if (ct.IsCancellationRequested) return [];
+            var kindOk = filter switch
             {
                 1 => offer.IsDiscount,
                 2 => offer.Kind == GameOfferKind.Giveaway && !offer.IsComingSoon,
                 3 => offer.IsComingSoon,
                 _ => true
-            }).Select(offer =>
-            {
-                var saved = savedByKey[(offer.Provider, offer.OfferId, offer.CountryCode)].FirstOrDefault();
-                return new OfferRow(
-                    offer.Title,
-                    offer.Store,
-                    FormatOfferPrice(offer, currency),
-                    offer.Url,
-                    offer,
-                    saved,
-                    ResolveOfferImageUrl(offer, saved),
-                    offer.OriginalPriceLabel,
-                    offer.ShortKindLabel,
-                    offer.HistoricalLowContextLabel);
-            });
+            };
+            if (!kindOk) continue;
+            if (hasStore && !MatchesStore(offer.Store, storeKey!)) continue;
+            if (hasSearch && !offer.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)) continue;
 
-        if (!string.IsNullOrWhiteSpace(storeKey))
-            rows = rows.Where(row => MatchesStore(row.Store, storeKey));
+            OfferTrackedProduct? tracked = null;
+            savedByKey?.TryGetValue((offer.Provider, offer.OfferId, offer.CountryCode), out tracked);
+            matches.Add(new CatalogMatch(offer, tracked));
+        }
+        return matches.ToArray();
+    }
 
-        var search = Find<TextBox>("SearchBox").Text?.Trim();
-        var visible = rows.Where(row => string.IsNullOrEmpty(search) || row.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+    private void ApplyFilteredMatches(CatalogMatch[] matches, int filter, int generation)
+    {
+        if (_closed || generation != _filterGeneration) return;
+        _filteredMatches = matches;
 
-        _list.ItemsSource = visible;
-        _grid.ItemsSource = visible;
-        _list.SelectedItem = visible.FirstOrDefault(row => old is not null && row.Title == old.Title && row.Store == old.Store) ?? visible.FirstOrDefault();
+        var totalPages = TotalPages;
+        _currentPage = Math.Clamp(_currentPage, 1, totalPages);
 
+        var countText = matches.Length.ToString("N0", CultureInfo.CurrentCulture);
         _catalogHeading.Text = filter switch
         {
-            4 => $"Wishlist ({visible.Length})",
-            1 => $"Discounts ({visible.Length})",
-            2 => $"Free games ({visible.Length})",
-            3 => $"Coming soon ({visible.Length})",
-            _ => visible.Length > 0 ? $"Catalog ({visible.Length})" : "Catalog"
+            4 => $"Wishlist ({countText})",
+            1 => $"Discounts ({countText})",
+            2 => $"Free games ({countText})",
+            3 => $"Coming soon ({countText})",
+            _ => matches.Length > 0 ? $"Catalog ({countText})" : "Catalog"
         };
 
-        UpdateButtons();
+        RenderCurrentPage(scrollToCatalog: false);
+
         if (_featuredOffers.Count > 0 && _featuredSection.IsVisible)
             RenderFeaturedHero();
-
-        foreach (var row in visible.Take(60))
-        {
-            if (string.IsNullOrWhiteSpace(row.ImageUrl)) continue;
-            var targetRow = row;
-            _ = LoadImageIntoAsync(row.ImageUrl, bitmap => targetRow.CoverBitmap = bitmap, decodeWidth: 320);
-        }
     }
+
+    private void RenderCurrentPage(bool scrollToCatalog)
+    {
+        if (_closed) return;
+        var total = _filteredMatches.Length;
+        var totalPages = TotalPages;
+        _currentPage = Math.Clamp(_currentPage, 1, totalPages);
+
+        var old = GetSelectedRow();
+        var currency = SelectedCurrencyCode;
+        var isWishlist = _filter.SelectedIndex == 4;
+        var showList = isWishlist || !_isGridView;
+        var decodeWidth = showList ? ListCoverDecodeWidth : GridCoverDecodeWidth;
+
+        var startIdx = (_currentPage - 1) * _pageSize;
+        var count = Math.Clamp(total - startIdx, 0, _pageSize);
+        var pageRows = new OfferRow[count];
+        for (var i = 0; i < count; i++)
+        {
+            var match = _filteredMatches[startIdx + i];
+            var row = CreateOfferRow(match, currency);
+            var candidates = AvaloniaCoreServices.GetOfferCoverImageCandidates(match.Offer, match.Saved);
+            if (candidates.Count > 0 && AvaloniaArtworkCache.TryGetCachedBitmap(candidates, decodeWidth, out var cachedBmp))
+                row.CoverBitmap = cachedBmp;
+            pageRows[i] = row;
+        }
+
+        _currentPageRows = pageRows;
+
+        // Bind ONLY the active container so hidden visual trees are never materialized.
+        if (showList)
+        {
+            _grid.ItemsSource = null;
+            _list.ItemsSource = pageRows;
+            var restored = pageRows.FirstOrDefault(row => old is not null && row.Title == old.Title && row.Store == old.Store)
+                ?? pageRows.FirstOrDefault();
+            _list.SelectedItem = restored;
+            _selectedRow = restored;
+        }
+        else
+        {
+            _list.ItemsSource = null;
+            _grid.ItemsSource = pageRows;
+            _selectedRow = pageRows.FirstOrDefault(row => old is not null && row.Title == old.Title && row.Store == old.Store)
+                ?? pageRows.FirstOrDefault();
+        }
+
+        UpdatePaginationUi(total, startIdx, count, totalPages);
+        UpdateButtons();
+        SchedulePageAndAdjacentArtworkLoad(pageRows, startIdx, decodeWidth);
+
+        if (scrollToCatalog)
+            _contentScroller.Offset = new Vector(_contentScroller.Offset.X, 0);
+    }
+
+    private static OfferRow CreateOfferRow(CatalogMatch match, string currency)
+    {
+        if (match.Offer is { } offer)
+        {
+            return new OfferRow(
+                offer.Title,
+                offer.Store,
+                FormatOfferPrice(offer, currency),
+                offer.Url,
+                offer,
+                match.Saved,
+                ResolveOfferImageUrl(offer, match.Saved),
+                offer.OriginalPriceLabel,
+                offer.ShortKindLabel,
+                offer.HistoricalLowContextLabel);
+        }
+
+        var saved = match.Saved!;
+        return new OfferRow(
+            saved.Title,
+            saved.Store,
+            "",
+            saved.Presentation?.Url,
+            null,
+            saved,
+            ResolveOfferImageUrl(null, saved));
+    }
+
+    private void UpdatePaginationUi(int total, int startIdx, int pageCount, int totalPages)
+    {
+        var hasItems = total > 0;
+        var hasMultiplePages = totalPages > 1;
+        var canPrev = _currentPage > 1;
+        var canNext = _currentPage < totalPages;
+
+        var rangeLabel = hasItems
+            ? $"Showing {(startIdx + 1).ToString("N0", CultureInfo.CurrentCulture)}–{(startIdx + pageCount).ToString("N0", CultureInfo.CurrentCulture)} of {total.ToString("N0", CultureInfo.CurrentCulture)}"
+            : "";
+        var pageLabel = $"Page {_currentPage.ToString(CultureInfo.InvariantCulture)} / {totalPages.ToString(CultureInfo.InvariantCulture)}";
+
+        _offerPageRangeText.Text = rangeLabel;
+        _bottomPageRangeText.Text = rangeLabel;
+        _pageIndicatorText.Text = pageLabel;
+        _bottomPageIndicatorText.Text = pageLabel;
+
+        _topPaginationPanel.IsVisible = hasItems;
+        _bottomPaginationBar.IsVisible = hasMultiplePages;
+
+        _prevPageButton.IsEnabled = canPrev;
+        _nextPageButton.IsEnabled = canNext;
+        _bottomPrevPageButton.IsEnabled = canPrev;
+        _bottomNextPageButton.IsEnabled = canNext;
+    }
+
+    private void SchedulePageAndAdjacentArtworkLoad(OfferRow[] pageRows, int startIdx, int decodeWidth)
+    {
+        try { _pageArtworkCts?.Cancel(); _pageArtworkCts?.Dispose(); } catch { }
+        var pageCts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _pageArtworkCts = pageCts;
+        var ct = pageCts.Token;
+
+        // Collect missing images on the current page first.
+        var missingRows = new List<(OfferRow Row, IReadOnlyList<string> Candidates)>();
+        foreach (var row in pageRows)
+        {
+            if (row.CoverBitmap is not null) continue;
+            var candidates = AvaloniaCoreServices.GetOfferCoverImageCandidates(row.Offer, row.Saved);
+            if (candidates.Count > 0)
+                missingRows.Add((row, candidates));
+        }
+
+        // Collect adjacent pages (Next page first, then Previous page — matching Windows OfferPageArtworkPreloader).
+        var adjacentBatch = new List<(IReadOnlyList<string> Candidates, int DecodeWidth, bool IsLogo)>();
+        var matches = _filteredMatches;
+        var pageSize = _pageSize;
+
+        void CollectSlice(int sliceStart)
+        {
+            if (sliceStart < 0 || sliceStart >= matches.Length) return;
+            var sliceEnd = Math.Min(matches.Length, sliceStart + pageSize);
+            for (var i = sliceStart; i < sliceEnd; i++)
+            {
+                var cands = AvaloniaCoreServices.GetOfferCoverImageCandidates(matches[i].Offer, matches[i].Saved);
+                if (cands.Count > 0)
+                    adjacentBatch.Add((cands, decodeWidth, false));
+            }
+        }
+
+        CollectSlice(startIdx + pageSize);
+        CollectSlice(startIdx - pageSize);
+
+        if (missingRows.Count == 0 && adjacentBatch.Count == 0)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (missingRows.Count > 0)
+                {
+                    var tasks = new List<Task>(missingRows.Count);
+                    foreach (var (targetRow, candidates) in missingRows)
+                    {
+                        if (ct.IsCancellationRequested) break;
+                        tasks.Add(Task.Run(async () =>
+                        {
+                            if (ct.IsCancellationRequested) return;
+                            var bmp = await AvaloniaArtworkCache.LoadBitmapAsync(candidates, decodeWidth, ct).ConfigureAwait(false);
+                            if (bmp is not null && !ct.IsCancellationRequested)
+                            {
+                                Dispatcher.UIThread.Post(() =>
+                                {
+                                    if (!_closed && !ct.IsCancellationRequested)
+                                        targetRow.CoverBitmap = bmp;
+                                });
+                            }
+                        }, ct));
+                    }
+                    await Task.WhenAll(tasks).ConfigureAwait(false);
+                }
+
+                if (!ct.IsCancellationRequested && adjacentBatch.Count > 0)
+                {
+                    await AvaloniaArtworkCache.PreloadBatchAsync(adjacentBatch, allowNetwork: true, ct).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+        }, ct);
+    }
+
+    private OfferRow? GetSelectedRow() =>
+        (_list.IsVisible ? _list.SelectedItem as OfferRow : null)
+        ?? _selectedRow
+        ?? _currentPageRows.FirstOrDefault();
 
     private void UpdateViewModeVisuals()
     {
@@ -854,51 +1369,6 @@ internal sealed partial class OffersWindow : Window
             : null;
     }
 
-    private async Task LoadImageIntoAsync(string url, Action<Bitmap?> apply, int decodeWidth = 320)
-    {
-        if (_closed) return;
-        var cacheKey = $"{decodeWidth}:{url}";
-        if (_imageCache.TryGetValue(cacheKey, out var cached))
-        {
-            if (cached is not null) Dispatcher.UIThread.Post(() => { if (!_closed) apply(cached); });
-            return;
-        }
-        var ct = _lifetime.Token;
-        try
-        {
-            await _imageGate.WaitAsync(ct);
-            try
-            {
-                if (_closed || _imageCache.TryGetValue(cacheKey, out cached))
-                {
-                    if (cached is not null && !_closed) Dispatcher.UIThread.Post(() => { if (!_closed) apply(cached); });
-                    return;
-                }
-                using var resp = await SharedImageHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-                if (!resp.IsSuccessStatusCode || resp.Content.Headers.ContentLength is > MaxImageBytes)
-                {
-                    _imageCache.TryAdd(cacheKey, null);
-                    return;
-                }
-                var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
-                if (bytes.Length == 0 || bytes.Length > MaxImageBytes || _closed) return;
-                using var ms = new MemoryStream(bytes, writable: false);
-                var bitmap = Bitmap.DecodeToWidth(ms, decodeWidth);
-                if (_imageCache.Count >= MaxCachedImages)
-                {
-                    bitmap.Dispose();
-                    return;
-                }
-                if (_imageCache.TryAdd(cacheKey, bitmap))
-                    Dispatcher.UIThread.Post(() => { if (!_closed) apply(bitmap); });
-                else
-                    bitmap.Dispose();
-            }
-            finally { _imageGate.Release(); }
-        }
-        catch { }
-    }
-
     private void UpdateQuickTabStyles()
     {
         if (_quickTabButtons is null) return;
@@ -922,14 +1392,45 @@ internal sealed partial class OffersWindow : Window
 
     private void GridViewToggleClicked(object? sender, RoutedEventArgs e)
     {
+        if (_isGridView) return;
         _isGridView = true;
         UpdateViewModeVisuals();
+        RenderCurrentPage(scrollToCatalog: false);
+        PersistOfferFilterPreferences();
     }
 
     private void ListViewToggleClicked(object? sender, RoutedEventArgs e)
     {
+        if (!_isGridView) return;
         _isGridView = false;
         UpdateViewModeVisuals();
+        RenderCurrentPage(scrollToCatalog: false);
+        PersistOfferFilterPreferences();
+    }
+
+    private void PageSizeChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingPageSize || _pageSizeBox is null || _closed) return;
+        if (_pageSizeBox.SelectedItem is not int size || !PageSizeOptions.Contains(size) || size == _pageSize)
+            return;
+        _pageSize = size;
+        _currentPage = 1;
+        RenderCurrentPage(scrollToCatalog: false);
+        PersistOfferFilterPreferences();
+    }
+
+    private void PreviousPageClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_currentPage <= 1) return;
+        _currentPage--;
+        RenderCurrentPage(scrollToCatalog: true);
+    }
+
+    private void NextPageClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_currentPage >= TotalPages) return;
+        _currentPage++;
+        RenderCurrentPage(scrollToCatalog: true);
     }
 
     private void WishlistHeaderClicked(object? sender, RoutedEventArgs e)
@@ -983,7 +1484,10 @@ internal sealed partial class OffersWindow : Window
     {
         if (sender is Control { DataContext: OfferRow row })
         {
-            _list.SelectedItem = row;
+            _selectedRow = row;
+            if (_list.IsVisible)
+                _list.SelectedItem = row;
+            UpdateButtons();
             if (e.ClickCount >= 2)
                 OpenOfferUrl(row.Link);
         }
@@ -1027,7 +1531,8 @@ internal sealed partial class OffersWindow : Window
             else if (offer is not null)
                 await _store.SetOfferTrackedAsync(offer, true, ct);
             _saved = await _store.GetTrackedOffersAsync(ct);
-            RebuildRows();
+            _coreServices?.UpdateCachedTrackedOffers(_saved);
+            RebuildRows(resetPage: false, forceSync: _filter.SelectedIndex == 4);
         });
     }
 
@@ -1074,7 +1579,9 @@ internal sealed partial class OffersWindow : Window
             }
             catch (OperationCanceledException) { }
         }
-        RebuildRows();
+        RenderCurrentPage(scrollToCatalog: false);
+        if (_featuredOffers.Count > 0 && _featuredSection.IsVisible)
+            RenderFeaturedHero();
     }
 
     private async void RefreshClicked(object? sender, RoutedEventArgs e) => await StartAsync(async ct =>
@@ -1087,18 +1594,20 @@ internal sealed partial class OffersWindow : Window
         await _store!.SetPreferenceAsync(CountryPreference, country, ct);
         await _store.SetPreferenceAsync(CurrencyPreference, SelectedCurrencyCode, ct);
         _status.Text = "Refreshing store offers…";
-        ApplyFeed((await _catalog!.RefreshAsync(country, Stores, ct, forceRefresh: true)).Feed);
+        var result = await Task.Run(() => _catalog!.RefreshAsync(country, Stores, ct, forceRefresh: true), ct);
+        var prepared = _coreServices?.UpdateCachedOffersFeed(country, result.Feed, _saved);
+        ApplyFeed(result.Feed, prepared?.Editorial);
     });
 
     private async void WishlistClicked(object? sender, RoutedEventArgs e)
     {
-        if (_list.SelectedItem is not OfferRow row) return;
+        if (GetSelectedRow() is not { } row) return;
         await ToggleOfferWishlistAsync(row.Offer, row.Saved);
     }
 
     private async void SaveTargetClicked(object? sender, RoutedEventArgs e)
     {
-        if (_list.SelectedItem is not OfferRow row || _store is null) return;
+        if (GetSelectedRow() is not { } row || _store is null) return;
         await StartAsync(async ct =>
         {
             var provider = row.Saved?.Provider ?? row.Offer?.Provider;
@@ -1124,7 +1633,8 @@ internal sealed partial class OffersWindow : Window
             var notify = _alertEnabledBox.IsChecked == true && parsedTarget is not null;
             await _store.SaveOfferWatchSettingsAsync(provider, productId, country, parsedTarget, notify, isEnabled: true, ct);
             _saved = await _store.GetTrackedOffersAsync(ct);
-            RebuildRows();
+            _coreServices?.UpdateCachedTrackedOffers(_saved);
+            RebuildRows(resetPage: false, forceSync: _filter.SelectedIndex == 4);
             _status.Text = parsedTarget is not null
                 ? $"Price alert saved for '{row.Title}': notify at ≤ {parsedTarget.ToDisplayString()}."
                 : $"Cleared target price alert for '{row.Title}'.";
@@ -1188,7 +1698,7 @@ internal sealed partial class OffersWindow : Window
     private bool TryGetSelectedLink(out Uri link)
     {
         link = null!;
-        if (_list.SelectedItem is not OfferRow row || !Uri.TryCreate(row.Link, UriKind.Absolute, out var uri)
+        if (GetSelectedRow() is not { } row || !Uri.TryCreate(row.Link, UriKind.Absolute, out var uri)
             || !OfferUrlPolicy.IsTrustedOfferUrl(uri)) return false;
         link = uri;
         return true;
@@ -1220,7 +1730,7 @@ internal sealed partial class OffersWindow : Window
 
     private void UpdateButtons()
     {
-        var row = _list.SelectedItem as OfferRow;
+        var row = GetSelectedRow();
         var wishlist = Find<Button>("WishlistButton");
         wishlist.Content = row?.Saved is null
             ? Loc.T("UiOffersAddWishlist", "Add to wishlist")
@@ -1241,15 +1751,33 @@ internal sealed partial class OffersWindow : Window
         }
     }
 
-    private void SearchChanged(object? sender, TextChangedEventArgs e) => RebuildRows();
+    private void SearchChanged(object? sender, TextChangedEventArgs e)
+    {
+        var text = Find<TextBox>("SearchBox").Text?.Trim();
+        if (string.IsNullOrEmpty(text))
+        {
+            _searchDebounceTimer.Stop();
+            RebuildRows(resetPage: true);
+            return;
+        }
+        _searchDebounceTimer.Stop();
+        _searchDebounceTimer.Start();
+    }
+
     private void FilterChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_filter.SelectedIndex is >= 0 and < 4)
             _previousFilterIndex = _filter.SelectedIndex;
-        RebuildRows();
+        RebuildRows(resetPage: true);
     }
-    private void StoreFilterChanged(object? sender, SelectionChangedEventArgs e) => RebuildRows();
-    private void SelectionChanged(object? sender, SelectionChangedEventArgs e) { if (_list is not null) UpdateButtons(); }
+
+    private void StoreFilterChanged(object? sender, SelectionChangedEventArgs e) => RebuildRows(resetPage: true);
+    private void SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_list is null) return;
+        if (_list.SelectedItem is OfferRow row) _selectedRow = row;
+        UpdateButtons();
+    }
     private void OfferDoubleTapped(object? sender, TappedEventArgs e) => OpenClicked(null, new());
     private void CloseClicked(object? sender, RoutedEventArgs e) => Close();
     private T Find<T>(string name) where T : Control => this.FindControl<T>(name)!;

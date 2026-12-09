@@ -18,7 +18,7 @@ public sealed partial class LibraryWindow
             {
                 if (UseEmbeddedDesktopSections)
                 {
-                    var dialog = new OffersWindow(session.Store, core.OffersCatalog, core.OfferCredentials, core.OfferPriceWatch)
+                    var dialog = new OffersWindow(session.Store, core.OffersCatalog, core.OfferCredentials, core.OfferPriceWatch, core)
                     {
                         EmbeddedHostWindow = this
                     };
@@ -27,7 +27,7 @@ public sealed partial class LibraryWindow
                         onCleanup: () => dialog.DeactivateEmbedded());
                     return;
                 }
-                var modalDialog = new OffersWindow(session.Store, core.OffersCatalog, core.OfferCredentials, core.OfferPriceWatch);
+                var modalDialog = new OffersWindow(session.Store, core.OffersCatalog, core.OfferCredentials, core.OfferPriceWatch, core);
                 _offersDialog = modalDialog;
                 _gamepadBaseline = true;
                 try { await ShowOwnedDialogAsync(modalDialog); }

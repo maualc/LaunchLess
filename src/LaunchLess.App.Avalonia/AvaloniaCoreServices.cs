@@ -15,6 +15,7 @@ using LaunchLess.Core.Services.Steam;
 using LaunchLess.Core.Services.Sync;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models.Achievements;
+using LaunchLess.Desktop.Models.Offers;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.AccountLibraries;
 using LaunchLess.Desktop.Services.Achievements;
@@ -50,6 +51,16 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
     private readonly AvaloniaUiDispatcher _uiDispatcher;
     private readonly List<string> _registeredPluginSyncHooks = [];
     private readonly object _pluginGate = new();
+    private readonly object _offersStateGate = new();
+    private OffersPreparedState? _cachedOffersState;
+    private string? _activeOfferCountry;
+
+    internal sealed record OffersPreparedState(
+        string Country,
+        OfferFeedSnapshot Feed,
+        OfferEditorialSnapshot? Editorial,
+        IReadOnlyList<OfferTrackedProduct> TrackedOffers,
+        DateTimeOffset LoadedAtUtc);
 
     private PluginManagerService? _attachedPluginManager;
     private PluginHostClient? _attachedPluginHost;
@@ -179,6 +190,9 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
             new XboxGamePassOffersProvider(),
             new PlayStationStoreOffersProvider(),
             new SteamComingSoonOffersProvider());
+        try { OfferEditorialSelector = new OfferEditorialSelector(OfferPopularityCatalog.LoadBuiltIn()); }
+        catch { OfferEditorialSelector = null; }
+        OffersCatalog.FeedUpdated += OnOffersCatalogFeedUpdated;
         OfferPriceWatch = new CoreOfferPriceWatchService(
             store,
             OffersCache,
@@ -248,6 +262,12 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
     public OffersCacheStore OffersCache { get; }
     public ProtectedOfferApiKey OfferCredentials { get; }
     public OffersCatalogService OffersCatalog { get; }
+    public OfferEditorialSelector? OfferEditorialSelector { get; }
+
+    internal OffersPreparedState? CachedOffersState
+    {
+        get { lock (_offersStateGate) return _cachedOffersState; }
+    }
 
     public static readonly IReadOnlySet<string> DefaultOfferStores = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         { "steam", "epic", "gog", "gmg", "humble", "xbox", "playstation" };
@@ -278,11 +298,177 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         return IsThereAnyDealOffersProvider.NormalizeCountry(stored ?? LocalizationService.ProviderRegion.TwoLetterISORegionName);
     }
 
+    internal async Task<OffersPreparedState> WarmOffersCacheAsync(string? preferredCountry = null, CancellationToken ct = default)
+    {
+        await OffersCatalog.InitializeAsync(ct).ConfigureAwait(false);
+        var country = !string.IsNullOrWhiteSpace(preferredCountry)
+            ? IsThereAnyDealOffersProvider.NormalizeCountry(preferredCountry)
+            : await GetPreferredOfferCountryAsync(ct).ConfigureAwait(false);
+
+        lock (_offersStateGate)
+            _activeOfferCountry = country;
+
+        var feedTask = OffersCatalog.ReadCachedAsync(country, DefaultOfferStores, ct);
+        var trackedTask = Session.Store.GetTrackedOffersAsync(ct);
+        await Task.WhenAll(feedTask, trackedTask).ConfigureAwait(false);
+
+        var feed = feedTask.Result;
+        var tracked = trackedTask.Result;
+        return StorePreparedOffersState(country, feed, tracked);
+    }
+
+    internal OffersPreparedState UpdateCachedOffersFeed(
+        string country,
+        OfferFeedSnapshot feed,
+        IReadOnlyList<OfferTrackedProduct>? tracked = null)
+    {
+        var normalized = IsThereAnyDealOffersProvider.NormalizeCountry(country);
+        IReadOnlyList<OfferTrackedProduct> resolvedTracked;
+        lock (_offersStateGate)
+        {
+            _activeOfferCountry = normalized;
+            resolvedTracked = tracked ?? _cachedOffersState?.TrackedOffers ?? [];
+        }
+        return StorePreparedOffersState(normalized, feed, resolvedTracked);
+    }
+
+    internal void UpdateCachedTrackedOffers(IReadOnlyList<OfferTrackedProduct> tracked)
+    {
+        lock (_offersStateGate)
+        {
+            if (_cachedOffersState is { } existing)
+                _cachedOffersState = existing with { TrackedOffers = tracked };
+        }
+    }
+
+    private OffersPreparedState StorePreparedOffersState(
+        string country,
+        OfferFeedSnapshot feed,
+        IReadOnlyList<OfferTrackedProduct> tracked)
+    {
+        OfferEditorialSnapshot? editorial = null;
+        if (feed.Offers.Count > 0 && OfferEditorialSelector is { } selector)
+        {
+            try { editorial = selector.Select(feed.Offers, null, DateTimeOffset.UtcNow); }
+            catch { editorial = null; }
+        }
+        var prepared = new OffersPreparedState(country, feed, editorial, tracked, DateTimeOffset.UtcNow);
+        lock (_offersStateGate)
+        {
+            _activeOfferCountry = country;
+            _cachedOffersState = prepared;
+        }
+        return prepared;
+    }
+
+    private void OnOffersCatalogFeedUpdated(OfferFeedSnapshot feed)
+    {
+        if (_disposed) return;
+        string country;
+        IReadOnlyList<OfferTrackedProduct> tracked;
+        lock (_offersStateGate)
+        {
+            country = _activeOfferCountry
+                ?? _cachedOffersState?.Country
+                ?? IsThereAnyDealOffersProvider.NormalizeCountry(LocalizationService.ProviderRegion.TwoLetterISORegionName);
+            tracked = _cachedOffersState?.TrackedOffers ?? [];
+        }
+        // Compute editorial snapshot off the caller thread when large so UI stays responsive.
+        _ = Task.Run(() =>
+        {
+            if (_disposed) return;
+            StorePreparedOffersState(country, feed, tracked);
+        });
+    }
+
+    internal static IReadOnlyList<string> GetOfferCoverImageCandidates(GameOffer? offer, OfferTrackedProduct? saved = null)
+    {
+        var urls = new List<string>(3);
+        void AddIfHttps(string? raw)
+        {
+            if (!string.IsNullOrWhiteSpace(raw)
+                && Uri.TryCreate(raw, UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttps
+                && !urls.Contains(uri.AbsoluteUri, StringComparer.Ordinal))
+            {
+                urls.Add(uri.AbsoluteUri);
+            }
+        }
+        AddIfHttps(offer?.CoverImageUrl);
+        AddIfHttps(offer?.ImageUrl);
+        AddIfHttps(offer?.HeroImageUrl);
+        AddIfHttps(saved?.Presentation?.CoverImageUrl);
+        AddIfHttps(saved?.Presentation?.ImageUrl);
+        AddIfHttps(saved?.Presentation?.HeroImageUrl);
+        return urls;
+    }
+
+    internal static IReadOnlyList<string> GetOfferHeroImageCandidates(GameOffer offer)
+    {
+        var urls = new List<string>(3);
+        void AddIfHttps(string? raw)
+        {
+            if (!string.IsNullOrWhiteSpace(raw)
+                && Uri.TryCreate(raw, UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttps
+                && !urls.Contains(uri.AbsoluteUri, StringComparer.Ordinal))
+            {
+                urls.Add(uri.AbsoluteUri);
+            }
+        }
+        AddIfHttps(offer.HeroImageUrl);
+        AddIfHttps(offer.ImageUrl);
+        AddIfHttps(offer.CoverImageUrl);
+        return urls;
+    }
+
+    internal static IReadOnlyList<(IReadOnlyList<string> Candidates, int DecodeWidth, bool IsLogo)> CollectInitialOfferArtworkBatch(
+        OffersPreparedState state,
+        int catalogPageSize = 50)
+    {
+        var items = new List<(IReadOnlyList<string> Candidates, int DecodeWidth, bool IsLogo)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        void Add(IReadOnlyList<string> candidates, int decodeWidth)
+        {
+            if (candidates.Count == 0) return;
+            var key = $"{decodeWidth}|{candidates[0]}";
+            if (seen.Add(key))
+                items.Add((candidates, decodeWidth, false));
+        }
+
+        if (state.Editorial is { } editorial)
+        {
+            foreach (var offer in editorial.Featured
+                .Concat(editorial.TemporaryGiveaways.Take(2))
+                .Concat(editorial.PopularDiscounts.Take(2))
+                .DistinctBy(o => o.StableKey, StringComparer.OrdinalIgnoreCase)
+                .Take(4))
+            {
+                Add(GetOfferHeroImageCandidates(offer), 960);
+            }
+
+            foreach (var offer in editorial.PopularDiscounts.Take(10)
+                .Concat(editorial.HighestDiscounts.Take(10))
+                .Concat(editorial.TemporaryGiveaways.Take(10)))
+            {
+                Add(GetOfferCoverImageCandidates(offer), 320);
+            }
+        }
+
+        var pageCount = Math.Clamp(catalogPageSize, 1, 50);
+        foreach (var offer in state.Feed.Offers.Take(pageCount))
+            Add(GetOfferCoverImageCandidates(offer), 320);
+
+        return items;
+    }
+
     private async Task<int> SyncOffersCatalogAsync(CancellationToken ct)
     {
         var country = await GetPreferredOfferCountryAsync(ct).ConfigureAwait(false);
         await OffersCatalog.InitializeAsync(ct).ConfigureAwait(false);
         var result = await OffersCatalog.RefreshAsync(country, DefaultOfferStores, ct, forceRefresh: false).ConfigureAwait(false);
+        UpdateCachedOffersFeed(country, result.Feed);
         return result.Feed.Offers.Count;
     }
 
@@ -313,9 +499,16 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         {
             try
             {
-                await OffersCache.InitializeAsync(ct).ConfigureAwait(false);
-                var country = prefetchedPreferences?.GetValueOrDefault("offers.country") ?? "ES";
-                _ = await OffersCatalog.ReadCachedAsync(country, DefaultOfferStores, ct).ConfigureAwait(false);
+                var prefCountry = prefetchedPreferences?.GetValueOrDefault("offers.country");
+                var state = await WarmOffersCacheAsync(prefCountry, ct).ConfigureAwait(false);
+                if (state.Feed.Offers.Count > 0)
+                {
+                    // Fast disk-only preload of top Featured + Editorial + Page 1 offer images into LRU memory.
+                    using var preloadBudget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    preloadBudget.CancelAfter(TimeSpan.FromMilliseconds(900));
+                    var batch = CollectInitialOfferArtworkBatch(state, catalogPageSize: 24);
+                    await AvaloniaArtworkCache.PreloadBatchAsync(batch, allowNetwork: false, preloadBudget.Token).ConfigureAwait(false);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -482,6 +675,7 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         StoreDetails.Dispose();
         HowLongToBeat.Dispose();
         SteamGameNews.Dispose();
+        OffersCatalog.FeedUpdated -= OnOffersCatalogFeedUpdated;
         OfferPriceWatch.Dispose();
         OffersCatalog.Dispose();
         SteamWebApi.Dispose();
