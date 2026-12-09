@@ -17,14 +17,22 @@ namespace LaunchLess.App.Avalonia;
 /// </summary>
 internal static class AvaloniaAvatarHelper
 {
-    public static Uri BuiltInAvatarUri(string seed) =>
-        new($"avares://LaunchLess.App.Avalonia/Assets/Avatars/{ConsoleBackgroundCatalogCore.BuiltInAvatarStyle}-{seed}.png");
+    public static readonly IReadOnlyList<string> BuiltInAvatarStyles = ["lorelei", "notionists", "pixel-art"];
 
-    public static byte[]? LoadBuiltInAvatarBytes(string seed)
+    public static Uri BuiltInAvatarUri(string seed) =>
+        BuiltInAvatarUri(ConsoleBackgroundCatalogCore.BuiltInAvatarStyle, seed);
+
+    public static Uri BuiltInAvatarUri(string style, string seed) =>
+        new($"avares://LaunchLess.App.Avalonia/Assets/Avatars/{style}-{seed}.png");
+
+    public static byte[]? LoadBuiltInAvatarBytes(string seed) =>
+        LoadBuiltInAvatarBytes(ConsoleBackgroundCatalogCore.BuiltInAvatarStyle, seed);
+
+    public static byte[]? LoadBuiltInAvatarBytes(string style, string seed)
     {
         try
         {
-            using var stream = AssetLoader.Open(BuiltInAvatarUri(seed));
+            using var stream = AssetLoader.Open(BuiltInAvatarUri(style, seed));
             using var ms = new MemoryStream();
             stream.CopyTo(ms);
             return ms.ToArray();
@@ -35,11 +43,14 @@ internal static class AvaloniaAvatarHelper
         }
     }
 
-    public static Bitmap? LoadBuiltInAvatarBitmap(string seed, int decodeWidth = 128)
+    public static Bitmap? LoadBuiltInAvatarBitmap(string seed, int decodeWidth = 128) =>
+        LoadBuiltInAvatarBitmap(ConsoleBackgroundCatalogCore.BuiltInAvatarStyle, seed, decodeWidth);
+
+    public static Bitmap? LoadBuiltInAvatarBitmap(string style, string seed, int decodeWidth = 128)
     {
         try
         {
-            using var stream = AssetLoader.Open(BuiltInAvatarUri(seed));
+            using var stream = AssetLoader.Open(BuiltInAvatarUri(style, seed));
             return Bitmap.DecodeToWidth(stream, decodeWidth);
         }
         catch (Exception error) when (error is IOException or NotSupportedException or ArgumentException)
@@ -56,9 +67,35 @@ internal static class AvaloniaAvatarHelper
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             return decodeWidth > 0 ? Bitmap.DecodeToWidth(stream, decodeWidth) : new Bitmap(stream);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
+        catch
         {
-            return null;
+            // Fallback via SkiaSharp (handles WebP/APNG/GIF first frames when Avalonia's direct decoder fails).
+            try
+            {
+                using var sk = SkiaSharp.SKBitmap.Decode(path);
+                if (sk is null || sk.Width <= 0 || sk.Height <= 0) return null;
+                SkiaSharp.SKBitmap? resized = null;
+                try
+                {
+                    var source = sk;
+                    if (decodeWidth > 0 && sk.Width > decodeWidth)
+                    {
+                        var h = Math.Max(1, (int)Math.Round((double)sk.Height * decodeWidth / sk.Width));
+                        resized = sk.Resize(new SkiaSharp.SKImageInfo(decodeWidth, h), new SkiaSharp.SKSamplingOptions(SkiaSharp.SKFilterMode.Linear));
+                        if (resized is not null) source = resized;
+                    }
+                    using var img = SkiaSharp.SKImage.FromBitmap(source);
+                    using var data = img?.Encode(SkiaSharp.SKEncodedImageFormat.Png, 90);
+                    if (data is null) return null;
+                    using var ms = new MemoryStream(data.ToArray(), writable: false);
+                    return new Bitmap(ms);
+                }
+                finally { resized?.Dispose(); }
+            }
+            catch
+            {
+                return null;
+            }
         }
     }
 

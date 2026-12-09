@@ -666,11 +666,11 @@ internal sealed class ConnectionsWindow : Window
             });
         }
 
-        // Right column: Primary Sync/Connect button + Secondary Remove imports button (exact Image 0!)
+        // Right column: Primary Sync/Connect button + Secondary Remove imports button (exact Windows same-width stack)
         var primaryLabel = connected ? Loc.T("UiSync", "Sync") : Loc.T("UiConnect", "Connect");
         var primaryBtn = TrackButton(primaryLabel, () => ExecutePrimaryProviderActionAsync(provider, connected, steamWebSession, steamHasApiKey, xboxSession, webSession), accent: true);
-        primaryBtn.MinWidth = 126;
         primaryBtn.Height = 34;
+        primaryBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
         primaryBtn.HorizontalContentAlignment = HorizontalAlignment.Center;
 
         var confirmRemovalPanel = new StackPanel
@@ -700,8 +700,8 @@ internal sealed class ConnectionsWindow : Window
         var removeBtn = new Button
         {
             Content = Loc.T("UiRemoveImports", "Remove imports"),
-            MinWidth = 126,
             Height = 34,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             IsEnabled = totalGamesImported > 0 || connected
         };
@@ -709,6 +709,7 @@ internal sealed class ConnectionsWindow : Window
 
         var rightColumn = new StackPanel
         {
+            Width = 148,
             Spacing = 8,
             VerticalAlignment = VerticalAlignment.Center,
             Children = { primaryBtn, removeBtn }

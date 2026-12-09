@@ -529,34 +529,51 @@ public sealed partial class LibraryWindow
         var items = new List<object>();
 
         if (entry.CanPlay)
-            items.Add(MenuAction(Loc.T("UiPlay", "Play"), PlayGame, enabled: !_busy && _gameSession is null));
+            items.Add(MenuAction(Loc.T("UiPlay", "Play"), PlayGame,
+                iconData: "M6,4 L20,12 L6,20 Z", fillIcon: true, enabled: !_busy && _gameSession is null));
         if (entry.DownloadCopy is not null)
             items.Add(MenuAction(
                 entry.ManagedInstallation is null ? Loc.T("UiInstall", "Install") : Loc.T("UiManageInstallation", "Manage installation"),
                 () => InstallClicked(null, new RoutedEventArgs()),
+                iconData: "M12,3 V15 M7,10 L12,15 L17,10 M4,19 H20",
                 enabled: !_busy && _downloads is not null));
         if (entry.ManagedInstallation is not null)
-            items.Add(MenuAction(Loc.T("UiUninstall", "Uninstall"), () => UninstallClicked(null, new RoutedEventArgs()), enabled: !_busy && _gameSession is null));
+            items.Add(MenuAction(Loc.T("UiUninstall", "Uninstall"), () => UninstallClicked(null, new RoutedEventArgs()),
+                iconData: "M4,7 H20 M9,7 V4 H15 V7 M6,7 L7,20 H17 L18,7",
+                enabled: !_busy && _gameSession is null));
 
-        items.Add(new Separator());
+        if (items.Count > 0)
+            items.Add(new Separator());
 
         if (entry.Game is { } game)
         {
-            items.Add(MenuAction(Loc.T("UiEditGame", "Edit metadata"), () => EditGameClicked(null, new RoutedEventArgs()), enabled: !_busy && _gameSession is null));
-            items.Add(MenuAction(Loc.T("UiRefreshMetadata", "Refresh metadata & images"), () => _ = RefreshSelectedGameMetadataAsync(entry), enabled: !_busy));
-            items.Add(MenuAction(Loc.T("UiManageGroup", "Manage game group / duplicates"), () => _ = OpenGameGroupManagerAsync(game.Id)));
+            items.Add(MenuAction(Loc.T("UiEditGame", "Edit metadata"), () => EditGameClicked(null, new RoutedEventArgs()),
+                iconData: "M4,20 H8 L19,9 L15,5 L4,16 Z M13,7 L17,11",
+                enabled: !_busy && _gameSession is null));
+            items.Add(MenuAction(Loc.T("UiRefreshMetadata", "Refresh metadata & images"), () => _ = RefreshSelectedGameMetadataAsync(entry),
+                iconData: "M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7",
+                enabled: !_busy));
+            items.Add(MenuAction(Loc.T("UiManageGroup", "Manage game group / duplicates"), () => _ = OpenGameGroupManagerAsync(game.Id),
+                iconData: "M4,6 H14 V14 H4 Z M10,14 V18 H20 V10 H14"));
         }
 
         if (ResolveStorePageUrl(entry) is { } storeUrl)
-            items.Add(MenuAction(Loc.T("UiOpenStorePage", "Open store page in Integrated Browser"), () => _ = OpenBrowserAsync(storeUrl)));
+            items.Add(MenuAction(Loc.T("UiOpenStorePage", "Open store page in Integrated Browser"), () => _ = OpenBrowserAsync(storeUrl),
+                iconData: "M14,4 H20 V10 M10,14 L20,4 M19,14 V19 H5 V5 H10"));
 
         if (entry.GameId is > 0)
         {
             items.Add(new Separator());
-            items.Add(MenuAction(Loc.T("UiBackUpSaves", "Back up saves"), () => SaveBackupClicked(null, new RoutedEventArgs()), enabled: !_busy && _gameSession is null && entry.CanPlay));
+            items.Add(MenuAction(Loc.T("UiBackUpSaves", "Back up saves"), () => SaveBackupClicked(null, new RoutedEventArgs()),
+                iconData: "M5,4 H17 L20,7 V20 H4 V4 Z M8,4 V10 H15 V4 M8,14 H16 V20 H8 Z",
+                enabled: !_busy && _gameSession is null && entry.CanPlay));
             if (Control<Button>("CloudSavesButton").IsVisible)
-                items.Add(MenuAction(Loc.T("UiCloudSaves", "Cloud saves"), () => CloudSavesClicked(null, new RoutedEventArgs()), enabled: !_busy && _gameSession is null));
-            items.Add(MenuAction(Loc.T("UiAchievements", "View achievements"), () => AchievementsClicked(null, new RoutedEventArgs()), enabled: !_busy));
+                items.Add(MenuAction(Loc.T("UiCloudSaves", "Cloud saves"), () => CloudSavesClicked(null, new RoutedEventArgs()),
+                    iconData: "M6,18 H18 A4,4 0 0 0 18.5,10 A6,6 0 0 0 6.5,9 A4.5,4.5 0 0 0 6,18 Z",
+                    enabled: !_busy && _gameSession is null));
+            items.Add(MenuAction(Loc.T("UiAchievements", "View achievements"), () => AchievementsClicked(null, new RoutedEventArgs()),
+                iconData: "M7,4 H17 V10 A5,5 0 0 1 7,10 Z M7,6 H4 V9 A3,3 0 0 0 7,11 M17,6 H20 V9 A3,3 0 0 1 17,11 M12,15 V19 M8,20 H16",
+                enabled: !_busy));
         }
 
         if (entry.Game is { } orgGame)
@@ -564,7 +581,11 @@ public sealed partial class LibraryWindow
             items.Add(new Separator());
             if (_sidebarCollections.Count > 0)
             {
-                var colMenu = new MenuItem { Header = Loc.T("UiAddToCollection", "Add to collection") };
+                var colMenu = new MenuItem
+                {
+                    Header = Loc.T("UiAddToCollection", "Add to collection"),
+                    Icon = CreateMenuIcon("M3,6 H10 L12,8 H21 V19 H3 Z")
+                };
                 var colChildren = new List<object>();
                 foreach (var col in _sidebarCollections)
                 {
@@ -572,24 +593,31 @@ public sealed partial class LibraryWindow
                     var capturedCol = col;
                     var capturedIncluded = included;
                     colChildren.Add(MenuAction(
-                        (included ? "✓ " : "   ") + col.Name,
-                        () => _ = ToggleGameCollectionAsync(orgGame.Id, capturedCol.Id, !capturedIncluded)));
+                        col.Name,
+                        () => _ = ToggleGameCollectionAsync(orgGame.Id, capturedCol.Id, !capturedIncluded),
+                        iconData: included ? "M4,12 L9,17 L20,6" : null));
                 }
                 colMenu.ItemsSource = colChildren;
                 items.Add(colMenu);
             }
             items.Add(MenuAction(
                 orgGame.IsFavorite ? Loc.T("UiRemoveFavorite", "Remove favorite") : Loc.T("UiFavorite", "Add favorite"),
-                () => FavoriteClicked(null, new RoutedEventArgs())));
+                () => FavoriteClicked(null, new RoutedEventArgs()),
+                iconData: "M12,20 C12,20 4,14.5 4,9 A4.5,4.5 0 0 1 12,6.2 A4.5,4.5 0 0 1 20,9 C20,14.5 12,20 12,20 Z",
+                fillIcon: orgGame.IsFavorite));
             items.Add(MenuAction(
                 orgGame.IsHidden ? Loc.T("UiUnhideGame", "Unhide game") : Loc.T("UiHideGame", "Hide game"),
-                () => _ = ToggleHiddenAsync(orgGame.Id, !orgGame.IsHidden)));
+                () => _ = ToggleHiddenAsync(orgGame.Id, !orgGame.IsHidden),
+                iconData: orgGame.IsHidden
+                    ? "M2,12 C5,7 9,5 12,5 C15,5 19,7 22,12 C19,17 15,19 12,19 C9,19 5,17 2,12 Z M12,9 A3,3 0 1 0 12,15 A3,3 0 1 0 12,9"
+                    : "M3,3 L21,21 M10.5,6.2 C11,6.1 11.5,6 12,6 C15,6 19,8 22,12 C20.7,13.9 19.1,15.3 17.5,16.3 M14.2,17.7 C13.5,17.9 12.8,18 12,18 C9,18 5,16 2,12 C3.4,10 5.1,8.5 6.9,7.5"));
         }
 
         if (ResolveInstallFolder(entry) is { } folder)
         {
             items.Add(new Separator());
-            items.Add(MenuAction(Loc.T("UiOpenInstallFolder", "Open install folder"), () => OpenFolderOnLinux(folder)));
+            items.Add(MenuAction(Loc.T("UiOpenInstallFolder", "Open install folder"), () => OpenFolderOnLinux(folder),
+                iconData: "M3,6 H10 L12,8 H21 V19 H3 Z"));
         }
 
         menu.ItemsSource = items;
@@ -597,11 +625,39 @@ public sealed partial class LibraryWindow
         menu.Open(target);
     }
 
-    private static MenuItem MenuAction(string header, Action action, bool enabled = true)
+    private static MenuItem MenuAction(string header, Action action, string? iconData = null, bool fillIcon = false, bool enabled = true)
     {
         var item = new MenuItem { Header = header, IsEnabled = enabled };
+        if (!string.IsNullOrWhiteSpace(iconData))
+            item.Icon = CreateMenuIcon(iconData, fillIcon);
         item.Click += (_, _) => action();
         return item;
+    }
+
+    private static global::Avalonia.Controls.Shapes.Path CreateMenuIcon(string data, bool filled = false)
+    {
+        var fg = AvaloniaAppearanceService.Brush(AvaloniaAppearanceService.Current, "MutedBrush", "#B3B3B3");
+        var path = new global::Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse(data),
+            Width = 15,
+            Height = 15,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        if (filled)
+        {
+            path.Fill = fg;
+        }
+        else
+        {
+            path.Stroke = fg;
+            path.StrokeThickness = 1.6;
+            path.StrokeLineCap = PenLineCap.Round;
+            path.StrokeJoin = PenLineJoin.Round;
+        }
+        return path;
     }
 
     private async Task ToggleGameCollectionAsync(long gameId, long collectionId, bool include)

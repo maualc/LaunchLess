@@ -658,25 +658,31 @@ internal sealed class AppearanceWizardWindow : Window
         RebuildUserAvatarGallery(palette);
         rightStack.Children.Add(_userImagesPanel);
 
-        // 2. Built-in avatars
+        // 2. Built-in avatars (all 18 bundled avatars across all 3 styles, matching Windows Profile Editor)
         rightStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleBuiltInAvatarsTitle"), palette));
         var builtInPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
-        foreach (var seed in ConsoleBackgroundCatalogCore.BuiltInAvatarSeeds)
+        foreach (var style in AvaloniaAvatarHelper.BuiltInAvatarStyles)
         {
-            var bmp = AvaloniaAvatarHelper.LoadBuiltInAvatarBitmap(seed, 96);
-            var btn = CreateAvatarTile(seed, bmp, () =>
+            foreach (var seed in ConsoleBackgroundCatalogCore.BuiltInAvatarSeeds)
             {
-                var bytes = AvaloniaAvatarHelper.LoadBuiltInAvatarBytes(seed);
-                if (bytes is null) return;
-                _pendingStillAvatarBytes = bytes;
-                _pendingAnimatedGifPath = null;
-                _pendingAvatarCrop = null;
-                _selectedUserAvatarHash = null;
-                _followSteamAvatar = false;
-                if (_followSteamCheck is not null) _followSteamCheck.IsChecked = false;
-                RefreshAvatarPreview(CurrentResolvedPalette());
-            });
-            builtInPanel.Children.Add(btn);
+                var capturedStyle = style;
+                var capturedSeed = seed;
+                var bmp = AvaloniaAvatarHelper.LoadBuiltInAvatarBitmap(capturedStyle, capturedSeed, 96);
+                if (bmp is null) continue;
+                var btn = CreateAvatarTile($"{capturedStyle}-{capturedSeed}", bmp, () =>
+                {
+                    var bytes = AvaloniaAvatarHelper.LoadBuiltInAvatarBytes(capturedStyle, capturedSeed);
+                    if (bytes is null) return;
+                    _pendingStillAvatarBytes = bytes;
+                    _pendingAnimatedGifPath = null;
+                    _pendingAvatarCrop = null;
+                    _selectedUserAvatarHash = null;
+                    _followSteamAvatar = false;
+                    if (_followSteamCheck is not null) _followSteamCheck.IsChecked = false;
+                    RefreshAvatarPreview(CurrentResolvedPalette());
+                });
+                builtInPanel.Children.Add(btn);
+            }
         }
         rightStack.Children.Add(builtInPanel);
 
@@ -895,34 +901,54 @@ internal sealed class AppearanceWizardWindow : Window
             if (!string.IsNullOrEmpty(steamId) && _steamAvatarCacheFinder(steamId) is { } cachedAvatar && File.Exists(cachedAvatar))
             {
                 var bmp = AvaloniaAvatarHelper.LoadFileBitmap(cachedAvatar, 96);
-                Dispatcher.UIThread.Post(() =>
+                if (bmp is not null)
                 {
-                    _steamAvatarsPanel?.Children.Insert(0, CreateAvatarTile(LocalizationService.TranslateKey("ConsoleSteamAccountAvatar"), bmp, () =>
+                    Dispatcher.UIThread.Post(() =>
                     {
-                        _pendingStillAvatarBytes = File.ReadAllBytes(cachedAvatar);
-                        _pendingAnimatedGifPath = null;
-                        _pendingAvatarCrop = null;
-                        RefreshAvatarPreview(CurrentResolvedPalette());
-                    }));
-                });
+                        _steamAvatarsPanel?.Children.Insert(0, CreateAvatarTile(LocalizationService.TranslateKey("ConsoleSteamAccountAvatar"), bmp, () =>
+                        {
+                            _pendingStillAvatarBytes = File.ReadAllBytes(cachedAvatar);
+                            _pendingAnimatedGifPath = null;
+                            _pendingAvatarCrop = null;
+                            RefreshAvatarPreview(CurrentResolvedPalette());
+                        }));
+                    });
+                }
             }
 
             if (!allowOnline) return;
 
             var cacheDir = Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!;
             _steamCatalog ??= new SteamCommunityItemCatalog(cacheDir);
-            var seenAvatars = new HashSet<string>(StringComparer.Ordinal);
-            var seenFrames = new HashSet<string>(StringComparer.Ordinal);
+            _xboxCatalog ??= new XboxGamerpicCatalog(cacheDir);
 
+            // Run Steam and Xbox avatar catalogs in parallel so one failure/slowness never blocks the other.
+            await Task.WhenAll(
+                LoadSteamAvatarsAndFramesAsync(steamId, ct),
+                LoadXboxGamerpicsAsync(ct)).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException) { }
+    }
+
+    private async Task LoadSteamAvatarsAndFramesAsync(string? steamId, CancellationToken ct)
+    {
+        if (_steamCatalog is not { } steamCatalog) return;
+        var seenAvatars = new HashSet<string>(StringComparer.Ordinal);
+        var seenFrames = new HashSet<string>(StringComparer.Ordinal);
+        using var gate = new SemaphoreSlim(4, 4);
+
+        try
+        {
             if (!string.IsNullOrEmpty(steamId))
             {
-                var equipped = await _steamCatalog.GetEquippedAsync(steamId, LocalizationService.SteamLanguage, ct);
+                var equipped = await steamCatalog.GetEquippedAsync(steamId, LocalizationService.SteamLanguage, ct).ConfigureAwait(false);
                 if (equipped?.AnimatedAvatar is { } eqAnim && seenAvatars.Add($"{eqAnim.AppId}:{eqAnim.DefinitionId}"))
                 {
-                    var path = await _steamCatalog.DownloadAsync(eqAnim, animated: true, ct);
-                    if (path is not null)
+                    var path = await steamCatalog.DownloadAsync(eqAnim, animated: true, ct).ConfigureAwait(false)
+                        ?? await steamCatalog.DownloadAsync(eqAnim, animated: false, ct).ConfigureAwait(false);
+                    var bmp = AvaloniaAvatarHelper.LoadFileBitmap(path, 96);
+                    if (path is not null && bmp is not null)
                     {
-                        var bmp = AvaloniaAvatarHelper.LoadFileBitmap(path, 96);
                         Dispatcher.UIThread.Post(() => _steamAvatarsPanel?.Children.Insert(0, CreateAvatarTile(eqAnim.Title, bmp, () =>
                         {
                             _pendingAnimatedGifPath = path;
@@ -934,10 +960,10 @@ internal sealed class AppearanceWizardWindow : Window
                 }
                 if (equipped?.AvatarFrame is { } eqFrame && seenFrames.Add($"{eqFrame.AppId}:{eqFrame.DefinitionId}"))
                 {
-                    var path = await _steamCatalog.DownloadAsync(eqFrame, animated: false, ct);
-                    if (path is not null)
+                    var path = await steamCatalog.DownloadAsync(eqFrame, animated: false, ct).ConfigureAwait(false);
+                    var bmp = AvaloniaAvatarHelper.LoadFileBitmap(path, 96);
+                    if (path is not null && bmp is not null)
                     {
-                        var bmp = AvaloniaAvatarHelper.LoadFileBitmap(path, 96);
                         Dispatcher.UIThread.Post(() => _steamFramesPanel?.Children.Add(CreateAvatarTile(eqFrame.Title, bmp, () =>
                         {
                             _selectedAvatarFramePath = path;
@@ -947,76 +973,102 @@ internal sealed class AppearanceWizardWindow : Window
                     }
                 }
             }
+        }
+        catch (Exception error) when (error is not OperationCanceledException) { }
 
-            // Library Steam games: animated avatars (class 15) and avatar frames (class 14)
-            var libraryAppIds = await GetLibrarySteamAppIdsAsync(ct);
-            if (libraryAppIds.Count > 0)
-            {
-                var gameAvatars = await _steamCatalog.GetItemsAsync(libraryAppIds, LocalizationService.SteamLanguage, ct, SteamCommunityItemParser.AnimatedAvatarClass);
-                foreach (var item in gameAvatars.Take(24))
+        try
+        {
+            var libraryAppIds = await GetLibrarySteamAppIdsAsync(ct).ConfigureAwait(false);
+            if (libraryAppIds.Count == 0) return;
+
+            var gameAvatars = await steamCatalog.GetItemsAsync(libraryAppIds, LocalizationService.SteamLanguage, ct, SteamCommunityItemParser.AnimatedAvatarClass).ConfigureAwait(false);
+            var avatarTasks = gameAvatars
+                .Where(item => seenAvatars.Add($"{item.AppId}:{item.DefinitionId}"))
+                .Take(24)
+                .Select(async item =>
                 {
-                    ct.ThrowIfCancellationRequested();
-                    if (!seenAvatars.Add($"{item.AppId}:{item.DefinitionId}")) continue;
-                    var thumbPath = await _steamCatalog.DownloadAsync(item, animated: false, ct)
-                        ?? await _steamCatalog.DownloadAsync(item, animated: true, ct);
-                    if (thumbPath is null) continue;
-                    var bmp = AvaloniaAvatarHelper.LoadFileBitmap(thumbPath, 96);
-                    var captured = item;
-                    Dispatcher.UIThread.Post(() => _steamAvatarsPanel?.Children.Add(CreateAvatarTile(captured.Title, bmp, async () =>
+                    await gate.WaitAsync(ct).ConfigureAwait(false);
+                    try
                     {
-                        var gifPath = await _steamCatalog.DownloadAsync(captured, animated: true, _lifetime.Token);
-                        if (gifPath is not null)
+                        var thumbPath = await steamCatalog.DownloadAsync(item, animated: false, ct).ConfigureAwait(false)
+                            ?? await steamCatalog.DownloadAsync(item, animated: true, ct).ConfigureAwait(false);
+                        var bmp = AvaloniaAvatarHelper.LoadFileBitmap(thumbPath, 96);
+                        if (thumbPath is null || bmp is null) return;
+                        Dispatcher.UIThread.Post(() => _steamAvatarsPanel?.Children.Add(CreateAvatarTile(item.Title, bmp, async () =>
                         {
-                            _pendingAnimatedGifPath = gifPath;
-                            _pendingStillAvatarBytes = null;
-                        }
-                        else
-                        {
-                            _pendingStillAvatarBytes = await File.ReadAllBytesAsync(thumbPath, _lifetime.Token);
-                            _pendingAnimatedGifPath = null;
-                        }
-                        _pendingAvatarCrop = null;
-                        RefreshAvatarPreview(CurrentResolvedPalette());
-                    })));
-                }
+                            var gifPath = await steamCatalog.DownloadAsync(item, animated: true, _lifetime.Token);
+                            if (gifPath is not null)
+                            {
+                                _pendingAnimatedGifPath = gifPath;
+                                _pendingStillAvatarBytes = null;
+                            }
+                            else
+                            {
+                                _pendingStillAvatarBytes = await File.ReadAllBytesAsync(thumbPath, _lifetime.Token);
+                                _pendingAnimatedGifPath = null;
+                            }
+                            _pendingAvatarCrop = null;
+                            RefreshAvatarPreview(CurrentResolvedPalette());
+                        })));
+                    }
+                    catch (Exception error) when (error is not OperationCanceledException) { }
+                    finally { gate.Release(); }
+                }).ToArray();
 
-                var gameFrames = await _steamCatalog.GetItemsAsync(libraryAppIds, LocalizationService.SteamLanguage, ct, SteamCommunityItemParser.AvatarFrameClass);
-                foreach (var frame in gameFrames.Take(18))
+            var gameFrames = await steamCatalog.GetItemsAsync(libraryAppIds, LocalizationService.SteamLanguage, ct, SteamCommunityItemParser.AvatarFrameClass).ConfigureAwait(false);
+            var frameTasks = gameFrames
+                .Where(frame => seenFrames.Add($"{frame.AppId}:{frame.DefinitionId}"))
+                .Take(18)
+                .Select(async frame =>
                 {
-                    ct.ThrowIfCancellationRequested();
-                    if (!seenFrames.Add($"{frame.AppId}:{frame.DefinitionId}")) continue;
-                    var framePath = await _steamCatalog.DownloadAsync(frame, animated: false, ct);
-                    if (framePath is null) continue;
-                    var bmp = AvaloniaAvatarHelper.LoadFileBitmap(framePath, 96);
-                    var capturedPath = framePath;
-                    Dispatcher.UIThread.Post(() => _steamFramesPanel?.Children.Add(CreateAvatarTile(frame.Title, bmp, () =>
+                    await gate.WaitAsync(ct).ConfigureAwait(false);
+                    try
                     {
-                        _selectedAvatarFramePath = capturedPath;
-                        _avatarFrameChanged = true;
-                        RefreshAvatarPreview(CurrentResolvedPalette());
-                    })));
-                }
-            }
+                        var framePath = await steamCatalog.DownloadAsync(frame, animated: false, ct).ConfigureAwait(false);
+                        var bmp = AvaloniaAvatarHelper.LoadFileBitmap(framePath, 96);
+                        if (framePath is null || bmp is null) return;
+                        Dispatcher.UIThread.Post(() => _steamFramesPanel?.Children.Add(CreateAvatarTile(frame.Title, bmp, () =>
+                        {
+                            _selectedAvatarFramePath = framePath;
+                            _avatarFrameChanged = true;
+                            RefreshAvatarPreview(CurrentResolvedPalette());
+                        })));
+                    }
+                    catch (Exception error) when (error is not OperationCanceledException) { }
+                    finally { gate.Release(); }
+                }).ToArray();
 
-            // Load a compact set of Xbox gamerpics asynchronously
-            _xboxCatalog ??= new XboxGamerpicCatalog(cacheDir);
-            foreach (var id in XboxGamerpicCatalog.Ids.Take(12))
+            await Task.WhenAll(avatarTasks.Concat(frameTasks)).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException) { }
+    }
+
+    private async Task LoadXboxGamerpicsAsync(CancellationToken ct)
+    {
+        if (_xboxCatalog is not { } xboxCatalog) return;
+        using var gate = new SemaphoreSlim(4, 4);
+        var tasks = XboxGamerpicCatalog.Ids.Select(async id =>
+        {
+            await gate.WaitAsync(ct).ConfigureAwait(false);
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                var small = await _xboxCatalog.DownloadAsync(id, large: false, ct);
-                if (small is null) continue;
+                var small = await xboxCatalog.DownloadAsync(id, large: false, ct).ConfigureAwait(false);
                 var bmp = AvaloniaAvatarHelper.LoadFileBitmap(small, 96);
-                var capturedId = id;
-                Dispatcher.UIThread.Post(() => _xboxAvatarsPanel?.Children.Add(CreateAvatarTile("Xbox " + capturedId, bmp, async () =>
+                if (small is null || bmp is null) return;
+                Dispatcher.UIThread.Post(() => _xboxAvatarsPanel?.Children.Add(CreateAvatarTile("Xbox " + id, bmp, async () =>
                 {
-                    var large = await _xboxCatalog.DownloadAsync(capturedId, large: true, _lifetime.Token) ?? small;
+                    var large = await xboxCatalog.DownloadAsync(id, large: true, _lifetime.Token) ?? small;
                     _pendingStillAvatarBytes = await File.ReadAllBytesAsync(large, _lifetime.Token);
                     _pendingAnimatedGifPath = null;
                     _pendingAvatarCrop = null;
                     RefreshAvatarPreview(CurrentResolvedPalette());
                 })));
             }
-        }
+            catch (Exception error) when (error is not OperationCanceledException) { }
+            finally { gate.Release(); }
+        }).ToArray();
+
+        try { await Task.WhenAll(tasks).ConfigureAwait(false); }
         catch (Exception error) when (error is not OperationCanceledException) { }
     }
 

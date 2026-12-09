@@ -308,7 +308,77 @@
     <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
   </Style>
 
-  <!-- Clean Expander for sidebar categories -->
+  <!-- Clean Expander matching Windows WPF App.xaml (transparent header, left-aligned text with margin, rotating chevron) -->
+  <Style Selector="Expander">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <StackPanel>
+          <ToggleButton x:Name="ExpanderHeader"
+                        IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}"
+                        Content="{TemplateBinding Header}"
+                        ContentTemplate="{TemplateBinding HeaderTemplate}"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Padding="6,5"
+                        MinHeight="30"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        VerticalContentAlignment="Center"
+                        Cursor="Hand">
+            <ToggleButton.Template>
+              <ControlTemplate TargetType="ToggleButton">
+                <Border x:Name="HeaderRoot"
+                        Background="Transparent"
+                        CornerRadius="4"
+                        Padding="{TemplateBinding Padding}">
+                  <Grid ColumnDefinitions="18,*">
+                    <Path x:Name="ExpandArrow"
+                          Data="M0,0 L4,4 L0,8"
+                          Stroke="{DynamicResource MutedBrush}"
+                          StrokeThickness="1.5"
+                          StrokeLineCap="Round"
+                          StrokeJoin="Round"
+                          Width="5"
+                          Height="9"
+                          Stretch="Uniform"
+                          HorizontalAlignment="Left"
+                          VerticalAlignment="Center"
+                          RenderTransformOrigin="0.5,0.5" />
+                    <ContentPresenter Grid.Column="1"
+                                      Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      HorizontalAlignment="Left"
+                                      VerticalAlignment="Center"
+                                      Margin="2,0,0,0" />
+                  </Grid>
+                </Border>
+              </ControlTemplate>
+            </ToggleButton.Template>
+          </ToggleButton>
+          <ContentPresenter x:Name="PART_ContentPresenter"
+                            IsVisible="{TemplateBinding IsExpanded}"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                            Padding="{TemplateBinding Padding}" />
+        </StackPanel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Expander /template/ ToggleButton#ExpanderHeader:pointerover /template/ Border#HeaderRoot">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+  </Style>
+  <Style Selector="Expander:expanded /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandArrow">
+    <Setter Property="RenderTransform" Value="rotate(90deg)" />
+  </Style>
   <Style Selector="Expander.sidebar-cat">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
