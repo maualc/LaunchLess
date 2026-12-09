@@ -601,7 +601,13 @@ public sealed class CoreSteamWebApiClient : IDisposable
         using (document)
         {
             if (status == HttpStatusCode.OK && document is not null)
-                return ParseFriendList(document);
+            {
+                if (!webSession || (document.RootElement.ValueKind == JsonValueKind.Object
+                    && document.RootElement.TryGetProperty("friendslist", out var list)
+                    && list.ValueKind == JsonValueKind.Object
+                    && list.TryGetProperty("friends", out var friends) && friends.ValueKind == JsonValueKind.Array))
+                    return ParseFriendList(document);
+            }
         }
 
         if (!webSession && status == HttpStatusCode.Unauthorized)
@@ -1146,7 +1152,7 @@ public sealed class CoreSteamWebApiClient : IDisposable
         if (!response.TryGetProperty("friendslist", out var list) || list.ValueKind != JsonValueKind.Object
             || !list.TryGetProperty("friends", out var friends) || friends.ValueKind != JsonValueKind.Array)
         {
-            return [];
+            throw new InvalidOperationException("Steam did not return a complete friend list.");
         }
 
         var entries = new List<CoreSteamFriendEntry>();

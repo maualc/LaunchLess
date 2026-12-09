@@ -285,11 +285,17 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
             }
         }
         Friends.ResetProviderForReconnect(provider);
-        _ = Task.Run(async () =>
+        try
         {
-            try { await Friends.RefreshAsync(lists: true, CancellationToken.None).ConfigureAwait(false); }
-            catch (Exception ex) { AppDiagnosticsLog.Warning("AvaloniaCoreServices", $"Friends refresh after {provider} connect failed.", ex); }
-        });
+            using var refreshTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            refreshTimeout.CancelAfter(TimeSpan.FromSeconds(15));
+            await Friends.RefreshAsync(lists: true, refreshTimeout.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            AppDiagnosticsLog.Warning("AvaloniaCoreServices", $"Friends refresh after {provider} connect failed.", ex);
+        }
     }
 
     public async Task<string> GetPreferredOfferCountryAsync(CancellationToken ct = default)

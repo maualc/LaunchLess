@@ -28,6 +28,7 @@ internal static class Option1SocialAndSyncChecks
             await CheckRockstarFriendSourceAsync(Path.Combine(root, "rockstar-friends"));
             await CheckPlayStationFriendSourceAsync(Path.Combine(root, "psn-friends"));
 
+            await CheckSteamFriendSourceAsync(Path.Combine(root, "steam-friends"));
             await CheckSteamLibraryComparisonAndFriendHistoryAsync(Path.Combine(root, "steam-compare"));
         }
         finally
@@ -657,6 +658,62 @@ internal static class Option1SocialAndSyncChecks
             Assert(history.Entries[1].FriendName == "Bob" && history.Entries[1].MinutesPlayed == 300 && history.Entries[1].HoursPlayed == 5.0,
                 "Friend history second entry should be Bob with 5.0 hours.");
         }
+    }
+
+    private static async Task CheckSteamFriendSourceAsync(string path)
+    {
+        const string owner = "76561198000001001";
+        const string friend = "76561198000001002";
+        var store = new LibraryStore(path);
+        await store.InitializeAsync();
+        var credentials = new CoreSteamCredentialStore(store, new PlaintextTestSecretProtector());
+        await credentials.SaveWebSessionAsync(new CoreSteamWebSession(owner, "Owner", "synthetic-web-session"));
+
+        var hasApiList = false;
+        using var http = CreateHttp(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/ISteamUser/GetFriendList/v1/" when hasApiList =>
+                JsonResponse($$$"""{"friendslist":{"friends":[{"steamid":"{{{friend}}}","relationship":"friend"}]}}"""),
+            "/ISteamUser/GetFriendList/v1/" => JsonResponse("{}"),
+            "/IFriendsListService/GetFriendsList/v1/" => JsonResponse("""{"response":{}}"""),
+            "/IPlayerService/GetPlayerLinkDetails/v1/" => new HttpResponseMessage(HttpStatusCode.Forbidden),
+            _ => throw new InvalidOperationException("Unexpected Steam API request.")
+        });
+        using var api = new CoreSteamWebApiClient(http);
+        var declaredCount = 1;
+        using var communityHttp = CreateHttp(request =>
+        {
+            Assert(request.RequestUri!.Host == "steamcommunity.com" && request.RequestUri.AbsolutePath == $"/profiles/{owner}/friends/",
+                "The Community fallback should request the connected account's friend page.");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($$"""
+                    <script>var g_rgProfileData = {"steamid":"{{owner}}"};
+                    var g_rgCounts = {"cFriends":{{declaredCount}},"success":1};</script>
+                    <div id="friends_list">
+                      <div class="selectable friend_block_v2 persona online" data-steamid="{{friend}}">
+                        <div class="friend_block_content">Mario &amp; Luigi<br><span class="friend_small_text"></span></div>
+                      </div>
+                    </div>
+                    """, Encoding.UTF8, "text/html")
+            };
+        });
+        var source = new CoreSteamFriendSource(api, credentials)
+        {
+            Community = new CoreSteamCommunityFriendsClient(communityHttp)
+        };
+        var fallback = await source.ReadAsync(FriendReadMode.Full, []);
+        Assert(fallback.State == FriendListState.Complete && fallback.Friends.Single().DisplayName == "Mario & Luigi",
+            "An incomplete Steam Web API response should fall back to the full Community friend list.");
+
+        declaredCount = 2;
+        var incomplete = await source.ReadAsync(FriendReadMode.Full, []);
+        Assert(incomplete.State != FriendListState.Complete, "A partial Community page must not replace the saved friend list.");
+
+        hasApiList = true;
+        var listWithoutProfiles = await source.ReadAsync(FriendReadMode.Full, []);
+        Assert(listWithoutProfiles.State == FriendListState.Complete && listWithoutProfiles.Friends.Single().ExternalId == friend,
+            "A Steam profile lookup error must not discard a confirmed friend list.");
     }
 
     private static HttpClient CreateHttp(Func<HttpRequestMessage, HttpResponseMessage> responder) =>

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -17,6 +18,7 @@ public sealed class CoreSteamFriendSource(
     Func<CoreSteamWebSession, CancellationToken, Task<CoreSteamWebSession?>>? renewWebSession = null) : ICoreFriendSource
 {
     private readonly ConcurrentDictionary<string, string?> _gameNames = new(StringComparer.Ordinal);
+    internal CoreSteamCommunityFriendsClient Community { get; init; } = new();
 
     public string Provider => CoreFriendProviders.Steam;
     public bool Experimental => false;
@@ -52,7 +54,7 @@ public sealed class CoreSteamFriendSource(
         var ownerKnown = known.Where(account => string.Equals(account.OwnerAccountId, steamId, StringComparison.Ordinal)).ToArray();
         try
         {
-            return await ReadWithAsync(session?.AuthorizationToken, apiKey, steamId, mode, ownerKnown, ct).ConfigureAwait(false);
+            return await ReadWithAsync(session, apiKey, steamId, mode, ownerKnown, ct).ConfigureAwait(false);
         }
         catch (CoreSteamConnectionRequiredException) when (session is not null && renewWebSession is not null)
         {
@@ -66,7 +68,7 @@ public sealed class CoreSteamFriendSource(
                 return FriendSourceResult.Failed(Provider, FriendListState.NeedsReconnect, Text("FriendsStateSteamReconnect"));
 
             await credentials.SaveWebSessionAsync(renewed, ct).ConfigureAwait(false);
-            try { return await ReadWithAsync(renewed.AuthorizationToken, null, steamId, mode, ownerKnown, ct).ConfigureAwait(false); }
+            try { return await ReadWithAsync(renewed, null, steamId, mode, ownerKnown, ct).ConfigureAwait(false); }
             catch (CoreSteamConnectionRequiredException) { return Unavailable(); }
             catch (Exception retryError) when (retryError is not OperationCanceledException) { return Failure(retryError); }
         }
@@ -165,7 +167,7 @@ public sealed class CoreSteamFriendSource(
     }
 
     private async Task<FriendSourceResult> ReadWithAsync(
-        string? token,
+        CoreSteamWebSession? session,
         string? apiKey,
         string steamId,
         FriendReadMode mode,
@@ -173,22 +175,67 @@ public sealed class CoreSteamFriendSource(
         CancellationToken ct)
     {
         var listIncluded = mode == FriendReadMode.Full || known.Count == 0;
-        IReadOnlyList<CoreSteamFriendEntry> entries = listIncluded
-            ? await api.GetFriendListAsync(token, apiKey, steamId, ct).ConfigureAwait(false)
-            : known.Select(account => new CoreSteamFriendEntry(account.ExternalId, account.FriendSinceUtc)).ToArray();
+        IReadOnlyList<CoreSteamFriendEntry> entries;
+        try
+        {
+            entries = listIncluded
+                ? await api.GetFriendListAsync(session?.AuthorizationToken, apiKey, steamId, ct).ConfigureAwait(false)
+                : known.Select(account => new CoreSteamFriendEntry(account.ExternalId, account.FriendSinceUtc)).ToArray();
+        }
+        catch (Exception error) when (session is not null && CanUseCommunity(error))
+        {
+            var community = await Community.ReadAsync(session, ct).ConfigureAwait(false);
+            var communityEntries = community.Select(friend => new CoreSteamFriendEntry(friend.SteamId, null)).ToArray();
+            return await BuildResultAsync(steamId, communityEntries, community, known, listIncluded: true, ct).ConfigureAwait(false);
+        }
 
-        var summaries = (await api.GetPlayerSummariesAsync(token, apiKey, entries.Select(e => e.SteamId).ToArray(), ct).ConfigureAwait(false))
-            .ToDictionary(s => s.SteamId, StringComparer.Ordinal);
+        IReadOnlyList<CoreSteamPlayerSummary> summaries;
+        try
+        {
+            summaries = await api.GetPlayerSummariesAsync(session?.AuthorizationToken, apiKey, entries.Select(e => e.SteamId).ToArray(), ct)
+                .ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is HttpRequestException or InvalidOperationException or JsonException)
+        {
+            if (!listIncluded) throw;
+            // Profile or presence failures must not discard a successfully fetched list.
+            summaries = [];
+            if (session is not null && CanUseCommunity(error))
+            {
+                try { summaries = await Community.ReadAsync(session, ct).ConfigureAwait(false); }
+                catch (Exception fallback) when (fallback is HttpRequestException or InvalidOperationException or JsonException) { }
+            }
+        }
+
+        return await BuildResultAsync(steamId, entries, summaries, known, listIncluded, ct).ConfigureAwait(false);
+    }
+
+    private static bool CanUseCommunity(Exception error) => error is InvalidOperationException
+        || error is HttpRequestException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.NotFound };
+
+    private async Task<FriendSourceResult> BuildResultAsync(
+        string steamId,
+        IReadOnlyList<CoreSteamFriendEntry> entries,
+        IReadOnlyList<CoreSteamPlayerSummary> profiles,
+        IReadOnlyCollection<StoredFriendAccount> known,
+        bool listIncluded,
+        CancellationToken ct)
+    {
+        var summaries = profiles.DistinctBy(s => s.SteamId).ToDictionary(s => s.SteamId, StringComparer.Ordinal);
+        var existing = known.ToDictionary(account => account.ExternalId, StringComparer.Ordinal);
 
         var friends = new List<FriendIdentity>(entries.Count);
         var presence = new List<FriendPresence>(entries.Count);
-        foreach (var entry in entries)
+        foreach (var entry in entries.DistinctBy(e => e.SteamId))
         {
             summaries.TryGetValue(entry.SteamId, out var summary);
+            existing.TryGetValue(entry.SteamId, out var saved);
             var name = string.IsNullOrWhiteSpace(summary?.PersonaName)
-                ? known.FirstOrDefault(a => a.ExternalId == entry.SteamId)?.DisplayName ?? entry.SteamId
+                ? saved?.DisplayName ?? entry.SteamId
                 : summary.PersonaName;
-            friends.Add(new FriendIdentity(Provider, entry.SteamId, name, summary?.AvatarUrl, summary?.ProfileUrl, entry.FriendSinceUtc));
+            friends.Add(new FriendIdentity(Provider, entry.SteamId, name,
+                summary?.AvatarUrl ?? saved?.AvatarUrl, summary?.ProfileUrl ?? saved?.ProfileUrl,
+                entry.FriendSinceUtc ?? saved?.FriendSinceUtc));
             if (summary is not null)
                 presence.Add(ToPresence(summary));
         }
