@@ -423,6 +423,8 @@ public sealed partial class LibraryWindow : Window
         _toastTimer?.Stop();
         _audioFocusTimer?.Stop();
         _inlineNotesDebounceTimer?.Stop();
+        _steamArtworkTimer?.Stop();
+        DisposeDesktopLocalMusic();
         _detailLoadCts?.Cancel();
         _detailLoadCts?.Dispose();
         _detailLoadCts = null;
@@ -565,7 +567,8 @@ public sealed partial class LibraryWindow : Window
             else
             {
                 var store = local?.Store ?? orderedCopies.FirstOrDefault()?.Store;
-                var steamMediaId = orderedCopies.FirstOrDefault(copy => copy is { IsRetired: false, Store: "Steam" })?.ExternalId;
+                var steamMediaId = orderedCopies.FirstOrDefault(copy => copy is { IsRetired: false, Store: "Steam" })?.ExternalId
+                    ?? game.MediaSteamAppId;
                 entries.Add(new("library-" + game.Id, game.Title, store is null ? game.Platform : GameCopy.StoreLabel(store),
                     local, null, null, game.Id, steamMediaId, storeCopy, receipt) { Game = game });
             }
@@ -575,6 +578,7 @@ public sealed partial class LibraryWindow : Window
         _entries = entries.OrderBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
         FilterGames();
         UpdateTrayRecentGames();
+        StartBackgroundSteamArtworkLookup();
         _status.Text = _entries.Length == 0 ? "Add a local game or install a game in Steam to get started."
             : $"{_visibleEntries.Length.ToString("N0", CultureInfo.CurrentCulture)} games";
     }

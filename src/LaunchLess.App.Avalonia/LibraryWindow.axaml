@@ -176,13 +176,15 @@
                     ToolTip.Tip="MORE" AutomationProperties.Name="MORE">
               <Grid ColumnDefinitions="24,*,Auto">
                 <Path Data="M3.5,12 A1.6,1.6 0 1 0 6.7,12 A1.6,1.6 0 1 0 3.5,12 M10.4,12 A1.6,1.6 0 1 0 13.6,12 A1.6,1.6 0 1 0 10.4,12 M17.3,12 A1.6,1.6 0 1 0 20.5,12 A1.6,1.6 0 1 0 17.3,12"
-                      Width="18" Height="18" Stretch="Uniform"
+                      Width="18" Height="4" Stretch="Uniform"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
                       Fill="{Binding $parent[Button].Foreground}" />
                 <TextBlock x:Name="DesktopMoreLabel" Grid.Column="1" Text="MORE"
                            VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
                 <Path x:Name="DesktopMoreChevron" Grid.Column="2" Data="M9,6 L15,12 L9,18"
-                      Width="11" Height="11" Stretch="Uniform" Opacity="0.7" Margin="6,0,2,0"
-                      VerticalAlignment="Center" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8"
+                      Width="7" Height="11" Stretch="Uniform" Opacity="0.7" Margin="6,0,2,0"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8"
                       StrokeLineCap="Round" StrokeJoin="Round" />
               </Grid>
             </Button>
@@ -283,18 +285,22 @@
               <ComboBox x:Name="LibraryCollectionCombo" Grid.Column="2" Height="36"
                         HorizontalAlignment="Stretch" SelectionChanged="LibraryCollectionComboChanged" />
 
-              <Button x:Name="QuickFiltersToggleButton" Grid.Column="3" Width="38" Height="38" Padding="8"
+              <Button x:Name="QuickFiltersToggleButton" Grid.Column="3" Width="38" Height="38" Padding="0"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       Margin="8,0,0,0" Click="QuickFiltersDrawerToggleClicked"
                       ToolTip.Tip="Quick filters">
-                <Path x:Name="QuickFiltersChevronPath" Data="M4,7 L10,13 L16,7" Width="14" Height="14" Stretch="Uniform"
+                <Path x:Name="QuickFiltersChevronPath" Data="M4,7 L10,13 L16,7" Width="13" Height="8" Stretch="Uniform"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
                       Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
               </Button>
 
-              <Button x:Name="RefreshButton" Grid.Column="4" Width="38" Height="38" Padding="8"
+              <Button x:Name="RefreshButton" Grid.Column="4" Width="38" Height="38" Padding="0"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       Margin="8,0,0,0" Click="RefreshClicked"
                       ToolTip.Tip="{app:Loc UiRefresh, Fallback='Refresh'}"
                       AutomationProperties.Name="{app:Loc UiRefresh, Fallback='Refresh'}">
                 <Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="18" Height="18" Stretch="Uniform"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
                       Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
               </Button>
             </Grid>
@@ -933,23 +939,13 @@
       </StackPanel>
     </Grid>
 
-    <!-- Audio Controls Popover (matches WPF AudioControlsPopup) -->
+    <!-- Audio Controls Popover (matches Windows MainWindow.MusicPanel: spinning vinyl, transport, seek, volume, track list & title cleaner) -->
     <Grid x:Name="AudioPopupOverlay" Grid.RowSpan="3" IsVisible="False" Background="#01000000"
           PointerPressed="AudioPopupBackdropPressed">
-      <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,56,112,0"
-              Width="280" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
-              BorderThickness="1" CornerRadius="8" Padding="14" BoxShadow="0 8 24 0 #66000000">
-        <StackPanel Spacing="10">
-          <DockPanel>
-            <Button DockPanel.Dock="Right" Content="Toggle" Padding="10,4" FontSize="12" Click="DesktopMusicToggleClicked" />
-            <TextBlock Text="Background music" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-          </DockPanel>
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-            <TextBlock Text="Volume" Classes="caption" VerticalAlignment="Center" />
-            <Slider x:Name="DesktopMusicVolumeSlider" Grid.Column="1" Minimum="0" Maximum="100" Value="50"
-                    VerticalAlignment="Center" ValueChanged="DesktopMusicVolumeChanged" />
-          </Grid>
-        </StackPanel>
+      <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,56,96,0"
+              Width="456" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="16" BoxShadow="0 10 28 0 #77000000">
+        <ContentControl x:Name="DesktopMusicPopoverHost" />
       </Border>
     </Grid>
 

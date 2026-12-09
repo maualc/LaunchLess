@@ -3,6 +3,7 @@ using System.Text.Json;
 using LaunchLess.Core.Platform;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Services.Media;
 
 namespace LaunchLess.Core.Services.Media;
 
@@ -107,11 +108,12 @@ public sealed class CoreLocalMusicLibraryService
         var prefs = await _store.GetAllPreferencesAsync(cancellationToken).ConfigureAwait(false);
 
         _musicFolders.Clear();
-        if (prefs.TryGetValue(FoldersPreferenceKey, out var foldersJson) && !string.IsNullOrWhiteSpace(foldersJson))
+        var hasFoldersPref = prefs.TryGetValue(FoldersPreferenceKey, out var foldersJson) && !string.IsNullOrWhiteSpace(foldersJson);
+        if (hasFoldersPref)
         {
             try
             {
-                var parsed = JsonSerializer.Deserialize<List<string>>(foldersJson, JsonOptions);
+                var parsed = JsonSerializer.Deserialize<List<string>>(foldersJson!, JsonOptions);
                 if (parsed is not null)
                 {
                     foreach (var folder in parsed)
@@ -123,6 +125,10 @@ public sealed class CoreLocalMusicLibraryService
                 }
             }
             catch (JsonException) { }
+        }
+        else if (ResolveDefaultMusicFolder() is { } defaultMusic)
+        {
+            _musicFolders.Add(defaultMusic);
         }
 
         _gameSoundtracks.Clear();
@@ -264,14 +270,65 @@ public sealed class CoreLocalMusicLibraryService
         return tracks;
     }
 
+    public static string? ResolveDefaultMusicFolder()
+    {
+        var xdg = Environment.GetEnvironmentVariable("XDG_MUSIC_DIR")?.Trim();
+        if (!string.IsNullOrWhiteSpace(xdg) && Directory.Exists(xdg))
+            return Path.GetFullPath(xdg);
+
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(home))
+        {
+            var userDirsFile = Path.Combine(home, ".config", "user-dirs.dirs");
+            if (File.Exists(userDirsFile))
+            {
+                try
+                {
+                    foreach (var rawLine in File.ReadLines(userDirsFile))
+                    {
+                        var line = rawLine.Trim();
+                        if (!line.StartsWith("XDG_MUSIC_DIR=", StringComparison.Ordinal)) continue;
+                        var value = line["XDG_MUSIC_DIR=".Length..].Trim().Trim('"');
+                        if (value.StartsWith("$HOME/", StringComparison.Ordinal))
+                            value = Path.Combine(home, value["$HOME/".Length..]);
+                        else if (value == "$HOME")
+                            value = home;
+                        if (Directory.Exists(value))
+                            return Path.GetFullPath(value);
+                    }
+                }
+                catch { }
+            }
+        }
+
+        var special = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
+        if (!string.IsNullOrWhiteSpace(special) && Directory.Exists(special))
+            return Path.GetFullPath(special);
+
+        if (!string.IsNullOrWhiteSpace(home))
+        {
+            foreach (var candidate in new[] { "Music", "Música" })
+            {
+                var path = Path.Combine(home, candidate);
+                if (Directory.Exists(path)) return Path.GetFullPath(path);
+            }
+        }
+        return null;
+    }
+
+    public void EnsureDefaultMusicFolder()
+    {
+        if (_musicFolders.Count == 0 && ResolveDefaultMusicFolder() is { } defaultMusic)
+            _musicFolders.Add(defaultMusic);
+    }
+
     public CoreMusicTrack BuildTrack(string filePath, long? gameId = null)
     {
         var fullPath = Path.GetFullPath(filePath);
         var tags = CoreAudioTagReader.Read(fullPath);
-        var fileNameTitle = CoreAudioTagReader.GetFileNameTitle(fullPath);
-        var rawClean = !string.IsNullOrWhiteSpace(tags.Title)
-            ? CoreAudioTagReader.CleanTrackTitle(tags.Title, fullPath)
-            : CoreAudioTagReader.CleanTrackTitle(fileNameTitle, fullPath);
+        var fileNameTitle = MusicTrackTitleCleaner.GetFileNameTitle(fullPath);
+        var rawClean = MusicTrackTitleCleaner.ResolveCleanTitle(fullPath, new AudioTrackTags(tags.Artist, tags.Title));
+        rawClean = System.Text.RegularExpressions.Regex.Replace(rawClean, @"^\d{1,3}\s*[-.]\s+", "").Trim();
         if (string.IsNullOrWhiteSpace(rawClean))
             rawClean = fileNameTitle;
 
@@ -282,10 +339,10 @@ public sealed class CoreLocalMusicLibraryService
         if (_titleOverrides.TryGetValue(fullPath, out var saved))
         {
             mode = saved.Mode;
-            customTitle = string.IsNullOrWhiteSpace(saved.CustomTitle) ? null : saved.CustomTitle.Trim();
+            customTitle = MusicTrackTitleCleaner.NormalizeCustomTitle(saved.CustomTitle);
         }
 
-        var displayTitle = ResolveDisplayTitle(mode, customTitle, rawClean, fileNameTitle);
+        var displayTitle = MusicTrackTitleCleaner.ResolveDisplayTitle(mode, rawClean, fileNameTitle, customTitle);
 
         return new CoreMusicTrack(
             Path: fullPath,

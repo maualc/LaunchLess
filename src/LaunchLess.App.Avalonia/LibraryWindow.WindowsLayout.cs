@@ -165,7 +165,10 @@ public sealed partial class LibraryWindow
     {
         if (this.FindControl<Grid>("DesktopMoreOverlay") is { } more) more.IsVisible = false;
         if (this.FindControl<Grid>("AudioPopupOverlay") is { } audio)
+        {
             audio.IsVisible = !audio.IsVisible;
+            if (audio.IsVisible) OnDesktopMusicPopoverOpened();
+        }
     }
 
     private void AudioPopupBackdropPressed(object? sender, PointerPressedEventArgs e)
