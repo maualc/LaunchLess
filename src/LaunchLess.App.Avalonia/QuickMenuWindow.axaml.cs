@@ -135,14 +135,22 @@ internal sealed partial class QuickMenuWindow : Window
         }
         Opened += async (_, _) =>
         {
-            if (_game is not null)
+            try
             {
-                UpdatePerformance();
-                _performanceTimer.Start();
+                if (_game is not null)
+                {
+                    UpdatePerformance();
+                    _performanceTimer.Start();
+                }
+                await RefreshAsync(LoadHudAsync);
+                await LoadExtendedControlsAsync();
+                if (!_closed)
+                    _gamepadStops.FirstOrDefault(control => control.IsEnabled && control.IsEffectivelyVisible)?.Focus();
             }
-            await RefreshAsync(LoadHudAsync);
-            await LoadExtendedControlsAsync();
-            if (!_closed) _gamepadStops.First(control => control.IsEnabled && control.IsEffectivelyVisible).Focus();
+            catch (Exception ex)
+            {
+                AppDiagnosticsLog.Warning("Linux quick menu", "Quick menu initialization failed", ex);
+            }
         };
     }
 
@@ -170,6 +178,7 @@ internal sealed partial class QuickMenuWindow : Window
         }
 
         var stops = _gamepadStops.Where(control => control.IsEnabled && control.IsEffectivelyVisible).ToArray();
+        if (stops.Length == 0) return;
         var index = Array.FindIndex(stops, stop => stop.IsKeyboardFocusWithin);
         if (action is GamepadNavigationAction.Up or GamepadNavigationAction.Down || index < 0)
         {

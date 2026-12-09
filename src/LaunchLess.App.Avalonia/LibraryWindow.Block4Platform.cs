@@ -82,6 +82,13 @@ public sealed partial class LibraryWindow
         _reducedMotionEnabled = string.Equals(prefs.GetValueOrDefault("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
         _overlayEnabled = !string.Equals(prefs.GetValueOrDefault("gameOverlay.enabled"), "false", StringComparison.OrdinalIgnoreCase);
 
+        if (_notificationSounds is not null)
+        {
+            _notificationSounds.Enabled = !string.Equals(prefs.GetValueOrDefault("audio.ui.enabled"), "false", StringComparison.OrdinalIgnoreCase);
+            if (double.TryParse(prefs.GetValueOrDefault("audio.ui.volume"), NumberStyles.Float, CultureInfo.InvariantCulture, out var uiVol) && double.IsFinite(uiVol))
+                _notificationSounds.Volume = Math.Clamp(uiVol > 1.5 ? uiVol / 100d : uiVol, 0.0, 1.0);
+        }
+
         var hud = PerformanceHudSettings.FromPreferences(prefs);
         ApplyPerformanceHudLive(hud);
     }

@@ -134,13 +134,17 @@ public sealed partial class LibraryWindow : Window
     {
         if (_platform is null || _secrets is null || _closed || _finishingBeforeClose) return;
         var core = new AvaloniaCoreServices(session, _platform, _secrets, _pluginManager, _pluginHost);
+        core.AttachDownloadQueue(_downloads);
         core.SyncCoordinator.StatusChanged += OnSyncCoordinatorStatusChanged;
         core.SyncCoordinator.SyncCompleted += OnSyncCoordinatorCompleted;
         core.RomWatcher.DirtyFoldersChanged += OnRomFoldersDirty;
+        core.Friends.Changed += OnDesktopFriendsChanged;
         _coreServices = core;
         try
         {
             await core.StartAsync(_closing.Token);
+            core.Friends.SetActive(true);
+            RefreshDesktopFriendsRail();
             var romFolders = await session.Store.GetRomScanFoldersAsync(_closing.Token);
             core.RomWatcher.UpdateWatchedFolders(romFolders);
             UpdateSyncStatusBadge(core.SyncCoordinator.Status);
@@ -160,6 +164,7 @@ public sealed partial class LibraryWindow : Window
         core.SyncCoordinator.StatusChanged -= OnSyncCoordinatorStatusChanged;
         core.SyncCoordinator.SyncCompleted -= OnSyncCoordinatorCompleted;
         core.RomWatcher.DirtyFoldersChanged -= OnRomFoldersDirty;
+        core.Friends.Changed -= OnDesktopFriendsChanged;
         try
         {
             await core.LaunchToolRunner.CompleteAllActiveSessionsAsync(runPostExit: false);
@@ -1112,7 +1117,7 @@ public sealed partial class LibraryWindow : Window
             var dialog = new CloudSaveWindow(cloud, snapshots, game, copy, prefix, config);
             _cloudSaveDialog = dialog;
             _gamepadBaseline = true;
-            try { await dialog.ShowDialog(this); }
+            try { await ShowOwnedDialogAsync(dialog); }
             finally { _cloudSaveDialog = null; if (!_closed) _gamesView.Focus(); }
         });
     }
@@ -1133,7 +1138,7 @@ public sealed partial class LibraryWindow : Window
             _gamepadBaseline = true;
             try
             {
-                if (await dialog.ShowDialog<CompatibilitySelection?>(this) is { } updated && !_closed)
+                if (await ShowOwnedDialogAsync<CompatibilitySelection?>(dialog) is { } updated && !_closed)
                 {
                     await session.Store.SaveLinuxRuntimeAsync(id, updated.Runtime, _closing.Token);
                     if (updated.UpdateDefaultProton)
@@ -1214,23 +1219,47 @@ public sealed partial class LibraryWindow : Window
     private async void ShowQuickMenu()
     {
         if (_quickMenu is not null || _closed) return;
-        var menu = new QuickMenuWindow(new LinuxQuickControls(_launcher), _session?.Store, _gameSession,
-            _musicSettings, SetConsoleMusic, Classes.Contains("console"), _gamepad?.BatteryPercentage(),
-            _discordEnabled, SetDiscordPresenceEnabled, _paths, _coreServices?.Platform.SessionRegistry, ApplyPerformanceHudLive);
-        _quickMenu = menu;
-        _gamepadBaseline = true;
-        QuickMenuResult result;
-        try { result = await menu.ShowDialog<QuickMenuResult>(this); }
-        finally
+        try
+        {
+            var inConsole = _activeConsoleShell is not null || Classes.Contains("console");
+            var menu = new QuickMenuWindow(new LinuxQuickControls(_launcher), _session?.Store, _gameSession,
+                _musicSettings, SetConsoleMusic, inConsole, _gamepad?.BatteryPercentage(),
+                _discordEnabled, SetDiscordPresenceEnabled, _paths, _coreServices?.Platform.SessionRegistry, ApplyPerformanceHudLive);
+            _quickMenu = menu;
+            _gamepadBaseline = true;
+            QuickMenuResult result;
+            try { result = await ShowOwnedDialogAsync<QuickMenuResult>(menu); }
+            finally
+            {
+                _quickMenu = null;
+                if (!_closed)
+                {
+                    if (_activeConsoleShell is { IsVisible: true } shell) shell.Activate();
+                    else _gamesView.Focus();
+                }
+            }
+            if (_closed) return;
+            if (result == QuickMenuResult.Exit || (result == QuickMenuResult.Desktop
+                && Environment.GetEnvironmentVariable("LAUNCHLESS_GAMESCOPE_SESSION") == "1"))
+            {
+                _activeConsoleShell?.Close();
+                Close();
+            }
+            else if (result == QuickMenuResult.Desktop)
+            {
+                if (_activeConsoleShell is { } activeShell) activeShell.Close();
+                else SetConsoleMode(false);
+            }
+            else if (result == QuickMenuResult.ChangeTheme)
+            {
+                await OpenQuickChangeThemeAsync();
+            }
+        }
+        catch (Exception ex)
         {
             _quickMenu = null;
-            if (!_closed) _gamesView.Focus();
+            AppDiagnosticsLog.Warning("Linux quick menu", "Failed to open quick menu.", ex);
         }
-        if (_closed) return;
-        if (result == QuickMenuResult.Exit || (result == QuickMenuResult.Desktop
-            && Environment.GetEnvironmentVariable("LAUNCHLESS_GAMESCOPE_SESSION") == "1")) Close();
-        else if (result == QuickMenuResult.Desktop) SetConsoleMode(false);
-        else if (result == QuickMenuResult.ChangeTheme) await OpenQuickChangeThemeAsync();
     }
 
     private async void AddGameClicked(object? sender, RoutedEventArgs e)
@@ -1328,7 +1357,8 @@ public sealed partial class LibraryWindow : Window
         if (_session is not { } library || _downloads is not { } downloads) return;
         await RunLibraryOperationAsync(async () =>
         {
-            await new EpicConnectionWindow(library.Store, downloads.EpicConnection).ShowDialog(this);
+            await ShowOwnedDialogAsync(new EpicConnectionWindow(library.Store, downloads.EpicConnection));
+            if (_coreServices is { } core) await core.NotifyAccountConnectedAsync("Epic", _closing.Token);
             if (!_closed) await RefreshLibraryAsync();
         });
     }
@@ -1341,8 +1371,10 @@ public sealed partial class LibraryWindow : Window
             var dialog = new StoreConnectionWindow(store, library.Store, downloads);
             _storeDialog = dialog;
             _gamepadBaseline = true;
-            try { await dialog.ShowDialog(this); }
+            try { await ShowOwnedDialogAsync(dialog); }
             finally { _storeDialog = null; if (!_closed) _gamesView.Focus(); }
+            if (_coreServices is { } core && string.Equals(store, "GOG", StringComparison.OrdinalIgnoreCase))
+                await core.NotifyAccountConnectedAsync("GOG", _closing.Token);
             if (!_closed) await RefreshLibraryAsync();
         });
     }
@@ -1396,7 +1428,11 @@ public sealed partial class LibraryWindow : Window
         try { await downloads.InitializeAsync(_closing.Token); }
         catch { await downloads.DisposeAsync(); throw; }
         if (_closed || _finishingBeforeClose) await downloads.DisposeAsync();
-        else _downloads = downloads;
+        else
+        {
+            _downloads = downloads;
+            _coreServices?.AttachDownloadQueue(downloads);
+        }
     }
 
     private async Task CloseDownloadsAsync()
@@ -1430,7 +1466,7 @@ public sealed partial class LibraryWindow : Window
             _gamepadBaseline = true;
             try
             {
-                if (await dialog.ShowDialog<InstallGameSelection?>(this) is not { } selected || _closed) return;
+                if (await ShowOwnedDialogAsync<InstallGameSelection?>(dialog) is not { } selected || _closed) return;
                 await downloads.EnqueueAsync(copy, entry.Title, selected.Folder, selected.Platform, ct: _closing.Token,
                     operation: selected.Operation, language: selected.Language,
                     dlcSelectionMode: selected.DlcSelectionMode, selectedDlcIds: selected.SelectedDlcIds);
@@ -1445,7 +1481,7 @@ public sealed partial class LibraryWindow : Window
         if (_downloads is not { } downloads) return;
         if (UseEmbeddedDesktopSections)
         {
-            var dialog = new DownloadsWindow(downloads, _session?.Store);
+            var dialog = new DownloadsWindow(downloads, _session?.Store) { EmbeddedHostWindow = this };
             EmbedSectionWindow("downloads", dialog,
                 onActivate: () => dialog.ActivateEmbedded(),
                 onCleanup: () => dialog.DeactivateEmbedded());
@@ -1456,7 +1492,7 @@ public sealed partial class LibraryWindow : Window
             var dialog = new DownloadsWindow(downloads, _session?.Store);
             _downloadsDialog = dialog;
             _gamepadBaseline = true;
-            try { await dialog.ShowDialog(this); }
+            try { await ShowOwnedDialogAsync(dialog); }
             finally { _downloadsDialog = null; if (!_closed) _gamesView.Focus(); }
         });
     }

@@ -492,7 +492,8 @@ public sealed class FriendsAndAchievementsWindow : Window
         _providerPillsHost.Children.Clear();
         foreach (var p in friendsSvc.Providers)
         {
-            if (!p.IsConnected && p.Provider is not (CoreFriendProviders.Steam or CoreFriendProviders.Epic or CoreFriendProviders.Gog)
+            if (p.State == FriendListState.NotConnected
+                && p.Provider is not (CoreFriendProviders.Steam or CoreFriendProviders.Epic or CoreFriendProviders.Gog or CoreFriendProviders.Xbox)
                 && !p.Provider.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase))
                 continue;
             _providerPillsHost.Children.Add(CreateProviderPill(p.Provider, $"{p.Name}: {p.StateText}", p.IsConnected && !p.HasProblem));

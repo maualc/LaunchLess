@@ -500,25 +500,204 @@ public sealed partial class SettingsWindow : Window
 
         InitializeExtendedTabs();
 
-        var tabs = new TabControl
+        var orderedSections = new (TabItem Tab, string Description)[]
         {
-            ItemsSource = new[]
-            {
-                _generalTab, _appearanceTab, _displayTab, _compatTab, _downloadsTab,
-                _syncTab, _offersTab, _mediaTab, _socialOverlayTab, _pluginsStorageTab,
-                _audioPortableTab, _securityTab
-            }
+            (_generalTab, "Language, startup behavior, accessibility, backgrounds and local profiles."),
+            (_appearanceTab, "Theme preset, accent color, density and live palette customization."),
+            (_syncTab, "Automatic library sync cadence, metered network policy and offline mode."),
+            (_offersTab, "Storefront deal feeds, region currency and Price Watch notifications."),
+            (_downloadsTab, "Bandwidth limits, install inventory and built-in internet speed test."),
+            (_mediaTab, "Artwork, trailer and music streaming/caching policy and storage folder."),
+            (_audioPortableTab, "UI sound effects, desktop background music and portable mode export."),
+            (_socialOverlayTab, "Friends presence updates, in-game overlay shortcut, Performance HUD and notifications."),
+            (_pluginsStorageTab, "Community plugins runtime and multi-disk game library storage overview."),
+            (_displayTab, "Monitor detection, resolution/refresh profiles and HDR switching."),
+            (_compatTab, "Proton/GE-Proton defaults, umu-launcher, GameMode/MangoHud/Gamescope and CEF runtime."),
+            (_securityTab, "Secret storage keyring migration, encrypted backups and diagnostics.")
         };
+
+        var categoryButtons = new List<(Button Button, Control Page, TabItem Tab, TextBlock HeaderLabel)>(orderedSections.Length);
+        var sidebarStack = new StackPanel { Spacing = 2 };
+        var pagesHost = new Grid();
+        var sectionScroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            Content = pagesHost
+        };
+
+        var selectedCategoryIndex = 0;
+        void SelectCategory(int index)
+        {
+            selectedCategoryIndex = Math.Clamp(index, 0, categoryButtons.Count - 1);
+            for (var i = 0; i < categoryButtons.Count; i++)
+            {
+                var (btn, page, _, _) = categoryButtons[i];
+                var active = i == selectedCategoryIndex;
+                page.IsVisible = active;
+                btn.FontWeight = active ? FontWeight.SemiBold : FontWeight.Normal;
+                if (active)
+                {
+                    btn[!Button.BackgroundProperty] = this.GetResourceObservable("SelectedBrush").ToBinding();
+                    btn[!Button.ForegroundProperty] = this.GetResourceObservable("TextBrush").ToBinding();
+                }
+                else
+                {
+                    btn.Background = Brushes.Transparent;
+                    btn[!Button.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
+                }
+            }
+            sectionScroll.Offset = new Vector(0, 0);
+        }
+
+        for (var i = 0; i < orderedSections.Length; i++)
+        {
+            var idx = i;
+            var (tab, description) = orderedSections[i];
+            var titleText = tab.Header?.ToString() ?? "Settings";
+
+            // Unwrap the inner ScrollViewer so the entire right column scrolls smoothly like Windows DesktopSettingsView
+            Control innerContent;
+            if (tab.Content is ScrollViewer sv && sv.Content is Control svChild)
+            {
+                sv.Content = null;
+                tab.Content = null;
+                innerContent = svChild;
+            }
+            else if (tab.Content is Control rawChild)
+            {
+                tab.Content = null;
+                innerContent = rawChild;
+            }
+            else
+            {
+                innerContent = new StackPanel();
+            }
+
+            var pageHeading = new TextBlock { Text = titleText, FontSize = 26, FontWeight = FontWeight.SemiBold };
+            var pageDesc = new TextBlock
+            {
+                Text = description,
+                FontSize = 13,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 4, 0, 16)
+            };
+            pageDesc[!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
+
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(9),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(18),
+                Child = innerContent
+            };
+            card[!Border.BackgroundProperty] = this.GetResourceObservable("SurfaceBrush").ToBinding();
+            card[!Border.BorderBrushProperty] = this.GetResourceObservable("LineBrush").ToBinding();
+
+            var page = new StackPanel
+            {
+                Margin = new Thickness(0, 4, 12, 24),
+                MaxWidth = 980,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                IsVisible = i == 0,
+                Children = { pageHeading, pageDesc, card }
+            };
+            pagesHost.Children.Add(page);
+
+            var navBtn = new Button
+            {
+                Content = titleText,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Padding = new Thickness(11, 10),
+                CornerRadius = new CornerRadius(6),
+                BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent,
+                FontSize = 13
+            };
+            navBtn.Click += (_, _) => SelectCategory(idx);
+            sidebarStack.Children.Add(navBtn);
+            categoryButtons.Add((navBtn, page, tab, pageHeading));
+        }
+
+        _localizationUpdaters.Add(() =>
+        {
+            foreach (var (btn, _, tab, heading) in categoryButtons)
+            {
+                var label = tab.Header?.ToString() ?? "";
+                btn.Content = label;
+                heading.Text = label;
+            }
+        });
+        SelectCategory(0);
+
+        var sidebarTitle = new TextBlock
+        {
+            Text = Loc.T("UiSettings", "Settings"),
+            FontSize = 22,
+            FontWeight = FontWeight.SemiBold
+        };
+        _localizationUpdaters.Add(() => sidebarTitle.Text = Loc.T("UiSettings", "Settings"));
+
+        var appVersion = typeof(SettingsWindow).Assembly.GetName().Version;
+        var versionText = new TextBlock
+        {
+            Text = appVersion is not null ? $"v{appVersion.Major}.{appVersion.Minor}.{appVersion.Build}" : "LaunchLess",
+            FontSize = 11,
+            Margin = new Thickness(0, 4, 0, 0)
+        };
+        versionText[!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
+
+        var sidebarHeader = new StackPanel
+        {
+            Margin = new Thickness(8, 6, 8, 12),
+            Children = { sidebarTitle, versionText }
+        };
+
+        var sidebarScroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            Content = sidebarStack
+        };
+
+        var sidebarGrid = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        Grid.SetRow(sidebarHeader, 0);
+        Grid.SetRow(sidebarScroll, 1);
+        sidebarGrid.Children.Add(sidebarHeader);
+        sidebarGrid.Children.Add(sidebarScroll);
+
+        var sidebarBorder = new Border
+        {
+            CornerRadius = new CornerRadius(9),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10),
+            Child = sidebarGrid
+        };
+        sidebarBorder[!Border.BackgroundProperty] = this.GetResourceObservable("RaisedBrush").ToBinding();
+        sidebarBorder[!Border.BorderBrushProperty] = this.GetResourceObservable("LineBrush").ToBinding();
+
         _closeBtn = new Button { Content = Loc.T("UiClose", "Close"), IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 96 };
         _closeBtn.Click += (_, _) => Close();
 
-        var root = new Grid { RowDefinitions = new RowDefinitions("*,Auto,Auto"), RowSpacing = 10, Margin = new Thickness(16) };
-        Grid.SetRow(tabs, 0);
+        var rightPane = new Grid { RowDefinitions = new RowDefinitions("*,Auto,Auto"), RowSpacing = 8 };
+        Grid.SetRow(sectionScroll, 0);
         Grid.SetRow(_status, 1);
         Grid.SetRow(_closeBtn, 2);
-        root.Children.Add(tabs);
-        root.Children.Add(_status);
-        root.Children.Add(_closeBtn);
+        rightPane.Children.Add(sectionScroll);
+        rightPane.Children.Add(_status);
+        rightPane.Children.Add(_closeBtn);
+
+        var root = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("230,*"),
+            ColumnSpacing = 16,
+            Margin = new Thickness(20, 14, 20, 16)
+        };
+        Grid.SetColumn(sidebarBorder, 0);
+        Grid.SetColumn(rightPane, 1);
+        root.Children.Add(sidebarBorder);
+        root.Children.Add(rightPane);
         Content = root;
 
         AvaloniaAppearanceService.Changed += OnAppearanceChanged;
@@ -544,7 +723,7 @@ public sealed partial class SettingsWindow : Window
             var prefs = await _store.GetAllPreferencesAsync(_closing.Token);
             _paletteEditor.DiscardDraftIfDirty();
             var wizard = new AppearanceWizardWindow(_store, activeProfile, quickThemeOnly: true, prefs);
-            var result = await wizard.ShowDialog<AppearanceWizardResult?>(this);
+            var result = await wizard.ShowDialog<AppearanceWizardResult?>(HostWindow);
             if (_closed) return;
             await AvaloniaAppearanceService.LoadAsync(_store, _closing.Token);
             _paletteEditor.Refresh();
@@ -613,12 +792,17 @@ public sealed partial class SettingsWindow : Window
 
     internal Window? EmbeddedHostWindow { get; set; }
     private Window HostWindow => EmbeddedHostWindow ?? this;
-    internal void ActivateEmbedded() => OnOpened(EventArgs.Empty);
+    internal void ActivateEmbedded()
+    {
+        _closeBtn.IsVisible = false;
+        OnOpened(EventArgs.Empty);
+    }
     internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);
 
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+        _closeBtn.IsVisible = EmbeddedHostWindow is null;
         try { await LoadStateAsync(); }
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (!_closed) _status.Text = ex.Message; }

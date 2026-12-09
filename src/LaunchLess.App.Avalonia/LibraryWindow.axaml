@@ -467,6 +467,8 @@
                   </Border>
                   <Button x:Name="BackToLibraryButton" Content="← Library" HorizontalAlignment="Left" VerticalAlignment="Top"
                           Margin="24,20,0,0" Padding="14,7" Click="DesktopLibraryHomeClicked" />
+                  <Image x:Name="GameHeroLogoImage" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                         Margin="30,0,30,22" MaxWidth="420" MaxHeight="112" Stretch="Uniform" IsVisible="False" />
                 </Grid>
               </Border>
 
@@ -654,29 +656,40 @@
           </Grid>
 
           <!-- Expanded Friends Panel -->
-          <Grid x:Name="DesktopFriendsExpanded" RowDefinitions="Auto,*,Auto" IsVisible="False">
-            <DockPanel Grid.Row="0" Margin="14,12,8,8" LastChildFill="True">
-              <Button DockPanel.Dock="Right" Classes="nav" Width="30" Height="30" Padding="6"
-                      Click="FriendsClicked" ToolTip.Tip="Open Friends &amp; Achievements">
-                <Path Data="M14,3 H21 V10 M21,3 L11,13 M19,14 V21 H3 V5 H10" Width="14" Height="14" Stretch="Uniform"
-                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeJoin="Round" />
-              </Button>
+          <Grid x:Name="DesktopFriendsExpanded" RowDefinitions="Auto,Auto,*,Auto" IsVisible="False">
+            <DockPanel Grid.Row="0" Margin="14,12,8,6" LastChildFill="True">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
+                <Button Classes="nav" Width="30" Height="30" Padding="6"
+                        Click="DesktopFriendsRefreshClicked" ToolTip.Tip="Refresh friends">
+                  <Path Data="M14,5.5 A6,6 0 1 0 14.3,9 M14,5.5 L14,1 M14,5.5 L10,5.5" Width="14" Height="14" Stretch="Uniform"
+                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeJoin="Round" />
+                </Button>
+                <Button Classes="nav" Width="30" Height="30" Padding="6"
+                        Click="FriendsClicked" ToolTip.Tip="Open Friends &amp; Achievements">
+                  <Path Data="M14,3 H21 V10 M21,3 L11,13 M19,14 V21 H3 V5 H10" Width="14" Height="14" Stretch="Uniform"
+                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeJoin="Round" />
+                </Button>
+              </StackPanel>
               <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="Friends" FontSize="17" FontWeight="SemiBold" />
                 <TextBlock x:Name="FriendsSummaryText" Text="Connect accounts to see friends"
                            FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
               </StackPanel>
             </DockPanel>
-            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-              <StackPanel Margin="14,8,14,12" Spacing="10">
-                <TextBlock Text="Connect Steam or other accounts to view friends activity and achievements."
-                           FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-                <Button Content="Friends &amp; Achievements" HorizontalAlignment="Left" Padding="12,6" Click="FriendsClicked" />
-                <Button Content="Steam Chat" HorizontalAlignment="Left" Padding="12,6" Click="SteamChatClicked" />
+            <TextBox x:Name="DesktopFriendsSearchBox" Grid.Row="1" Margin="12,4,12,8" Height="32"
+                     PlaceholderText="Filter friends…" TextChanged="DesktopFriendsSearchChanged" />
+            <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="DesktopFriendsExpandedList" Margin="10,2,10,12" Spacing="6">
+                <TextBlock Text="Connect Steam, Epic, GOG or Xbox accounts to see live friends activity."
+                           FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="4,6" />
               </StackPanel>
             </ScrollViewer>
-            <StackPanel Grid.Row="2" Margin="0,0,0,10">
+            <StackPanel Grid.Row="3" Margin="0,0,0,10">
               <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="10,0,10,8" />
+              <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,0,10,8">
+                <Button Content="All friends" Padding="10,4" FontSize="11.5" Click="FriendsClicked" />
+                <Button Content="Steam Chat" Padding="10,4" FontSize="11.5" Click="SteamChatClicked" />
+              </StackPanel>
               <Button Classes="sidebar-section" Click="DesktopFriendsToggleClicked" ToolTip.Tip="Collapse friends">
                 <Grid ColumnDefinitions="24,*">
                   <Path Data="M9,4 L17,12 L9,20" Width="15" Height="15" Stretch="Uniform"

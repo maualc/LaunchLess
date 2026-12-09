@@ -73,7 +73,13 @@ internal sealed partial class DownloadsWindow : Window
         Opened += async (_, _) => await InitializeDownloadsViewAsync();
     }
 
-    internal void ActivateEmbedded() => _ = InitializeDownloadsViewAsync();
+    internal Window? EmbeddedHostWindow { get; set; }
+    private Window HostWindow => EmbeddedHostWindow ?? this;
+    internal void ActivateEmbedded()
+    {
+        Find<Button>("CloseButton").IsVisible = false;
+        _ = InitializeDownloadsViewAsync();
+    }
     internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);
 
     private async Task InitializeDownloadsViewAsync()
@@ -304,7 +310,7 @@ internal sealed partial class DownloadsWindow : Window
         _schedule = window;
         try
         {
-            if (await window.ShowDialog<DateTimeOffset?>(this) is not { } time || _closed) return;
+            if (await window.ShowDialog<DateTimeOffset?>(HostWindow) is not { } time || _closed) return;
             await _downloads.ScheduleAsync(job.Id, time, _closing.Token);
         }
         catch (OperationCanceledException) when (_closed) { }
@@ -322,7 +328,7 @@ internal sealed partial class DownloadsWindow : Window
         var dialog = new DownloadSelectionWindow(_downloads, _store);
         try
         {
-            var queued = await dialog.ShowDialog<int>(this);
+            var queued = await dialog.ShowDialog<int>(HostWindow);
             if (!_closed && queued > 0)
             {
                 _status.Text = $"Queued {queued} game(s) for download.";

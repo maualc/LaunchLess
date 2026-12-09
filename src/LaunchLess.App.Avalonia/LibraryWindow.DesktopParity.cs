@@ -351,9 +351,14 @@ public sealed partial class LibraryWindow
     private void RebuildCoverGrid()
     {
         if (this.FindControl<ContentControl>("CoverGridHost") is not { } host) return;
-        var panel = new WrapPanel { ItemSpacing = 16, LineSpacing = 22 };
+        var panel = new JustifiedCoverPanel
+        {
+            ItemWidth = 166,
+            TargetRowHeight = 316,
+            ItemSpacing = 16
+        };
         foreach (var entry in _visibleEntries)
-            panel.Children.Add(BuildWindowsCoverCard(entry, 168, 252));
+            panel.Children.Add(BuildWindowsCoverCard(entry, double.NaN, 244));
         host.Content = panel;
     }
 
@@ -968,6 +973,9 @@ public sealed partial class LibraryWindow
                 catch { }
             }
 
+            // 1b. Load cropped transparent game title logo into GameHeroLogoImage
+            _ = LoadDetailHeroLogoAsync(entry, ct);
+
             // 2. Fetch description from Steam Store / IGDB if missing
             if (string.IsNullOrWhiteSpace(snapshot?.GetDisplayValue(GameMetadataField.Description))
                 && _coreServices is { } core)
@@ -982,6 +990,58 @@ public sealed partial class LibraryWindow
             _ = LoadPcGamingWikiDetailsAsync(entry, ct);
         }
         catch (OperationCanceledException) { }
+    }
+
+    private async Task LoadDetailHeroLogoAsync(LibraryEntry entry, CancellationToken ct)
+    {
+        var logoImg = this.FindControl<Image>("GameHeroLogoImage");
+        if (logoImg is null) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            logoImg.Source = null;
+            logoImg.IsVisible = false;
+        });
+
+        var candidates = AvaloniaArtworkCache.GetLogoCandidates(entry.Game, entry.SteamAppId);
+        if (candidates.Count > 0)
+        {
+            var loaded = false;
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ct.IsCancellationRequested || _closed) { tcs.TrySetResult(false); return; }
+                AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, candidates, 680, ok =>
+                {
+                    loaded = ok;
+                    if (!ct.IsCancellationRequested && !_closed) logoImg.IsVisible = ok;
+                    tcs.TrySetResult(ok);
+                }, ct);
+            });
+            try { await tcs.Task.WaitAsync(TimeSpan.FromSeconds(5), ct); }
+            catch { }
+            if (loaded || ct.IsCancellationRequested || _closed) return;
+        }
+
+        if (entry.Game is { } game && _coreServices?.MediaGallery is { } gallery)
+        {
+            try
+            {
+                var foundPath = await gallery.FindTitleLogoAsync(game, ct);
+                if (!string.IsNullOrWhiteSpace(foundPath) && !ct.IsCancellationRequested && !_closed)
+                {
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (ct.IsCancellationRequested || _closed) return;
+                        AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, [foundPath], 680, ok =>
+                        {
+                            if (!ct.IsCancellationRequested && !_closed) logoImg.IsVisible = ok;
+                        }, ct);
+                    });
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+        }
     }
 
     private async Task LoadLiveDescriptionAsync(LibraryEntry entry, AvaloniaCoreServices core, CancellationToken ct)
@@ -1079,9 +1139,40 @@ public sealed partial class LibraryWindow
                 }
             }
 
+            // Unified cross-store official screenshot import & cache (Steam, Xbox, Epic, Battle.net, title-matched)
+            if (entry.Game is { } galleryGame && _coreServices?.MediaGallery is { } mediaGallery)
+            {
+                try
+                {
+                    var importedShots = await mediaGallery.LoadScreenshotsAsync(galleryGame, entry.LocalCopy ?? entry.DownloadCopy, ct);
+                    foreach (var shot in importedShots)
+                    {
+                        var shotAsset = shot.Asset;
+                        if (!string.IsNullOrWhiteSpace(shotAsset.LocalPath) && File.Exists(shotAsset.LocalPath))
+                        {
+                            if (!localScreenshots.Contains(shotAsset.LocalPath, StringComparer.OrdinalIgnoreCase))
+                                localScreenshots.Add(shotAsset.LocalPath);
+                        }
+                        else if (shotAsset.SourceUri?.AbsoluteUri is { Length: > 0 } shotUrl)
+                        {
+                            if (!remoteScreenshots.Contains(shotUrl, StringComparer.OrdinalIgnoreCase))
+                                remoteScreenshots.Add(shotUrl);
+                        }
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
+
             // Steam screenshots & trailers
             var steamIdText = entry.SteamAppId ?? entry.SteamMediaId
                 ?? entry.Game?.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Store == "Steam")?.ExternalId;
+            if ((!uint.TryParse(steamIdText, NumberStyles.None, CultureInfo.InvariantCulture, out var resolvedAppId) || resolvedAppId == 0)
+                && entry.Game is { } titleGame && _coreServices?.MediaGallery is { } idGallery)
+            {
+                var foundId = await idGallery.ResolveSteamAppIdAsync(titleGame, ct);
+                if (!string.IsNullOrWhiteSpace(foundId)) steamIdText = foundId;
+            }
             if (uint.TryParse(steamIdText, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) && appId > 0)
             {
                 if (remoteScreenshots.Count == 0)
@@ -1719,34 +1810,41 @@ public sealed partial class LibraryWindow
     private async void ShowGameOverlayOrQuickMenu()
     {
         if (_closed) return;
-        if (_session is { } library && _quickControls is { } controls
-            && (_gameSession is not null || _detectedExternalGame is not null))
+        try
         {
-            if (_gameOverlayDialog is not null)
+            if (_session is { } library && _quickControls is { } controls
+                && (_gameSession is not null || _detectedExternalGame is not null))
             {
-                _gameOverlayDialog.Close();
+                if (_gameOverlayDialog is not null)
+                {
+                    _gameOverlayDialog.Close();
+                    return;
+                }
+                var session = _gameSession;
+                var external = session is null ? _detectedExternalGame : null;
+                var matchedGame = session is not null
+                    ? (_entries.FirstOrDefault(e => e.GameId == session.GameId)?.Game ?? (_gamesView.SelectedItem as LibraryEntry)?.Game)
+                    : (external?.GameId is { } extGameId ? FindCachedGameById(extGameId) : null);
+                var overlay = new GameOverlayWindow(
+                    library.Store,
+                    controls,
+                    matchedGame,
+                    session,
+                    _coreServices,
+                    ApplyPerformanceHudLive,
+                    external,
+                    external is not null ? _detectedExternalGameUtc : null);
+                _gameOverlayDialog = overlay;
+                try { await ShowOwnedDialogAsync(overlay); }
+                finally { if (ReferenceEquals(_gameOverlayDialog, overlay)) _gameOverlayDialog = null; }
                 return;
             }
-            var session = _gameSession;
-            var external = session is null ? _detectedExternalGame : null;
-            var matchedGame = session is not null
-                ? (_entries.FirstOrDefault(e => e.GameId == session.GameId)?.Game ?? (_gamesView.SelectedItem as LibraryEntry)?.Game)
-                : (external?.GameId is { } extGameId ? FindCachedGameById(extGameId) : null);
-            var overlay = new GameOverlayWindow(
-                library.Store,
-                controls,
-                matchedGame,
-                session,
-                _coreServices,
-                ApplyPerformanceHudLive,
-                external,
-                external is not null ? _detectedExternalGameUtc : null);
-            _gameOverlayDialog = overlay;
-            try { await overlay.ShowDialog(this); }
-            finally { if (ReferenceEquals(_gameOverlayDialog, overlay)) _gameOverlayDialog = null; }
-            return;
+            ShowQuickMenu();
         }
-        ShowQuickMenu();
+        catch (Exception ex)
+        {
+            AppDiagnosticsLog.Warning("Linux quick menu", "Failed to open game overlay or quick menu.", ex);
+        }
     }
 
     private async void OpenConsoleShellClicked(object? sender, RoutedEventArgs e)
@@ -1791,14 +1889,14 @@ public sealed partial class LibraryWindow
                 onCleanup: () => dialog.DeactivateEmbedded());
             return;
         }
-        await dialog.ShowDialog(this);
+        await ShowOwnedDialogAsync(dialog);
     }
 
     private async void FriendsClicked(object? sender, RoutedEventArgs e)
     {
         if (_session is not { } session || _closed) return;
         var dialog = new FriendsAndAchievementsWindow(session.Store, _coreServices);
-        await dialog.ShowDialog(this);
+        await ShowOwnedDialogAsync(dialog);
     }
 
     private void EmulationManagerClicked(object? sender, RoutedEventArgs e) => _ = ShowEmulationManagementAsync();

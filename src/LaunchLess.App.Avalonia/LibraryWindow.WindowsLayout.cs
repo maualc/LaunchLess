@@ -21,7 +21,7 @@ public sealed partial class LibraryWindow
     private string _activeDesktopSection = "library";
     private Action? _activeEmbeddedCleanup;
 
-    private bool UseEmbeddedDesktopSections => !Classes.Contains("console");
+    private bool UseEmbeddedDesktopSections => !Classes.Contains("console") && _activeConsoleShell is null;
 
     private static readonly (string Id, string Label)[] HeaderFilterOptions =
     [
@@ -402,10 +402,13 @@ public sealed partial class LibraryWindow
 
         var root = new StackPanel
         {
-            Width = width,
             Spacing = 0,
             Cursor = new Cursor(StandardCursorType.Hand)
         };
+        if (!double.IsNaN(width))
+            root.Width = width;
+        else
+            root.HorizontalAlignment = HorizontalAlignment.Stretch;
 
         var coverGrid = new Grid();
         var initials = entry.Game?.Initials ?? BuildInitials(entry.Title);
@@ -489,13 +492,16 @@ public sealed partial class LibraryWindow
 
         var coverBorder = new Border
         {
-            Width = width,
             Height = coverHeight,
             Background = raisedBrush,
             CornerRadius = new CornerRadius(2),
             ClipToBounds = true,
             Child = coverGrid
         };
+        if (!double.IsNaN(width))
+            coverBorder.Width = width;
+        else
+            coverBorder.HorizontalAlignment = HorizontalAlignment.Stretch;
         root.Children.Add(coverBorder);
 
         var metaPanel = new StackPanel
@@ -895,6 +901,227 @@ public sealed partial class LibraryWindow
         {
             if (btn is not null) btn.IsEnabled = true;
         }
+    }
+
+    private void OnDesktopFriendsChanged(object? sender, EventArgs e)
+    {
+        if (_closed) return;
+        global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (!_closed) RefreshDesktopFriendsRail();
+        });
+    }
+
+    private void DesktopFriendsRefreshClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_coreServices is { } core)
+            _ = core.Friends.RefreshAsync(lists: true);
+    }
+
+    private void DesktopFriendsSearchChanged(object? sender, TextChangedEventArgs e) => RefreshDesktopFriendsRail();
+
+    private void RefreshDesktopFriendsRail()
+    {
+        if (_closed) return;
+        var core = _coreServices;
+        var collapsedList = this.FindControl<StackPanel>("DesktopFriendsCollapsedList");
+        var expandedList = this.FindControl<StackPanel>("DesktopFriendsExpandedList");
+        var onlineBadge = this.FindControl<Border>("FriendsOnlineBadge");
+        var onlineCountText = this.FindControl<TextBlock>("FriendsOnlineCountText");
+        var summaryText = this.FindControl<TextBlock>("FriendsSummaryText");
+        if (collapsedList is null || expandedList is null) return;
+
+        var allFriends = core?.Friends.Friends.ToArray() ?? [];
+        var playing = allFriends.Where(f => f.Availability == LaunchLess.Desktop.Models.Friends.FriendAvailability.Playing).ToArray();
+        var online = allFriends.Where(f => f.Availability is LaunchLess.Desktop.Models.Friends.FriendAvailability.Online
+            or LaunchLess.Desktop.Models.Friends.FriendAvailability.Away).ToArray();
+        var activeCount = playing.Length + online.Length;
+
+        if (onlineBadge is not null && onlineCountText is not null)
+        {
+            onlineBadge.IsVisible = activeCount > 0;
+            onlineCountText.Text = activeCount > 99 ? "99+" : activeCount.ToString();
+        }
+        if (summaryText is not null)
+        {
+            summaryText.Text = allFriends.Length == 0
+                ? "Connect accounts to see friends"
+                : playing.Length > 0
+                    ? $"{playing.Length} playing · {activeCount} online"
+                    : $"{activeCount} online · {allFriends.Length} friends";
+        }
+
+        // Populate collapsed avatar rail (up to 10 playing/online friends)
+        collapsedList.Children.Clear();
+        var active = AvaloniaAppearanceService.Current;
+        var raisedBrush = AvaloniaAppearanceService.Brush(active, "RaisedBrush", "#282828");
+        var mutedBrush = AvaloniaAppearanceService.Brush(active, "MutedBrush", "#B3B3B3");
+        var textBrush = AvaloniaAppearanceService.Brush(active, "TextBrush", "#F2F2F2");
+
+        foreach (var friend in playing.Concat(online).Take(10))
+        {
+            var statusColor = friend.Availability == LaunchLess.Desktop.Models.Friends.FriendAvailability.Playing
+                ? "#67E48A"
+                : friend.Availability == LaunchLess.Desktop.Models.Friends.FriendAvailability.Away ? "#F3B64B" : "#4EA1FF";
+            var avatar = new Grid { Width = 36, Height = 36, Cursor = new Cursor(StandardCursorType.Hand) };
+            avatar.Children.Add(new Border
+            {
+                Width = 34,
+                Height = 34,
+                CornerRadius = new CornerRadius(17),
+                Background = raisedBrush,
+                Child = new TextBlock
+                {
+                    Text = friend.Initials,
+                    FontSize = 11,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = textBrush,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            });
+            avatar.Children.Add(new Border
+            {
+                Width = 10,
+                Height = 10,
+                CornerRadius = new CornerRadius(5),
+                Background = new SolidColorBrush(Color.Parse(statusColor)),
+                BorderBrush = AvaloniaAppearanceService.Brush(active, "SidebarBrush", "#181818"),
+                BorderThickness = new Thickness(1.5),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom
+            });
+            ToolTip.SetTip(avatar, string.IsNullOrWhiteSpace(friend.GameTitle)
+                ? $"{friend.Name} ({friend.Availability})"
+                : $"{friend.Name} — Playing {friend.GameTitle}");
+            avatar.PointerPressed += (_, _) =>
+            {
+                if (!_friendsExpanded) DesktopFriendsToggleClicked(null, new RoutedEventArgs());
+            };
+            collapsedList.Children.Add(avatar);
+        }
+
+        // Populate expanded friend rows
+        expandedList.Children.Clear();
+        var query = this.FindControl<TextBox>("DesktopFriendsSearchBox")?.Text?.Trim() ?? "";
+        var filtered = allFriends
+            .Where(f => string.IsNullOrEmpty(query)
+                || f.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(f.GameTitle) && f.GameTitle.Contains(query, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+
+        if (filtered.Length == 0)
+        {
+            expandedList.Children.Add(new TextBlock
+            {
+                Text = allFriends.Length == 0
+                    ? "Connect Steam, Epic, GOG or Xbox accounts in Connections to see your friends here."
+                    : "No friends match your filter.",
+                FontSize = 12,
+                Foreground = mutedBrush,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(6, 8)
+            });
+            return;
+        }
+
+        void AddSection(string title, IEnumerable<LaunchLess.Desktop.Models.Friends.FriendEntry> entries)
+        {
+            var list = entries.ToArray();
+            if (list.Length == 0) return;
+            expandedList.Children.Add(new TextBlock
+            {
+                Text = $"{title} ({list.Length})",
+                FontSize = 11,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = mutedBrush,
+                Margin = new Thickness(6, 8, 6, 2)
+            });
+            foreach (var friend in list)
+            {
+                var dotHex = friend.Availability switch
+                {
+                    LaunchLess.Desktop.Models.Friends.FriendAvailability.Playing => "#67E48A",
+                    LaunchLess.Desktop.Models.Friends.FriendAvailability.Online => "#4EA1FF",
+                    LaunchLess.Desktop.Models.Friends.FriendAvailability.Away => "#F3B64B",
+                    _ => "#6E7684"
+                };
+                var sub = !string.IsNullOrWhiteSpace(friend.GameTitle)
+                    ? $"Playing {friend.GameTitle}"
+                    : !string.IsNullOrWhiteSpace(friend.ActivityText) ? friend.ActivityText : friend.Availability.ToString();
+
+                var avatarBox = new Grid { Width = 32, Height = 32, VerticalAlignment = VerticalAlignment.Center };
+                avatarBox.Children.Add(new Border
+                {
+                    Width = 30,
+                    Height = 30,
+                    CornerRadius = new CornerRadius(15),
+                    Background = raisedBrush,
+                    Child = new TextBlock
+                    {
+                        Text = friend.Initials,
+                        FontSize = 11,
+                        FontWeight = FontWeight.SemiBold,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
+                });
+                avatarBox.Children.Add(new Border
+                {
+                    Width = 9,
+                    Height = 9,
+                    CornerRadius = new CornerRadius(4.5),
+                    Background = new SolidColorBrush(Color.Parse(dotHex)),
+                    BorderBrush = AvaloniaAppearanceService.Brush(active, "SidebarBrush", "#181818"),
+                    BorderThickness = new Thickness(1.5),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Bottom
+                });
+
+                var info = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+                info.Children.Add(new TextBlock
+                {
+                    Text = friend.Name,
+                    FontSize = 12.5,
+                    FontWeight = FontWeight.SemiBold,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                info.Children.Add(new TextBlock
+                {
+                    Text = sub,
+                    FontSize = 11,
+                    Foreground = friend.Availability == LaunchLess.Desktop.Models.Friends.FriendAvailability.Playing
+                        ? new SolidColorBrush(Color.Parse("#67E48A"))
+                        : mutedBrush,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+
+                var row = new Grid
+                {
+                    ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+                    ColumnSpacing = 9
+                };
+                row.Children.Add(avatarBox);
+                Grid.SetColumn(info, 1);
+                row.Children.Add(info);
+
+                var card = new Border
+                {
+                    Padding = new Thickness(6, 5),
+                    CornerRadius = new CornerRadius(6),
+                    Background = Brushes.Transparent,
+                    Cursor = new Cursor(StandardCursorType.Hand),
+                    Child = row
+                };
+                card.PointerPressed += (_, _) => FriendsClicked(null, new RoutedEventArgs());
+                expandedList.Children.Add(card);
+            }
+        }
+
+        AddSection("IN-GAME", filtered.Where(f => f.Availability == LaunchLess.Desktop.Models.Friends.FriendAvailability.Playing));
+        AddSection("ONLINE", filtered.Where(f => f.Availability is LaunchLess.Desktop.Models.Friends.FriendAvailability.Online
+            or LaunchLess.Desktop.Models.Friends.FriendAvailability.Away));
+        AddSection("OFFLINE", filtered.Where(f => f.Availability == LaunchLess.Desktop.Models.Friends.FriendAvailability.Offline).Take(30));
     }
 
     private static string BuildInitials(string title)

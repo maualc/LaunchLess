@@ -143,7 +143,8 @@ public sealed partial class LibraryWindow
             OpenEpicAsync: async () =>
             {
                 if (_downloads is not { } downloads || _closed) return;
-                await new EpicConnectionWindow(session.Store, downloads.EpicConnection).ShowDialog(this);
+                await ShowOwnedDialogAsync(new EpicConnectionWindow(session.Store, downloads.EpicConnection));
+                if (_coreServices is { } core) await core.NotifyAccountConnectedAsync("Epic", _closing.Token);
                 if (!_closed) await RefreshLibraryAsync();
             },
             OpenStoreAsync: async store =>
@@ -152,8 +153,10 @@ public sealed partial class LibraryWindow
                 var dialog = new StoreConnectionWindow(store, session.Store, downloads);
                 _storeDialog = dialog;
                 _gamepadBaseline = true;
-                try { await dialog.ShowDialog(this); }
+                try { await ShowOwnedDialogAsync(dialog); }
                 finally { _storeDialog = null; }
+                if (_coreServices is { } core && string.Equals(store, "GOG", StringComparison.OrdinalIgnoreCase))
+                    await core.NotifyAccountConnectedAsync("GOG", _closing.Token);
                 if (!_closed) await RefreshLibraryAsync();
             },
             OpenExternalImportAsync: () =>
@@ -178,7 +181,7 @@ public sealed partial class LibraryWindow
         }
         _connectionsDialog = dialog;
         _gamepadBaseline = true;
-        try { await dialog.ShowDialog(this); }
+        try { await ShowOwnedDialogAsync(dialog); }
         finally { _connectionsDialog = null; if (!_closed) _gamesView.Focus(); }
     }
 
@@ -228,7 +231,7 @@ public sealed partial class LibraryWindow
         }
         _emulationDialog = dialog;
         _gamepadBaseline = true;
-        try { await dialog.ShowDialog(this); }
+        try { await ShowOwnedDialogAsync(dialog); }
         finally { _emulationDialog = null; if (!_closed) _gamesView.Focus(); }
     }
 

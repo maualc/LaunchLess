@@ -46,10 +46,12 @@ internal sealed class ConnectionsWindow : Window
     private readonly ResolvedAppearancePalette _palette;
     private readonly object? _coreServicesBox;
 
-    private readonly StackPanel _platformsHost = new() { Spacing = 10 };
+    private readonly global::Avalonia.Controls.Primitives.UniformGrid _platformsHost = new() { Columns = 2 };
     private readonly StackPanel _raHost = new() { Spacing = 10 };
     private readonly StackPanel _metadataHost = new() { Spacing = 10 };
     private readonly TextBlock _statusText;
+    private readonly TextBlock _achievementSyncStatusText;
+    private readonly Button _closeBtn;
     private readonly List<Control> _gamepadStops = [];
 
     private TextBox? _steamApiKeyBox;
@@ -126,89 +128,124 @@ internal sealed class ConnectionsWindow : Window
 
         var textBrush = AvaloniaAppearanceService.Brush(_palette, "TextBrush");
         var mutedBrush = AvaloniaAppearanceService.Brush(_palette, "MutedBrush");
+        var surfaceBrush = AvaloniaAppearanceService.Brush(_palette, "SurfaceBrush");
+        var raisedBrush = AvaloniaAppearanceService.Brush(_palette, "RaisedBrush");
+        var lineBrush = AvaloniaAppearanceService.Brush(_palette, "LineBrush");
 
-        var root = new Grid
-        {
-            Margin = new Thickness(20),
-            RowDefinitions = new RowDefinitions("Auto,*,Auto"),
-            RowSpacing = 12
-        };
-
-        var header = new DockPanel();
-        var headerActions = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-
-        var syncNowBtn = new Button { Content = "Sync Now", Classes = { "accent" } };
-        syncNowBtn.Click += async (_, _) => await RunSafeAsync(SyncNowAsync);
-        headerActions.Children.Add(syncNowBtn);
-
-        var refreshBtn = new Button { Content = Loc.T("UiRefresh", "Refresh") };
-        refreshBtn.Click += async (_, _) => await RefreshAsync();
-        headerActions.Children.Add(refreshBtn);
-
-        DockPanel.SetDock(headerActions, Dock.Right);
-        header.Children.Add(headerActions);
-
-        var titleStack = new StackPanel { Spacing = 2 };
+        var titleStack = new StackPanel { Spacing = 5 };
         titleStack.Children.Add(new TextBlock
         {
             Text = Loc.T("UiConnections", "Connections"),
-            FontSize = 24,
+            FontSize = 30,
             FontWeight = FontWeight.SemiBold,
             Foreground = textBrush
         });
         titleStack.Children.Add(new TextBlock
         {
-            Text = Loc.T("UiConnectionsSubtitle", "Manage connected storefronts, web sessions, Xbox OAuth, RetroAchievements, and Metadata APIs."),
+            Text = Loc.T("UiConnectionsSubtitle", "Connect your libraries to collect games, hours and achievements in the local profile."),
             Foreground = mutedBrush,
             TextWrapping = TextWrapping.Wrap
         });
-        header.Children.Add(titleStack);
-        root.Children.Add(header);
 
-        var scrollBody = new StackPanel { Spacing = 14 };
-        scrollBody.Children.Add(new TextBlock
-        {
-            Text = "Platforms (10)",
-            FontSize = 16,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = mutedBrush
-        });
-        scrollBody.Children.Add(_platformsHost);
+        _platformsHost.Margin = new Thickness(-7, 22, -7, 0);
 
-        scrollBody.Children.Add(new TextBlock
+        // Windows-matching bottom Achievements Sync card (DesktopConnectionsView.xaml:23-39)
+        _achievementSyncStatusText = new TextBlock
         {
-            Text = "Emulation achievements",
-            FontSize = 16,
-            FontWeight = FontWeight.SemiBold,
             Foreground = mutedBrush,
-            Margin = new Thickness(0, 8, 0, 0)
-        });
-        scrollBody.Children.Add(_raHost);
-
-        scrollBody.Children.Add(new TextBlock
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 10, 0, 0),
+            IsVisible = false
+        };
+        var syncAllAchBtn = new Button
         {
-            Text = "Metadata APIs (IGDB, ScreenScraper, TheGamesDB)",
-            FontSize = 16,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = mutedBrush,
-            Margin = new Thickness(0, 8, 0, 0)
-        });
-        scrollBody.Children.Add(_metadataHost);
+            Content = Loc.T("UiSyncAllAchievements", "Sync all achievements"),
+            Classes = { "accent" },
+            Padding = new Thickness(14, 8)
+        };
+        syncAllAchBtn.Click += async (_, _) => await RunSafeAsync(SyncNowAsync);
 
-        var scroll = new ScrollViewer { Content = scrollBody };
-        Grid.SetRow(scroll, 1);
-        root.Children.Add(scroll);
+        var achievementsCard = new Border
+        {
+            Background = surfaceBrush,
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(20),
+            Margin = new Thickness(0, 14, 0, 0),
+            Child = new StackPanel
+            {
+                Spacing = 5,
+                Children =
+                {
+                    new TextBlock { Text = Loc.T("UiAchievements", "Achievements"), FontSize = 19, FontWeight = FontWeight.SemiBold, Foreground = textBrush },
+                    new TextBlock
+                    {
+                        Text = "Synchronize achievements, friends, and libraries across all connected accounts.",
+                        Foreground = mutedBrush,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 0, 0, 10)
+                    },
+                    new Border
+                    {
+                        Background = raisedBrush,
+                        BorderBrush = lineBrush,
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(7),
+                        Padding = new Thickness(14),
+                        Child = new StackPanel
+                        {
+                            Children = { syncAllAchBtn, _achievementSyncStatusText }
+                        }
+                    }
+                }
+            }
+        };
 
-        var footer = new DockPanel();
-        var closeBtn = new Button { Content = "Close" };
-        closeBtn.Click += (_, _) => Close();
-        DockPanel.SetDock(closeBtn, Dock.Right);
-        footer.Children.Add(closeBtn);
+        var extraIntegrationsExpander = new Expander
+        {
+            Header = "Emulation achievements & Metadata APIs (RetroAchievements, IGDB, ScreenScraper, TheGamesDB)",
+            IsExpanded = false,
+            Margin = new Thickness(0, 16, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Background = surfaceBrush,
+            BorderBrush = lineBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(9),
+            Content = new StackPanel
+            {
+                Spacing = 12,
+                Margin = new Thickness(0, 8, 0, 0),
+                Children = { _raHost, _metadataHost }
+            }
+        };
+
+        var pageStack = new StackPanel
+        {
+            MaxWidth = 1200,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(0, 4, 0, 24),
+            Children =
+            {
+                titleStack,
+                _platformsHost,
+                achievementsCard,
+                extraIntegrationsExpander
+            }
+        };
+
+        var scroll = new ScrollViewer
+        {
+            Padding = new Thickness(30, 24, 30, 16),
+            Content = pageStack
+        };
+        scroll.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == BoundsProperty)
+                _platformsHost.Columns = scroll.Bounds.Width >= 900 ? 2 : 1;
+        };
+
+        _closeBtn = new Button { Content = Loc.T("UiClose", "Close") };
+        _closeBtn.Click += (_, _) => Close();
+        DockPanel.SetDock(_closeBtn, Dock.Right);
 
         _statusText = new TextBlock
         {
@@ -216,8 +253,19 @@ internal sealed class ConnectionsWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.Wrap
         };
-        footer.Children.Add(_statusText);
-        Grid.SetRow(footer, 2);
+        var footer = new DockPanel
+        {
+            Margin = new Thickness(30, 4, 30, 14),
+            Children = { _closeBtn, _statusText }
+        };
+
+        var root = new Grid
+        {
+            RowDefinitions = new RowDefinitions("*,Auto")
+        };
+        Grid.SetRow(scroll, 0);
+        Grid.SetRow(footer, 1);
+        root.Children.Add(scroll);
         root.Children.Add(footer);
 
         Content = root;
@@ -226,7 +274,11 @@ internal sealed class ConnectionsWindow : Window
 
     internal Window? EmbeddedHostWindow { get; set; }
     private Window HostWindow => EmbeddedHostWindow ?? this;
-    internal void ActivateEmbedded() => _ = RefreshAsync();
+    internal void ActivateEmbedded()
+    {
+        _closeBtn.IsVisible = false;
+        _ = RefreshAsync();
+    }
     internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);
 
     protected override void OnClosed(EventArgs e)
@@ -461,103 +513,216 @@ internal sealed class ConnectionsWindow : Window
         LinuxStorefrontSession? webSession)
     {
         var surfaceBrush = AvaloniaAppearanceService.Brush(_palette, "SurfaceBrush");
+        var raisedBrush = AvaloniaAppearanceService.Brush(_palette, "RaisedBrush");
         var lineBrush = AvaloniaAppearanceService.Brush(_palette, "LineBrush");
         var textBrush = AvaloniaAppearanceService.Brush(_palette, "TextBrush");
         var mutedBrush = AvaloniaAppearanceService.Brush(_palette, "MutedBrush");
+        var accentBrush = AvaloniaAppearanceService.Brush(_palette, "AccentBrush");
+        var errorBrush = AvaloniaAppearanceService.Brush(_palette, "ErrorBrush");
 
-        var card = new Border
+        // Exact Windows ConnectionCardTemplate (Image 0):
+        // 48x48 RaisedBrush icon box | Title + Health Pill + Friends/Games + Installed/Account + Username + Last sync | Sync + Remove imports
+        // Bottom: "> Advanced options" Expander
+        var logoBox = new Border
         {
-            Background = surfaceBrush,
+            Width = 48,
+            Height = 48,
+            CornerRadius = new CornerRadius(8),
+            Background = raisedBrush,
             BorderBrush = lineBrush,
             BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = StorefrontIconView.Create(provider.Id, 32, textBrush)
+        };
+
+        var isHealthy = health.HealthState == ConnectionHealthState.Connected;
+        var isError = health.HealthState is ConnectionHealthState.ReconnectRequired or ConnectionHealthState.Offline or ConnectionHealthState.RecoverableError;
+        var pillBorderBrush = isHealthy ? accentBrush : (isError ? errorBrush : lineBrush);
+        var pillTextBrush = isHealthy ? accentBrush : (isError ? errorBrush : mutedBrush);
+
+        var statusPill = new Border
+        {
             CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(16, 12)
+            Padding = new Thickness(9, 2),
+            Background = raisedBrush,
+            BorderBrush = pillBorderBrush,
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = FormatHealthState(health.HealthState),
+                FontSize = 11,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = pillTextBrush
+            }
         };
 
-        var stack = new StackPanel { Spacing = 8 };
-        var top = new DockPanel();
-        var badge = new TextBlock
-        {
-            Text = FormatHealthState(health.HealthState),
-            Foreground = mutedBrush,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        DockPanel.SetDock(badge, Dock.Right);
-        top.Children.Add(badge);
-
-        var titleRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 10,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        titleRow.Children.Add(StorefrontIconView.Create(provider.Id, 22, textBrush));
-        titleRow.Children.Add(new TextBlock
+        var titleWrap = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 4 };
+        titleWrap.Children.Add(new TextBlock
         {
             Text = provider.Name,
-            FontSize = 17,
+            FontSize = 19,
             FontWeight = FontWeight.SemiBold,
             Foreground = textBrush,
             VerticalAlignment = VerticalAlignment.Center
         });
-        top.Children.Add(titleRow);
-        stack.Children.Add(top);
+        titleWrap.Children.Add(statusPill);
 
-        var summaryParts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(health.AccountLabel)) summaryParts.Add($"Account: {health.AccountLabel}");
-        summaryParts.Add($"{health.InstalledCount} installed · {health.AccountLibraryCount} in library");
+        var infoStack = new StackPanel
+        {
+            Spacing = 3,
+            Margin = new Thickness(12, 0, 12, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        infoStack.Children.Add(titleWrap);
+
+        // Friends imported + Games imported summary line (matches Windows Image 0!)
+        var supportsFriends = provider.Id is "Steam" or "Epic" or "GOG" or "Xbox" or "EA" or "Ubisoft" or "Rockstar";
+        var friendsCount = 0;
+        if (supportsFriends && OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices liveCore)
+        {
+            var pStatus = liveCore.Friends.Providers.FirstOrDefault(p => string.Equals(p.Provider, provider.Id, StringComparison.OrdinalIgnoreCase));
+            if (pStatus is not null) friendsCount = pStatus.Count;
+        }
+        var totalGamesImported = Math.Max(health.AccountLibraryCount, health.InstalledCount);
+        var summaryText = supportsFriends
+            ? $"{friendsCount} friends imported · {totalGamesImported} games imported"
+            : $"{totalGamesImported} games imported";
+        infoStack.Children.Add(new TextBlock
+        {
+            Text = summaryText,
+            FontSize = 12.5,
+            Foreground = mutedBrush,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 2, 0, 0)
+        });
+
+        // Installed / In account breakdown line
+        var breakdownText = health.InstalledCount > 0 && health.AccountLibraryCount > 0
+            ? $"{health.InstalledCount} installed · {health.AccountLibraryCount} in account"
+            : health.AccountLibraryCount > 0
+                ? $"{health.AccountLibraryCount} in account"
+                : health.InstalledCount > 0
+                    ? $"{health.InstalledCount} installed"
+                    : capabilityNote;
+        infoStack.Children.Add(new TextBlock
+        {
+            Text = breakdownText,
+            FontSize = 12.5,
+            Foreground = health.AccountLibraryCount > 0 || health.InstalledCount > 0 ? textBrush : mutedBrush,
+            TextWrapping = TextWrapping.Wrap
+        });
+
+        // Account label (SteamID / Username / Gamertag)
+        if (!string.IsNullOrWhiteSpace(health.AccountLabel))
+        {
+            infoStack.Children.Add(new TextBlock
+            {
+                Text = health.AccountLabel,
+                FontSize = 12.5,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = textBrush,
+                Margin = new Thickness(0, 2, 0, 0)
+            });
+        }
+
+        // Last valid sync timestamp
         if (health.LastValidSyncAtUtc is { } synced)
-            summaryParts.Add($"Last sync {synced.ToLocalTime():g}");
-
-        stack.Children.Add(new TextBlock
         {
-            Text = string.Join("  ·  ", summaryParts),
-            Foreground = mutedBrush,
-            TextWrapping = TextWrapping.Wrap
-        });
-        stack.Children.Add(new TextBlock
-        {
-            Text = capabilityNote,
-            Foreground = mutedBrush,
-            FontSize = 12,
-            TextWrapping = TextWrapping.Wrap
-        });
+            infoStack.Children.Add(new TextBlock
+            {
+                Text = $"Last valid sync: {synced.ToLocalTime():dd/MM/yyyy H:mm}",
+                FontSize = 12,
+                Foreground = mutedBrush
+            });
+        }
 
-        var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
+        // Right column: Primary Sync/Connect button + Secondary Remove imports button (exact Image 0!)
+        var primaryLabel = connected ? Loc.T("UiSync", "Sync") : Loc.T("UiConnect", "Connect");
+        var primaryBtn = TrackButton(primaryLabel, () => ExecutePrimaryProviderActionAsync(provider, connected, steamWebSession, steamHasApiKey, xboxSession, webSession), accent: true);
+        primaryBtn.MinWidth = 126;
+        primaryBtn.Height = 34;
+        primaryBtn.HorizontalContentAlignment = HorizontalAlignment.Center;
+
+        var confirmRemovalPanel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Margin = new Thickness(0, 10, 0, 0),
+            IsVisible = false
+        };
+        confirmRemovalPanel.Children.Add(new TextBlock
+        {
+            Text = $"Remove imported {provider.Name} entries?",
+            Foreground = mutedBrush,
+            VerticalAlignment = VerticalAlignment.Center,
+            FontSize = 12
+        });
+        var confirmYes = TrackButton("Yes, remove", async () =>
+        {
+            confirmRemovalPanel.IsVisible = false;
+            await RetireProviderImportsAsync(provider.Id);
+        }, accent: true);
+        var confirmNo = new Button { Content = "Cancel" };
+        confirmNo.Click += (_, _) => confirmRemovalPanel.IsVisible = false;
+        confirmRemovalPanel.Children.Add(confirmYes);
+        confirmRemovalPanel.Children.Add(confirmNo);
+
+        var removeBtn = new Button
+        {
+            Content = Loc.T("UiRemoveImports", "Remove imports"),
+            MinWidth = 126,
+            Height = 34,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            IsEnabled = totalGamesImported > 0 || connected
+        };
+        removeBtn.Click += (_, _) => confirmRemovalPanel.IsVisible = !confirmRemovalPanel.IsVisible;
+
+        var rightColumn = new StackPanel
+        {
+            Spacing = 8,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { primaryBtn, removeBtn }
+        };
+
+        var topGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto")
+        };
+        Grid.SetColumn(logoBox, 0);
+        Grid.SetColumn(infoStack, 1);
+        Grid.SetColumn(rightColumn, 2);
+        topGrid.Children.Add(logoBox);
+        topGrid.Children.Add(infoStack);
+        topGrid.Children.Add(rightColumn);
+
+        // Collapsed "> Advanced options" expander holding provider-specific controls, API keys, and disconnect
+        var advancedStack = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+        var advancedActions = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
         switch (provider.Id)
         {
             case "Steam":
-                BuildSteamCardControls(stack, actions, steamId, steamHasApiKey, steamWebSession);
+                BuildSteamCardControls(advancedStack, advancedActions, steamId, steamHasApiKey, steamWebSession);
                 break;
 
             case "Epic":
-                actions.Children.Add(TrackButton(connected ? "Manage Epic" : "Connect Epic", async () =>
+                advancedActions.Children.Add(TrackButton(connected ? "Change Epic account / Settings" : "Connect Epic", async () =>
                 {
                     if (_callbacks.OpenEpicAsync is not null) await _callbacks.OpenEpicAsync();
                     await RefreshAsync();
-                }, accent: true));
+                }));
                 if (connected)
-                {
-                    actions.Children.Add(TrackButton("Sync Playtime & Artwork", async () =>
-                    {
-                        await SyncProviderDomainAsync("Epic");
-                    }));
-                }
+                    advancedActions.Children.Add(TrackButton("Sync Playtime & Artwork", () => SyncProviderDomainAsync("Epic")));
                 break;
 
             case "GOG" or "Amazon":
-                actions.Children.Add(TrackButton(connected ? $"Manage {provider.Name}" : $"Connect {provider.Name}", async () =>
+                advancedActions.Children.Add(TrackButton(connected ? $"Manage {provider.Name}" : $"Connect {provider.Name}", async () =>
                 {
                     if (_callbacks.OpenStoreAsync is not null) await _callbacks.OpenStoreAsync(provider.Id);
                     await RefreshAsync();
-                }, accent: true));
+                }));
                 if (connected)
-                {
-                    actions.Children.Add(TrackButton("Sync Playtime & Artwork", async () =>
-                    {
-                        await SyncProviderDomainAsync(provider.Id);
-                    }));
-                }
+                    advancedActions.Children.Add(TrackButton("Sync Playtime & Artwork", () => SyncProviderDomainAsync(provider.Id)));
                 break;
 
             case "Itch":
@@ -568,8 +733,8 @@ internal sealed class ConnectionsWindow : Window
                     MinWidth = 260
                 };
                 _itchKeyBox = itchKey;
-                stack.Children.Add(itchKey);
-                actions.Children.Add(TrackButton("Connect & sync", async () =>
+                advancedStack.Children.Add(itchKey);
+                advancedActions.Children.Add(TrackButton("Connect & sync", async () =>
                 {
                     var key = itchKey.Text ?? "";
                     itchKey.Text = "";
@@ -577,38 +742,169 @@ internal sealed class ConnectionsWindow : Window
                 }, accent: true));
                 if (connected)
                 {
-                    actions.Children.Add(TrackButton("Sync saved", async () =>
+                    advancedActions.Children.Add(TrackButton("Sync saved", async () =>
                     {
                         var report = await CreateItchClient().SyncSavedAsync();
                         _statusText.Text = $"itch.io synced: {report.Total} games ({report.Added} new).";
                         await RefreshAsync();
                         if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
                     }));
-                    actions.Children.Add(TrackButton("Disconnect", DisconnectItchAsync));
+                    advancedActions.Children.Add(TrackButton("Disconnect", DisconnectItchAsync));
                 }
-                actions.Children.Add(TrackButton("Detect local (butler.db)", async () => { await ScanLocalItchAsync(); }));
+                advancedActions.Children.Add(TrackButton("Detect local (butler.db)", async () => { await ScanLocalItchAsync(); }));
                 break;
 
             case "BattleNet" or "EA" or "Ubisoft" or "Rockstar":
-                BuildCefStorefrontCardControls(provider, actions, webSession);
+                BuildCefStorefrontCardControls(provider, advancedActions, webSession);
                 break;
 
             case "Xbox":
-                BuildXboxCardControls(actions, xboxSession);
+                BuildXboxCardControls(advancedActions, xboxSession);
                 break;
         }
+        if (advancedActions.Children.Count > 0) advancedStack.Children.Add(advancedActions);
 
-        if (health.AccountLibraryCount > 0 && provider.Id != "Steam")
+        var advancedExpander = new Expander
         {
-            actions.Children.Add(TrackButton("Remove imported", async () =>
-            {
-                await RetireProviderImportsAsync(provider.Id);
-            }));
-        }
+            Header = Loc.T("UiAdvancedOptions", "Advanced options"),
+            IsExpanded = false,
+            Margin = new Thickness(0, 12, 0, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = advancedStack
+        };
 
-        if (actions.Children.Count > 0) stack.Children.Add(actions);
-        card.Child = stack;
+        var card = new Border
+        {
+            Background = surfaceBrush,
+            BorderBrush = lineBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(18),
+            Margin = new Thickness(7, 0, 7, 14),
+            Child = new StackPanel
+            {
+                Spacing = 2,
+                Children = { topGrid, confirmRemovalPanel, advancedExpander }
+            }
+        };
         return card;
+    }
+
+    private async Task ExecutePrimaryProviderActionAsync(
+        ConnectionProviderDefinition provider,
+        bool connected,
+        CoreSteamWebSession? steamWebSession,
+        bool steamHasApiKey,
+        LinuxXboxStoredSession? xboxSession,
+        LinuxStorefrontSession? webSession)
+    {
+        switch (provider.Id)
+        {
+            case "Steam":
+                if (connected && (steamWebSession is not null || steamHasApiKey))
+                {
+                    if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core)
+                    {
+                        var report = await core.SteamIntegration.SyncConnectedLibraryAsync();
+                        await core.NotifyAccountConnectedAsync("Steam");
+                        _statusText.Text = $"Steam synced: {report.AddedGames} added, {report.UpdatedGames} updated.";
+                    }
+                    else if (_callbacks.RefreshSteamAsync is not null)
+                    {
+                        await _callbacks.RefreshSteamAsync();
+                    }
+                    await RefreshAsync();
+                    if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+                }
+                else if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core)
+                {
+                    var browser = EmbeddedBrowserWindow.CreateStorefrontLogin(core, "Steam");
+                    await browser.ShowDialog(HostWindow);
+                    if (browser.CapturedSession)
+                    {
+                        await core.NotifyAccountConnectedAsync("Steam");
+                        _statusText.Text = "Steam connected. Syncing library and friends…";
+                        await RefreshAsync();
+                        if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+                    }
+                }
+                else if (_callbacks.RefreshSteamAsync is not null)
+                {
+                    await _callbacks.RefreshSteamAsync();
+                    await RefreshAsync();
+                }
+                break;
+
+            case "Epic":
+                if (connected) await SyncProviderDomainAsync("Epic");
+                else if (_callbacks.OpenEpicAsync is not null)
+                {
+                    await _callbacks.OpenEpicAsync();
+                    await RefreshAsync();
+                }
+                break;
+
+            case "GOG" or "Amazon":
+                if (connected) await SyncProviderDomainAsync(provider.Id);
+                else if (_callbacks.OpenStoreAsync is not null)
+                {
+                    await _callbacks.OpenStoreAsync(provider.Id);
+                    await RefreshAsync();
+                }
+                break;
+
+            case "Xbox":
+                if (!OperatingSystem.IsLinux() || _secrets is null) return;
+                var xClient = _coreServicesBox is AvaloniaCoreServices xCore ? xCore.Xbox : new LinuxXboxAccountClient(_http, _store, _secrets);
+                if (xboxSession is not null)
+                {
+                    var r = await xClient.SyncSavedAsync();
+                    if (_coreServicesBox is AvaloniaCoreServices xc) await xc.NotifyAccountConnectedAsync("Xbox");
+                    _statusText.Text = $"Xbox synced: {r.Total} games.";
+                }
+                else
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                    var r = await xClient.ConnectWithLoopbackAsync(new LinuxLoopbackOAuthListener(), ct: cts.Token);
+                    if (_coreServicesBox is AvaloniaCoreServices xc) await xc.NotifyAccountConnectedAsync("Xbox");
+                    _statusText.Text = $"Xbox connected: {r.Total} games.";
+                }
+                await RefreshAsync();
+                if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+                break;
+
+            case "Itch":
+                if (connected)
+                {
+                    var r = await CreateItchClient().SyncSavedAsync();
+                    _statusText.Text = $"itch.io synced: {r.Total} games.";
+                    await RefreshAsync();
+                    if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+                }
+                else
+                {
+                    await ScanLocalItchAsync();
+                }
+                break;
+
+            case "BattleNet" or "EA" or "Ubisoft" or "Rockstar":
+                if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices wCore)
+                {
+                    var browser = EmbeddedBrowserWindow.CreateStorefrontLogin(wCore, provider.Id);
+                    await browser.ShowDialog(HostWindow);
+                    if (browser.CapturedSession)
+                    {
+                        await wCore.NotifyAccountConnectedAsync(provider.Id);
+                        _statusText.Text = $"Connected and synced {provider.Name}.";
+                        await RefreshAsync();
+                        if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+                    }
+                }
+                break;
+        }
     }
 
     private void BuildSteamCardControls(
@@ -646,7 +942,7 @@ internal sealed class ConnectionsWindow : Window
             await browser.ShowDialog(HostWindow);
             if (browser.CapturedSession)
             {
-                core.Friends.ResetProviderForReconnect("Steam");
+                await core.NotifyAccountConnectedAsync("Steam");
                 _statusText.Text = "Steam web session captured. Ready to sync library, friends, and achievements.";
                 await RefreshAsync();
                 if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
@@ -672,7 +968,7 @@ internal sealed class ConnectionsWindow : Window
                 _statusText.Text = $"Saved SteamID64 ({id}).";
             }
             if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core)
-                core.Friends.ResetProviderForReconnect("Steam");
+                await core.NotifyAccountConnectedAsync("Steam");
             await RefreshAsync();
         }));
 

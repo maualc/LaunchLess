@@ -16,6 +16,33 @@ public sealed partial class LibraryWindow
     private static bool IsDesktopApplicationLifetime =>
         Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime;
 
+    /// <summary>
+    /// Returns the currently visible top-level window to own modal dialogs.
+    /// Prevents Avalonia crashes when LibraryWindow is hidden behind fullscreen ConsoleShellWindow.
+    /// </summary>
+    internal Window ActiveDialogOwner =>
+        _activeConsoleShell is { IsVisible: true } shell ? shell : this;
+
+    internal async Task ShowOwnedDialogAsync(Window dialog)
+    {
+        var owner = ActiveDialogOwner;
+        if (owner.IsVisible)
+            await dialog.ShowDialog(owner);
+        else
+            dialog.Show();
+    }
+
+    internal async Task<TResult?> ShowOwnedDialogAsync<TResult>(Window dialog)
+    {
+        var owner = ActiveDialogOwner;
+        if (owner.IsVisible)
+            return await dialog.ShowDialog<TResult>(owner);
+        var tcs = new TaskCompletionSource<TResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) => tcs.TrySetResult(default);
+        dialog.Show();
+        return await tcs.Task;
+    }
+
     private void RequestToggleConsoleMode()
     {
         if (_activeConsoleShell is { } active)

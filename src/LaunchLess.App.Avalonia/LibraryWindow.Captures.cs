@@ -46,7 +46,7 @@ public sealed partial class LibraryWindow
             _capturesDialog = modalDialog;
             UpdateConsoleMusic();
             _gamepadBaseline = true;
-            try { await modalDialog.ShowDialog(this); }
+            try { await ShowOwnedDialogAsync(modalDialog); }
             finally
             {
                 _capturesDialog = null;

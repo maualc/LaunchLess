@@ -252,7 +252,7 @@ public sealed partial class LibraryWindow
         _appearanceDialog = wizard;
         _gamepadBaseline = true;
         AppearanceWizardResult? result;
-        try { result = await wizard.ShowDialog<AppearanceWizardResult?>(this); }
+        try { result = await ShowOwnedDialogAsync<AppearanceWizardResult?>(wizard); }
         finally
         {
             _appearanceDialog = null;
