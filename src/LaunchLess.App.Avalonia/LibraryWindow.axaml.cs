@@ -529,7 +529,9 @@ public sealed partial class LibraryWindow : Window
         var managed = await installed;
         _installedSteamIds = steam.Keys.ToHashSet(StringComparer.Ordinal);
         _installedCopyIds = managed.Values.Where(installation => File.Exists(installation.Executable)).Select(installation => installation.CopyId).ToHashSet();
-        _collectionsById = (await collections).ToDictionary(collection => collection.Id, collection => collection.GameIds.ToHashSet());
+        var loadedCollections = await collections;
+        _sidebarCollections = loadedCollections;
+        _collectionsById = loadedCollections.ToDictionary(collection => collection.Id, collection => collection.GameIds.ToHashSet());
         _controllerPreferences = await controller;
 
         var entries = new List<LibraryEntry>();

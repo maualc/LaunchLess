@@ -239,6 +239,13 @@ public static class Loc
             ["UiAddGameTagsLabel"] = ("Tags", "Etiquetas"),
             ["UiAddGameDescriptionLabel"] = ("Description (optional)", "Descripción (opcional)"),
             ["UiAddGameButton"] = ("Add game", "Añadir juego"),
+            // Sidebar Categories
+            ["UiCreateCategory"] = ("Create category", "Crear categoría"),
+            ["UiNewCategory"] = ("New category", "Nueva categoría"),
+            ["UiRenameCategory"] = ("Rename category", "Renombrar categoría"),
+            ["UiDeleteCategory"] = ("Delete category", "Eliminar categoría"),
+            ["UiCategoryName"] = ("Category name", "Nombre de la categoría"),
+            ["UiSaveChanges"] = ("Save changes", "Guardar cambios"),
             // Metadata Sources Window
             ["UiMetadataTitle"] = ("Metadata sources, credentials & batch manager", "Fuentes de metadatos, credenciales y lotes"),
             ["UiMetadataTabPriorities"] = ("Source priorities", "Prioridades de fuentes"),

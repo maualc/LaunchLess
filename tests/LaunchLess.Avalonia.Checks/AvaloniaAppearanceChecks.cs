@@ -678,6 +678,42 @@ internal static class AvaloniaAppearanceChecks
             && nonSteamLogos.Any(u => u.Contains("/33230/logo", StringComparison.Ordinal)),
             "Non-Steam games with MediaSteamAppId resolve Steam cover, hero, and logo candidates in Avalonia.");
 
+        var epicGame = new Game(100, "112 Operator", "Linux", "", "", "", null, "", false, false, 0, null, "",
+            [new GameCopy(2, 100, "Epic", "app-112", "com.epicgames.launcher://apps/ns", "", "", 0, null, ProviderNamespace: "ns-112", SourceTitle: "112 Operator")])
+        {
+            MediaSteamAppId = "793460"
+        };
+        var epicCovers = AvaloniaArtworkCache.GetCoverCandidates(epicGame, steamAppId: "");
+        var epicHeroes = AvaloniaArtworkCache.GetHeroCandidates(epicGame, steamAppId: "");
+        Check(epicCovers.Any(u => u.Contains("/793460/library_600x900", StringComparison.Ordinal))
+            && epicHeroes.Any(u => u.Contains("/793460/library_hero", StringComparison.Ordinal)),
+            "Epic games with MediaSteamAppId resolve Steam cover and hero banner candidates even when steamAppId arg is empty.");
+
+        if (OperatingSystem.IsLinux())
+        {
+            Check(EmbeddedBrowserWindow.ShouldAutoCloseAfterCapture("Steam", capturedSession: true, closed: false)
+                && EmbeddedBrowserWindow.ShouldAutoCloseAfterCapture("EA", capturedSession: true, closed: false)
+                && !EmbeddedBrowserWindow.ShouldAutoCloseAfterCapture(null, capturedSession: true, closed: false)
+                && !EmbeddedBrowserWindow.ShouldAutoCloseAfterCapture("Steam", capturedSession: false, closed: false)
+                && !EmbeddedBrowserWindow.ShouldAutoCloseAfterCapture("Steam", capturedSession: true, closed: true),
+                "EmbeddedBrowserWindow auto-closes after successful platform connection capture and stays open otherwise.");
+        }
+
+        // Sidebar category creation dialog (wired to the '+' button next to Games)
+        var catDataRoot = Path.Combine(root, "sidebar-categories-data");
+        Directory.CreateDirectory(catDataRoot);
+        var catStore = new LibraryStore(Path.Combine(catDataRoot, "library.db"));
+        await catStore.InitializeAsync();
+        var catWindow = new CreateCategoryWindow(catStore);
+        try
+        {
+            Check(!string.IsNullOrWhiteSpace(catWindow.Title), "CreateCategoryWindow initializes cleanly in Avalonia.");
+            await catStore.CreateCollectionAsync("Co-op");
+            var createdCols = await catStore.GetSidebarCollectionsAsync();
+            Check(createdCols.Any(c => c.Name == "Co-op"), "Sidebar category creation persists new category to LibraryStore.");
+        }
+        finally { catWindow.Close(); }
+
         // 1. Multi-frame animated GIF decoding + AvaloniaAvatarHelper animated control with non-destructive crop
         var gifPath = Path.Combine(root, "anim.gif");
         WriteTwoFrameGif(gifPath);

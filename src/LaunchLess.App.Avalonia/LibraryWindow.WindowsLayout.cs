@@ -581,6 +581,24 @@ public sealed partial class LibraryWindow
         return root;
     }
 
+    private async void CreateSidebarCategoryClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_session is not { } session || _closed) return;
+        try
+        {
+            var dialog = new CreateCategoryWindow(session.Store);
+            if (await ShowOwnedDialogAsync<bool>(dialog) && !_closed)
+            {
+                await RefreshLibraryAsync();
+                await RefreshSidebarFacetsAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!_closed) RecordError("Create category", ex);
+        }
+    }
+
     private void RebuildSidebarGamesTree()
     {
         if (this.FindControl<StackPanel>("SidebarGamesHost") is not { } host) return;
@@ -594,14 +612,31 @@ public sealed partial class LibraryWindow
             .ToArray();
 
         if (favorites.Length > 0)
-            host.Children.Add(BuildSidebarCategoryExpander(Loc.T("UiFavorites", "Favorites"), favorites, true));
+            host.Children.Add(BuildSidebarCategoryExpander("favorites", Loc.T("UiFavorites", "Favorites"), favorites, true));
 
-        host.Children.Add(BuildSidebarCategoryExpander(Loc.T("UiAll", "All"), allSorted, true));
+        host.Children.Add(BuildSidebarCategoryExpander("all", Loc.T("UiAll", "All"), allSorted, true));
+
+        foreach (var col in _sidebarCollections)
+        {
+            var memberIds = _collectionsById.TryGetValue(col.Id, out var ids)
+                ? ids
+                : col.GameIds.ToHashSet();
+            var colEntries = _entries
+                .Where(e => e.GameId is { } gid && memberIds.Contains(gid))
+                .OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase)
+                .ToArray();
+            host.Children.Add(BuildSidebarCategoryExpander($"collection:{col.Id}", col.Name, colEntries, true, col));
+        }
     }
 
     private readonly HashSet<string> _collapsedSidebarCategories = new(StringComparer.Ordinal);
 
-    private Control BuildSidebarCategoryExpander(string name, LibraryEntry[] items, bool isExpanded)
+    private Control BuildSidebarCategoryExpander(
+        string categoryKey,
+        string name,
+        LibraryEntry[] items,
+        bool isExpanded,
+        SidebarCollection? customCollection = null)
     {
         var active = AvaloniaAppearanceService.Current;
         var textBrush = AvaloniaAppearanceService.Brush(active, "TextBrush", "#F2F2F2");
@@ -609,7 +644,7 @@ public sealed partial class LibraryWindow
         var raisedBrush = AvaloniaAppearanceService.Brush(active, "RaisedBrush", "#282828");
         var accentBrush = AvaloniaAppearanceService.Brush(active, "AccentBrush", "#E6E6E6");
         var selectedKey = _showingGameDetail ? (_gamesView.SelectedItem as LibraryEntry)?.Key : null;
-        var expanded = isExpanded && !_collapsedSidebarCategories.Contains(name);
+        var expanded = isExpanded && !_collapsedSidebarCategories.Contains(categoryKey);
 
         // Flat WPF-matching category header: left chevron (17px) + SemiBold name + right-aligned count, no box border
         var chevron = new global::Avalonia.Controls.Shapes.Path
@@ -668,6 +703,15 @@ public sealed partial class LibraryWindow
             Content = headerGrid
         };
 
+        if (customCollection is { } col)
+        {
+            headerBtn.ContextRequested += (_, args) =>
+            {
+                OpenSidebarCategoryContextMenu(headerBtn, col);
+                args.Handled = true;
+            };
+        }
+
         var list = new StackPanel
         {
             Spacing = 1,
@@ -680,8 +724,8 @@ public sealed partial class LibraryWindow
             var nowExpanded = !list.IsVisible;
             list.IsVisible = nowExpanded;
             chevron.RenderTransform = new RotateTransform(nowExpanded ? 90 : 0);
-            if (nowExpanded) _collapsedSidebarCategories.Remove(name);
-            else _collapsedSidebarCategories.Add(name);
+            if (nowExpanded) _collapsedSidebarCategories.Remove(categoryKey);
+            else _collapsedSidebarCategories.Add(categoryKey);
         };
 
         foreach (var entry in items.Take(250))
@@ -753,6 +797,74 @@ public sealed partial class LibraryWindow
             Spacing = 0,
             Children = { headerBtn, list }
         };
+    }
+
+    private void OpenSidebarCategoryContextMenu(Control anchor, SidebarCollection collection)
+    {
+        if (_session is not { } session || _closed) return;
+
+        var renameItem = new MenuItem
+        {
+            Header = Loc.T("UiRenameCategory", "Rename category")
+        };
+        renameItem.Click += async (_, _) =>
+        {
+            if (_closed) return;
+            try
+            {
+                var current = (await session.Store.GetSidebarCollectionsAsync(_closing.Token))
+                    .FirstOrDefault(c => c.Id == collection.Id);
+                if (current is null || _closed) return;
+                var dialog = new CreateCategoryWindow(session.Store, current);
+                if (await ShowOwnedDialogAsync<bool>(dialog) && !_closed)
+                {
+                    await RefreshLibraryAsync();
+                    await RefreshSidebarFacetsAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!_closed) RecordError("Rename category", ex);
+            }
+        };
+
+        var deleteItem = new MenuItem
+        {
+            Header = Loc.T("UiDeleteCategory", "Delete category")
+        };
+        deleteItem.Click += async (_, _) =>
+        {
+            if (_closed) return;
+            try
+            {
+                var current = (await session.Store.GetSidebarCollectionsAsync(_closing.Token))
+                    .FirstOrDefault(c => c.Id == collection.Id);
+                if (current is null || _closed) return;
+                var confirmed = await ConfirmDialog.ShowAsync(
+                    this,
+                    Loc.T("UiDeleteCategory", "Delete category"),
+                    $"Delete category \"{current.Name}\"? Games in this category will remain in your library.",
+                    Loc.T("UiDelete", "Delete"),
+                    Loc.T("UiCancel", "Cancel"),
+                    isDestructive: true);
+                if (!confirmed || _closed) return;
+                await session.Store.DeleteCollectionAsync(current.Id, _closing.Token);
+                if (string.Equals(_sidebarFilter, $"collection:{current.Id}", StringComparison.Ordinal))
+                    _sidebarFilter = "all";
+                await RefreshLibraryAsync();
+                await RefreshSidebarFacetsAsync();
+            }
+            catch (Exception ex)
+            {
+                if (!_closed) RecordError("Delete category", ex);
+            }
+        };
+
+        var menu = new ContextMenu
+        {
+            ItemsSource = new object[] { renameItem, deleteItem }
+        };
+        menu.Open(anchor);
     }
 
     private async Task LoadInlineGameAchievementsAsync(LibraryEntry entry, CancellationToken ct)
@@ -897,14 +1009,17 @@ public sealed partial class LibraryWindow
     private async void SyncGameAchievementsClicked(object? sender, RoutedEventArgs e)
     {
         if (_coreServices is null || _gamesView.SelectedItem is not LibraryEntry { Game: { } game } entry) return;
-        var primaryCopy = game.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Id > 0);
+        var primaryCopy = _selectedDetailCopy is { IsRetired: false, Id: > 0 } sel && _coreServices.AchievementSync.IsProviderAvailable(sel.Store)
+            ? sel
+            : game.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Id > 0 && _coreServices.AchievementSync.IsProviderAvailable(c.Store))
+                ?? game.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Id > 0);
         if (primaryCopy is null) return;
         var btn = this.FindControl<Button>("SyncGameAchievementsButton");
         if (btn is not null) btn.IsEnabled = false;
         try
         {
             await _coreServices.AchievementSync.SyncAsync(primaryCopy, _closing.Token, forceRefresh: true);
-            await LoadWindowsParityAchievementsCardAsync(entry, _selectedDetailCopy ?? primaryCopy, _closing.Token);
+            await LoadWindowsParityAchievementsCardAsync(entry, primaryCopy, _closing.Token);
         }
         catch (Exception ex)
         {
