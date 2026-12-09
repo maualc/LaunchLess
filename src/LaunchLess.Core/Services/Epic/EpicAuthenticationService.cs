@@ -7,15 +7,27 @@ public sealed class EpicAuthenticationService(EpicApiClient api)
 {
     public static Uri IntegratedLoginUri { get; } = new("https://www.epicgames.com/id/login?responseType=code");
 
+    public static Uri AuthorizationCodeUri { get; } =
+        new("https://www.epicgames.com/id/api/redirect?clientId=34a02cf8f4414e29b15921876da36f9a&responseType=code");
+
+    public static Uri SignInForAuthorizationCodeUri { get; } =
+        new("https://www.epicgames.com/id/login?redirectUrl=" + Uri.EscapeDataString(AuthorizationCodeUri.AbsoluteUri));
+
     public static void OpenSignIn() => Process.Start(new ProcessStartInfo
     {
         FileName = "https://www.epicgames.com/id/login",
         UseShellExecute = true
     })?.Dispose();
 
+    public static void OpenSignInForAuthorizationCode() => Process.Start(new ProcessStartInfo
+    {
+        FileName = SignInForAuthorizationCodeUri.AbsoluteUri,
+        UseShellExecute = true
+    })?.Dispose();
+
     public static void OpenAuthorizationCode() => Process.Start(new ProcessStartInfo
     {
-        FileName = "https://www.epicgames.com/id/api/redirect?clientId=34a02cf8f4414e29b15921876da36f9a&responseType=code",
+        FileName = AuthorizationCodeUri.AbsoluteUri,
         UseShellExecute = true
     })?.Dispose();
 

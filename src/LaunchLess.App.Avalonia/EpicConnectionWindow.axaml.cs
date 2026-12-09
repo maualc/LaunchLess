@@ -45,7 +45,7 @@ internal sealed partial class EpicConnectionWindow : Window
         if (_busy) return;
         _busy = true;
         var status = Find<TextBlock>("StatusText");
-        var buttons = new[] { Find<Button>("BrowserButton"), Find<Button>("ConnectButton"), Find<Button>("SyncButton"), Find<Button>("DisconnectButton") };
+        var buttons = new[] { Find<Button>("BrowserButton"), Find<Button>("CodePageButton"), Find<Button>("ConnectButton"), Find<Button>("SyncButton"), Find<Button>("DisconnectButton") };
         foreach (var button in buttons) button.IsEnabled = false;
         var progress = new Progress<string>(message => { if (_busy && !_closeRequested) status.Text = message; });
         try
@@ -73,7 +73,7 @@ internal sealed partial class EpicConnectionWindow : Window
                 {
                     if (!_closeRequested) Find<TextBlock>("AccountText").Text = "Saved account unavailable";
                 }
-                Find<Button>("BrowserButton").IsEnabled = Find<Button>("ConnectButton").IsEnabled = true;
+                Find<Button>("BrowserButton").IsEnabled = Find<Button>("CodePageButton").IsEnabled = Find<Button>("ConnectButton").IsEnabled = true;
             }
             _busy = false;
             if (_closeRequested) Close();
@@ -82,7 +82,24 @@ internal sealed partial class EpicConnectionWindow : Window
 
     private void OpenBrowserClicked(object? sender, RoutedEventArgs e)
     {
-        try { EpicAuthenticationService.OpenAuthorizationCode(); }
+        try
+        {
+            EpicAuthenticationService.OpenSignInForAuthorizationCode();
+            Find<TextBlock>("StatusText").Text = "Complete Epic sign-in in your browser. If you are redirected to your account page instead of JSON, click '2. Get code'.";
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            Find<TextBlock>("StatusText").Text = "Could not open the system browser.";
+        }
+    }
+
+    private void OpenCodePageClicked(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            EpicAuthenticationService.OpenAuthorizationCode();
+            Find<TextBlock>("StatusText").Text = "Copy the authorizationCode value (or the full JSON) from the browser and paste it above.";
+        }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             Find<TextBlock>("StatusText").Text = "Could not open the system browser.";

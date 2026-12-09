@@ -6,14 +6,16 @@
   <StackPanel Margin="24" Spacing="12">
     <TextBlock Text="Epic Games" FontSize="24" FontWeight="SemiBold" />
     <TextBlock x:Name="AccountText" Text="Checking the saved connection…" TextWrapping="Wrap" />
-    <StackPanel Orientation="Horizontal" Spacing="8">
-      <Button x:Name="BrowserButton" Content="Open Epic sign-in" Click="OpenBrowserClicked" />
+    <WrapPanel ItemSpacing="8" LineSpacing="6">
+      <Button x:Name="BrowserButton" Content="1. Open Epic sign-in" Click="OpenBrowserClicked" />
+      <Button x:Name="CodePageButton" Content="2. Get code" Click="OpenCodePageClicked" />
       <Button x:Name="SyncButton" Content="Sync library" IsEnabled="False" Click="SyncClicked" />
       <Button x:Name="DisconnectButton" Content="Disconnect" IsEnabled="False" Click="DisconnectClicked" />
-    </StackPanel>
-    <TextBlock Text="Paste the authorization code from Epic after signing in." TextWrapping="Wrap" />
+    </WrapPanel>
+    <TextBlock Text="Sign in to Epic Games in your browser, then paste the authorizationCode value (or the full JSON response) below. If Epic returns authorizationCode: null, finish signing in first and click '2. Get code'."
+               Foreground="{DynamicResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" />
     <TextBox x:Name="CodeBox" MaxLength="4096" PasswordChar="●"
-             PlaceholderText="Authorization code" AutomationProperties.Name="Authorization code" />
+             PlaceholderText="Authorization code or JSON response" AutomationProperties.Name="Authorization code" />
     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
       <Button x:Name="ConnectButton" Content="Connect" Classes="accent" Click="ConnectClicked" />
       <Button Content="Close" IsCancel="True" Click="CloseClicked" />
