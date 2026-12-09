@@ -92,6 +92,7 @@ public sealed partial class LibraryWindow
         if (sender is not Button { Tag: string tag }) return;
         _quickFilter = tag;
         if (tag == "all") _sidebarFilter = "all";
+        SyncHeaderCombosFromState();
         UpdateQuickFilterPillsUi();
         FilterGames();
     }
@@ -100,6 +101,7 @@ public sealed partial class LibraryWindow
     {
         _activeFilter = null;
         Control<Button>("FiltersButton").Content = Loc.T("UiFilters", "Filters");
+        SyncHeaderCombosFromState();
         UpdateQuickFilterPillsUi();
         FilterGames();
     }

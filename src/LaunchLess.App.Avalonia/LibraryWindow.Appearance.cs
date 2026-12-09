@@ -85,17 +85,20 @@ public sealed partial class LibraryWindow
         var active = profiles.FirstOrDefault(p => p.Id == activeId);
         var avatarBtn = Control<Button>("ActiveProfileButton");
         var avatarHost = Control<ContentControl>("ActiveProfileAvatar");
+        var defaultProfileBtn = this.FindControl<Button>("ProfilesButton");
         if (active is null)
         {
             avatarBtn.IsVisible = false;
             avatarHost.Content = null;
+            if (defaultProfileBtn is not null) defaultProfileBtn.IsVisible = true;
             return;
         }
         var framePath = await SteamAvatarSyncCore.GetAvatarFramePathAsync(session.Store, active.Id, ct);
         avatarHost.Content = AvaloniaAvatarHelper.BuildAvatarControl(
-            session.Store.AppDataRoot, active, framePath, 34, AvaloniaAppearanceService.Current);
+            session.Store.AppDataRoot, active, framePath, 26, AvaloniaAppearanceService.Current);
         ToolTip.SetTip(avatarBtn, active.Name);
         avatarBtn.IsVisible = true;
+        if (defaultProfileBtn is not null) defaultProfileBtn.IsVisible = false;
     }
 
     private async Task RunSteamAvatarAutoSyncAsync(LinuxLibrarySession session, CancellationToken ct)
@@ -151,9 +154,9 @@ public sealed partial class LibraryWindow
 
         Control<Border>("LibraryHeader").Background = chromeBrush;
         Control<Border>("StatusFooter").Background = chromeBrush;
-        Control<Border>("GameDetailsCard").Background = surfaceBrush;
+        Control<Border>("GameDetailsCard").Background = isConsole ? surfaceBrush : new SolidColorBrush(canvasColor);
         Control<Border>("GameDetailsCard").BorderBrush = borderBrush;
-        _gamesView.Background = surfaceBrush;
+        _gamesView.Background = Brushes.Transparent;
         Control<TextBlock>("GameSource").Foreground = mutedBrush;
         Control<TextBlock>("GameTitle").Foreground = textBrush;
         Control<TextBlock>("GameDetails").Foreground = mutedBrush;

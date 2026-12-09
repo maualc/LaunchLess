@@ -25,7 +25,7 @@ namespace LaunchLess.App.Avalonia;
 public sealed partial class LibraryWindow
 {
     private enum LibraryViewMode { List, Grid, Table }
-    private LibraryViewMode _viewMode = LibraryViewMode.List;
+    private LibraryViewMode _viewMode = LibraryViewMode.Grid;
     private string _sidebarFilter = "all";
     private LibraryEntry[] _visibleEntries = [];
     private LinuxStatusNotifierTray? _tray;
@@ -167,8 +167,8 @@ public sealed partial class LibraryWindow
 
     private void ToggleSidebarClicked(object? sender, RoutedEventArgs e)
     {
-        if (this.FindControl<Border>("DesktopSidebar") is { } sidebar)
-            sidebar.IsVisible = !sidebar.IsVisible;
+        _sidebarCollapsed = !_sidebarCollapsed;
+        ApplySidebarCollapsedState();
     }
 
     private void SidebarCategoryClicked(object? sender, RoutedEventArgs e)
@@ -228,6 +228,8 @@ public sealed partial class LibraryWindow
             }
             catch { }
         }
+        SyncHeaderCombosFromState();
+        RebuildSidebarGamesTree();
     }
 
     private void CycleViewModeClicked(object? sender, RoutedEventArgs e)
@@ -247,6 +249,9 @@ public sealed partial class LibraryWindow
         var groupedScroll = this.FindControl<ScrollViewer>("GroupedListScroll");
         var gridScroll = this.FindControl<ScrollViewer>("CoverGridScroll");
         var tableContainer = this.FindControl<Grid>("TableViewContainer");
+        var emptyState = this.FindControl<StackPanel>("LibraryEmptyState");
+
+        SyncViewToggleButtons();
 
         if (modeBtn is not null)
             modeBtn.Content = _viewMode switch
@@ -256,12 +261,15 @@ public sealed partial class LibraryWindow
                 _ => Loc.T("UiViewList", "View: List")
             };
 
-        var useGroupedList = _viewMode == LibraryViewMode.List && _groupField != LibraryGroupField.None;
-        _gamesView.IsVisible = _viewMode == LibraryViewMode.List && !useGroupedList;
+        var hasGames = _visibleEntries.Length > 0;
+        var useGroupedList = hasGames && _viewMode == LibraryViewMode.List && _groupField != LibraryGroupField.None;
+        _gamesView.IsVisible = hasGames && _viewMode == LibraryViewMode.List && !useGroupedList;
         if (groupedScroll is not null) groupedScroll.IsVisible = useGroupedList;
-        if (gridScroll is not null) gridScroll.IsVisible = _viewMode == LibraryViewMode.Grid;
-        if (tableContainer is not null) tableContainer.IsVisible = _viewMode == LibraryViewMode.Table;
+        if (gridScroll is not null) gridScroll.IsVisible = hasGames && _viewMode == LibraryViewMode.Grid;
+        if (tableContainer is not null) tableContainer.IsVisible = hasGames && _viewMode == LibraryViewMode.Table;
+        if (emptyState is not null) emptyState.IsVisible = !hasGames;
 
+        if (!hasGames) return;
         if (useGroupedList) RebuildGroupedList();
         else if (_viewMode == LibraryViewMode.Grid) RebuildCoverGrid();
         else if (_viewMode == LibraryViewMode.Table) RebuildTableView();
@@ -343,50 +351,9 @@ public sealed partial class LibraryWindow
     private void RebuildCoverGrid()
     {
         if (this.FindControl<ContentControl>("CoverGridHost") is not { } host) return;
-        var panel = new JustifiedCoverPanel { TargetRowHeight = 210, ItemWidth = 148, ItemSpacing = 12 };
+        var panel = new WrapPanel { ItemSpacing = 16, LineSpacing = 22 };
         foreach (var entry in _visibleEntries)
-        {
-            var card = new Border
-            {
-                Classes = { "card" },
-                Padding = new Thickness(10),
-                Cursor = new Cursor(StandardCursorType.Hand)
-            };
-            var stack = new StackPanel { Spacing = 6 };
-            var coverPath = ResolveLocalCoverPath(entry);
-            if (!string.IsNullOrWhiteSpace(coverPath) && File.Exists(coverPath))
-            {
-                try
-                {
-                    using var stream = File.OpenRead(coverPath);
-                    stack.Children.Add(new Image { Source = Bitmap.DecodeToWidth(stream, 240), Height = 138, Stretch = Stretch.UniformToFill });
-                }
-                catch { }
-            }
-            stack.Children.Add(new TextBlock { Text = entry.Title, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-            stack.Children.Add(new TextBlock { Text = entry.Source, Classes = { "caption" }, TextTrimming = TextTrimming.CharacterEllipsis });
-            card.Child = stack;
-            var captured = entry;
-            card.PointerEntered += (_, _) => ShowHoverPreview(captured);
-            card.PointerExited += (_, _) => HideHoverPreview();
-            card.PointerPressed += (_, args) =>
-            {
-                if (args.GetCurrentPoint(card).Properties.IsLeftButtonPressed)
-                {
-                    _gamesView.SelectedItem = captured;
-                    UpdateSelection();
-                    if (args.ClickCount >= 2) PlayGame();
-                }
-            };
-            card.ContextRequested += (_, args) =>
-            {
-                _gamesView.SelectedItem = captured;
-                UpdateSelection();
-                OpenContextMenuForEntry(card, captured);
-                args.Handled = true;
-            };
-            panel.Children.Add(card);
-        }
+            panel.Children.Add(BuildWindowsCoverCard(entry, 168, 252));
         host.Content = panel;
     }
 

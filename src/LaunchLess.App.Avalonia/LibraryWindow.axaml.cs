@@ -76,6 +76,7 @@ public sealed partial class LibraryWindow : Window
         Activated += (_, _) => _gamepadBaseline = true;
         InitializeAppearanceSurface();
         InitializeBlock4NotificationHost();
+        InitializeWindowsDesktopLayout();
         InitializeSortAndGroupControls();
         InitializeInlineEditControls();
         SetConsoleMode(startupRequest.ConsoleMode == true);
@@ -457,6 +458,8 @@ public sealed partial class LibraryWindow : Window
     private void FilterGames()
     {
         var search = Control<TextBox>("SearchBox").Text?.Trim();
+        if (this.FindControl<Button>("ClearSearchButton") is { } clearBtn)
+            clearBtn.IsVisible = !string.IsNullOrEmpty(search);
         var previous = (_gamesView.SelectedItem as LibraryEntry)?.Key;
         var matches = SortEntries(ApplySidebarFilter(FilterLibraryEntries(search)));
         _visibleEntries = matches;
@@ -464,8 +467,10 @@ public sealed partial class LibraryWindow : Window
         _gamesView.SelectedItem = matches.FirstOrDefault(entry => entry.Key == previous) ?? matches.FirstOrDefault();
         if (this.FindControl<TextBlock>("LibraryCountText") is { } countText)
             countText.Text = _entries.Length == matches.Length
-                ? $"{matches.Length:N0}"
-                : $"{matches.Length:N0} / {_entries.Length:N0}";
+                ? $" ({matches.Length:N0})"
+                : $" ({matches.Length:N0} / {_entries.Length:N0})";
+        RebuildRecentlyPlayedShelf();
+        RebuildSidebarGamesTree();
         ApplyViewMode();
         UpdateSelection();
     }
@@ -488,7 +493,8 @@ public sealed partial class LibraryWindow : Window
         ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading, _activeSteamBackgroundVideo);
         UpdateConsoleMusic();
         WindowState = enabled ? WindowState.FullScreen : WindowState.Normal;
-        Control<Button>("ModeButton").Content = enabled ? Loc.T("UiDesktop", "Desktop") : Loc.T("UiConsole", "Console");
+        if (this.FindControl<TextBlock>("DesktopConsoleLabel") is { } consoleLabel)
+            consoleLabel.Text = enabled ? Loc.T("UiDesktop", "DESKTOP MODE").ToUpperInvariant() : Loc.T("UiConsoleMode", "CONSOLE MODE").ToUpperInvariant();
         Control<Button>("FiltersButton").Content = _activeFilter is { } filter && filter.AppliesTo(enabled) ? filter.Name : Loc.T("UiFilters", "Filters");
         UpdateQuickFilterPillsUi();
         FilterGames();
