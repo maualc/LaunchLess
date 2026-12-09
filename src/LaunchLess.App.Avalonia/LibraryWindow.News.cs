@@ -39,7 +39,9 @@ public sealed partial class LibraryWindow
                     ? "No articles are available right now. Click Manage feeds to select or add RSS/Atom feeds."
                     : "Loading latest articles from your feeds…",
                 reloadAsync: token => FetchConfiguredNewsAsync(library.Store, token),
-                isEmbedded: UseEmbeddedDesktopSections);
+                isEmbedded: UseEmbeddedDesktopSections,
+                ownerWindow: this,
+                openArticleUrl: url => _ = OpenBrowserAsync(url));
 
             if (UseEmbeddedDesktopSections)
             {
@@ -76,7 +78,9 @@ public sealed partial class LibraryWindow
                 allowFeedManagement: false,
                 emptyMessage: "Steam has no recent news for this game.",
                 reloadAsync: null,
-                isEmbedded: false);
+                isEmbedded: false,
+                ownerWindow: this,
+                openArticleUrl: url => _ = OpenBrowserAsync(url));
             _gamepadBaseline = true;
             try { await dialog.ShowDialog(this); }
             finally { if (!_closed) _gamesView.Focus(); }
@@ -133,6 +137,8 @@ public sealed partial class LibraryWindow
 
         private readonly LibraryStore? _store;
         private readonly Func<CancellationToken, Task<(IReadOnlyList<NewsArticle> Articles, IReadOnlyList<string> Feeds)>>? _reloadAsync;
+        private readonly Window? _ownerWindow;
+        private readonly Action<string>? _openArticleUrl;
         private readonly bool _allowFeedManagement;
         private readonly bool _isEmbedded;
         private readonly string _defaultSubtitle;
@@ -162,7 +168,9 @@ public sealed partial class LibraryWindow
             bool allowFeedManagement,
             string emptyMessage,
             Func<CancellationToken, Task<(IReadOnlyList<NewsArticle> Articles, IReadOnlyList<string> Feeds)>>? reloadAsync,
-            bool isEmbedded)
+            bool isEmbedded,
+            Window? ownerWindow = null,
+            Action<string>? openArticleUrl = null)
         {
             _articles = articles;
             _configuredFeeds = configuredFeeds;
@@ -170,6 +178,8 @@ public sealed partial class LibraryWindow
             _allowFeedManagement = allowFeedManagement;
             _reloadAsync = reloadAsync;
             _isEmbedded = isEmbedded;
+            _ownerWindow = ownerWindow;
+            _openArticleUrl = openArticleUrl;
             _defaultSubtitle = subtitle;
             _emptyMessage = emptyMessage;
 
@@ -426,12 +436,28 @@ public sealed partial class LibraryWindow
 
         private async Task OpenFeedManagerAsync()
         {
-            if (_store is null) return;
-            var owner = TopLevel.GetTopLevel(this) as Window ?? this;
-            var manager = new NewsFeedManagerWindow(_store);
-            await manager.ShowDialog(owner);
-            if (manager.Changed && !_closed)
-                await RefreshAsync();
+            if (_store is null || _closed) return;
+            try
+            {
+                // When embedded inside LibraryWindow, `this` is a detached Window that was never shown,
+                // so calling ShowDialog(this) throws InvalidOperationException. Resolve the real host Window
+                // from the attached visual tree (`_cardsScroll`) or the explicit `_ownerWindow`.
+                var owner = TopLevel.GetTopLevel(_cardsScroll) as Window
+                    ?? _ownerWindow
+                    ?? (IsVisible ? this : null);
+                var manager = new NewsFeedManagerWindow(_store);
+                if (owner is not null && owner.IsVisible)
+                    await manager.ShowDialog(owner);
+                else
+                    manager.Show();
+                if (manager.Changed && !_closed)
+                    await RefreshAsync();
+            }
+            catch (Exception ex)
+            {
+                if (!_closed)
+                    _subtitleText.Text = $"Could not open feed manager: {ex.Message}";
+            }
         }
 
         private void RebuildFilterPills()
@@ -685,6 +711,11 @@ public sealed partial class LibraryWindow
                 cardBorder.PointerPressed += async (_, args) =>
                 {
                     if (!args.GetCurrentPoint(cardBorder).Properties.IsLeftButtonPressed) return;
+                    if (_openArticleUrl is not null)
+                    {
+                        _openArticleUrl(uri.AbsoluteUri);
+                        return;
+                    }
                     if (!await Launcher.LaunchUriAsync(uri) && !_closed)
                         _subtitleText.Text = "Could not open the system browser.";
                 };
