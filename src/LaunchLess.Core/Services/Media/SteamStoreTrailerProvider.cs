@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
@@ -6,11 +7,33 @@ using System.Text.Json;
 
 namespace LaunchLess.Desktop.Services.Media;
 
+public sealed record SteamPlayableTrailer(
+    string MediaId,
+    string DisplayName,
+    Uri PlayableUri,
+    Uri? ThumbnailUri,
+    string Format);
+
 public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
 {
     private const int MaximumResponseBytes = 4 * 1024 * 1024;
     private const int MaximumTrailers = 12;
     private const string TrailerHost = "video.akamai.steamstatic.com";
+    private static readonly string[] ApprovedVideoHosts =
+    [
+        "video.akamai.steamstatic.com",
+        "video.fastly.steamstatic.com",
+        "video.cloudflare.steamstatic.com",
+        "cdn.akamai.steamstatic.com",
+        "cdn.fastly.steamstatic.com",
+        "cdn.cloudflare.steamstatic.com",
+        "shared.akamai.steamstatic.com",
+        "shared.fastly.steamstatic.com",
+        "shared.cloudflare.steamstatic.com",
+        "steamcdn-a.akamaihd.net",
+        "media.steampowered.com"
+    ];
+    private static readonly ConcurrentDictionary<uint, IReadOnlyList<SteamPlayableTrailer>> PlayableCache = new();
     private readonly HttpClient _http;
     private readonly SteamStoreAppSearchService _appSearch;
     private readonly bool _ownsHttp;
@@ -37,6 +60,107 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
 
     internal Task<uint?> FindExactAppIdByTitleAsync(string title, CancellationToken cancellationToken) =>
         _appSearch.FindExactAppIdByTitleAsync(title, cancellationToken);
+
+    public async Task<IReadOnlyList<SteamPlayableTrailer>> FindPlayableTrailersForAppAsync(uint appId, CancellationToken cancellationToken)
+    {
+        if (appId == 0) return Array.Empty<SteamPlayableTrailer>();
+        if (PlayableCache.TryGetValue(appId, out var cached)) return cached;
+
+        var appIdText = appId.ToString(CultureInfo.InvariantCulture);
+        var endpoint = new Uri($"https://store.steampowered.com/api/appdetails?appids={appIdText}&cc=us&l=english");
+        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (IsRedirect(response.StatusCode) || !response.IsSuccessStatusCode)
+            return Array.Empty<SteamPlayableTrailer>();
+        var payload = await ReadBoundedAsync(response, cancellationToken);
+        IReadOnlyList<SteamPlayableTrailer> parsed;
+        try { parsed = ParsePlayableTrailers(payload, appIdText); }
+        catch (JsonException) { return Array.Empty<SteamPlayableTrailer>(); }
+
+        PlayableCache[appId] = parsed;
+        return parsed;
+    }
+
+    internal static IReadOnlyList<SteamPlayableTrailer> ParsePlayableTrailers(byte[] payload, string appId)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        if (!uint.TryParse(appId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedAppId) || parsedAppId == 0)
+            return Array.Empty<SteamPlayableTrailer>();
+        appId = parsedAppId.ToString(CultureInfo.InvariantCulture);
+        using var document = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 24 });
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty(appId, out var app)
+            || app.ValueKind != JsonValueKind.Object
+            || !app.TryGetProperty("success", out var success)
+            || success.ValueKind != JsonValueKind.True
+            || !app.TryGetProperty("data", out var data)
+            || data.ValueKind != JsonValueKind.Object
+            || !data.TryGetProperty("movies", out var movies)
+            || movies.ValueKind != JsonValueKind.Array)
+            return Array.Empty<SteamPlayableTrailer>();
+
+        var result = new List<SteamPlayableTrailer>(Math.Min(MaximumTrailers, movies.GetArrayLength()));
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var movie in movies.EnumerateArray())
+        {
+            var mediaId = ReadMediaId(movie);
+            if (string.IsNullOrEmpty(mediaId) || !seen.Add(mediaId)) continue;
+
+            var displayName = movie.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
+                ? name.GetString()?.Trim() : null;
+            if (string.IsNullOrWhiteSpace(displayName)) displayName = $"Steam trailer {result.Count + 1}";
+            if (displayName.Length > 160) displayName = displayName[..160];
+
+            Uri? thumb = null;
+            if (movie.TryGetProperty("thumbnail", out var thumbEl) && thumbEl.ValueKind == JsonValueKind.String)
+                thumb = NormalizeApprovedVideoUri(thumbEl.GetString());
+
+            // Prefer direct MP4/WebM, then HLS (.m3u8, works in every FFmpeg/libmpv without libxml2), then DASH (.mpd).
+            (Uri? Uri, string Format) chosen = default;
+            if (movie.TryGetProperty("mp4", out var mp4Obj) && mp4Obj.ValueKind == JsonValueKind.Object)
+            {
+                var u = TryReadQualityUri(mp4Obj, "max") ?? TryReadQualityUri(mp4Obj, "480");
+                if (u is not null) chosen = (u, "mp4");
+            }
+            if (chosen.Uri is null && movie.TryGetProperty("webm", out var webmObj) && webmObj.ValueKind == JsonValueKind.Object)
+            {
+                var u = TryReadQualityUri(webmObj, "max") ?? TryReadQualityUri(webmObj, "480");
+                if (u is not null) chosen = (u, "webm");
+            }
+            if (chosen.Uri is null && movie.TryGetProperty("hls_h264", out var hlsEl) && hlsEl.ValueKind == JsonValueKind.String)
+            {
+                var u = NormalizeApprovedVideoUri(hlsEl.GetString());
+                if (u is not null) chosen = (u, "hls");
+            }
+            if (chosen.Uri is null && movie.TryGetProperty("dash_h264", out var dashEl) && dashEl.ValueKind == JsonValueKind.String)
+            {
+                var u = NormalizeApprovedVideoUri(dashEl.GetString());
+                if (u is not null) chosen = (u, "dash");
+            }
+            if (chosen.Uri is null) continue;
+
+            result.Add(new SteamPlayableTrailer(mediaId, displayName, chosen.Uri, thumb, chosen.Format ?? "mp4"));
+            if (result.Count == MaximumTrailers) break;
+        }
+        return result;
+    }
+
+    private static Uri? TryReadQualityUri(JsonElement obj, string key) =>
+        obj.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.String
+            ? NormalizeApprovedVideoUri(prop.GetString())
+            : null;
+
+    private static Uri? NormalizeApprovedVideoUri(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim();
+        if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            trimmed = "https://" + trimmed[7..];
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)) return null;
+        if (uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort || !string.IsNullOrEmpty(uri.UserInfo)) return null;
+        return ApprovedVideoHosts.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase) ? uri : null;
+    }
 
     internal async Task<IReadOnlyList<MediaCandidate>> FindCandidatesForAppAsync(uint appId, CancellationToken cancellationToken)
     {

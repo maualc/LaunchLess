@@ -33,7 +33,7 @@ internal static class SteamHtmlDescriptionRenderer
 
         if (!string.IsNullOrWhiteSpace(rawHtml))
         {
-            var sanitized = SteamDescriptionMarkup.Build(rawHtml, videos: false);
+            var sanitized = SteamDescriptionMarkup.Build(rawHtml, videos: true);
             if (!string.IsNullOrWhiteSpace(sanitized))
             {
                 var doc = new HtmlDocument();
@@ -139,6 +139,23 @@ internal static class SteamHtmlDescriptionRenderer
                         host.Children.Add(CreateInlineMediaCard(src, surfaceBrush, ct));
                     break;
                 }
+                case "video":
+                {
+                    flushParagraph();
+                    var poster = node.GetAttributeValue("poster", "");
+                    var sources = node.Elements("source")
+                        .Select(s => s.GetAttributeValue("src", ""))
+                        .Concat([node.GetAttributeValue("src", "")])
+                        .Where(s => !string.IsNullOrWhiteSpace(s))
+                        .Distinct(StringComparer.Ordinal)
+                        .ToArray();
+                    var preferredSrc = sources.FirstOrDefault(s => s.Contains(".mp4", StringComparison.OrdinalIgnoreCase))
+                        ?? sources.FirstOrDefault(s => s.Contains(".webm", StringComparison.OrdinalIgnoreCase))
+                        ?? sources.FirstOrDefault();
+                    if (!string.IsNullOrWhiteSpace(preferredSrc) || !string.IsNullOrWhiteSpace(poster))
+                        host.Children.Add(CreateInlineVideoCard(preferredSrc, poster, surfaceBrush, ct));
+                    break;
+                }
                 case "hr":
                 {
                     flushParagraph();
@@ -164,7 +181,7 @@ internal static class SteamHtmlDescriptionRenderer
                     // Check if block contains nested images/headings; if so, recurse as block children
                     var hasBlockChildren = node.Descendants().Any(d =>
                         d.NodeType == HtmlNodeType.Element
-                        && d.Name.ToLowerInvariant() is "img" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "ul" or "ol" or "hr" or "p" or "div");
+                        && d.Name.ToLowerInvariant() is "img" or "video" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "ul" or "ol" or "hr" or "p" or "div");
                     if (hasBlockChildren)
                     {
                         RenderNodes(node.ChildNodes, host, pendingInlines, flushParagraph,
@@ -298,6 +315,47 @@ internal static class SteamHtmlDescriptionRenderer
         }
 
         return frame;
+    }
+
+    private static Control CreateInlineVideoCard(string? videoUrl, string? posterUrl, IBrush surfaceBrush, CancellationToken ct)
+    {
+        var grid = new Grid();
+        if (!string.IsNullOrWhiteSpace(posterUrl))
+        {
+            var poster = new Image { Stretch = Stretch.UniformToFill };
+            AvaloniaArtworkCache.LoadIntoImage(poster, [posterUrl], 720, null, ct);
+            grid.Children.Add(poster);
+        }
+
+        if (!string.IsNullOrWhiteSpace(videoUrl))
+        {
+            try
+            {
+                var surface = new VideoSurface
+                {
+                    MuteAndLoop = true,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalAlignment = VerticalAlignment.Stretch
+                };
+                surface.SetMuted(true);
+                surface.SetSource(videoUrl);
+                surface.DetachedFromVisualTree += (_, _) => surface.SetSource(null);
+                grid.Children.Add(surface);
+            }
+            catch { }
+        }
+
+        return new Border
+        {
+            Background = surfaceBrush,
+            CornerRadius = new CornerRadius(5),
+            ClipToBounds = true,
+            Margin = new Thickness(0, 6, 0, 10),
+            MaxWidth = 640,
+            Height = 360,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Child = grid
+        };
     }
 
     private static async Task LoadAnimatedGifOrStaticAsync(Image target, Border frame, string url, CancellationToken ct)

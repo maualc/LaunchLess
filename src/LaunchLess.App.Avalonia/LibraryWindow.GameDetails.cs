@@ -726,17 +726,29 @@ public sealed partial class LibraryWindow
         {
             var items = new List<DesktopMediaItem>();
             var steamId = ResolveDetailSteamAppId(entry);
+            uint resolvedAppId = 0;
+            if (!uint.TryParse(steamId, NumberStyles.None, CultureInfo.InvariantCulture, out resolvedAppId) || resolvedAppId == 0)
+            {
+                if (entry.Game is { } gResolve && _coreServices?.MediaGallery is { } mgResolve)
+                {
+                    var foundId = await mgResolve.ResolveSteamAppIdAsync(gResolve, ct).ConfigureAwait(false);
+                    if (uint.TryParse(foundId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedId) && parsedId > 0)
+                    {
+                        resolvedAppId = parsedId;
+                        steamId = foundId;
+                    }
+                }
+            }
 
-            if (uint.TryParse(steamId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) && appId > 0)
+            if (resolvedAppId > 0)
             {
                 try
                 {
                     using var trailerProvider = new SteamStoreTrailerProvider();
-                    var foundTrailers = await trailerProvider.FindCandidatesForAppAsync(appId, ct).ConfigureAwait(false);
-                    foreach (var t in foundTrailers.Take(2))
+                    var foundTrailers = await trailerProvider.FindPlayableTrailersForAppAsync(resolvedAppId, ct).ConfigureAwait(false);
+                    foreach (var t in foundTrailers.Take(3))
                     {
-                        if (t.SourceUri is not null)
-                            items.Add(new DesktopMediaItem(true, t.DisplayName ?? "Trailer", t.SourceUri.AbsoluteUri, null));
+                        items.Add(new DesktopMediaItem(true, t.DisplayName, t.PlayableUri.AbsoluteUri, t.ThumbnailUri?.AbsoluteUri));
                     }
                 }
                 catch (OperationCanceledException) { throw; }

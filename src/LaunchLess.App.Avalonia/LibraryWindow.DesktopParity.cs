@@ -1106,11 +1106,10 @@ public sealed partial class LibraryWindow
                     try
                     {
                         using var trailerProvider = new SteamStoreTrailerProvider();
-                        var foundTrailers = await trailerProvider.FindCandidatesForAppAsync(appId, ct);
+                        var foundTrailers = await trailerProvider.FindPlayableTrailersForAppAsync(appId, ct);
                         foreach (var t in foundTrailers.Take(3))
                         {
-                            if (t.SourceUri is not null)
-                                trailers.Add((t.DisplayName ?? "Trailer", t.SourceUri.AbsoluteUri));
+                            trailers.Add((t.DisplayName, t.PlayableUri.AbsoluteUri));
                         }
                     }
                     catch (OperationCanceledException) { throw; }

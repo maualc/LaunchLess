@@ -1309,7 +1309,9 @@ public sealed partial class LibraryWindow : Window
                         source = link.LocalSnapMediaPath;
                 }
             }
-            if (source is null && (entry.SteamAppId ?? entry.SteamMediaId) is { } appId)
+            if (source is null && (entry.SteamAppId ?? entry.SteamMediaId) is { } appIdText
+                && uint.TryParse(appIdText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedAppId)
+                && parsedAppId > 0)
             {
                 var policy = new MediaPolicyService(library.Store);
                 await policy.EnsureAllowedAsync(GameMediaKind.Trailer, MediaNetworkOperation.CatalogQuery,
@@ -1317,8 +1319,7 @@ public sealed partial class LibraryWindow : Window
                 await policy.EnsureAllowedAsync(GameMediaKind.Trailer, MediaNetworkOperation.Streaming,
                     MediaRequestTrigger.Manual, cancellationToken);
                 using var trailers = new SteamStoreTrailerProvider();
-                var context = new MediaQueryContext("", entry.GameId ?? 0, null, "Steam", appId, 0);
-                source = (await trailers.FindCandidatesAsync(context, cancellationToken)).FirstOrDefault()?.SourceUri?.AbsoluteUri;
+                source = (await trailers.FindPlayableTrailersForAppAsync(parsedAppId, cancellationToken)).FirstOrDefault()?.PlayableUri.AbsoluteUri;
             }
             if (_closed) return;
             if (source is null)
