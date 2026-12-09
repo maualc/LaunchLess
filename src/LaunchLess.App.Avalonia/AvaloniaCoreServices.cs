@@ -79,6 +79,9 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         var store = session.Store;
         var profileRoot = session.ProfileDataRoot;
         _uiDispatcher = new AvaloniaUiDispatcher();
+        platform.CefRuntime.ConfigureUiThreadDispatcher(
+            action => global::Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(action).GetTask(),
+            action => global::Avalonia.Threading.Dispatcher.UIThread.Post(action, global::Avalonia.Threading.DispatcherPriority.Background));
 
         _sharedHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         _epicApi = new EpicApiClient();
@@ -143,6 +146,10 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         IgdbProvider = new CoreIgdbMetadataProvider(IgdbCredentials);
         IgdbEnrichment = new CoreIgdbEnrichmentService(store, IgdbProvider, MetadataImages, IgdbCredentials);
         StoreDetails = new CoreStoreGameDetailsService();
+        HowLongToBeat = new HowLongToBeatService(store);
+        HowLongToBeatIndex = new HowLongToBeatLibraryIndex(store);
+        SteamGameNews = new SteamGameNewsService();
+        DetailsCache = new LocalDetailsDiskCache(profileRoot);
         RetroScraperCredentials = new RetroScraperCredentialStore(store, secrets);
 
         _builtInMetadataProviders =
@@ -222,6 +229,10 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
     public CoreIgdbMetadataProvider IgdbProvider { get; }
     public CoreIgdbEnrichmentService IgdbEnrichment { get; }
     public CoreStoreGameDetailsService StoreDetails { get; }
+    public HowLongToBeatService HowLongToBeat { get; }
+    public HowLongToBeatLibraryIndex HowLongToBeatIndex { get; }
+    public SteamGameNewsService SteamGameNews { get; }
+    internal LocalDetailsDiskCache DetailsCache { get; }
     public CrossPlatformMetadataBatchEngine MetadataBatch { get; private set; }
     public CoreOfferPriceWatchService OfferPriceWatch { get; }
     public CrossPlatformPluginRuntimeCoordinator? PluginRuntime { get; private set; }
@@ -283,34 +294,74 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         return cached.Offers.Count == 0 || await OffersCatalog.HasMissingStoreSourceCacheAsync(country, DefaultOfferStores, ct).ConfigureAwait(false);
     }
 
-    public async Task StartAsync(CancellationToken ct = default)
+    public async Task StartAsync(
+        CancellationToken ct = default,
+        bool waitForInitialFriendsRefresh = false,
+        IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_started) return;
         _started = true;
-
-        try
-        {
-            await OffersCache.InitializeAsync(ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            AppDiagnosticsLog.Warning("AvaloniaCoreServices", "Could not initialize offers cache store.", ex);
-        }
 
         if (PluginRuntime is { } coordinator)
             WirePluginCoordinatorProviders(coordinator);
         else if (_attachedPluginManager is not null && _attachedPluginHost is not null)
             WireDirectPluginHostProviders(_attachedPluginManager, _attachedPluginHost);
 
-        try
+        // Run local DB warmups (offers.db, HLTB index, ROM folders) in parallel with bounded Friends startup.
+        var offersTask = Task.Run(async () =>
         {
-            await Friends.StartAsync(ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+            try
+            {
+                await OffersCache.InitializeAsync(ct).ConfigureAwait(false);
+                var country = prefetchedPreferences?.GetValueOrDefault("offers.country") ?? "ES";
+                _ = await OffersCatalog.ReadCachedAsync(country, DefaultOfferStores, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                AppDiagnosticsLog.Warning("AvaloniaCoreServices", "Could not initialize offers cache store.", ex);
+            }
+        }, ct);
+
+        var hltbTask = Task.Run(async () =>
         {
-            AppDiagnosticsLog.Warning("AvaloniaCoreServices", "Could not start CoreFriendsService.", ex);
-        }
+            try { await HowLongToBeatIndex.LoadAsync(ct).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                AppDiagnosticsLog.Warning("AvaloniaCoreServices", "Could not load HowLongToBeat index.", ex);
+            }
+        }, ct);
+
+        var friendsTask = Task.Run(async () =>
+        {
+            try
+            {
+                await Friends.StartAsync(
+                    ct,
+                    waitForInitialRefresh: waitForInitialFriendsRefresh,
+                    initialRefreshTimeout: TimeSpan.FromMilliseconds(1500),
+                    prefetchedPreferences: prefetchedPreferences).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                AppDiagnosticsLog.Warning("AvaloniaCoreServices", "Could not start CoreFriendsService.", ex);
+            }
+        }, ct);
+
+        var romTask = Task.Run(async () =>
+        {
+            try
+            {
+                var romFolders = await Session.Store.GetRomScanFoldersAsync(ct).ConfigureAwait(false);
+                RomWatcher.UpdateWatchedFolders(romFolders);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                AppDiagnosticsLog.Warning("AvaloniaCoreServices", "Could not initialize LinuxRomFolderWatchService.", ex);
+            }
+        }, ct);
+
+        await Task.WhenAll(offersTask, hltbTask, friendsTask, romTask).ConfigureAwait(false);
 
         try
         {
@@ -319,16 +370,6 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             AppDiagnosticsLog.Warning("AvaloniaCoreServices", "Could not start CoreSyncCoordinator.", ex);
-        }
-
-        try
-        {
-            var romFolders = await Session.Store.GetRomScanFoldersAsync(ct).ConfigureAwait(false);
-            RomWatcher.UpdateWatchedFolders(romFolders);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            AppDiagnosticsLog.Warning("AvaloniaCoreServices", "Could not initialize LinuxRomFolderWatchService.", ex);
         }
     }
 
@@ -439,6 +480,8 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         MetadataImages.Dispose();
         MediaGallery.Dispose();
         StoreDetails.Dispose();
+        HowLongToBeat.Dispose();
+        SteamGameNews.Dispose();
         OfferPriceWatch.Dispose();
         OffersCatalog.Dispose();
         SteamWebApi.Dispose();

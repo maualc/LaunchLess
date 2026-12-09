@@ -260,7 +260,7 @@ public sealed class SurpriseWheelView : Border
         _prevText.Text = _pool.Count > 1 ? $"▲ {prev.Title}" : "";
         _selectedText.Text = curr.Title;
         _nextText.Text = _pool.Count > 1 ? $"▼ {next.Title}" : "";
-        _metaText.Text = $"{curr.PrimaryStoreLabel} · {curr.Platform} · {(curr.PlaytimeSeconds / 3600d):0.1} h · {curr.CompletionStatusLabel}";
+        _metaText.Text = $"{curr.PrimaryStoreLabel} · {curr.Platform} · {curr.PlaytimeLabel} · {curr.CompletionStatusLabel}";
 
         var coverPath = !string.IsNullOrWhiteSpace(curr.CoverPath) && File.Exists(curr.CoverPath) ? curr.CoverPath
             : !string.IsNullOrWhiteSpace(curr.MetadataCoverPath) && File.Exists(curr.MetadataCoverPath) ? curr.MetadataCoverPath

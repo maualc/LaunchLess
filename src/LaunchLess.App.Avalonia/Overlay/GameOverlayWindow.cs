@@ -720,7 +720,7 @@ public sealed class GameOverlayWindow : Window
         if (perf.CpuTempC is { } ct) parts.Add($"{ct:0}°C");
         if (perf.GpuPercent is { } gpu) parts.Add($"GPU {gpu:0}%");
         if (perf.GpuTempC is { } gt) parts.Add($"{gt:0}°C");
-        if (perf.UsedMemoryGiB is { } used && perf.TotalMemoryGiB is { } total) parts.Add($"RAM {used:0.1}/{total:0.1} GiB");
+        if (perf.UsedMemoryGiB is { } used && perf.TotalMemoryGiB is { } total) parts.Add($"RAM {used:0.0}/{total:0.0} GiB");
         var perfSummary = parts.Count == 0 ? "Telemetry unavailable" : string.Join(" · ", parts);
         _perfText.Text = perfSummary;
         _hudTelemetryText.Text = perfSummary;

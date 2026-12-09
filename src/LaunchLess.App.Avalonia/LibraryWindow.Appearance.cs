@@ -313,15 +313,19 @@ public sealed partial class LibraryWindow
     {
         _musicSettings = null;
         UpdateConsoleMusic();
+        await CloseCoreServicesAsync();
         await CloseDownloadsAsync();
         await ClosePluginsAsync();
+        AvaloniaArtworkCache.Clear();
         try { await session.SwitchProfileAsync(nextProfileId, ct); }
         finally
         {
             if (!_closed && !_finishingBeforeClose)
             {
+                var prefs = await session.Store.GetAllPreferencesAsync(ct);
                 await OpenDownloadsAsync(session.Store);
                 await OpenPluginsAsync();
+                await OpenCoreServicesAsync(session, waitForInitialFriendsRefresh: true, prefetchedPreferences: prefs);
                 await LoadConsoleMusicAsync();
                 await LoadProfileAppearanceAsync(ct);
             }
@@ -332,5 +336,6 @@ public sealed partial class LibraryWindow
         Control<TextBox>("SearchBox").Text = "";
         FilterGames();
         await RefreshLibraryAsync();
+        await RefreshSidebarFacetsAsync();
     }
 }

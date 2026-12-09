@@ -1488,7 +1488,7 @@ public sealed partial class ConsoleShellWindow
             about = _streakSummary.CurrentStreakDays > 0
                 ? $"You're on a {_streakSummary.CurrentStreakDays}-day play streak! Press Down to jump back into recent games."
                 : "Your recent play sessions, hours, and most played games.";
-            stats.Add(($"{weekHours:0.1} h", "LAST 7 DAYS"));
+            stats.Add(($"{weekHours:0.0} h", "LAST 7 DAYS"));
             stats.Add((_recent7DaySessions.ToString(CultureInfo.InvariantCulture), "SESSIONS"));
             stats.Add(($"{_streakSummary.CurrentStreakDays} d", "STREAK"));
             stats.Add((_games.Count.ToString(CultureInfo.InvariantCulture), "LIBRARY"));
@@ -2437,7 +2437,6 @@ public sealed partial class ConsoleShellWindow
                 }
                 if (action == GamepadNavigationAction.Play && _homeActionIndex >= 0 && _homeActionIndex < _homeActionButtons.Count)
                 {
-                    _uiSounds.Play(UiSound.Confirm);
                     _homeActionButtons[_homeActionIndex].RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                     return true;
                 }
@@ -2877,7 +2876,6 @@ public sealed partial class ConsoleShellWindow
             case GamepadNavigationAction.Play:
                 if (_consoleQuickMenuSelectedIndex >= 0 && _consoleQuickMenuSelectedIndex < _consoleQuickMenuButtons.Count)
                 {
-                    _uiSounds.Play(UiSound.Confirm);
                     _consoleQuickMenuButtons[_consoleQuickMenuSelectedIndex].RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 }
                 return true;

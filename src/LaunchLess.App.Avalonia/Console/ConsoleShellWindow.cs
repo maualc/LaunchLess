@@ -662,6 +662,7 @@ public sealed partial class ConsoleShellWindow : Window
         root.Children.Add(shellGrid);
         root.Children.Add(_rareTrophyOverlay);
         root.Children.Add(_lightboxOverlay);
+        root.Children.Add(BuildConsoleGameOptionsOverlay());
         root.Children.Add(BuildConsoleQuickMenuOverlay());
         root.Children.Add(_quickMusicOverlay);
         root.Children.Add(_globalSearch);
@@ -1207,6 +1208,13 @@ public sealed partial class ConsoleShellWindow : Window
             }
         }
 
+        if (ActiveSection == ConsoleSection.GamePage
+            && action is GamepadNavigationAction.Left or GamepadNavigationAction.Right or GamepadNavigationAction.Up or GamepadNavigationAction.Down or GamepadNavigationAction.PageUp or GamepadNavigationAction.PageDown or GamepadNavigationAction.Play or GamepadNavigationAction.Back
+            && HandleGamePageDirectionalInput(action))
+        {
+            return;
+        }
+
         if (ActiveSection == ConsoleSection.Home && _activeHomeSubPage is null
             && action is GamepadNavigationAction.Left or GamepadNavigationAction.Right or GamepadNavigationAction.Up or GamepadNavigationAction.Down or GamepadNavigationAction.Play or GamepadNavigationAction.Back
             && HandleHomeDirectionalInput(action))
@@ -1251,7 +1259,17 @@ public sealed partial class ConsoleShellWindow : Window
                 _uiSounds.Play(UiSound.Back);
                 if (_virtualPointer.IsVisible) { _virtualPointer.Hide(); break; }
                 if (_activeHomeSubPage is not null) { _activeHomeSubPage = null; RenderActiveSection(); break; }
-                if (_achievementsDetailGame is not null) { _achievementsDetailGame = null; RenderActiveSection(); break; }
+                if (_achievementsDetailGame is not null)
+                {
+                    var returnToGame = _achievementsReturnToGamePage;
+                    _achievementsDetailGame = null;
+                    _achievementsReturnToGamePage = false;
+                    if (returnToGame && _selectedGame is not null)
+                        NavigateToSection((int)ConsoleSection.GamePage);
+                    else
+                        RenderActiveSection();
+                    break;
+                }
                 if (TryHandleOffersBack()) break;
                 if (TryHandleSettingsBack()) break;
                 if (ActiveSection != ConsoleSection.Home) NavigateToSection((int)ConsoleSection.Home);
@@ -1285,12 +1303,15 @@ public sealed partial class ConsoleShellWindow : Window
 
     private void OpenGamePage(Game game)
     {
+        if (ActiveSection != ConsoleSection.GamePage)
+            _gamePageReturnSection = ActiveSection;
         _selectedGame = game;
         NavigateToSection((int)ConsoleSection.GamePage);
     }
 
     private void OpenGameAchievementsPage(Game game)
     {
+        _achievementsReturnToGamePage = ActiveSection == ConsoleSection.GamePage;
         _achievementsDetailGame = game;
         NavigateToSection((int)ConsoleSection.Trophies);
     }
@@ -1369,7 +1390,9 @@ public sealed partial class ConsoleShellWindow : Window
             _ => _games
         };
         if (list.Count == 0) return;
-        _selectedIndex = Math.Clamp(_selectedIndex + delta, 0, list.Count - 1);
+        var next = Math.Clamp(_selectedIndex + delta, 0, list.Count - 1);
+        if (next == _selectedIndex && _selectedGame?.Id == list[next].Id) return;
+        _selectedIndex = next;
         _selectedGame = list[_selectedIndex];
         _uiSounds.Play(UiSound.Navigate);
         UpdateHeroBackdropForSelectedGame();
@@ -1651,7 +1674,7 @@ public sealed partial class ConsoleShellWindow : Window
         var streak = _streakSummary.CurrentStreakDays > 0
             ? $"🔥 {_streakSummary.CurrentStreakDays}-day streak (best {_streakSummary.LongestStreakDays})"
             : "Start a play streak today";
-        var summary = $"{weekHours:0.1} h last 7 days · {_recent7DaySessions} session(s)\n{streak}";
+        var summary = $"{weekHours:0.0} h last 7 days · {_recent7DaySessions} session(s)\n{streak}";
         return BuildHomeTileCard("Activity & Streak", "📊", summary, "#243B64", () => NavigateToSection((int)ConsoleSection.Profile));
     }
 

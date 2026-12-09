@@ -19,7 +19,6 @@ public static class GameOfferSimilarity
     private const int GenreScore = 3;
     private const int CompanyScore = 5;
 
-    // A genre is a canonical key with the words that name it in the languages of the catalogs.
     private static readonly (string Key, string[] Terms)[] Genres =
     [
         ("action", ["action", "accion", "hack and slash", "beat em up"]),
@@ -49,12 +48,10 @@ public static class GameOfferSimilarity
         ("mmo", ["mmo", "massively multiplayer"])
     ];
 
-    // One pattern per genre: its words, standing alone in the text.
     private static readonly Dictionary<string, Regex> GenreMatchers = Genres.ToDictionary(genre => genre.Key,
         genre => new Regex(@"(?<![a-z0-9])(?:" + string.Join("|", genre.Terms.Select(Regex.Escape)) + @")(?![a-z0-9])",
             RegexOptions.CultureInvariant), StringComparer.Ordinal);
 
-    // Words that identify an edition or a format, not a franchise.
     private static readonly HashSet<string> NoiseWords = new(StringComparer.Ordinal)
     {
         "the", "and", "for", "with", "from", "game", "games", "edition", "deluxe", "complete", "remastered", "remaster",
@@ -81,7 +78,6 @@ public static class GameOfferSimilarity
                 || (offer.Kind == GameOfferKind.Discount && offer.DiscountPercent is not > 0)) continue;
             var offerKey = Squash(offer.Title);
             if (offerKey.Length == 0 || owned.Contains(offerKey)) continue;
-            // the game itself in another edition is not a similar game
             if (gameKey.Length > 0 && (offerKey.StartsWith(gameKey, StringComparison.Ordinal)
                 || gameKey.StartsWith(offerKey, StringComparison.Ordinal))) continue;
 
@@ -104,7 +100,6 @@ public static class GameOfferSimilarity
             .ToArray();
     }
 
-    /// <summary>Reads a stored metadata list: a JSON array, or values separated by commas, semicolons or lines.</summary>
     public static IReadOnlyList<string> ReadList(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return [];
@@ -124,7 +119,6 @@ public static class GameOfferSimilarity
         .Where(word => word.Length >= 4 && !NoiseWords.Contains(word) && !word.All(char.IsDigit))
         .ToHashSet(StringComparer.Ordinal);
 
-    // lower case, no accents, letters and digits separated by single spaces
     private static string Normalize(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return "";

@@ -160,6 +160,32 @@ internal static class ExtendedAvaloniaChecks
             check(offersWin.SelectedCurrencyCode == "EUR", "OffersWindow selects independent EUR currency.");
             check(offersWin.SelectedStoreFilterKey == "steam", "OffersWindow selects Steam store filter.");
             offersWin.Close();
+
+            // 10. Startup preload gate, local details disk cache, Steam HTML renderer, playtime format, and UI sound timing
+            check(StartupProfileWindow.ShouldShowProfilePicker("true", 2)
+                && !StartupProfileWindow.ShouldShowProfilePicker("true", 1)
+                && !StartupProfileWindow.ShouldShowProfilePicker("false", 3),
+                "StartupProfileWindow.ShouldShowProfilePicker matches Windows multi-profile gate.");
+            check(StartupProfileWindow.ShouldShowStartupLoadingWindow("false", 1, launchToTray: false, startConsole: false)
+                && !StartupProfileWindow.ShouldShowStartupLoadingWindow("false", 1, launchToTray: true, startConsole: false),
+                "StartupProfileWindow.ShouldShowStartupLoadingWindow shows preload screen for desktop launches and skips tray launch.");
+
+            var detailsCache = new LocalDetailsDiskCache(root.FullName);
+            detailsCache.SaveDescriptionHtml("12345", "english", "<h2>SCAVENGE</h2><p>Survive and thrive.</p>");
+            check(detailsCache.TryGetDescriptionHtml("12345", "english", out var cachedHtml, out var htmlFresh)
+                && htmlFresh && cachedHtml.Contains("SCAVENGE", StringComparison.Ordinal),
+                "LocalDetailsDiskCache caches and retrieves Steam HTML descriptions.");
+
+            var renderHost = new global::Avalonia.Controls.StackPanel();
+            SteamHtmlDescriptionRenderer.Render(renderHost, cachedHtml, null, CancellationToken.None);
+            check(renderHost.Children.Count >= 2,
+                "SteamHtmlDescriptionRenderer renders Steam HTML headings and paragraphs into native Avalonia controls.");
+
+            check(Game.FormatDuration(166L * 3600 + 12 * 60) == "166 h 12 min",
+                "Playtime duration formatting produces '166 h 12 min' (not malformed '1661 h').");
+            check(LaunchLess.Desktop.Services.Media.UiSoundTiming.MinimumGap(LaunchLess.Desktop.Services.Media.UiSound.Navigate) == TimeSpan.FromMilliseconds(45)
+                && Math.Abs(LaunchLess.Desktop.Services.Media.UiSoundTiming.Gain(LaunchLess.Desktop.Services.Media.UiSound.Navigate) - 0.7) < 0.001,
+                "Shared UiSoundTiming enforces 45 ms navigate throttle and 0.7 gain.");
         }
         finally
         {

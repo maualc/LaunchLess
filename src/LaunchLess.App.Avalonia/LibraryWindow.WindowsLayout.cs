@@ -130,6 +130,7 @@ public sealed partial class LibraryWindow
 
     private void DesktopLibraryHomeClicked(object? sender, RoutedEventArgs e)
     {
+        DisposeDesktopMediaVideo();
         CloseDesktopPopovers();
         SetLibraryHomeMode(true);
     }
@@ -891,7 +892,7 @@ public sealed partial class LibraryWindow
         try
         {
             await _coreServices.AchievementSync.SyncAsync(primaryCopy, _closing.Token, forceRefresh: true);
-            await LoadInlineGameAchievementsAsync(entry, _closing.Token);
+            await LoadWindowsParityAchievementsCardAsync(entry, _selectedDetailCopy ?? primaryCopy, _closing.Token);
         }
         catch (Exception ex)
         {

@@ -58,14 +58,17 @@ public sealed partial class LibraryWindow : Window
     private bool _pendingInstallationRefresh;
     private bool _romRescanning;
     private bool _gamepadBaseline = true;
+    private bool _deferStartupLoad;
+    private bool _startupPrepared;
     private (double Width, double Height, double MinWidth, double MinHeight) _desktopBounds;
 
     public LibraryWindow() : this(new LinuxActivationRequest()) { }
 
-    public LibraryWindow(LinuxActivationRequest startupRequest, bool skipCodePlugins = false)
+    public LibraryWindow(LinuxActivationRequest startupRequest, bool skipCodePlugins = false, bool deferStartupLoad = false)
     {
         _startupRequest = startupRequest;
         _skipCodePlugins = skipCodePlugins;
+        _deferStartupLoad = deferStartupLoad;
         AvaloniaXamlLoader.Load(this);
         _gamesView = Control<ListBox>("GamesList");
         _play = Control<Button>("PlayButton");
@@ -77,10 +80,88 @@ public sealed partial class LibraryWindow : Window
         InitializeAppearanceSurface();
         InitializeBlock4NotificationHost();
         InitializeWindowsDesktopLayout();
+        InitializeDesktopGameDetailsHooks();
         InitializeSortAndGroupControls();
         InitializeInlineEditControls();
         SetConsoleMode(startupRequest.ConsoleMode == true);
         UpdateSelection();
+    }
+
+    internal async Task PrepareForStartupAsync(
+        LinuxLibrarySession session,
+        XdgPlatformPaths paths,
+        IReadOnlyDictionary<string, string> prefetchedPrefs,
+        Action<string, double> reportProgress,
+        CancellationToken ct)
+    {
+        _session = session;
+        _paths = paths;
+        _compatibility = new LinuxGameCompatibility(session.DataRoot, session.Steam, _launcher);
+        _emulators = new LinuxEmulatorDiscovery(paths, _launcher);
+        _secrets = new LinuxSecretProtector(paths);
+
+        InitializePlatformAndOverlayHooks();
+
+        reportProgress("Starting downloads and plugins…", 38);
+        await OpenDownloadsAsync(session.Store);
+        await OpenPluginsAsync();
+
+        reportProgress("Loading local caches and friends…", 52);
+        await OpenCoreServicesAsync(session, waitForInitialFriendsRefresh: true, prefetchedPreferences: prefetchedPrefs);
+        await OpenDiscordPresenceAsync();
+        await LoadConsoleMusicAsync();
+
+        reportProgress("Applying appearance…", 64);
+        await LoadProfileAppearanceAsync(ct);
+        await ApplyAlignedBackgroundPreferencesAsync(session.Store, ct);
+        if (_startupRequest.Game is { } game && string.IsNullOrEmpty(Control<TextBox>("SearchBox").Text))
+            Control<TextBox>("SearchBox").Text = game;
+
+        reportProgress("Loading library…", 74);
+        await RefreshLibraryAsync();
+        await RefreshSidebarFacetsAsync();
+        await RefreshConnectivityAndPreferencesAsync();
+        StartBlock4PlatformServices();
+
+        reportProgress("Preloading library artwork…", 86);
+        await PreloadInitialLibraryArtworkAsync(ct);
+        _startupPrepared = true;
+        reportProgress("Ready", 100);
+    }
+
+    private async Task PreloadInitialLibraryArtworkAsync(CancellationToken ct)
+    {
+        if (_entries.Length == 0) return;
+        try
+        {
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            budget.CancelAfter(TimeSpan.FromMilliseconds(1500));
+
+            var batch = new List<(IReadOnlyList<string> Candidates, int DecodeWidth, bool IsLogo)>();
+            foreach (var entry in _entries.Take(24))
+            {
+                var covers = AvaloniaArtworkCache.GetCoverCandidates(entry.Game);
+                if (covers.Count > 0) batch.Add((covers, 220, false));
+            }
+            if (_entries[0].Game is { } firstGame)
+            {
+                var heroes = AvaloniaArtworkCache.GetHeroCandidates(firstGame);
+                if (heroes.Count > 0) batch.Add((heroes, 1280, false));
+                var logos = AvaloniaArtworkCache.GetLogoCandidates(firstGame);
+                if (logos.Count > 0) batch.Add((logos, 520, true));
+            }
+            await AvaloniaArtworkCache.PreloadBatchAsync(batch, allowNetwork: false, budget.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+    }
+
+    internal void AbortDeferredStartup()
+    {
+        _closed = true;
+        try { _closing.Cancel(); } catch { }
+        try { _session?.Dispose(); } catch { }
+        _session = null;
     }
 
     protected override async void OnOpened(EventArgs e)
@@ -88,6 +169,17 @@ public sealed partial class LibraryWindow : Window
         base.OnOpened(e);
         _gamepad = SdlGamepadNavigation.TryOpen();
         if (_gamepad is not null) _gamepadTimer.Start();
+
+        if (_startupPrepared)
+        {
+            SchedulePostRevealWarmups();
+            if (!_closed && _activeConsoleShell is null && Classes.Contains("console") && !_consoleSearch.IsVisible)
+                _gamesView.Focus();
+            return;
+        }
+
+        if (_deferStartupLoad) return;
+
         await RunLibraryOperationAsync(async () =>
         {
             var paths = XdgPlatformPaths.Resolve();
@@ -110,10 +202,11 @@ public sealed partial class LibraryWindow : Window
             _emulators = new LinuxEmulatorDiscovery(paths, _launcher);
             _secrets = new LinuxSecretProtector(paths);
             await MigrateAlignedPreferencesAsync(session.Store, _closing.Token);
+            var prefs = await session.Store.GetAllPreferencesAsync(_closing.Token);
             InitializePlatformAndOverlayHooks();
             await OpenDownloadsAsync(session.Store);
             await OpenPluginsAsync();
-            await OpenCoreServicesAsync(session);
+            await OpenCoreServicesAsync(session, waitForInitialFriendsRefresh: false, prefetchedPreferences: prefs);
             await OpenDiscordPresenceAsync();
             await LoadConsoleMusicAsync();
             await LoadProfileAppearanceAsync(_closing.Token);
@@ -124,13 +217,40 @@ public sealed partial class LibraryWindow : Window
             await RefreshSidebarFacetsAsync();
             await RefreshConnectivityAndPreferencesAsync();
             StartBlock4PlatformServices();
-            await MaybePromptStartupProfileAsync();
             await CompletePendingConsoleStartupAsync();
+            SchedulePostRevealWarmups();
             if (!_closed && _activeConsoleShell is null && Classes.Contains("console") && !_consoleSearch.IsVisible) _gamesView.Focus();
         });
     }
 
-    private async Task OpenCoreServicesAsync(LinuxLibrarySession session)
+    private void SchedulePostRevealWarmups()
+    {
+        AvaloniaArtworkCache.ScheduleDiskCachePrune();
+        // Warm local cache for favorite games' covers/heroes/logos in background after reveal (matching Windows).
+        var favorites = _entries.Where(e => e.Game?.IsFavorite == true).Take(8).Select(e => e.Game!).ToArray();
+        if (favorites.Length == 0) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(1200, _closing.Token).ConfigureAwait(false);
+                var items = new List<(IReadOnlyList<string>, int, bool)>();
+                foreach (var g in favorites)
+                {
+                    items.Add((AvaloniaArtworkCache.GetCoverCandidates(g), 220, false));
+                    items.Add((AvaloniaArtworkCache.GetHeroCandidates(g), 1280, false));
+                    items.Add((AvaloniaArtworkCache.GetLogoCandidates(g), 520, true));
+                }
+                await AvaloniaArtworkCache.PreloadBatchAsync(items, allowNetwork: true, _closing.Token).ConfigureAwait(false);
+            }
+            catch { }
+        }, _closing.Token);
+    }
+
+    private async Task OpenCoreServicesAsync(
+        LinuxLibrarySession session,
+        bool waitForInitialFriendsRefresh = false,
+        IReadOnlyDictionary<string, string>? prefetchedPreferences = null)
     {
         if (_platform is null || _secrets is null || _closed || _finishingBeforeClose) return;
         var core = new AvaloniaCoreServices(session, _platform, _secrets, _pluginManager, _pluginHost);
@@ -142,11 +262,9 @@ public sealed partial class LibraryWindow : Window
         _coreServices = core;
         try
         {
-            await core.StartAsync(_closing.Token);
+            await core.StartAsync(_closing.Token, waitForInitialFriendsRefresh, prefetchedPreferences);
             core.Friends.SetActive(true);
             RefreshDesktopFriendsRail();
-            var romFolders = await session.Store.GetRomScanFoldersAsync(_closing.Token);
-            core.RomWatcher.UpdateWatchedFolders(romFolders);
             UpdateSyncStatusBadge(core.SyncCoordinator.Status);
         }
         catch (OperationCanceledException) when (_closed) { }
@@ -243,7 +361,7 @@ public sealed partial class LibraryWindow : Window
         }
     }
 
-    private void ApplyActivation(LinuxActivationRequest request)
+    internal void ApplyActivation(LinuxActivationRequest request)
     {
         if (_closed) return;
         if (request.ConsoleMode is { } mode)
@@ -293,6 +411,7 @@ public sealed partial class LibraryWindow : Window
         _detailLoadCts?.Cancel();
         _detailLoadCts?.Dispose();
         _detailLoadCts = null;
+        DisposeDesktopMediaVideo();
         _detailCoverBitmap?.Dispose();
         _detailCoverBitmap = null;
         _detailHeroBitmap?.Dispose();
@@ -604,11 +723,21 @@ public sealed partial class LibraryWindow : Window
                     case GamepadNavigationAction.Play: toolbar[toolbarFocus].RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); return;
                 }
             }
-            var detailActions = new[] { _play, Control<Button>("InstallButton"), Control<Button>("CompatibilityButton"), Control<Button>("VideoButton"),
-                Control<Button>("SaveBackupButton"), Control<Button>("CloudSavesButton"), Control<Button>("FavoriteButton"),
-                Control<Button>("EditGameButton"), Control<Button>("AchievementsButton"), Control<Button>("GameNewsButton"),
-                Control<Button>("GameCapturesButton") }
-                .Where(button => button.IsEnabled && button.IsVisible).ToArray();
+            var detailActions = new[]
+                {
+                    _play,
+                    this.FindControl<Button>("InstallButton"),
+                    this.FindControl<Button>("FavoriteButton"),
+                    this.FindControl<Button>("UninstallButton"),
+                    this.FindControl<Button>("EditGameButton"),
+                    this.FindControl<Button>("SaveBackupButton"),
+                    this.FindControl<Button>("CloudSavesButton"),
+                    this.FindControl<Button>("CompatibilityButton"),
+                    this.FindControl<Button>("MoreGameActionsButton")
+                }
+                .Where(button => button is not null && button.IsEnabled && button.IsVisible)
+                .Cast<Button>()
+                .ToArray();
             var focused = Array.FindIndex(detailActions, button => button.IsFocused);
             switch (action)
             {
@@ -656,7 +785,9 @@ public sealed partial class LibraryWindow : Window
     private void UpdateSelection()
     {
         var entry = _gamesView.SelectedItem as LibraryEntry;
-        Control<TextBlock>("GameTitle").Text = entry?.Title ?? Loc.T("UiNoGameSelected", "No game selected");
+        var titleBlock = Control<TextBlock>("GameTitle");
+        titleBlock.Text = entry?.Title ?? Loc.T("UiNoGameSelected", "No game selected");
+        titleBlock.IsVisible = true;
         Control<TextBlock>("GameSource").Text = entry?.Source;
         Control<TextBlock>("GameDetails").Text = entry switch
         {
@@ -674,10 +805,9 @@ public sealed partial class LibraryWindow : Window
             _ => null
         };
         UpdateRichDetailPanel(entry);
-        _play.IsEnabled = !_busy && _gameSession is null && entry?.CanPlay == true;
         var install = Control<Button>("InstallButton");
         install.Content = entry?.ManagedInstallation is null ? Loc.T("UiInstall", "Install") : Loc.T("UiManageInstallation", "Manage installation");
-        install.IsVisible = entry?.DownloadCopy is not null;
+        install.IsVisible = entry?.DownloadCopy is not null && entry.CanPlay;
         install.IsEnabled = !_busy && _downloads is not null && install.IsVisible;
         Control<Button>("DownloadsButton").IsEnabled = !_busy && _downloads is not null;
         Control<Button>("ProfilesButton").IsEnabled = !_busy && _session is not null && _gameSession is null;
@@ -688,19 +818,10 @@ public sealed partial class LibraryWindow : Window
         Control<Button>("ExternalImportButton").IsEnabled = !_busy && _session is not null && _gameSession is null;
         Control<Button>("PluginsButton").IsEnabled = !_busy && _pluginManager is not null && _gameSession is null;
         Control<Button>("CapturesButton").IsEnabled = !_busy && _session is not null;
-        var gameCaptures = Control<Button>("GameCapturesButton");
-        gameCaptures.IsVisible = entry?.GameId is > 0;
-        gameCaptures.IsEnabled = gameCaptures.IsVisible && !_busy;
-        var gameNews = Control<Button>("GameNewsButton");
-        gameNews.IsVisible = entry is not null && TryGetNewsAppId(entry, out _);
-        gameNews.IsEnabled = gameNews.IsVisible && !_busy;
-        var achievements = Control<Button>("AchievementsButton");
-        achievements.IsVisible = entry?.Game is not null;
-        achievements.IsEnabled = achievements.IsVisible && !_busy;
         Control<Button>("UpdatesButton").IsEnabled = !_busy && _session is not null && _gameSession is null;
-        Control<Button>("CompatibilityButton").IsEnabled = !_busy && entry is { SteamAppId: null, LocalCopy.StableId.Length: > 0 };
-        Control<Button>("VideoButton").IsEnabled = !_busy && entry is not null
-            && (entry.SteamAppId is not null || entry.SteamMediaId is not null || entry.GameId.HasValue);
+        var compat = Control<Button>("CompatibilityButton");
+        compat.IsVisible = entry is { SteamAppId: null, LocalCopy.StableId.Length: > 0 };
+        compat.IsEnabled = !_busy && compat.IsVisible;
         Control<Button>("SaveBackupButton").IsEnabled = !_busy && _gameSession is null && entry is { CanPlay: true, GameId: > 0 };
         var cloud = Control<Button>("CloudSavesButton");
         cloud.IsVisible = entry is { Game: not null, LocalCopy.Store: "Emulador" }
@@ -710,9 +831,7 @@ public sealed partial class LibraryWindow : Window
         var favorite = Control<Button>("FavoriteButton");
         favorite.IsVisible = entry?.Game is not null;
         favorite.IsEnabled = favorite.IsVisible && !_busy;
-        favorite.Content = entry?.Game?.IsFavorite == true
-            ? Loc.T("UiRemoveFavorite", "Remove favorite")
-            : Loc.T("UiFavorite", "Add favorite");
+        UpdateDetailFavoriteButtons(entry?.Game?.IsFavorite == true);
         var edit = Control<Button>("EditGameButton");
         edit.IsVisible = entry?.Game is not null;
         edit.IsEnabled = edit.IsVisible && !_busy && _gameSession is null;

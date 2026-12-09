@@ -977,7 +977,7 @@ public sealed class FriendsAndAchievementsWindow : Window
         var pct = totalAchievements > 0 ? totalUnlocked * 100d / totalAchievements : 0d;
         _raritySummaryText.Text = totalAchievements == 0
             ? "No synced achievements yet. Click 'Sync All Games' to fetch Steam, Epic, GOG, and RetroAchievements."
-            : $"Total unlocked: {totalUnlocked:N0}/{totalAchievements:N0} ({pct:0.1}%) · 🏆 {completedGames} completed game(s)";
+            : $"Total unlocked: {totalUnlocked:N0}/{totalAchievements:N0} ({pct:0.0}%) · 🏆 {completedGames} completed game(s)";
 
         _achProviderPillsHost.Children.Clear();
         foreach (var (prov, stats) in providerCounts.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))

@@ -837,7 +837,9 @@ public sealed partial class SettingsWindow : Window
 
         _autostartBox.IsChecked = LinuxShellIntegration.IsAutostartEnabled(_paths);
         _trayMinimizeBox.IsChecked = string.Equals(await _store.GetPreferenceAsync("startup.closeToTray"), "true", StringComparison.OrdinalIgnoreCase);
-        _profilePickerBox.IsChecked = string.Equals(await _store.GetPreferenceAsync("startup.profilePicker"), "true", StringComparison.OrdinalIgnoreCase);
+        var chooseProfilePref = await _store.GetPreferenceAsync(LibraryStore.ChooseProfileAtStartupPreference)
+            ?? await _store.GetPreferenceAsync("startup.profilePicker");
+        _profilePickerBox.IsChecked = string.Equals(chooseProfilePref, "true", StringComparison.OrdinalIgnoreCase);
         _highContrastBox.IsChecked = string.Equals(await _store.GetPreferenceAsync("desktop.accessibility.highContrast"), "true", StringComparison.OrdinalIgnoreCase);
         _reducedMotionBox.IsChecked = string.Equals(await _store.GetPreferenceAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
         if (double.TryParse(await _store.GetPreferenceAsync("desktop.accessibility.textScale"), NumberStyles.Float, CultureInfo.InvariantCulture, out var scale))
@@ -1302,8 +1304,8 @@ public sealed partial class SettingsWindow : Window
             var progress = new Progress<InternetSpeedTestSnapshot>(snap =>
             {
                 if (_closed) return;
-                var dl = snap.DownloadMbps is { } d ? $"{d:0.1} Mbps" : (snap.Phase == SpeedTestPhase.MeasuringDownload ? $"{snap.CurrentMbps:0.1} Mbps…" : "—");
-                var ul = snap.UploadMbps is { } u ? $"{u:0.1} Mbps" : (snap.Phase == SpeedTestPhase.MeasuringUpload ? $"{snap.CurrentMbps:0.1} Mbps…" : "—");
+                var dl = snap.DownloadMbps is { } d ? $"{d:0.0} Mbps" : (snap.Phase == SpeedTestPhase.MeasuringDownload ? $"{snap.CurrentMbps:0.0} Mbps…" : "—");
+                var ul = snap.UploadMbps is { } u ? $"{u:0.0} Mbps" : (snap.Phase == SpeedTestPhase.MeasuringUpload ? $"{snap.CurrentMbps:0.0} Mbps…" : "—");
                 var ping = snap.IdlePingMs is { } p ? $"{p:0.#} ms" : "—";
                 _speedTestSummaryText.Text = $"Phase: {snap.Phase} · Ping: {ping} · Download: {dl} · Upload: {ul}";
                 if (snap.Phase == SpeedTestPhase.Completed)
@@ -1320,7 +1322,7 @@ public sealed partial class SettingsWindow : Window
             if (!_closed)
             {
                 _status.Text = result.Phase == SpeedTestPhase.Completed
-                    ? $"Speed test completed: ↓ {result.DownloadMbps:0.1} Mbps · ↑ {result.UploadMbps:0.1} Mbps · Ping {result.IdlePingMs:0.#} ms"
+                    ? $"Speed test completed: ↓ {result.DownloadMbps:0.0} Mbps · ↑ {result.UploadMbps:0.0} Mbps · Ping {result.IdlePingMs:0.#} ms"
                     : $"Speed test ended ({result.Phase}). {result.ErrorMessage}";
             }
         }
@@ -1379,7 +1381,7 @@ public sealed partial class SettingsWindow : Window
         await _store.SetPreferenceAsync(ConsoleBackgroundImagePreference, _bgImageBox.Text?.Trim() ?? "");
         await _store.SetPreferenceAsync(ConsoleBackgroundVideoPreference, _bgVideoBox.Text?.Trim() ?? "");
         await _store.SetPreferenceAsync("startup.closeToTray", _trayMinimizeBox.IsChecked == true ? "true" : "false");
-        await _store.SetPreferenceAsync("startup.profilePicker", _profilePickerBox.IsChecked == true ? "true" : "false");
+        await _store.SetPreferenceAsync(LibraryStore.ChooseProfileAtStartupPreference, _profilePickerBox.IsChecked == true ? "true" : "false");
         var highContrast = _highContrastBox.IsChecked == true;
         await _store.SetPreferenceAsync("desktop.accessibility.highContrast", highContrast ? "true" : "false");
         AvaloniaAppearanceService.SetHighContrast(highContrast);

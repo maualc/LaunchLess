@@ -4,7 +4,7 @@ using System.Text;
 
 namespace LaunchLess.Desktop.Services;
 
-internal static class SteamDescriptionMarkup
+public static class SteamDescriptionMarkup
 {
     private static readonly string[] CdnHosts =
     [

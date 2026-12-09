@@ -88,6 +88,14 @@ public sealed partial class LibraryWindow
             {
                 await store.SetPreferenceAsync("controller.background.localVideo", legacyVid, ct);
             }
+
+            // 4. profiles.chooseAtStartup (align with Windows LibraryStore.ChooseProfileAtStartupPreference)
+            var chooseProfile = prefs.GetValueOrDefault(LibraryStore.ChooseProfileAtStartupPreference);
+            var legacyPicker = prefs.GetValueOrDefault("startup.profilePicker");
+            if (string.IsNullOrWhiteSpace(chooseProfile) && !string.IsNullOrWhiteSpace(legacyPicker))
+            {
+                await store.SetPreferenceAsync(LibraryStore.ChooseProfileAtStartupPreference, legacyPicker, ct);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -480,7 +488,7 @@ public sealed partial class LibraryWindow
 
     private static string FormatBytesShort(long bytes)
     {
-        if (bytes >= 1024L * 1024 * 1024) return $"{bytes / (1024d * 1024 * 1024):0.1} GB";
+        if (bytes >= 1024L * 1024 * 1024) return $"{bytes / (1024d * 1024 * 1024):0.0} GB";
         if (bytes >= 1024L * 1024) return $"{bytes / (1024d * 1024):0} MB";
         return Loc.T("UiInstalled", "Installed");
     }
@@ -738,23 +746,6 @@ public sealed partial class LibraryWindow
     {
         var heroBanner = this.FindControl<Border>("GameHeroBanner");
         var heroImage = this.FindControl<Image>("GameHeroImage");
-        var coverFrame = this.FindControl<Border>("GameCoverFrame");
-        var coverImage = this.FindControl<Image>("GameCoverImage");
-        var metaSummary = this.FindControl<TextBlock>("GameMetaSummary");
-        var genresText = this.FindControl<TextBlock>("GameGenresText");
-        var descSection = this.FindControl<Border>("DescriptionSection");
-        var descText = this.FindControl<TextBlock>("GameDescriptionText");
-        var toggleDescBtn = this.FindControl<Button>("ToggleDescriptionButton");
-        var gallerySection = this.FindControl<Border>("MediaGallerySection");
-        var galleryStrip = this.FindControl<StackPanel>("MediaGalleryStrip");
-        var externalGrid = this.FindControl<Grid>("ExternalInfoGrid");
-        var hltbText = this.FindControl<TextBlock>("HltbSummaryText");
-        var pcgwText = this.FindControl<TextBlock>("PcgwSummaryText");
-        var inlineSection = this.FindControl<Border>("InlineQuickEditSection");
-        var pcgwBtn = this.FindControl<Button>("PcGamingWikiButton");
-        var storePageBtn = this.FindControl<Button>("OpenStorePageButton");
-        var refreshMetaBtn = this.FindControl<Button>("RefreshGameMetadataButton");
-        var groupBtn = this.FindControl<Button>("ManageGameGroupButton");
         var uninstallBtn = this.FindControl<Button>("UninstallButton");
 
         _detailLoadCts?.Cancel();
@@ -763,18 +754,12 @@ public sealed partial class LibraryWindow
         _lastPcgwUrl = null;
         _descriptionExpanded = false;
 
-        // Dispose previous bitmaps safely
         if (heroImage is not null) heroImage.Source = null;
         _detailHeroBitmap?.Dispose();
         _detailHeroBitmap = null;
-
-        if (coverImage is not null) coverImage.Source = null;
         _detailCoverBitmap?.Dispose();
         _detailCoverBitmap = null;
 
-        ClearGalleryBitmaps(galleryStrip);
-
-        // Hero banner (always visible so Back to Library button stays accessible)
         if (heroBanner is not null && heroImage is not null)
         {
             heroBanner.IsVisible = true;
@@ -783,101 +768,30 @@ public sealed partial class LibraryWindow
                 AvaloniaArtworkCache.LoadIntoImage(heroImage, heroCandidates, 1280, null, _closing.Token);
         }
 
-        // Cover art
-        if (coverImage is not null && coverFrame is not null)
-        {
-            var coverCandidates = AvaloniaArtworkCache.GetCoverCandidates(entry?.Game, entry?.SteamAppId);
-            if (coverCandidates.Count > 0)
-            {
-                coverFrame.IsVisible = true;
-                AvaloniaArtworkCache.LoadIntoImage(coverImage, coverCandidates, 320, loaded =>
-                {
-                    coverFrame.IsVisible = loaded;
-                }, _closing.Token);
-            }
-            else
-            {
-                coverFrame.IsVisible = false;
-            }
-        }
-
         GameMetadataSnapshot? snapshot = null;
         if (entry?.GameId is { } gid) _metadataSnapshots.TryGetValue(gid, out snapshot);
 
-        if (metaSummary is not null)
-        {
-            if (entry?.Game is { } g)
-            {
-                var bits = new List<string>();
-                if (g.PlaytimeSeconds > 0) bits.Add($"{g.PlaytimeSeconds / 3600d:0.1} h played");
-                if (g.HasCompletionStatus) bits.Add(g.CompletionStatusLabel);
-                if (!string.IsNullOrWhiteSpace(g.Platform)) bits.Add(g.Platform);
-                if (snapshot?.GetDisplayValue(GameMetadataField.ReleaseDate) is { Length: > 0 } rel) bits.Add(rel);
-                if (snapshot?.GetValue(GameMetadataField.UserRating) is { Length: > 0 } ur) bits.Add($"★ {ur}/10");
-                else if (snapshot?.GetValue(GameMetadataField.ProviderRating) is { Length: > 0 } pr) bits.Add($"Critic {pr}%");
-                if (g.IsFavorite) bits.Add("★ Favorite");
-                metaSummary.Text = string.Join(" · ", bits);
-                metaSummary.IsVisible = bits.Count > 0;
-            }
-            else metaSummary.IsVisible = false;
-        }
-
-        if (genresText is not null)
-        {
-            var metaBits = new List<string>();
-            if (snapshot?.GetDisplayValue(GameMetadataField.Genres) is { Length: > 0 } genres) metaBits.Add(genres);
-            if (snapshot?.GetDisplayValue(GameMetadataField.Developers) is { Length: > 0 } devs) metaBits.Add(devs);
-            if (!string.IsNullOrWhiteSpace(entry?.Game?.Collections)) metaBits.Add($"Collections: {entry.Game.Collections}");
-            genresText.Text = string.Join(" · ", metaBits);
-            genresText.IsVisible = metaBits.Count > 0;
-        }
-
-        // Description
-        var savedDesc = snapshot?.GetDisplayValue(GameMetadataField.Description);
-        ApplyDescriptionText(descSection, descText, toggleDescBtn, savedDesc);
-
-        // Action buttons visibility
-        if (pcgwBtn is not null) { pcgwBtn.IsVisible = entry is not null; pcgwBtn.IsEnabled = !_busy && entry is not null; }
-        if (storePageBtn is not null) { storePageBtn.IsVisible = entry is not null; storePageBtn.IsEnabled = !_busy && entry is not null; }
-        if (refreshMetaBtn is not null) { refreshMetaBtn.IsVisible = entry?.Game is not null; refreshMetaBtn.IsEnabled = !_busy && entry?.Game is not null; }
-        if (groupBtn is not null) { groupBtn.IsVisible = entry?.Game is not null; groupBtn.IsEnabled = !_busy && entry?.Game is not null; }
         if (uninstallBtn is not null)
         {
-            uninstallBtn.IsVisible = entry?.ManagedInstallation is not null;
-            uninstallBtn.IsEnabled = !_busy && _gameSession is null && uninstallBtn.IsVisible;
-        }
-
-        // HLTB & PCGamingWiki cards
-        if (externalGrid is not null)
-        {
-            externalGrid.IsVisible = entry is not null;
-            if (hltbText is not null)
-            {
-                if (entry?.GameId is { } hltbGid && _hltbByGameId.TryGetValue(hltbGid, out var cachedHltb) && cachedHltb.HasAnyEstimate)
-                    hltbText.Text = FormatHltbMultiline(cachedHltb);
-                else
-                    hltbText.Text = entry is null ? "" : "No HLTB estimate cached yet. Click Lookup HLTB to fetch.";
-            }
-            if (pcgwText is not null)
-                pcgwText.Text = entry is null ? "" : "Looking up PCGamingWiki…";
+            uninstallBtn.IsVisible = entry is not null;
+            uninstallBtn.IsEnabled = !_busy && _gameSession is null && entry?.ManagedInstallation is not null;
         }
 
         // Inline Quick Edit (Notes, Completion Status, Rating, Tags)
-        PopulateInlineQuickEdit(entry, snapshot, inlineSection);
+        PopulateInlineQuickEdit(entry, snapshot, inlineSection: null);
 
-        if (gallerySection is not null) gallerySection.IsVisible = false;
-
-        // Kick off asynchronous enrichment (description if missing, screenshots/trailers, PCGamingWiki, notes, achievements)
         if (entry is not null && !_closed)
         {
             _detailLoadCts = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
             var ct = _detailLoadCts.Token;
+            PopulateDesktopGameDetailView(entry, snapshot, ct);
             _ = LoadEnrichedGameDetailsAsync(entry, snapshot, ct);
-            _ = LoadInlineGameAchievementsAsync(entry, ct);
         }
-        else if (this.FindControl<Border>("AchievementsSection") is { } achSec)
+        else
         {
-            achSec.IsVisible = false;
+            PopulateDesktopGameDetailView(null, null, _closing.Token);
+            if (this.FindControl<Border>("AchievementsSection") is { } achSec)
+                achSec.IsVisible = false;
         }
     }
 
@@ -973,20 +887,10 @@ public sealed partial class LibraryWindow
                 catch { }
             }
 
-            // 1b. Load cropped transparent game title logo into GameHeroLogoImage
+            // 1b. Load cropped transparent game title logo into GameHeroLogoImage (hiding text title fallback when loaded)
             _ = LoadDetailHeroLogoAsync(entry, ct);
 
-            // 2. Fetch description from Steam Store / IGDB if missing
-            if (string.IsNullOrWhiteSpace(snapshot?.GetDisplayValue(GameMetadataField.Description))
-                && _coreServices is { } core)
-            {
-                _ = LoadLiveDescriptionAsync(entry, core, ct);
-            }
-
-            // 3. Load Screenshots & Trailers gallery
-            _ = LoadMediaGalleryAsync(entry, ct);
-
-            // 4. Live PCGamingWiki lookup
+            // 2. Live PCGamingWiki lookup into Details expander
             _ = LoadPcGamingWikiDetailsAsync(entry, ct);
         }
         catch (OperationCanceledException) { }
@@ -995,11 +899,13 @@ public sealed partial class LibraryWindow
     private async Task LoadDetailHeroLogoAsync(LibraryEntry entry, CancellationToken ct)
     {
         var logoImg = this.FindControl<Image>("GameHeroLogoImage");
+        var titleBlock = this.FindControl<TextBlock>("GameTitle");
         if (logoImg is null) return;
         Dispatcher.UIThread.Post(() =>
         {
             logoImg.Source = null;
             logoImg.IsVisible = false;
+            if (titleBlock is not null) titleBlock.IsVisible = true;
         });
 
         var candidates = AvaloniaArtworkCache.GetLogoCandidates(entry.Game, entry.SteamAppId);
@@ -1013,7 +919,11 @@ public sealed partial class LibraryWindow
                 AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, candidates, 680, ok =>
                 {
                     loaded = ok;
-                    if (!ct.IsCancellationRequested && !_closed) logoImg.IsVisible = ok;
+                    if (!ct.IsCancellationRequested && !_closed)
+                    {
+                        logoImg.IsVisible = ok;
+                        if (titleBlock is not null) titleBlock.IsVisible = !ok;
+                    }
                     tcs.TrySetResult(ok);
                 }, ct);
             });
@@ -1034,7 +944,11 @@ public sealed partial class LibraryWindow
                         if (ct.IsCancellationRequested || _closed) return;
                         AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, [foundPath], 680, ok =>
                         {
-                            if (!ct.IsCancellationRequested && !_closed) logoImg.IsVisible = ok;
+                            if (!ct.IsCancellationRequested && !_closed)
+                            {
+                                logoImg.IsVisible = ok;
+                                if (titleBlock is not null) titleBlock.IsVisible = !ok;
+                            }
                         }, ct);
                     });
                 }
@@ -1432,48 +1346,12 @@ public sealed partial class LibraryWindow
 
     private async void RefreshHltbClicked(object? sender, RoutedEventArgs e)
     {
-        if (_session is not { } session || _gamesView.SelectedItem is not LibraryEntry entry) return;
-        var hltbText = this.FindControl<TextBlock>("HltbSummaryText");
+        if (_session is null || _gamesView.SelectedItem is not LibraryEntry entry || entry.GameId is not { } gid) return;
         var btn = this.FindControl<Button>("RefreshHltbButton");
         if (btn is not null) btn.IsEnabled = false;
-        if (hltbText is not null) hltbText.Text = $"Querying HowLongToBeat for {entry.Title}…";
         try
         {
-            using var hltb = new HowLongToBeatService(session.Store);
-            if (entry.GameId is { } gid)
-            {
-                var result = await hltb.GetOrFetchAsync(gid, entry.Title, forceRefresh: true, ct: _closing.Token);
-                if (result is not null && result.HasAnyEstimate)
-                {
-                    if (_hltbByGameId is Dictionary<long, GameHowLongToBeat> map) map[gid] = result;
-                    else _hltbByGameId = new Dictionary<long, GameHowLongToBeat>(_hltbByGameId) { [gid] = result };
-                    if (hltbText is not null) hltbText.Text = FormatHltbMultiline(result);
-                    if (_viewMode == LibraryViewMode.Table) RebuildTableView();
-                }
-                else if (hltbText is not null)
-                {
-                    hltbText.Text = "No HowLongToBeat match found for this title.";
-                }
-            }
-            else
-            {
-                var matches = await hltb.SearchAsync(entry.Title, _closing.Token);
-                var best = matches.FirstOrDefault();
-                if (best is not null && hltbText is not null)
-                {
-                    hltbText.Text = $"Main: {GameHowLongToBeat.FormatMinutes(best.MainStoryMinutes)}\n"
-                        + $"Main + Extras: {GameHowLongToBeat.FormatMinutes(best.MainExtraMinutes)}\n"
-                        + $"Completionist: {GameHowLongToBeat.FormatMinutes(best.CompletionistMinutes)}";
-                }
-                else if (hltbText is not null)
-                {
-                    hltbText.Text = "No HowLongToBeat match found for this title.";
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            if (hltbText is not null) hltbText.Text = $"HLTB lookup failed: {ex.Message}";
+            await AutoFetchHltbAsync(entry, gid, forceRefresh: true, _closing.Token);
         }
         finally
         {
@@ -1649,7 +1527,7 @@ public sealed partial class LibraryWindow
             return;
         var hours = (entry.Game?.PlaytimeSeconds ?? 0) / 3600d;
         var status = entry.CanPlay ? "Ready to play" : (HasWindowsOnlyCopy(entry) ? "Installed on Windows" : "Not installed locally");
-        text.Text = $"Preview: {entry.Title} · {entry.Source} · {hours:0.1} h · {status}";
+        text.Text = $"Preview: {entry.Title} · {entry.Source} · {entry.Game?.PlaytimeLabel ?? "0 h"} · {status}";
         banner.IsVisible = true;
     }
 
@@ -1974,6 +1852,7 @@ public sealed partial class LibraryWindow
         UpdateTrayRecentGames();
         var registered = await _tray.TryRegisterAsync();
         _tray.SetMinimizedToTray(true);
+        AvaloniaArtworkCache.Clear();
         if (_coreServices is { } core)
             _ = core.ReleaseMemoryForTrayAsync();
         WindowState = WindowState.Minimized;

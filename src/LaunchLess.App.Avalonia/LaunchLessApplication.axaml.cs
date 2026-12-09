@@ -27,10 +27,19 @@ public sealed partial class LaunchLessApplication : Application
             }
             catch { }
 
-            var window = new LibraryWindow(request, disablePlugins);
             if (request.Minimized && request.ConsoleMode != true)
+            {
+                // Minimized/tray launch skips the splash preload window (matching Windows --tray).
+                var window = new LibraryWindow(request, disablePlugins);
                 window.WindowState = WindowState.Minimized;
-            desktop.MainWindow = window;
+                desktop.MainWindow = window;
+            }
+            else
+            {
+                // Open the Startup Preload / Profile Picker window first so local caches, library,
+                // appearance, friends, and visible artwork are prepared before LibraryWindow is revealed.
+                desktop.MainWindow = StartupProfileWindow.CreateStartupHost(request, disablePlugins, desktop);
+            }
         }
 
         base.OnFrameworkInitializationCompleted();
