@@ -138,10 +138,10 @@ public sealed partial class LibraryWindow : Window
             budget.CancelAfter(TimeSpan.FromMilliseconds(1500));
 
             var batch = new List<(IReadOnlyList<string> Candidates, int DecodeWidth, bool IsLogo)>();
-            foreach (var entry in _entries.Take(24))
+            foreach (var entry in _entries.Take(30))
             {
-                var covers = AvaloniaArtworkCache.GetCoverCandidates(entry.Game);
-                if (covers.Count > 0) batch.Add((covers, 220, false));
+                var covers = AvaloniaArtworkCache.GetCoverCandidates(entry.Game, entry.SteamAppId);
+                if (covers.Count > 0) batch.Add((covers, AvaloniaArtworkCache.LibraryCoverDecodeWidth, false));
             }
             if (_entries[0].Game is { } firstGame)
             {
@@ -240,7 +240,7 @@ public sealed partial class LibraryWindow : Window
                     var items = new List<(IReadOnlyList<string>, int, bool)>();
                     foreach (var g in favorites)
                     {
-                        items.Add((AvaloniaArtworkCache.GetCoverCandidates(g), 220, false));
+                        items.Add((AvaloniaArtworkCache.GetCoverCandidates(g), AvaloniaArtworkCache.LibraryCoverDecodeWidth, false));
                         items.Add((AvaloniaArtworkCache.GetHeroCandidates(g), 1280, false));
                         items.Add((AvaloniaArtworkCache.GetLogoCandidates(g), 520, true));
                     }
@@ -424,6 +424,7 @@ public sealed partial class LibraryWindow : Window
         _audioFocusTimer?.Stop();
         _inlineNotesDebounceTimer?.Stop();
         _steamArtworkTimer?.Stop();
+        DisposeCoverLoadTokens();
         DisposeDesktopLocalMusic();
         _detailLoadCts?.Cancel();
         _detailLoadCts?.Dispose();
@@ -466,6 +467,20 @@ public sealed partial class LibraryWindow : Window
         if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
         {
             ShowCommandPalette();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Z && e.KeyModifiers == KeyModifiers.Control
+            && _bulkEditService?.CanUndo == true
+            && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox)
+        {
+            SelectionUndoClicked(null, new RoutedEventArgs());
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && (_selectedGameIds.Count > 0 || _isSelectionModeActive))
+        {
+            ClearMultiSelection();
             e.Handled = true;
             return;
         }

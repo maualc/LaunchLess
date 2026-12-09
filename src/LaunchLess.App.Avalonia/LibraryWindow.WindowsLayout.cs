@@ -7,6 +7,8 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using LaunchLess.App.Avalonia.Controls;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services;
 
@@ -14,12 +16,29 @@ namespace LaunchLess.App.Avalonia;
 
 public sealed partial class LibraryWindow
 {
+    private sealed class CoverCardSlot
+    {
+        public required LibraryEntry Entry { get; set; }
+        public required Image CoverImage { get; init; }
+        public required Control? Fallback { get; init; }
+        public required int DecodeWidth { get; init; }
+        public bool LoadStarted { get; set; }
+        public bool Loaded { get; set; }
+    }
+
     private bool _sidebarCollapsed;
     private bool _friendsExpanded;
     private bool _showingGameDetail;
     private bool _syncingHeaderCombos;
     private string _activeDesktopSection = "library";
     private Action? _activeEmbeddedCleanup;
+    private bool _libraryHomeScrollHooked;
+    private CancellationTokenSource? _coverGridLoadCts;
+    private CancellationTokenSource? _sidebarLoadCts;
+    private JustifiedCoverPanel? _activeCoverGridPanel;
+    private readonly List<CoverCardSlot> _coverGridSlots = [];
+    private readonly List<CoverCardSlot> _recentCoverSlots = [];
+    private readonly List<CoverCardSlot> _sidebarCoverSlots = [];
 
     private bool UseEmbeddedDesktopSections => !Classes.Contains("console") && _activeConsoleShell is null;
 
@@ -53,6 +72,20 @@ public sealed partial class LibraryWindow
         finally
         {
             _syncingHeaderCombos = false;
+        }
+        if (!_libraryHomeScrollHooked)
+        {
+            _libraryHomeScrollHooked = true;
+            if (this.FindControl<ScrollViewer>("LibraryHomeScroll") is { } homeScroll)
+            {
+                homeScroll.ScrollChanged += (_, _) => EnsureVisibleLibraryCoversLoaded();
+                homeScroll.SizeChanged += (_, _) => EnsureVisibleLibraryCoversLoaded();
+            }
+            if (this.FindControl<ScrollViewer>("SidebarGamesScroll") is { } sideScroll)
+            {
+                sideScroll.ScrollChanged += (_, _) => EnsureVisibleSidebarCoversLoaded();
+                sideScroll.SizeChanged += (_, _) => EnsureVisibleSidebarCoversLoaded();
+            }
         }
         SetLibraryHomeMode(true);
     }
@@ -394,6 +427,7 @@ public sealed partial class LibraryWindow
             .ToArray();
 
         strip.Children.Clear();
+        _recentCoverSlots.Clear();
         if (recent.Length == 0)
         {
             section.IsVisible = false;
@@ -401,11 +435,20 @@ public sealed partial class LibraryWindow
         }
 
         foreach (var entry in recent)
-            strip.Children.Add(BuildWindowsCoverCard(entry, 154, 231));
+        {
+            strip.Children.Add(BuildWindowsCoverCard(entry, 154, 231, deferLoad: false, _closing.Token, out var slot));
+            _recentCoverSlots.Add(slot);
+        }
         section.IsVisible = true;
     }
 
-    private Control BuildWindowsCoverCard(LibraryEntry entry, double width, double coverHeight)
+    private Control BuildWindowsCoverCard(
+        LibraryEntry entry,
+        double width,
+        double coverHeight,
+        bool deferLoad,
+        CancellationToken loadToken,
+        out CoverCardSlot slot)
     {
         var active = AvaloniaAppearanceService.Current;
         var raisedBrush = AvaloniaAppearanceService.Brush(active, "RaisedBrush", "#282828");
@@ -457,13 +500,37 @@ public sealed partial class LibraryWindow
 
         var coverImg = new Image { Stretch = Stretch.UniformToFill };
         coverGrid.Children.Add(coverImg);
+        var createdSlot = new CoverCardSlot
+        {
+            Entry = entry,
+            CoverImage = coverImg,
+            Fallback = fallback,
+            DecodeWidth = AvaloniaArtworkCache.LibraryCoverDecodeWidth
+        };
+        slot = createdSlot;
+
         var coverCandidates = AvaloniaArtworkCache.GetCoverCandidates(entry.Game, entry.SteamAppId);
         if (coverCandidates.Count > 0)
         {
-            AvaloniaArtworkCache.LoadIntoImage(coverImg, coverCandidates, 360, loaded =>
+            if (AvaloniaArtworkCache.TryGetCachedBitmap(coverCandidates, createdSlot.DecodeWidth, out var cached) && cached is not null)
             {
-                if (loaded) fallback.IsVisible = false;
-            }, _closing.Token);
+                coverImg.Source = cached;
+                fallback.IsVisible = false;
+                createdSlot.LoadStarted = true;
+                createdSlot.Loaded = true;
+            }
+            else if (!deferLoad)
+            {
+                createdSlot.LoadStarted = true;
+                AvaloniaArtworkCache.LoadIntoImage(coverImg, coverCandidates, createdSlot.DecodeWidth, loaded =>
+                {
+                    if (loaded)
+                    {
+                        createdSlot.Loaded = true;
+                        fallback.IsVisible = false;
+                    }
+                }, loadToken);
+            }
         }
 
         // Installed badge (top-left, AccentBrush)
@@ -503,14 +570,20 @@ public sealed partial class LibraryWindow
             });
         }
 
+        var isCardSelected = entry.GameId is { } cGid && _selectedGameIds.Contains(cGid);
+        var lineBrush = AvaloniaAppearanceService.Brush(AvaloniaAppearanceService.Current, "LineBrush");
         var coverBorder = new Border
         {
             Height = coverHeight,
             Background = raisedBrush,
+            BorderBrush = isCardSelected ? accentBrush : lineBrush,
+            BorderThickness = new Thickness(isCardSelected ? 2 : 0),
             CornerRadius = new CornerRadius(2),
             ClipToBounds = true,
             Child = coverGrid
         };
+        if (entry.GameId is { } gridGid && double.IsNaN(width))
+            _gridCardBorders[gridGid] = coverBorder;
         if (!double.IsNaN(width))
             coverBorder.Width = width;
         else
@@ -558,6 +631,11 @@ public sealed partial class LibraryWindow
         {
             if (args.GetCurrentPoint(root).Properties.IsLeftButtonPressed)
             {
+                if (HandleMultiSelectClick(captured, args.KeyModifiers))
+                {
+                    args.Handled = true;
+                    return;
+                }
                 if (args.ClickCount >= 2)
                 {
                     _gamesView.SelectedItem = captured;
@@ -602,6 +680,10 @@ public sealed partial class LibraryWindow
     private void RebuildSidebarGamesTree()
     {
         if (this.FindControl<StackPanel>("SidebarGamesHost") is not { } host) return;
+        _sidebarLoadCts?.Cancel();
+        _sidebarLoadCts?.Dispose();
+        _sidebarLoadCts = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+        _sidebarCoverSlots.Clear();
         host.Children.Clear();
 
         var favorites = _entries.Where(e => e.Game?.IsFavorite == true)
@@ -627,6 +709,9 @@ public sealed partial class LibraryWindow
                 .ToArray();
             host.Children.Add(BuildSidebarCategoryExpander($"collection:{col.Id}", col.Name, colEntries, true, col));
         }
+
+        EnsureVisibleSidebarCoversLoaded();
+        Dispatcher.UIThread.Post(EnsureVisibleSidebarCoversLoaded, DispatcherPriority.Loaded);
     }
 
     private readonly HashSet<string> _collapsedSidebarCategories = new(StringComparer.Ordinal);
@@ -742,9 +827,23 @@ public sealed partial class LibraryWindow
             });
             var thumbImg = new Image { Stretch = Stretch.UniformToFill };
             thumbGrid.Children.Add(thumbImg);
+            var sidebarSlot = new CoverCardSlot
+            {
+                Entry = entry,
+                CoverImage = thumbImg,
+                Fallback = null,
+                DecodeWidth = 64
+            };
+            _sidebarCoverSlots.Add(sidebarSlot);
             var thumbCandidates = AvaloniaArtworkCache.GetCoverCandidates(entry.Game, entry.SteamAppId);
-            if (thumbCandidates.Count > 0)
-                AvaloniaArtworkCache.LoadIntoImage(thumbImg, thumbCandidates, 64, null, _closing.Token);
+            if (thumbCandidates.Count > 0
+                && AvaloniaArtworkCache.TryGetCachedBitmap(thumbCandidates, 64, out var cachedThumb)
+                && cachedThumb is not null)
+            {
+                thumbImg.Source = cachedThumb;
+                sidebarSlot.LoadStarted = true;
+                sidebarSlot.Loaded = true;
+            }
 
             var rowGrid = new Grid
             {
@@ -1425,7 +1524,8 @@ public sealed partial class LibraryWindow
                         Content = WindowsParityIcons.CreateStrokeBound(this, WindowsParityIcons.Chat, 14, "TextBrush", 1.7)
                     };
                     ToolTip.SetTip(chatBtn, "Open Steam Chat");
-                    chatBtn.Click += (_, _) => { overlay.IsVisible = false; SteamChatClicked(null, new RoutedEventArgs()); };
+                    var friendChatName = !string.IsNullOrWhiteSpace(acc.DisplayName) ? acc.DisplayName : friend.Name;
+                    chatBtn.Click += (_, _) => { overlay.IsVisible = false; _ = OpenSteamChatAsync(friendChatName); };
                     accBtns.Children.Add(chatBtn);
                 }
                 if (acc.ProfileUri is { } profileUri)
@@ -1479,6 +1579,228 @@ public sealed partial class LibraryWindow
         host.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { favBtn } });
 
         overlay.IsVisible = true;
+    }
+
+    private void EnsureVisibleGridCoversLoaded()
+    {
+        if (_closed || _viewMode != LibraryViewMode.Grid || _coverGridSlots.Count == 0
+            || _coverGridLoadCts is not { IsCancellationRequested: false } cts)
+        {
+            return;
+        }
+
+        var (startIdx, endIdx) = ComputeVisibleCoverGridRange();
+        var token = cts.Token;
+        for (var i = startIdx; i < endIdx; i++)
+        {
+            var slot = _coverGridSlots[i];
+            if (slot.LoadStarted) continue;
+            StartCoverSlotLoad(slot, token);
+        }
+    }
+
+    private (int StartIndex, int EndIndex) ComputeVisibleCoverGridRange(int bufferRowsAbove = 3, int bufferRowsBelow = 4)
+    {
+        if (_coverGridSlots.Count == 0) return (0, 0);
+
+        var scroll = this.FindControl<ScrollViewer>("LibraryHomeScroll");
+        var scrollY = scroll?.Offset.Y ?? 0;
+        var viewportH = scroll is { Viewport.Height: > 100 } ? scroll.Viewport.Height : 900;
+        var panelW = _activeCoverGridPanel is { Bounds.Width: > 120 }
+            ? _activeCoverGridPanel.Bounds.Width
+            : scroll is { Viewport.Width: > 120 }
+                ? Math.Max(166, scroll.Viewport.Width - 56)
+                : 1100;
+
+        const double itemWidth = 166;
+        const double itemSpacing = 16;
+        const double rowStride = 316 + 16;
+
+        var columns = Math.Max(1, (int)Math.Floor((panelW + itemSpacing) / (itemWidth + itemSpacing)));
+        double gridTop = 0;
+        if (this.FindControl<ScrollViewer>("CoverGridScroll") is { Bounds.Top: > 0 } gridScroll)
+            gridTop = gridScroll.Bounds.Top;
+        else if (this.FindControl<StackPanel>("RecentlyPlayedSection") is { IsVisible: true, Bounds.Height: > 0 } recent)
+            gridTop = recent.Bounds.Height + 60;
+
+        var visibleTop = Math.Max(0, scrollY - gridTop);
+        var visibleBottom = visibleTop + viewportH;
+        var firstRow = Math.Max(0, (int)Math.Floor(visibleTop / rowStride) - bufferRowsAbove);
+        var lastRow = Math.Max(firstRow, (int)Math.Ceiling(visibleBottom / rowStride) + bufferRowsBelow);
+
+        var startIdx = Math.Clamp(firstRow * columns, 0, _coverGridSlots.Count);
+        var endIdx = Math.Clamp((lastRow + 1) * columns, startIdx, _coverGridSlots.Count);
+        return (startIdx, endIdx);
+    }
+
+    private HashSet<long> GetVisibleViewportGameIds()
+    {
+        var ids = new HashSet<long>();
+        if (_viewMode == LibraryViewMode.Grid && _coverGridSlots.Count > 0)
+        {
+            var (startIdx, endIdx) = ComputeVisibleCoverGridRange(bufferRowsAbove: 1, bufferRowsBelow: 2);
+            for (var i = startIdx; i < endIdx; i++)
+            {
+                if (_coverGridSlots[i].Entry.GameId is { } gid)
+                    ids.Add(gid);
+            }
+        }
+        foreach (var slot in _recentCoverSlots)
+        {
+            if (slot.Entry.GameId is { } gid)
+                ids.Add(gid);
+        }
+        return ids;
+    }
+
+    private void EnsureVisibleSidebarCoversLoaded()
+    {
+        if (_closed || _sidebarCollapsed || _sidebarCoverSlots.Count == 0
+            || _sidebarLoadCts is not { IsCancellationRequested: false } cts)
+        {
+            return;
+        }
+
+        var scroll = this.FindControl<ScrollViewer>("SidebarGamesScroll");
+        var scrollY = scroll?.Offset.Y ?? 0;
+        var viewportH = scroll is { Viewport.Height: > 60 } ? scroll.Viewport.Height : 650;
+        const double rowStride = 40;
+        var firstIdx = Math.Max(0, (int)Math.Floor(scrollY / rowStride) - 6);
+        var lastIdx = Math.Min(_sidebarCoverSlots.Count, (int)Math.Ceiling((scrollY + viewportH) / rowStride) + 12);
+
+        var token = cts.Token;
+        for (var i = firstIdx; i < lastIdx; i++)
+        {
+            var slot = _sidebarCoverSlots[i];
+            if (slot.LoadStarted) continue;
+            StartCoverSlotLoad(slot, token);
+        }
+    }
+
+    private static void StartCoverSlotLoad(CoverCardSlot slot, CancellationToken token)
+    {
+        slot.LoadStarted = true;
+        var candidates = AvaloniaArtworkCache.GetCoverCandidates(slot.Entry.Game, slot.Entry.SteamAppId);
+        if (candidates.Count == 0) return;
+
+        if (AvaloniaArtworkCache.TryGetCachedBitmap(candidates, slot.DecodeWidth, out var cached) && cached is not null)
+        {
+            slot.CoverImage.Source = cached;
+            if (slot.Fallback is not null) slot.Fallback.IsVisible = false;
+            slot.Loaded = true;
+            return;
+        }
+
+        AvaloniaArtworkCache.LoadIntoImage(slot.CoverImage, candidates, slot.DecodeWidth, loaded =>
+        {
+            if (loaded)
+            {
+                slot.Loaded = true;
+                if (slot.Fallback is not null) slot.Fallback.IsVisible = false;
+            }
+        }, token);
+    }
+
+    private void ApplyResolvedArtworkInPlace(IReadOnlyDictionary<long, Game> updatedGames)
+    {
+        if (_closed || updatedGames.Count == 0) return;
+
+        var updatedEntries = new Dictionary<long, LibraryEntry>();
+        for (var i = 0; i < _entries.Length; i++)
+        {
+            var existing = _entries[i];
+            if (existing.GameId is not { } gid || !updatedGames.TryGetValue(gid, out var freshGame)) continue;
+            var steamMediaId = freshGame.SourceCopies.FirstOrDefault(c => c is { IsRetired: false, Store: "Steam" })?.ExternalId
+                ?? freshGame.MediaSteamAppId
+                ?? existing.SteamMediaId;
+            var updated = existing with { Game = freshGame, SteamMediaId = steamMediaId };
+            _entries[i] = updated;
+            updatedEntries[gid] = updated;
+        }
+
+        if (updatedEntries.Count == 0) return;
+
+        for (var i = 0; i < _visibleEntries.Length; i++)
+        {
+            if (_visibleEntries[i].GameId is { } gid && updatedEntries.TryGetValue(gid, out var updated))
+                _visibleEntries[i] = updated;
+        }
+
+        var gridToken = _coverGridLoadCts?.Token ?? _closing.Token;
+        foreach (var slot in _coverGridSlots)
+        {
+            if (slot.Entry.GameId is not { } gid || !updatedEntries.TryGetValue(gid, out var updated)) continue;
+            slot.Entry = updated;
+            if (!slot.Loaded && slot.LoadStarted)
+                StartCoverSlotLoad(slot, gridToken);
+        }
+
+        foreach (var slot in _recentCoverSlots)
+        {
+            if (slot.Entry.GameId is not { } gid || !updatedEntries.TryGetValue(gid, out var updated)) continue;
+            slot.Entry = updated;
+            if (!slot.Loaded)
+                StartCoverSlotLoad(slot, _closing.Token);
+        }
+
+        var sidebarToken = _sidebarLoadCts?.Token ?? _closing.Token;
+        foreach (var slot in _sidebarCoverSlots)
+        {
+            if (slot.Entry.GameId is not { } gid || !updatedEntries.TryGetValue(gid, out var updated)) continue;
+            slot.Entry = updated;
+            if (!slot.Loaded && slot.LoadStarted)
+                StartCoverSlotLoad(slot, sidebarToken);
+        }
+
+        var listToken = _listLoadCts?.Token ?? _closing.Token;
+        foreach (var slot in _listCoverSlots)
+        {
+            if (slot.Entry.GameId is not { } gid || !updatedEntries.TryGetValue(gid, out var updated)) continue;
+            slot.Entry = updated;
+            if (!slot.Loaded && slot.LoadStarted)
+                StartCoverSlotLoad(slot, listToken);
+        }
+
+        var tableToken = _tableLoadCts?.Token ?? _closing.Token;
+        foreach (var slot in _tableCoverSlots)
+        {
+            if (slot.Entry.GameId is not { } gid || !updatedEntries.TryGetValue(gid, out var updated)) continue;
+            slot.Entry = updated;
+            if (!slot.Loaded && slot.LoadStarted)
+                StartCoverSlotLoad(slot, tableToken);
+        }
+
+        if (_showingGameDetail && _gamesView.SelectedItem is LibraryEntry selected
+            && selected.GameId is { } selectedId
+            && updatedEntries.TryGetValue(selectedId, out var updatedSelected))
+        {
+            UpdateRichDetailPanel(updatedSelected);
+        }
+    }
+
+    private void DisposeCoverLoadTokens()
+    {
+        try { _coverGridLoadCts?.Cancel(); } catch { }
+        _coverGridLoadCts?.Dispose();
+        _coverGridLoadCts = null;
+        try { _sidebarLoadCts?.Cancel(); } catch { }
+        _sidebarLoadCts?.Dispose();
+        _sidebarLoadCts = null;
+        try { _listLoadCts?.Cancel(); } catch { }
+        _listLoadCts?.Dispose();
+        _listLoadCts = null;
+        try { _tableLoadCts?.Cancel(); } catch { }
+        _tableLoadCts?.Dispose();
+        _tableLoadCts = null;
+        _coverGridSlots.Clear();
+        _recentCoverSlots.Clear();
+        _sidebarCoverSlots.Clear();
+        _listCoverSlots.Clear();
+        _tableCoverSlots.Clear();
+        _listRowBorders.Clear();
+        _tableRowControls.Clear();
+        _gridCardBorders.Clear();
+        _activeCoverGridPanel = null;
     }
 
     private static string BuildInitials(string title)

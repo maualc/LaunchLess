@@ -1165,10 +1165,11 @@ public sealed partial class LibraryWindow
                 Child = new Grid { Children = { bg, scrim, textStack } }
             };
             var url = article.ArticleUrl;
-            card.PointerPressed += async (_, _) =>
+            card.PointerPressed += (_, args) =>
             {
-                if (!string.IsNullOrWhiteSpace(url) && _platform is not null)
-                    await _platform.OpenPathOrUriAsync(url, _closing.Token);
+                if (!args.GetCurrentPoint(card).Properties.IsLeftButtonPressed) return;
+                if (!string.IsNullOrWhiteSpace(url))
+                    _ = OpenBrowserAsync(url);
             };
             host.Children.Add(card);
         }
@@ -1426,6 +1427,7 @@ public sealed partial class LibraryWindow
             return;
 
         const int batchSize = 8;
+        var viewportIds = GetVisibleViewportGameIds();
         var games = _visibleEntries
             .Concat(_entries)
             .Select(entry => entry.Game)
@@ -1434,12 +1436,14 @@ public sealed partial class LibraryWindow
             .DistinctBy(game => game.Id)
             .Where(game => CoreMediaGalleryService.NeedsBackgroundArtworkLookup(game)
                 && !_searchedSteamArtwork.Contains((game.Id, game.StableId, game.Title)))
+            .OrderByDescending(game => viewportIds.Contains(game.Id))
             .Take(batchSize)
             .ToArray();
         if (games.Length == 0) return;
 
         var token = _closing.Token;
-        var matched = false;
+        var resolvedSteamById = new Dictionary<long, string>();
+        var storeArtworkMatchedIds = new HashSet<long>();
         _loadingSteamArtwork = true;
         try
         {
@@ -1448,18 +1452,31 @@ public sealed partial class LibraryWindow
             {
                 try
                 {
-                    var found = false;
-                    if (game.CanUseSteamArtworkFallback && !game.HasSteamCopy && game.MediaSteamAppId is null)
+                    var epicMatched = false;
+                    if (game.Copies.FirstOrDefault(c => c is { Store: "Epic", IsRetired: false }
+                        && (GameArtworkResolver.StoreCover(c) is null || GameArtworkResolver.StoreBackground(c) is null)) is { } epicCopy)
+                    {
+                        if (await gallery.ResolveEpicArtworkAsync(epicCopy, token).ConfigureAwait(false))
+                        {
+                            storeArtworkMatchedIds.Add(game.Id);
+                            epicMatched = true;
+                        }
+                    }
+
+                    string? steamAppId = null;
+                    if (!epicMatched && game.CanUseSteamArtworkFallback && !game.HasSteamCopy && game.MediaSteamAppId is null)
                     {
                         var copy = game.Copies.FirstOrDefault(c => !c.IsRetired && !string.IsNullOrWhiteSpace(c.SourceTitle));
-                        found = await gallery.ResolveSteamArtworkAsync(game, copy, token).ConfigureAwait(false) is not null;
+                        steamAppId = await gallery.ResolveSteamArtworkAsync(game, copy, token).ConfigureAwait(false);
+                        if (!string.IsNullOrWhiteSpace(steamAppId))
+                            resolvedSteamById[game.Id] = steamAppId;
                     }
-                    if (!found && game.Copies.FirstOrDefault(c => c is { Store: "GOG", IsRetired: false }
+                    if (!epicMatched && string.IsNullOrWhiteSpace(steamAppId) && game.Copies.FirstOrDefault(c => c is { Store: "GOG", IsRetired: false }
                         && (GameArtworkResolver.StoreCover(c) is null || GameArtworkResolver.StoreBackground(c) is null)) is { } gogCopy)
                     {
-                        found = await gallery.ResolveGogArtworkAsync(gogCopy, token).ConfigureAwait(false) is not null;
+                        if (await gallery.ResolveGogArtworkAsync(gogCopy, token).ConfigureAwait(false) is not null)
+                            storeArtworkMatchedIds.Add(game.Id);
                     }
-                    matched |= found;
                 }
                 catch (Exception error) when (error is MediaPolicyDeniedException
                     || error is OperationCanceledException and not { InnerException: TimeoutException })
@@ -1472,13 +1489,38 @@ public sealed partial class LibraryWindow
                 _searchedSteamArtwork.Add((game.Id, game.StableId, game.Title));
             }
 
-            if (matched && !token.IsCancellationRequested && !_closed)
+            if ((resolvedSteamById.Count > 0 || storeArtworkMatchedIds.Count > 0) && !token.IsCancellationRequested && !_closed)
             {
-                await Dispatcher.UIThread.InvokeAsync(async () =>
+                var updatedGames = new Dictionary<long, Game>();
+                if (storeArtworkMatchedIds.Count > 0 && _session is { } session)
                 {
-                    if (!_closed && !token.IsCancellationRequested)
-                        await RefreshLibraryAsync();
-                });
+                    try
+                    {
+                        var allGames = await session.Store.GetGamesAsync("", "includingHidden", LaunchLess.Desktop.Infrastructure.LibraryStore.AllCollectionsId, token).ConfigureAwait(false);
+                        foreach (var refreshed in allGames)
+                        {
+                            if (storeArtworkMatchedIds.Contains(refreshed.Id) || resolvedSteamById.ContainsKey(refreshed.Id))
+                                updatedGames[refreshed.Id] = refreshed;
+                        }
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+                    catch { }
+                }
+
+                foreach (var game in games)
+                {
+                    if (!updatedGames.ContainsKey(game.Id) && resolvedSteamById.TryGetValue(game.Id, out var appId))
+                        updatedGames[game.Id] = game with { MediaSteamAppId = appId };
+                }
+
+                if (updatedGames.Count > 0 && !token.IsCancellationRequested && !_closed)
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        if (!_closed && !token.IsCancellationRequested)
+                            ApplyResolvedArtworkInPlace(updatedGames);
+                    });
+                }
             }
             if (continueSearch && !token.IsCancellationRequested && !_closed)
                 Dispatcher.UIThread.Post(StartBackgroundSteamArtworkLookup);
@@ -1497,10 +1539,11 @@ public sealed partial class LibraryWindow
         {
             var resolved = await gallery.ResolveSteamArtworkAsync(game, copy, ct).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(resolved) || ct.IsCancellationRequested || _closed) return;
-            await Dispatcher.UIThread.InvokeAsync(async () =>
+            var updated = new Dictionary<long, Game> { [game.Id] = game with { MediaSteamAppId = resolved } };
+            await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                if (_closed || ct.IsCancellationRequested || (_gamesView.SelectedItem as LibraryEntry)?.GameId != entry.GameId) return;
-                await RefreshLibraryAsync();
+                if (_closed || ct.IsCancellationRequested) return;
+                ApplyResolvedArtworkInPlace(updated);
             });
         }
         catch (OperationCanceledException) { }

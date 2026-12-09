@@ -254,12 +254,17 @@ public sealed partial class LibraryWindow
     private void ApplyViewMode()
     {
         var modeBtn = this.FindControl<Button>("ViewModeButton");
+        var columnsBtn = this.FindControl<Button>("TableColumnsButton");
+        var listContainer = this.FindControl<StackPanel>("WindowsListViewContainer");
         var groupedScroll = this.FindControl<ScrollViewer>("GroupedListScroll");
         var gridScroll = this.FindControl<ScrollViewer>("CoverGridScroll");
-        var tableContainer = this.FindControl<Grid>("TableViewContainer");
+        var tableContainer = this.FindControl<Border>("TableViewContainer");
         var emptyState = this.FindControl<StackPanel>("LibraryEmptyState");
 
         SyncViewToggleButtons();
+
+        if (columnsBtn is not null)
+            columnsBtn.IsVisible = _viewMode == LibraryViewMode.Table;
 
         if (modeBtn is not null)
             modeBtn.Content = _viewMode switch
@@ -271,7 +276,8 @@ public sealed partial class LibraryWindow
 
         var hasGames = _visibleEntries.Length > 0;
         var useGroupedList = hasGames && _viewMode == LibraryViewMode.List && _groupField != LibraryGroupField.None;
-        _gamesView.IsVisible = hasGames && _viewMode == LibraryViewMode.List && !useGroupedList;
+        _gamesView.IsVisible = false;
+        if (listContainer is not null) listContainer.IsVisible = hasGames && _viewMode == LibraryViewMode.List && !useGroupedList;
         if (groupedScroll is not null) groupedScroll.IsVisible = useGroupedList;
         if (gridScroll is not null) gridScroll.IsVisible = hasGames && _viewMode == LibraryViewMode.Grid;
         if (tableContainer is not null) tableContainer.IsVisible = hasGames && _viewMode == LibraryViewMode.Table;
@@ -279,8 +285,10 @@ public sealed partial class LibraryWindow
 
         if (!hasGames) return;
         if (useGroupedList) RebuildGroupedList();
+        else if (_viewMode == LibraryViewMode.List) RebuildWindowsListView();
         else if (_viewMode == LibraryViewMode.Grid) RebuildCoverGrid();
         else if (_viewMode == LibraryViewMode.Table) RebuildTableView();
+        SyncMultiSelectionUi();
     }
 
     private void RebuildGroupedList()
@@ -359,120 +367,30 @@ public sealed partial class LibraryWindow
     private void RebuildCoverGrid()
     {
         if (this.FindControl<ContentControl>("CoverGridHost") is not { } host) return;
+        _coverGridLoadCts?.Cancel();
+        _coverGridLoadCts?.Dispose();
+        _coverGridLoadCts = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+        _coverGridSlots.Clear();
+        _gridCardBorders.Clear();
+
         var panel = new JustifiedCoverPanel
         {
             ItemWidth = 166,
             TargetRowHeight = 316,
             ItemSpacing = 16
         };
+        _activeCoverGridPanel = panel;
+
+        var token = _coverGridLoadCts.Token;
         foreach (var entry in _visibleEntries)
-            panel.Children.Add(BuildWindowsCoverCard(entry, double.NaN, 244));
+        {
+            panel.Children.Add(BuildWindowsCoverCard(entry, double.NaN, 244, deferLoad: true, token, out var slot));
+            _coverGridSlots.Add(slot);
+        }
         host.Content = panel;
+        EnsureVisibleGridCoversLoaded();
+        Dispatcher.UIThread.Post(EnsureVisibleGridCoversLoaded, DispatcherPriority.Loaded);
     }
-
-    private void TableHeaderSortClicked(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: string col }) return;
-        var clickedField = col switch
-        {
-            "store" => LibrarySortField.Store,
-            "status" => LibrarySortField.CompletionStatus,
-            "playtime" => LibrarySortField.Playtime,
-            "lastPlayed" => LibrarySortField.LastPlayed,
-            "hltb" => LibrarySortField.HltbMain,
-            "rating" => LibrarySortField.Rating,
-            "installed" => LibrarySortField.Installed,
-            _ => LibrarySortField.Title
-        };
-        if (_sortField == clickedField)
-        {
-            _sortDescending = !_sortDescending;
-        }
-        else
-        {
-            _sortField = clickedField;
-            _sortDescending = clickedField is LibrarySortField.Playtime or LibrarySortField.LastPlayed or LibrarySortField.Rating or LibrarySortField.Installed;
-        }
-        UpdateSortDirectionUi();
-        FilterGames();
-    }
-
-    private void UpdateTableHeaderIndicators()
-    {
-        var arrow = _sortDescending ? " ▼" : " ▲";
-        var headers = new (string Name, LibrarySortField Field, string Key, string Fallback)[]
-        {
-            ("TblHdrTitle", LibrarySortField.Title, "UiColTitle", "Title"),
-            ("TblHdrStore", LibrarySortField.Store, "UiColStore", "Store"),
-            ("TblHdrStatus", LibrarySortField.CompletionStatus, "UiColStatus", "Status"),
-            ("TblHdrPlaytime", LibrarySortField.Playtime, "UiColPlaytime", "Playtime"),
-            ("TblHdrLastPlayed", LibrarySortField.LastPlayed, "UiColLastPlayed", "Last played"),
-            ("TblHdrHltb", LibrarySortField.HltbMain, "UiColHltb", "HLTB"),
-            ("TblHdrRating", LibrarySortField.Rating, "UiColRating", "Rating"),
-            ("TblHdrInstall", LibrarySortField.Installed, "UiColInstall", "Install / Size")
-        };
-        foreach (var (name, field, key, fallback) in headers)
-        {
-            if (this.FindControl<Button>(name) is { } btn)
-                btn.Content = Loc.T(key, fallback) + (_sortField == field ? arrow : "");
-        }
-    }
-
-    private void RebuildTableView()
-    {
-        if (this.FindControl<ListBox>("TableViewList") is not { } table) return;
-        UpdateTableHeaderIndicators();
-        var mutedBrush = AvaloniaAppearanceService.Brush(AvaloniaAppearanceService.Current, "MutedBrush");
-
-        var rows = new Control[_visibleEntries.Length];
-        for (var i = 0; i < _visibleEntries.Length; i++)
-        {
-            var entry = _visibleEntries[i];
-            var playtime = entry.Game is { PlaytimeSeconds: > 0 } gPlay ? Game.FormatDuration(gPlay.PlaytimeSeconds) : "0 h";
-            var status = entry.Game is { HasCompletionStatus: true } gStat ? gStat.CompletionStatusLabel : "—";
-            var lastPlayed = entry.Game?.LastPlayedShortLabel ?? "—";
-            var hltbMins = GetEntryHltbMainMinutes(entry);
-            var hltbText = hltbMins > 0 ? GameHowLongToBeat.FormatMinutes(hltbMins) : "—";
-            var ratingText = FormatRatingShort(entry);
-            var installText = entry.CanPlay
-                ? (entry.ManagedInstallation is { TargetPlatform: DownloadTargetPlatform.LinuxProton }
-                    ? "Installed (Proton)"
-                    : Loc.T("UiInstalled", "Installed"))
-                : (HasWindowsOnlyCopy(entry) ? "Windows" : "—");
-            var titleText = entry.Game?.IsFavorite == true ? $"★ {entry.Title}" : entry.Title;
-
-            var grid = new Grid
-            {
-                ColumnDefinitions = new ColumnDefinitions("24*,12*,11*,10*,13*,10*,8*,12*"),
-                ColumnSpacing = 4,
-                Tag = entry
-            };
-            grid.Children.Add(TableCell(titleText, null, FontWeight.Medium));
-            grid.Children.Add(WithColumn(TableCell(entry.Source, mutedBrush), 1));
-            grid.Children.Add(WithColumn(TableCell(status, mutedBrush), 2));
-            grid.Children.Add(WithColumn(TableCell(playtime, mutedBrush), 3));
-            grid.Children.Add(WithColumn(TableCell(lastPlayed, mutedBrush), 4));
-            grid.Children.Add(WithColumn(TableCell(hltbText, mutedBrush), 5));
-            grid.Children.Add(WithColumn(TableCell(ratingText, mutedBrush), 6));
-            grid.Children.Add(WithColumn(TableCell(installText, mutedBrush), 7));
-            rows[i] = grid;
-        }
-
-        table.ItemsSource = rows;
-        var currentKey = (_gamesView.SelectedItem as LibraryEntry)?.Key;
-        var idx = Array.FindIndex(_visibleEntries, e => e.Key == currentKey);
-        if (idx >= 0) table.SelectedIndex = idx;
-    }
-
-    private static TextBlock TableCell(string text, IBrush? fg, FontWeight weight = FontWeight.Normal) => new()
-    {
-        Text = text,
-        FontSize = 12,
-        FontWeight = weight,
-        Foreground = fg ?? AvaloniaAppearanceService.Brush(AvaloniaAppearanceService.Current, "TextBrush"),
-        TextTrimming = TextTrimming.CharacterEllipsis,
-        VerticalAlignment = VerticalAlignment.Center
-    };
 
     private string FormatRatingShort(LibraryEntry entry)
     {
@@ -1451,6 +1369,7 @@ public sealed partial class LibraryWindow
                 _metadataSnapshots = new Dictionary<long, GameMetadataSnapshot>(_metadataSnapshots) { [gameId] = updatedSnap };
                 ShowInlineSavedBadge();
                 if (_viewMode == LibraryViewMode.Table) RebuildTableView();
+        else if (_viewMode == LibraryViewMode.List && _groupField == LibraryGroupField.None) RebuildWindowsListView();
             }
         }
         catch (Exception ex) { RecordError("Rating", ex); }
@@ -1539,6 +1458,7 @@ public sealed partial class LibraryWindow
                 _visibleEntries[i] = _visibleEntries[i] with { Game = mutator(g) };
         }
         if (_viewMode == LibraryViewMode.Table) RebuildTableView();
+        else if (_viewMode == LibraryViewMode.List && _groupField == LibraryGroupField.None) RebuildWindowsListView();
     }
 
     private static string? ResolveLocalCoverPath(LibraryEntry? entry)
@@ -1798,7 +1718,11 @@ public sealed partial class LibraryWindow
     private async void BulkEditClicked(object? sender, RoutedEventArgs e)
     {
         if (_session is not { } session || _closed) return;
-        var games = await session.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
+        var allGames = await session.Store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
+        var games = _selectedGameIds.Count > 0
+            ? allGames.Where(g => _selectedGameIds.Contains(g.Id)).ToArray()
+            : allGames;
+        if (games.Count == 0) games = allGames;
         var dialog = new BulkEditWindow(session.Store, games);
         await dialog.ShowDialog(this);
         if (dialog.AppliedChanges && !_closed) await RefreshLibraryAsync();
