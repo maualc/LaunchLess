@@ -17,9 +17,12 @@ namespace LaunchLess.App.Avalonia;
 /// </summary>
 internal static class AvaloniaArtworkCache
 {
-    private const long MemoryBudgetBytes = 64L * 1024 * 1024;
-    private const int MaxDiskCacheFiles = 1600;
-    private const long MaxDiskCacheBytes = 400L * 1024 * 1024;
+    /// <summary>Unified portrait cover decode width for library grid, recently played, and startup preload.</summary>
+    public const int LibraryCoverDecodeWidth = 260;
+
+    private const long MemoryBudgetBytes = 96L * 1024 * 1024;
+    private const int MaxDiskCacheFiles = 4000;
+    private const long MaxDiskCacheBytes = 512L * 1024 * 1024;
     private static readonly TimeSpan TransientFailureTtl = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan PermanentFailureTtl = TimeSpan.FromMinutes(5);
 
@@ -35,6 +38,7 @@ internal static class AvaloniaArtworkCache
 
     private static readonly ConcurrentDictionary<string, DateTimeOffset> FailedUrls = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, Task<string?>> InFlightDownloads = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, Task<Bitmap?>> InFlightDecodes = new(StringComparer.Ordinal);
     private static readonly string DiskCacheDir = ResolveCacheDir();
     private static int _diskPruneScheduled;
 
@@ -241,22 +245,32 @@ internal static class AvaloniaArtworkCache
             var key = BuildCacheKey(candidate, decodeWidth, isLogo: true);
             if (key is not null && TryGetFromMemory(key, out var cachedBmp))
             {
+                target.Tag = null;
                 target.Source = cachedBmp;
                 onLoaded?.Invoke(true);
                 return;
             }
         }
 
+        if (ct.IsCancellationRequested) return;
         var tagToken = Guid.NewGuid();
         target.Tag = tagToken;
         var allowNet = !LocalOnly;
         _ = Task.Run(async () =>
         {
-            var resolved = await ResolveBitmapCoreAsync(candidates, decodeWidth, isLogo: true, allowNetwork: allowNet, ct).ConfigureAwait(false);
+            Bitmap? resolved;
+            try
+            {
+                resolved = await ResolveBitmapCoreAsync(candidates, decodeWidth, isLogo: true, allowNetwork: allowNet, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
             if (ct.IsCancellationRequested) return;
             Dispatcher.UIThread.Post(() =>
             {
-                if (!Equals(target.Tag, tagToken)) return;
+                if (ct.IsCancellationRequested || !Equals(target.Tag, tagToken)) return;
                 if (resolved is not null)
                 {
                     target.Source = resolved;
@@ -293,22 +307,32 @@ internal static class AvaloniaArtworkCache
             var key = BuildCacheKey(candidate, decodeWidth, isLogo: false);
             if (key is not null && TryGetFromMemory(key, out var cachedBmp))
             {
+                target.Tag = null;
                 target.Source = cachedBmp;
                 onLoaded?.Invoke(true);
                 return;
             }
         }
 
+        if (ct.IsCancellationRequested) return;
         var tagToken = Guid.NewGuid();
         target.Tag = tagToken;
         var allowNet = !LocalOnly;
         _ = Task.Run(async () =>
         {
-            var resolved = await ResolveBitmapCoreAsync(candidates, decodeWidth, isLogo: false, allowNetwork: allowNet, ct).ConfigureAwait(false);
+            Bitmap? resolved;
+            try
+            {
+                resolved = await ResolveBitmapCoreAsync(candidates, decodeWidth, isLogo: false, allowNetwork: allowNet, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
             if (ct.IsCancellationRequested) return;
             Dispatcher.UIThread.Post(() =>
             {
-                if (!Equals(target.Tag, tagToken)) return;
+                if (ct.IsCancellationRequested || !Equals(target.Tag, tagToken)) return;
                 if (resolved is not null)
                 {
                     target.Source = resolved;
@@ -390,36 +414,58 @@ internal static class AvaloniaArtworkCache
             if (TryGetFromMemory(finalKey, out var raceBmp))
                 return raceBmp;
 
-            var acquired = false;
             try
             {
-                await DecodeGate.WaitAsync(ct).ConfigureAwait(false);
-                acquired = true;
-                if (TryGetFromMemory(finalKey, out var raced))
-                    return raced;
-
-                if (isLogo)
-                {
-                    if (TryDecodeCroppedLogoAndCache(filePath, finalKey, decodeWidth, out var logoBmp))
-                        return logoBmp;
-                }
-                else
-                {
-                    if (TryDecodeAndCache(filePath, finalKey, decodeWidth, out var bmp))
-                        return bmp;
-                }
+                var decodeTask = InFlightDecodes.GetOrAdd(
+                    finalKey,
+                    _ => DecodeFileSharedAsync(filePath, finalKey, decodeWidth, isLogo));
+                var decoded = await WaitWithCancellationAsync(decodeTask, ct).ConfigureAwait(false);
+                if (decoded is not null)
+                    return decoded;
             }
             catch (OperationCanceledException)
             {
                 return null;
             }
-            finally
-            {
-                if (acquired) DecodeGate.Release();
-            }
         }
         return null;
     }
+
+    private static async Task<Bitmap?> DecodeFileSharedAsync(string filePath, string finalKey, int decodeWidth, bool isLogo)
+    {
+        var acquired = false;
+        try
+        {
+            await DecodeGate.WaitAsync().ConfigureAwait(false);
+            acquired = true;
+            if (TryGetFromMemory(finalKey, out var raced))
+                return raced;
+
+            if (isLogo)
+            {
+                if (TryDecodeCroppedLogoAndCache(filePath, finalKey, decodeWidth, out var logoBmp))
+                    return logoBmp;
+            }
+            else
+            {
+                if (TryDecodeAndCache(filePath, finalKey, decodeWidth, out var bmp))
+                    return bmp;
+            }
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (acquired) DecodeGate.Release();
+            InFlightDecodes.TryRemove(finalKey, out _);
+        }
+    }
+
+    private static Task<T> WaitWithCancellationAsync<T>(Task<T> sharedTask, CancellationToken ct) =>
+        ct.CanBeCanceled && !sharedTask.IsCompleted ? sharedTask.WaitAsync(ct) : sharedTask;
 
     internal static bool TryDecodeCroppedLogoAndCache(string filePath, string cacheKey, int maxWidth, out Bitmap bitmap)
     {
@@ -484,27 +530,35 @@ internal static class AvaloniaArtworkCache
         }
     }
 
-    private static Task<string?> DownloadToCacheAsync(string url, CancellationToken ct)
+    private static async Task<string?> DownloadToCacheAsync(string url, CancellationToken ct)
     {
         var diskPath = GetDiskCachePath(url);
-        if (File.Exists(diskPath)) return Task.FromResult<string?>(diskPath);
-        if (IsTemporarilyFailed(url)) return Task.FromResult<string?>(null);
+        if (File.Exists(diskPath)) return diskPath;
+        if (IsTemporarilyFailed(url)) return null;
 
         ScheduleDiskCachePrune();
-        return InFlightDownloads.GetOrAdd(url, _ => FetchFileCoreAsync(url, diskPath, ct));
+        var shared = InFlightDownloads.GetOrAdd(url, _ => FetchFileCoreAsync(url, diskPath));
+        try
+        {
+            return await WaitWithCancellationAsync(shared, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
     }
 
-    private static async Task<string?> FetchFileCoreAsync(string url, string diskPath, CancellationToken ct)
+    private static async Task<string?> FetchFileCoreAsync(string url, string diskPath)
     {
         var acquired = false;
         try
         {
-            await DownloadGate.WaitAsync(ct).ConfigureAwait(false);
+            await DownloadGate.WaitAsync().ConfigureAwait(false);
             acquired = true;
             if (File.Exists(diskPath)) return diskPath;
 
             Directory.CreateDirectory(DiskCacheDir);
-            using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
                 var ttl = (int)resp.StatusCode is 404 or 403 or 410 ? PermanentFailureTtl : TransientFailureTtl;
@@ -512,7 +566,7 @@ internal static class AvaloniaArtworkCache
                 return null;
             }
 
-            var bytes = await resp.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+            var bytes = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
             if (bytes.Length < 64)
             {
                 FailedUrls[url] = DateTimeOffset.UtcNow + PermanentFailureTtl;
@@ -520,7 +574,7 @@ internal static class AvaloniaArtworkCache
             }
 
             var tmp = diskPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            await File.WriteAllBytesAsync(tmp, bytes, ct).ConfigureAwait(false);
+            await File.WriteAllBytesAsync(tmp, bytes).ConfigureAwait(false);
             File.Move(tmp, diskPath, overwrite: true);
             FailedUrls.TryRemove(url, out _);
             return diskPath;

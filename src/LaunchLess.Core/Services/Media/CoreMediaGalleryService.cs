@@ -352,6 +352,7 @@ public sealed class CoreMediaGalleryService : IDisposable
     private readonly GogArtworkClient _gogArtwork;
     private readonly Func<string, CancellationToken, Task<uint?>>? _steamTitleSearch;
     private readonly Func<string, CancellationToken, Task<GogProductArtwork?>>? _gogArtworkLookup;
+    private readonly Func<GameCopy, CancellationToken, Task<bool>>? _epicArtworkLookup;
     private readonly CoreSteamScreenshotProvider _steamScreenshots;
     private readonly EpicStoreScreenshotProvider _epicScreenshots;
     private readonly BattleNetScreenshotProvider _battleNetScreenshots;
@@ -365,7 +366,8 @@ public sealed class CoreMediaGalleryService : IDisposable
         LibraryStore store,
         string profileRoot,
         Func<string, CancellationToken, Task<uint?>>? steamTitleSearch = null,
-        Func<string, CancellationToken, Task<GogProductArtwork?>>? gogArtworkLookup = null)
+        Func<string, CancellationToken, Task<GogProductArtwork?>>? gogArtworkLookup = null,
+        Func<GameCopy, CancellationToken, Task<bool>>? epicArtworkLookup = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         var mediaRoot = Path.Combine(Path.GetFullPath(profileRoot), "Media");
@@ -375,6 +377,7 @@ public sealed class CoreMediaGalleryService : IDisposable
         _gogArtwork = new GogArtworkClient();
         _steamTitleSearch = steamTitleSearch;
         _gogArtworkLookup = gogArtworkLookup;
+        _epicArtworkLookup = epicArtworkLookup;
         _steamScreenshots = new CoreSteamScreenshotProvider();
         _epicScreenshots = new EpicStoreScreenshotProvider();
         _battleNetScreenshots = new BattleNetScreenshotProvider();
@@ -391,8 +394,22 @@ public sealed class CoreMediaGalleryService : IDisposable
     public static bool NeedsBackgroundArtworkLookup(Game game) =>
         (game.ArtworkSource is null || game.HeroArtworkSource is null)
         && ((game.CanUseSteamArtworkFallback && !game.HasSteamCopy && game.MediaSteamAppId is null)
-            || game.Copies.Any(copy => copy is { Store: "GOG", IsRetired: false }
+            || game.Copies.Any(copy => copy is { Store: "GOG" or "Epic", IsRetired: false }
                 && (GameArtworkResolver.StoreCover(copy) is null || GameArtworkResolver.StoreBackground(copy) is null)));
+
+    public async Task<bool> ResolveEpicArtworkAsync(GameCopy copy, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(copy);
+        if (_epicArtworkLookup is null
+            || copy is not { Store: "Epic", IsRetired: false }
+            || (GameArtworkResolver.StoreCover(copy) is not null && GameArtworkResolver.StoreBackground(copy) is not null))
+            return false;
+
+        await _policy.EnsureAllowedAsync(GameMediaKind.PromotionalScreenshot,
+            MediaNetworkOperation.CatalogQuery, MediaRequestTrigger.Selection, ct).ConfigureAwait(false);
+
+        return await _epicArtworkLookup(copy, ct).ConfigureAwait(false);
+    }
 
     public string? GetCachedTitleLogoPath(Game game) => _titleLogos.TryGetCached(game);
 

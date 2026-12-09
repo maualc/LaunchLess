@@ -1032,7 +1032,8 @@ public sealed partial class ConsoleShellWindow : Window
         if (games.Length == 0) return;
 
         var token = _lifetime.Token;
-        var matched = false;
+        var resolvedSteamById = new Dictionary<long, string>();
+        var storeArtworkMatchedIds = new HashSet<long>();
         _loadingSteamArtwork = true;
         try
         {
@@ -1041,18 +1042,31 @@ public sealed partial class ConsoleShellWindow : Window
             {
                 try
                 {
-                    var found = false;
-                    if (game.CanUseSteamArtworkFallback && !game.HasSteamCopy && game.MediaSteamAppId is null)
+                    var epicMatched = false;
+                    if (game.Copies.FirstOrDefault(c => c is { Store: "Epic", IsRetired: false }
+                        && (GameArtworkResolver.StoreCover(c) is null || GameArtworkResolver.StoreBackground(c) is null)) is { } epicCopy)
+                    {
+                        if (await gallery.ResolveEpicArtworkAsync(epicCopy, token).ConfigureAwait(false))
+                        {
+                            storeArtworkMatchedIds.Add(game.Id);
+                            epicMatched = true;
+                        }
+                    }
+
+                    string? steamAppId = null;
+                    if (!epicMatched && game.CanUseSteamArtworkFallback && !game.HasSteamCopy && game.MediaSteamAppId is null)
                     {
                         var copy = game.Copies.FirstOrDefault(c => !c.IsRetired && !string.IsNullOrWhiteSpace(c.SourceTitle));
-                        found = await gallery.ResolveSteamArtworkAsync(game, copy, token).ConfigureAwait(false) is not null;
+                        steamAppId = await gallery.ResolveSteamArtworkAsync(game, copy, token).ConfigureAwait(false);
+                        if (!string.IsNullOrWhiteSpace(steamAppId))
+                            resolvedSteamById[game.Id] = steamAppId;
                     }
-                    if (!found && game.Copies.FirstOrDefault(c => c is { Store: "GOG", IsRetired: false }
+                    if (!epicMatched && string.IsNullOrWhiteSpace(steamAppId) && game.Copies.FirstOrDefault(c => c is { Store: "GOG", IsRetired: false }
                         && (GameArtworkResolver.StoreCover(c) is null || GameArtworkResolver.StoreBackground(c) is null)) is { } gogCopy)
                     {
-                        found = await gallery.ResolveGogArtworkAsync(gogCopy, token).ConfigureAwait(false) is not null;
+                        if (await gallery.ResolveGogArtworkAsync(gogCopy, token).ConfigureAwait(false) is not null)
+                            storeArtworkMatchedIds.Add(game.Id);
                     }
-                    matched |= found;
                 }
                 catch (Exception error) when (error is MediaPolicyDeniedException
                     || error is OperationCanceledException and not { InnerException: TimeoutException })
@@ -1065,13 +1079,44 @@ public sealed partial class ConsoleShellWindow : Window
                 _searchedSteamArtwork.Add((game.Id, game.StableId, game.Title));
             }
 
-            if (matched && !token.IsCancellationRequested && !_closed)
+            if ((resolvedSteamById.Count > 0 || storeArtworkMatchedIds.Count > 0) && !token.IsCancellationRequested && !_closed)
             {
-                await Dispatcher.UIThread.InvokeAsync(async () =>
+                var updatedById = new Dictionary<long, Game>();
+                if (storeArtworkMatchedIds.Count > 0)
                 {
-                    if (!_closed && !token.IsCancellationRequested)
-                        await ReloadLibraryAsync();
-                });
+                    try
+                    {
+                        var refreshed = await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, token).ConfigureAwait(false);
+                        foreach (var g in refreshed)
+                        {
+                            if (storeArtworkMatchedIds.Contains(g.Id) || resolvedSteamById.ContainsKey(g.Id))
+                                updatedById[g.Id] = g;
+                        }
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+                    catch { }
+                }
+                foreach (var g in games)
+                {
+                    if (!updatedById.ContainsKey(g.Id) && resolvedSteamById.TryGetValue(g.Id, out var appId))
+                        updatedById[g.Id] = g with { MediaSteamAppId = appId };
+                }
+
+                if (updatedById.Count > 0 && !token.IsCancellationRequested && !_closed)
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        if (_closed || token.IsCancellationRequested) return;
+                        _games = _games.Select(g => updatedById.TryGetValue(g.Id, out var fresh) ? fresh : g).ToArray();
+                        if (_selectedGame is { } sel && updatedById.TryGetValue(sel.Id, out var freshSel))
+                        {
+                            _selectedGame = freshSel;
+                            UpdateHeroBackdropForSelectedGame();
+                        }
+                        ApplyLibraryFilter();
+                        ApplyHomeCategoryFilter();
+                    });
+                }
             }
             if (continueSearch && !token.IsCancellationRequested && !_closed)
                 Dispatcher.UIThread.Post(StartBackgroundSteamArtworkLookup);

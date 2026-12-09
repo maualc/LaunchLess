@@ -275,30 +275,29 @@ public sealed class SteamStoreAppSearchService : IDisposable
 
     private static uint? TryMatchExactAppId(IReadOnlyList<(uint AppId, string Name)> items, string normalizedTitle)
     {
-        var exactAppIds = new HashSet<uint>();
+        // Steam's storesearch orders results by relevance/popularity. When two Steam apps share an identical title
+        // (e.g. "Calico": 1112890 with thousands of reviews vs 3669850), picking the first exact match returns
+        // the canonical title instead of discarding both and leaving the cover blank.
         foreach (var (appId, name) in items)
         {
-            if (!string.Equals(NormalizeTitle(name), normalizedTitle, StringComparison.Ordinal)) continue;
-            exactAppIds.Add(appId);
-            if (exactAppIds.Count > 1) return null;
+            if (string.Equals(NormalizeTitle(name), normalizedTitle, StringComparison.Ordinal))
+                return appId;
         }
-        return exactAppIds.Count == 1 ? exactAppIds.Single() : null;
+        return null;
     }
 
     private static uint? TryMatchStrippedAppId(IReadOnlyList<(uint AppId, string Name)> items, string normalizedTarget)
     {
         var strippedTarget = StripAllEditionSuffixes(normalizedTarget);
         if (strippedTarget.Replace(" ", "", StringComparison.Ordinal).Length < 4) return null;
-        var matchedAppIds = new HashSet<uint>();
         foreach (var (appId, name) in items)
         {
             var normalizedItem = NormalizeTitle(name);
             if (normalizedItem.Length == 0) continue;
-            if (!string.Equals(StripAllEditionSuffixes(normalizedItem), strippedTarget, StringComparison.Ordinal)) continue;
-            matchedAppIds.Add(appId);
-            if (matchedAppIds.Count > 1) return null;
+            if (string.Equals(StripAllEditionSuffixes(normalizedItem), strippedTarget, StringComparison.Ordinal))
+                return appId;
         }
-        return matchedAppIds.Count == 1 ? matchedAppIds.Single() : null;
+        return null;
     }
 
     private static string CleanSearchTerm(string title) =>

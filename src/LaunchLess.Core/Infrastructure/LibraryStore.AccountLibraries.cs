@@ -244,7 +244,7 @@ public sealed partial class LibraryStore
             await using (var save = EpicCommand(connection, transaction, """
                 UPDATE GameCopies SET ExternalId=$external,LaunchTarget=$launch,WorkingDirectory=$working,PlaytimeSeconds=$seconds,PlaytimeState=$state,
                     Arguments=CASE WHEN $clearArguments=1 THEN '' ELSE Arguments END,
-                    SourceTitle=CASE WHEN SourceTitle='' THEN $title ELSE SourceTitle END,
+                    SourceTitle=CASE WHEN SourceTitle='' OR ($provider='GOG' AND SourceTitle='GOG ' || $external) THEN $title ELSE SourceTitle END,
                     ProviderNamespace=COALESCE($namespace,ProviderNamespace),
                     CatalogItemId=COALESCE($catalog,CatalogItemId),
                     ManagedBy=CASE WHEN $provider='Xbox' THEN $managedBy ELSE COALESCE($managedBy,ManagedBy) END,
@@ -253,6 +253,7 @@ public sealed partial class LibraryStore
                     LaunchTarget=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN LaunchTarget ELSE $launch END,
                     WorkingDirectory=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN WorkingDirectory ELSE $working END,
                     InstallState=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN InstallState ELSE $install END WHERE Id=$copy;
+                UPDATE Games SET Title=$title WHERE Id=$gameId AND $provider='GOG' AND Title='GOG ' || $external;
                 INSERT INTO GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId,PlaytimeSeconds,PlaytimeObservedAtUtc,LastPlayedAtUtc)
                 VALUES($account,$copy,1,$now,$run,$known,$observed,$lastPlayed)
                 ON CONFLICT(AccountId,GameCopyId) DO UPDATE SET IsPresent=1,LastSeenAtUtc=excluded.LastSeenAtUtc,
@@ -262,7 +263,7 @@ public sealed partial class LibraryStore
                 """, ("$external", external), ("$provider", snapshot.Provider), ("$clearArguments", reconciles && !keepLocal ? 1 : 0), ("$launch", launch), ("$working", working), ("$seconds", seconds ?? 0), ("$state", game.PlaytimeSeconds is not null ? "Available" : seconds is not null ? "Stale" : "Unknown"),
                 ("$namespace", game.ProviderNamespace), ("$catalog", game.CatalogItemId), ("$managedBy", game.ManagedBy), ("$evidence", effectiveEvidence),
                 ("$last", game.LastPlayedAtUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)), ("$now", now), ("$cover", game.CoverUrl), ("$background", game.BackgroundUrl),
-                ("$install", installed ? "Installed" : "NotInstalled"), ("$copy", copyId), ("$account", accountId), ("$run", run), ("$title", game.Title),
+                ("$install", installed ? "Installed" : "NotInstalled"), ("$copy", copyId), ("$gameId", gameId), ("$account", accountId), ("$run", run), ("$title", game.Title),
                 ("$lastPlayed", game.LastPlayedAtUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)),
                 ("$known", game.PlaytimeSeconds), ("$observed", game.PlaytimeSeconds is not null ? now : null))) await save.ExecuteNonQueryAsync(ct);
         }

@@ -14,7 +14,9 @@ using LaunchLess.Core.Services.Plugins;
 using LaunchLess.Core.Services.Steam;
 using LaunchLess.Core.Services.Sync;
 using LaunchLess.Desktop.Infrastructure;
+using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Achievements;
+using LaunchLess.Desktop.Models.Epic;
 using LaunchLess.Desktop.Models.Offers;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.AccountLibraries;
@@ -42,6 +44,7 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
     private readonly HttpClient _sharedHttp;
     private readonly EpicApiClient _epicApi;
     private readonly EpicSessionManager _epicSessions;
+    private readonly EpicCatalogCache _epicCatalogCache;
     private LinuxDownloadQueue? _downloads;
     private readonly CoreGogAchievementProvider _gogAchievementProvider;
     private readonly CoreXboxAchievementProvider _xboxAchievementProvider;
@@ -151,8 +154,9 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
             dispatcher: _uiDispatcher);
         SteamComparison = new CoreSteamLibraryComparisonService(store, SteamWebApi, SteamCredentials, Friends);
 
+        _epicCatalogCache = new EpicCatalogCache(Path.Combine(profileRoot, "Media", "Epic"));
         MetadataImages = new CoreMetadataImageStore(profileRoot, platform.ImageCodec);
-        MediaGallery = new CoreMediaGalleryService(store, profileRoot);
+        MediaGallery = new CoreMediaGalleryService(store, profileRoot, epicArtworkLookup: ResolveEpicCopyArtworkAsync);
         IgdbCredentials = new CoreIgdbCredentialStore(store, secrets);
         IgdbProvider = new CoreIgdbMetadataProvider(IgdbCredentials);
         IgdbEnrichment = new CoreIgdbEnrichmentService(store, IgdbProvider, MetadataImages, IgdbCredentials);
@@ -216,7 +220,8 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
             StoreHooks = BuildBuiltInStoreHooks(),
             CanSyncAchievements = CanSyncProviderAchievementsOnLinux,
             SyncOffersAsync = SyncOffersCatalogAsync,
-            OffersNeedContinuationAsync = OffersNeedContinuationAsync
+            OffersNeedContinuationAsync = OffersNeedContinuationAsync,
+            SyncSteamMetadataAsync = SyncSteamAndIgdbMetadataAsync
         });
 
         RomWatcher = new LinuxRomFolderWatchService(() => SyncCoordinator.IsPausedForGame);
@@ -703,7 +708,95 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         OffersCatalog.Dispose();
         SteamWebApi.Dispose();
         StorefrontWebCapture.Dispose();
+        _epicCatalogCache.Dispose();
         _sharedHttp.Dispose();
+    }
+
+    private async Task<int> SyncSteamAndIgdbMetadataAsync(CancellationToken ct)
+    {
+        var totalUpdated = 0;
+        try
+        {
+            var steamReport = await SteamIntegration.EnrichLibraryMetadataAsync(
+                new SteamSyncReport(0, 0, 0, 0), ct, batchSize: 30).ConfigureAwait(false);
+            totalUpdated += steamReport.MetadataGamesUpdated;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch { }
+
+        try
+        {
+            var igdbReport = await IgdbEnrichment.EnrichLibraryMetadataAsync(batchSize: 8, ct: ct).ConfigureAwait(false);
+            totalUpdated += igdbReport.Updated;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch { }
+
+        return totalUpdated;
+    }
+
+    private async Task<bool> ResolveEpicCopyArtworkAsync(GameCopy copy, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(copy.ProviderNamespace) || string.IsNullOrWhiteSpace(copy.CatalogItemId))
+            return false;
+
+        var appName = !string.IsNullOrWhiteSpace(copy.ArtifactId) ? copy.ArtifactId : copy.ExternalId;
+        if (string.IsNullOrWhiteSpace(appName))
+            return false;
+
+        EpicSession session;
+        try
+        {
+            session = await _epicSessions.GetValidAsync(ct: ct).ConfigureAwait(false);
+        }
+        catch (EpicApiException)
+        {
+            return false;
+        }
+
+        var item = new EpicLibraryItem(copy.ProviderNamespace, copy.CatalogItemId, appName, "PUBLIC", copy.SourceTitle);
+        EpicCatalogItem? catalog;
+        try
+        {
+            catalog = await _epicCatalogCache.GetCatalogAsync(_epicApi, session, item, ct).ConfigureAwait(false);
+        }
+        catch (EpicApiException error) when (error.Failure == EpicFailure.Authentication)
+        {
+            try
+            {
+                session = await _epicSessions.GetValidAsync(forceRenewal: true, ct: ct, rejectedAccessToken: session.AccessToken).ConfigureAwait(false);
+                catalog = await _epicCatalogCache.GetCatalogAsync(_epicApi, session, item, ct).ConfigureAwait(false);
+            }
+            catch (EpicApiException)
+            {
+                return false;
+            }
+        }
+        catch (EpicApiException)
+        {
+            return false;
+        }
+
+        if (catalog is null || catalog.Images.Count == 0)
+            return false;
+
+        var title = catalog.Title.Length > 0 ? catalog.Title : copy.SourceTitle;
+        var owned = new EpicOwnedGame(item, title, catalog.ManagedBy, catalog);
+        var update = await _epicCatalogCache.GetMediaAsync(owned, ct).ConfigureAwait(false);
+        if (update.CoverUrl is null && update.BackgroundUrl is null
+            && update.CoverPath is null && update.BackgroundPath is null)
+            return false;
+
+        try
+        {
+            await Session.Store.ApplyEpicEnrichmentAsync(session.AccountId, times: null, [update], ct).ConfigureAwait(false);
+            return update.CoverPath is not null || update.CoverUrl is not null
+                || update.BackgroundPath is not null || update.BackgroundUrl is not null;
+        }
+        catch (EpicApiException)
+        {
+            return false;
+        }
     }
 
     private IReadOnlyList<CoreSyncStoreHook> BuildBuiltInStoreHooks()

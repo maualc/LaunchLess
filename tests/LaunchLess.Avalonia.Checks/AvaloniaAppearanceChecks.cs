@@ -689,6 +689,10 @@ internal static class AvaloniaAppearanceChecks
             && epicHeroes.Any(u => u.Contains("/793460/library_hero", StringComparison.Ordinal)),
             "Epic games with MediaSteamAppId resolve Steam cover and hero banner candidates even when steamAppId arg is empty.");
 
+        int libraryCoverDecodeWidth = AvaloniaArtworkCache.LibraryCoverDecodeWidth;
+        Check(libraryCoverDecodeWidth is >= 200 and <= 320,
+            "AvaloniaArtworkCache exposes a unified portrait cover decode width for startup preload and grid cards.");
+
         if (OperatingSystem.IsLinux())
         {
             Check(EmbeddedBrowserWindow.ShouldAutoCloseAfterCapture("Steam", capturedSession: true, closed: false)
@@ -697,6 +701,9 @@ internal static class AvaloniaAppearanceChecks
                 && !EmbeddedBrowserWindow.ShouldAutoCloseAfterCapture("Steam", capturedSession: false, closed: false)
                 && !EmbeddedBrowserWindow.ShouldAutoCloseAfterCapture("Steam", capturedSession: true, closed: true),
                 "EmbeddedBrowserWindow auto-closes after successful platform connection capture and stays open otherwise.");
+            Check(EmbeddedBrowserWindow.FormatSteamChatTitle("Leetify").Contains("Leetify", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(EmbeddedBrowserWindow.FormatSteamChatTitle(null)),
+                "EmbeddedBrowserWindow formats Steam Chat window titles matching Windows (with or without friend display name).");
         }
 
         // Sidebar category creation dialog (wired to the '+' button next to Games)

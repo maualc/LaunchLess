@@ -48,6 +48,8 @@ public sealed partial class LinuxDownloadQueue
         var mediaUpdates = new ConcurrentBag<EpicMediaUpdate>();
         try
         {
+            var mediaRoot = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!, "Media", "Epic");
+            using var cache = new EpicCatalogCache(mediaRoot);
             var items = await _api.GetLibraryAsync(session, progress: null, ct).ConfigureAwait(false);
             var eligible = items.Where(EpicApiClient.IsLibraryApplication).ToArray();
             await Parallel.ForEachAsync(eligible, new ParallelOptions { MaxDegreeOfParallelism = 3, CancellationToken = ct },
@@ -55,11 +57,16 @@ public sealed partial class LinuxDownloadQueue
                 {
                     try
                     {
-                        var catalog = await _api.GetCatalogAsync(session, item, token).ConfigureAwait(false);
+                        var catalog = await cache.GetCatalogAsync(_api, session, item, token).ConfigureAwait(false);
                         if (catalog is null || !EpicApiClient.IsPlayableCatalogItem(catalog)) return;
-                        var (coverUrl, backgroundUrl) = SelectEpicArtworkUrls(catalog.Images);
-                        if (coverUrl is not null || backgroundUrl is not null)
-                            mediaUpdates.Add(new EpicMediaUpdate(item, coverUrl, backgroundUrl, null, null));
+                        var title = catalog.Title.Length > 0 ? catalog.Title : item.Title ?? item.AppName;
+                        var owned = new EpicOwnedGame(item, title, catalog.ManagedBy, catalog);
+                        var update = await cache.GetMediaAsync(owned, token).ConfigureAwait(false);
+                        if (update.CoverUrl is not null || update.BackgroundUrl is not null
+                            || update.CoverPath is not null || update.BackgroundPath is not null)
+                        {
+                            mediaUpdates.Add(update);
+                        }
                     }
                     catch (EpicApiException) { }
                 }).ConfigureAwait(false);
@@ -86,23 +93,6 @@ public sealed partial class LinuxDownloadQueue
         {
             return baseReport;
         }
-    }
-
-    private static (string? CoverUrl, string? BackgroundUrl) SelectEpicArtworkUrls(IReadOnlyList<EpicImage> images)
-    {
-        if (images.Count == 0) return (null, null);
-        string? FindPreferred(params string[] types)
-        {
-            foreach (var type in types)
-            {
-                var match = images.FirstOrDefault(i => i.Type.Equals(type, StringComparison.OrdinalIgnoreCase) && IsSafeHttpsUrl(i.Url));
-                if (match is not null) return match.Url;
-            }
-            return null;
-        }
-        var cover = FindPreferred("DieselGameBoxTall", "OfferImageTall", "Thumbnail", "DieselGameBox");
-        var background = FindPreferred("DieselGameBox", "OfferImageWide", "DieselStoreFrontWide", "FeaturedMedia");
-        return (cover, background);
     }
 
     public Task<AccountLibraryReport> ConnectGogAsync(Uri callback, CancellationToken ct = default)
@@ -188,6 +178,119 @@ public sealed partial class LinuxDownloadQueue
         if (GogAuthorization.ReadAccountId(authFile) != account || ReadString(token.RootElement, "access_token") is not { Length: > 0 } access)
             throw new InvalidOperationException("GOG authorization expired. Connect the account again.");
 
+        var existing = await _store.GetStorefrontAccountAsync("GOG", ct).ConfigureAwait(false);
+        var username = await TryReadGogUsernameAsync(account, access, ct).ConfigureAwait(false);
+        var displayName = !string.IsNullOrWhiteSpace(username)
+            ? username
+            : existing is { } saved && saved.AccountId == account ? saved.Name : "GOG account";
+
+        // Primary path (matching Windows AccountLibraryClient.ReadGogAsync):
+        // embed.gog.com/account/getFilteredProducts?mediaType=1 returns ONLY real owned games
+        // with their real titles (never DLCs, bonus packs, or ghost Galaxy release IDs).
+        var games = await TryReadGogFilteredProductsAsync(access, ct).ConfigureAwait(false);
+        if (games is null)
+        {
+            // Fallback path: galaxy-library releases filtered through GOG's product/v2 APIs,
+            // skipping 404/non-game/DLC entries instead of emitting "GOG <id>" placeholders.
+            games = await ReadGogGalaxyReleasesFallbackAsync(account, access, ct).ConfigureAwait(false);
+        }
+        else if (games.Length > 0)
+        {
+            // Enrich vertical boxArtImage + backgroundImage from GOG v2 catalog (matching GogArtworkClient).
+            await Parallel.ForEachAsync(Enumerable.Range(0, games.Length),
+                new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = 4 }, async (index, token) =>
+            {
+                var current = games[index];
+                var (_, v2Cover, v2Background, _) = await TryReadGogV2GameAsync(current.Id, token).ConfigureAwait(false);
+                var cover = v2Cover ?? current.CoverUrl;
+                var background = v2Background ?? current.BackgroundUrl;
+                if (!string.Equals(cover, current.CoverUrl, StringComparison.Ordinal)
+                    || !string.Equals(background, current.BackgroundUrl, StringComparison.Ordinal))
+                {
+                    games[index] = current with { CoverUrl = cover, BackgroundUrl = background };
+                }
+            }).ConfigureAwait(false);
+        }
+
+        // Optional remote playtime/last-played enrichment; degrades gracefully if profile stats are private or unavailable.
+        var statsUsername = !string.IsNullOrWhiteSpace(username)
+            ? username
+            : !string.Equals(displayName, "GOG account", StringComparison.OrdinalIgnoreCase)
+                ? displayName
+                : null;
+        if (!string.IsNullOrWhiteSpace(statsUsername) && games.Length > 0)
+        {
+            var stats = await TryReadGogPlaytimeStatsAsync(statsUsername, account, access, ct).ConfigureAwait(false);
+            if (stats.Count > 0)
+            {
+                for (var i = 0; i < games.Length; i++)
+                {
+                    if (stats.TryGetValue(games[i].Id, out var entry))
+                    {
+                        games[i] = games[i] with
+                        {
+                            PlaytimeSeconds = entry.PlaytimeSeconds ?? games[i].PlaytimeSeconds,
+                            LastPlayedAtUtc = entry.LastPlayedAtUtc ?? games[i].LastPlayedAtUtc
+                        };
+                    }
+                }
+            }
+        }
+
+        return new("GOG", account, displayName, games);
+    }
+
+    private async Task<AccountLibraryGame[]?> TryReadGogFilteredProductsAsync(string accessToken, CancellationToken ct)
+    {
+        try
+        {
+            var games = new Dictionary<string, AccountLibraryGame>(StringComparer.Ordinal);
+            var totalPages = 1;
+            for (var page = 1; page <= totalPages; page++)
+            {
+                ct.ThrowIfCancellationRequested();
+                using var request = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    $"https://embed.gog.com/account/getFilteredProducts?hiddenFlag=0&mediaType=1&sortBy=title&page={page}");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                using var response = await _storeHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                    return null;
+                using var document = await ReadGogResponseAsync(response.Content, ct).ConfigureAwait(false);
+                var root = document.RootElement;
+                if (!root.TryGetProperty("totalPages", out var totalProp) || !totalProp.TryGetInt32(out var pages) || pages is < 0 or > 1000
+                    || !root.TryGetProperty("products", out var products) || products.ValueKind != JsonValueKind.Array)
+                    return null;
+                if (page > 1 && pages != totalPages)
+                    return null;
+                totalPages = pages;
+                foreach (var product in products.EnumerateArray())
+                {
+                    var gameId = ReadId(product, "id");
+                    var title = ReadString(product, "title")?.Trim();
+                    if (!IsGogProductId(gameId) || string.IsNullOrWhiteSpace(title))
+                        continue;
+                    if (games.ContainsKey(gameId!))
+                        continue;
+                    var image = NormalizeGogAssetUrl(ReadString(product, "image"));
+                    games.Add(gameId!, new(
+                        gameId!,
+                        title,
+                        "goggalaxy://openGameView/" + gameId!,
+                        CoverUrl: image));
+                }
+            }
+            return games.Values.ToArray();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<AccountLibraryGame[]> ReadGogGalaxyReleasesFallbackAsync(string account, string access, CancellationToken ct)
+    {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var seenPages = new HashSet<string>(StringComparer.Ordinal);
         string? page = null;
@@ -217,63 +320,87 @@ public sealed partial class LinuxDownloadQueue
                 throw new InvalidDataException("GOG returned an invalid library page token.");
         } while (true);
 
-        var existing = await _store.GetStorefrontAccountAsync("GOG", ct).ConfigureAwait(false);
-        var username = await TryReadGogUsernameAsync(account, access, ct).ConfigureAwait(false);
-        var displayName = !string.IsNullOrWhiteSpace(username)
-            ? username
-            : existing is { } saved && saved.AccountId == account ? saved.Name : "GOG account";
-
-        var games = new AccountLibraryGame[ids.Count];
+        var resolved = new AccountLibraryGame?[ids.Count];
         await Parallel.ForEachAsync(ids.Select((id, index) => (id, index)),
             new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = 4 }, async (product, token) =>
         {
-            using var response = await _storeHttp.GetAsync("https://api.gog.com/products/" + product.id,
-                HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-            // Delisted products can still be owned and downloadable.
-            string? title = null;
-            string? coverUrl = null;
-            string? backgroundUrl = null;
-            if (response.StatusCode is not (HttpStatusCode.NotFound or HttpStatusCode.Gone))
+            var (title, coverUrl, backgroundUrl, isGame) = await TryReadGogV2GameAsync(product.id, token).ConfigureAwait(false);
+            if (!isGame && title is null)
             {
-                response.EnsureSuccessStatusCode();
-                using var details = await ReadGogResponseAsync(response.Content, token).ConfigureAwait(false);
-                title = ReadString(details.RootElement, "title");
-                (coverUrl, backgroundUrl) = ReadGogProductImages(details.RootElement);
+                using var response = await _storeHttp.GetAsync("https://api.gog.com/products/" + product.id,
+                    HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+                if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+                    return; // Non-game / DLC / internal Galaxy release ID — do not import as "GOG <id>".
+                if (response.IsSuccessStatusCode)
+                {
+                    using var details = await ReadGogResponseAsync(response.Content, token).ConfigureAwait(false);
+                    var gameType = ReadString(details.RootElement, "game_type");
+                    if (!string.IsNullOrWhiteSpace(gameType) && !gameType.Equals("game", StringComparison.OrdinalIgnoreCase))
+                        return;
+                    title = ReadString(details.RootElement, "title")?.Trim();
+                    var (v1Cover, v1Bg) = ReadGogProductImages(details.RootElement);
+                    coverUrl ??= v1Cover;
+                    backgroundUrl ??= v1Bg;
+                    isGame = !string.IsNullOrWhiteSpace(title);
+                }
             }
-            games[product.index] = new(
+            if (!isGame || string.IsNullOrWhiteSpace(title))
+                return;
+
+            resolved[product.index] = new(
                 product.id,
-                string.IsNullOrWhiteSpace(title) ? "GOG " + product.id : title,
+                title,
                 "goggalaxy://openGameView/" + product.id,
                 CoverUrl: coverUrl,
                 BackgroundUrl: backgroundUrl);
         }).ConfigureAwait(false);
 
-        // Optional remote playtime/last-played enrichment; degrades gracefully if profile stats are private or unavailable.
-        var statsUsername = !string.IsNullOrWhiteSpace(username)
-            ? username
-            : !string.Equals(displayName, "GOG account", StringComparison.OrdinalIgnoreCase)
-                ? displayName
-                : null;
-        if (!string.IsNullOrWhiteSpace(statsUsername) && games.Length > 0)
-        {
-            var stats = await TryReadGogPlaytimeStatsAsync(statsUsername, account, access, ct).ConfigureAwait(false);
-            if (stats.Count > 0)
-            {
-                for (var i = 0; i < games.Length; i++)
-                {
-                    if (stats.TryGetValue(games[i].Id, out var entry))
-                    {
-                        games[i] = games[i] with
-                        {
-                            PlaytimeSeconds = entry.PlaytimeSeconds ?? games[i].PlaytimeSeconds,
-                            LastPlayedAtUtc = entry.LastPlayedAtUtc ?? games[i].LastPlayedAtUtc
-                        };
-                    }
-                }
-            }
-        }
+        return resolved.Where(g => g is not null).Cast<AccountLibraryGame>().ToArray();
+    }
 
-        return new("GOG", account, displayName, games);
+    private async Task<(string? Title, string? CoverUrl, string? BackgroundUrl, bool IsGame)> TryReadGogV2GameAsync(
+        string productId, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await _storeHttp.GetAsync("https://api.gog.com/v2/games/" + productId,
+                HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone || !response.IsSuccessStatusCode)
+                return (null, null, null, false);
+            using var doc = await ReadGogResponseAsync(response.Content, ct).ConfigureAwait(false);
+            var root = doc.RootElement;
+            string? title = null;
+            var isGame = true;
+            if (root.TryGetProperty("_embedded", out var embedded) && embedded.ValueKind == JsonValueKind.Object)
+            {
+                var productType = ReadString(embedded, "productType");
+                if (!string.IsNullOrWhiteSpace(productType) && !productType.Equals("GAME", StringComparison.OrdinalIgnoreCase))
+                    isGame = false;
+                if (embedded.TryGetProperty("product", out var product) && product.ValueKind == JsonValueKind.Object)
+                    title = ReadString(product, "title")?.Trim();
+            }
+            string? cover = null;
+            string? background = null;
+            if (root.TryGetProperty("_links", out var links) && links.ValueKind == JsonValueKind.Object)
+            {
+                cover = ReadGogLinkHref(links, "boxArtImage");
+                background = ReadGogLinkHref(links, "backgroundImage")
+                    ?? ReadGogLinkHref(links, "galaxyBackgroundImage");
+            }
+            return (title, cover, background, isGame && !string.IsNullOrWhiteSpace(title));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidDataException)
+        {
+            return (null, null, null, false);
+        }
+    }
+
+    private static string? ReadGogLinkHref(JsonElement links, string key)
+    {
+        if (!links.TryGetProperty(key, out var entry) || entry.ValueKind != JsonValueKind.Object)
+            return null;
+        return NormalizeGogAssetUrl(ReadString(entry, "href"));
     }
 
     private async Task<string?> TryReadGogUsernameAsync(string account, string accessToken, CancellationToken ct)

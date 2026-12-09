@@ -21,7 +21,7 @@ public sealed class EpicCatalogCache : IDisposable
     {
         _root = Path.GetFullPath(root);
         _ownsHttp = http is null;
-        _http = http ?? new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}) { Timeout = TimeSpan.FromSeconds(25) };
+        _http = http ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = true, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(25) };
     }
     private sealed record CachedCatalog(int Version, DateTimeOffset FetchedAtUtc, EpicCatalogItem Item, bool StoreMetadataFetched = false);
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
@@ -98,15 +98,31 @@ public sealed class EpicCatalogCache : IDisposable
 
     public static EpicImage? SelectImage(IReadOnlyList<EpicImage> images, bool portrait)
     {
-        var types = portrait ? new[] { "DieselGameBoxTall", "OfferImageTall", "ProductImageTall" }
-                             : new[] { "DieselGameBoxWide", "OfferImageWide", "DieselStoreFrontWide", "Featured" };
+        var types = portrait
+            ? new[] { "DieselGameBoxTall", "OfferImageTall", "ProductImageTall", "DieselStoreFrontTall", "CodeRedemption_340x440", "Thumbnail" }
+            : new[] { "DieselGameBoxWide", "OfferImageWide", "DieselStoreFrontWide", "DieselGameBox", "Featured", "FeaturedMedia" };
         foreach (var type in types)
         {
-            var image = images.FirstOrDefault(i => string.Equals(i.Type,type, StringComparison.OrdinalIgnoreCase));
+            var image = images.FirstOrDefault(i => string.Equals(i.Type, type, StringComparison.OrdinalIgnoreCase));
             if (image is not null) return image;
         }
-        return images.Where(i => i.Width > 0 && i.Height > 0 && (portrait ? (double)i.Width / i.Height < 0.85 : (double)i.Width / i.Height > 1.4))
+        var byRatio = images.Where(i => i.Width > 0 && i.Height > 0 && (portrait ? (double)i.Width / i.Height < 0.85 : (double)i.Width / i.Height > 1.4))
             .OrderByDescending(i => (long)i.Width * i.Height).FirstOrDefault();
+        if (byRatio is not null) return byRatio;
+        if (!portrait) return null;
+
+        // Older/F2P/delisted Epic titles (e.g. Dauntless, Core) may only ship wide/box keyImages.
+        // Prefer an official box/wide Epic image over leaving the cover blank.
+        foreach (var fallbackType in new[] { "DieselGameBox", "DieselGameBoxWide", "OfferImageWide", "DieselStoreFrontWide", "Featured", "FeaturedMedia" })
+        {
+            var fallback = images.FirstOrDefault(i => string.Equals(i.Type, fallbackType, StringComparison.OrdinalIgnoreCase));
+            if (fallback is not null) return fallback;
+        }
+        return images
+            .Where(i => !string.Equals(i.Type, "DieselGameBoxLogo", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(i.Type, "ProductLogo", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(i => (long)Math.Max(1, i.Width) * Math.Max(1, i.Height))
+            .FirstOrDefault();
     }
 
     public async Task<EpicMediaUpdate> GetMediaAsync(EpicOwnedGame game, CancellationToken ct)
@@ -131,7 +147,9 @@ public sealed class EpicCatalogCache : IDisposable
             if (IsValidCachedImage(path)) return path;
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxImageBytes) return null;
+            if (!response.IsSuccessStatusCode
+                || (response.RequestMessage?.RequestUri is { } finalUri && finalUri.Scheme != Uri.UriSchemeHttps)
+                || response.Content.Headers.ContentLength > MaxImageBytes) return null;
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
             using var output = new MemoryStream();
             var buffer = new byte[64 * 1024];
@@ -142,7 +160,7 @@ public sealed class EpicCatalogCache : IDisposable
                 await output.WriteAsync(buffer.AsMemory(0,length), ct);
             }
             var bytes = output.ToArray();
-            if (bytes.Length < 8 || !(bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4e && bytes[3] == 0x47 || bytes[0] == 0xff && bytes[1] == 0xd8)) return null;
+            if (!HasSupportedImageSignature(bytes)) return null;
             output.Position = 0;
             using var managed = new SKManagedStream(output, disposeManagedStream: false);
             using var codec = SKCodec.Create(managed, out var createResult);
@@ -164,6 +182,19 @@ public sealed class EpicCatalogCache : IDisposable
         try { await File.WriteAllBytesAsync(temporary, bytes, ct); ct.ThrowIfCancellationRequested(); File.Move(temporary, path, true); }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
+    private static bool HasSupportedImageSignature(byte[] bytes)
+    {
+        if (bytes.Length < 12) return false;
+        // PNG
+        if (bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47) return true;
+        // JPEG
+        if (bytes[0] == 0xFF && bytes[1] == 0xD8) return true;
+        // WebP (RIFF....WEBP)
+        if (bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46
+            && bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50) return true;
+        return false;
+    }
+
     private static bool IsValidCachedImage(string path)
     {
         try
