@@ -1,14 +1,14 @@
 namespace LaunchLess.Desktop.Presentation;
 
 /// <summary>Where one cover of the wheel sits, and how it looks, for a position measured in covers from the top of the arc.</summary>
-internal readonly record struct SurpriseWheelPlacement(double X, double Y, double AngleDegrees, double Scale, double Opacity, double Dim, int ZIndex, bool Visible);
+public readonly record struct SurpriseWheelPlacement(double X, double Y, double AngleDegrees, double Scale, double Opacity, double Dim, int ZIndex, bool Visible);
 
 /// <summary>
 /// The shape of the "Surprise me" wheel: a wide arc, open at the bottom, with its top in the middle of the view. A position of 0
 /// is the cover at the top, +1 the next one to the right. The covers lean along the arc, shrink and fade towards the sides and
 /// fade out completely before the end of the arc, so none appears or vanishes suddenly. All the numbers are in view pixels.
 /// </summary>
-internal sealed class SurpriseWheelGeometry
+public sealed class SurpriseWheelGeometry
 {
     public const double MaximumAngle = 42;           // degrees of the arc that are shown to each side
     public const double RadiusPerWidth = .83;        // the arc is part of a circle this wide
@@ -79,7 +79,7 @@ internal sealed class SurpriseWheelGeometry
 /// beforehand by the page) rests exactly at the top. The reel is made so that the same game never sits next to itself and the
 /// winner has covers on both sides when it stops.
 /// </summary>
-internal sealed class SurpriseWheelSpin<T> where T : class
+public sealed class SurpriseWheelSpin<T> where T : class
 {
     public const double SlowestShort = .6;   // seconds a skipped spin still takes to settle
 

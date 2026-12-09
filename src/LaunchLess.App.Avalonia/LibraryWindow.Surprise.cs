@@ -27,7 +27,7 @@ public sealed partial class LibraryWindow
                 .Select(entry => entry.Game ?? CreateDiscoveredSteamGame(entry))
                 .ToArray();
 
-            var dialog = new SurprisePickerWindow(allGames, filteredGames, id => entries.TryGetValue(id, out var item) && item.CanPlay, hltb, activity);
+            var dialog = new SurprisePickerWindow(allGames, filteredGames, id => entries.TryGetValue(id, out var item) && item.CanPlay, hltb, activity, session.Store);
             _surpriseDialog = dialog;
             _gamepadBaseline = true;
             SurprisePickerResult? result;
