@@ -1,20 +1,36 @@
+using Avalonia;
 using Avalonia.Controls;
-using Avalonia.OpenGL;
-using Avalonia.OpenGL.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 
 namespace LaunchLess.App.Avalonia;
 
-public sealed class VideoSurface : OpenGlControlBase
+/// <summary>
+/// Cross-compositor Linux video surface backed by libmpv's software render API (MPV_RENDER_API_TYPE_SW)
+/// into an Avalonia <see cref="WriteableBitmap"/>. Works reliably on Wayland, X11, Gamescope, Vulkan,
+/// and software compositors, supports rounded Border clipping inside ScrollViewer, and allows multiple
+/// simultaneous inline description videos without OpenGL context conflicts.
+/// </summary>
+public sealed class VideoSurface : UserControl
 {
+    private const int DefaultRenderWidth = 640;
+    private const int DefaultRenderHeight = 360;
+    private const int MaxRenderDimension = 1280;
+
+    private readonly Image _image;
     private LibMpvPlayer? _player;
+    private WriteableBitmap? _bitmap;
     private string? _source;
-    private bool _sourceRequiresReinit;
-    private bool _glInitialized;
+    private bool _attached;
     private bool _muted;
     private double _volumePercent = 100;
     private int _frameQueued;
     private bool _rendered;
+    private int _renderWidth;
+    private int _renderHeight;
 
     internal bool IsPlayerReady => _player is not null;
     internal bool IsPlaying => _rendered && _player?.HasPlaybackPosition() == true;
@@ -22,6 +38,20 @@ public sealed class VideoSurface : OpenGlControlBase
     internal string? CurrentSource => _source;
     internal event Action<string>? PlaybackFailed;
     internal event Action? FirstFrameRendered;
+
+    public VideoSurface()
+    {
+        _image = new Image
+        {
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        Content = _image;
+        AttachedToVisualTree += OnAttached;
+        DetachedFromVisualTree += OnDetached;
+        SizeChanged += OnSurfaceSizeChanged;
+    }
 
     internal void SetSource(string? source)
     {
@@ -31,24 +61,23 @@ public sealed class VideoSurface : OpenGlControlBase
         _source = source;
         _rendered = false;
 
-        if (_player is not { } player)
-        {
-            if (_glInitialized && !string.IsNullOrWhiteSpace(source))
-                RequestNextFrameRendering();
-            return;
-        }
+        if (!_attached) return;
+
         if (string.IsNullOrWhiteSpace(source))
         {
-            RunPlaybackAction(() => player.SetPaused(true));
+            if (_player is { } existing)
+                RunPlaybackAction(() => existing.SetPaused(true));
             return;
         }
-        // Switching between local file and remote stream requires recreating libmpv with the matching protocol whitelist.
-        if (previousIsRemote != nextIsRemote)
+
+        if (_player is null || previousIsRemote != nextIsRemote)
         {
-            _sourceRequiresReinit = true;
-            RequestNextFrameRendering();
+            ReleasePlayer();
+            TryEnsurePlayer();
             return;
         }
+
+        var player = _player;
         RunPlaybackAction(() =>
         {
             player.LoadFile(source);
@@ -94,62 +123,103 @@ public sealed class VideoSurface : OpenGlControlBase
         if (_player?.ReadPlaybackError() is { } error) PlaybackFailed?.Invoke(error);
     }
 
-    protected override void OnOpenGlInit(GlInterface gl)
+    private void OnAttached(object? sender, VisualTreeAttachmentEventArgs e)
     {
-        _glInitialized = true;
-        TryEnsurePlayer(gl);
+        _attached = true;
+        _image.Stretch = MuteAndLoop ? Stretch.UniformToFill : Stretch.Uniform;
+        if (!string.IsNullOrWhiteSpace(_source))
+            TryEnsurePlayer();
     }
 
-    protected override void OnOpenGlRender(GlInterface gl, int fb)
+    private void OnDetached(object? sender, VisualTreeAttachmentEventArgs e)
     {
-        if (_sourceRequiresReinit)
-        {
-            _sourceRequiresReinit = false;
-            ReleasePlayer();
-        }
-        if (_player is null && !string.IsNullOrWhiteSpace(_source))
-            TryEnsurePlayer(gl);
-        if (_player is not { } player) return;
-        var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
-        RunPlaybackAction(() =>
-        {
-            var wasRendered = _rendered;
-            player.Render(fb, Math.Max(1, (int)(Bounds.Width * scale)), Math.Max(1, (int)(Bounds.Height * scale)));
-            _rendered = true;
-            if (!wasRendered)
-                Dispatcher.UIThread.Post(() => FirstFrameRendered?.Invoke(), DispatcherPriority.Normal);
-        });
-    }
-
-    protected override void OnOpenGlDeinit(GlInterface gl)
-    {
-        _glInitialized = false;
+        _attached = false;
         ReleasePlayer();
+        _image.Source = null;
+        _bitmap?.Dispose();
+        _bitmap = null;
+        _renderWidth = 0;
+        _renderHeight = 0;
     }
 
-    protected override void OnOpenGlLost()
+    private void OnSurfaceSizeChanged(object? sender, SizeChangedEventArgs e)
     {
-        _glInitialized = false;
-        ReleasePlayer();
+        if (_attached && _player is not null)
+            QueueFrame();
     }
 
-    private void TryEnsurePlayer(GlInterface gl)
+    private void TryEnsurePlayer()
     {
-        if (_player is not null || string.IsNullOrWhiteSpace(_source)) return;
+        if (!_attached || _player is not null || string.IsNullOrWhiteSpace(_source)) return;
         try
         {
-            _player = new LibMpvPlayer(gl.GetProcAddress, QueueFrame, _source, MuteAndLoop);
+            _player = new LibMpvPlayer(QueueFrame, _source, MuteAndLoop);
             if (!MuteAndLoop)
             {
                 _player.SetVolume(_volumePercent);
                 _player.SetMuted(_muted);
             }
+            QueueFrame();
         }
         catch (DllNotFoundException) { PlaybackFailed?.Invoke("Install libmpv to play videos inside LaunchLess."); }
         catch (Exception error) when (error is InvalidOperationException or EntryPointNotFoundException or BadImageFormatException)
         {
             PlaybackFailed?.Invoke(error.Message);
         }
+    }
+
+    private void QueueFrame()
+    {
+        if (Interlocked.Exchange(ref _frameQueued, 1) != 0) return;
+        Dispatcher.UIThread.Post(RenderPendingFrame, DispatcherPriority.Render);
+    }
+
+    private void RenderPendingFrame()
+    {
+        Volatile.Write(ref _frameQueued, 0);
+        if (!_attached || _player is not { } player) return;
+
+        var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
+        var targetW = Bounds.Width > 8 ? (int)Math.Round(Bounds.Width * scale) : DefaultRenderWidth;
+        var targetH = Bounds.Height > 8 ? (int)Math.Round(Bounds.Height * scale) : DefaultRenderHeight;
+        if (targetW > MaxRenderDimension || targetH > MaxRenderDimension)
+        {
+            var ratio = Math.Min((double)MaxRenderDimension / targetW, (double)MaxRenderDimension / targetH);
+            targetW = Math.Max(16, (int)Math.Round(targetW * ratio));
+            targetH = Math.Max(16, (int)Math.Round(targetH * ratio));
+        }
+        // Align width to even pixels for clean YUV->RGB conversion in libswscale.
+        targetW = Math.Max(16, targetW & ~1);
+        targetH = Math.Max(16, targetH & ~1);
+
+        if (_bitmap is null || _renderWidth != targetW || _renderHeight != targetH)
+        {
+            _image.Source = null;
+            _bitmap?.Dispose();
+            _bitmap = new WriteableBitmap(
+                new PixelSize(targetW, targetH),
+                new Vector(96, 96),
+                PixelFormat.Bgra8888,
+                AlphaFormat.Opaque);
+            _renderWidth = targetW;
+            _renderHeight = targetH;
+            _image.Source = _bitmap;
+        }
+
+        RunPlaybackAction(() =>
+        {
+            if (!player.HasPendingFrame() && _rendered) return;
+            using (var fb = _bitmap.Lock())
+            {
+                if (!player.RenderSoftware(fb.Address, targetW, targetH, fb.RowBytes))
+                    return;
+            }
+            _image.InvalidateVisual();
+            var wasRendered = _rendered;
+            _rendered = true;
+            if (!wasRendered)
+                FirstFrameRendered?.Invoke();
+        });
     }
 
     private static bool IsRemoteUrl(string? source) =>
@@ -162,16 +232,6 @@ public sealed class VideoSurface : OpenGlControlBase
         _player?.Dispose();
         _player = null;
         _rendered = false;
-    }
-
-    private void QueueFrame()
-    {
-        if (Interlocked.Exchange(ref _frameQueued, 1) != 0) return;
-        Dispatcher.UIThread.Post(() =>
-        {
-            Volatile.Write(ref _frameQueued, 0);
-            if (_player is not null) RequestNextFrameRendering();
-        }, DispatcherPriority.Render);
     }
 
     private void RunPlaybackAction(Action action)

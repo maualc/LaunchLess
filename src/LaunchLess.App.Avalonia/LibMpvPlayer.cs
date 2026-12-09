@@ -16,10 +16,31 @@ internal sealed class LibMpvPlayer : IDisposable
     private const int OpenGlInit = 2;
     private const int OpenGlFramebuffer = 3;
     private const int FlipY = 4;
+    private const int SwSize = 17;
+    private const int SwFormat = 18;
+    private const int SwStride = 19;
+    private const int SwPointer = 20;
+    private static int _resolverRegistered;
     private nint _handle;
     private nint _renderer;
+    private nint _swFormatPtr;
     private GlProcAddress? _gl;
     private UpdateCallback? _renderUpdated;
+
+    private static void EnsureLibraryResolver()
+    {
+        if (Interlocked.Exchange(ref _resolverRegistered, 1) != 0) return;
+        NativeLibrary.SetDllImportResolver(typeof(LibMpvPlayer).Assembly, static (name, assembly, searchPath) =>
+        {
+            if (!string.Equals(name, Library, StringComparison.Ordinal)) return 0;
+            foreach (var candidate in new[] { "libmpv.so.2", "libmpv.so.1", "libmpv.so" })
+            {
+                if (NativeLibrary.TryLoad(candidate, assembly, searchPath, out var handle))
+                    return handle;
+            }
+            return 0;
+        });
+    }
 
     public LibMpvPlayer(string source, double volume, bool paused, double? endSeconds = null, bool keepOpen = true)
     {
@@ -65,10 +86,40 @@ internal sealed class LibMpvPlayer : IDisposable
         });
     }
 
+    /// <summary>Creates a CPU software-rendered libmpv player (MPV_RENDER_API_TYPE_SW) that works across X11, Wayland, Vulkan, and software compositors.</summary>
+    public unsafe LibMpvPlayer(Action requestFrame, string source, bool muteAndLoop = false)
+    {
+        _renderUpdated = _ => requestFrame();
+        Initialize(source, () =>
+        {
+            SetOption("hwdec", "no");
+            SetOption("vo", "libmpv");
+            if (muteAndLoop)
+            {
+                SetOption("mute", "yes");
+                SetOption("loop-file", "inf");
+                SetOption("keep-open", "yes");
+            }
+        }, () =>
+        {
+            var api = Marshal.StringToCoTaskMemUTF8("sw");
+            _swFormatPtr = Marshal.StringToCoTaskMemUTF8("bgr0");
+            try
+            {
+                var parameters = stackalloc RenderParameter[2] { new(ApiType, api), default };
+                RequireSuccess(mpv_render_context_create(out _renderer, _handle, parameters));
+            }
+            finally { Marshal.FreeCoTaskMem(api); }
+            mpv_render_context_set_update_callback(_renderer, _renderUpdated, 0);
+            Command("loadfile", source, "replace");
+        });
+    }
+
     public void LoadFile(string source) => Command("loadfile", source, "replace");
 
     private void Initialize(string source, Action configure, Action load)
     {
+        EnsureLibraryResolver();
         _handle = mpv_create();
         if (_handle == 0) throw new InvalidOperationException("Could not create a libmpv player.");
         try
@@ -119,6 +170,25 @@ internal sealed class LibMpvPlayer : IDisposable
         var parameters = stackalloc RenderParameter[3] { new(OpenGlFramebuffer, (nint)(&target)), new(FlipY, (nint)(&flip)), default };
         RequireSuccess(mpv_render_context_render(_renderer, parameters));
     }
+
+    public unsafe bool RenderSoftware(nint pixels, int width, int height, int strideBytes)
+    {
+        if (_renderer == 0 || pixels == 0 || width <= 0 || height <= 0 || strideBytes <= 0) return false;
+        var size = stackalloc int[2] { width, height };
+        var stride = (nuint)strideBytes;
+        var parameters = stackalloc RenderParameter[5]
+        {
+            new(SwSize, (nint)size),
+            new(SwFormat, _swFormatPtr),
+            new(SwStride, (nint)(&stride)),
+            new(SwPointer, pixels),
+            default
+        };
+        RequireSuccess(mpv_render_context_render(_renderer, parameters));
+        return true;
+    }
+
+    public bool HasPendingFrame() => _renderer != 0 && (mpv_render_context_update(_renderer) & 1) != 0;
 
     public string? ReadPlaybackError()
     {
@@ -176,6 +246,11 @@ internal sealed class LibMpvPlayer : IDisposable
             mpv_terminate_destroy(_handle);
             _handle = 0;
         }
+        if (_swFormatPtr != 0)
+        {
+            Marshal.FreeCoTaskMem(_swFormatPtr);
+            _swFormatPtr = 0;
+        }
         GC.KeepAlive(_gl);
         GC.KeepAlive(_renderUpdated);
     }
@@ -208,6 +283,7 @@ internal sealed class LibMpvPlayer : IDisposable
         [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int format, out int value);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern unsafe int mpv_render_context_create(out nint context, nint handle, RenderParameter* parameters);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern unsafe int mpv_render_context_render(nint context, RenderParameter* parameters);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern ulong mpv_render_context_update(nint context);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern void mpv_render_context_free(nint context);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern void mpv_render_context_set_update_callback(nint context, UpdateCallback? callback, nint callbackContext);
 }
