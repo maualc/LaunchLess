@@ -6,7 +6,8 @@ namespace LaunchLess.Platform.Linux;
 
 /// <summary>
 /// Low-latency Linux SDL3 Audio backend (libSDL3.so.0) for in-memory PCM16 UI sounds (&lt;15 ms)
-/// with safe automatic fallback when libSDL3.so.0 or an audio device is unavailable.
+/// with polyphonic software mixing (no mid-waveform SDL_ClearAudioStream pops) and safe automatic
+/// fallback when libSDL3.so.0 or a real audio driver is unavailable.
 /// </summary>
 [SupportedOSPlatform("linux")]
 public sealed class LinuxSdlAudioBackend : IAudioPlaybackBackend
@@ -14,8 +15,14 @@ public sealed class LinuxSdlAudioBackend : IAudioPlaybackBackend
     private const uint SdlInitAudio = 0x00000010u;
     private const uint SdlAudioDeviceDefaultPlayback = 0xFFFFFFFFu;
     private const int SdlAudioS16 = 0x8010; // Signed 16-bit little-endian PCM
+    private const int FrameSamples = 512; // ~11.6 ms at 44.1 kHz
+    private const int TargetQueuedBytes = 2048 * 2; // ~46 ms max buffered ahead
 
     private readonly object _gate = new();
+    private readonly PolyphonicPcm16Mixer _mixer = new();
+    private readonly ManualResetEventSlim _wake = new(false);
+    private readonly CancellationTokenSource _cts = new();
+    private Task? _pumpTask;
     private nint _stream;
     private int _streamRate;
     private int _streamChannels;
@@ -36,21 +43,30 @@ public sealed class LinuxSdlAudioBackend : IAudioPlaybackBackend
 
     public double Volume
     {
-        get => _volume;
+        get { lock (_gate) return _volume; }
         set
         {
-            _volume = Math.Clamp(value, 0, 1);
-            ApplyGainLocked();
+            lock (_gate)
+            {
+                var clamped = Math.Clamp(value, 0, 1);
+                if (Math.Abs(_volume - clamped) < 0.0005) return;
+                _volume = clamped;
+                ApplyGainLocked();
+            }
         }
     }
 
     public bool IsMuted
     {
-        get => _muted;
+        get { lock (_gate) return _muted; }
         set
         {
-            _muted = value;
-            ApplyGainLocked();
+            lock (_gate)
+            {
+                if (_muted == value) return;
+                _muted = value;
+                ApplyGainLocked();
+            }
         }
     }
 
@@ -91,9 +107,12 @@ public sealed class LinuxSdlAudioBackend : IAudioPlaybackBackend
             PlayPcm16(samples, sampleRate, channels);
     }
 
-    public void PlayPcm16(ReadOnlySpan<short> samples, int sampleRate, int channels = 1)
+    public void PlayPcm16(ReadOnlySpan<short> samples, int sampleRate, int channels = 1) =>
+        PlayPcm16(samples.ToArray(), sampleRate, channels, gain: 1.0f, cueKey: -1);
+
+    public void PlayPcm16(short[] samples, int sampleRate, int channels = 1, float gain = 1.0f, int cueKey = -1)
     {
-        if (samples.IsEmpty || sampleRate <= 0 || channels <= 0) return;
+        if (samples is null || samples.Length == 0 || sampleRate <= 0 || channels <= 0) return;
         lock (_gate)
         {
             if (_disposed || !TryInitialize()) return;
@@ -116,11 +135,14 @@ public sealed class LinuxSdlAudioBackend : IAudioPlaybackBackend
                     _ = SdlResumeAudioStreamDevice(_stream);
                 }
 
-                // Clear any previous short UI cue so rapid directional inputs never queue up.
-                _ = SdlClearAudioStream(_stream);
-                var bytes = MemoryMarshal.AsBytes(samples);
-                if (SdlPutAudioStreamData(_stream, ref MemoryMarshal.GetReference(bytes), bytes.Length))
-                    IsPlaying = true;
+                _mixer.Enqueue(samples, gain, cueKey);
+                IsPlaying = true;
+                _pumpTask ??= Task.Factory.StartNew(
+                    () => PumpLoop(_cts.Token),
+                    _cts.Token,
+                    TaskCreationOptions.LongRunning,
+                    TaskScheduler.Default);
+                _wake.Set();
             }
             catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException)
             {
@@ -129,10 +151,99 @@ public sealed class LinuxSdlAudioBackend : IAudioPlaybackBackend
         }
     }
 
+    private void PumpLoop(CancellationToken ct)
+    {
+        var frameBuffer = new short[FrameSamples];
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                if (!_mixer.HasActiveVoices)
+                {
+                    IsPlaying = false;
+                    _wake.Reset();
+                    if (!_mixer.HasActiveVoices)
+                    {
+                        try { _wake.Wait(ct); }
+                        catch (OperationCanceledException) { break; }
+                        continue;
+                    }
+                }
+
+                nint stream;
+                int channels;
+                lock (_gate)
+                {
+                    if (_disposed || !_sdlAvailable || _stream == nint.Zero)
+                    {
+                        _mixer.Clear();
+                        IsPlaying = false;
+                        return;
+                    }
+                    stream = _stream;
+                    channels = Math.Max(1, _streamChannels);
+                }
+
+                if (frameBuffer.Length != FrameSamples * channels)
+                    frameBuffer = new short[FrameSamples * channels];
+
+                var targetBytes = TargetQueuedBytes * channels;
+                var queued = SafeGetQueuedBytes(stream);
+                if (queued >= targetBytes)
+                {
+                    Thread.Sleep(5);
+                    continue;
+                }
+
+                var active = _mixer.RenderFrame(frameBuffer, masterGain: 1.0f);
+                var bytes = MemoryMarshal.AsBytes(frameBuffer.AsSpan());
+                lock (_gate)
+                {
+                    if (_disposed || _stream != stream || stream == nint.Zero) continue;
+                    _ = SdlPutAudioStreamData(stream, ref MemoryMarshal.GetReference(bytes), bytes.Length);
+                }
+                IsPlaying = active;
+
+                if (!active)
+                {
+                    // Write one clean silent buffer so SDL finishes ramping to zero without clicks.
+                    frameBuffer.AsSpan().Clear();
+                    lock (_gate)
+                    {
+                        if (!_disposed && _stream == stream && stream != nint.Zero)
+                            _ = SdlPutAudioStreamData(stream, ref MemoryMarshal.GetReference(bytes), bytes.Length);
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException)
+        {
+            lock (_gate) _sdlAvailable = false;
+        }
+    }
+
+    private int SafeGetQueuedBytes(nint stream)
+    {
+        try
+        {
+            lock (_gate)
+            {
+                if (_disposed || _stream != stream || stream == nint.Zero) return 0;
+                return Math.Max(0, SdlGetAudioStreamQueued(stream));
+            }
+        }
+        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return 0;
+        }
+    }
+
     public void Stop()
     {
         lock (_gate)
         {
+            _mixer.Clear();
             IsPlaying = false;
             if (_stream == nint.Zero) return;
             try { _ = SdlClearAudioStream(_stream); }
@@ -146,6 +257,7 @@ public sealed class LinuxSdlAudioBackend : IAudioPlaybackBackend
         {
             if (_disposed) return;
             _disposed = true;
+            _mixer.Clear();
             IsPlaying = false;
             if (_stream != nint.Zero)
             {
@@ -154,6 +266,10 @@ public sealed class LinuxSdlAudioBackend : IAudioPlaybackBackend
                 _stream = nint.Zero;
             }
         }
+        _cts.Cancel();
+        _wake.Set();
+        _cts.Dispose();
+        _wake.Dispose();
     }
 
     private void ApplyGainLocked()
@@ -224,6 +340,9 @@ public sealed class LinuxSdlAudioBackend : IAudioPlaybackBackend
     [DllImport("libSDL3.so.0", EntryPoint = "SDL_PutAudioStreamData")]
     [return: MarshalAs(UnmanagedType.I1)]
     private static extern bool SdlPutAudioStreamData(nint stream, ref byte buf, int len);
+
+    [DllImport("libSDL3.so.0", EntryPoint = "SDL_GetAudioStreamQueued")]
+    private static extern int SdlGetAudioStreamQueued(nint stream);
 
     [DllImport("libSDL3.so.0", EntryPoint = "SDL_ResumeAudioStreamDevice")]
     [return: MarshalAs(UnmanagedType.I1)]

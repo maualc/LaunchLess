@@ -16,6 +16,27 @@ public enum UiSound
     Section
 }
 
+/// <summary>Timing and loudness of each interface sound relative to the interface volume.</summary>
+public static class UiSoundTiming
+{
+    /// <summary>The same cue asked for again within this time plays once (moving fast through a list, a press seen twice).</summary>
+    public static TimeSpan MinimumGap(UiSound sound) => sound switch
+    {
+        UiSound.Navigate => TimeSpan.FromMilliseconds(45),
+        UiSound.Key => TimeSpan.FromMilliseconds(30),
+        _ => TimeSpan.FromMilliseconds(90)
+    };
+
+    public static double Gain(UiSound sound) => sound switch
+    {
+        UiSound.Navigate => 0.7,
+        UiSound.Launch => 0.75,
+        UiSound.Section => 0.8,
+        UiSound.SignIn or UiSound.Ready => 0.9,
+        _ => 0.85
+    };
+}
+
 /// <summary>
 /// Console's interface sounds, synthesized from sine tones (no recorded samples): one family of soft glass chimes built on two
 /// tones a fourth apart (2040 and 2775 Hz). Every sound is rendered once as 16-bit mono PCM.
